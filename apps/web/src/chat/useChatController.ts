@@ -31,7 +31,7 @@ import type { MentionableThreadId } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
-import { applyChatAttemptFrame } from "./chatStreamFrames";
+import { applyChatAttemptFrame } from "@octant/client-runtime/chat-stream-frames";
 import {
   appendChatPage,
   CHAT_WINDOW_PAGE_TURNS,

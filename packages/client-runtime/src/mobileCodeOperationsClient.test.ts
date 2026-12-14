@@ -4,6 +4,7 @@ import {
   MOBILE_CODE_CONVERSATION_TURNS,
   loadMobileCodeConversation,
   loadMobileCodeThread,
+  followMobileCodeOperation,
   loadMobileCoordinatorProposals,
   loadMobilePullRequestMergeState,
   mergeMobilePullRequest,
@@ -1257,5 +1258,100 @@ describe("revokeMobileTerminalBrowserGrant", () => {
       terminalId,
     });
     expect(missing.status).toBe("refused");
+  });
+});
+
+describe("following a running Code turn", () => {
+  const followedOperation = "86000000-0000-4000-8000-000000000009";
+  const frameLine = (cursor: number, text: string, operation = followedOperation) =>
+    JSON.stringify({
+      threadId,
+      operationId: operation,
+      cursor,
+      occurredAt: "2026-08-05T20:00:00.000Z",
+      event: {
+        kind: "provider-content",
+        channel: "message",
+        content: {
+          contentId: `87000000-0000-4000-8000-0000000001${String(cursor).padStart(2, "0")}`,
+          digest: "a".repeat(64),
+          byteLength: text.length,
+        },
+      },
+      displayText: text,
+    });
+  const answering = (response: () => Response) => {
+    const requests: Array<{ path: string; query?: string }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async (input: { path: string; query?: string }) => {
+        requests.push(input);
+        return response();
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    return { transport, requests };
+  };
+
+  it("reads the frames after a cursor with the reply text inline", async () => {
+    const { transport, requests } = answering(
+      () => new Response(`${frameLine(4, "Hel")}\n${frameLine(5, "lo")}\n`),
+    );
+
+    const followed = await followMobileCodeOperation(transport, threadId, followedOperation, 3);
+
+    expect(requests).toEqual([
+      {
+        method: "GET",
+        path: `/api/code/threads/${threadId}/operations/${followedOperation}/events`,
+        query: "?afterCursor=3",
+      },
+    ]);
+    expect(followed).toMatchObject({ status: "frames", cursor: 5 });
+    expect(followed.status === "frames" && followed.frames.map((frame) => frame.displayText)).toEqual(
+      ["Hel", "lo"],
+    );
+  });
+
+  it("asks for the conversation again when the host cannot continue the replay", async () => {
+    const { transport } = answering(() => new Response("stale", { status: 409 }));
+    await expect(
+      followMobileCodeOperation(transport, threadId, followedOperation, 3),
+    ).resolves.toEqual({ status: "snapshot-required" });
+  });
+
+  it("asks for the conversation again when a frame skips a cursor", async () => {
+    const { transport } = answering(() => new Response(`${frameLine(4, "a")}\n${frameLine(6, "b")}\n`));
+    await expect(
+      followMobileCodeOperation(transport, threadId, followedOperation, 3),
+    ).resolves.toEqual({ status: "snapshot-required" });
+  });
+
+  it("says a host without the route cannot be followed", async () => {
+    const { transport } = answering(() => new Response("missing", { status: 404 }));
+    await expect(
+      followMobileCodeOperation(transport, threadId, followedOperation, 0),
+    ).resolves.toEqual({ status: "unsupported" });
+  });
+
+  it("reads the page of turns before the oldest one shown", async () => {
+    const queries: Array<string | undefined> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async (input: { path: string; query?: string }) => {
+        queries.push(input.query);
+        return jsonResponse({
+          version: 1,
+          threadId,
+          turns: [],
+          hasEarlier: false,
+          hasLater: true,
+        });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    const page = await loadMobileCodeConversation(transport, threadId, { before: followedOperation });
+
+    expect(queries).toEqual([`?limit=20&before=${followedOperation}`]);
+    expect(page).toMatchObject({ hasEarlier: false, hasLater: true });
   });
 });

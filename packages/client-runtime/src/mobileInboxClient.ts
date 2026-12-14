@@ -4,6 +4,7 @@ import {
   type ChatThread,
   type ChatThreadId,
   ChatThreadView,
+  ChatThreadWindow,
   CodeBoardView,
   type CodeThread,
   type CodeThreadLinkedPullRequest,
@@ -35,6 +36,7 @@ import {
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
 import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
+import { refreshChatTail } from "./chatWindowJoin";
 import { remoteRefusalCopy } from "./remoteConnection";
 
 export type MobileInboxMode = "chat" | "work" | "code";
@@ -1157,6 +1159,69 @@ export async function loadMobileChatThread(
   return decodeJson(response, decodeHostAnswer(ChatThreadView), "Chat thread load failed.");
 }
 
+/** How many Chat turns the phone asks for per window; the host answers at most 50. */
+export const MOBILE_CHAT_WINDOW_TURNS = 30;
+
+/** What the phone holds of a Chat thread: a run of turns and whether earlier ones exist. */
+export interface MobileChatTail {
+  readonly view: ChatThreadView;
+  readonly hasEarlier: boolean;
+  /** False when the host has no window read and answered the whole thread. */
+  readonly windowed: boolean;
+}
+
+async function readChatWindow(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  before: string | undefined,
+): Promise<ChatThreadWindow | undefined> {
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
+    path: `/api/chat/threads/${encodeURIComponent(threadId)}/window`,
+    query: `?limit=${MOBILE_CHAT_WINDOW_TURNS}${before === undefined ? "" : `&before=${encodeURIComponent(before)}`}`,
+  });
+  // An older host has no window route and answers its plain 404 page.
+  if (response.status === 404) return undefined;
+  return decodeJson(response, decodeHostAnswer(ChatThreadWindow), "Chat thread load failed.");
+}
+
+/**
+ * Read a Chat thread's newest window, so a long thread opens on its latest
+ * turns instead of downloading all of them. Given what the phone already holds
+ * it joins the window onto the earlier pages it loaded, so a re-read does not
+ * drop them.
+ */
+export async function loadMobileChatTail(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  held?: Pick<MobileChatTail, "view" | "hasEarlier">,
+): Promise<MobileChatTail> {
+  const window = await readChatWindow(transport, threadId, undefined);
+  if (window === undefined) {
+    return {
+      view: await loadMobileChatThread(transport, threadId),
+      hasEarlier: false,
+      windowed: false,
+    };
+  }
+  if (held === undefined) return { view: window.view, hasEarlier: window.hasEarlier, windowed: true };
+  return { ...refreshChatTail(held.view, held.hasEarlier, window), windowed: true };
+}
+
+/** Read the page of turns before the oldest one held and join it above them. */
+export async function loadMobileEarlierChatTurns(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  oldestTurnId: string,
+): Promise<{ readonly page: ChatThreadView; readonly hasEarlier: boolean }> {
+  const window = await readChatWindow(transport, threadId, oldestTurnId);
+  if (window === undefined) {
+    throw new MobileInboxFailure("unavailable", "This host cannot load earlier messages.");
+  }
+  return { page: window.view, hasEarlier: window.hasEarlier };
+}
+
 function titleFromPrompt(prompt: string): string {
   const line = prompt.replace(/\s+/g, " ").trim();
   if (line.length === 0) return "New chat";
@@ -1465,8 +1530,8 @@ export async function retryMobileChatTurn(input: {
 }
 
 /**
- * Subscribe to host Chat event NDJSON. Callers should refresh the thread view
- * after each frame (same pattern as web useChatController).
+ * Subscribe to host Chat event NDJSON. Callers grow their view from each frame
+ * with `applyChatAttemptFrame` and read the window again when it cannot.
  */
 export async function* subscribeMobileChatEvents(input: {
   readonly transport: MobileRemoteTransport;
@@ -1478,7 +1543,10 @@ export async function* subscribeMobileChatEvents(input: {
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(input.threadId)}/events`,
-    query: `?afterSequence=${encodeURIComponent(String(input.afterSequence))}`,
+    // Each streamed delta arrives as the text it appended, with its body and
+    // the one tool step it changed, so the held view grows in place instead of
+    // taking a full attempt (and a thread read) per frame.
+    query: `?afterSequence=${encodeURIComponent(String(input.afterSequence))}&appended=1&contents=1&toolSteps=1`,
     signal: input.signal,
   });
   if (!response.ok) {

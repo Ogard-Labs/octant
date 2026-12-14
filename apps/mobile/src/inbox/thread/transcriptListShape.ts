@@ -23,6 +23,8 @@ export type TranscriptListProps = Pick<
 /** The rows draw themselves; the list holds only those in view. */
 export const transcriptListBasics = {
   estimatedItemSize: 160,
+  // Earlier turns put above the reader's place must not move it.
+  maintainVisibleContentPosition: { data: true },
   keyExtractor: (row: TranscriptRow) => row.key,
   recycleItems: false,
   renderItem: ({ item }: { readonly item: TranscriptRow }) => item.node,

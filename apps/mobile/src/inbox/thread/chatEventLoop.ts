@@ -1,5 +1,5 @@
 import { AppState } from "react-native";
-import { loadMobileChatThread, subscribeMobileChatEvents } from "@octant/client-runtime";
+import { applyChatAttemptFrame, subscribeMobileChatEvents } from "@octant/client-runtime";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { ChatThreadView } from "@octant/contracts";
 import {
@@ -57,36 +57,47 @@ async function waitForDelayOrWake(signal: AbortSignal, delayMs: number): Promise
 }
 
 /**
- * Follows a chat thread's events and reloads the view after each burst. It
- * keeps reconnecting on error, pauses cleanly while backgrounded, and reports
+ * Follows a chat thread's events and grows the held view from each streamed
+ * frame, so a reply shows as it is written and no frame costs a thread read.
+ * A frame the view cannot absorb (a settled attempt, an attempt or turn the
+ * view does not hold, a missing body), a gap and a return to the foreground
+ * after a failure read the newest window again through `reread`. It keeps
+ * reconnecting on error, pauses cleanly while backgrounded, and reports
  * `reconnecting` once two attempts in a row failed so the screen does not look
  * frozen while the host is away.
  */
 export async function runChatEventLoop(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
-  readonly startSequence: number;
+  readonly view: ChatThreadView;
+  /** Reads the newest window again; the caller joins it onto the earlier pages it holds. */
+  readonly reread: (held: ChatThreadView) => Promise<ChatThreadView>;
   readonly signal: AbortSignal;
   readonly onView: (view: ChatThreadView) => void;
   readonly onReconnecting: (reconnecting: boolean) => void;
 }): Promise<void> {
   const { transport, threadId, signal } = input;
-  let appliedCursor = input.startSequence;
-  let cursor = input.startSequence;
+  let view = input.view;
+  let cursor = view.lastSequence;
   let needsReload = false;
   let idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
   let consecutiveFailures = 0;
+
+  const reload = async (): Promise<boolean> => {
+    const next = await input.reread(view);
+    if (signal.aborted) return false;
+    view = next;
+    cursor = next.lastSequence;
+    input.onView(next);
+    needsReload = false;
+    return true;
+  };
 
   while (!signal.aborted) {
     if (!(await waitForForeground(signal))) return;
     if (needsReload) {
       try {
-        const next = await loadMobileChatThread(transport, threadId);
-        if (signal.aborted) return;
-        input.onView(next);
-        appliedCursor = next.lastSequence;
-        cursor = next.lastSequence;
-        needsReload = false;
+        if (!(await reload())) return;
         consecutiveFailures = 0;
         input.onReconnecting(false);
       } catch {
@@ -132,23 +143,27 @@ export async function runChatEventLoop(input: {
       })) {
         if (signal.aborted) return;
         receivedFrame = true;
-        cursor = frame.sequence;
+        const grown = applyChatAttemptFrame(view, frame);
+        if (grown === undefined) {
+          // Later frames build on this one, so stop and read the window.
+          needsReload = true;
+          break;
+        }
+        if (grown !== view) {
+          view = grown;
+          input.onView(grown);
+        }
+        cursor = Math.max(cursor, frame.sequence);
       }
       if (signal.aborted) return;
       if (backgrounded || AppState.currentState !== "active") {
-        // Paused by backgrounding: preserve any unapplied frame for foreground reload
-        // without marking a failure or advancing past an unloaded view.
-        if (receivedFrame) needsReload = true;
-        cursor = appliedCursor;
+        // Paused by backgrounding: frames already applied stay, and the cursor
+        // resumes from the last of them on return.
         idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
         continue;
       }
-      if (receivedFrame) {
-        const next = await loadMobileChatThread(transport, threadId);
-        if (signal.aborted) return;
-        input.onView(next);
-        appliedCursor = next.lastSequence;
-        cursor = next.lastSequence;
+      if (needsReload) {
+        if (!(await reload())) return;
       }
       consecutiveFailures = 0;
       input.onReconnecting(false);
@@ -157,28 +172,20 @@ export async function runChatEventLoop(input: {
     } catch {
       if (signal.aborted) return;
       if (backgrounded || AppState.currentState !== "active") {
-        // OS suspended the stream in background: keep the last applied cursor so
-        // foregrounding reloads any unapplied events and resumes cleanly.
-        if (receivedFrame) needsReload = true;
-        cursor = appliedCursor;
+        // OS suspended the stream in background: frames already applied stay,
+        // and foregrounding resumes from the last of them.
         idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
         continue;
       }
-      if (receivedFrame) needsReload = true;
-      cursor = appliedCursor;
       receivedFrame = false;
       consecutiveFailures += 1;
       if (consecutiveFailures >= RECONNECTING_AFTER_FAILURES) input.onReconnecting(true);
       try {
-        const next = await loadMobileChatThread(transport, threadId);
-        if (!signal.aborted) {
-          input.onView(next);
-          appliedCursor = next.lastSequence;
-          cursor = next.lastSequence;
-          needsReload = false;
-        }
+        // A broken stream may have dropped frames, so the window is read again.
+        await reload();
       } catch {
         // Keep reconnecting while the thread is open.
+        needsReload = true;
       }
       if (!(await waitForDelayOrWake(signal, idleDelayMs))) return;
     } finally {

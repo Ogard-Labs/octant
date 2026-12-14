@@ -48,6 +48,7 @@ import { TurnActivityView, TurnFilesView } from "./TurnActivityView";
 import { ThreadWorkShelf } from "../../ui/ThreadWorkShelf";
 import { placeAttachments } from "./attachmentPlacement";
 import { SentAttachments, type SentAttachmentSource } from "./SentAttachments";
+import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
 import type { useChatThread } from "./useChatThread";
 import type { ConnectorAppTurn } from "./connectorApp";
 
@@ -79,6 +80,8 @@ export interface ThreadTranscriptProps {
    * of a Code provider turn.
    */
   readonly focus?: { readonly turnId: string };
+  /** Present while the thread holds turns before the oldest one shown; the row offers them. */
+  readonly earlier?: { readonly state: LoadEarlierState; readonly onLoad: () => void } | undefined;
   /** Where the thread's attachments are read for their pictures; absent, each shows its name. */
   readonly attachments?: SentAttachmentSource | undefined;
   /** The computer and thread a call's connector app is asked from; absent, no app is drawn. */
@@ -229,6 +232,10 @@ export function useThreadTranscriptRows(
   };
   const onOpenReviewRef = useRef(props.onOpenReview);
   onOpenReviewRef.current = props.onOpenReview;
+  const onLoadEarlierRef = useRef(props.earlier?.onLoad);
+  onLoadEarlierRef.current = props.earlier?.onLoad;
+  const hasEarlier = props.earlier !== undefined;
+  const earlierState = props.earlier?.state ?? "idle";
   const onOpenCitedFileRef = useRef(props.onOpenCitedFile);
   onOpenCitedFileRef.current = props.onOpenCitedFile;
   const hasOpenReview = props.onOpenReview !== undefined;
@@ -329,7 +336,6 @@ export function useThreadTranscriptRows(
           ?.userMessageRef.contentId.toString();
   const { allowProductMutations, replyDetail, turnActionsFor } = props;
   const { pendingPrompt, pendingFailure, activeAttempt, retryableAttempt } = chat;
-  const codeHasEarlier = codeConversation?.hasEarlier === true;
   return useMemo(() => {
     const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
       <SentAttachments
@@ -386,6 +392,12 @@ export function useThreadTranscriptRows(
     const rows: TranscriptRow[] = [];
     const row = (key: string, node: ReactElement, focused = false) =>
       rows.push({ key, focused, node });
+    if (hasEarlier) {
+      row(
+        "earlier",
+        <LoadEarlier state={earlierState} onPress={() => onLoadEarlierRef.current?.()} />,
+      );
+    }
 
     if (workTurns !== undefined) {
       if (workTurns.length === 0)
@@ -487,8 +499,6 @@ export function useThreadTranscriptRows(
       });
     }
     if (codeTurns !== undefined) {
-      if (codeHasEarlier)
-        row("code-earlier", <Text style={styles.metaText}>{MOBILE_COPY.codeEarlierTurns}</Text>);
       if (codeTurns.length === 0)
         row("code-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
       codeTurns.forEach((turn, turnIndex) => {
@@ -853,10 +863,11 @@ export function useThreadTranscriptRows(
     attachmentsByMessage,
     chatAnnotations,
     codeHandoffs,
-    codeHasEarlier,
     codeTurns,
+    earlierState,
     focusContentId,
     focusTurnId,
+    hasEarlier,
     hasOpenCitedFile,
     hasOpenReview,
     looseAttachments,
