@@ -4446,10 +4446,11 @@ export class CodeOperationService {
     threadId: CodeThreadId,
     frame: CodeOperationEventFrame,
   ): CodeCheckoutId | false | undefined {
-    const thread = this.#options.authority.readThread(threadId);
+    // Live thread reads check move ownership. Only scoped evidence needs that lookup.
     if (frame.event.kind === "conversation-turn-review-preview") {
       const checkoutId = frame.event.preview.capture?.checkoutId;
       if (checkoutId === undefined) return undefined;
+      const thread = this.#options.authority.readThread(threadId);
       return frame.threadId === threadId &&
         thread !== undefined &&
         threadReachesCheckout(thread, checkoutId, "git-and-review").reachable
@@ -4463,6 +4464,7 @@ export class CodeOperationService {
       return undefined;
     const bound = frame.event.result.reviewScope;
     if (bound === undefined) return undefined;
+    const thread = this.#options.authority.readThread(threadId);
     return bound.threadId === threadId &&
       thread !== undefined &&
       threadReachesCheckout(thread, bound.checkoutId, "git-and-review").reachable
