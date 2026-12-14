@@ -1,5 +1,5 @@
-import { chmod, lstat, readdir, rm, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, lstat, readdir, realpath, rm, unlink } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import type { CommittedAppend, OctantMode } from "@octant/contracts";
 import {
@@ -30,6 +30,51 @@ export function runtimeScratchFolderPath(
     : undefined;
 }
 
+type OwnScratchRoot =
+  | { readonly status: "found"; readonly root: string }
+  | { readonly status: "absent" }
+  | { readonly status: "refused" };
+
+/**
+ * The scratch root by its real path, checked before anything in it is listed
+ * or removed. A link in its place would point removal at whatever it names, as
+ * the launch already refuses; links above the data directory only move the
+ * whole directory and are resolved.
+ */
+async function ownRuntimeScratchRoot(dataDirectory: string): Promise<OwnScratchRoot> {
+  try {
+    const root = join(await realpath(dataDirectory), RUNTIME_SCRATCH_DIRECTORY);
+    const found = await lstat(root);
+    return found.isDirectory() ? { status: "found", root } : { status: "refused" };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "absent" };
+    throw error;
+  }
+}
+
+/**
+ * Removes one thread's folder below the data directory's own scratch root.
+ * `refused` means the root is a link or not a folder, and nothing was touched.
+ */
+export async function removeRuntimeScratchFolder(
+  dataDirectory: string,
+  threadId: string,
+): Promise<"removed" | "absent" | "refused"> {
+  if (runtimeScratchFolderPath(dataDirectory, threadId) === undefined) return "absent";
+  const scratchRoot = await ownRuntimeScratchRoot(dataDirectory);
+  if (scratchRoot.status !== "found") return scratchRoot.status;
+  const folder = join(scratchRoot.root, threadId);
+  try {
+    const found = await lstat(folder);
+    if (found.isSymbolicLink()) await unlink(folder);
+    else await rm(folder, { recursive: true, force: true });
+    return "removed";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw error;
+  }
+}
+
 export interface ThreadRuntimeScratchOptions {
   readonly dataDirectory: string;
   readonly platform: NodeJS.Platform;
@@ -52,6 +97,7 @@ export interface ThreadRuntimeScratchOptions {
  */
 export class ThreadRuntimeScratch {
   readonly #options: ThreadRuntimeScratchOptions;
+  readonly #untraced = new Set<string>();
 
   constructor(options: ThreadRuntimeScratchOptions) {
     this.#options = options;
@@ -96,16 +142,37 @@ export class ThreadRuntimeScratch {
 
   /** Removes the thread's folder. A link left in its place is unlinked, never followed. */
   async remove(threadId: string): Promise<void> {
-    const folder = runtimeScratchFolderPath(this.#options.dataDirectory, threadId);
-    if (folder === undefined) return;
     try {
-      const found = await lstat(folder);
-      if (found.isSymbolicLink()) await unlink(folder);
-      else await rm(folder, { recursive: true, force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      const removed = await removeRuntimeScratchFolder(this.#options.dataDirectory, threadId);
+      if (removed === "refused") {
+        this.#diagnose(
+          "The runtime scratch folder is not the data directory's own folder; nothing in it was removed.",
+        );
+      }
+    } catch {
       this.#diagnose("A thread's runtime scratch folder could not be removed.");
     }
+  }
+
+  /**
+   * A thread marked Leave no trace while a runtime held its folder: removed
+   * now, and again as each such runtime exits, because a running or kept
+   * runtime still names the folder and recreates it on its next write. Clearing
+   * the mark stops that.
+   */
+  markUntraced(threadId: string, leavesNoTrace: boolean): void {
+    if (!leavesNoTrace) {
+      this.#untraced.delete(threadId);
+      return;
+    }
+    this.#untraced.add(threadId);
+    void this.remove(threadId);
+  }
+
+  /** A runtime launched with a thread's folder has exited. */
+  launchExited(folder: string): void {
+    const threadId = basename(folder);
+    if (this.#untraced.has(threadId)) void this.remove(threadId);
   }
 
   /**
@@ -116,7 +183,14 @@ export class ThreadRuntimeScratch {
   async sweep(keeps: (threadId: string) => boolean): Promise<number> {
     let names: ReadonlyArray<string>;
     try {
-      names = await readdir(join(this.#options.dataDirectory, RUNTIME_SCRATCH_DIRECTORY));
+      const scratchRoot = await ownRuntimeScratchRoot(this.#options.dataDirectory);
+      if (scratchRoot.status === "refused") {
+        this.#diagnose(
+          "The runtime scratch folder is not the data directory's own folder; the sweep left it alone.",
+        );
+      }
+      if (scratchRoot.status !== "found") return 0;
+      names = await readdir(scratchRoot.root);
     } catch {
       return 0;
     }
@@ -173,7 +247,7 @@ export function watchThreadRuntimeScratch(
   journal: {
     readonly subscribeCommitted: (listener: (append: CommittedAppend) => void) => () => void;
   },
-  scratch: Pick<ThreadRuntimeScratch, "remove">,
+  scratch: Pick<ThreadRuntimeScratch, "remove" | "markUntraced">,
 ): () => void {
   return journal.subscribeCommitted((append) => {
     const threadIds = new Set(threadsArchivedBy(append));
@@ -181,7 +255,7 @@ export function watchThreadRuntimeScratch(
       if (event.eventName !== PERSON_MEMORY_THREAD_UNTRACED) continue;
       try {
         const mark = decodeThreadUntraced(event.payload);
-        if (mark.leavesNoTrace) threadIds.add(String(mark.threadId));
+        scratch.markUntraced(String(mark.threadId), mark.leavesNoTrace);
       } catch {
         // A mark this host cannot read removes nothing; the next start's
         // sweep asks person memory again.

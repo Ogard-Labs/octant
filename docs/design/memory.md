@@ -402,7 +402,8 @@ default and can be shared among the person's own computers.
   tool, and what was already remembered from it is erased when it is marked.
   Its Claude [runtime scratch](runtime-claude.md#runtime-scratch) lasts only as
   long as each launch, and the scratch the thread kept is erased when it is
-  marked (maintainer request, 2026-12-13).
+  marked, and again as each runtime that still held it exits (maintainer
+  request, 2026-12-13).
 - **Sync across my computers (Settings › Memory).** It starts Off on each
   computer. At a local window the person chooses one paired computer to keep
   the shared set and approves each of their other computers there. Each

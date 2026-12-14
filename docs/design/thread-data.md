@@ -302,7 +302,12 @@
   marked. The folder holds what the runtime keeps in a temporary folder by
   design, so unarchiving a thread does not bring it back, and a turn still
   running when its thread is archived loses it then. A thread the pass cannot
-  read keeps its folder.
+  read keeps its folder. A runtime still running or kept when its thread is
+  marked Leave no trace names the folder until it exits and can recreate it,
+  so the folder is removed again as each such runtime exits. Removal, the
+  pass, and purge go through the data directory's own `runtime-scratch`
+  folder only: when that folder is a link, nothing is removed through it, and
+  a link in place of a thread's folder is unlinked, never followed.
   A thread the caller
   may already Open can be exported as an `octant.thread-bundle/1` JSON cut
   of the journal — transcript, evidence, and provenance, named with the

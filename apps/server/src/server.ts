@@ -855,6 +855,7 @@ export function startOctantServer(
       providerAvailabilityMarks,
     } = yield* wireProviders({
       answeredElsewhere: turnsAnsweredElsewhere.mark,
+      runtimeScratch: threadRuntimeScratch,
       connectorAppReads,
       personDevices,
       hubActScopeSlot,

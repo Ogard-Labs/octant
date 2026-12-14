@@ -784,6 +784,24 @@ describe("Claude runtime confinement", () => {
     expect(existsSync(join(folder, "written"))).toBe(true);
   });
 
+  it("tells the host when a runtime given the thread's folder exits", async () => {
+    const target = fixture();
+    const folder = threadScratchFolder();
+    const exited: string[] = [];
+
+    await reportScratch(
+      target,
+      {
+        projectRoot: target.root,
+        executionPolicy: "approval-gated",
+        runtimeScratch: { kind: "thread", folder },
+      },
+      { onThreadScratchExited: (exitedFolder) => exited.push(exitedFolder) },
+    );
+
+    expect(exited).toEqual([folder]);
+  });
+
   it("keeps a Plan turn's private temporary folder even when the thread has a scratch folder", async () => {
     const target = fixture();
     const folder = threadScratchFolder();

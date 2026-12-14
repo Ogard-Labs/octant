@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   keepsThreadRuntimeScratch,
+  removeRuntimeScratchFolder,
   RUNTIME_SCRATCH_DIRECTORY,
   runtimeScratchFolderPath,
   ThreadRuntimeScratch,
@@ -249,6 +250,65 @@ describe.skipIf(process.platform === "win32")("thread runtime scratch", () => {
 
     expect(readdirSync(join(data, RUNTIME_SCRATCH_DIRECTORY))).toEqual([]);
     expect(readFileSync(join(elsewhere, "keep.txt"), "utf8")).toBe("keep");
+  });
+
+  it("leaves what a linked scratch root points at when a thread's folder is removed, swept or purged", async () => {
+    const data = temporary();
+    const elsewhere = temporary();
+    const threadId = randomUUID();
+    mkdirSync(join(elsewhere, threadId));
+    writeFileSync(join(elsewhere, threadId, "keep.txt"), "keep");
+    symlinkSync(elsewhere, join(data, RUNTIME_SCRATCH_DIRECTORY));
+    const diagnostics: string[] = [];
+    const scratch = store(data, { diagnostics });
+
+    await scratch.remove(threadId);
+    await expect(scratch.sweep(() => false)).resolves.toBe(0);
+    await expect(removeRuntimeScratchFolder(data, threadId)).resolves.toBe("refused");
+
+    expect(readFileSync(join(elsewhere, threadId, "keep.txt"), "utf8")).toBe("keep");
+    expect(diagnostics).toHaveLength(2);
+  });
+
+  it("removes a thread's folder through a linked data directory", async () => {
+    const real = temporary();
+    const linkedData = join(temporary(), "data");
+    symlinkSync(real, linkedData);
+    const threadId = randomUUID();
+    mkdirSync(join(real, RUNTIME_SCRATCH_DIRECTORY, threadId), { recursive: true });
+
+    await expect(removeRuntimeScratchFolder(linkedData, threadId)).resolves.toBe("removed");
+    expect(readdirSync(join(real, RUNTIME_SCRATCH_DIRECTORY))).toEqual([]);
+  });
+
+  it("removes a marked thread's folder again when a runtime that still held it exits, and only while the mark stands", async () => {
+    const data = temporary();
+    const scratch = store(data);
+    const journal = fakeJournal();
+    const unsubscribe = watchThreadRuntimeScratch(journal, scratch);
+    const [marked, other] = [randomUUID(), randomUUID()] as const;
+    const markedFolder = await folderOf(scratch, marked);
+    const otherFolder = await folderOf(scratch, other);
+    const mark = (leavesNoTrace: boolean) =>
+      journal.emit(
+        append(PERSON_MEMORY_THREAD_UNTRACED, { threadId: marked, mode: "work", leavesNoTrace }),
+      );
+
+    mark(true);
+    await until(() => !existsSync(markedFolder));
+    // The runtime that was running keeps writing to the folder it was given.
+    mkdirSync(join(markedFolder, "claude-501"), { recursive: true });
+    scratch.launchExited(otherFolder);
+    scratch.launchExited(markedFolder);
+    await until(() => !existsSync(markedFolder));
+    expect(existsSync(otherFolder)).toBe(true);
+
+    mark(false);
+    const kept = await folderOf(scratch, marked);
+    scratch.launchExited(kept);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(existsSync(kept)).toBe(true);
+    unsubscribe();
   });
 
   it("keeps the folder of a thread in any mode that is still in the lists and leaves a trace", () => {

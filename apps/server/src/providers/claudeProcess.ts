@@ -187,6 +187,12 @@ export interface ClaudeProcessOptions {
    * Read from the host once by default (`linuxPlanShellCapsuleAvailable`).
    */
   readonly linuxPlanShellCapsule?: () => boolean;
+  /**
+   * Called as a runtime that was given a thread's scratch folder exits, so the
+   * host can finish removing a folder it was told to erase while the runtime
+   * still wrote there.
+   */
+  readonly onThreadScratchExited?: (folder: string) => void;
 }
 
 const DEFAULT_PROBE_OUTPUT_BYTES = 4_096;
@@ -208,6 +214,7 @@ interface ResolvedClaudeProcessOptions {
   readonly shutdownTimeoutMs: number;
   readonly onProcessStarted: ClaudeProcessOptions["onProcessStarted"];
   readonly linuxPlanShellCapsule: (() => boolean) | undefined;
+  readonly onThreadScratchExited: ((folder: string) => void) | undefined;
 }
 
 interface BoundedCapture {
@@ -1519,6 +1526,7 @@ function claudeRuntimeScratch(
   platform: NodeJS.Platform,
   environment: NodeJS.ProcessEnv,
   onDiagnostic: ((message: string) => void) | undefined,
+  onThreadScratchExited: ((folder: string) => void) | undefined,
 ): { readonly environment: Readonly<Record<string, string>>; readonly release: () => void } {
   const unchanged = { environment: {}, release: () => undefined };
   const scratch = confinement.runtimeScratch;
@@ -1534,7 +1542,13 @@ function claudeRuntimeScratch(
       if (found.isDirectory() && found.uid === process.getuid?.() && (found.mode & 0o077) === 0) {
         return {
           environment: { CLAUDE_CODE_TMPDIR: scratch.folder },
-          release: () => undefined,
+          release: () => {
+            try {
+              onThreadScratchExited?.(scratch.folder);
+            } catch {
+              // The host's follow-up never holds up the runtime's own release.
+            }
+          },
         };
       }
     } catch {
@@ -1728,6 +1742,7 @@ export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): Claud
     shutdownTimeoutMs: options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS,
     onProcessStarted: options.onProcessStarted,
     linuxPlanShellCapsule: options.linuxPlanShellCapsule,
+    onThreadScratchExited: options.onThreadScratchExited,
   };
   // On a server Claude Code signs in as that server's login, whichever
   // instance launches it, so its answer is held per server alone.
@@ -1796,6 +1811,7 @@ export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): Claud
         resolved.platform,
         spawnOptions.env,
         resolved.onDiagnostic,
+        resolved.onThreadScratchExited,
       );
       let confined: ReturnType<typeof confineClaudeLaunch>;
       try {

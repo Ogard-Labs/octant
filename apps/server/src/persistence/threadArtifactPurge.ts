@@ -10,7 +10,7 @@ import {
 import { gitLinkedWorktreeMetadataPaths } from "../process/gitSeatbeltLaunch";
 import type { SqliteConnection } from "./sqlitePort";
 import { listThreadFileAnchors } from "./threadPurge";
-import { runtimeScratchFolderPath } from "../providers/providerRuntimeScratch";
+import { removeRuntimeScratchFolder } from "../providers/providerRuntimeScratch";
 
 /**
  * File and side-store half of a confirmed thread purge.
@@ -135,9 +135,9 @@ async function purgeHeld(
       input.dataDirectory,
     );
   }
-  // The thread's runtime scratch holds what its commands printed.
-  const runtimeScratch = runtimeScratchFolderPath(input.dataDirectory, input.threadId);
-  if (runtimeScratch !== undefined) await removeDirectory(runtimeScratch, input.dataDirectory);
+  // The thread's runtime scratch holds what its commands printed. A scratch
+  // root that is a link is left alone, never followed.
+  await removeRuntimeScratchFolder(input.dataDirectory, input.threadId);
   await removeOwnedWorktrees(input, receipts);
   await removeOwnedWorktreeSets(input, setEntries);
 }
