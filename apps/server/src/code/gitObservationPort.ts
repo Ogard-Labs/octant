@@ -617,7 +617,8 @@ export class GitObservationPort {
    * on that path is the incoming change. A path the person or the agent also
    * edited stays, with the incoming part in its diff. Nothing is written: only
    * trees and commits Git already holds are read, so there is no object to keep.
-   * A commit the agent wrote is not reachable from upstream and so never counts.
+   * A commit the agent wrote does not count: one it pushed moved upstream by a push,
+   * which Git logs apart from a fetch, so that move is skipped.
    */
   async readIncoming(
     input: {
@@ -655,7 +656,8 @@ export class GitObservationPort {
         "rev-parse",
         "--abbrev-ref",
         "--symbolic-full-name",
-        "--end-of-options",
+        // No `--end-of-options` here: rev-parse echoes it back as a first output line,
+        // which made the tracked branch never validate and left only origin/HEAD.
         "@{upstream}",
       ]);
       if (tracked.exitCode === 0 && validRevision(tracked.stdout.trim())) {
@@ -671,6 +673,18 @@ export class GitObservationPort {
         upstreams.push(remoteDefault.stdout.trim());
       }
       for (const upstream of upstreams) {
+        // A push moves the remote-tracking ref to the commits that were just written
+        // here, so they are the turn's own work however reachable they now are. Git
+        // records that move as "update by push"; a fetch or pull records another one.
+        const moved = await run([
+          "reflog",
+          "show",
+          "-n",
+          "1",
+          "--format=%gs",
+          `refs/remotes/${upstream}`,
+        ]);
+        if (moved.exitCode === 0 && moved.stdout.trim() === "update by push") continue;
         const before = await oid("merge-base", "--end-of-options", input.startHead, upstream);
         const now = await oid("merge-base", "--end-of-options", head, upstream);
         if (before === undefined || now === undefined || before === now) continue;

@@ -501,6 +501,63 @@ describe("GitObservationPort", () => {
     }
   });
 
+  it("leaves out what a pull brought in from the branch the checkout tracks", async () => {
+    const upstream = createRepository();
+    const work = join(temporaryDirectory(), "work");
+    execFileSync("git", ["clone", "--quiet", upstream, work]);
+    git(work, "config", "user.name", "Octant Test");
+    git(work, "config", "user.email", "test@octant.local");
+    git(upstream, "branch", "feature");
+    git(work, "fetch", "--quiet", "origin");
+    git(work, "checkout", "--quiet", "-b", "feature", "--track", "origin/feature");
+    // origin/HEAD would also find this, so it is removed to prove the tracked branch does.
+    git(work, "remote", "set-head", "origin", "--delete");
+    const startHead = gitOutput(work, "rev-parse", "HEAD").trim();
+    const from = gitOutput(work, "rev-parse", "HEAD^{tree}").trim();
+
+    git(upstream, "checkout", "--quiet", "feature");
+    writeFileSync(join(upstream, "incoming.txt"), "from a teammate\n");
+    git(upstream, "add", "--", "incoming.txt");
+    git(upstream, "commit", "-m", "teammate change");
+    git(work, "pull", "--quiet", "--no-rebase", "--no-edit");
+    const to = gitOutput(work, "rev-parse", "HEAD^{tree}").trim();
+
+    const incoming = await new GitObservationPort(confinedOptions()).readIncoming({
+      checkoutRoot: work,
+      startHead,
+      from,
+      to,
+    });
+    expect(incoming).toMatchObject({ status: "found", commits: 1 });
+    if (incoming.status === "found") expect([...incoming.exclude]).toEqual(["incoming.txt"]);
+  });
+
+  it("does not leave out the agent's own files after the agent pushed its commit to the tracked branch", async () => {
+    const upstream = createRepository();
+    const work = join(temporaryDirectory(), "work");
+    execFileSync("git", ["clone", "--quiet", upstream, work]);
+    git(work, "config", "user.name", "Octant Test");
+    git(work, "config", "user.email", "test@octant.local");
+    git(work, "checkout", "--quiet", "-b", "feature");
+    git(work, "push", "--quiet", "-u", "origin", "feature");
+    const startHead = gitOutput(work, "rev-parse", "HEAD").trim();
+    const from = gitOutput(work, "rev-parse", "HEAD^{tree}").trim();
+
+    writeFileSync(join(work, "agent.txt"), "agent\n");
+    git(work, "add", "--", "agent.txt");
+    git(work, "commit", "-m", "agent change");
+    git(work, "push", "--quiet");
+    const to = gitOutput(work, "rev-parse", "HEAD^{tree}").trim();
+
+    const incoming = await new GitObservationPort(confinedOptions()).readIncoming({
+      checkoutRoot: work,
+      startHead,
+      from,
+      to,
+    });
+    expect(incoming).toEqual({ status: "none" });
+  });
+
   it("reports nothing incoming when HEAD did not move", async () => {
     const repository = createRepository();
     const head = gitOutput(repository, "rev-parse", "HEAD").trim();
