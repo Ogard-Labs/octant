@@ -1,5 +1,47 @@
 {
   "reads": {
+    "chat-bootstrap": {
+      "bytes": 593920,
+      "statements": 1411,
+      "plans": {
+        "2d4308fbab85": {
+          "sql": "SELECT settings_json FROM web_search_settings_projection WHERE singleton = 1",
+          "without": ["SEARCH web_search_settings_projection USING INTEGER PRIMARY KEY (rowid=?)"],
+          "with": ["SEARCH web_search_settings_projection USING INTEGER PRIMARY KEY (rowid=?)"]
+        },
+        "4d0c4bb374ae": {
+          "sql": "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+          "without": [
+            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
+          ],
+          "with": [
+            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
+          ]
+        },
+        "55eff270fefa": {
+          "sql": "SELECT schema_version, settings_json, aggregate_version FROM chat_settings_projection WHERE proj",
+          "without": [
+            "SEARCH chat_settings_projection USING INDEX sqlite_autoindex_chat_settings_projection_1 (projection_key=?)"
+          ],
+          "with": [
+            "SEARCH chat_settings_projection USING INDEX sqlite_autoindex_chat_settings_projection_1 (projection_key=?)"
+          ]
+        },
+        "bb3886d955b0": {
+          "sql": "SELECT t.schema_version, t.thread_json, r.resume_json AS ur_resume_json, r.status AS ur_status, ",
+          "without": [
+            "SCAN t",
+            "SEARCH r USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SCAN t",
+            "SEARCH r USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      }
+    },
     "chat-navigation": {
       "bytes": 260096,
       "statements": 10,
@@ -114,6 +156,343 @@
             "SEARCH t USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
             "SEARCH a USING INDEX chat_attempt_thread_idx (thread_id=?)",
             "USE TEMP B-TREE FOR DISTINCT"
+          ]
+        }
+      }
+    },
+    "chat-thread": {
+      "bytes": 3148800,
+      "statements": 1967,
+      "plans": {
+        "17781ab1b521": {
+          "sql": "SELECT coalesce(max(last_sequence), 0) AS last_sequence FROM ( SELECT last_sequence FROM chat_th",
+          "without": [
+            "CO-ROUTINE (subquery-10)",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attempt_projection USING INDEX chat_attempt_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_streamed_response_projection USING INDEX chat_streamed_response_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_purge_projection USING INDEX sqlite_autoindex_chat_purge_projection_1 (thread_id=?)",
+            "SEARCH (subquery-10)"
+          ],
+          "with": [
+            "CO-ROUTINE (subquery-10)",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attempt_projection USING INDEX chat_attempt_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_streamed_response_projection USING INDEX chat_streamed_response_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_purge_projection USING INDEX sqlite_autoindex_chat_purge_projection_1 (thread_id=?)",
+            "SEARCH (subquery-10)"
+          ]
+        },
+        "183dac8f0c00": {
+          "sql": "SELECT schema_version, follow_up_json FROM thread_follow_up_projection WHERE thread_id = ?",
+          "without": [
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)"
+          ]
+        },
+        "3ebede8aaa9c": {
+          "sql": "SELECT schema_version, citation_json FROM chat_citation_projection WHERE thread_id = ? ORDER BY ",
+          "without": [
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        "4d0c4bb374ae": {
+          "sql": "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+          "without": [
+            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
+          ],
+          "with": [
+            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
+          ]
+        },
+        "51b1a4934b4d": {
+          "sql": "SELECT content_id, thread_id, content_role, body_text, digest, byte_length FROM chat_content_sto",
+          "without": [
+            "SEARCH chat_content_store USING INDEX sqlite_autoindex_chat_content_store_1 (content_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_content_store USING INDEX sqlite_autoindex_chat_content_store_1 (content_id=?)"
+          ]
+        },
+        "7ef0cdf95652": {
+          "sql": "SELECT schema_version, thread_json FROM chat_thread_projection WHERE thread_id = ?",
+          "without": [
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)"
+          ]
+        },
+        "b19ae621c7be": {
+          "sql": "SELECT resume_json, status, detail FROM usage_resume_projection WHERE aggregate_type = ? AND agg",
+          "without": [
+            "SEARCH usage_resume_projection USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?)"
+          ],
+          "with": [
+            "SEARCH usage_resume_projection USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?)"
+          ]
+        },
+        "d224b4ea0217": {
+          "sql": "SELECT schema_version, attachment_json FROM chat_attachment_projection WHERE thread_id = ? ORDER",
+          "without": [
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        "e27822b2c7bd": {
+          "sql": "SELECT schema_version, decision_json FROM chat_turn_route_projection WHERE thread_id = ? ORDER B",
+          "without": [
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        "ec700a845f72": {
+          "sql": "SELECT schema_version, work_item_json FROM thread_work_item_projection WHERE thread_id = ? ORDER",
+          "without": [
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        "f87b9ba32b17": {
+          "sql": "SELECT schema_version, turn_json FROM chat_turn_projection WHERE thread_id = ? ORDER BY sequence",
+          "without": [
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)"
+          ]
+        }
+      }
+    },
+    "chat-window": {
+      "bytes": 50176,
+      "statements": 171,
+      "plans": {
+        "1591534b65fb": {
+          "sql": "SELECT schema_version, attachment_json AS json FROM chat_attachment_projection WHERE thread_id =",
+          "without": [
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=? AND turn_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=? AND turn_id=?)"
+          ]
+        },
+        "17781ab1b521": {
+          "sql": "SELECT coalesce(max(last_sequence), 0) AS last_sequence FROM ( SELECT last_sequence FROM chat_th",
+          "without": [
+            "CO-ROUTINE (subquery-10)",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attempt_projection USING INDEX chat_attempt_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_streamed_response_projection USING INDEX chat_streamed_response_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_purge_projection USING INDEX sqlite_autoindex_chat_purge_projection_1 (thread_id=?)",
+            "SEARCH (subquery-10)"
+          ],
+          "with": [
+            "CO-ROUTINE (subquery-10)",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attempt_projection USING INDEX chat_attempt_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_streamed_response_projection USING INDEX chat_streamed_response_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "UNION ALL",
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)",
+            "UNION ALL",
+            "SEARCH chat_purge_projection USING INDEX sqlite_autoindex_chat_purge_projection_1 (thread_id=?)",
+            "SEARCH (subquery-10)"
+          ]
+        },
+        "183dac8f0c00": {
+          "sql": "SELECT schema_version, follow_up_json FROM thread_follow_up_projection WHERE thread_id = ?",
+          "without": [
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH thread_follow_up_projection USING INDEX sqlite_autoindex_thread_follow_up_projection_1 (thread_id=?)"
+          ]
+        },
+        "2389f6e92449": {
+          "sql": "SELECT schema_version, decision_json FROM chat_turn_route_projection WHERE turn_id = ?",
+          "without": [
+            "SEARCH chat_turn_route_projection USING INDEX sqlite_autoindex_chat_turn_route_projection_1 (turn_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_turn_route_projection USING INDEX sqlite_autoindex_chat_turn_route_projection_1 (turn_id=?)"
+          ]
+        },
+        "4d0c4bb374ae": {
+          "sql": "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+          "without": [
+            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
+          ],
+          "with": [
+            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
+          ]
+        },
+        "51b1a4934b4d": {
+          "sql": "SELECT content_id, thread_id, content_role, body_text, digest, byte_length FROM chat_content_sto",
+          "without": [
+            "SEARCH chat_content_store USING INDEX sqlite_autoindex_chat_content_store_1 (content_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_content_store USING INDEX sqlite_autoindex_chat_content_store_1 (content_id=?)"
+          ]
+        },
+        "7ef0cdf95652": {
+          "sql": "SELECT schema_version, thread_json FROM chat_thread_projection WHERE thread_id = ?",
+          "without": [
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)"
+          ]
+        },
+        "9bf2a731d915": {
+          "sql": "SELECT schema_version, citation_json AS json FROM chat_citation_projection WHERE thread_id = ? A",
+          "without": [
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=? AND turn_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_citation_projection USING INDEX chat_citation_projection_thread_turn_idx (thread_id=? AND turn_id=?)"
+          ]
+        },
+        "b19ae621c7be": {
+          "sql": "SELECT resume_json, status, detail FROM usage_resume_projection WHERE aggregate_type = ? AND agg",
+          "without": [
+            "SEARCH usage_resume_projection USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?)"
+          ],
+          "with": [
+            "SEARCH usage_resume_projection USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?)"
+          ]
+        },
+        "dd70819d3442": {
+          "sql": "SELECT turn_id, json_extract(turn_json, '$.supersedes') AS supersedes, json_type(turn_json, '$.r",
+          "without": [
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_turn_projection USING INDEX chat_turn_thread_sequence_idx (thread_id=?)"
+          ]
+        },
+        "e27822b2c7bd": {
+          "sql": "SELECT schema_version, decision_json FROM chat_turn_route_projection WHERE thread_id = ? ORDER B",
+          "without": [
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SEARCH chat_turn_route_projection USING INDEX chat_turn_route_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        "ec700a845f72": {
+          "sql": "SELECT schema_version, work_item_json FROM thread_work_item_projection WHERE thread_id = ? ORDER",
+          "without": [
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SEARCH thread_work_item_projection USING INDEX thread_work_item_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        "f00368c278b0": {
+          "sql": "SELECT schema_version, attachment_json AS json FROM chat_attachment_projection WHERE thread_id =",
+          "without": [
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=? AND turn_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_attachment_projection USING INDEX chat_attachment_projection_thread_turn_idx (thread_id=? AND turn_id=?)"
+          ]
+        },
+        "fdabca079bc5": {
+          "sql": "SELECT schema_version, turn_json FROM chat_turn_projection WHERE thread_id = ? AND turn_id = ?",
+          "without": [
+            "SEARCH chat_turn_projection USING INDEX sqlite_autoindex_chat_turn_projection_1 (turn_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_turn_projection USING INDEX sqlite_autoindex_chat_turn_projection_1 (turn_id=?)"
           ]
         }
       }
@@ -656,6 +1035,39 @@
       "statements": 8,
       "plans": {}
     },
+    "work-bootstrap": {
+      "bytes": 642048,
+      "statements": 4216,
+      "plans": {
+        "38491fed147b": {
+          "sql": "SELECT * FROM code_thread_projection WHERE thread_id = ?",
+          "without": [
+            "SEARCH code_thread_projection USING INDEX sqlite_autoindex_code_thread_projection_1 (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH code_thread_projection USING INDEX sqlite_autoindex_code_thread_projection_1 (thread_id=?)"
+          ]
+        },
+        "7eeb66dd0c45": {
+          "sql": "SELECT project_id, schema_version, project_type, lifecycle, pinned, project_json, aggregate_vers",
+          "without": [
+            "SEARCH project_projection USING INDEX sqlite_autoindex_project_projection_1 (project_id=?)"
+          ],
+          "with": [
+            "SEARCH project_projection USING INDEX sqlite_autoindex_project_projection_1 (project_id=?)"
+          ]
+        },
+        "7ef0cdf95652": {
+          "sql": "SELECT schema_version, thread_json FROM chat_thread_projection WHERE thread_id = ?",
+          "without": [
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)"
+          ],
+          "with": [
+            "SEARCH chat_thread_projection USING INDEX sqlite_autoindex_chat_thread_projection_1 (thread_id=?)"
+          ]
+        }
+      }
+    },
     "work-navigation": {
       "bytes": 642048,
       "statements": 4224,
@@ -693,6 +1105,21 @@
       "bytes": 1024,
       "statements": 8,
       "plans": {}
+    },
+    "work-turns-window": {
+      "bytes": 94208,
+      "statements": 9,
+      "plans": {
+        "7eeb66dd0c45": {
+          "sql": "SELECT project_id, schema_version, project_type, lifecycle, pinned, project_json, aggregate_vers",
+          "without": [
+            "SEARCH project_projection USING INDEX sqlite_autoindex_project_projection_1 (project_id=?)"
+          ],
+          "with": [
+            "SEARCH project_projection USING INDEX sqlite_autoindex_project_projection_1 (project_id=?)"
+          ]
+        }
+      }
     }
   }
 }

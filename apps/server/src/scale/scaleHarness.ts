@@ -46,6 +46,17 @@ export function scaleReads(
       path: `/api/code/threads/${seeded.liveCode.threadId}/operations/${seeded.liveCode.operationId}/events?afterCursor=0`,
     },
     { name: "work-thread", path: `/api/work/threads/${seeded.firstThreadIds.work}` },
+    {
+      name: "work-turns-window",
+      path: `/api/work/turns/window/${seeded.firstThreadIds.work}?limit=30`,
+    },
+    { name: "chat-bootstrap", path: "/api/chat/bootstrap" },
+    { name: "work-bootstrap", path: "/api/work/threads/bootstrap" },
+    { name: "chat-thread", path: `/api/chat/threads/${seeded.firstThreadIds.chat}` },
+    {
+      name: "chat-window",
+      path: `/api/chat/threads/${seeded.firstThreadIds.chat}/window?limit=30`,
+    },
   ];
 }
 

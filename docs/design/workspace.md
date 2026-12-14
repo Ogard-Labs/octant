@@ -2938,7 +2938,9 @@ Host list and thread reads have their own budgets, recorded in
 on a seeded store of 6,000 threads (2,000 each of Chat, Work and Code, 30%
 archived, a few long transcripts and 28 live runs). For each read the phone or
 a window makes (the three navigation reads, the first archived Code and Work
-pages, a Code thread's record, window and operation events, and a Work thread)
+pages, a Code thread's record, window and operation events, a Work thread and
+its newest-turns window, a Chat thread and its window, and the Chat and Work
+inbox bootstraps the phone's list loads)
 the budget names response bytes, SQLite statements and the query plan of every
 statement. Wall time is reported only, by the scheduled `scale-evidence`
 workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
@@ -2954,7 +2956,11 @@ The shell's commit fan-out has ceilings measured over 1,500 listed threads
 tool no more than zero times, and one changed row commits the sidebar once. The
 thread pane re-renders on any revision bump because the app passes it inline
 callbacks. The test stops at 1,500 rows because the sidebar mounts every listed
-row and the jsdom renderer runs out of memory at 6,000.
+row and the jsdom renderer runs out of memory at 6,000. This is narrower than
+the target of zero commits for every surface over 6,000 rows: the thread pane,
+transcript, pane header and dock still commit once per unchanged refetch,
+until the callbacks the app hands the pane are stable. The maintainer has not
+yet accepted the narrower ceiling.
 
 The window build marks every `Schema` call pure and treats every workspace
 package's `src` as free of import-time side effects, so the package barrels do

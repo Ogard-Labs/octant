@@ -144,6 +144,11 @@ const LABELS: Readonly<Record<string, string>> = {
   "code-conversation-window": "The phone's newest-turns read of a long Code thread",
   "code-operation-events": "The phone's read of a running Code turn's frames",
   "work-thread": "The phone's read of one Work thread",
+  "work-turns-window": "The phone's newest-turns read of a Work thread",
+  "chat-bootstrap": "The phone's Chat inbox list read",
+  "work-bootstrap": "The phone's Work inbox list read",
+  "chat-thread": "The phone's read of one Chat thread",
+  "chat-window": "The phone's newest-turns read of a Chat thread",
 };
 
 function recordBudget(): void {
