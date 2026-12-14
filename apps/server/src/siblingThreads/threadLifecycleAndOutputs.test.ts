@@ -321,6 +321,54 @@ describe("structured output validation and octant_submit_output", () => {
       close();
     }
   });
+
+  it("a send with an output schema to a thread a workflow step holds answers output-busy and starts nothing", async () => {
+    const outputs = new StructuredOutputStore();
+    const ops: Array<unknown> = [];
+    const thread = makeThread({ id: threadId, projectId, title: "Step thread" });
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => randomUUID(),
+      clock: () => "2026-12-14T00:00:00.000Z",
+      readThread: () => thread,
+      listThreads: () => [thread],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCodeCommand: async () => ({ kind: "thread-updated", thread }) as never,
+      executeCodeOperation: async (_window, command) => {
+        ops.push(command);
+        return { kind: "provider-turn-state", state: "running" } as never;
+      },
+      stagePrompt: async (_window, _thread, text) => ({ text }) as never,
+      readTranscript: () => [],
+      structuredOutputs: outputs,
+      askApproval: async () => "approved",
+    });
+    outputs.hold(
+      String(threadId),
+      {
+        key: "claim",
+        turnId: "step-turn",
+        redact: (value) => ({ status: "redacted", value, withheld: false }),
+        maxValueBytes: 1_024,
+        admit: () => "accepted",
+      },
+      { type: "object" },
+    );
+
+    const sent = await lifecycle.sendDirect({
+      windowId,
+      callerThreadId: String(threadId),
+      strict: false,
+      reference: `${String(threadId)}@${String(projectId)}`,
+      message: "Return JSON",
+      mode: "auto",
+      outputSchema: { type: "object" },
+    });
+
+    expect(sent).toMatchObject({ isError: true, result: { error: "output-busy" } });
+    expect(ops).toEqual([]);
+    expect(outputs.hasExpectedSchema(String(threadId))).toBe(false);
+  });
 });
 
 describe("octant_send_to_user mid-turn verbatim messaging", () => {
