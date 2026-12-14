@@ -716,6 +716,13 @@ export function useThreadTranscriptRows(
                   key={`before-${String(content.contentId)}-${String(itemIndex)}`}
                   testID={`mobile-chat-handoff-${String(content.contentId)}`}
                 />
+              ) : annotation.kind === "steered-message" ? (
+                <SteeredMessages
+                  key={`steered-before-${String(content.contentId)}-${String(itemIndex)}`}
+                  replyDetail={replyDetail}
+                  steered={[annotation.entry]}
+                  testID={`mobile-chat-steered-${String(content.contentId)}-${String(itemIndex)}`}
+                />
               ) : (
                 <Text
                   key={`described-before-${String(content.contentId)}-${String(itemIndex)}`}
@@ -804,6 +811,13 @@ export function useThreadTranscriptRows(
                   key={`after-${String(content.contentId)}-${String(itemIndex)}`}
                   testID={`mobile-chat-handoff-after-${String(content.contentId)}-${String(itemIndex)}`}
                 />
+              ) : annotation.kind === "steered-message" ? (
+                <SteeredMessages
+                  key={`steered-after-${String(content.contentId)}-${String(itemIndex)}`}
+                  replyDetail={replyDetail}
+                  steered={[annotation.entry]}
+                  testID={`mobile-chat-steered-${String(content.contentId)}-${String(itemIndex)}`}
+                />
               ) : (
                 <Text
                   key={`described-after-${String(content.contentId)}-${String(itemIndex)}`}
@@ -828,6 +842,13 @@ export function useThreadTranscriptRows(
                   entry={annotation.entry}
                   key={`trailing-${String(itemIndex)}`}
                   testID={`mobile-chat-handoff-trailing-${String(itemIndex)}`}
+                />
+              ) : annotation.kind === "steered-message" ? (
+                <SteeredMessages
+                  key={`steered-trailing-${String(itemIndex)}`}
+                  replyDetail={replyDetail}
+                  steered={[annotation.entry]}
+                  testID={`mobile-chat-steered-trailing-${String(itemIndex)}`}
                 />
               ) : (
                 <Text

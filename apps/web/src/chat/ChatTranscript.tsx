@@ -79,6 +79,7 @@ import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCard
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
+import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   LoadEarlierMessages,
@@ -885,6 +886,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
               steered={turn.steeredResults}
             />
             <SteeredHelperQuestions steered={turn.steeredQuestions} />
+            <SteeredMessages steered={turn.steeredMessages} />
             <SideTaskInline
               last={detached === undefined && String(turn.id) === String(turns.at(-1)?.id)}
               loadedTurnIds={loadedTurnIds}

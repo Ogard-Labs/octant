@@ -1,3 +1,4 @@
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { decodeChatThreadView, type ChatThreadView } from "@octant/contracts/chat";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -638,6 +639,33 @@ describe("ThreadExportService", () => {
         threadId,
       }),
     ).toEqual({ kind: "refused", reason: "not-found" });
+  });
+
+  it("a Chat export lists a steered message as the person's, after its turn's reply", async () => {
+    const steeredAt = decodeUtcTimestamp("2026-10-03T18:00:05.000Z");
+    const view = chatView();
+    const chat = {
+      ...view,
+      turns: view.turns.map((turn) => ({
+        ...turn,
+        steeredMessages: [
+          { messageId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", body: "Keep it short.", steeredAt },
+        ],
+      })),
+    };
+    const outcome = await service({ chat }).exportThread(windowId as never, "local-window", {
+      mode: "chat",
+      threadId,
+    });
+    expect(outcome.kind).toBe("exported");
+    if (outcome.kind !== "exported") return;
+    expect(
+      outcome.bundle.transcript.entries.map((entry) => [entry.role, entry.text, entry.occurredAt]),
+    ).toEqual([
+      ["user", "What should we ship first?", now],
+      ["assistant", "Start with the transcript.", now],
+      ["user", "Keep it short.", steeredAt],
+    ]);
   });
 
   it("exports a Work thread's journaled transcript and completion evidence", async () => {

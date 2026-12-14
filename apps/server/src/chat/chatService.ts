@@ -19,6 +19,7 @@ import {
 } from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
 import {
+  chatTurnMessageWithSteered,
   describedImageText,
   questionnaireAnswerValues,
   validateQuestionnaireAnswer,
@@ -321,6 +322,7 @@ import {
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import type { ReviewedModelManifest } from "../providers/reviewedModelManifest";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { createDiagnosticsFailureIncidentEvent } from "../diagnosticsExportService";
 import { ChatAttachmentStore } from "./chatAttachmentStore";
 import {
@@ -4510,6 +4512,12 @@ export class ChatService {
     // Each carried attempt's id in the source and in the branch: the apps
     // its connector calls named follow it to the branch.
     const carriedAttempts: Array<{ readonly from: string; readonly to: string }> = [];
+    // What the person said while each carried turn ran, with the branch's own
+    // turn it now belongs to.
+    const carriedSteered: Array<{
+      readonly turnKey: string;
+      readonly messages: NonNullable<ChatTurn["steeredMessages"]>;
+    }> = [];
     const omittedAttachmentCount = 0;
     for (const sourceTurn of carried) {
       const userContent = contentById.get(String(sourceTurn.userMessageRef.contentId));
@@ -4593,6 +4601,8 @@ export class ChatService {
           }),
         );
       }
+      if (sourceTurn.steeredMessages !== undefined && sourceTurn.steeredMessages.length > 0)
+        carriedSteered.push({ turnKey: String(turnId), messages: sourceTurn.steeredMessages });
       branchTurns.push(
         decodeChatTurn({
           id: turnId,
@@ -4661,31 +4671,53 @@ export class ChatService {
         }
       : undefined;
     await this.#scratchStore.acquire(branch.id);
+    // The branch, its turns and what the person steered into them commit as
+    // one unit: a steered record that fails to journal takes the branch back,
+    // so a retry with the same branch id can make the whole copy.
     this.#journalNewThread(branch.id, inheritedMark, () =>
-      this.#persistence.journal.append(
-        {
-          aggregate: { aggregateType: "chat-thread", aggregateId: branch.id },
-          expectedVersion: 0,
-          events: [
-            this.#pending("chat.thread-created@1", { kind: "thread-created", thread: branch }),
-            ...branchTurns.map((turn) =>
-              this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
-            ),
-            this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
-          ],
-        },
-        {
-          beforeEvents: (connection) => {
-            for (const content of copiedContent) this.#writePreparedContent(connection, content);
-            copyThreadConnectorApps(connection, {
-              mode: "chat",
-              fromThreadId: String(source.id),
-              toThreadId: String(branch.id),
-              turns: carriedAttempts,
-            });
+      this.#persistence.journal.transaction(() => {
+        this.#persistence.journal.append(
+          {
+            aggregate: { aggregateType: "chat-thread", aggregateId: branch.id },
+            expectedVersion: 0,
+            events: [
+              this.#pending("chat.thread-created@1", { kind: "thread-created", thread: branch }),
+              ...branchTurns.map((turn) =>
+                this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+              ),
+              this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+            ],
           },
-        },
-      ),
+          {
+            beforeEvents: (connection) => {
+              for (const content of copiedContent) this.#writePreparedContent(connection, content);
+              copyThreadConnectorApps(connection, {
+                mode: "chat",
+                fromThreadId: String(source.id),
+                toThreadId: String(branch.id),
+                turns: carriedAttempts,
+              });
+            },
+          },
+        );
+        // Journaled beside their turns, as records of the branch's own turns;
+        // without them the branch forgets what the person said while a carried
+        // turn ran, as a Work fork would.
+        for (const { turnKey, messages } of carriedSteered) {
+          for (const message of messages) {
+            journalThreadMessageSteered(this.#persistence.journal, {
+              mode: "chat",
+              threadId: String(branch.id),
+              turnKey,
+              messageId: message.messageId,
+              body: message.body,
+              steeredAt: message.steeredAt,
+              uuid: this.#uuid,
+              actor: { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
+            });
+          }
+        }
+      }),
     );
     return { kind: "thread-created", thread: settled };
   }
@@ -5110,7 +5142,12 @@ export class ChatService {
           }),
         );
       }
-      const prompt = content.body;
+      // What the person said in the turn includes what they sent while it ran,
+      // so the retried session hears it too; a command stays alone so it is
+      // never extended into a longer one.
+      const prompt = content.body.trimStart().startsWith("/")
+        ? content.body
+        : chatTurnMessageWithSteered(content.body, turn.steeredMessages);
       const retryExecutionThread: ChatThread =
         executionContext?.continuesOnThreadAccount === true
           ? thread
@@ -8092,13 +8129,16 @@ export class ChatService {
       // carries both ahead of the person's message.
       const describedWords = describedWordsOf(turn, contentById);
       const attachedTexts = priorTurnAttachedTexts?.get(String(turn.id)) ?? [];
+      // What the person sent while the turn ran follows their message, so a
+      // rebuilt history holds the words the original runtime heard.
+      const message = chatTurnMessageWithSteered(stored.body, turn.steeredMessages);
       const userText =
         describedWords.length === 0 && attachedTexts.length === 0
-          ? stored.body
-          : [...describedWords, ...attachedTexts, stored.body].join("\n\n");
+          ? message
+          : [...describedWords, ...attachedTexts, message].join("\n\n");
       const userSource = { kind: "message", referenceId: String(stored.contentId) } as const;
       const userTokens = Math.max(16, Math.ceil(userText.length / 4));
-      const compactedUser = compactedEntry(userSource, stored.body, userTokens);
+      const compactedUser = compactedEntry(userSource, message, userTokens);
       const entries =
         compactedUser !== undefined
           ? [compactedUser]
@@ -8107,7 +8147,7 @@ export class ChatService {
                 this.#contextEntry(
                   thread,
                   "conversation",
-                  stored.body,
+                  message,
                   userTokens,
                   "compressible",
                   userSource,
@@ -9687,7 +9727,11 @@ export class ChatService {
                 source: { kind: "message", referenceId: String(user.contentId) },
                 role: "user",
                 exchangeKey,
-                content: [...describedWords, ...attachedTexts, user.body].join("\n\n"),
+                content: [
+                  ...describedWords,
+                  ...attachedTexts,
+                  chatTurnMessageWithSteered(user.body, turn.steeredMessages),
+                ].join("\n\n"),
               },
             ];
       const attempt = chatTurnAnsweredAttempt(turn);

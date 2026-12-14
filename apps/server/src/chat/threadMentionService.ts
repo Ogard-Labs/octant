@@ -919,6 +919,7 @@ export function createChatThreadMentionDirectory(input: {
       readonly supersedes?: string | undefined;
       readonly userMessageRef: { readonly contentId: unknown };
       readonly createdAt: UtcTimestamp;
+      readonly steeredMessages?: SteeredMentionMessages | undefined;
       readonly attempts: ReadonlyArray<{
         readonly outcome: string;
         readonly providerInstanceId?: ProviderInstanceId;
@@ -974,6 +975,7 @@ export function createChatThreadMentionDirectory(input: {
         if (prompt !== undefined && prompt.trim().length > 0) {
           entries.push({ role: "user", text: truncateEntry(prompt), occurredAt: turn.createdAt });
         }
+        entries.push(...steeredMentionEntries(turn.steeredMessages));
         // Same honesty rule the Work and Code directories below apply: a
         // mention hands the conversation to another model, and after a retry
         // an abandoned fragment would reach it side by side with the answer,

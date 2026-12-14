@@ -295,7 +295,8 @@ default and can be shared among the person's own computers.
   were.
 - **What the distiller reads.** Only what the person wrote in the thread and
   its title: never the agent's answers, tool output, attachments, or files. A
-  message steered into a running Work or Code turn is read with the prompts, in
+  message steered into a running Chat, Work or Code turn (Chat since maintainer
+  decision, 2026-12-13) is read with the prompts, in
   the order it was said, on its own mark as a prompt is, and it counts as the
   newest thing the person wrote when the sweep decides whether a thread has
   anything new. A thread's newest steered messages are read (as many as the
