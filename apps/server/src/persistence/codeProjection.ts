@@ -728,6 +728,24 @@ export function readListedCodeThreads(connection: SqliteConnection): ReadonlyArr
   return readCodeThreadRows(connection, "WHERE t.lifecycle != 'archived'", []);
 }
 
+/**
+ * The active threads that run in a folder of their own below their Project's
+ * root: the only Code threads that add a skill root. Skill discovery runs while
+ * the host starts, and decoding every thread there cost about 30 ms a read at
+ * 6,000 threads.
+ */
+export function readCodeThreadsWithOwnWorkingDirectory(
+  connection: SqliteConnection,
+): ReadonlyArray<CodeThread> {
+  return readCodeThreadRows(
+    connection,
+    `WHERE t.lifecycle = 'active'
+       AND json_extract(t.thread_json, '$.workingDirectory') IS NOT NULL
+       AND json_extract(t.thread_json, '$.workingDirectory') != '.'`,
+    [],
+  );
+}
+
 export interface ArchivedThreadsPage {
   /** Only threads older than this one (`updatedAt` then `id`) are read. */
   readonly before?: { readonly updatedAt: string; readonly id: string };
