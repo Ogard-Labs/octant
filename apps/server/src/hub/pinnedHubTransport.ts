@@ -205,13 +205,14 @@ async function openRoute(target: HubTransportTarget, network: HubNetwork, signal
     signal?.throwIfAborted();
     if (target.current?.() === false) throw new Error("The computer link changed.");
     try {
+      const start = performance.now();
       const secure = await openPinnedSocket(
         { origin, pin: target.pin },
         network,
         signal,
         index + 1 < origins.length ? 1000 : undefined,
       );
-      target.routes?.connected(origin);
+      target.routes?.connected(origin, performance.now() - start);
       return { secure, host: new URL(origin).host };
     } catch (error) {
       // Never try another route after a TLS refusal or an ambiguous write.

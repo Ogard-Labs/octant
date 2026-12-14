@@ -127,7 +127,10 @@ async function proveRoutes(
   peer: ComputerEndpoint,
   options: DirectLinkOptions,
   current: () => boolean,
-): Promise<ComputerEndpoint | undefined> {
+): Promise<
+  { readonly peer: ComputerEndpoint; readonly timings: ReadonlyMap<string, number> } | undefined
+> {
+  const timings = new Map<string, number>();
   const candidates = [peer.origin, ...(peer.routes ?? [])];
   if (
     !candidates.every(originIsPrivate) ||
@@ -144,6 +147,7 @@ async function proveRoutes(
     const signal = AbortSignal.timeout(candidates.length === 1 ? 10000 : 2000);
     try {
       const fetch = options.transport({ origin, pin: listenerPinFromDigest(peer.pin), current });
+      const start = options.now();
       const response = await fetch(url.toString(), { signal });
       if (!response.ok) return undefined;
       const hello = decodeHostAnswer(HostHelloV1)(await response.json());
@@ -154,6 +158,7 @@ async function proveRoutes(
         !helloIsProven(hello, nonce, options.now())
       )
         return undefined;
+      timings.set(origin, Math.max(0, options.now() - start));
       proven.push(origin);
     } catch (error) {
       // The host may advertise a LAN we cannot reach. Only unavailability
@@ -163,7 +168,7 @@ async function proveRoutes(
   }
   const [origin, ...routes] = proven;
   if (!origin) return undefined;
-  return peer.routes ? { ...peer, origin, routes } : peer;
+  return { peer: peer.routes ? { ...peer, origin, routes } : peer, timings };
 }
 
 function singleOrigin({ routes: _routes, ...peer }: ComputerEndpoint): ComputerEndpoint {
@@ -202,7 +207,11 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   const { legacy, identity, now } = options;
   const verifier = new HubLinkVerifier({ now });
   const links = new Map<string, LinkState>();
-  function verifiedRoutes(change: ComputerLinkChanged, version: number) {
+  function verifiedRoutes(
+    change: ComputerLinkChanged,
+    version: number,
+    timings?: ReadonlyMap<string, number>,
+  ) {
     if (!change.access || !change.peer.routes?.length) return;
     const latest = options.journal.latestAggregateEvent({
       aggregateType: routeAggregateType,
@@ -214,6 +223,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       now,
       latest?.aggregateVersion ?? 0,
       saved?.linkVersion === version ? saved.order : null,
+      timings,
     );
   }
   const rows = options.connection
@@ -416,6 +426,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       return { status: "saved" as const, version: command.expectedOrderVersion + 1 };
     }
     const local = identity();
+    let timings: ReadonlyMap<string, number> | undefined;
     let peer = command.kind === "approve" ? command.peer : previous?.change.peer;
     if (
       !peer ||
@@ -428,8 +439,10 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         return refuse("Check the private listener and the selected access.");
       if (previous && previous.change.peer.fingerprint !== peer.fingerprint)
         return refuse("The computer identity changed. Pair it again.");
-      peer = await proveRoutes(peer, options, () => current() && links.get(id) === previous);
-      if (!peer) return refuse("Could not verify the computer at its private address.");
+      const proof = await proveRoutes(peer, options, () => current() && links.get(id) === previous);
+      if (!proof) return refuse("Could not verify the computer at its private address.");
+      peer = proof.peer;
+      timings = proof.timings;
       if (!endpoint() || !validAccess(command.access, now()))
         return refuse("Review this link again.");
       if (command.access.useWake) {
@@ -493,7 +506,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         saveOrder(id, command.expectedVersion + 1, retained.version, retained.order, actor);
     });
     links.set(id, {
-      routes: verifiedRoutes(payload, command.expectedVersion + 1),
+      routes: verifiedRoutes(payload, command.expectedVersion + 1, timings),
       version: command.expectedVersion + 1,
       change: payload,
       useVersion: previous?.useVersion ?? 0,

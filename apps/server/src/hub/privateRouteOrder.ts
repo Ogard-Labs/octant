@@ -7,10 +7,11 @@ type Routing = NonNullable<ComputerLinkInventory["links"][number]["routing"]>;
  * gets its own observations even when another link uses these addresses. */
 export class PrivateComputerRoutes {
   readonly #origin: string;
-  readonly #automatic: readonly string[];
+  readonly #verified: readonly string[];
+  readonly #lan: ReadonlySet<string>;
   readonly #now: () => number;
   readonly #retryAfter = new Map<string, number>();
-  readonly #connected = new Set<string>();
+  readonly #latency: Map<string, number>;
   #last: string | undefined;
   #order: readonly string[] | null = null;
   #version: number;
@@ -20,17 +21,26 @@ export class PrivateComputerRoutes {
     now: () => number,
     version: number,
     order: readonly string[] | null,
+    timings?: ReadonlyMap<string, number>,
   ) {
     this.#origin = peer.origin;
     this.#now = now;
     const lan = (origin: string) =>
       classifyRemoteListenerAddress(new URL(origin).hostname.replace(/^\[|\]$/g, "")) ===
       "lan-private";
-    this.#automatic = [peer.origin, ...(peer.routes ?? [])].sort(
-      (a, b) => Number(lan(b)) - Number(lan(a)),
-    );
+    this.#verified = [peer.origin, ...(peer.routes ?? [])];
+    this.#lan = new Set(this.#verified.filter(lan));
+    this.#latency = new Map(timings);
     this.#version = version;
     if (order && this.accepts(order)) this.#order = [...order];
+  }
+
+  #preferred() {
+    if (this.#order) return this.#order;
+    const elapsed = (origin: string) => this.#latency.get(origin) ?? Number.MAX_SAFE_INTEGER;
+    return [...this.#verified].sort(
+      (a, b) => Number(this.#lan.has(b)) - Number(this.#lan.has(a)) || elapsed(a) - elapsed(b),
+    );
   }
 
   get version() {
@@ -50,8 +60,8 @@ export class PrivateComputerRoutes {
   accepts(order: readonly string[] | null) {
     return (
       order === null ||
-      (order.length === this.#automatic.length &&
-        this.#automatic.every((origin) => order.includes(origin)))
+      (order.length === this.#verified.length &&
+        this.#verified.every((origin) => order.includes(origin)))
     );
   }
 
@@ -69,13 +79,13 @@ export class PrivateComputerRoutes {
     return {
       version: this.#version,
       manual: this.#order !== null,
-      paths: (this.#order ?? this.#automatic).map((origin) => ({
+      paths: this.#preferred().map((origin) => ({
         origin,
         state: this.#retryAfter.has(origin)
           ? "unreachable"
           : this.#last === origin
             ? "last-used"
-            : this.#connected.has(origin)
+            : this.#latency.has(origin)
               ? "standby"
               : "untried",
       })),
@@ -85,20 +95,19 @@ export class PrivateComputerRoutes {
   candidates(origin: string) {
     if (origin !== this.#origin) throw new Error("The listener changed.");
     const now = this.#now();
-    return [...(this.#order ?? this.#automatic)].sort(
+    return [...this.#preferred()].sort(
       (a, b) => Number(this.#delayed(a, now)) - Number(this.#delayed(b, now)),
     );
   }
 
-  connected(origin: string) {
+  connected(origin: string, elapsedMs: number) {
     this.#retryAfter.delete(origin);
-    this.#connected.add(origin);
+    this.#latency.set(origin, elapsedMs);
     this.#last = origin;
   }
 
   failedDial(origin: string) {
     this.#retryAfter.set(origin, this.#now() + 30_000);
-    this.#connected.delete(origin);
     if (this.#last === origin) this.#last = undefined;
   }
 }

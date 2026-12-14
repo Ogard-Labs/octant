@@ -292,6 +292,79 @@ function makeAskerService(
 }
 
 describe("standalone computers", () => {
+  it("prefers the quicker verified LAN address and keeps a slower manual choice", async () => {
+    const network = new HubTestNetwork();
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    let now = Date.now();
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      now: () => now,
+      directTransport: (transport) => (target) => async (url, init) => {
+        now += target.origin.includes("192.168.0.2")
+          ? 80
+          : target.origin.includes("192.168.0.3")
+            ? 12
+            : 4;
+        return transport(target)(url, init);
+      },
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      lanAddresses: ["192.168.0.2", "192.168.0.3"],
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    for (const [host, other] of [
+      [laptop, studio],
+      [studio, laptop],
+    ] as const) {
+      const peer = other.direct.endpoint();
+      if (!peer) throw Error("Missing private endpoint.");
+      expect(
+        await host.direct.change(
+          {
+            kind: "approve",
+            peer,
+            expectedVersion: 0,
+            access: {
+              incoming: host === studio ? "view" : "off",
+              outgoing: host === laptop,
+              projects: [grantedProjectId],
+              sendMoves: false,
+              receiveMoves: false,
+            },
+          },
+          actor,
+          () => true,
+        ),
+      ).toMatchObject({ status: "saved" });
+    }
+    const peer = studio.direct.endpoint();
+    if (!peer) throw Error("Missing private endpoint.");
+    const dials = network.dialled.length;
+    expect((await laptop.remoteThreads.list(peer.id)).status).toBe("listed");
+    expect(network.dialled.slice(dials)).toEqual(["192.168.0.3"]);
+    expect(
+      await laptop.direct.change(
+        {
+          kind: "order-routes",
+          id: peer.id,
+          expectedVersion: 1,
+          expectedOrderVersion: 0,
+          order: [...(peer.routes ?? []), peer.origin],
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await laptop.remoteThreads.list(peer.id)).status).toBe("listed");
+    expect(network.dialled.slice(dials)).toEqual(["192.168.0.3", "192.168.0.2"]);
+  });
   it("uses proven private routes for one link and never resends after a lost response or changed permission", async () => {
     const network = new HubTestNetwork();
     const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
@@ -371,8 +444,8 @@ describe("standalone computers", () => {
       manual: false,
       version: 0,
       paths: [
-        { origin: fallback, state: "untried" },
-        { origin: b.origin, state: "untried" },
+        { origin: fallback, state: "standby" },
+        { origin: b.origin, state: "standby" },
       ],
     });
     const prior = laptop.direct.inventory();

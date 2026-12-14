@@ -33,16 +33,18 @@ participates in a group. Existing introductions still check for revocation.
 - Each sending computer prefers the local network by default. An owner at
   Full can order the already verified addresses for this direction, or
   return to automatic. All signed services on the link share this order
-  and the last observed result for each path. Observations come from real
-  connection attempts and clear on restart or reapproval. They do not
-  promise that a path is still online. Try another verified
-  private path only if the TCP connection fails. For 30 seconds after a
+  and the last observed result for each path. Within each network class,
+  automatic order favors the shortest observed connection time. Use the
+  signed verification round trip initially and update it on each successful
+  pinned handshake. Timings clear on restart and refresh on reapproval.
+  A past success cannot guarantee current availability. Try another
+  verified private path only if the TCP connection fails. For 30 seconds after a
   failed dial, try the other approved routes first so consecutive messages
   and transfer parts avoid repeated delays. If they fail too, the original
   path remains available immediately. A successful connection clears that
   delay. Replacing the grant or restarting forgets it. No background probes
-  are needed. Check the grant before
-  each dial and again after TLS. A changed certificate, lost permission
+  are needed. Check the grant before each dial and again after TLS.
+  A changed certificate, lost permission
   or lost reply stops the request. Never resend an action on another path.
 - Each receiving host admits **View only**, **Work with approval** or
   **Full access** for all Projects or a selection. The initial review offers
