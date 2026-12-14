@@ -2062,13 +2062,15 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 /* On the open row's fill and under a press, the danger ink alone measured
    4.36:1 and 3.92:1 in dark, under the 4.5:1 a state word needs. A fifth of
-   the primary ink lifts it in either theme, as the meta ink steps up on lit
-   rows, and it still reads as the danger tone. */
+   the primary ink still measured 4.49:1 under a press; a quarter computes to
+   about 4.66:1 on the same measured fill. It lifts the word in either theme,
+   as the meta ink steps up on lit rows, and the word still reads as the
+   danger tone. */
 .sidebar-navigation__thread:is(:active, [aria-current="page"])
   .sidebar-navigation__thread-state-word[data-activity="failed"],
 .sidebar-navigation__thread:is(:active, [aria-current="page"])
   .sidebar-navigation__thread-word[data-activity="failed"] {
-  color: color-mix(in srgb, var(--oct-danger-fg) 80%, var(--octant-text-primary));
+  color: color-mix(in srgb, var(--oct-danger-fg) 75%, var(--octant-text-primary));
 }
 
 .sidebar-navigation__thread-when {
