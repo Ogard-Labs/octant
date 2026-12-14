@@ -294,22 +294,17 @@ the CLI. The hub depends on that:
   `octant server run`. A Mac that also runs the desktop app uses the same
   server; quitting the desktop app does not stop a hub
   ([decision H13](#decisions)).
-- **Starts and runs unattended, on every platform.** A hub must come back by
-  itself after a restart, a power cut, or an update, with no one logged in and
-  no window open, on macOS, Linux, and Windows alike. Turning the hub role on
-  therefore installs the server as a boot service, not the login service an
-  ordinary host uses, always running as the person's own account:
-  - macOS: a system launch daemon;
-  - Linux: a systemd user service with lingering turned on;
-  - Windows: a Windows service set to start automatically.
+- **Background startup.** The server runs under the person's own account
+  without an open window. Startup depends on the platform ([decision H13](#decisions)).
+  - On macOS, `octant hub enable --install-service` enables the same per-user
+    LaunchAgent as `octant server enable`. After a restart the Mac is
+    unavailable until that user signs in.
+  - Linux uses a systemd user service with lingering for startup at boot.
+  - Windows uses its automatic service for startup at boot.
 
-  Installing it needs administrator approval once. The service restarts the
-  server if it exits, and an update restarts it the same way. The CLI never
-  runs an administrator command on its own: it runs the step only when the
-  person passes `--install-service` (or `--remove-service` to undo it), and
-  otherwise prints the one command. Rationale: an administrator step that
-  runs because a command was typed for something else is the surprise the
-  person did not approve.
+  Where a boot service needs administrator approval, the CLI runs that step
+  only with `--install-service` (or `--remove-service` to undo it). Otherwise it
+  prints the command for the person to run.
   - **Secrets at boot.** A platform's login-bound secret store (the macOS
     login keychain, a Linux desktop keyring, Windows Credential Manager) is
     not reliably open before someone logs in. So on every platform the hub
@@ -658,7 +653,18 @@ otherwise.
   ([decision H37](#decisions); built, maintainer decision 2026-11-28).
   Settings › Remote access shows a visual connections map and a full
   keyboard-accessible list equivalent derived from this computer, this window's
-  federation registry, and the hub roster:
+  federation registry, and the hub roster.
+  - **Add computer** focuses the existing direct pairing field when this
+    window supports pairing. It submits nothing.
+  - **Map** and **List** share a name and address search. Keep this computer
+    visible as the starting point. Show how many matching remote computers
+    are connected. Keep selection across filters and views so a person can
+    find each endpoint separately, then review all selected pairs together.
+    Map zoom changes only the display. Fit returns to the available width.
+  - Show **Reconnect** in both views when the existing connection permits a
+    retry. Retry only that computer, on request. A change of identity or a
+    revoked, lost or expired device key calls for pairing again. Show why
+    beside the affected computer.
   - Every direct edge separates transport path (**LAN** or **Tailscale**,
     classified purely from the listener address this window uses; the hub is
     never a transport path) from trust reason (**Paired by you** or
@@ -667,8 +673,9 @@ otherwise.
     window with `guest-not-confirmed` shows `Waiting for that computer to
 confirm you`, and a member held locally under Confirm new members shows as
     unconfirmed.
-  - Edges between two other hub members come strictly from the hub roster and
-    are drawn unmeasured as `Both in the hub`.
+  - The list identifies two other computers in the same roster as
+    `Both in the hub`. The map only draws this device’s own connections.
+    Shared membership alone says nothing about a working link between peers.
   - Dragging between two machines or multi-selecting machines lists, per pair,
     what linking them would start. Only pairs with this computer at one end
     start an existing local flow (direct pairing or hub join-code creation);

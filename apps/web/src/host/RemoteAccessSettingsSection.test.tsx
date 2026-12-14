@@ -138,6 +138,26 @@ function bridge(
 }
 
 describe("RemoteAccessSettingsSection", () => {
+  it("takes me from Connections to the pairing field without submitting a code", async () => {
+    const user = userEvent.setup();
+    const pairWithPairingCode = vi.fn();
+    render(
+      <RemoteAccessSettingsSection
+        bridge={bridge(off)}
+        pairedComputers={{
+          pairWithPairingCode,
+          listPairedComputers: async () => [],
+          forgetPairedComputer: vi.fn(),
+          settlePairedComputer: vi.fn(),
+          requestPairedComputer: vi.fn(),
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Add computer" }));
+    expect(screen.getByRole("textbox", { name: "Pairing code" })).toHaveFocus();
+    expect(pairWithPairingCode).not.toHaveBeenCalled();
+  });
+
   it("focuses the real listener form when the setup journey continues here", async () => {
     render(<RemoteAccessSettingsSection bridge={bridge(off)} focusedSetting="remote-listener" />);
 
@@ -233,7 +253,6 @@ describe("RemoteAccessSettingsSection", () => {
   });
 
   it("keeps asking for a pasted certificate when moving a listener that serves one", async () => {
-    const user = userEvent.setup();
     const host = bridge(listening);
     render(<RemoteAccessSettingsSection bridge={host} />);
 

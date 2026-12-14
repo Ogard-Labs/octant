@@ -347,8 +347,9 @@ Turning off desktop startup takes effect at the next login.
 
 Headless installations use `octant server enable` and `octant server disable`.
 The Linux headless unit starts with the user's default target, including at
-boot when the account has lingering enabled. A macOS headless login agent
-starts at login and the hub's launch daemon can start before login. Headless
+boot when the account has lingering enabled. On macOS the headless host
+starts at sign-in through the user's LaunchAgent, including on a Mac running
+the hub role. After a restart, the host is unavailable until sign-in. Headless
 services run without a desktop window or tray. Startup reuses the host's
 existing listener, pairing and thread recovery rules.
 

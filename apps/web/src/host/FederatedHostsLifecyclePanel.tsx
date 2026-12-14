@@ -27,7 +27,9 @@ const STATE_LABELS: Readonly<Record<FederatedHostLifecycleSnapshot["state"], str
   unavailable: "Unavailable",
 };
 
-function guidanceCopy(snapshot: FederatedHostLifecycleSnapshot): string | undefined {
+export function hostConnectionGuidance(
+  snapshot: FederatedHostLifecycleSnapshot,
+): string | undefined {
   if (snapshot.reasonCode === "expired" || snapshot.expiry?.expired === true) {
     return "This browser's device credential expired. Re-pair to restore access.";
   }
@@ -147,7 +149,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
     >
       <ul className="setgroup federated-hosts-lifecycle__list">
         {snapshots.map((snapshot) => {
-          const guidance = guidanceCopy(snapshot);
+          const guidance = hostConnectionGuidance(snapshot);
           const busy = busyHostId === snapshot.hostId;
           const isLocal = snapshot.hostId === LOCAL_HOST_ID;
           return (

@@ -1214,13 +1214,17 @@ export function RemoteAccessSettingsSection({
           hub={hub}
           hubRevision={hubRevision}
           listenerStatus={status}
-          onStartDirectPairing={(node) => {
-            setPairingPromptName(node.displayName);
-            const target = document.querySelector<HTMLElement>(
-              '[data-setting-id="paired-computers-code"] textarea',
-            );
-            target?.focus();
-          }}
+          onStartDirectPairing={
+            pairedComputers === undefined
+              ? undefined
+              : (node) => {
+                  setPairingPromptName(node?.displayName);
+                  const target = document.querySelector<HTMLElement>(
+                    '[data-setting-id="paired-computers-code"] textarea',
+                  );
+                  target?.focus();
+                }
+          }
         />
       )}
       {hub === undefined ? null : (

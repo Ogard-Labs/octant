@@ -1,9 +1,19 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { createHostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
+import { createHostReadModelCache } from "@octant/client-runtime/host-federation-merged-reads";
+import {
+  createClientHostRegistry,
+  createInMemoryClientHostRegistryStorage,
+} from "@octant/client-runtime/host-federation-registry";
+import { createHostFederationTransports } from "@octant/client-runtime/host-federation-transports";
+import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
+import { decodeHostId } from "@octant/contracts/host";
 import type { MachineConnectionMapInput } from "@octant/domain";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
+import { HostFederationStackContext } from "./useHostFederationLifecycle";
 
 const FIXTURE: MachineConnectionMapInput = {
   local: {
@@ -102,6 +112,90 @@ function hubBridge() {
 }
 
 describe("MachineConnectionsMap", () => {
+  it("retries only the chosen computer and explains when a new pairing is needed", async () => {
+    const user = userEvent.setup();
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const deviceKeyStore = createInMemoryDeviceKeyStore();
+    const transports = createHostFederationTransports({ registry, deviceKeyStore });
+    const cache = createHostReadModelCache();
+    const lifecycle = createHostFederationLifecycle({
+      registry,
+      deviceKeyStore,
+      transports,
+      cache,
+    });
+    const laptop = decodeHostId("11111111-1111-4111-8111-111111111111");
+    vi.spyOn(lifecycle, "list").mockReturnValue([
+      {
+        hostId: laptop,
+        kind: "remote",
+        displayName: "Laptop",
+        state: "stale",
+        health: "stale",
+        actions: { canReconnect: true, canRemove: true, canRevoke: false },
+      },
+      {
+        hostId: decodeHostId("22222222-2222-4222-8222-222222222222"),
+        kind: "remote",
+        displayName: "Studio",
+        state: "unauthorized",
+        health: "unauthorized",
+        reasonCode: "host-changed",
+        actions: { canReconnect: false, canRemove: true, canRevoke: false },
+      },
+    ]);
+    const reconnect = vi.spyOn(lifecycle, "reconnect").mockResolvedValue({
+      ok: false,
+      hostId: laptop,
+      reason: "Laptop is unreachable.",
+    });
+    render(
+      <HostFederationStackContext.Provider
+        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+      >
+        <MachineConnectionsMap />
+      </HostFederationStackContext.Provider>,
+    );
+    expect(screen.getByText(/identity changed/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Reconnect to Studio" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reconnect to Laptop" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "List" }));
+    expect(reconnect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reconnect to Laptop" }));
+    expect(reconnect).toHaveBeenCalledExactlyOnceWith(laptop);
+    expect(await screen.findByText("Laptop is unreachable.")).toBeVisible();
+    expect(screen.getByText(/identity changed/)).toBeVisible();
+  });
+
+  it("finds computers by name or address and preserves the selected pair between views", async () => {
+    const user = userEvent.setup();
+    const { hub, calls } = hubBridge();
+    render(<MachineConnectionsMap fixture={FIXTURE} hub={hub} />);
+
+    const search = screen.getByRole("searchbox", { name: "Find a computer" });
+    await user.type(search, "office");
+    expect(screen.queryByLabelText("Studio map node")).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Select Office Mac" }));
+    await user.clear(search);
+    await user.type(search, "102.105");
+    await user.click(screen.getByRole("button", { name: "List" }));
+    const list = screen.getByRole("list", { name: "Connections list" });
+    expect(list).not.toHaveTextContent("Office Mac");
+    await user.click(within(list).getByRole("checkbox", { name: "Select Studio" }));
+    await user.click(screen.getByRole("button", { name: "Link selected (2)" }));
+    expect(screen.getByRole("region", { name: "Planned computer links" })).toHaveTextContent(
+      "Office Mac ↔ Studio",
+    );
+    expect(calls).toEqual([]);
+    await user.clear(search);
+    await user.type(search, "missing host");
+    expect(screen.getByText("No matching computers")).toBeVisible();
+    await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "Map" }));
+    expect(screen.getByRole("checkbox", { name: "Select Studio" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Office Mac" })).toBeChecked();
+  });
+
   it("shows LAN, Tailscale, hub-introduced, waiting confirmation, unconfirmed, offline, and unmeasured peer labels", () => {
     render(<MachineConnectionsMap fixture={FIXTURE} />);
 
@@ -126,6 +220,7 @@ describe("MachineConnectionsMap", () => {
       "Not connected",
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
     expect(list).toHaveTextContent("Both in the hub (from roster; not a measured connection)");
   });
@@ -212,6 +307,7 @@ describe("MachineConnectionsMap", () => {
     await user.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(screen.queryByRole("region", { name: "Planned computer links" })).toBeNull();
 
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
     await user.click(within(list).getByRole("button", { name: "Link Mac mini with Studio" }));
     expect(screen.getByRole("region", { name: "Planned computer links" })).toHaveTextContent(
@@ -284,6 +380,7 @@ describe("MachineConnectionsMap", () => {
         }}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
     await vi.waitFor(() => {
       const hubItem = within(list)

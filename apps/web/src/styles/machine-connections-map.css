@@ -4,6 +4,7 @@
 
 .connections-map {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-4);
 }
 
@@ -28,72 +29,121 @@
   gap: var(--oct-space-2);
 }
 
+.connections-map__search {
+  flex: 1 1 12rem;
+  max-width: 22rem;
+}
+
 .connections-map__canvas {
-  display: grid;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-4);
+  min-width: 0;
+  overflow: auto;
+  max-height: 36rem;
+  padding: var(--oct-space-3);
   background: var(--oct-surface);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-}
-
-.connections-map__diagram {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.connections-map__edge-line {
-  stroke: var(--oct-border);
-  stroke-width: 2;
-}
-
-.connections-map__edge-line--connected {
-  stroke: var(--oct-success-fg);
-}
-
-.connections-map__edge-line--unmeasured {
-  stroke: var(--oct-muted);
-  stroke-dasharray: 6 4;
-  stroke-width: 1.5;
-}
-
-.connections-map__edge-text {
-  fill: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.connections-map__node-svg {
-  fill: var(--oct-surface-warm);
-  stroke: var(--oct-border);
-  stroke-width: 1.5;
-}
-
-.connections-map__node-svg--local {
-  stroke: var(--oct-accent);
-  stroke-width: 2;
-}
-
-.connections-map__node-title-svg {
-  fill: var(--oct-fg);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-strong);
+  container-type: inline-size;
 }
 
 .connections-map__nodes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--oct-space-3);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: calc(2 * var(--oct-space-6));
+  row-gap: var(--oct-space-3);
+  align-items: center;
 }
 
 .connections-map__node {
   display: grid;
-  gap: var(--oct-space-2);
+  min-width: 0;
+  position: relative;
+  gap: var(--oct-space-1);
   padding: var(--oct-space-3);
   background: var(--oct-surface-warm);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
   cursor: grab;
+  overflow-wrap: anywhere;
+}
+
+.connections-map__node--local {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+}
+
+.connections-map__peers {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.connections-map__node--local:has(+ .connections-map__peers)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: calc(var(--oct-space-6) + 1px);
+  border-top: 1px solid var(--oct-muted);
+}
+
+.connections-map__node--remote::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: calc(var(--oct-space-6) + 1px);
+  right: 100%;
+  border-top: 1px dashed var(--oct-muted);
+}
+
+.connections-map__node--remote[data-connected="true"]::before {
+  border-top: 2px solid var(--oct-success-fg);
+}
+
+.connections-map__node--remote::after {
+  content: "";
+  position: absolute;
+  right: calc(100% + var(--oct-space-6));
+  top: calc(-1 * var(--oct-space-3) - 2px);
+  bottom: -1px;
+  border-right: 1px solid var(--oct-muted);
+}
+
+.connections-map__node--remote:first-child::after {
+  top: 50%;
+}
+
+.connections-map__node--remote:last-child::after {
+  bottom: 50%;
+}
+
+.connections-map__node-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--oct-space-1);
+}
+
+@container (max-width: 38rem) {
+  .connections-map__nodes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .connections-map__node--local {
+    position: relative;
+  }
+
+  .connections-map__node--local:has(+ .connections-map__peers)::before {
+    content: none;
+  }
+
+  .connections-map__peers {
+    padding-left: calc(var(--oct-space-4) + var(--oct-space-6));
+  }
+
+  .connections-map__node--remote:first-child::after {
+    top: calc(-1 * var(--oct-space-3) - 2px);
+  }
 }
 
 .connections-map__node[data-selected="true"] {
@@ -105,14 +155,8 @@
   background: var(--oct-success-soft);
 }
 
-.connections-map__node-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
 .connections-map__node-select {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
@@ -168,6 +212,8 @@
 }
 
 .connections-map__list-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--oct-space-1);
 }
