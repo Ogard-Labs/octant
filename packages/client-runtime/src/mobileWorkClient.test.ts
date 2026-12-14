@@ -450,6 +450,25 @@ describe("mobile work follow-through", () => {
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 
+  it("reads an archived Work thread through the per-thread route, and says so when the host has none", async () => {
+    const { authority: _authority, ...listed } = thread;
+    const paths: string[] = [];
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async ({ method, path }: { method: string; path: string }) => {
+        paths.push(`${method} ${path}`);
+        if (path === `/api/work/threads/${threadId}`) return Response.json({ thread: listed });
+        return new Response("not found", { status: 400 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    await expect(loadMobileWorkThread(port, threadId)).resolves.toMatchObject({ id: threadId });
+    await expect(
+      loadMobileWorkThread(port, "00000000-0000-4000-8000-000000000999"),
+    ).rejects.toMatchObject({ category: "unavailable" });
+    expect(paths.some((entry) => entry.includes("bootstrap"))).toBe(false);
+  });
+
   it("reads a Work transcript whose answer carries fields this build does not know", async () => {
     const port = transport(
       [

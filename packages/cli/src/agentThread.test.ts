@@ -613,6 +613,47 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     expect(turns[0]?.body).toMatchObject({ threadMentionIds: [mentionId] });
   });
 
+  it("reads an archived Work thread through its own route, which the list read leaves out", async () => {
+    const fake = workHost();
+    const archivedId = "71000000-0000-4000-8000-0000000000a1";
+    const reads: string[] = [];
+    const session: OpenedLocalControlSession = {
+      ...fake.session,
+      send: async (request) => {
+        reads.push(request.path);
+        if (request.path === `/api/work/threads/${archivedId}`) {
+          return {
+            status: 200,
+            body: {
+              thread: {
+                id: archivedId,
+                projectId: "71000000-0000-4000-8000-000000000002",
+                bindingRevisionId: "71000000-0000-4000-8000-000000000003",
+                title: "Put away",
+                lifecycle: "archived",
+                providerInstanceId: "71000000-0000-4000-8000-000000000004",
+                modelId: "loopback-model",
+                workingDirectory: ".",
+                version: 1,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          };
+        }
+        if (request.path === `/api/work/turns/transcript/${archivedId}`) {
+          return { status: 200, body: { threadId: archivedId, turns: [], liveCursor: 0 } };
+        }
+        return fake.session.send(request);
+      },
+    };
+
+    const read = await agentThreadPort(session, "work", archivedId).read();
+
+    expect(read).toMatchObject({ title: "Put away" });
+    expect(reads).not.toContain("/api/work/threads/bootstrap");
+  });
+
   it("requires an explicit model for noninteractive Work creation without a usable default", async () => {
     const fake = workHost();
     const session = {

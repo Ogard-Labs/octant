@@ -4731,6 +4731,38 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it("asks again for a restored tab's thread after a dropped connection, but not after the host refuses it", async () => {
+    const archivedId = "81000000-0000-4000-8000-0000000000a2" as CodeThreadId;
+    const archived = {
+      ...thread(1),
+      id: archivedId,
+      title: "Back online",
+      lifecycle: "archived" as const,
+    };
+    const threadRead = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new CodeClientFailure({ category: "unavailable", message: "Offline." }),
+      )
+      .mockResolvedValue({ ...view(1), thread: archived });
+    const client = fakeClient({ thread: threadRead, bootstrap: vi.fn(async () => bootstrap()) });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ client, navigationRefreshMs: 10, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+
+    await act(async () => {
+      await result.current.readUnlistedThread(archivedId);
+      await result.current.readUnlistedThread(archivedId);
+    });
+
+    expect(threadRead).toHaveBeenCalledTimes(2);
+    expect(result.current.bootstrap?.threads.find((row) => row.id === archivedId)?.title).toBe(
+      "Back online",
+    );
+    unmount();
+  });
+
   it("does not re-read the thread for a checkout that is not a managed worktree", async () => {
     const threadRead = vi.fn(async () => view(1));
     const client = fakeClient({ thread: threadRead });

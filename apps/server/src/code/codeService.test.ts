@@ -630,6 +630,10 @@ describe("CodeService reads", () => {
 
     const { runtime } = await fixture.service.navigation(ids.window);
 
+    // The read count is constant: one statement each for the works and the
+    // checkouts, however many threads the list holds.
+    expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(1);
     expect(runtime).toHaveLength(1_000);
     runtime.forEach((row, index) => {
       expect(String(row.threadId)).toBe(String(threads[index]?.id));
@@ -637,6 +641,18 @@ describe("CodeService reads", () => {
       expect(row.runningTerminalCount ?? 0).toBe(index % 7 === 0 ? 1 : 0);
       expect(row.checkoutChip?.label).toBe(index % 3 === 0 ? "feature/other" : "feature/phase-7");
     });
+  });
+
+  it("reads the checkouts of 1,000 listed threads in a constant number of reads", async () => {
+    const threads = Array.from({ length: 1_000 }, (_, index) =>
+      thread({ id: decodeCodeThreadId(testUuid(30_000 + index)), title: `Thread ${index}` }),
+    );
+    const fixture = serviceFixture({ threads });
+
+    await fixture.service.bootstrap(ids.window);
+
+    // One read for the checkout recovery and one for the rows' chips.
+    expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(2);
   });
 
   it("leaves an archived thread out of navigation and bootstrap, still lists it for search, and pages it through the archive read", async () => {

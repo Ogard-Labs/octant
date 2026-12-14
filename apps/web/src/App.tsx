@@ -88,7 +88,7 @@ import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
 import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
@@ -9112,9 +9112,10 @@ function LaunchedShell(
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
   ): Promise<ReviewActionOutcome> {
-    const thread = workNavigation.bootstrap?.threads.find(
-      (candidate) => String(candidate.id) === threadId,
-    );
+    // An archived thread is not in the list; the host still has it.
+    const thread =
+      workNavigation.bootstrap?.threads.find((candidate) => String(candidate.id) === threadId) ??
+      (await findWorkThread(workThreadClient, threadId).catch(() => undefined));
     if (thread === undefined) {
       return { status: "refused", message: "This thread is no longer in the list." };
     }

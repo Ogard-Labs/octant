@@ -767,11 +767,16 @@ export const WorkArchivedThreads = Schema.Struct({
 });
 export type WorkArchivedThreads = typeof WorkArchivedThreads.Type;
 
+/** One Work thread by id, archived or not; a list read leaves archived threads out. */
+export const WorkThreadView = Schema.Struct({ thread: WorkThread });
+export type WorkThreadView = typeof WorkThreadView.Type;
+
 export const decodeWorkSettingsUpdated = Schema.decodeUnknownSync(
   WorkSettingsUpdated,
   STRICT_DECODE_OPTIONS,
 );
 
+export const decodeWorkThreadView = Schema.decodeUnknownSync(WorkThreadView, STRICT_DECODE_OPTIONS);
 export const decodeWorkArchivedThreads = Schema.decodeUnknownSync(
   WorkArchivedThreads,
   STRICT_DECODE_OPTIONS,

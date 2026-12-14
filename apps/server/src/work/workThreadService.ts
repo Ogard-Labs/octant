@@ -700,6 +700,26 @@ export class WorkThreadService {
     return pageOfArchivedThreads(rows, request.limit);
   }
 
+  /**
+   * One thread this window may use, archived or not. Bootstrap leaves archived
+   * threads out, so a window or phone that opens one (from the Archive page or
+   * search) reads it here.
+   */
+  async thread(authenticatedWindowId: WindowId, threadId: string): Promise<WorkThread> {
+    this.#assertReady();
+    const found = this.#projection.list().find((thread) => String(thread.id) === threadId);
+    const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
+    if (
+      found === undefined ||
+      !(
+        accessible.has(String(found.projectId)) || this.#serverProjects?.holdsThread(found) === true
+      )
+    ) {
+      throw this.#failure("invalid", "Work thread was not found.");
+    }
+    return found;
+  }
+
   async bootstrap(authenticatedWindowId: WindowId): Promise<WorkThreadBootstrap> {
     this.#assertReady();
     try {

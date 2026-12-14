@@ -512,6 +512,35 @@ describe("reconcileCodeRestart", () => {
     }
   });
 
+  it("keeps the listed Code threads of a store with 5,000 archived ones under 3 MB", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      connection
+        .prepare(
+          `WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 6000),
+             keyed(n, id, lifecycle) AS (
+               SELECT n, '84000000-0000-4000-8000-' || printf('%012d', n),
+                 CASE WHEN n <= 1000 THEN 'active' ELSE 'archived' END FROM rows)
+           INSERT INTO code_thread_projection
+             (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+              aggregate_version, updated_at, last_sequence)
+           SELECT keyed.id, source.project_id, source.checkout_id, keyed.lifecycle, source.schema_version,
+                  json_set(source.thread_json, '$.id', keyed.id, '$.lifecycle', keyed.lifecycle),
+                  source.aggregate_version, source.updated_at, source.last_sequence
+           FROM keyed, code_thread_projection AS source WHERE source.thread_id = ?`,
+        )
+        .run(ids.thread);
+
+      const listed = readListedCodeThreads(connection);
+
+      expect(listed).toHaveLength(1_001);
+      expect(JSON.stringify(listed).length).toBeLessThan(3 * 1024 * 1024);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("lists only threads that are not archived and pages the archived ones newest first", () => {
     const { connection, journal } = openStore();
     try {

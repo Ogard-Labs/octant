@@ -38,10 +38,12 @@ export function withWorkflowLifecycle(
   const listActiveThreads = threads.listActiveThreads?.bind(threads);
   const runningThreads = threads.runningThreads?.bind(threads);
   const archivedThreads = threads.archivedThreads?.bind(threads);
+  const readThread = threads.thread?.bind(threads);
   return {
     bootstrap: (authenticatedWindowId: WindowId) => threads.bootstrap(authenticatedWindowId),
     navigation: (authenticatedWindowId: WindowId) => threads.navigation(authenticatedWindowId),
     ...(archivedThreads === undefined ? {} : { archivedThreads }),
+    ...(readThread === undefined ? {} : { thread: readThread }),
     ...(listActiveThreads === undefined
       ? {}
       : {

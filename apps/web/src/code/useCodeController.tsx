@@ -1256,14 +1256,21 @@ export function useCodeController(options: CodeControllerOptions) {
       const list = bootstrapRef.current;
       // Before the list has loaded nothing is known to be missing from it.
       if (list === undefined || list.threads.some((thread) => String(thread.id) === key)) return;
-      // Once per thread, answered or refused: a thread the host will not show
-      // would otherwise be asked for again on every list read.
+      // Once per thread once the host answered or refused: a thread it will
+      // not show would otherwise be asked for again on every list read. A
+      // failure that is not a refusal (a dropped connection) is asked again.
       threadsReadOutsideList.current.add(key);
       try {
         const view = await client.thread(threadId);
         if (mounted.current) rememberListedThreads([view.thread]);
-      } catch {
+      } catch (error) {
+        const refused =
+          error instanceof CodeClientFailure &&
+          error.status !== undefined &&
+          error.status >= 400 &&
+          error.status < 500;
         // A thread the host will not show stays unnamed; the tab says so itself.
+        if (!refused) threadsReadOutsideList.current.delete(key);
       }
     },
     [client, rememberListedThreads],

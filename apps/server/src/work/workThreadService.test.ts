@@ -228,6 +228,30 @@ describe("WorkThreadService", () => {
     await expect(fixture.service.archivedThreads(ids.window, { limit: 101 })).rejects.toThrow();
   });
 
+  it("reads one archived thread by id that bootstrap leaves out, and refuses one in a Project the window cannot use", async () => {
+    const archived = thread({
+      id: "72000000-0000-4000-8000-000000000031" as never,
+      lifecycle: "archived",
+      title: "Put away",
+    });
+    const hidden = thread({
+      id: "72000000-0000-4000-8000-000000000032" as never,
+      projectId: "72000000-0000-4000-8000-000000000007" as never,
+      lifecycle: "archived",
+    });
+    const fixture = serviceFixture({ threads: [archived, hidden] });
+
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const read = await fixture.service.thread(ids.window, String(archived.id));
+
+    expect(bootstrap.threads).toEqual([]);
+    expect(read.title).toBe("Put away");
+    await expect(fixture.service.thread(ids.window, String(hidden.id))).rejects.toThrow();
+    await expect(
+      fixture.service.thread(ids.window, "72000000-0000-4000-8000-0000000000ff"),
+    ).rejects.toThrow();
+  });
+
   it("reads navigation from projections without bootstrapping Projects", async () => {
     const allowed = thread();
     const archived = thread({

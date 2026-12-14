@@ -212,8 +212,11 @@ describe("ChatProjection at scale", () => {
 
     expect(gatheredRows(connection, "chat_thread_projection")).toBe(6_000);
     expect(rows).toHaveLength(6_000);
-    // A smoke, not a benchmark: stale statistics took seconds on a real store;
-    // this synthetic one only has to stay well clear of that.
+    // A smoke, not a benchmark: stale statistics took seconds on a real store,
+    // and this full read of 6,000 rows took about 125 ms here. Wall time varies
+    // by machine, so the proof of fresh statistics is the gathered row count
+    // above; the 100 ms answer for a capped page waits for Chat navigation to
+    // apply its limit in SQL.
     expect(elapsedMs).toBeLessThan(1_000);
   }, 60_000);
 });

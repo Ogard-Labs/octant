@@ -67,6 +67,21 @@ describe("Work thread routes", () => {
     expect(archivedThreads).toHaveBeenCalledTimes(2);
   });
 
+  it("answers one Work thread by id and refuses a query on it", async () => {
+    const read = vi.fn(async () => thread());
+    const route = routeFixture({ thread: read });
+    const id = String(thread().id);
+
+    const response = await route(request(`/api/work/threads/${id}`));
+    const refused = await route(request(`/api/work/threads/${id}?x=1`));
+
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ thread: thread() });
+    expect(read).toHaveBeenCalledWith(windowId, id);
+    expect(refused?.status).toBe(400);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("executes Work thread commands for an authenticated window", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const route = routeFixture({ execute });

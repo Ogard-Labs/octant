@@ -1894,8 +1894,12 @@ export class CodeService {
     const observedExistingLinked = new Map<string, ReadonlyMap<string, CodeCheckoutIdentity>>();
     const attemptedManagedCheckoutIds = new Set<string>();
     const observationFailedProjects = new Set<string>();
+    // One read for every listed thread's checkout, not one per thread.
+    const checkoutsById = this.#persistence.readCodeCheckoutsById(
+      threads.map((thread) => thread.checkoutId),
+    );
     for (const thread of threads) {
-      const persisted = this.#persistence.readCodeCheckout(thread.checkoutId);
+      const persisted = checkoutsById.get(String(thread.checkoutId));
       if (persisted === undefined) continue;
       const externalLinked = this.#isExternalLinkedWorktree(thread, persisted);
       if (persisted.kind === "managed-worktree" || externalLinked) {

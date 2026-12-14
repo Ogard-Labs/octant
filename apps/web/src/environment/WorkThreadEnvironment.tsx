@@ -1,4 +1,4 @@
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { ProjectId, ProjectSummary, WorkThread, WorkspaceTab } from "@octant/contracts";
 import { deriveWorkEnvironmentProjection } from "@octant/domain/shell-policy";
@@ -86,13 +86,9 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
     let cancelled = false;
     setProject(undefined);
     setThread(undefined);
-    void props.threadClient
-      .bootstrap()
-      .then((bootstrap) => {
+    void findWorkThread(props.threadClient, String(props.tab.threadId))
+      .then((nextThread) => {
         if (cancelled) return;
-        const nextThread = bootstrap.threads.find(
-          (candidate) => String(candidate.id) === String(props.tab.threadId),
-        );
         const candidate = props.projects.find(
           (entry): entry is WorkProject =>
             entry.type === "work" && String(entry.id) === String(nextThread?.projectId),

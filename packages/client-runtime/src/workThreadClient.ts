@@ -14,6 +14,8 @@ import {
   WorkCoordinatorView,
   WorkArchivedThreads,
   WorkThreadBootstrap,
+  WorkThreadView,
+  type WorkThread,
   WorkThreadNavigation,
   type WorkThreadCommand,
   WorkThreadCommandResult,
@@ -36,6 +38,11 @@ export interface WorkThreadClient {
     readonly before?: string;
     readonly limit?: number;
   }): Promise<WorkArchivedThreads>;
+  /**
+   * One thread by id, archived or not; bootstrap leaves archived threads out.
+   * Absent on a client older than the host route: use `findWorkThread`.
+   */
+  thread?(threadId: string, signal?: AbortSignal): Promise<WorkThread>;
   execute(command: WorkThreadCommand): Promise<WorkThreadCommandResult>;
   queryBoard(query: WorkBoardQuery): Promise<WorkBoardView>;
   /** Message search over the Work threads the host lists for this window. */
@@ -148,6 +155,37 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       } catch {
         throw new WorkThreadClientFailure(
           "Work thread service returned an invalid archive response.",
+          0,
+        );
+      }
+    },
+
+    async thread(threadId, signal) {
+      let response: Response;
+      try {
+        response = await fetch(
+          new URL(`/api/work/threads/${encodeURIComponent(threadId)}`, options.baseUrl).toString(),
+          {
+            method: "GET",
+            headers: { "x-octant-window-capability": options.windowCapability },
+            ...(signal === undefined ? {} : { signal }),
+          },
+        );
+      } catch {
+        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+      }
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkThreadClientFailure(
+          responseMessage(body, "Work thread failed to load."),
+          response.status,
+        );
+      }
+      try {
+        return decodeHostAnswer(WorkThreadView)(body).thread;
+      } catch {
+        throw new WorkThreadClientFailure(
+          "Work thread service returned an invalid thread response.",
           0,
         );
       }
@@ -413,4 +451,30 @@ function validateLoopbackBaseUrl(baseUrl: string): void {
   if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost" && url.hostname !== "::1") {
     throw new WorkThreadClientFailure("Work thread base URL must be loopback.", 0);
   }
+}
+
+/**
+ * The Work thread with this id, archived or not, or `undefined` when this
+ * computer has no such thread for the window. A host that predates the
+ * per-thread read answers 404; bootstrap then lists every thread, archived
+ * ones included. Any other failure (a lost connection) is thrown, so a caller
+ * never takes a network error for a deleted thread.
+ */
+export async function findWorkThread(
+  client: Pick<WorkThreadClient, "bootstrap" | "thread">,
+  threadId: string,
+  signal?: AbortSignal,
+): Promise<WorkThread | undefined> {
+  if (client.thread !== undefined) {
+    try {
+      return await client.thread(threadId, signal);
+    } catch (error) {
+      if (!(error instanceof WorkThreadClientFailure)) throw error;
+      if (error.status === 400) return undefined;
+      if (error.status !== 404) throw error;
+    }
+  }
+  return (await client.bootstrap(signal)).threads.find(
+    (candidate) => String(candidate.id) === threadId,
+  );
 }

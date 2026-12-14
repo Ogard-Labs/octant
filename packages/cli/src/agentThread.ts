@@ -21,6 +21,7 @@ import {
   type PermissionMode,
   type Questionnaire,
   WorkThreadBootstrap,
+  WorkThreadView,
   WorkThreadCommandResult,
   WorkThreadTranscript,
   decodeHostAnswer,
@@ -313,6 +314,17 @@ function chatThreadPort(session: OpenedLocalControlSession, threadId: string): A
 function workThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
   let thread: WorkThread | undefined;
   const loadThread = async () => {
+    // The list read leaves archived threads out; a host that predates the
+    // per-thread read answers 404 and still lists them in bootstrap.
+    const single = await session.send({
+      path: `/api/work/threads/${encodeURIComponent(threadId)}`,
+      method: "GET",
+    });
+    if (single.status === 200) {
+      thread = decodeHostAnswer(WorkThreadView)(single.body).thread;
+      return thread;
+    }
+    if (single.status !== 404) return undefined;
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status !== 200) return undefined;
     thread = decodeHostAnswer(WorkThreadBootstrap)(response.body).threads.find(

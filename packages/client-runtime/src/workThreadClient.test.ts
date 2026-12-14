@@ -9,7 +9,11 @@ import {
   type WorkCoordinatorView,
   type WorkThreadCommand,
 } from "@octant/contracts";
-import { WorkThreadClientFailure, createWorkThreadClient } from "./workThreadClient";
+import {
+  WorkThreadClientFailure,
+  createWorkThreadClient,
+  findWorkThread,
+} from "./workThreadClient";
 
 const projectId = decodeProjectId("21000000-0000-4000-8000-000000000001");
 const threadId = decodeWorkThreadId("21000000-0000-4000-8000-000000000002");
@@ -91,6 +95,50 @@ describe("createWorkThreadClient", () => {
       `${baseUrl}/api/work/threads/archived?limit=25&before=cursor-1`,
       expect.objectContaining({ method: "GET" }),
     );
+  });
+
+  it("finds an archived Work thread through its own read, and falls back to bootstrap only on a host that answers 404", async () => {
+    const answers = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), { status });
+    const current = vi.fn().mockResolvedValue(answers(200, { thread: thread() }));
+    const found = await findWorkThread(
+      createWorkThreadClient({ baseUrl, fetch: current, windowCapability: capability }),
+      String(threadId),
+    );
+    expect(found).toEqual(thread());
+    expect(current).toHaveBeenCalledTimes(1);
+    expect(String(current.mock.calls[0]?.[0])).toBe(`${baseUrl}/api/work/threads/${threadId}`);
+
+    const older = vi
+      .fn()
+      .mockResolvedValueOnce(answers(404, {}))
+      .mockResolvedValueOnce(answers(200, { threads: [thread()] }));
+    expect(
+      await findWorkThread(
+        createWorkThreadClient({ baseUrl, fetch: older, windowCapability: capability }),
+        String(threadId),
+      ),
+    ).toEqual(thread());
+
+    const missing = vi
+      .fn()
+      .mockResolvedValue(
+        answers(400, { category: "invalid", message: "Work thread was not found." }),
+      );
+    expect(
+      await findWorkThread(
+        createWorkThreadClient({ baseUrl, fetch: missing, windowCapability: capability }),
+        String(threadId),
+      ),
+    ).toBeUndefined();
+
+    const offline = vi.fn().mockRejectedValue(new Error("offline"));
+    await expect(
+      findWorkThread(
+        createWorkThreadClient({ baseUrl, fetch: offline, windowCapability: capability }),
+        String(threadId),
+      ),
+    ).rejects.toBeInstanceOf(WorkThreadClientFailure);
   });
 
   it("loads projection-only Work navigation from the authenticated route", async () => {
