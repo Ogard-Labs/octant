@@ -94,16 +94,6 @@ function hubBridge() {
     hubAdministrationRequest: vi.fn(
       async (operation: HubAdministrationOperation, body?: unknown) => {
         calls.push({ operation, body });
-        if (operation === "join-code") {
-          return {
-            status: 200,
-            body: {
-              status: "minted",
-              code: "octant-join-map-123",
-              expiresAt: Date.now() + 300_000,
-            },
-          };
-        }
         return { status: 200, body: {} };
       },
     ),
@@ -112,6 +102,140 @@ function hubBridge() {
 }
 
 describe("MachineConnectionsMap", () => {
+  it("lets the local owner revoke a server link even after the paired device disappears", async () => {
+    const user = userEvent.setup();
+    const peer = {
+      name: "Travel computer",
+      id: "22222222-2222-4222-8222-222222222222",
+      origin: "https://192.168.0.2:13774",
+      pin: "c".repeat(64),
+      fingerprint: "d".repeat(64),
+    };
+    const access = {
+      incoming: "view",
+      outgoing: false,
+      projects: "all",
+      sendMoves: false,
+      receiveMoves: false,
+    };
+    const writes: unknown[] = [];
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: async (operation, body) => {
+        if (operation === "status") return { status: 200, body: {} };
+        if (JSON.stringify(body) === JSON.stringify({ kind: "inspect" }))
+          return {
+            status: 200,
+            body: {
+              endpoint: null,
+              links: [{ peer, version: 7, access: writes.length ? null : access }],
+              projects: [],
+            },
+          };
+        writes.push(body);
+        return { status: 200, body: { status: "saved", version: 8 } };
+      },
+    };
+    render(<MachineConnectionsMap hub={hub} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Revoke Travel computer on this computer" }),
+    );
+    expect(await screen.findByText("Access revoked on this computer.")).toBeVisible();
+    expect(writes).toEqual([{ kind: "revoke", id: peer.id, expectedVersion: 7 }]);
+  });
+  it("reviews both computers before granting a one-way link and reports a partial refusal", async () => {
+    const user = userEvent.setup();
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const deviceKeyStore = createInMemoryDeviceKeyStore();
+    const transports = createHostFederationTransports({ registry, deviceKeyStore });
+    const cache = createHostReadModelCache();
+    const lifecycle = createHostFederationLifecycle({
+      registry,
+      deviceKeyStore,
+      transports,
+      cache,
+    });
+    const id = decodeHostId("22222222-2222-4222-8222-222222222222");
+    const laptop = {
+      name: "Laptop",
+      id: "11111111-1111-4111-8111-111111111111",
+      origin: "https://192.168.0.1:13774",
+      pin: "a".repeat(64),
+      fingerprint: "b".repeat(64),
+    };
+    const studio = {
+      name: "Studio",
+      id,
+      origin: "https://192.168.0.2:13774",
+      pin: "c".repeat(64),
+      fingerprint: "d".repeat(64),
+    };
+    vi.spyOn(lifecycle, "list").mockReturnValue([
+      {
+        hostId: id,
+        kind: "remote",
+        displayName: "Studio",
+        origin: studio.origin,
+        state: "ready",
+        health: "healthy",
+        actions: { canReconnect: false, canRemove: true, canRevoke: true },
+      },
+    ]);
+    const writes: unknown[] = [];
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: async (operation, body) => {
+        if (operation === "status") return { status: 200, body: {} };
+        expect(operation).toBe("computer-links");
+        if (JSON.stringify(body) === JSON.stringify({ kind: "inspect" }))
+          return { status: 200, body: { endpoint: laptop, links: [], projects: [] } };
+        writes.push(body);
+        return { status: 200, body: { status: "saved", version: 1 } };
+      },
+    };
+    vi.spyOn(transports, "remoteTransportFor").mockReturnValue({
+      hostId: id,
+      authenticatedFetch: async (input) => {
+        expect(input.path).toBe("/api/remote/devices/computer-links");
+        const body = JSON.parse(String(input.body));
+        if (body.kind === "inspect")
+          return Response.json({ endpoint: studio, links: [], projects: [] });
+        writes.push(body);
+        return Response.json({ status: "refused", message: "Access changed." }, { status: 409 });
+      },
+    });
+    render(
+      <HostFederationStackContext.Provider
+        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+      >
+        <MachineConnectionsMap hub={hub} />
+      </HostFederationStackContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: "List" }));
+    await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
+    const approve = await screen.findByRole("button", { name: "Approve link" });
+    expect(writes).toEqual([]);
+    await user.click(approve);
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toEqual([
+      expect.objectContaining({
+        peer: studio,
+        access: expect.objectContaining({ incoming: "off", outgoing: true, sendMoves: false }),
+      }),
+      expect.objectContaining({
+        peer: laptop,
+        access: expect.objectContaining({ incoming: "view", outgoing: false, receiveMoves: false }),
+      }),
+    ]);
+    expect(screen.queryByText("Computers linked.")).toBeNull();
+    writes.length = 0;
+    await user.click(await screen.findByLabelText("Allow thread moves to Studio"));
+    await user.click(screen.getByRole("button", { name: "Approve link" }));
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toMatchObject([
+      { access: { incoming: "off", sendMoves: true } },
+      { access: { incoming: "view", receiveMoves: true } },
+    ]);
+  });
+
   it("retries only the chosen computer and explains when a new pairing is needed", async () => {
     const user = userEvent.setup();
     const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
@@ -244,8 +368,7 @@ describe("MachineConnectionsMap", () => {
     );
   });
 
-  it("starts the existing hub join-code flow when dragging this hub onto a paired computer outside the hub", async () => {
-    const user = userEvent.setup();
+  it("keeps a direct pairing independent even on an existing hub", () => {
     const { hub, calls } = hubBridge();
     render(<MachineConnectionsMap fixture={FIXTURE} hub={hub} />);
 
@@ -256,13 +379,8 @@ describe("MachineConnectionsMap", () => {
     fireEvent.drop(lanNode);
 
     const planRegion = screen.getByRole("region", { name: "Planned computer links" });
-    await user.click(
-      within(planRegion).getByRole("button", { name: "Make hub join code for Office Mac" }),
-    );
-    expect(await within(planRegion).findByLabelText("Hub join code")).toHaveTextContent(
-      "octant-join-map-123",
-    );
-    expect(calls).toEqual([{ operation: "join-code", body: { owner: false } }]);
+    expect(planRegion).toHaveTextContent("already paired directly");
+    expect(calls).toEqual([]);
   });
 
   it("never starts a remote join when dragging between two other computers", () => {
@@ -283,7 +401,7 @@ describe("MachineConnectionsMap", () => {
     fireEvent.drop(lanNode);
 
     const planRegion = screen.getByRole("region", { name: "Planned computer links" });
-    expect(planRegion).toHaveTextContent("Only a computer itself joins a hub or pairs directly.");
+    expect(planRegion).toHaveTextContent("Pair each computer directly to review this link.");
     expect(within(planRegion).queryByRole("button")).toBeNull();
     expect(calls).toEqual([]);
     expect(onStartDirectPairing).not.toHaveBeenCalled();

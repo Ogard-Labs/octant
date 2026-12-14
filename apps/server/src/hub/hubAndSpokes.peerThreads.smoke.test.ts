@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  decodeEventActor,
+  decodeComputerLinkCommand,
   HUB_THREAD_ACTION_AGGREGATE,
   HUB_THREADS_READ,
   HUB_THREADS_READ_AGGREGATE,
@@ -286,6 +288,191 @@ function makeAskerService(
   };
   return { service, source };
 }
+
+describe("standalone computers", () => {
+  it("replays grants and revocations, and holds running work when access expires", async () => {
+    const network = new HubTestNetwork();
+    let time = Date.now();
+    const now = () => time;
+    const held: string[] = [];
+    const desk = await startHubTestHost({
+      name: "Desk",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      now,
+      peerThreadsHoldMember: async (id) => {
+        held.push(id);
+      },
+    });
+    const other = await startHubTestHost({
+      name: "Other",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      now,
+    });
+    const peer = other.direct.endpoint();
+    if (!peer) throw new Error("Missing endpoint");
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const link = decodeComputerLinkCommand({
+      kind: "approve",
+      peer,
+      expectedVersion: 0,
+      access: {
+        incoming: "view",
+        outgoing: false,
+        projects: "all",
+        sendMoves: false,
+        receiveMoves: true,
+        expiresAt: new Date(time + 60000).toISOString(),
+      },
+    });
+    if (link.kind !== "approve") throw new Error("Missing approval");
+    expect(await desk.direct.change(link, actor, () => true)).toMatchObject({ status: "saved" });
+    const restored = desk.reopenLinks();
+    expect(restored.senders.canMoveThreads(peer.id, "receive")).toBe(true);
+    expect(restored.senders.threadActionsLevel(peer.id, grantedProjectId)).toBeUndefined();
+    time += 60001;
+    expect(restored.senders.canMoveThreads(peer.id, "receive")).toBe(false);
+    await restored.expire(actor);
+    await restored.expire(actor);
+    expect(held).toEqual([peer.id, peer.id]);
+    time -= 60001;
+    expect(desk.reopenLinks().inventory().links).toMatchObject([
+      { peer, version: 2, access: null },
+    ]);
+  });
+  it("only offers work in the direction and Projects their owner approved, without a third machine", async () => {
+    const network = new HubTestNetwork();
+    const state = { current: { state: "working" } as PeerThreadsStateSummary };
+    const actions = fakeActionsHost(vi.fn());
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      peerThreadActionsHost: actions.host,
+      peerThreadsHost: {
+        ...fakeAskedHost(state),
+        workerProjects: () => ({
+          platform: "darwin",
+          load: "light",
+          projects: [
+            { projectId: grantedProjectId, name: "Billing" },
+            { projectId: ungrantedProjectId, name: "Private" },
+          ],
+        }),
+      },
+    });
+    const third = await startHubTestHost({
+      name: "Other",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+    });
+    const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const a = laptop.direct.endpoint();
+    const b = studio.direct.endpoint();
+    const c = third.direct.endpoint();
+    if (!a || !b || !c) throw new Error("No listener");
+    const save = (
+      host: HubTestHost,
+      peer: typeof a,
+      incoming: "off" | "view" | "ask",
+      expectedVersion = 0,
+    ) =>
+      host.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion,
+          access: {
+            incoming,
+            outgoing: incoming === "off",
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        owner,
+        () => true,
+      );
+    expect(laptop.remoteThreads.members()).toEqual([]);
+    expect(await save(laptop, { ...b, fingerprint: "1".repeat(64) }, "off")).toMatchObject({
+      status: "refused",
+    });
+    expect(await save(laptop, b, "off")).toMatchObject({ status: "saved" });
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("refused");
+    expect(await save(studio, a, "view")).toMatchObject({ status: "saved" });
+    expect(await laptop.remoteThreads.grant(b.id)).toMatchObject({
+      status: "granted",
+      response: { readThreads: { projects: [grantedProjectId] } },
+    });
+    expect(await laptop.remoteThreads.grant(b.id)).not.toHaveProperty("response.workerProjects");
+    expect(await save(studio, a, "ask", 1)).toMatchObject({ status: "saved" });
+    expect(await save(studio, c, "off")).toMatchObject({ status: "saved" });
+    expect(await save(third, b, "view")).toMatchObject({ status: "saved" });
+    expect(laptop.remoteThreads.members()).toEqual([{ memberId: b.id, name: "Studio" }]);
+    expect(studio.remoteThreads.members()).toEqual([{ memberId: c.id, name: "Other" }]);
+    expect((await laptop.remoteThreads.grant(c.id)).status).toBe("refused");
+    expect(await laptop.remoteThreads.grant(b.id)).toMatchObject({
+      status: "granted",
+      response: {
+        workerProjects: { projects: [{ projectId: grantedProjectId, name: "Billing" }] },
+      },
+    });
+    const workers = new LinkedWorkers(laptop.remoteThreads, laptop.peerThreadActions);
+    const input = {
+      callerThreadId,
+      assignmentId: randomUUID(),
+      mode: "code" as const,
+      title: "Tests",
+      prompt: "Run billing tests",
+      level: "auto-accept-edits" as const,
+      ask: false,
+      linked: { targets: [{ member: b.id, projectId: grantedProjectId }], current: () => true },
+    };
+    expect(await workers.start(input)).toMatchObject({
+      isError: false,
+      result: { status: "started" },
+    });
+    expect(actions.runs).toHaveLength(1);
+    expect(actions.runs[0]?.ceiling).toBe("ask-first");
+    network.stop("100.64.0.3");
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("granted");
+    const disconnected = new LinkedWorkers(laptop.remoteThreads, laptop.peerThreadActions);
+    expect(await disconnected.start(input)).toMatchObject({ result: { status: "started" } });
+    expect(actions.runs).toHaveLength(1);
+    const pending = laptop.remoteThreads.grant(b.id);
+    expect(
+      await laptop.direct.change(
+        { kind: "revoke", id: b.id, expectedVersion: 1 },
+        owner,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await pending).status).toBe("refused");
+    expect(await save(laptop, b, "off", 2)).toMatchObject({ status: "saved" });
+    expect(studio.direct.senders.canMoveThreads(a.id, "receive")).toBe(false);
+    expect(
+      await studio.direct.change(
+        { kind: "revoke", id: a.id, expectedVersion: 2 },
+        owner,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("refused");
+    expect(await save(studio, a, "ask", 2)).toMatchObject({ status: "refused" });
+    expect(studio.direct.senders.threadActionsLevel(a.id, grantedProjectId)).toBeUndefined();
+  });
+});
 
 describe("cross-computer thread status, read, and wait over a hub", () => {
   it("enforces grants, depth, provider rules, uniform refusals, offline/older hosts, taint, journaling, and replay", async () => {

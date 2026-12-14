@@ -1,0 +1,459 @@
+import {
+  decodeComputerLinkInventory,
+  decodeUtcTimestamp,
+  type ComputerEndpoint,
+  type ComputerLinkAccess,
+  type ComputerLinkCommand,
+  type ComputerLinkInventory,
+} from "@octant/contracts";
+import type { MachineConnectionNode } from "@octant/domain";
+import { useEffect, useId, useState } from "react";
+import { failureMessage } from "../lib/failureMessage";
+import type { HubAdministrationBridge } from "../shell/hostBridge";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { useHostFederationStack, type HostFederationStack } from "./useHostFederationLifecycle";
+
+interface ReviewProps {
+  readonly from: MachineConnectionNode;
+  readonly to: MachineConnectionNode;
+  readonly hub?: HubAdministrationBridge | undefined;
+  readonly onChanged?: () => void;
+}
+
+type ReviewedComputer = ComputerLinkInventory & { readonly endpoint: ComputerEndpoint };
+
+async function request(
+  stack: HostFederationStack | undefined,
+  hub: HubAdministrationBridge | undefined,
+  node: MachineConnectionNode,
+  command: ComputerLinkCommand,
+) {
+  let reply;
+  if (node.kind === "this-computer") {
+    if (!hub) throw new Error("Open this computer’s desktop app to manage links.");
+    reply = await hub.hubAdministrationRequest("computer-links", command);
+  } else {
+    const remote = stack?.transports.remoteTransportFor(node.id);
+    if (!remote) throw new Error("Reconnect to " + node.displayName + " to review this link.");
+    const response = await remote.authenticatedFetch({
+      method: "POST",
+      path: "/api/remote/devices/computer-links",
+      body: JSON.stringify(command),
+      headers: { "content-type": "application/json" },
+    });
+    reply = { status: response.status, body: (await response.json()) as unknown };
+  }
+  const body = reply.body;
+  if (
+    reply.status !== 200 ||
+    (command.kind !== "inspect" &&
+      !(body && typeof body === "object" && "status" in body && body.status === "saved"))
+  ) {
+    const reason =
+      body && typeof body === "object" && "message" in body && typeof body.message === "string"
+        ? body.message
+        : "Check owner access and the private listener.";
+    throw new Error(node.displayName + " · " + reason);
+  }
+  return body;
+}
+
+function editing(
+  computer: ReviewedComputer,
+  peer: ComputerEndpoint,
+  initial: ComputerLinkAccess["incoming"],
+): ComputerLinkAccess {
+  const existing = computer.links.find((link) => link.peer.id === peer.id);
+  return (
+    existing?.access ?? {
+      incoming: initial,
+      outgoing: false,
+      sendMoves: false,
+      receiveMoves: false,
+      projects: "all",
+    }
+  );
+}
+
+function AccessFields({
+  computer,
+  peer,
+  access,
+  onChange,
+}: {
+  readonly computer: ReviewedComputer;
+  readonly peer: ComputerEndpoint;
+  readonly access: ComputerLinkAccess;
+  readonly onChange: (value: ComputerLinkAccess) => void;
+}) {
+  const id = useId();
+  const { projects, incoming, expiresAt } = access;
+  const path = peer.name + " → " + computer.endpoint.name;
+  return (
+    <div className="connections-map__list-copy">
+      <div className="connections-map__plan-row">
+        <span className="connections-map__plan-pair">{path}</span>
+        <OctantSelectField
+          id={id}
+          aria-label={"Access from " + peer.name + " to " + computer.endpoint.name}
+          value={incoming}
+          options={[
+            { id: "off", label: "Off" },
+            { id: "view", label: "View only" },
+            { id: "ask", label: "Work with approval" },
+            { id: "full", label: "Full access" },
+          ]}
+          onValueChange={(value) => {
+            if (value === "off" || value === "view" || value === "ask" || value === "full")
+              onChange({
+                ...access,
+                incoming: value,
+                receiveMoves: value !== "off" && access.receiveMoves,
+              });
+          }}
+        />
+      </div>
+      {incoming !== "off" && (
+        <div className="connections-map__actions">
+          <label className="connections-map__node-select">
+            <OctantCheckbox
+              checked={projects === "all"}
+              onChange={(event) =>
+                onChange({
+                  ...access,
+                  projects: event.target.checked ? "all" : [],
+                  receiveMoves: false,
+                })
+              }
+            />
+            All projects on {computer.endpoint.name}
+          </label>
+          {projects !== "all" &&
+            computer.projects.map((project) => (
+              <label key={project.id} className="connections-map__node-select">
+                <OctantCheckbox
+                  checked={projects.includes(project.id)}
+                  onChange={(event) =>
+                    onChange({
+                      ...access,
+                      projects: event.target.checked
+                        ? [...projects, project.id]
+                        : projects.filter((item) => item !== project.id),
+                    })
+                  }
+                />
+                {project.name}
+              </label>
+            ))}
+          {projects === "all" && (
+            <label className="connections-map__node-select">
+              <OctantCheckbox
+                checked={access.receiveMoves}
+                onChange={(event) => onChange({ ...access, receiveMoves: event.target.checked })}
+              />
+              Allow thread moves to {computer.endpoint.name}
+            </label>
+          )}
+        </div>
+      )}
+      <div className="connections-map__actions">
+        <span className="connections-map__node-meta">
+          {computer.endpoint.name} · {computer.endpoint.origin} ·{" "}
+          {computer.endpoint.fingerprint.slice(0, 12)}
+        </span>
+        <OctantSelectField
+          id={id + "-expiry"}
+          aria-label={"Expiry on " + computer.endpoint.name}
+          value={expiresAt ? "current" : "never"}
+          options={[
+            ...(expiresAt
+              ? [{ id: "current", label: "Until " + new Date(expiresAt).toLocaleString() }]
+              : []),
+            { id: "never", label: "No expiry" },
+            { id: "day", label: "24 hours" },
+            { id: "week", label: "7 days" },
+          ]}
+          onValueChange={(value) => {
+            if (value === "day" || value === "week")
+              onChange({
+                ...access,
+                expiresAt: decodeUtcTimestamp(
+                  new Date(Date.now() + (value === "day" ? 1 : 7) * 86400000).toISOString(),
+                ),
+              });
+            if (value === "never") {
+              const { expiresAt: _, ...rest } = access;
+              onChange(rest);
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Device removal and server-link revocation are independent. A peer need
+ * not be online or even listed in the device registry to end its access. */
+export function SavedComputerLinks({
+  node,
+  hub,
+  revision,
+  onChanged,
+}: {
+  readonly node: MachineConnectionNode;
+  readonly hub: HubAdministrationBridge;
+  readonly revision: number;
+  readonly onChanged: () => void;
+}) {
+  const [links, setLinks] = useState<ComputerLinkInventory["links"]>([]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let closed = false;
+    void request(undefined, hub, node, { kind: "inspect" })
+      .then((body) => {
+        if (!closed)
+          setLinks(decodeComputerLinkInventory(body).links.filter((link) => link.access));
+      })
+      .catch(() => {
+        if (!closed) setLinks([]);
+      });
+    return () => {
+      closed = true;
+    };
+  }, [hub, node, revision]);
+  async function revoke(link: ComputerLinkInventory["links"][number]) {
+    setBusy(true);
+    try {
+      await request(undefined, hub, node, {
+        kind: "revoke",
+        id: link.peer.id,
+        expectedVersion: link.version,
+      });
+      setMessage("Access revoked on this computer.");
+    } catch (error) {
+      setMessage(failureMessage(error, "Review the saved link again."));
+    } finally {
+      setBusy(false);
+      onChanged();
+    }
+  }
+  if (!links.length && !message) return null;
+  return (
+    <div className="connections-map__list-copy">
+      {links.length > 0 && (
+        <h3 className="connections-map__subheading">Links saved on this computer</h3>
+      )}
+      {links.map((link) => {
+        const { peer, access } = link;
+        if (!access) return null;
+        const incoming = {
+          off: "No incoming access",
+          view: "View only",
+          ask: "Work with approval",
+          full: "Full access",
+        }[access.incoming];
+        return (
+          <div className="connections-map__plan-row" key={peer.id}>
+            <div className="connections-map__list-copy">
+              <span className="connections-map__plan-pair">{peer.name}</span>
+              <span className="connections-map__node-meta">
+                {[
+                  incoming,
+                  access.incoming === "off"
+                    ? undefined
+                    : access.projects === "all"
+                      ? "All projects"
+                      : access.projects.length + " selected projects",
+                  access.outgoing ? "Outgoing link" : undefined,
+                  access.sendMoves ? "Send moves" : undefined,
+                  access.receiveMoves ? "Accept moves" : undefined,
+                  access.expiresAt
+                    ? "Until " + new Date(access.expiresAt).toLocaleString()
+                    : "No expiry",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+            <OctantButton
+              size="sm"
+              variant="secondary"
+              type="button"
+              disabled={busy}
+              aria-label={"Revoke " + peer.name + " on this computer"}
+              onClick={() => void revoke(link)}
+            >
+              Revoke here
+            </OctantButton>
+          </div>
+        );
+      })}
+      {message && <span role="status">{message}</span>}
+    </div>
+  );
+}
+
+export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
+  const stack = useHostFederationStack();
+  const [review, setReview] = useState<{
+    left: ReviewedComputer;
+    right: ReviewedComputer;
+    a: ComputerLinkAccess;
+    b: ComputerLinkAccess;
+  }>();
+  const [message, setMessage] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [leftId, rightId] = [from.id, to.id];
+  useEffect(() => {
+    let closed = false;
+    async function inspect(node: MachineConnectionNode) {
+      const inventory = decodeComputerLinkInventory(
+        await request(stack, hub, node, { kind: "inspect" }),
+      );
+      const endpoint = inventory.endpoint;
+      if (!endpoint) throw new Error("Enable private access on " + node.displayName + " first.");
+      if (node.kind === "remote" && String(endpoint.id) !== node.id)
+        throw new Error("Computer changed. Pair it again.");
+      return { ...inventory, endpoint };
+    }
+    setFailed(false);
+    setReview(undefined);
+    void Promise.all([inspect(from), inspect(to)])
+      .then(([left, right]) => {
+        if (closed) return;
+        if (left.endpoint.id === right.endpoint.id)
+          throw new Error("Choose two different computers.");
+        const existing =
+          left.links.some((l) => l.peer.id === right.endpoint.id && l.access) ||
+          right.links.some((l) => l.peer.id === left.endpoint.id && l.access);
+        setReview({
+          left,
+          right,
+          a: editing(left, right.endpoint, "off"),
+          b: editing(right, left.endpoint, existing ? "off" : "view"),
+        });
+      })
+      .catch((error) => {
+        if (!closed) {
+          setFailed(true);
+          setMessage(failureMessage(error, "Could not review both computers."));
+        }
+      });
+    return () => {
+      closed = true;
+    };
+  }, [leftId, rightId, revision, stack, hub]);
+  if (!review)
+    return (
+      <div className="connections-map__actions">
+        <span role="status">{message || "Checking both computers…"}</span>
+        {failed && (
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setMessage("");
+              setRevision((value) => value + 1);
+            }}
+          >
+            Review again
+          </OctantButton>
+        )}
+      </div>
+    );
+  const { left, right, a, b } = review;
+  const first = left.links.find((link) => link.peer.id === right.endpoint.id);
+  const second = right.links.find((link) => link.peer.id === left.endpoint.id);
+  const canSave =
+    (a.incoming !== "off" || b.incoming !== "off") &&
+    [a, b].every(
+      (item) => item.incoming === "off" || item.projects === "all" || item.projects.length > 0,
+    );
+  async function save(revoke: boolean) {
+    setSaving(true);
+    setMessage("");
+    let saved = "";
+    try {
+      for (const [node, peer, previous, own, other] of [
+        [from, right.endpoint, first, a, b],
+        [to, left.endpoint, second, b, a],
+      ] as const) {
+        if (revoke && !previous?.access) continue;
+        const expectedVersion = previous?.version ?? 0;
+        await request(
+          stack,
+          hub,
+          node,
+          revoke
+            ? { kind: "revoke", id: peer.id, expectedVersion }
+            : {
+                kind: "approve",
+                peer,
+                expectedVersion,
+                access: {
+                  ...own,
+                  outgoing: other.incoming !== "off",
+                  sendMoves: other.receiveMoves,
+                },
+              },
+        );
+        saved = node.displayName;
+      }
+      setMessage(revoke ? "Link revoked." : "Computers linked.");
+    } catch (error) {
+      setMessage(
+        (saved ? "Saved on " + saved + ". " : "") +
+          failureMessage(error, "Check both computers before retrying."),
+      );
+    } finally {
+      setSaving(false);
+      onChanged?.();
+      setRevision((value) => value + 1);
+    }
+  }
+  return (
+    <div className="connections-map__list-copy">
+      <AccessFields
+        computer={right}
+        peer={left.endpoint}
+        access={b}
+        onChange={(value) => setReview({ ...review, b: value })}
+      />
+      <AccessFields
+        computer={left}
+        peer={right.endpoint}
+        access={a}
+        onChange={(value) => setReview({ ...review, a: value })}
+      />
+      <div className="connections-map__actions">
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="default"
+          disabled={saving || !canSave}
+          onClick={() => void save(false)}
+        >
+          Approve link
+        </OctantButton>
+        {(first?.access || second?.access) && (
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={saving}
+            onClick={() => void save(true)}
+          >
+            Revoke link
+          </OctantButton>
+        )}
+        {message && <span role="status">{message}</span>}
+      </div>
+    </div>
+  );
+}

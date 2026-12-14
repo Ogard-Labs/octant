@@ -214,6 +214,7 @@ export class PeerThreadsService {
       return admitted;
     };
     const candidates = await this.#options.host.listOpenThreads(admits);
+    if (sender.current?.() === false) return { status: "refused", kind: "unauthorized" };
     const ordered = [...candidates].sort((left, right) => {
       const diff = Date.parse(right.stateChangedAt) - Date.parse(left.stateChangedAt);
       if (diff !== 0) return diff;
@@ -263,7 +264,7 @@ export class PeerThreadsService {
     if (before === undefined) return { status: "refused", kind: "unauthorized" };
     const entries = await this.#options.host.readTranscript(request.projectId, request.threadId);
     // Re-check Project policy and thread openness after reading the transcript.
-    if (!this.#projectAdmitted(request.projectId)) {
+    if (sender.current?.() === false || !this.#projectAdmitted(request.projectId)) {
       return { status: "refused", kind: "unauthorized" };
     }
     const after = this.#options.host.readOpenThread(request.projectId, request.threadId);
@@ -553,6 +554,7 @@ export class PeerThreadsService {
   ): Promise<PeerThreadsActOutcome> {
     const threadId = request.threadId;
     const admitted = () =>
+      sender.current?.() !== false &&
       threadId !== undefined &&
       readThreadsScopeAllowsProject(sender.readThreads, request.projectId, "status-and-text") &&
       this.#projectAdmitted(request.projectId) &&

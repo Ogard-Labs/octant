@@ -4,6 +4,15 @@
 
 ## Persistence
 
+The latest `remote.computer-link-changed@1` event in each
+`direct-computer-link` stream is this host's decision for one other host.
+The stream key is the peer's host ID. Check its expected version on each
+change. Keep public endpoint identity, the local identity binding, scope,
+expiry and actor. A null grant ends access and prevents an earlier grant
+from returning on replay. Rebuild the in-memory index from journal heads and
+check the current key and time before using any entry. As with other remote
+authority records, another host cannot import these decisions.
+
 The host records a Code Project's lasting conversation with
 `code.project-conversation-bound@1` on the Project-keyed
 `code-project-conversation` aggregate. Its first append and the Code thread

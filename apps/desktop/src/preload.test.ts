@@ -27,6 +27,31 @@ const projectWindowCapability = "C".repeat(43);
 const projectId = "00000000-0000-4000-8000-000000000203";
 
 describe("desktop preload bridge", () => {
+  it("shows a computer's route order and lets an owned window change only the order", async () => {
+    const origin = "https://100.100.2.3:8443";
+    const lan = "https://192.168.1.2:8443";
+    const computer = {
+      origin,
+      displayName: "Studio",
+      routeOrder: [lan, origin],
+      manualRouteOrder: false,
+      offlineRoutes: [lan],
+    };
+    const invoke = vi.fn(async (channel: string) =>
+      channel === IPC_CHANNELS.pairedComputerList ? [computer] : true,
+    );
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+    expect(await bridge.listPairedComputers?.()).toEqual([computer]);
+    expect(await bridge.setPairedComputerRouteOrder?.(origin, [origin, lan])).toBe(true);
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerRouteOrder, origin, [
+      origin,
+      lan,
+    ]);
+  });
+
   it("passes only the archive ticket to the native download channel", async () => {
     const invoke = vi.fn(async () => true);
     const bridge = createHostBridge(
@@ -1062,6 +1087,7 @@ describe("desktop preload bridge", () => {
       "setManagedToolAutomaticUpdates",
       "setMenuBarOpenThread",
       "setPairedComputerRelay",
+      "setPairedComputerRouteOrder",
       "setProviderCredential",
       "setQuitShortcutSecondPress",
       "setRemoteAccessPaused",

@@ -382,18 +382,23 @@ export class SiblingThreadsService {
       remote === undefined
         ? []
         : await Promise.all(
-            remote.members().map(async (member) => {
-              const grant = await remote.grant(member.memberId);
-              return {
-                ...member,
-                reachable: grant.status === "granted" || grant.kind !== "unreachable",
-                ...(grant.status === "granted" ? { mayDo: grant.response } : {}),
-              };
-            }),
+            remote
+              .members()
+              .filter((member) => mayReachMember(source, caller, member.memberId))
+              .map(async (member) => {
+                const grant = await remote.grant(member.memberId);
+                return {
+                  ...member,
+                  reachable: grant.status === "granted" || grant.kind !== "unreachable",
+                  ...(grant.status === "granted" ? { mayDo: grant.response } : {}),
+                };
+              }),
           );
     if (signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(source, caller.threadId);
     if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+    if (members.some((member) => !mayReachMember(source, liveCaller, member.memberId)))
+      return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     const listed = listSiblingThreads(liveCaller, candidates);
     const answer = decodeSiblingThreadsToolResult({
       status: "listed",
@@ -425,13 +430,15 @@ export class SiblingThreadsService {
     memberId: HubMemberId,
     signal: AbortSignal | undefined,
   ): Promise<SiblingThreadOutcome> {
-    if (caller.widerView !== true || source.remote === undefined) {
+    if (!mayReachMember(source, caller, memberId) || source.remote === undefined) {
       return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     }
     const fetched = await source.remote.list(memberId);
     if (signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(source, caller.threadId);
     if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+    if (!mayReachMember(source, liveCaller, memberId))
+      return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     if (fetched.status === "refused") {
       if (fetched.kind === "unreachable") {
         const answer = decodeSiblingThreadsToolResult({
@@ -480,17 +487,8 @@ export class SiblingThreadsService {
     if (caller.widerView !== true || actions === undefined) {
       return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
     }
-    // A thread another member's agent started here below Full access works
-    // for that member only: it reaches no third computer.
-    const fencedTo = heldTo(call.source, call.callerThreadId);
-    if (
-      fencedTo !== undefined &&
-      (fencedTo !== String(call.memberId) ||
-        caller.projectId === undefined ||
-        call.source.memberActs?.(fencedTo, caller.projectId) === undefined)
-    ) {
+    if (!mayReachMember(call.source, caller, call.memberId))
       return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
-    }
     const sent = await actions.act(
       call.memberId,
       {
@@ -642,13 +640,15 @@ export class SiblingThreadsService {
     projectId: ProjectId,
     threadId: SiblingThreadId,
   ): Promise<SiblingThreadOutcome> {
-    if (caller.widerView !== true || call.source.remote === undefined) {
+    if (!mayReachMember(call.source, caller, memberId) || call.source.remote === undefined) {
       return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     }
     const fetched = await call.source.remote.read(memberId, projectId, threadId);
     if (call.signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(call.source, call.callerThreadId);
     if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+    if (!mayReachMember(call.source, liveCaller, memberId))
+      return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     if (fetched.status === "refused") return remoteRefusal(fetched.kind);
     const answer = decodeSiblingThreadsToolResult({
       status: "read",
@@ -714,13 +714,15 @@ export class SiblingThreadsService {
       if (isAborted()) return refused("policy", CANCELLED);
       const caller = callerOf(call.source, call.callerThreadId);
       if (caller === undefined) return refused("policy", CALLER_REFUSAL);
-      if (caller.widerView !== true || call.source.remote === undefined) {
+      if (!mayReachMember(call.source, caller, memberId) || call.source.remote === undefined) {
         return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
       }
       const fetched = await call.source.remote.state(memberId, projectId, threadId);
       if (isAborted()) return refused("policy", CANCELLED);
       const liveCaller = callerOf(call.source, call.callerThreadId);
       if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+      if (!mayReachMember(call.source, liveCaller, memberId))
+        return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
       if (fetched.status === "refused") return remoteRefusal(fetched.kind);
       if (fetched.response.state === "done") {
         return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
@@ -2845,7 +2847,23 @@ function remoteActionSummary(
   }
 }
 
-/** The member a thread here is held to: one its agent started below Full access. */
+/** A directly delegated turn may answer its origin while the grant remains
+ * active. The host's other connections never become the caller's contacts. */
+function mayReachMember(
+  source: SiblingThreadSource,
+  caller: SiblingThreadCaller,
+  memberId: string,
+) {
+  if (caller.widerView !== true) return false;
+  const held = heldTo(source, caller.threadId);
+  return (
+    held === undefined ||
+    (held === String(memberId) &&
+      caller.projectId !== undefined &&
+      source.memberActs?.(held, caller.projectId) !== undefined)
+  );
+}
+
 function heldTo(source: SiblingThreadSource, threadId: SiblingThreadId): string | undefined {
   const start = source.memberStart?.(String(threadId));
   return start?.fenced === true ? start.memberId : undefined;

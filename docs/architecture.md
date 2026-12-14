@@ -610,6 +610,13 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   Browser profile management pages, worktree setup, private listener
   administration, whole-host export, native file/folder pickers, and linking a
   secret store — are intentionally local-host only rather than remote gaps.
+- **Independent computers.** The person's directly paired clients may use
+  several computers at once. Each computer keeps its own identity, data,
+  providers and permissions. The person reviews an additional link for work
+  between two hosts. Either direction works without a hub, shared account,
+  relay or third computer. An introduction never grants access. Existing
+  memberships retain their original scope until replaced or revoked.
+  See [Direct computer links](design/hub-and-spokes.md#direct-computer-links).
 - **One coordinator can use the person's other computers.** A desktop,
   paired browser or phone with authority to send work can direct an existing
   Work or Code coordinator. Its host tracks assignments and wakes. Each

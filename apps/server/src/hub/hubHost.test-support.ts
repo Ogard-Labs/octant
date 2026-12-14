@@ -91,6 +91,7 @@ import { OwnerApprovalAnswerUnlock } from "./ownerApprovalAnswerUnlock";
 import { createHubStateStore, type HubStatePort } from "./hubStateStore";
 import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
 import { createHubMemberSenders } from "./memberSenders";
+import { createDirectComputerLinks, type DirectComputerLinks } from "./directComputerLinks";
 import {
   createPeerThreadActionsJournal,
   type PeerThreadActionsJournal,
@@ -217,6 +218,8 @@ export class HubTestNetwork {
 }
 
 export interface HubTestHost {
+  readonly direct: DirectComputerLinks;
+  readonly reopenLinks: () => DirectComputerLinks;
   readonly hostId: string;
   readonly origin: string;
   readonly address: string;
@@ -1046,6 +1049,18 @@ export async function startHubTestHost(input: {
   });
   const peerCredentialRoutes = createPeerCredentialRouteHandler({ copy: credentialCopy });
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
+  const reopenLinks = () =>
+    createDirectComputerLinks({
+      journal,
+      connection,
+      identity: () => identity,
+      listener: () => listener,
+      transport,
+      now: input.now ?? Date.now,
+      legacy: memberSenders,
+      hold: input.peerThreadsHoldMember ?? (async () => {}),
+    });
+  const direct = reopenLinks();
   const peerThreadsJournal = createPeerThreadsJournal({
     journal,
     connection,
@@ -1068,7 +1083,7 @@ export async function startHubTestHost(input: {
       ? undefined
       : createPeerThreadsRouteHandler({
           peerThreads: new PeerThreadsService({
-            authenticate: memberSenders.authenticate,
+            authenticate: direct.senders.authenticate,
             host: input.peerThreadsHost,
             ...(actionsHost === undefined
               ? {}
@@ -1082,7 +1097,7 @@ export async function startHubTestHost(input: {
             record: peerThreadsJournal,
             now: input.now ?? Date.now,
             clock: isoNow,
-            liveThreadActionLevel: memberSenders.threadActionsLevel,
+            liveThreadActionLevel: direct.senders.threadActionsLevel,
             ...(input.peerThreadsHoldMember === undefined
               ? {}
               : { holdMemberThreads: input.peerThreadsHoldMember }),
@@ -1092,7 +1107,7 @@ export async function startHubTestHost(input: {
           }),
         });
   const remoteThreads = createRemoteThreadsClient({
-    senders: memberSenders,
+    senders: direct.senders,
     identity: () => identity,
     transport,
     now: input.now ?? Date.now,
@@ -1289,6 +1304,8 @@ export async function startHubTestHost(input: {
     state,
     records,
     grantRecords,
+    direct,
+    reopenLinks,
     remoteThreads,
     peerThreadActions,
     startPersonMemory,

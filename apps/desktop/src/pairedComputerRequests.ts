@@ -98,6 +98,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   readonly timeoutMs?: number;
 }> = [
   { method: "GET", path: "/api/remote/hello" },
+  { method: "POST", path: "/api/remote/devices/computer-links" },
   { method: "POST", path: "/api/remote/pairing" },
   { method: "POST", path: "/api/remote/pairing/status" },
   { method: "POST", path: "/api/remote/negotiate" },
@@ -444,6 +445,7 @@ export async function requestPairedComputer(input: {
       : createRouteFallbackFetch({
           primary,
           routes: input.pins.routesFor(origin),
+          priority: input.pins.routePriorityFor(origin),
           directFor,
           memory: input.pins.routeMemoryFor(origin),
           ...(relayedThrough === undefined ? {} : { relayed: relayedThrough }),

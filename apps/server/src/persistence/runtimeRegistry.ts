@@ -277,6 +277,8 @@ import {
   ProjectTerminalStarted,
   ProductFeedbackDiscarded,
   HUB_MEMBERSHIP_CHANGED,
+  COMPUTER_LINK_CHANGED,
+  ComputerLinkChanged,
   HUB_THREADS_READ,
   HUB_THREAD_ACTION,
   HUB_THREAD_ACTIONS_GRANT_CHANGED,
@@ -1112,6 +1114,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(OWNER_APPROVAL_AUDIT_EVENT, 1, OwnerApprovalAuditRecord)
     .register(HUB_THREADS_READ, 1, HubThreadsReadPayload)
     .register(HUB_THREAD_ACTION, 1, HubThreadActionPayload)
+    .register(COMPUTER_LINK_CHANGED, 1, ComputerLinkChanged)
     .register(HUB_THREAD_ACTIONS_GRANT_CHANGED, 1, HubThreadActionsGrantChangedPayload)
     .register(THREAD_MEMBER_ACTION_SENT, 1, ThreadMemberActionSentPayload)
     .register(AGENT_ACCESS_EVENT_NAMES.grantCreated, 1, AgentGrantCreatedV1)

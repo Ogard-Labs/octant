@@ -34,7 +34,11 @@ function device(): DeviceRegistrationV1 {
   };
 }
 
-function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}) {
+function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}, listener = true) {
+  const computerLinks = {
+    inventory: vi.fn(() => ({ endpoint: null, links: [], projects: [] })),
+    change: vi.fn(async () => ({ status: "saved" as const, version: 1 })),
+  };
   const authority = new WindowAuthorityStore();
   authority.register({ windowId, capability, now: Date.now() });
   const control: LocalDeviceAdministrationPort = {
@@ -90,10 +94,12 @@ function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}) {
   };
   return {
     control,
+    computerLinks,
     handle: createLocalDeviceAdministrationRouteHandler({
+      computerLinks,
       desktopBridgeSecret: secret,
       windowAuthorityStore: authority,
-      control,
+      control: listener ? control : () => undefined,
       now: () => Date.parse("2026-08-01T10:00:00.000Z"),
     }),
   };
@@ -111,6 +117,22 @@ function request(path: string, init: RequestInit = {}) {
 }
 
 describe("local device administration routes", () => {
+  it("allows a local owner to inspect and revoke a link while the listener is off", async () => {
+    const { handle, computerLinks } = setup({}, false);
+    const post = (body: unknown) =>
+      handle(
+        request("/api/desktop/remote/devices/computer-links", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+    expect(await post({ kind: "inspect" })).toMatchObject({ status: 200 });
+    expect(await post({ kind: "revoke", id: hostId, expectedVersion: 1 })).toMatchObject({
+      status: 200,
+    });
+    expect(computerLinks.change).toHaveBeenCalledTimes(1);
+  });
   it("returns redacted pending claims and inventory only to the owned loopback window", async () => {
     const { handle, control } = setup();
     const response = await handle(request("/api/desktop/remote/pairing-requests"));
@@ -262,9 +284,27 @@ describe("device administration from a paired device", () => {
         ...(accessLevel === undefined ? {} : { accessLevel }),
       }),
       scopeId: approver as never,
+      ...(path.endsWith("/computer-links") ? { abortSignal: remote.signal } : {}),
     });
     return remote;
   }
+
+  it("only a current directly paired full device can review or change computer links", async () => {
+    const path = "/api/remote/devices/computer-links";
+    const inspect = { kind: "inspect" };
+    const { handle, computerLinks } = setup();
+    expect((await handle(fromDevice(path, inspect, "host-person")))?.status).toBe(200);
+    expect((await handle(fromDevice(path, inspect, "hub-roster")))?.status).toBe(401);
+    expect((await handle(fromDevice(path, inspect, "host-person", "read-only")))?.status).toBe(401);
+    const limited = setup({ deviceAccessLevel: () => undefined });
+    expect((await limited.handle(fromDevice(path, inspect, "host-person")))?.status).toBe(401);
+    expect((await handle(fromDevice(path, { kind: "approve" }, "host-person")))?.status).toBe(400);
+    expect(computerLinks.change).not.toHaveBeenCalled();
+    const revoke = { kind: "revoke", id: ticketId, expectedVersion: 1 };
+    expect((await handle(fromDevice(path, revoke, "host-person")))?.status).toBe(200);
+    expect(computerLinks.change).toHaveBeenCalledWith(revoke, actor, expect.any(Function));
+    expect(computerLinks.inventory).toHaveBeenCalledTimes(1);
+  });
 
   function pending(deviceKeyFingerprint: string) {
     return {

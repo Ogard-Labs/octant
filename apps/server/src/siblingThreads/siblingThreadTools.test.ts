@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   EventActor,
   GlobalSequence,
+  HubMemberId,
   MAX_SIBLING_THREAD_WAIT_MS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
@@ -386,6 +387,43 @@ function unframe(result: unknown): Record<string, unknown> {
 }
 
 describe("the sibling threads tool", () => {
+  it("a delegated thread cannot discover, list, read or wait on a third computer", async () => {
+    const other = Schema.decodeUnknownSync(HubMemberId)(randomUUID());
+    const parent = randomUUID();
+    const sent: string[] = [];
+    const reject = async (member: string) => {
+      sent.push(member);
+      return { status: "refused" as const, kind: "unauthorized" as const };
+    };
+    const { call } = harness({
+      memberStart: () => ({ memberId: parent, fenced: true }),
+      memberActs: () => "full-access",
+      remote: {
+        members: () => [{ memberId: other, name: "Another computer" }],
+        reachable: async () => true,
+        grant: reject,
+        list: reject,
+        read: reject,
+        state: reject,
+        act: reject,
+      },
+    });
+    const reference = remoteSiblingThreadReference({
+      threadId: ids.caller,
+      memberId: other,
+      projectId: projectA,
+    });
+    const listed = await call({ operation: "list" });
+    expect(JSON.stringify(listed.result)).not.toContain("Another computer");
+    for (const entry of [
+      { operation: "list", member: other },
+      { operation: "read", reference },
+      { operation: "wait", reference, timeoutMs: 1 },
+    ] as const) {
+      expect((await call(entry)).isError).toBe(true);
+    }
+    expect(sent).toEqual([]);
+  });
   it("a list on a person's turn names each connected computer, whether it answered, and what this computer's agents may do there", async () => {
     const desk = "d0000000-0000-4000-8000-000000000001";
     const laptop = "d0000000-0000-4000-8000-000000000002";

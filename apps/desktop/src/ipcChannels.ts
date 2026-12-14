@@ -171,6 +171,7 @@ export const DESKTOP_IPC_CHANNELS = {
   pairedComputerRequest: "octant:paired-computers:request",
   pairedComputerIntroduceToHub: "octant:paired-computers:introduce-to-hub",
   pairedComputerRelayChoice: "octant:paired-computers:relay-choice",
+  pairedComputerRouteOrder: "octant:paired-computers:route-order",
   pairedComputerRelaySign: "octant:paired-computers:relay-sign",
   pairedComputerRelaySigned: "octant:paired-computers:relay-signed",
   remoteServerPageOpen: "octant:remote-server-page:open",

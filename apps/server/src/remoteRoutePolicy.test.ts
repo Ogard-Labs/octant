@@ -1273,6 +1273,7 @@ describe("remote route policy", () => {
     }
     for (const path of [
       "/api/remote/devices/rename",
+      "/api/remote/devices/computer-links",
       "/api/remote/devices/revoke",
       "/api/remote/devices/revoke-all",
       "/api/remote/pairing-requests/approve",

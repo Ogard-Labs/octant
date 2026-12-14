@@ -207,6 +207,10 @@ export interface PairedComputersBridge {
   readonly requestPairedComputer: (request: PairedComputerRequest) => Promise<PairedComputerAnswer>;
   /** This app's choice to reach a computer through its hub when away; absent where the app cannot relay. */
   readonly setPairedComputerRelay?: PairedComputerRelayBridge["setPairedComputerRelay"];
+  readonly setPairedComputerRouteOrder?: (
+    origin: string,
+    order: ReadonlyArray<string> | "automatic",
+  ) => Promise<boolean>;
 }
 
 /**
@@ -269,6 +273,9 @@ function pairedComputersFrom(bridge: OctantHostBridge): PairedComputersBridge | 
     forgetPairedComputer: bridge.forgetPairedComputer,
     settlePairedComputer: bridge.settlePairedComputer,
     requestPairedComputer: bridge.requestPairedComputer,
+    ...(bridge.setPairedComputerRouteOrder === undefined
+      ? {}
+      : { setPairedComputerRouteOrder: bridge.setPairedComputerRouteOrder }),
     ...(bridge.setPairedComputerRelay === undefined
       ? {}
       : { setPairedComputerRelay: bridge.setPairedComputerRelay }),
@@ -325,6 +332,7 @@ export function remoteAccessAdministrationOf(
 
 /** What a window asks of this host's hub role and hub membership. */
 export type HubAdministrationOperation =
+  | "computer-links"
   | "status"
   | "usage"
   | "enable"

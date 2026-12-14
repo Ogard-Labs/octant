@@ -802,9 +802,14 @@
       one origin as its only route. One trust, device key and host id cover
       every route, still kept under the primary origin. A paired browser
       keeps one origin.
-    - **Routes.** A client reaches a host on the route that last worked
-      (kept in memory), then the saved order, then the hub's relay when the
-      person turned it on. The hello, which carries no authority, is dialled
+    - **Routes.** On each new connection the desktop tries LAN first and
+      prefers the last successful route among equivalent paths. The main
+      process accepts only a permutation of this computer's known routes.
+      Drop retired addresses and append newly learned ones. Show the active
+      path, failed paths and standby paths in Settings. Restoring automatic
+      order or reordering paths applies on the next connection. An active
+      session stays on its own origin. Phones try the last working route
+      first. Any enabled relay remains a fallback. The hello, which carries no authority, is dialled
       on the next route 300 ms after the one before or as soon as it fails;
       the first answer wins and the others are aborted, so dead addresses do
       not each spend a full dial timeout. When the relay can follow, the

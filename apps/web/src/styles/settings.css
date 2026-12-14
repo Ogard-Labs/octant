@@ -2627,6 +2627,22 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
+.host-settings__routes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.host-settings__routes > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-2);
+  border-top: 1px solid var(--oct-hairline);
+  overflow-wrap: anywhere;
+}
+
 /* Large enough for a phone camera at arm's length; the module count grows with
    the code, so the symbol scales into a fixed box instead of a fixed module. */
 .remote-pairing-qr {

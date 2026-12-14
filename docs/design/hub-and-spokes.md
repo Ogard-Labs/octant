@@ -1,6 +1,40 @@
 # Hub and spokes
 
-This topic specification owns the design of a hub-and-spoke topology on a
+## Direct computer links
+
+A client can use any number of the same person's computers. A client pairing
+lets the person operate a host. A separate, explicit decision lets one host
+request work from another while the client is gone. There is no parent
+computer, election, shared identity, required cloud service or automatic trust
+between neighbors. An existing membership can coexist with these links.
+
+- Review either direction, or both, from a directly paired window. A local
+  window can review its own computer. Each remote host checks its own direct
+  owner session at Full. Verify each endpoint by stable host identity, public
+  key fingerprint, private HTTPS origin, pinned certificate and signed
+  challenge before saving. A changed key requires a fresh pairing. No device
+  key travels to the other host.
+- Each receiving host admits **View only**, **Work with approval** or
+  **Full access** for all Projects or a selection. The initial review offers
+  View only in one direction. The requester and destination both cap work.
+  The host runs the worker under its own provider. Even a worker started at
+  Full cannot use other links to discover, read, wait on or act on a third
+  computer. Moving threads requires a separate choice at both ends. The
+  general worker grant provides no memory, credential or forge sharing.
+- Each computer checks the version the person reviewed and records its own
+  decision. Show partial success by computer and refresh both before retry.
+  Check the current grant at request time and before returning private data.
+  Ending access on this computer works while the other computer is offline.
+  Expiry and revocation hold affected work. Neither restores an older
+  introduction. Keep existing device pairings separate.
+- The map and list use the same review. Standalone computers offer direct
+  pairing. Older installations keep their existing administration, including
+  leaving a group or disabling an existing hub. The legacy roles and services
+  described below apply only to those installations.
+
+## Existing memberships
+
+The earlier model used a hub-and-spoke topology on a
 person's own devices: one running Octant host turned into the hub, an optional
 standby hub that takes over when the hub is down, the person's other computers
 joining as spokes, and their phones joining as guests. It covers how a member
@@ -676,11 +710,10 @@ confirm you`, and a member held locally under Confirm new members shows as
   - The list identifies two other computers in the same roster as
     `Both in the hub`. The map only draws this device’s own connections.
     Shared membership alone says nothing about a working link between peers.
-  - Dragging between two machines or multi-selecting machines lists, per pair,
-    what linking them would start. Only pairs with this computer at one end
-    start an existing local flow (direct pairing or hub join-code creation);
-    linking two other computers explains what to do on one of those computers
-    and never triggers a remote join.
+  - Dragging or selecting multiple computers opens a review per pair. Two
+    other directly paired hosts can each approve the selected direction
+    through their own owner session. An introduction offers direct pairing
+    first. Nothing is granted by selecting computers.
   - Threads on reachable hub-introduced computers open directly over this
     window's session to that computer (never relayed through the hub or an
     intermediate computer). When the window does not act as that host's person

@@ -12,6 +12,7 @@
 
 import {
   decodeConfirmNewMembersRequest,
+  decodeComputerLinkCommand,
   decodeHubActProjectsRequest,
   decodeHubReadThreadsRequest,
   decodePeerReadThreadsRequest,
@@ -85,6 +86,11 @@ const CertificateBody = Schema.Struct({
 });
 
 export const HUB_ADMINISTRATION_OPERATIONS = {
+  "computer-links": {
+    method: "POST",
+    path: "/api/desktop/remote/devices/computer-links",
+    decodeBody: decodeComputerLinkCommand,
+  },
   status: { method: "GET", path: "/api/desktop/hub/status" },
   usage: { method: "GET", path: "/api/desktop/hub/usage" },
   enable: { method: "POST", path: "/api/desktop/hub/enable" },

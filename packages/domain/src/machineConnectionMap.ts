@@ -131,17 +131,6 @@ export type MachinePairLinkPlan =
       readonly summary: string;
     }
   | {
-      readonly kind: "join-hub";
-      readonly action: "join-hub";
-      readonly fromId: string;
-      readonly toId: string;
-      readonly fromName: string;
-      readonly toName: string;
-      readonly targetNodeId: string;
-      readonly targetName: string;
-      readonly summary: string;
-    }
-  | {
       readonly kind: "both-in-hub";
       readonly action: "none";
       readonly fromId: string;
@@ -391,8 +380,7 @@ export function buildMachineConnectionMap(input: MachineConnectionMapInput): Mac
 
 /**
  * Plans what linking two machines from the map can start.
- * Only pairs with this computer at one end can start a pairing or hub join-code
- * flow; linking two other computers never triggers a remote join.
+ * The window must have a direct pairing before it offers a link review.
  */
 export function planMachinePairLink(
   from: MachineConnectionNode,
@@ -415,19 +403,6 @@ export function planMachinePairLink(
     }
 
     if (remote.trust === "paired") {
-      if (local.role === "hub" && !remote.inHub) {
-        return {
-          kind: "join-hub",
-          action: "join-hub",
-          fromId: from.id,
-          toId: to.id,
-          fromName: from.displayName,
-          toName: to.displayName,
-          targetNodeId: remote.id,
-          targetName: remote.displayName,
-          summary: `Make a hub join code on ${local.displayName}, then paste it on ${remote.displayName} to join this hub.`,
-        };
-      }
       return {
         kind: "already-paired",
         action: "none",
@@ -483,7 +458,7 @@ export function planMachinePairLink(
     toId: to.id,
     fromName: from.displayName,
     toName: to.displayName,
-    summary: `Only a computer itself joins a hub or pairs directly. Open Settings → Remote access on ${from.displayName} or ${to.displayName} to link them.`,
+    summary: `Pair each computer directly to review this link. Open Settings → Remote access on ${from.displayName} or ${to.displayName} to link them.`,
   };
 }
 

@@ -77,24 +77,22 @@ describe("hubAdministrationOf", () => {
 });
 
 describe("HubSettingsSection", () => {
-  it("says why the server refused to turn the hub role on", async () => {
-    const user = userEvent.setup();
-    renderHub({
-      status: { status: 200, body: statusBody({}) },
-      enable: { status: 409, body: { status: "refused", kind: "listener-not-running" } },
-    });
-    const toggle = await screen.findByRole("switch", { name: "Act as hub" });
-    await waitFor(() => expect(toggle).toBeEnabled());
-    await user.click(toggle);
-    expect(await screen.findByText(/remote listener is not running/i)).toBeVisible();
-    expect(toggle).not.toBeChecked();
+  it("leaves standalone computers free of hub enrollment controls", async () => {
+    const { calls } = renderHub({ status: { status: 200, body: statusBody({}) } });
+    await waitFor(() => expect(calls.some((call) => call.operation === "status")).toBe(true));
+    expect(screen.queryByRole("switch", { name: "Act as hub" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make a join code" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Join the hub" })).not.toBeInTheDocument();
   });
 
-  it("shows nothing about adding devices while the hub role is off", async () => {
-    renderHub({ status: { status: 200, body: statusBody({}) } });
-    await screen.findByRole("switch", { name: "Act as hub" });
-    expect(screen.queryByRole("button", { name: "Make a join code" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Join the hub" })).toBeDisabled();
+  it("allows an existing hub to stop serving without offering a new enrollment", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: { status: 200, body: statusBody({ enabled: true, members: [] }) },
+      disable: { status: 200, body: { status: "disabled" } },
+    });
+    await user.click(await screen.findByRole("switch", { name: "Act as hub" }));
+    await waitFor(() => expect(calls.some((call) => call.operation === "disable")).toBe(true));
   });
 
   it("shows a join code as QR and text with its time left and asks for an owner when chosen", async () => {
@@ -162,59 +160,6 @@ describe("HubSettingsSection", () => {
     await user.click(within(dialog).getByRole("button", { name: "Remove Work laptop" }));
     await waitFor(() =>
       expect(calls.find((call) => call.operation === "remove")?.body).toEqual({ memberId: "m-2" }),
-    );
-  });
-
-  it("shows the default hub grant after joining and sends it only when the person accepts", async () => {
-    const user = userEvent.setup();
-    // The hub approves only after the comparison code has been on screen once.
-    const finishAnswers: Answer[] = [
-      { status: 200, body: { status: "awaiting-approval" } },
-      {
-        status: 200,
-        body: {
-          status: "joined",
-          rosterSequence: 1,
-          grant: { items: ["roster", "introduce", "owners"], actProjects: [] },
-        },
-      },
-    ];
-    const { calls } = renderHub({
-      status: { status: 200, body: statusBody({}) },
-      join: {
-        status: 200,
-        body: {
-          status: "awaiting-approval",
-          hubName: "Mac mini",
-          hubKeyFingerprint: "ab".repeat(32),
-          comparisonCode: "719203",
-        },
-      },
-      "join-finish": () =>
-        finishAnswers.shift() ?? { status: 200, body: { status: "awaiting-approval" } },
-      grant: {
-        status: 200,
-        body: { status: "changed", grant: { items: ["roster", "introduce"], actProjects: [] } },
-      },
-    });
-    expect(await screen.findAllByText("Join code")).toHaveLength(1);
-    await user.type(await screen.findByLabelText("Join code"), "octant-join-abc123");
-    await user.click(screen.getByRole("button", { name: "Join the hub" }));
-    expect(await screen.findByText("719203")).toBeVisible();
-    const accept = await screen.findByRole("button", { name: "Accept" }, { timeout: 4_000 });
-    expect(screen.getByRole("checkbox", { name: /Roster/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Introduce/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Owners/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Status/ })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Act/ })).not.toBeChecked();
-    expect(calls.some((call) => call.operation === "grant")).toBe(false);
-    await user.click(screen.getByRole("checkbox", { name: /Owners/ }));
-    await user.click(accept);
-    await waitFor(() =>
-      expect(calls.find((call) => call.operation === "grant")?.body).toEqual({
-        items: ["roster", "introduce"],
-        actProjects: [],
-      }),
     );
   });
 
@@ -458,82 +403,6 @@ describe("HubSettingsSection", () => {
         level: "approval-gated",
       }),
     );
-  });
-
-  it("makes the Mac's unlock key when joining and presents only its public half", async () => {
-    const user = userEvent.setup();
-    const fixture = harness({
-      status: { status: 200, body: statusBody({}) },
-      join: {
-        status: 200,
-        body: {
-          status: "awaiting-approval",
-          hubName: "Mac mini",
-          hubKeyFingerprint: "ab".repeat(32),
-          comparisonCode: "719203",
-        },
-      },
-      "join-finish": { status: 200, body: { status: "awaiting-approval" } },
-    });
-    const ownerUnlock = {
-      ownerUnlockMakeKey: vi.fn(async () => ({ status: "done" as const, publicKey: "cHVibGlj" })),
-      ownerUnlockForgetKey: vi.fn(async () => ({ status: "done" as const })),
-    };
-    render(
-      <HubSettingsSection
-        hub={fixture.hub}
-        now={() => NOW}
-        ownerUnlock={ownerUnlock}
-        pairing={fixture.pairing}
-      />,
-    );
-    await user.type(await screen.findByLabelText("Join code"), "octant-join-abc123");
-    await user.click(screen.getByRole("button", { name: "Join the hub" }));
-    expect(await screen.findByText("719203")).toBeVisible();
-
-    await waitFor(() =>
-      expect(fixture.calls.find((call) => call.operation === "join-finish")?.body).toEqual({
-        unlockPublicKey: "cHVibGlj",
-      }),
-    );
-    expect(ownerUnlock.ownerUnlockMakeKey).toHaveBeenCalledOnce();
-  });
-
-  it("joins without a key and says so when this Mac cannot make one", async () => {
-    const user = userEvent.setup();
-    const fixture = harness({
-      status: { status: 200, body: statusBody({}) },
-      join: {
-        status: 200,
-        body: {
-          status: "awaiting-approval",
-          hubName: "Mac mini",
-          hubKeyFingerprint: "ab".repeat(32),
-          comparisonCode: "719203",
-        },
-      },
-      "join-finish": { status: 200, body: { status: "awaiting-approval" } },
-    });
-    const ownerUnlock = {
-      ownerUnlockMakeKey: vi.fn(async () => ({ status: "refused" as const, kind: "unavailable" })),
-      ownerUnlockForgetKey: vi.fn(async () => ({ status: "done" as const })),
-    };
-    render(
-      <HubSettingsSection
-        hub={fixture.hub}
-        now={() => NOW}
-        ownerUnlock={ownerUnlock}
-        pairing={fixture.pairing}
-      />,
-    );
-    await user.type(await screen.findByLabelText("Join code"), "octant-join-abc123");
-    await user.click(screen.getByRole("button", { name: "Join the hub" }));
-
-    expect(await screen.findByText(/could not make an unlock key/)).toBeVisible();
-    await waitFor(() =>
-      expect(fixture.calls.some((call) => call.operation === "join-finish")).toBe(true),
-    );
-    expect(fixture.calls.find((call) => call.operation === "join-finish")?.body).toBeUndefined();
   });
 
   it("asks before leaving a hub and tells the person when the hub could not be told", async () => {
@@ -1682,7 +1551,7 @@ describe("HubSettingsSection offers", () => {
       },
     });
 
-    await screen.findByText("Hub");
+    await screen.findByText("Existing membership");
     expect(screen.queryByRole("list", { name: "Proposals from the hub" })).toBeNull();
     expect(screen.queryByText("Offers from the hub")).toBeNull();
   });
@@ -1916,7 +1785,7 @@ describe("HubSettingsSection sign-in requests", () => {
       },
     });
 
-    await screen.findByText("Hub");
+    await screen.findByText("Existing membership");
     expect(screen.queryByText("Sign-in requests from the hub")).toBeNull();
   });
 });

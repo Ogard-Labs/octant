@@ -228,6 +228,33 @@ describe("the pins the desktop keeps for paired computers", () => {
     expect(pins.routesFor(studio)).toEqual([studio, shared]);
     expect(pins.primaryFor(shared)).toBe(studio);
   });
+
+  it("saves only a complete ordering of this computer's addresses and drops retired routes", () => {
+    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
+    const pins = new PairedComputerPins(path);
+    const lan = "https://192.168.1.20:8443";
+    const other = "https://192.168.1.21:8443";
+    pins.record({ origin: ORIGIN, displayName: "Studio Mac", pin: pinOf(listenerCert) });
+    pins.rememberRoutes(ORIGIN, [ORIGIN, lan]);
+    expect(pins.setRouteOrder(ORIGIN, [other, ORIGIN])).toBe(false);
+    expect(pins.setRouteOrder(ORIGIN, [ORIGIN, ORIGIN])).toBe(false);
+    expect(pins.setRouteOrder(ORIGIN, [lan])).toBe(false);
+    expect(pins.setRouteOrder(lan, [ORIGIN, lan])).toBe(false);
+    expect(pins.pinFor(other)).toBeUndefined();
+    expect(pins.routePriorityFor(ORIGIN)).toEqual([lan, ORIGIN]);
+    expect(pins.setRouteOrder(ORIGIN, [ORIGIN, lan])).toBe(true);
+    const restored = new PairedComputerPins(path);
+    restored.rememberRoutes(ORIGIN, [lan, other, ORIGIN]);
+    expect(restored.list()).toMatchObject([
+      { routeOrder: [ORIGIN, lan, other], manualRouteOrder: true },
+    ]);
+    restored.rememberRoutes(ORIGIN, [other, ORIGIN]);
+    expect(restored.routePriorityFor(ORIGIN)).toEqual([ORIGIN, other]);
+    expect(restored.setRouteOrder(ORIGIN, [ORIGIN, lan, other])).toBe(false);
+    expect(restored.setRouteOrder(ORIGIN, "automatic")).toBe(true);
+    expect(new PairedComputerPins(path).routePriorityFor(ORIGIN)).toEqual([other, ORIGIN]);
+    expect(restored.primaryFor(lan)).toBeUndefined();
+  });
 });
 
 describe("pairing with another computer from its code", () => {
@@ -316,6 +343,7 @@ describe("pairing with another computer from its code", () => {
       IPC_CHANNELS.pairedComputerSettle,
       IPC_CHANNELS.pairedComputerRequest,
       IPC_CHANNELS.pairedComputerIntroduceToHub,
+      IPC_CHANNELS.pairedComputerRouteOrder,
       IPC_CHANNELS.pairedComputerRelayChoice,
       IPC_CHANNELS.pairedComputerRelaySigned,
     ]);

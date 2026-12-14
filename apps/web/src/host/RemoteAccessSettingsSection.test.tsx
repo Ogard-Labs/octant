@@ -812,7 +812,7 @@ describe("RemoteAccessSettingsSection", () => {
     expect(screen.getByText(/Enable the remote listener before pairing/i)).toBeInTheDocument();
   });
 
-  it("offers the hub role only when the window has the loopback hub bridge", async () => {
+  it("keeps standalone computers independent even when the window supports old memberships", async () => {
     const host = bridge(listening);
     const hub = {
       hubAdministrationRequest: vi.fn(async () => ({
@@ -826,6 +826,8 @@ describe("RemoteAccessSettingsSection", () => {
     unmount();
 
     render(<RemoteAccessSettingsSection bridge={host} hub={hub} />);
-    expect(await screen.findByRole("switch", { name: "Act as hub" })).not.toBeChecked();
+    await screen.findByText("Connections");
+    await waitFor(() => expect(hub.hubAdministrationRequest).toHaveBeenCalled());
+    expect(screen.queryByRole("switch", { name: "Act as hub" })).not.toBeInTheDocument();
   });
 });

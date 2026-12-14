@@ -108,6 +108,7 @@ export * from "./hostExport";
 export * from "./remoteAccess";
 export * from "./tls";
 export * from "./hubAndSpokes";
+export * from "./computerLinks";
 export * from "./agentAccess";
 export { MovedThreadReference, decodeMovedThreadReference } from "./threadMoveRequests";
 export * from "./hubPeerThreads";

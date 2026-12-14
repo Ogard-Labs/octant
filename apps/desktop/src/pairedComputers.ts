@@ -28,7 +28,8 @@ import {
   decodeRelayAddress,
   type HubWindowComputers,
 } from "@octant/contracts";
-import type { PairedComputerRelayChoice } from "@octant/contracts/desktop-bridge";
+import type { PairedComputer } from "@octant/contracts/desktop-bridge";
+import { classifyMachineConnectionPath } from "@octant/domain";
 import {
   createRelayAwayMemory,
   type PairedHostRelayChoice,
@@ -46,11 +47,7 @@ import {
 import { requestPairedComputer } from "./pairedComputerRequests";
 import type { PairedComputerRelaySigning } from "./pairedComputerRelaySigning";
 
-export interface PairedComputer {
-  readonly origin: string;
-  readonly displayName: string;
-  readonly relayThroughHub?: PairedComputerRelayChoice;
-}
+export type { PairedComputer };
 
 interface PinRecord {
   readonly origin: string;
@@ -75,6 +72,24 @@ interface PinRecord {
    * that record's one origin is its only route.
    */
   readonly routes?: ReadonlyArray<string>;
+  readonly manualOrder?: ReadonlyArray<string>;
+}
+
+/** The window can reorder existing addresses but can never add or drop one. */
+function exactOrder(routes: ReadonlyArray<string>, value: unknown): value is ReadonlyArray<string> {
+  return (
+    Array.isArray(value) &&
+    value.length === routes.length &&
+    routes.every((route) => value.includes(route))
+  );
+}
+
+function withRoutes(record: PinRecord, routes: ReadonlyArray<string>): PinRecord {
+  const { routes: _previous, manualOrder, ...rest } = record;
+  if (routes.length < 2) return rest;
+  if (!manualOrder) return { ...rest, routes };
+  const retained = manualOrder.filter((route) => routes.includes(route));
+  return { ...rest, routes, manualOrder: [...new Set([...retained, ...routes])] };
 }
 
 /** The single-use ticket a pairing code carried, for the window that claims it. */
@@ -194,9 +209,18 @@ export class PairedComputerPins {
   list(): ReadonlyArray<PairedComputer> {
     return this.#records
       .filter((record) => record.throughHub !== true)
-      .map(({ origin, displayName, relay }) => ({
+      .map(({ origin, displayName, relay, routes, manualOrder }) => ({
         origin,
         displayName,
+        ...(routes === undefined
+          ? {}
+          : {
+              routeOrder: this.routePriorityFor(origin),
+              manualRouteOrder: manualOrder !== undefined,
+              offlineRoutes: (this.#lastRoute.get(origin)?.offline ?? []).filter((route) =>
+                routes.includes(route),
+              ),
+            }),
         ...(relay === undefined
           ? {}
           : {
@@ -287,6 +311,28 @@ export class PairedComputerPins {
     return record === undefined ? [origin] : hostRoutesOf(record);
   }
 
+  /** Try LAN again on every handshake and prefer the last winner among equivalent paths. */
+  routePriorityFor(origin: string): ReadonlyArray<string> {
+    const record = this.#recordFor(origin);
+    if (!record) return [origin];
+    if (record.manualOrder) return record.manualOrder;
+    const previous = this.#lastRoute.get(record.origin)?.lastWorked;
+    const rank = (route: string) =>
+      (classifyMachineConnectionPath(route) === "lan" ? 0 : 2) + (route === previous ? 0 : 1);
+    return [...hostRoutesOf(record)].sort((a, b) => rank(a) - rank(b));
+  }
+
+  setRouteOrder(origin: string, order: unknown): boolean {
+    const record = this.#records.find((item) => item.origin === origin && !item.throughHub);
+    if (!record?.routes) return false;
+    const { manualOrder: _previous, ...rest } = record;
+    if (order === "automatic") this.#replace(record, rest);
+    else if (exactOrder(record.routes, order))
+      this.#replace(record, { ...rest, manualOrder: [...order] });
+    else return false;
+    return true;
+  }
+
   /** Which of a recorded computer's routes answered last. */
   routeMemoryFor(origin: string): HostRouteMemory {
     const primary = this.primaryFor(origin) ?? origin;
@@ -320,8 +366,7 @@ export class PairedComputerPins {
           ? next
           : hostRoutesOf(item).filter((route, index) => index === 0 || !next.includes(route));
       if (JSON.stringify(kept) === JSON.stringify(hostRoutesOf(item))) return item;
-      const { routes: _previous, ...rest } = item;
-      return kept.length > 1 ? { ...rest, routes: kept } : rest;
+      return withRoutes(item, kept);
     });
     if (records.every((item, index) => item === this.#records[index])) return;
     writePinRecords(this.#path, records);
@@ -430,9 +475,10 @@ export class PairedComputerPins {
         .filter((record) => record.origin !== input.origin)
         .map((record) => {
           if (record.routes?.includes(input.origin) !== true) return record;
-          const { routes, ...rest } = record;
-          const kept = routes.filter((route) => route !== input.origin);
-          return kept.length > 1 ? { ...rest, routes: kept } : rest;
+          return withRoutes(
+            record,
+            record.routes.filter((route) => route !== input.origin),
+          );
         }),
       {
         origin: input.origin,
@@ -443,6 +489,7 @@ export class PairedComputerPins {
     ];
     writePinRecords(this.#path, next);
     this.#records = next;
+    this.#lastRoute.delete(input.origin);
   }
 
   /** Drops an origin's pin. Returns whether there was one. */
@@ -451,6 +498,7 @@ export class PairedComputerPins {
     if (next.length === this.#records.length) return false;
     writePinRecords(this.#path, next);
     this.#records = next;
+    this.#lastRoute.delete(origin);
     return true;
   }
 }
@@ -674,8 +722,17 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
   const records: PinRecord[] = [];
   for (const entry of computers) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { origin, displayName, pin, listenerTrust, hostId, throughHub, relay, routes } =
-      entry as Record<string, unknown>;
+    const {
+      origin,
+      displayName,
+      pin,
+      listenerTrust,
+      hostId,
+      throughHub,
+      relay,
+      routes,
+      manualOrder,
+    } = entry as Record<string, unknown>;
     if (
       typeof origin === "string" &&
       typeof displayName === "string" &&
@@ -698,7 +755,7 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
         ...(hostId === undefined ? {} : { hostId }),
         ...(throughHub === true ? { throughHub: true as const } : {}),
         ...readRelayChoice(relay),
-        ...readRoutes(origin, routes),
+        ...readRoutes(origin, routes, manualOrder),
       });
     }
   }
@@ -706,7 +763,11 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
 }
 
 /** Stored routes; a list that does not read is dropped, which leaves the one origin. */
-function readRoutes(origin: string, value: unknown): { readonly routes?: ReadonlyArray<string> } {
+function readRoutes(
+  origin: string,
+  value: unknown,
+  manualOrder: unknown,
+): Pick<PinRecord, "routes" | "manualOrder"> {
   if (!Array.isArray(value)) return {};
   const routes = hostRoutesOf({
     origin,
@@ -714,7 +775,9 @@ function readRoutes(origin: string, value: unknown): { readonly routes?: Readonl
       (route): route is string => typeof route === "string" && isPrivateListenerOrigin(route),
     ),
   });
-  return routes.length > 1 ? { routes } : {};
+  return routes.length > 1
+    ? { routes, ...(exactOrder(routes, manualOrder) ? { manualOrder } : {}) }
+    : {};
 }
 
 /** A stored relay choice; one that does not read is dropped, which leaves the choice off. */
@@ -754,6 +817,7 @@ export const PAIRED_COMPUTER_CHANNELS = {
   settle: DESKTOP_IPC_CHANNELS.pairedComputerSettle,
   request: DESKTOP_IPC_CHANNELS.pairedComputerRequest,
   introduceToHub: DESKTOP_IPC_CHANNELS.pairedComputerIntroduceToHub,
+  routeOrder: DESKTOP_IPC_CHANNELS.pairedComputerRouteOrder,
   relayChoice: DESKTOP_IPC_CHANNELS.pairedComputerRelayChoice,
   relaySigned: DESKTOP_IPC_CHANNELS.pairedComputerRelaySigned,
 } as const;
@@ -851,6 +915,10 @@ export function installPairedComputerIpcHandlers<Window>(options: {
       pins: options.pins(),
       send: (body) => sendHubAdministrationOperation(runtime, "window-guest", body),
     });
+  });
+  options.handle(PAIRED_COMPUTER_CHANNELS.routeOrder, (event, origin, order) => {
+    authorize(event);
+    return typeof origin === "string" && options.pins().setRouteOrder(origin, order);
   });
   options.handle(PAIRED_COMPUTER_CHANNELS.relayChoice, (event, origin, enabled) => {
     authorize(event);

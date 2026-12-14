@@ -163,6 +163,7 @@ import {
   forgetComputer,
 } from "../environment/computerLinkRequests";
 import { createHubMemberSenders } from "../hub/memberSenders";
+import { createDirectComputerLinks } from "../hub/directComputerLinks";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
 import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
 import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
@@ -1931,13 +1932,31 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
   });
-  const hubMemberSenders = createHubMemberSenders({
+  const legacySenders = createHubMemberSenders({
     spoke: spokeLinkService,
     hub: hubService,
     now: Date.now,
   });
+  const directLinks = createDirectComputerLinks({
+    journal: persistence.journal,
+    connection: persistence.connection,
+    legacy: legacySenders,
+    projects: () =>
+      persistence
+        .readProjects()
+        .filter((project) => project.lifecycle === "active")
+        .map(({ id, name }) => ({ id, name })),
+    identity: resolveHubIdentity,
+    listener: () => privateListenerController.status(),
+    transport: hubTransport,
+    now: Date.now,
+    hold: async (memberId) => {
+      await holdMemberThreadsToGrant?.(memberId);
+    },
+  });
+  const hubMemberSenders = directLinks.senders;
   const personMemorySync = createPersonMemorySyncTransport({
-    senders: hubMemberSenders,
+    senders: legacySenders,
     identity: resolveHubIdentity,
     transport: hubTransport,
     synchronization: personMemory.synchronization,
@@ -2137,7 +2156,7 @@ export function wireRemote(deps: RemoteDependencies) {
     const actor = { kind: "system" as const, actorId: OCTANT_LOCAL_ACTOR_ID };
     await holdThreadsToPeerGrant(
       {
-        startedThreads: peerThreadActionsJournal.startedThreads,
+        startedThreads: () => peerThreadActionsJournal.startedThreads(memberId),
         thread: (threadId) => {
           const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
           if (code !== undefined) {
@@ -2209,6 +2228,14 @@ export function wireRemote(deps: RemoteDependencies) {
       memberId,
     );
   };
+  // Each request checks expiry immediately. Also pause work whose caller
+  // stopped sending requests, including expirations while the app was closed.
+  const expireComputerLinks = () =>
+    void directLinks
+      .expire({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID })
+      .catch(() => undefined);
+  expireComputerLinks();
+  scheduleBackgroundInterval(expireComputerLinks, 1000);
   if (deps.navigatorStopSlot !== undefined) {
     deps.navigatorStopSlot.current = async (thread) =>
       (await stopThreadWork(thread)).status === "stopped";
@@ -2222,7 +2249,10 @@ export function wireRemote(deps: RemoteDependencies) {
   const computerLinks = new ComputerLinkRequests({
     record: computerLinkJournal,
     computers: linkedComputers,
-    levelOf: (memberId) => spokeLinkService.peerLevel(memberId),
+    levelOf: (memberId) =>
+      directLinks.has(memberId)
+        ? directLinks.level(memberId)
+        : spokeLinkService.peerLevel(memberId),
     threadOpen: (thread) => threadWakeupPortOf(thread)?.threadOpen(thread.threadId) === true,
     deliver: async ({ thread, prompt, key, outsideText }) => {
       const port = threadWakeupPortOf(thread);
@@ -2622,6 +2652,7 @@ export function wireRemote(deps: RemoteDependencies) {
     }),
   );
   const localDeviceAdministrationRoutes = createLocalDeviceAdministrationRouteHandler({
+    computerLinks: directLinks,
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
     control: () => currentRemoteGateway?.localDeviceAdministration(),

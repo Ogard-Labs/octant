@@ -343,6 +343,33 @@ describe("forgetting a paired computer", () => {
     expect(await screen.findByText("Nope.")).toBeTruthy();
   });
 
+  it("shows the ordered paths to one computer and can restore automatic selection", async () => {
+    const lan = "https://192.168.1.20:8443";
+    const automatic = [lan, studio.origin];
+    let routeOrder: ReadonlyArray<string> = automatic;
+    const change = vi.fn(async (_origin: string, value: ReadonlyArray<string> | "automatic") => {
+      routeOrder = value === "automatic" ? automatic : value;
+      return true;
+    });
+    const bridge = bridgeWith({
+      listPairedComputers: async () => [
+        { ...studio, routeOrder, manualRouteOrder: routeOrder !== automatic, offlineRoutes: [lan] },
+      ],
+      setPairedComputerRouteOrder: change,
+    });
+    renderSection(bridge, undefined);
+    await userEvent.click(await screen.findByLabelText("More about Studio Mac"));
+    expect(await screen.findByText("Offline")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Move " + studio.origin + " up" }));
+    expect(change).toHaveBeenCalledWith(studio.origin, [studio.origin, lan]);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Use automatic order for Studio Mac" }),
+    );
+    expect(change).toHaveBeenLastCalledWith(studio.origin, "automatic");
+    expect(await screen.findByText("Automatic · LAN first")).toBeVisible();
+    expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
+  });
+
   it("turns this app's own choice to reach a computer through its hub on, off by default", async () => {
     let enabled = false;
     const setPairedComputerRelay = vi.fn(async (_origin: string, next: boolean) => {

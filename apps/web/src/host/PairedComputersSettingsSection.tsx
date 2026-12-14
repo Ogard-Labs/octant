@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { RemotePairingClient } from "@octant/client-runtime";
+import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
+import { classifyMachineConnectionPath, machineConnectionPathLabel } from "@octant/domain";
 import { failureMessage } from "../lib/failureMessage";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type { PairedComputer, PairedComputersBridge } from "../shell/hostBridge";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { ArrowDown, ArrowUp } from "../ui/icons";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -11,6 +14,91 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
+
+function ComputerRoutes({
+  computer,
+  order,
+  active,
+  save,
+}: {
+  readonly computer: PairedComputer;
+  readonly order: ReadonlyArray<string>;
+  readonly active: string | undefined;
+  readonly save: (order: ReadonlyArray<string> | "automatic") => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function choose(next: ReadonlyArray<string> | "automatic") {
+    setBusy(true);
+    try {
+      await save(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function move(origin: string, index: number) {
+    const next = order.filter((item) => item !== origin);
+    next.splice(index, 0, origin);
+    void choose(next);
+  }
+  return (
+    <div className="settings-panel__stack">
+      <div className="host-settings__controls">
+        <strong>{computer.manualRouteOrder ? "Manual order" : "Automatic · LAN first"}</strong>
+        {computer.manualRouteOrder && (
+          <OctantButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={"Use automatic order for " + computer.displayName}
+            disabled={busy}
+            onClick={() => void choose("automatic")}
+          >
+            Use automatic order
+          </OctantButton>
+        )}
+      </div>
+      <p className="host-settings__note">
+        Changes apply on the next connection. Offline routes failed the last check.
+      </p>
+      <ol className="host-settings__routes">
+        {order.map((origin, index) => {
+          const status =
+            active === origin
+              ? "In use"
+              : computer.offlineRoutes?.includes(origin)
+                ? "Offline"
+                : "Standby";
+          return (
+            <li key={origin}>
+              <span>
+                {index + 1}. {machineConnectionPathLabel(classifyMachineConnectionPath(origin))} ·{" "}
+                <span>{status}</span>
+                <br />
+                {origin}
+              </span>
+              <div className="host-settings__controls">
+                <OctantIconButton
+                  label={"Move " + origin + " up"}
+                  disabled={busy || index === 0}
+                  onClick={() => move(origin, index - 1)}
+                >
+                  <ArrowUp size={16} />
+                </OctantIconButton>
+                <OctantIconButton
+                  label={"Move " + origin + " down"}
+                  disabled={busy || index === order.length - 1}
+                  onClick={() => move(origin, index + 1)}
+                >
+                  <ArrowDown size={16} />
+                </OctantIconButton>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
 
 /**
  * Pairing this desktop app with another computer from the app pairing code
@@ -81,9 +169,10 @@ export function PairedComputersSettingsSection({
     [bridge, refresh],
   );
 
+  const connectionStates = connected?.map((host) => host.hostId + ":" + host.state).join(",");
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, connectionStates]);
 
   const pair = async () => {
     setBusy(true);
@@ -294,13 +383,59 @@ export function PairedComputersSettingsSection({
         )}
         {computers.map((computer) => {
           const snapshot = connected?.find((entry) => entry.origin === computer.origin);
+          const session =
+            snapshot?.state === "ready"
+              ? federation?.transports.get(snapshot.hostId)?.connection?.session()
+              : undefined;
+          const relayed = carriedByRelay(session);
+          const active = relayed ? undefined : session?.origin;
+          const paths = computer.routeOrder;
+          const changeOrder = bridge.setPairedComputerRouteOrder;
+          const routeLabel =
+            paths && changeOrder
+              ? " · " +
+                paths.length +
+                " routes" +
+                (relayed
+                  ? " · Relay in use"
+                  : active
+                    ? " · " +
+                      machineConnectionPathLabel(classifyMachineConnectionPath(active)) +
+                      " in use"
+                    : "")
+              : "";
           const canRotate =
             snapshot !== undefined &&
             snapshot.state === "ready" &&
             federation?.lifecycle.rotateKey !== undefined;
           return (
             <SettingRow
-              description={`${computer.origin} · ${connectionNote(computer)}${relayNote(computer)}`}
+              description={`${computer.origin} · ${connectionNote(computer)}${routeLabel}${relayNote(computer)}`}
+              more={
+                paths && changeOrder ? (
+                  <ComputerRoutes
+                    computer={computer}
+                    order={paths}
+                    active={active}
+                    save={async (order) => {
+                      try {
+                        const saved = await changeOrder(computer.origin, order);
+                        setMessage(
+                          saved
+                            ? undefined
+                            : { kind: "error", text: "The routes changed. Review them again." },
+                        );
+                      } catch (error) {
+                        setMessage({
+                          kind: "error",
+                          text: failureMessage(error, "Couldn't change the route order."),
+                        });
+                      }
+                      await refresh();
+                    }}
+                  />
+                ) : undefined
+              }
               key={computer.origin}
               label={computer.displayName}
               scope="app"

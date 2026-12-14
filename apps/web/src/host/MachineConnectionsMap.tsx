@@ -11,7 +11,7 @@ import {
 } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { failureMessage } from "../lib/failureMessage";
-import { SettingsFactList, SettingsSection, SettingsState } from "../settings/primitives";
+import { SettingsSection, SettingsState } from "../settings/primitives";
 import type { HubAdministrationBridge, PrivateListenerPublicStatus } from "../shell/hostBridge";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -20,7 +20,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { Maximize, Minus, Plus } from "../ui/icons";
 import { hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
-import { PairingCodeQr } from "./PairingCodeQr";
+import { ComputerLinkReview, SavedComputerLinks } from "./ComputerLinkReview";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import "../styles/machine-connections-map.css";
 
@@ -220,21 +220,8 @@ function ConnectionRecovery({ host }: { readonly host: FederatedHostLifecycleSna
   );
 }
 
-interface MintedHubJoinCode {
-  readonly targetName: string;
-  readonly code: string;
-  readonly expiresAt?: number | undefined;
-}
-
-/**
- * Visual map and keyboard-accessible list of this computer, paired computers,
- * and hub roster members in Settings › Remote access. Every direct edge shows
- * its transport path (LAN or Tailscale) separately from its trust reason
- * ("Paired by you" or "Introduced by the hub"). Peer edges between two other
- * hub members come strictly from the roster and are labelled "Both in the hub".
- * Dragging or multi-selecting starts only existing local pairing or hub
- * join-code flows and never performs a remote join.
- */
+/** A roster introduction is only a hint to pair. Reviewing a server link
+ * requires a direct owner connection to each computer. */
 export function MachineConnectionsMap({
   listenerStatus,
   hub,
@@ -259,8 +246,7 @@ export function MachineConnectionsMap({
   const [dropTargetId, setDropTargetId] = useState<string | undefined>();
   const [activePlans, setActivePlans] = useState<ReadonlyArray<MachinePairLinkPlan>>([]);
   const [actionMessage, setActionMessage] = useState<string>();
-  const [mintedJoinCode, setMintedJoinCode] = useState<MintedHubJoinCode>();
-  const [busyJoinCode, setBusyJoinCode] = useState(false);
+  const [linkRevision, setLinkRevision] = useState(0);
 
   const listenerHostname = listenerStatus?.hostname;
   useEffect(() => {
@@ -368,7 +354,6 @@ export function MachineConnectionsMap({
       const to = nodeById.get(targetId);
       if (from === undefined || to === undefined) return;
       setActionMessage(undefined);
-      setMintedJoinCode(undefined);
       setActivePlans([planMachinePairLink(from, to)]);
     },
     [nodeById],
@@ -376,46 +361,8 @@ export function MachineConnectionsMap({
 
   const linkSelected = useCallback(() => {
     setActionMessage(undefined);
-    setMintedJoinCode(undefined);
     setActivePlans(planSelectedMachinesLinks(connectionMap.nodes, selectedIds));
   }, [connectionMap.nodes, selectedIds]);
-
-  const startJoinCode = useCallback(
-    async (targetName: string) => {
-      if (hub === undefined) {
-        setActionMessage("Open Hub settings on this computer to make a join code.");
-        return;
-      }
-      setBusyJoinCode(true);
-      setActionMessage(undefined);
-      setMintedJoinCode(undefined);
-      try {
-        const reply = await hub.hubAdministrationRequest("join-code", { owner: false });
-        const status = field(reply.body, "status");
-        const code = field(reply.body, "code");
-        const expiresAt = field(reply.body, "expiresAt");
-        if (reply.status === 200 && status === "minted" && typeof code === "string") {
-          setMintedJoinCode({
-            targetName,
-            code,
-            ...(typeof expiresAt === "number" ? { expiresAt } : {}),
-          });
-          return;
-        }
-        const message = field(reply.body, "message");
-        setActionMessage(
-          typeof message === "string" && message.length > 0
-            ? message
-            : "Octant could not make a hub join code.",
-        );
-      } catch (error) {
-        setActionMessage(failureMessage(error, "Octant could not make a hub join code."));
-      } finally {
-        setBusyJoinCode(false);
-      }
-    },
-    [hub],
-  );
 
   const runPlanAction = useCallback(
     (plan: MachinePairLinkPlan) => {
@@ -432,12 +379,15 @@ export function MachineConnectionsMap({
         }
         return;
       }
-      if (plan.action === "join-hub") {
-        void startJoinCode(plan.targetName);
-      }
     },
-    [nodeById, onStartDirectPairing, startJoinCode],
+    [nodeById, onStartDirectPairing],
   );
+
+  function canReview(node: MachineConnectionNode) {
+    return node.kind === "this-computer"
+      ? hub !== undefined
+      : federation !== undefined && node.trust === "paired" && node.role !== "guest";
+  }
 
   function computerSelection(node: MachineConnectionNode) {
     return (
@@ -520,6 +470,17 @@ export function MachineConnectionsMap({
           <p className="connections-map__node-origin">{node.origin}</p>
         )}
         {recoveryFor(node)}
+        {localNode && node.kind === "remote" && canReview(localNode) && canReview(node) ? (
+          <OctantButton
+            size="sm"
+            type="button"
+            variant="secondary"
+            aria-label={`Link ${localNode.displayName} with ${node.displayName}`}
+            onClick={() => linkPair(localNode.id, node.id)}
+          >
+            Review link
+          </OctantButton>
+        ) : null}
       </div>
     );
   }
@@ -612,7 +573,6 @@ export function MachineConnectionsMap({
                 onClick={() => {
                   setSelectedIds([]);
                   setActivePlans([]);
-                  setMintedJoinCode(undefined);
                   setActionMessage(undefined);
                 }}
                 size="sm"
@@ -648,54 +608,40 @@ export function MachineConnectionsMap({
             <h3 className="connections-map__subheading">
               {activePlans.length === 1 ? "Link computers" : "Selected pairs"}
             </h3>
-            {activePlans.map((plan) => (
-              <div className="connections-map__plan-row" key={`${plan.fromId}:${plan.toId}`}>
-                <div className="connections-map__list-copy">
-                  <span className="connections-map__plan-pair">
-                    {plan.fromName} ↔ {plan.toName}
-                  </span>
-                  <p className="connections-map__node-meta">{plan.summary}</p>
+            {activePlans.map((plan) => {
+              const from = nodeById.get(plan.fromId);
+              const to = nodeById.get(plan.toId);
+              if (from && to && canReview(from) && canReview(to))
+                return (
+                  <ComputerLinkReview
+                    from={from}
+                    to={to}
+                    hub={hub}
+                    onChanged={() => setLinkRevision((value) => value + 1)}
+                    key={`${from.id}:${to.id}`}
+                  />
+                );
+              return (
+                <div className="connections-map__plan-row" key={`${plan.fromId}:${plan.toId}`}>
+                  <div className="connections-map__list-copy">
+                    <span className="connections-map__plan-pair">
+                      {plan.fromName} ↔ {plan.toName}
+                    </span>
+                    <p className="connections-map__node-meta">{plan.summary}</p>
+                  </div>
+                  {plan.action === "pair-directly" ? (
+                    <OctantButton
+                      onClick={() => runPlanAction(plan)}
+                      size="sm"
+                      type="button"
+                      variant="default"
+                    >
+                      Pair with {plan.targetName}
+                    </OctantButton>
+                  ) : null}
                 </div>
-                {plan.action === "pair-directly" ? (
-                  <OctantButton
-                    onClick={() => runPlanAction(plan)}
-                    size="sm"
-                    type="button"
-                    variant="default"
-                  >
-                    Pair with {plan.targetName}
-                  </OctantButton>
-                ) : plan.action === "join-hub" ? (
-                  <OctantButton
-                    disabled={busyJoinCode}
-                    onClick={() => runPlanAction(plan)}
-                    size="sm"
-                    type="button"
-                    variant="default"
-                  >
-                    Make hub join code for {plan.targetName}
-                  </OctantButton>
-                ) : null}
-              </div>
-            ))}
-            {mintedJoinCode === undefined ? null : (
-              <div className="settings-panel__stack">
-                <PairingCodeQr code={mintedJoinCode.code} />
-                <SettingsFactList
-                  facts={[
-                    { label: "For", value: mintedJoinCode.targetName },
-                    {
-                      label: "Join code",
-                      value: (
-                        <code aria-label="Hub join code" className="oct-meta--mono">
-                          {mintedJoinCode.code}
-                        </code>
-                      ),
-                    },
-                  ]}
-                />
-              </div>
-            )}
+              );
+            })}
             {actionMessage === undefined ? null : (
               <SettingsState kind="empty">{actionMessage}</SettingsState>
             )}
@@ -736,10 +682,10 @@ export function MachineConnectionsMap({
                         type="button"
                         variant="secondary"
                       >
-                        {pairWithLocal.action === "pair-directly"
-                          ? "Pair directly…"
-                          : pairWithLocal.action === "join-hub"
-                            ? "Join hub…"
+                        {localNode && canReview(localNode) && canReview(node)
+                          ? "Review link"
+                          : pairWithLocal.action === "pair-directly"
+                            ? "Pair directly…"
                             : "Connection details"}
                       </OctantButton>
                     )}
@@ -775,6 +721,17 @@ export function MachineConnectionsMap({
             </ul>
           </div>
         ) : null}
+        {hub && localNode && !fixture && (
+          <SavedComputerLinks
+            node={localNode}
+            hub={hub}
+            revision={linkRevision}
+            onChanged={() => {
+              setActivePlans([]);
+              setLinkRevision((value) => value + 1);
+            }}
+          />
+        )}
       </div>
     </SettingsSection>
   );

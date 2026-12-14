@@ -197,7 +197,13 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       return { status: "refused", kind: "unavailable" };
     }
     try {
-      return { status: "ok", body: await sent.response.text() };
+      const response = await sent.response.text();
+      if (resolved.current?.() === false) {
+        // An action may already have reached its destination. Retain the
+        // caller's reservation and never return data under an old grant.
+        return { status: "refused", kind: "unavailable" };
+      }
+      return { status: "ok", body: response };
     } catch {
       return { status: "refused", kind: onTransportFailure };
     }

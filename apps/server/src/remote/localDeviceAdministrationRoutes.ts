@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { EventActor } from "@octant/contracts";
+import { decodeComputerLinkCommand, type EventActor } from "@octant/contracts";
+import type { DirectComputerLinks } from "../hub/directComputerLinks";
 import {
   isDeviceAccessLevel,
   type DeviceAccessLevel,
@@ -102,6 +103,7 @@ export interface LocalDeviceAdministrationPort {
 }
 
 export interface LocalDeviceAdministrationRouteOptions {
+  readonly computerLinks?: Pick<DirectComputerLinks, "inventory" | "change">;
   readonly desktopBridgeSecret: string | undefined;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly control:
@@ -113,6 +115,7 @@ export interface LocalDeviceAdministrationRouteOptions {
 }
 
 const ROUTES = {
+  computerLinks: "/api/desktop/remote/devices/computer-links",
   tickets: "/api/desktop/remote/pairing-tickets",
   pending: "/api/desktop/remote/pairing-requests",
   approve: "/api/desktop/remote/pairing-requests/approve",
@@ -210,7 +213,7 @@ export function createLocalDeviceAdministrationRouteHandler(
         request: context?.abortSignal,
       };
     } else {
-      if (options.desktopBridgeSecret === undefined || control === undefined) {
+      if (options.desktopBridgeSecret === undefined) {
         return failure("unavailable", 503);
       }
       if (
@@ -239,6 +242,50 @@ export function createLocalDeviceAdministrationRouteHandler(
     const changedBy = asking?.actor ?? eventActorForPrincipal(undefined);
     const askingRequest = asking?.request === undefined ? {} : { askingRequest: asking.request };
 
+    if (route === ROUTES.computerLinks) {
+      const links = options.computerLinks;
+      if (!links) return failure("unavailable", 503);
+      const current = () => {
+        if (request.signal.aborted) return false;
+        if (asking)
+          return (
+            control !== undefined &&
+            !control.remoteAccessPaused() &&
+            asking.request?.aborted === false &&
+            control.deviceAccessLevel(asking.deviceId) === "full"
+          );
+        try {
+          options.windowAuthorityStore.authenticate(
+            request.headers.get("x-octant-window-capability") ?? "",
+            now(),
+          );
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      if (!current()) return failure("unauthorized", 401);
+      if (
+        request.method !== "POST" ||
+        request.headers.get("content-type")?.split(";", 1)[0]?.trim() !== "application/json"
+      )
+        return failure("invalid", 400);
+      const decoded = await readJson(request, maxBody);
+      if (decoded.kind !== "ok")
+        return failure("invalid", decoded.kind === "too-large" ? 413 : 400);
+      let command;
+      try {
+        command = decodeComputerLinkCommand(decoded.value);
+      } catch {
+        return failure("invalid", 400);
+      }
+      if (command.kind === "inspect") return Response.json(links.inventory());
+      if (command.kind === "approve" && (!control || control.remoteAccessPaused()))
+        return failure("unavailable", 503);
+      const result = await links.change(command, changedBy, current);
+      return Response.json(result, { status: result.status === "saved" ? 200 : 409 });
+    }
+    if (!control) return failure("unavailable", 503);
     if (route === ROUTES.pending) {
       if (request.method !== "GET") return failure("invalid", 400);
       return Response.json({ pending: control.listPendingPairings().map(toPending) });

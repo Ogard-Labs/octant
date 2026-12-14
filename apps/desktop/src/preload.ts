@@ -622,6 +622,10 @@ export interface OctantHostBridge {
   ) => Promise<HubWindowIntroductionOutcome>;
   /** Turns this app's choice to reach one paired computer through its hub when away on or off. */
   readonly setPairedComputerRelay?: (origin: string, enabled: boolean) => Promise<boolean>;
+  readonly setPairedComputerRouteOrder?: (
+    origin: string,
+    order: ReadonlyArray<string> | "automatic",
+  ) => Promise<boolean>;
   /**
    * Makes `sign` this window's answer when main relays one of its requests
    * and the hub asks for the device key's signature. Main asks only for the
@@ -1942,6 +1946,14 @@ export function createHostBridge(
             typeof origin === "string" &&
             typeof enabled === "boolean" &&
             (await ipc.invoke(IPC_CHANNELS.pairedComputerRelayChoice, origin, enabled)) === true,
+          setPairedComputerRouteOrder: async (
+            origin: string,
+            order: ReadonlyArray<string> | "automatic",
+          ) =>
+            typeof origin === "string" &&
+            (order === "automatic" ||
+              (Array.isArray(order) && order.every((item) => typeof item === "string"))) &&
+            (await ipc.invoke(IPC_CHANNELS.pairedComputerRouteOrder, origin, order)) === true,
           answerPairedComputerRelaySigning: (
             sign: (
               request: PairedComputerRelaySigningRequest,
@@ -2007,6 +2019,7 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "forgetPairedComputer",
   "settlePairedComputer",
   "requestPairedComputer",
+  "setPairedComputerRouteOrder",
   "introduceWindowToHub",
   "openRemoteServerPage",
   "openRemotePortForward",
@@ -2046,7 +2059,8 @@ function decodePairedComputer(value: unknown): PairedComputer {
   if (typeof value !== "object" || value === null) {
     throw new Error("Octant returned an invalid paired computer.");
   }
-  const { origin, displayName, relayThroughHub } = value as Record<string, unknown>;
+  const { origin, displayName, relayThroughHub, routeOrder, manualRouteOrder, offlineRoutes } =
+    value as Record<string, unknown>;
   if (typeof origin !== "string" || typeof displayName !== "string") {
     throw new Error("Octant returned an invalid paired computer.");
   }
@@ -2057,6 +2071,17 @@ function decodePairedComputer(value: unknown): PairedComputer {
   return Object.freeze({
     origin,
     displayName,
+    ...(Array.isArray(routeOrder) &&
+    routeOrder.every((item) => typeof item === "string") &&
+    typeof manualRouteOrder === "boolean" &&
+    Array.isArray(offlineRoutes) &&
+    offlineRoutes.every((item) => typeof item === "string" && routeOrder.includes(item))
+      ? {
+          routeOrder: Object.freeze(routeOrder),
+          manualRouteOrder,
+          offlineRoutes: Object.freeze(offlineRoutes),
+        }
+      : {}),
     ...(relay !== undefined &&
     typeof relay.enabled === "boolean" &&
     typeof relay.addressKnown === "boolean"

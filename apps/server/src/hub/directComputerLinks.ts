@@ -1,0 +1,361 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  COMPUTER_LINK_CHANGED,
+  HubMemberId,
+  decodeComputerLinkChanged,
+  decodeHostAnswer,
+  type ComputerEndpoint,
+  type ComputerLinkAccess,
+  type ComputerLinkChanged,
+  type ComputerLinkCommand,
+  type ComputerLinkInventory,
+  type EventActor,
+  type PeerGrant,
+  type RosterMember,
+  type WorkAccess,
+} from "@octant/contracts";
+import { HOST_HELLO_CLIENT_NONCE_PARAMETER, HostHelloV1 } from "@octant/contracts/remote-access";
+import {
+  peerAgentsMayDo,
+  peerGrantReadThreadsScope,
+  peerGrantThreadActionLevel,
+  peerGrantLevel,
+  peerThreadActionAllowed,
+} from "@octant/domain";
+import { Schema } from "effect";
+import type { Journal } from "../persistence/journal";
+import type { SqliteConnection } from "../persistence/sqlitePort";
+import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
+import { publicKeyFingerprint, listenerPinFromDigest } from "./hubCrypto";
+import { HubLinkVerifier } from "./hubLink";
+import { helloIsProven } from "./hubPairing";
+import type { HubHostIdentity } from "./hubService";
+import type { HubMemberSenders } from "./memberSenders";
+import type { HubTransport } from "./pinnedHubTransport";
+import { originIsPrivate, readPrivateListener } from "./privateListenerReading";
+
+const memberId = Schema.decodeUnknownSync(HubMemberId);
+const aggregateType = "direct-computer-link";
+
+interface LinkState {
+  readonly version: number;
+  readonly change: ComputerLinkChanged;
+}
+
+interface DirectLinkOptions {
+  readonly journal: Journal;
+  readonly connection: SqliteConnection;
+  readonly identity: () => HubHostIdentity;
+  readonly listener: () => PrivateListenerHostStatus;
+  readonly transport: HubTransport;
+  readonly now: () => number;
+  readonly hold: (id: string) => Promise<void>;
+  readonly legacy: HubMemberSenders;
+  readonly projects?: () => ComputerLinkInventory["projects"];
+}
+
+function memberFor(peer: ComputerEndpoint): RosterMember {
+  const url = new URL(peer.origin);
+  // Only the existing private signed transport and scope policy use this shape.
+  // There is no enrollment, owner device, roster record or delegation item.
+  return {
+    memberId: peer.id,
+    name: peer.name,
+    role: "spoke",
+    owner: false,
+    identityKeyFingerprint: peer.fingerprint,
+    listenerPin: peer.pin,
+    addresses: [url.hostname.replace(/^\[|\]$/g, "")],
+    privateNames: [],
+    listenerPort: Number(url.port || 443),
+  };
+}
+
+function incomingGrant(change: ComputerLinkChanged) {
+  const access = change.access;
+  if (!access || access.incoming === "off") return undefined;
+  const member = memberFor(change.peer);
+  const scope = { projects: access.projects, identityKeyFingerprint: change.peer.fingerprint };
+  const grant: PeerGrant = {
+    memberId: member.memberId,
+    readStatus: true,
+    readThreads: { ...scope, depth: "status-and-text" },
+    ...(access.incoming === "view"
+      ? {}
+      : {
+          threadActions: {
+            ...scope,
+            level: "approval-gated",
+            ...(access.incoming === "full"
+              ? {
+                  fullAccess: {
+                    chosenAt: change.changedAt,
+                    chosenBy: change.localId,
+                    projects: access.projects,
+                  },
+                }
+              : {}),
+          },
+        }),
+  };
+  return { grant, member };
+}
+
+async function provesIdentity(peer: ComputerEndpoint, options: DirectLinkOptions) {
+  if (!originIsPrivate(peer.origin)) return false;
+  const nonce = randomBytes(32).toString("base64url");
+  const url = new URL("/api/remote/hello", peer.origin);
+  url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, nonce);
+  try {
+    const fetch = options.transport({ origin: peer.origin, pin: listenerPinFromDigest(peer.pin) });
+    const response = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return false;
+    const hello = decodeHostAnswer(HostHelloV1)(await response.json());
+    return (
+      String(hello.hostId) === peer.id &&
+      hello.remoteOrigin === peer.origin &&
+      hello.hostKeyFingerprint === peer.fingerprint &&
+      helloIsProven(hello, nonce, options.now())
+    );
+  } catch {
+    return false;
+  }
+}
+
+function validAccess(access: ComputerLinkAccess, now: number) {
+  return (
+    (access.outgoing || access.incoming !== "off") &&
+    (access.projects === "all" || access.projects.length > 0) &&
+    (!access.sendMoves || access.outgoing) &&
+    (!access.receiveMoves || (access.incoming !== "off" && access.projects === "all")) &&
+    (!access.expiresAt || Date.parse(access.expiresAt) > now)
+  );
+}
+
+/** One stream per other computer. Even a revoked or expired direct decision
+ * shadows an older introduction, so losing a permission cannot resurrect it. */
+export function createDirectComputerLinks(options: DirectLinkOptions) {
+  const { legacy, identity, now } = options;
+  const verifier = new HubLinkVerifier({ now });
+  const links = new Map<string, LinkState>();
+  const rows = options.connection
+    .prepare(
+      `SELECT e.aggregate_id, e.aggregate_version, e.payload_json FROM event_journal e
+     JOIN aggregate_heads h ON h.aggregate_type=e.aggregate_type AND h.aggregate_id=e.aggregate_id
+       AND h.aggregate_version=e.aggregate_version WHERE e.aggregate_type=?`,
+    )
+    .all(aggregateType) as ReadonlyArray<{
+    readonly aggregate_id: string;
+    readonly aggregate_version: number;
+    readonly payload_json: string;
+  }>;
+  for (const row of rows) {
+    const change = decodeComputerLinkChanged(JSON.parse(row.payload_json));
+    if (change.peer.id !== row.aggregate_id)
+      throw new Error("The computer link has a different identity.");
+    links.set(row.aggregate_id, { version: row.aggregate_version, change });
+  }
+
+  function endpoint(): ComputerEndpoint | null {
+    const listener = readPrivateListener(options.listener());
+    if (listener.status !== "private") return null;
+    const local = identity();
+    return {
+      id: memberId(local.hostId),
+      name: local.displayName,
+      origin: listener.origin,
+      pin: listener.pinDigest,
+      fingerprint: local.signing.hostKeyFingerprint,
+    };
+  }
+
+  function active(id: string) {
+    const entry = links.get(id)?.change;
+    if (!entry?.access || (entry.access.expiresAt && Date.parse(entry.access.expiresAt) <= now()))
+      return undefined;
+    const local = identity();
+    if (
+      entry.localId !== String(local.hostId) ||
+      entry.localKey !== local.signing.hostKeyFingerprint
+    )
+      return undefined;
+    return entry;
+  }
+  function incoming(id: string) {
+    const entry = active(id);
+    return entry && incomingGrant(entry);
+  }
+  function inventory(): ComputerLinkInventory {
+    return {
+      endpoint: endpoint(),
+      projects: options.projects?.() ?? [],
+      links: Array.from(links, ([id, { change, version }]) => ({
+        peer: change.peer,
+        access: active(id)?.access ?? null,
+        version,
+      })),
+    };
+  }
+
+  async function change(
+    command: Exclude<ComputerLinkCommand, { kind: "inspect" }>,
+    actor: EventActor,
+    current: () => boolean,
+  ) {
+    const refuse = (message: string) => ({ status: "refused" as const, message });
+    const id = command.kind === "revoke" ? command.id : command.peer.id;
+    const previous = links.get(id);
+    if (!current() || command.expectedVersion !== (previous?.version ?? 0))
+      return refuse("The link changed. Review the computers again.");
+    const local = identity();
+    const peer = command.kind === "approve" ? command.peer : previous?.change.peer;
+    if (
+      !peer ||
+      peer.id === String(local.hostId) ||
+      peer.fingerprint === local.signing.hostKeyFingerprint
+    )
+      return refuse("Choose a different computer.");
+    if (command.kind === "approve") {
+      if (!endpoint() || !validAccess(command.access, now()))
+        return refuse("Check the private listener and the selected access.");
+      if (previous && previous.change.peer.fingerprint !== peer.fingerprint)
+        return refuse("The computer identity changed. Pair it again.");
+      if (!(await provesIdentity(peer, options)))
+        return refuse("Could not verify the computer at its private address.");
+      if (!endpoint() || !validAccess(command.access, now()))
+        return refuse("Review this link again.");
+    }
+    if (!current() || links.get(id) !== previous)
+      return refuse("The link or your access changed. Review it again.");
+    const changedAt = new Date(now()).toISOString();
+    const payload = decodeComputerLinkChanged({
+      localId: local.hostId,
+      localKey: local.signing.hostKeyFingerprint,
+      peer,
+      access: command.kind === "revoke" ? null : command.access,
+      changedAt,
+    });
+    options.journal.append({
+      aggregate: { aggregateType, aggregateId: id },
+      expectedVersion: command.expectedVersion,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: COMPUTER_LINK_CHANGED,
+          eventVersion: 1,
+          actor,
+          correlationId: randomUUID(),
+          occurredAt: changedAt,
+          payload,
+        },
+      ],
+    });
+    links.set(id, { version: command.expectedVersion + 1, change: payload });
+    await options.hold(id);
+    return { status: "saved" as const, version: command.expectedVersion + 1 };
+  }
+
+  async function expire(actor: EventActor) {
+    for (const [id, { version, change: record }] of links) {
+      const expires = record.access?.expiresAt;
+      if (expires && Date.parse(expires) <= now()) {
+        await change(
+          { kind: "revoke", id: record.peer.id, expectedVersion: version },
+          actor,
+          () => links.get(id)?.version === version,
+        );
+      }
+    }
+  }
+  function canMoveThreads(id: string, direction: "send" | "receive") {
+    const access = active(id)?.access;
+    return direction === "send"
+      ? access?.outgoing === true && access.sendMoves
+      : access?.receiveMoves === true;
+  }
+  const senders: HubMemberSenders & { readonly canMoveThreads: typeof canMoveThreads } = {
+    canMoveThreads,
+    authenticate(request) {
+      const id = request.header?.split(".", 2)[1];
+      if (!id || !links.has(id)) return legacy.authenticate(request);
+      const record = active(id);
+      const peer = incoming(id);
+      if (
+        !peer ||
+        !record ||
+        !request.publicKey ||
+        publicKeyFingerprint(request.publicKey) !== record.peer.fingerprint
+      )
+        return { status: "refused" };
+      const verified = verifier.verify({
+        ...request,
+        recipientMemberId: record.localId,
+        publicKeyFor: (sender) => (sender === id ? (request.publicKey ?? undefined) : undefined),
+      });
+      if (verified.status !== "verified") return { status: "refused" };
+      return {
+        status: "member",
+        selfMemberId: record.localId,
+        member: peer.member,
+        actingPrincipal: { kind: "peer", memberId: peer.member.memberId },
+        readThreads: peerGrantReadThreadsScope(peer),
+        mayDo: peerAgentsMayDo(peer),
+        current: () => active(id) === record,
+        threadActions: (input) => {
+          if (active(id) !== record) return { status: "refused" };
+          const decision = peerThreadActionAllowed({ peer, ...input });
+          return decision.status === "allowed" ? { ...decision, fenced: true } : decision;
+        },
+      };
+    },
+    target(id) {
+      if (!links.has(id)) return legacy.target(id);
+      const record = active(id);
+      return record?.access?.outgoing
+        ? {
+            status: "member",
+            self: record.localId,
+            member: memberFor(record.peer),
+            current: () => active(id) === record,
+          }
+        : { status: "refused", kind: "not-in-roster" };
+    },
+    listFullMembers() {
+      const result = legacy.listFullMembers().filter((item) => !links.has(item.memberId));
+      for (const id of links.keys()) {
+        const record = active(id);
+        if (record?.access?.outgoing)
+          result.push({ memberId: record.peer.id, name: record.peer.name });
+      }
+      return result;
+    },
+    threadActionsLevel(id, project) {
+      if (!links.has(id)) return legacy.threadActionsLevel(id, project);
+      const peer = incoming(id);
+      return peer && peerGrantThreadActionLevel(peer, project);
+    },
+    threadLevelIn(id, project) {
+      if (!links.has(id)) return legacy.threadLevelIn(id, project);
+      const peer = incoming(id);
+      if (!peer) return undefined;
+      const scope = peer.grant.threadActions?.projects;
+      if (scope === "all") return peerGrantLevel(peer.grant);
+      const match = scope?.find((item) => item === project);
+      return match === undefined ? undefined : peerGrantThreadActionLevel(peer, match);
+    },
+  };
+  function level(id: string): WorkAccess | undefined {
+    const peer = incoming(id);
+    return peer && peerGrantLevel(peer.grant);
+  }
+  return {
+    senders,
+    endpoint,
+    inventory,
+    change,
+    expire,
+    level,
+    has: (id: string) => links.has(id),
+  };
+}
+export type DirectComputerLinks = ReturnType<typeof createDirectComputerLinks>;
