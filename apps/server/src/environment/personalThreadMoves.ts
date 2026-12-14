@@ -228,6 +228,7 @@ export class PersonalThreadMoves {
           readonly conversation: MovedConversation;
           readonly revision: number;
           readonly checkout?: MoveCheckout;
+          readonly checkoutBytes?: number;
           readonly upstream?: { readonly ahead: boolean; readonly behind: boolean };
           readonly work?: MoveWorkSource;
         } =
@@ -256,6 +257,7 @@ export class PersonalThreadMoves {
     return {
       conversation,
       bytes,
+      estimatedDestinationBytes: journalEstimate(bytes) + (input.checkoutBytes ?? 0),
       revision,
       digest: digest(body),
       checkout,
@@ -509,6 +511,7 @@ export class PersonalThreadMoves {
             provider,
             model,
             turns: conversation.turns.length,
+            estimatedDestinationBytes: snapshot.estimatedDestinationBytes,
             ...(conversation.files
               ? {
                   workingChanges: conversation.files.map((file) => ({

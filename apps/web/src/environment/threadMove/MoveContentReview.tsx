@@ -1,4 +1,5 @@
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
+import { formatBytes } from "../../ui/formatBytes";
 
 type Preview = Extract<PersonalMoveResult, { status: "preview" }>;
 
@@ -41,9 +42,16 @@ export function MoveContentReview({ result }: { readonly result: Preview }) {
         </>
       ) : null}
       <span>
-        {turns} {turns === 1 ? "turn" : "turns"} · {bytes.toLocaleString()}{" "}
-        {changes?.length ? "bytes total" : "bytes of text"}
+        {turns} {turns === 1 ? "turn" : "turns"} ·{" "}
+        {bytes >= 1024 * 1024
+          ? formatBytes(bytes) + " to transfer"
+          : bytes.toLocaleString() + (changes?.length ? " bytes total" : " bytes of text")}
       </span>
+      {result.estimatedDestinationBytes !== undefined && (
+        <span>
+          Estimated space on {result.name} · {formatBytes(result.estimatedDestinationBytes)}
+        </span>
+      )}
     </>
   );
 }

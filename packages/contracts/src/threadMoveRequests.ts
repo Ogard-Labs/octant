@@ -258,6 +258,7 @@ export const PersonalMoveResult = Schema.Union([
     ...projectTarget,
     turns: Schema.Int,
     bytes: Schema.Int,
+    estimatedDestinationBytes: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
     workingChanges: Schema.optional(
       Schema.Array(
         Schema.Struct({

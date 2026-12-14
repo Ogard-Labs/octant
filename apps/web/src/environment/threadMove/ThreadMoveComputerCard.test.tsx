@@ -212,6 +212,7 @@ it.each(["chat", "code", "work"] as const)(
             : {}),
           ...(mode === "code"
             ? {
+                estimatedDestinationBytes: 227 * 1024 * 1024,
                 workingChanges: [
                   { path: "src/title.ts", staged: true, unstaged: true, deleted: false },
                   { path: "old names.txt", staged: true, unstaged: false, deleted: true },
@@ -267,6 +268,7 @@ it.each(["chat", "code", "work"] as const)(
       if (mode === "code") {
         expect(screen.getByText(/Site.*feature\/demo at dddddddd/)).toBeVisible();
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
+        expect(screen.getByText(/Estimated space on Devbox.*227\.0 MB/)).toBeVisible();
         const files = screen.getByRole("list", { name: "Tracked changes" });
         expect(files).toHaveTextContent("src/title.ts · Staged edit · Unstaged edit");
         expect(files).toHaveTextContent("old names.txt · Staged deletion");

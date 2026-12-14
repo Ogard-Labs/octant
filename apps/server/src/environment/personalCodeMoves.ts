@@ -385,6 +385,7 @@ export function personalCodeMoves(options: {
       return {
         revision: source.version,
         checkout,
+        checkoutBytes: local.bytes,
         upstream: { ahead: local.ahead, behind: local.behind },
         conversation: decodeMovedConversation({
           title: source.title,

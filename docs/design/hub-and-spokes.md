@@ -2614,7 +2614,11 @@ never reaches the journal, checkout or provider. A restart can discard it
 because the source retains ownership until the full preparation is durable.
 
 A review names the recipient and its enabled provider and model, counts
-the active turns and bytes, and describes what stays here. Confirmation binds
+the active turns and bytes, and describes what stays here. Show transfer
+size separately from estimated space on the destination. Use the journal
+allowance and, for Code, the size of the matching commit's files rounded
+to disk blocks. The receiving host independently checks free space.
+Confirmation binds
 both computers, both permission versions, the thread id and revision,
 the conversation digest and the target provider and model. Replacing either
 grant invalidates a preview. After release, retry under current permission
