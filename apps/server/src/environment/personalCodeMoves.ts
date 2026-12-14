@@ -19,6 +19,7 @@ import {
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
 import type { CodeService } from "../code/codeService";
+import { GitMutationPort } from "../code/gitMutationPort";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { expandWorktreeLocation, isInsidePath } from "../code/managedWorktreeService";
 import {
@@ -213,10 +214,11 @@ export async function inspectMovedCodeTurn(
 export function personalCodeMoves(options: {
   readonly persistence: PersistenceService;
   readonly service: CodeService;
+  readonly fileWriter?: GitMutationPort;
   readonly exporter: Pick<ThreadExportService, "codeForMove">;
   readonly busy: (id: string) => boolean;
 }) {
-  const { persistence, service, busy } = options;
+  const { persistence, service, busy, fileWriter = new GitMutationPort() } = options;
   const history = personalMoveHistory(persistence);
   const thread = (id: string) => persistence.readCodeThread(decodeCodeThreadId(id));
   const provider = () => moveProvider(persistence);
@@ -254,6 +256,10 @@ export function personalCodeMoves(options: {
       if ("reason" in local) {
         // An unrelated dirty copy must not hide a usable base in another Project.
         if (local.reason !== "origin" && issue !== "revision") issue = local.reason;
+        continue;
+      }
+      if (withFiles && !(await fileWriter.canRestoreWorkingTree(root))) {
+        if (issue !== "revision") issue = "checkout";
         continue;
       }
       const location = resolveWorktreeSettingsForProject(
@@ -337,6 +343,7 @@ export function personalCodeMoves(options: {
       if (project?.type !== "code") return false;
       const { checkout } = move.code;
       const root = project.binding.canonicalRoot;
+      if (files && !(await fileWriter.canRestoreWorkingTree(root))) return false;
       if (checkout.commits)
         return (
           !!move.code.project.versions &&

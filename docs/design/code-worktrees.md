@@ -45,6 +45,9 @@ changes, nested untracked repositories, submodules, repository-defined
 filters and Git LFS rules or pointers. These cases can omit work, execute
 a repository program or create an incomplete checkout even with Strict off.
 Ignored files stay on the original computer. A clean destination is required.
+For working changes the destination also runs a confined Git index check
+during review and again before accepting files. If the Git sandbox cannot
+start, the source remains writable.
 
 The source lists untracked paths locally with nothing selected. Show the
 number of excluded entries without exposing sensitive names. Enumerating

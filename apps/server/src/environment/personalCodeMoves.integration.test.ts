@@ -241,6 +241,25 @@ async function host(
     actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
   });
   const allowed = new Set([projectId]);
+  // The native CI job has Bubblewrap and user namespaces. Unit shards run
+  // the same Git commands through the repository's test sandbox.
+  const sandbox =
+    process.platform === "linux" && process.env.OCTANT_REQUIRE_LINUX_ISOLATION !== "1"
+      ? createFakeSandboxConfinement()
+      : undefined;
+  if (sandbox) onTestFinished(() => rm(sandbox.root, { recursive: true, force: true }));
+  const writer = new GitMutationPort(
+    undefined,
+    sandbox
+      ? {
+          confinement: sandbox.confinement,
+          temporaryDirectory: sandbox.temporaryDirectory,
+          platform: "darwin",
+          gitExecutable: "/usr/bin/git",
+        }
+      : {},
+  );
+  const canRestoreFiles = vi.spyOn(writer, "canRestoreWorkingTree");
   let restoredRoot = "";
   const managedThreadCreation = createManagedCodeThreadCreationPort({
     readProject: persistence.readProject,
@@ -248,7 +267,7 @@ async function host(
     repository: ports.repository,
     clock,
     applySourceFiles: async ({ worktreeRoot, files }, signal) => {
-      const result = await new GitMutationPort().restoreWorkingTree(
+      const result = await writer.restoreWorkingTree(
         {
           checkoutRoot: worktreeRoot,
           snapshot: files,
@@ -297,6 +316,7 @@ async function host(
   });
   const options = {
     code: personalCodeMoves({
+      fileWriter: writer,
       persistence,
       service,
       exporter: transcript(service, file),
@@ -316,6 +336,7 @@ async function host(
   return {
     id,
     allowed,
+    canRestoreFiles,
     managedThreadCreation,
     restoredRoot: () => restoredRoot,
     service,
