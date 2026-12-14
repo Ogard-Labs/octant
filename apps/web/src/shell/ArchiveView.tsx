@@ -206,6 +206,12 @@ export function ArchiveView(props: ArchiveViewProps) {
     work.pages.status === "loading";
   const nothingArchived = !loadingArchive && projectFilter === ALL_PROJECTS && entries.length === 0;
   const olderArchived = code.pages.nextCursor !== undefined || work.pages.nextCursor !== undefined;
+  // A read that failed is not an empty archive: the empty line says so
+  // instead of "Nothing archived", and the status lines stay for a list.
+  const archiveUnreadable =
+    code.pages.status === "unavailable" ||
+    work.pages.status === "unavailable" ||
+    chatArchive.kind === "unavailable";
   // Only the mode whose loaded pages end at the horizon holds rows back; a
   // page from another mode would add rows that stay hidden.
   const loadOlderArchived = () => {
@@ -218,6 +224,18 @@ export function ArchiveView(props: ArchiveViewProps) {
       }
     }
   };
+
+  const showOlder = olderArchived ? (
+    <OctantButton
+      disabled={code.pages.loadingMore || work.pages.loadingMore}
+      onClick={loadOlderArchived}
+      size="sm"
+      type="button"
+      variant="secondary"
+    >
+      Show older
+    </OctantButton>
+  ) : null;
 
   const projectNames = useMemo(
     () => new Map(props.projects.map((project) => [project.id, project.name])),
@@ -256,13 +274,22 @@ export function ArchiveView(props: ArchiveViewProps) {
           layout="line"
           icon={<Archive size={20} />}
           detail={
-            projectFilter === ALL_PROJECTS
-              ? "Archived threads will appear here."
-              : olderArchived
-                ? "None of the archived threads shown so far belong to this Project."
-                : "No archived threads belong to this Project."
+            archiveUnreadable
+              ? "Some of the archive could not be read for now."
+              : projectFilter === ALL_PROJECTS
+                ? "Archived threads will appear here."
+                : olderArchived
+                  ? "None of the archived threads shown so far belong to this Project."
+                  : "No archived threads belong to this Project."
           }
-          title="Nothing archived"
+          title={
+            archiveUnreadable
+              ? "Archive unavailable"
+              : projectFilter !== ALL_PROJECTS && olderArchived
+                ? "No match so far"
+                : "Nothing archived"
+          }
+          {...(showOlder === null ? {} : { action: showOlder })}
         />
       ) : (
         <ul className="surface-list">
@@ -287,24 +314,18 @@ export function ArchiveView(props: ArchiveViewProps) {
         </ul>
       )}
 
-      {olderArchived ? (
-        <OctantButton
-          disabled={code.pages.loadingMore || work.pages.loadingMore}
-          onClick={loadOlderArchived}
-          type="button"
-          variant="ghost"
-        >
-          Show older
-        </OctantButton>
+      {entries.length > 0 && showOlder !== null ? (
+        <div className="archive-view__more">{showOlder}</div>
       ) : null}
 
-      {code.pages.status === "unavailable" || work.pages.status === "unavailable" ? (
+      {entries.length > 0 &&
+      (code.pages.status === "unavailable" || work.pages.status === "unavailable") ? (
         <p className="oct-meta" role="status">
           Some Work or Code archive is unavailable for now.
         </p>
       ) : null}
 
-      {chatArchive.kind === "unavailable" ? (
+      {entries.length > 0 && chatArchive.kind === "unavailable" ? (
         <p className="oct-meta" role="status">
           Chat archive is unavailable for now. Work and Code results still show.
         </p>

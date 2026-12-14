@@ -4449,6 +4449,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   text-align: left;
 }
 
+/* Show older sits under the list it extends, clear of the last row's hairline. */
+.archive-view__more {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--oct-space-4);
+}
+
 .archive-view__row:hover .oct-row-label,
 .archive-view__row:focus-visible .oct-row-label {
   text-decoration: underline;

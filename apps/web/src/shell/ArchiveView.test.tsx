@@ -96,6 +96,23 @@ describe("ArchiveView", () => {
     expect(screen.queryByLabelText("Filter archive by Project")).not.toBeInTheDocument();
   });
 
+  it("says the archive could not be read, not that nothing is archived, when its reads fail", async () => {
+    render(
+      <ArchiveView
+        chatClient={{ search: vi.fn(async () => []) }}
+        codeClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
+        workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[]}
+      />,
+    );
+
+    expect(await screen.findByText("Archive unavailable")).toBeVisible();
+    expect(screen.getByText("Some of the archive could not be read for now.")).toBeVisible();
+    expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
+  });
+
   it("opens an archived thread through the caller's authoritative route", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
