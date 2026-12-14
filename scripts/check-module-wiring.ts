@@ -735,11 +735,11 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "Served to a guest's signed request from the phone app, which builds the path inside the guest client in packages/client-runtime (hubGuestClient.ts); no window script names it. Remove when the checker counts packages/client-runtime as a caller of a host route.",
   ]),
   ...[
-    "/api/hub/peer/threads",
-    "/api/hub/peer/threads/read",
-    "/api/hub/peer/threads/state",
-    "/api/hub/peer/threads/act",
-    "/api/hub/peer/threads/grant",
+    "/api/computers/threads",
+    "/api/computers/threads/read",
+    "/api/computers/threads/state",
+    "/api/computers/threads/act",
+    "/api/computers/threads/grant",
   ].map((endpoint): [string, string] => [
     endpoint,
     "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",

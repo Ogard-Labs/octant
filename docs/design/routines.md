@@ -1032,17 +1032,18 @@ Chat still take no app-managed tools.
   its hourly wake bound and starts no worker. For same-host waits, the watcher
   observes committed journal facts and reconciles on startup and timers; for
   cross-host waits, the follow-up host reuses `PeerGrant.readThreads` and
-  `POST /api/hub/peer/threads/state` (no new peer grant and no peer route that
+  `POST /api/computers/threads/state` (no new peer grant and no peer route that
   starts work: the watched host decides thread state, the follow-up host decides
   whether to start work, and the hub does neither). At cross-host arming, the
-  follow-up host queries `POST /api/hub/peer/threads/state` to capture the
+  follow-up host queries `POST /api/computers/threads/state` to capture the
   baseline completed turn id, timestamp, and pre-existing `done` state, refusing
   older members answering 404/405 with `"That computer does not answer this
 yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
-  minutes, stay armed while the watched computer is unreachable, never fire on
+  minutes, stay armed while the watched computer is unreachable or awaiting
+  its first direct link decision, never fire on
   ambiguous states (`working`, `waiting`, or missing/stale turn facts), and
   transition to `unavailable` ("cannot be checked") without starting work if the
-  grant is revoked, the member leaves the roster or swaps keys, or the watched
+  direct grant is revoked, the computer changes identity, or the watched
   thread is deleted, archived, or moved out of scope. A lying or compromised
   watched member claiming finished early can at most trigger the person's own
   pre-authorized prompt once at the routine ceiling, with no remote text. Each

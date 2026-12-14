@@ -1905,7 +1905,6 @@ export function wireRemote(deps: RemoteDependencies) {
   const directLinks = createDirectComputerLinks({
     journal: persistence.journal,
     connection: persistence.connection,
-    legacy: legacySenders,
     projects: () =>
       persistence
         .readProjects()

@@ -796,12 +796,12 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 16_384,
     maxResponseBytes: 4_096,
   },
-  // Cross-computer thread status, transcript, and state reads from another hub
-  // member, signed with the asking member's identity key and gated by the
+  // Cross-computer thread status, transcript, and state reads from another linked
+  // computer, signed with the asking computer's identity key and gated by the
   // receiving host's `readThreads` grant.
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsList,
-    match: { kind: "exact", path: "/api/hub/peer/threads" },
+    match: { kind: "exact", path: "/api/computers/threads" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -812,7 +812,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsRead,
-    match: { kind: "exact", path: "/api/hub/peer/threads/read" },
+    match: { kind: "exact", path: "/api/computers/threads/read" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -823,7 +823,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsState,
-    match: { kind: "exact", path: "/api/hub/peer/threads/state" },
+    match: { kind: "exact", path: "/api/computers/threads/state" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -834,7 +834,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsAct,
-    match: { kind: "exact", path: "/api/hub/peer/threads/act" },
+    match: { kind: "exact", path: "/api/computers/threads/act" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -911,7 +911,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsGrant,
-    match: { kind: "exact", path: "/api/hub/peer/threads/grant" },
+    match: { kind: "exact", path: "/api/computers/threads/grant" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,

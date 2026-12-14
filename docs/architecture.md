@@ -616,8 +616,11 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   several computers at once. Each computer keeps its own identity, data,
   providers and permissions. The person reviews an additional link for work
   between two hosts. Either direction works without a hub, shared account,
-  relay or third computer. An introduction never grants access. Existing
-  memberships retain their original scope until replaced or revoked.
+  relay or third computer. A prior group membership grants no thread
+  access. Direct decisions alone control discovery, worker launches,
+  messages, follow-up reads and moves. Old journal references remain valid
+  for the same computer after approval. Existing service configurations
+  stay with the computers chosen by the owner.
   [SSH setup](design/hub-and-spokes.md#adding-a-computer-over-ssh)
   verifies the installed host against its private listener. The resulting
   identity is for maintenance. Client and worker access require their own

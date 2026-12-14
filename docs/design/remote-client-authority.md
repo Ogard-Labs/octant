@@ -422,9 +422,9 @@
     the thread's session-ready record as whoever adopted it, the local person
     or the paired device that asked; the payloads are unchanged.
 
-  A hub acting on its spoke, or a linked member acting on a peer's threads
-  under its peer grant, is such a remote principal on the receiving
-  host, held to the hub or peer grant that host's person chose there; it can
+  A directly linked computer acting on a peer's threads is such a remote
+  principal on the receiving host, held to that host's direct grant.
+  Group membership alone authorizes no thread operations. A peer can
   never approve, read credentials, or loosen confinement on it
   ([Hub and spokes](hub-and-spokes.md), built). An outside agent on
   another machine on the person's own network is a third such principal, held

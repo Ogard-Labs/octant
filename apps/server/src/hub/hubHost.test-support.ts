@@ -412,9 +412,11 @@ export async function startHubTestHost(input: {
   readonly peerThreadsHoldMember?: (memberId: string) => Promise<void>;
   /** How long this host's agents wait for an action on another computer to answer. */
   readonly remoteThreadsActTimeoutMs?: number;
-  /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
+  /** When true, omits `/api/computers/threads*` so the host behaves like an older build (404). */
   readonly peerThreadsDisabled?: boolean;
-  /** Optional rate limit override for `/api/hub/peer/threads*`. */
+  /** Replay the old membership policy for the pre-upgrade fixtures. */
+  readonly legacyPeerThreads?: boolean;
+  /** Optional rate limit override for `/api/computers/threads*`. */
   readonly peerThreadsMaxPerMinute?: number;
 }): Promise<HubTestHost> {
   const directory = mkdtempSync(join(tmpdir(), "octant-hub-"));
@@ -1090,7 +1092,6 @@ export async function startHubTestHost(input: {
       listener: () => listener,
       transport: input.directTransport?.(transport) ?? transport,
       now: input.now ?? Date.now,
-      legacy: memberSenders,
       hold: input.peerThreadsHoldMember ?? (async () => {}),
     });
   const direct = reopenLinks();
@@ -1157,12 +1158,13 @@ export async function startHubTestHost(input: {
     clock: isoNow,
   });
   const actionsHost = input.peerThreadActionsHost;
+  const threadSenders = input.legacyPeerThreads ? memberSenders : direct.senders;
   const peerThreadsRoutes =
     input.peerThreadsDisabled === true || input.peerThreadsHost === undefined
       ? undefined
       : createPeerThreadsRouteHandler({
           peerThreads: new PeerThreadsService({
-            authenticate: direct.senders.authenticate,
+            authenticate: threadSenders.authenticate,
             host: input.peerThreadsHost,
             ...(actionsHost === undefined
               ? {}
@@ -1176,7 +1178,7 @@ export async function startHubTestHost(input: {
             record: peerThreadsJournal,
             now: input.now ?? Date.now,
             clock: isoNow,
-            liveThreadActionLevel: direct.senders.threadActionsLevel,
+            liveThreadActionLevel: threadSenders.threadActionsLevel,
             ...(input.peerThreadsHoldMember === undefined
               ? {}
               : { holdMemberThreads: input.peerThreadsHoldMember }),
@@ -1186,7 +1188,7 @@ export async function startHubTestHost(input: {
           }),
         });
   const remoteThreads = createRemoteThreadsClient({
-    senders: direct.senders,
+    senders: threadSenders,
     identity: () => identity,
     transport: input.directTransport?.(transport) ?? transport,
     now: input.now ?? Date.now,

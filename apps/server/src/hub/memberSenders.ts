@@ -64,6 +64,8 @@ export type AuthenticatedMemberSender =
 export interface HubMemberSenders {
   /** Absence from an unavailable roster is not evidence of revocation. */
   readonly hasRoster?: () => boolean;
+  /** A historical reference can predate the first direct decision on this host. */
+  readonly awaitingLink?: (memberId: string) => boolean;
   readonly canMoveThreads?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
   readonly target: (memberId: string) => MemberTarget & {

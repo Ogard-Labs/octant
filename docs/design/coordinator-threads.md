@@ -270,7 +270,10 @@ The person can direct an existing coordinator from any of their clients
 authorized to send the turn. The coordinator host owns placement, the record
 of the assignment and wake decisions. The destination owns the worker, its
 files, transcript, questions and approvals. Personal device pairing alone
-gives no host permission to start work elsewhere.
+gives no host permission to start work elsewhere. Each direction requires
+a [direct link](hub-and-spokes.md#direct-computer-links). An assignment
+from an earlier group waits for approval of that same computer and keeps
+its original ID. A missing reply never moves the assignment elsewhere.
 
 - **Discovery.** `octant_threads list` reports eligible Projects in
   `members[].mayDo.workerProjects` under the destination's

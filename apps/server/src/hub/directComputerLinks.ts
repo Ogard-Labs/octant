@@ -68,7 +68,6 @@ interface DirectLinkOptions {
   readonly transport: HubTransport;
   readonly now: () => number;
   readonly hold: (id: string) => Promise<void>;
-  readonly legacy: HubMemberSenders;
   readonly projects?: () => ComputerLinkInventory["projects"];
 }
 
@@ -209,7 +208,7 @@ function validAccess(access: ComputerLinkAccess, now: number) {
 /** One stream per other computer. Even a revoked or expired direct decision
  * shadows an older introduction, so losing a permission cannot resurrect it. */
 export function createDirectComputerLinks(options: DirectLinkOptions) {
-  const { legacy, identity, now } = options;
+  const { identity, now } = options;
   const verifier = new HubLinkVerifier({ now });
   const links = new Map<string, LinkState>();
   function verifiedRoutes(
@@ -608,9 +607,10 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
   const senders: HubMemberSenders & { readonly canMoveThreads: typeof canMoveThreads } = {
     canMoveThreads,
+    awaitingLink: (id) => !links.has(id),
     authenticate(request) {
       const id = request.header?.split(".", 2)[1];
-      if (!id || !links.has(id)) return legacy.authenticate(request);
+      if (!id) return { status: "refused" };
       const record = active(id);
       const peer = incoming(id);
       if (!peer || !record || !signedBy(id, record, request)) return { status: "refused" };
@@ -631,7 +631,6 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       };
     },
     target(id) {
-      if (!links.has(id)) return legacy.target(id);
       const record = active(id);
       const routes = links.get(id)?.routes;
       return record?.access?.outgoing
@@ -646,17 +645,13 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         : { status: "refused", kind: "not-in-roster" };
     },
     listFullMembers() {
-      const result = legacy.listFullMembers().filter((item) => !links.has(item.memberId));
-      for (const { memberId, name } of outgoingComputers()) result.push({ memberId, name });
-      return result;
+      return outgoingComputers().map(({ memberId, name }) => ({ memberId, name }));
     },
     threadActionsLevel(id, project) {
-      if (!links.has(id)) return legacy.threadActionsLevel(id, project);
       const peer = incoming(id);
       return peer && peerGrantThreadActionLevel(peer, project);
     },
     threadLevelIn(id, project) {
-      if (!links.has(id)) return legacy.threadLevelIn(id, project);
       const peer = incoming(id);
       if (!peer) return undefined;
       const scope = peer.grant.threadActions?.projects;

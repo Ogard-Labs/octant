@@ -2368,53 +2368,27 @@ grant; below one it is limited to the sending computer and cannot move
 
 ### Messaging between members
 
-An agent's thread on one member reads, starts, messages, steers and stops Work
-and Code threads on another member, whichever provider each runs, with the
-same `octant_threads` actions it has on its own computer
-([Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
-Delegation hands a task to a helper there; these actions work with threads
-that already run there, or start new top-level ones. There is no per-thread
-tag and no Message item: the grant below decides. Chat stays out, as on one
-computer.
+Agents use the same `octant_threads` actions for Work and Code on another
+[directly linked computer](#direct-computer-links). Chat stays out. A
+reference keeps its original computer ID through upgrades. An earlier
+membership can help the owner find a computer in Settings, but supplies
+neither a target nor permission to read or act. Pair it directly and review
+each direction. Preserve existing assignment IDs and journal readers.
 
-**Every request is a signed member request.** The asking member A sends each
-read and action to member B directly, over B's pinned private listener, signed
-with A's identity key the way delegation is. The hub carries none of it, and
-nothing goes through a relay or any service Octant runs.
+**Transport.** The asking computer A signs each request for B's pinned
+private listener. The signature covers the exact `/api/computers/threads`
+path and body. An older request for a membership route cannot act on a
+new link. An older computer missing the direct route must be updated.
+Never fall back to sending a request under the earlier group permissions.
 
-**The grant (amended 2026-12-08).** B's peer grant for A holds two items for
-this: **Read threads** (`readThreads`: its Projects or all of them, and depth
-`status` or `status-and-text`) and **Start and steer threads**
-(`threadActions`: its Projects or all of them). The full-member grant
-(decision H2) holds both, in every Project, with depth `status-and-text`. Both
-items are bound to the member's identity key fingerprint when granted, and
-a swapped key ends them. A grant stored before the two items existed reads
-them as on while its other items still match the earlier full-member grant,
-the rule Move in already follows; an explicit empty list is off. Any change
-B's person makes to such a grant, and the first roster B installs after it,
-first writes both items out, bound to the key the held roster names: so
-changing only the level keeps them on, and a newer roster that swaps the key
-ends them as it ends items granted since. B's person narrows or removes either
-per member in Settings → Hub, and the hub has its own switch for its members,
-**Agents from other computers**, on by default, under which they act at Ask
-first and fenced. A spoke keeps no grant for the hub until its person shares
-something with it, as with thread reads: turning Start and steer threads on
-for the hub there lets the hub's agents act at Ask first, and the person
-sets their level as for any member (decision 4 lets the grant hold any
-level). A grant with no delegation item, as the hub's is, keeps that level
-on the Start and steer threads item, so setting it never gives the hub
-helpers there. Rolling back: a build from before Start and steer threads
-existed reads the hub state strictly and cannot read a grant that holds it,
-so moving back to such a build drops the link, the roster and the grants,
-and the computer joins again. No later build can change how an older one
-reads its state. From this build on, the state loader drops a peer grant
-item, or a Start and steer threads field, it does not know before decoding,
-as it drops an unknown hub grant item, so a later rollback to this build
-keeps the link and loses only what it cannot enforce.
+**The grant.** A needs permission to request work. B decides the Projects
+and whether A can view threads, work with approval or work at Full access.
+Neither side consults a roster. Without a first direct decision, a saved
+wait or assignment remains pending subject to its existing expiry. No
+network request goes to an address saved only in a group. After a decision,
+expiry or revocation never restores an earlier introduction.
 
-**The ceiling.** The grant's level is any level a thread runs at: Plan, Ask
-first, Accept edits, Auto or Full access, where Full access names Projects or
-covers all of them in one choice. The full-member grant starts at Ask first. A
+**The ceiling.** A
 thread A's agent starts or acts on runs at most at the lower of the calling
 turn's level, which A sends, and the grant's level for that Project. A launch
 naming a higher level is refused, since nobody on B can be asked, and a target
@@ -2442,7 +2416,7 @@ agents started there, and only while B's grant still names their Project and
 the target runs at or below the grant's level there now, and
 launches and forks none, and it reaches no third computer, so
 neither its `octant_threads` nor its helpers go to a member other than A. A
-Full access grant is not fenced. Rationale: a limited grant says which of B's
+Full access grant still prevents a worker using B to reach C. Rationale: a limited grant says which of B's
 threads A may change; without the fence, A could steer every thread the
 person runs there, directly or through a thread it started (hard line: a
 remote client never exceeds what the person allowed).
@@ -2450,7 +2424,7 @@ remote client never exceeds what the person allowed).
 **Acting.** `octant_threads` sends every action on a remote reference
 `<thread id>@<project id>@<member id>` (`send`, `interrupt`, `organize`,
 `update`, `configure`, `queue` and `pending-requests`) to B's
-`POST /api/hub/peer/threads/act`, and `launch` with `member` and that
+`POST /api/computers/threads/act`, and `launch` with `member` and that
 computer's `projectId` starts top-level threads there. `transfer` and
 `attach` name the caller's own files or thread and stay on one computer. The
 body limit is 512 KiB, enough for a message of 120,000 characters in any
@@ -2501,7 +2475,7 @@ exist. A journals each one its thread sent as
 `thread.member-action-sent@1` on that thread: the member, the action, and
 done, refused, unreachable, unsupported or failed. Neither carries a message,
 title or any other text. A grant change is
-`hub-and-spokes.thread-actions-grant-changed@1` on the membership stream. A
+`remote.computer-link-changed@1` on that computer's own link stream. A
 thread A's agent started reads "Started by an agent on ‹A›" in B's rows and
 pane header.
 
@@ -2523,17 +2497,16 @@ transcript read and outside-content marking. This adds no delegated sessions,
 checkout transfer or automatic dispatch to computers that come online later.
 
 **Finding and reading threads across members (amended 2026-12-08).**
-`octant_threads list` takes an optional `member`, a roster member id. On any
+`octant_threads list` takes an optional `member`, a directly linked computer id. On any
 running turn with the wider view, A's host sends B a signed, pinned member
-request (`POST /api/hub/peer/threads`), and B answers with its open Work and
-Code threads in the Projects B's Read threads grant covers for A (or the hub's
-own read-threads list when B is the hub), dropping any Project that carries a
+request (`POST /api/computers/threads`), and B answers with its open Work and
+Code threads in the Projects B's Read threads grant covers for A, dropping any Project that carries a
 provider rule because B cannot verify the remote asking thread's model. Rows
 use the shared active-work row builder (at most 32, newest first, no PR or
 issue titles) and remote references `<thread id>@<project id>@<member id>`.
 `list` without `member`, on any turn with the wider view, names each member,
 whether it answered just now, and `mayDo`: what B's grant lets A's agents do
-on B, as B answers it (`POST /api/hub/peer/threads/grant`): Read threads with
+on B, as B answers it (`POST /api/computers/threads/grant`): Read threads with
 its Projects and depth, Start and steer threads with its Projects, level and
 the Projects where it is Full access, and the agent profiles a helper there may
 run. B answers from A's own grant only and names no thread and no other
@@ -2541,7 +2514,7 @@ member's grant. A member from before that route stays listed without `mayDo`,
 so the agent can choose a Project, level and profile B will take before it
 sends. With depth
 `status-and-text`, A may also `read` a remote reference via
-`POST /api/hub/peer/threads/read` (A marks the calling thread with
+`POST /api/computers/threads/read` (A marks the calling thread with
 `thread.external-content-ingested@1` and frames the body as data before
 returning it, journaling `thread.sibling-observed@2` with `targetMemberId`).
 B shares transcript text only when it can verify the absence of managed
@@ -2549,7 +2522,7 @@ connector history. The member signature proves the identity of the other
 host, and connector sharing is granted to a specific provider account
 ([Hard lines](../architecture.md#overview-and-principles)).
 With either depth, A may `wait` via a bounded loop of
-`POST /api/hub/peer/threads/state` reads (which return `working`, `waiting`,
+`POST /api/computers/threads/state` reads (which return `working`, `waiting`,
 `idle`, or `done` plus the newest completed turn id and timestamp when
 present). B rate-limits per member, journals `hub-and-spokes.threads-read@1`
 without transcript text or titles, and collapses missing grants, provider-ruled
@@ -2560,7 +2533,7 @@ uniform `unauthorized` refusal. An offline member marks `list`
 **Cross-host thread finish waits (amended 2026-11-29).** A person on member A
 may arm a one-shot `thread-finished` follow-up or routine wait watching a
 thread on another connected member B (`targetMemberId`) using the same
-`readThreads` grant and `POST /api/hub/peer/threads/state` route — no new peer
+`readThreads` grant and `POST /api/computers/threads/state` route — no new peer
 grant is introduced and no peer route starts work. B decides only its thread's
 state; A alone captures the baseline completed turn at arming, polls B on a
 30-second schedule backing off to 15 minutes, compares against baseline, and
@@ -2568,10 +2541,10 @@ decides whether to start its own follow-up once under a deterministic occurrence
 key; the hub does neither. The follow-up turn opens with B's canonical thread
 reference (`<thread id>@<project id>@<member id>`) and never copies B's title or
 reply text (so A's waiting thread is never tainted). While B is offline, A stays
-armed and retries on schedule; if the `readThreads` grant is removed, B leaves
-the roster or swaps keys, or the thread is deleted, archived, or moved, A marks
+armed and retries on schedule; if the `readThreads` grant is removed or B
+changes identity, or the thread is deleted, archived, or moved, A marks
 the wait `unavailable` ("cannot be checked") and starts nothing. An older member
-refusing `/api/hub/peer/threads/state` with 404/405 fails arming with `"That
+refusing `/api/computers/threads/state` with 404/405 fails arming with `"That
 computer does not answer this yet."`.
 
 ### Moving a thread to another member

@@ -292,6 +292,94 @@ function makeAskerService(
 }
 
 describe("standalone computers", () => {
+  it("keeps an earlier wait pending until both former group members approve their direct link", async () => {
+    const network = new HubTestNetwork();
+    const old = await startHubTestHost({
+      name: "Former hub",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    old.hub.enable({ kind: "local-window" });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    await joinSpoke(old, studio);
+    const peer = studio.direct.endpoint();
+    const former = old.direct.endpoint();
+    if (!peer || !former) throw new Error("Missing endpoint.");
+    expect(old.hub.status().roster?.roster.members.map((row) => row.memberId)).toContain(peer.id);
+    const wait = () =>
+      readRemoteFinishWaitTarget(old.remoteThreads, {
+        memberId: peer.id,
+        projectId: grantedProjectId,
+        threadId: remoteThreadId,
+        mode: "code",
+      });
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    for (let pass = 0; pass < 2; pass++) {
+      const restored = studio.reopenLinks();
+      expect(restored.senders.listFullMembers()).toEqual([]);
+      expect(restored.senders.target(former.id).status).toBe("refused");
+      expect((await old.remoteThreads.grant(peer.id)).status).toBe("refused");
+      expect(await wait()).toMatchObject({ kind: "offline" });
+    }
+    expect(
+      await studio.direct.change(
+        {
+          kind: "approve",
+          peer: former,
+          expectedVersion: 0,
+          access: {
+            incoming: "view",
+            outgoing: false,
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await old.remoteThreads.list(peer.id)).status).toBe("refused");
+    expect(
+      await old.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion: 0,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            projects: "all",
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await old.remoteThreads.list(peer.id)).status).toBe("listed");
+    expect((await wait()).kind).toBe("present");
+    expect(
+      await studio.direct.change(
+        { kind: "revoke", id: former.id, expectedVersion: 1 },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await old.remoteThreads.list(peer.id)).status).toBe("refused");
+    expect(await wait()).toMatchObject({ kind: "unavailable", reason: "grant-removed" });
+    for (let pass = 0; pass < 2; pass++)
+      expect(studio.reopenLinks().inventory().links).toMatchObject([{ version: 2, access: null }]);
+  });
+
   it("keeps the two reachable computers working as each goes offline and never repeats a launch after losing the reply", async () => {
     const network = new HubTestNetwork();
     const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
@@ -1018,6 +1106,11 @@ describe("standalone computers", () => {
   });
 });
 
+// Fixtures for existing membership journals still exercise the original
+// sender policy without making it a fallback for a current computer.
+const startMemberHost = (input: Parameters<typeof startHubTestHost>[0]) =>
+  startHubTestHost({ ...input, legacyPeerThreads: true });
+
 describe("cross-computer thread status, read, and wait over a hub", () => {
   it("enforces grants, depth, provider rules, uniform refusals, offline/older hosts, taint, journaling, and replay", async () => {
     const network = new HubTestNetwork();
@@ -1028,7 +1121,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
         lastCompletedTurnAt: "2026-11-29T11:59:00.000Z",
       },
     };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.1",
       network,
@@ -1037,20 +1130,20 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     });
     hub.hub.enable({ kind: "local-window" });
 
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
       cleanups,
       peerThreadsHost: fakeAskedHost(stateRef),
     });
-    const olderSpoke = await startHubTestHost({
+    const olderSpoke = await startMemberHost({
       name: "Older",
       address: "100.64.0.4",
       network,
@@ -1336,20 +1429,20 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
   it("refuses removed members, held members, and excess request rates cleanly", async () => {
     const network = new HubTestNetwork();
     const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "idle" } };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.10",
       network,
       cleanups,
     });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.11",
       network,
       cleanups,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.12",
       network,
@@ -1432,7 +1525,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     let fakeNow = Date.now();
     const now = () => fakeNow;
     const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "working" } };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.20",
       network,
@@ -1440,14 +1533,14 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       now,
     });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.21",
       network,
       cleanups,
       now,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.22",
       network,
@@ -1513,14 +1606,14 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
 describe("another computer's agents starting and steering threads here", () => {
   it("places coordinator workers across linked computers and recovers their states without the client", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Home", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Home", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
     const state = { current: { state: "working" } as PeerThreadsStateSummary };
     const connect = async (name: string, address: string) => {
       const onLaunch = vi.fn<() => void>();
       const actions = fakeActionsHost(onLaunch);
       const available = { current: true };
-      const computer = await startHubTestHost({
+      const computer = await startMemberHost({
         name,
         address,
         network,
@@ -1752,9 +1845,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("starts a Work assignment between two spokes after approval and reads its reply by reference", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Home", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Home", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const caller = await startHubTestHost({
+    const caller = await startMemberHost({
       name: "Office",
       address: "100.64.0.2",
       network,
@@ -1790,7 +1883,7 @@ describe("another computer's agents starting and steering threads here", () => {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
-    const worker = await startHubTestHost({
+    const worker = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.3",
       network,
@@ -1873,21 +1966,21 @@ describe("another computer's agents starting and steering threads here", () => {
     const stateRef: { current: PeerThreadsStateSummary } = {
       current: { state: "idle" },
     };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.1",
       network,
       cleanups,
     });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
     const actions = fakeActionsHost();
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -1895,7 +1988,7 @@ describe("another computer's agents starting and steering threads here", () => {
       peerThreadsHost: fakeAskedHost(stateRef),
       peerThreadActionsHost: actions.host,
     });
-    const olderSpoke = await startHubTestHost({
+    const olderSpoke = await startMemberHost({
       name: "Older",
       address: "100.64.0.4",
       network,
@@ -2114,9 +2207,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("lets another computer read a thread's queue and questions under Read threads with text, unfenced, and never a thread with managed connector history", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -2124,7 +2217,7 @@ describe("another computer's agents starting and steering threads here", () => {
     });
     const actions = fakeActionsHost();
     const connectorHistory = new Set<string>();
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2180,9 +2273,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("says an action that outlasts the wait may have run there, rather than that the computer is unreachable", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -2200,7 +2293,7 @@ describe("another computer's agents starting and steering threads here", () => {
         return await actions.host.run(input);
       },
     };
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2237,16 +2330,16 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("holds every thread a member's agents started to a lowered grant, a running turn and a queued send included", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
     const actions = fakeActionsHost();
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2378,15 +2471,15 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("turning Read threads off on a grant stored before these items keeps Start and steer threads, bound to that computer's key", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2440,9 +2533,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("holds a thread a launch starts after the grant was lowered, sending it no message", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -2478,7 +2571,7 @@ describe("another computer's agents starting and steering threads here", () => {
         };
       },
     };
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2545,9 +2638,9 @@ describe("the act route through the receiving computer's real thread-actions hos
    */
   async function actingPair() {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -2620,7 +2713,7 @@ describe("the act route through the receiving computer's real thread-actions hos
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
-    const spokeB: HubTestHost = await startHubTestHost({
+    const spokeB: HubTestHost = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,

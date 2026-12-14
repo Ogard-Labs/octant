@@ -108,7 +108,7 @@ export interface RemoteThreadsPort {
 }
 
 export interface RemoteThreadsClientOptions {
-  readonly senders: Pick<HubMemberSenders, "target" | "listFullMembers">;
+  readonly senders: Pick<HubMemberSenders, "target" | "listFullMembers" | "awaitingLink">;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
   readonly now: () => number;
@@ -307,6 +307,10 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       }
     },
     state: async (memberId, projectId, threadId, callOptions) => {
+      // Keep a pre-upgrade wait or assignment pending without dialing an old
+      // address. An explicit revocation still ends the wait.
+      if (options.senders.awaitingLink?.(memberId))
+        return { status: "refused", kind: "unavailable" };
       const sent = await send(
         memberId,
         PEER_THREADS_ROUTES.state,

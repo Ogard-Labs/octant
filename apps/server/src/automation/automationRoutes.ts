@@ -198,7 +198,7 @@ export interface AutomationRouteDependencies {
     readonly projectId: string;
   }) => ThreadFinishTargetFacts;
   /**
-   * Queries another connected hub computer via `POST /api/hub/peer/threads/state`
+   * Queries another directly linked computer via `POST /api/computers/threads/state`
    * when arming a cross-host finish wait so baseline turn id/timestamp and
    * protocol support are verified before the wait is saved.
    */
