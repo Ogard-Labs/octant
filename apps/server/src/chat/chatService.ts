@@ -803,17 +803,6 @@ interface PreparedChatContent {
 }
 
 export interface ChatServiceOptions {
-  /**
-   * Told, outside the thread's admission, when a usage-limit handoff moved a
-   * thread whose person asked to continue there. The host then sends the
-   * stopped turn once on the account the thread now runs on.
-   */
-  readonly onUsageLimitHandedOff?: (input: {
-    readonly threadId: ChatThreadId;
-    readonly turnId: ChatTurnId;
-    readonly stopId: string;
-    readonly toProviderInstanceId: ProviderInstanceId;
-  }) => void;
   readonly resolveSideChatReturns?: SideChatReturnResolver;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
@@ -834,6 +823,17 @@ export interface ChatServiceOptions {
   readonly awaitsHarnessApproval?: (threadId: string) => boolean;
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
+  /**
+   * Told, outside the thread's admission, when a usage-limit handoff moved a
+   * thread whose person asked to continue there. The host then sends the
+   * stopped turn once on the account the thread now runs on.
+   */
+  readonly onUsageLimitHandedOff?: (input: {
+    readonly threadId: ChatThreadId;
+    readonly turnId: ChatTurnId;
+    readonly stopId: string;
+    readonly toProviderInstanceId: ProviderInstanceId;
+  }) => void;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly connectorHistory?: ConnectorHistoryPolicy;
   /**

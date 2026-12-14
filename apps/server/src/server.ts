@@ -1772,7 +1772,6 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
-      usageLimitHandoffContinuation,
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
@@ -1781,6 +1780,7 @@ export function startOctantServer(
       trackerMentionTrackers,
       githubAdmittedHosts,
       threadUnfinishedWork,
+      usageLimitHandoffContinuation,
       imageDescriber,
       resolveThreadStrict,
       onWindowRevoked,

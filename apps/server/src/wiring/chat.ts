@@ -513,14 +513,6 @@ export function wireChat(deps: ChatDependencies) {
       },
     });
     const chatService = new ChatService({
-      onUsageLimitHandedOff: (input) =>
-        deps.usageLimitHandoffContinuation.continueAfter?.({
-          mode: "chat",
-          threadId: String(input.threadId),
-          turnId: String(input.turnId),
-          stopId: input.stopId,
-          toProviderInstanceId: String(input.toProviderInstanceId),
-        }),
       connectorHistory: deps.connectorHistory,
       connectorAppNotes: (threadId) =>
         connectorAppNotesContext(
@@ -635,6 +627,14 @@ export function wireChat(deps: ChatDependencies) {
             ),
         }),
       spendCeiling,
+      onUsageLimitHandedOff: (input) =>
+        deps.usageLimitHandoffContinuation.continueAfter?.({
+          mode: "chat",
+          threadId: String(input.threadId),
+          turnId: String(input.turnId),
+          stopId: input.stopId,
+          toProviderInstanceId: String(input.toProviderInstanceId),
+        }),
       persistence,
       issueContext: githubIssueContextService,
       linearIssueContext: linearIssueContextService,
