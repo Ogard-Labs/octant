@@ -1186,6 +1186,8 @@ describe("pull requests saved on the phone", () => {
       notePullRequestPage: async () => undefined,
       threadPage: async () => undefined,
       pullRequestRows: (hostId: string) => (hostId === studio ? [row] : []),
+      forgetPullRequestPage: async () => undefined,
+      whenLoaded: async () => undefined,
       pullRequestPage: async (hostId: string) => {
         asked.push(hostId);
         return {

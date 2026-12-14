@@ -1,3 +1,4 @@
+import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import type { KeptPairing } from "./keptThreads";
 import type { DraftMode, KeptDraft } from "./threadDrafts";
 
@@ -26,20 +27,31 @@ function pairingOf(thread: string, pairings: ReadonlyArray<KeptPairing>): KeptPa
 
 const byteLength = (text: string) => new TextEncoder().encode(text).length;
 
+/** Words that hold secret-shaped text: they stay in memory and never reach the file. */
+const holdsSecret = (entry: KeptDraft) =>
+  [entry.text, entry.unanswered?.words, entry.mayBeSent].some(
+    (words) => words !== undefined && redactSecretsInValue(words) !== words,
+  );
+
 /**
  * The text to keep for these drafts, or none when nothing is left. A draft is
  * bound to the pairing it was written under, dropped after seven days without
- * a change, and never kept when its entry is over 32 KB.
+ * a change, never kept when its entry is over 32 KB, and never kept when its
+ * thread is one the computer marks Leave no trace (`untraced`, by computer, as
+ * `${mode}:${threadId}`) or its words hold secret-shaped text.
  */
 export function keptDraftsText(
   entries: ReadonlyArray<KeptDraft>,
   pairings: ReadonlyArray<KeptPairing>,
   now: number,
+  untraced: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): string | undefined {
   const drafts: StoredDraft[] = [];
   for (const entry of entries) {
     const pairing = pairingOf(entry.thread, pairings);
     if (pairing === undefined || now - entry.at > KEPT_DRAFT_MAX_AGE_MS) continue;
+    if (untraced.get(pairing.hostId)?.has(entry.thread.slice(prefixOf(pairing).length))) continue;
+    if (holdsSecret(entry)) continue;
     const stored: StoredDraft = {
       ...entry,
       hostId: pairing.hostId,

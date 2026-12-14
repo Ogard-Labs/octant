@@ -297,6 +297,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }),
     [draftKey, drafts],
   );
+  // The kept drafts are read after the app starts, which a thread opened from a
+  // notification can beat: the words arrive later, and only into an empty composer.
+  const promptNow = useRef(prompt);
+  promptNow.current = prompt;
+  useEffect(
+    () =>
+      drafts.onChange(() => {
+        const kept = drafts.read(draftKey);
+        if (kept === "" || promptNow.current !== "") return;
+        promptNow.current = kept;
+        setPrompt(kept);
+        setSelectedFileMentions(pruneFileMentionPaths(kept, drafts.readFileMentions(draftKey)));
+      }),
+    [draftKey, drafts],
+  );
   useEffect(() => drafts.keep(draftKey, prompt), [draftKey, drafts, prompt]);
   useEffect(
     () => drafts.keepFileMentions(draftKey, fileMentionPaths),

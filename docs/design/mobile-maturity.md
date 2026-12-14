@@ -141,7 +141,10 @@ These rules hold for every phase and are not reopened by any slice:
   recently changed first; a longer one stays only while the app runs. Each
   draft is bound to the pairing it was written under. It is dropped after 7
   days without a change, with its computer, and when that computer is paired
-  again or rejects the phone. A kept draft is never sent and never enters the
+  again or rejects the phone. A draft of a thread the computer's Leave no trace
+  list (`GET /api/person-memory`) names, and a draft whose words hold
+  secret-shaped text, stay in memory and are never written; a computer that
+  cannot be asked keeps the answer it last gave. A kept draft is never sent and never enters the
   outbox: only the person's Send does that. The demo keeps none.
 - **Recently read pages can be read offline** (maintainer decision,
   2026-12-13). The phone keeps the transcript page it last loaded for each of
@@ -159,7 +162,10 @@ These rules hold for every phase and are not reopened by any slice:
   computer, when it is paired again or rejects the phone, and when it answers a
   thread list without the thread. While the computer cannot be reached, a kept
   page is shown under "Saved <time>", read-only, and no action on it is
-  offered. What the computer says once it answers replaces the kept page. After
+  offered. What the computer says once it answers replaces the kept page: a pull request
+  detail it answers and refuses drops the saved page instead of standing in for
+  it. A saved page is read back through its contract schema, and one that no
+  longer decodes after an app update is dropped. After
   a restart, Pull requests lists a computer out of reach with the pull requests
   whose pages were kept. The demo keeps none.
 - Sensors (camera, microphone, photo library, files) are touched only on an
@@ -919,7 +925,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P11 | Release credential exposed through CI | Manual dispatch from `main`, protected environment, Expo token only; signing material stays in EAS |
 | P12 | Store build or demo exposes host data or bypasses pairing | Demo has no network and no pairing; store build is the same client with the same authority |
 | P13 | Widget snapshot copied off the phone in a device backup | Snapshot holds checked labels only (honoring "Show thread names"), is stored in App Group `Library/Caches/` (never `UserDefaults`), and sets `isExcludedFromBackup = true` on every write; Apple treats exclusion as guidance rather than an absolute guarantee |
-| P14 | Unsent drafts or saved thread and pull request pages read from a copy of the phone's files or a backup, or kept after their computer is removed | Each is sealed with AES-GCM under a key in the platform secure store, which no backup carries to another phone. Each saved page has its own key, deleted with the page. Everything is bound to the pairing and dropped with the computer, on re-pairing or rejection, after 7 days (drafts) or beyond the 30 most recent (pages). Leave no trace threads are never kept, secret-shaped text is replaced before sealing, and a kept draft is never sent or queued without Send (maintainer decision, 2026-12-13) |
+| P14 | Unsent drafts or saved thread and pull request pages read from a copy of the phone's files or a backup, or kept after their computer is removed | Each is sealed with AES-GCM under a key in the platform secure store, which no backup carries to another phone. Each saved page has its own key, deleted with the page. Everything is bound to the pairing and dropped with the computer, on re-pairing or rejection, after 7 days (drafts) or beyond the 30 most recent (pages). Leave no trace threads are never kept (a draft of one stays in memory), secret-shaped text is replaced before a page is sealed and keeps a draft out of the file, and a kept draft is never sent or queued without Send (maintainer decision, 2026-12-13) |
 | T12 | Another app plants items into share staging | Only a share or this app's dedicated App Group writes there; strict `ShareManifestV1`, symlinks refused, bytes rechecked, bounds enforced, and a person's explicit Send |
 | T13 | Staged shared files read later on disk | App sandbox, `completeUntilFirstUserAuthentication` file protection, `Caches` with backup exclusion, and deletion on Send, Discard, after one day, or when the last computer is removed |
 | T14 | Share extension reaches a paired computer | No Keychain group, device key, session, host list, or network code in the extension; verified by automated source and entitlement scans |

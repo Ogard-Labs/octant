@@ -240,6 +240,15 @@ export class KeptPagesStore implements KeptPages {
     });
   }
 
+  async forgetPullRequestPage(hostId: string, ref: string): Promise<void> {
+    await this.#loadedSignal;
+    return this.#queue(async () => {
+      await this.#removeWhere(
+        (entry) => entry.kind === "pull-request" && entry.hostId === hostId && entry.ref === ref,
+      );
+    });
+  }
+
   /** A thread list the computer answered without these threads: they are gone from it. */
   async forgetThreadsNotListed(hostId: string, listed: ReadonlySet<string>): Promise<void> {
     await this.#loadedSignal;
@@ -285,6 +294,10 @@ export class KeptPagesStore implements KeptPages {
     const kept = await this.#page("pull-request", hostId, ref);
     const page = kept === undefined ? undefined : readKeptPage(kept.text, "pull-request");
     return kept === undefined || page === undefined ? undefined : { page, savedAt: kept.savedAt };
+  }
+
+  whenLoaded(): Promise<void> {
+    return this.#loadedSignal;
   }
 
   pullRequestRows(hostId: string): ReadonlyArray<CodeProjectPullRequestRow> {

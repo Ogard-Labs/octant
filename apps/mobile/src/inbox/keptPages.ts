@@ -1,8 +1,9 @@
 import type { MobileCodeConversation } from "@octant/client-runtime";
-import type {
+import {
   ChatThreadView,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestRow,
+  decodeHostAnswer,
   WorkTurnState,
 } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
@@ -68,11 +69,31 @@ export interface KeptPages {
     hostId: string,
     ref: string,
   ) => Promise<{ readonly page: KeptPullRequestPage; readonly savedAt: string } | undefined>;
+  /** A computer answered and refused the read: its saved page of this pull request goes. */
+  readonly forgetPullRequestPage: (hostId: string, ref: string) => Promise<void>;
+  /** Resolves once the saved list has been read, before which `pullRequestRows` is empty. */
+  readonly whenLoaded: () => Promise<void>;
   /** The pull requests saved from one computer, newest saved first. */
   readonly pullRequestRows: (hostId: string) => ReadonlyArray<CodeProjectPullRequestRow>;
 }
 
 const isText = (value: unknown): value is string => typeof value === "string";
+
+/**
+ * A saved value as its contract draws it now, or none. A page sealed by an
+ * older build can lack a field the screens now read, and drawing it would fail
+ * on the offline open; it is dropped instead.
+ */
+function decoded<Schema extends Parameters<typeof decodeHostAnswer>[0]>(
+  schema: Schema,
+  value: unknown,
+): Schema["Type"] | undefined {
+  try {
+    return decodeHostAnswer(schema)(value);
+  } catch {
+    return undefined;
+  }
+}
 
 function asEntry(value: unknown): KeptPageEntry | undefined {
   if (typeof value !== "object" || value === null) return undefined;
@@ -91,6 +112,7 @@ function asEntry(value: unknown): KeptPageEntry | undefined {
     !isText(savedAt)
   )
     return undefined;
+  const keptRow = kind === "pull-request" ? decoded(CodeProjectPullRequestRow, row) : undefined;
   return {
     kind,
     slot,
@@ -99,9 +121,7 @@ function asEntry(value: unknown): KeptPageEntry | undefined {
     keyId,
     ref,
     savedAt,
-    ...(kind === "pull-request" && typeof row === "object" && row !== null
-      ? { row: row as CodeProjectPullRequestRow }
-      : {}),
+    ...(keptRow === undefined ? {} : { row: keptRow }),
   };
 }
 
@@ -207,14 +227,32 @@ export function readKeptPage(
   const { version, page } = parsed as { version?: unknown; page?: unknown };
   if (version !== VERSION || typeof page !== "object" || page === null) return undefined;
   const body = page as Record<string, unknown>;
-  if (kind === "pull-request")
-    return typeof body.view === "object" && body.view !== null
-      ? (page as KeptPullRequestPage)
+  if (kind === "pull-request") {
+    const view = decoded(CodeProjectPullRequestDetailView, body.view);
+    const row = decoded(CodeProjectPullRequestRow, body.row);
+    return view === undefined ? undefined : { view, ...(row === undefined ? {} : { row }) };
+  }
+  if (body.mode === "chat") {
+    const view = decoded(ChatThreadView, body.view);
+    return view === undefined ? undefined : { mode: "chat", view };
+  }
+  if (body.mode === "work") {
+    const turns = Array.isArray(body.turns)
+      ? body.turns.map((turn: unknown) => decoded(WorkTurnState, turn))
+      : [];
+    return Array.isArray(body.turns) && turns.every((turn) => turn !== undefined)
+      ? { mode: "work", turns: turns.filter((turn) => turn !== undefined) }
       : undefined;
-  if (body.mode === "chat" && typeof body.view === "object" && body.view !== null)
-    return page as KeptThreadPage;
-  if (body.mode === "work" && Array.isArray(body.turns)) return page as KeptThreadPage;
-  if (body.mode === "code" && typeof body.conversation === "object" && body.conversation !== null)
+  }
+  // A Code conversation is a client shape with no contract schema of its own.
+  const conversation = body.conversation;
+  if (
+    body.mode === "code" &&
+    typeof conversation === "object" &&
+    conversation !== null &&
+    "turns" in conversation &&
+    Array.isArray(conversation.turns)
+  )
     return page as KeptThreadPage;
   return undefined;
 }

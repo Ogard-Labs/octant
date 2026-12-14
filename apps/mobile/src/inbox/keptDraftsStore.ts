@@ -1,9 +1,14 @@
+import type { MobileUntracedThreadsRead } from "@octant/client-runtime";
 import type { createSealedText } from "../outbox/sealedText";
 import { keptDraftsText, restoreKeptDrafts } from "./keptDrafts";
 import type { KeptPairing } from "./keptThreads";
 import type { ThreadDrafts } from "./threadDrafts";
 
 const READ_AGAIN_MS = 5_000;
+/** How long one answer about Leave no trace stands for the writes that follow. */
+const UNTRACED_FRESH_MS = 60_000;
+/** A computer that does not answer in time does not hold up writing the others. */
+const UNTRACED_WAIT_MS = 5_000;
 
 /**
  * Writes the unsent drafts to the phone shortly after each change, and brings
@@ -15,6 +20,8 @@ export function createKeptDraftsStore(ports: {
   readonly sealed: ReturnType<typeof createSealedText>;
   readonly drafts: ThreadDrafts;
   readonly now?: () => number;
+  /** The threads a computer marks Leave no trace, whose drafts are never written. */
+  readonly untraced?: (hostId: string) => Promise<MobileUntracedThreadsRead>;
   /** How long after the last change the drafts are written. */
   readonly writeDelayMs?: number;
 }): {
@@ -30,11 +37,42 @@ export function createKeptDraftsStore(ports: {
   let loading = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastWritten: string | undefined | null = null;
+  const untracedAnswers = new Map<string, { sets: ReadonlySet<string>; at: number }>();
+  /** The last answer per computer; asked again when it is old, and an unreachable computer keeps its last answer. */
+  const untracedNow = async (
+    hostIds: ReadonlyArray<string>,
+  ): Promise<ReadonlyMap<string, ReadonlySet<string>>> => {
+    const ask = ports.untraced;
+    if (ask !== undefined) {
+      await Promise.all(
+        hostIds.map(async (hostId) => {
+          const known = untracedAnswers.get(hostId);
+          if (known !== undefined && now() - known.at < UNTRACED_FRESH_MS) return;
+          let waiting: ReturnType<typeof setTimeout> | undefined;
+          const read = await Promise.race([
+            ask(hostId).catch((): MobileUntracedThreadsRead => ({ status: "unavailable" })),
+            new Promise<MobileUntracedThreadsRead>((resolve) => {
+              waiting = setTimeout(() => resolve({ status: "unavailable" }), UNTRACED_WAIT_MS);
+            }),
+          ]);
+          clearTimeout(waiting);
+          if (read.status === "read")
+            untracedAnswers.set(hostId, { sets: read.threads, at: now() });
+        }),
+      );
+    }
+    return new Map([...untracedAnswers].map(([hostId, answer]) => [hostId, answer.sets]));
+  };
   const write = async () => {
     clearTimeout(timer);
     timer = undefined;
     if (!loaded || pairings === undefined) return;
-    const text = keptDraftsText(drafts.entries(), pairings, now());
+    const text = keptDraftsText(
+      drafts.entries(),
+      pairings,
+      now(),
+      await untracedNow(pairings.map((pairing) => pairing.hostId)),
+    );
     if (text === lastWritten) return;
     lastWritten = text;
     // Tried again with the next change.

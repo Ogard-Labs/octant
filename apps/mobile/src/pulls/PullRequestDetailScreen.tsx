@@ -242,6 +242,9 @@ export function PullRequestDetailScreen(props: {
     props.pullRequest.siblingRows ?? [],
   );
   const [detailView, setDetailView] = useState<CodeProjectPullRequestDetailView | undefined>();
+  // What is drawn now, read where a state updater's timing cannot be relied on.
+  const detailViewNow = useRef(detailView);
+  detailViewNow.current = detailView;
   // When the detail on screen is the page saved on this phone, read last at this time.
   const [savedAt, setSavedAt] = useState<string | undefined>();
   const [detailLoading, setDetailLoading] = useState(false);
@@ -354,14 +357,10 @@ export function PullRequestDetailScreen(props: {
     if (keptPages === undefined) return;
     const kept = await keptPages.pullRequestPage(hostId, pullRequestRef(switchTarget));
     if (kept === undefined) return;
-    let shown = false;
-    setDetailView((current) => {
-      if (current !== undefined) return current;
-      shown = true;
-      return kept.page.view;
-    });
-    if (!shown) return;
+    if (detailViewNow.current !== undefined) return;
+    detailViewNow.current = kept.page.view;
     snapshotStaleRef.current = true;
+    setDetailView(kept.page.view);
     setSnapshotStale(true);
     setSavedAt(kept.savedAt);
     setDetailError(undefined);
@@ -394,6 +393,7 @@ export function PullRequestDetailScreen(props: {
         }
         if (loadGeneration.current !== run) return;
         if (detailRead.status === "ready") {
+          detailViewNow.current = detailRead.view;
           setDetailView(detailRead.view);
           setSavedAt(undefined);
           setDetailError(undefined);
@@ -409,7 +409,10 @@ export function PullRequestDetailScreen(props: {
           }
         } else {
           setDetailError(detailRead.message);
-          void showSavedPage();
+          // The saved page stands in only for a computer out of reach; one that
+          // answered and refused leaves no page of this pull request behind.
+          if (detailRead.status === "unavailable") void showSavedPage();
+          else void keptPages?.forgetPullRequestPage(hostId, pullRequestRef(switchTarget));
         }
 
         const listRead = await listMobilePullRequests(transport, { refresh });

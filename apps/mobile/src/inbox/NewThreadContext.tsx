@@ -401,6 +401,8 @@ export function NewThreadProvider(props: {
   const promptNow = useRef(prompt);
   promptNow.current = prompt;
   const restoredDraft = useRef<string | undefined>(undefined);
+  // Words just brought back whose prompt has not rendered yet.
+  const restoring = useRef(false);
   useEffect(() => {
     if (newDraftKey === undefined) return;
     // The kept file is read after the app starts, so this asks again when it arrives.
@@ -409,6 +411,7 @@ export function NewThreadProvider(props: {
       const kept = drafts.read(newDraftKey);
       if (kept === "" || promptNow.current !== "") return;
       restoredDraft.current = newDraftKey;
+      restoring.current = true;
       setPrompt(kept);
       const mode = drafts.readMode(newDraftKey);
       if (mode !== undefined) setComposerMode(mode);
@@ -425,8 +428,13 @@ export function NewThreadProvider(props: {
     if (before !== undefined && before !== newDraftKey) drafts.keep(before, "");
     // Until the kept words are back, an empty page does not delete them; once
     // words were typed here, an empty page does.
-    if (prompt !== "") restoredDraft.current = newDraftKey;
-    else if (restoredDraft.current !== newDraftKey && drafts.read(newDraftKey) !== "") return;
+    if (prompt !== "") {
+      restoredDraft.current = newDraftKey;
+      restoring.current = false;
+    } else if (restoring.current) {
+      // Writing the empty prompt now would delete the words and restart their 7 days.
+      return;
+    } else if (restoredDraft.current !== newDraftKey && drafts.read(newDraftKey) !== "") return;
     drafts.keep(newDraftKey, prompt, composerMode);
   }, [composerMode, drafts, newDraftKey, prompt]);
   // A prompt link's provider/model applies only to that draft and never mutates

@@ -96,9 +96,20 @@ export function PullRequestsScreen(props: {
   const { colors } = useTheme();
   const { transports, hosts, health } = useMobileSession();
   const { rows: threadRows, keptPages } = useMobileThreads();
+  // The saved list is read after the app starts; the lists are reconciled again once it is.
+  const [savedListRead, setSavedListRead] = useState(0);
+  useEffect(() => {
+    let gone = false;
+    void keptPages?.whenLoaded().then(() => {
+      if (!gone) setSavedListRead((count) => count + 1);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [keptPages]);
   const savedRows = useCallback(
     (hostId: string) => keptPages?.pullRequestRows(hostId) ?? [],
-    [keptPages],
+    [keptPages, savedListRead],
   );
   const [snapshots, setSnapshots] = useState<ReadonlyMap<string, HostPullRequestSnapshot>>(
     () => new Map(),

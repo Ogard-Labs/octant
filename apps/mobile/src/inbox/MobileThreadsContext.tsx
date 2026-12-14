@@ -25,6 +25,7 @@ import {
   readMobileHostInbox,
   readMobileThreadPage,
   readMobileUntracedThreads,
+  type MobileUntracedThreadsRead,
   sortMobileInboxRows,
   type MobileHostRead,
   type MobileInboxHostFailure,
@@ -185,6 +186,7 @@ const liveKeptDrafts = () =>
       storage: createExpoSecureStringStorage(),
     }),
     drafts: liveThreadDrafts,
+    untraced: readUntraced,
   }));
 // Pages last read, each sealed in a slot under a key of its own, which is
 // deleted with the page. The slots lie in the app's cache, which the system
@@ -192,6 +194,10 @@ const liveKeptDrafts = () =>
 let keptPages: KeptPagesStore | undefined;
 // The transports now, for the store to ask a computer which threads leave no trace.
 let transportsNow: ReadonlyArray<MobileRemoteTransport> = [];
+const readUntraced = async (hostId: string): Promise<MobileUntracedThreadsRead> => {
+  const transport = transportsNow.find((entry) => entry.hostId === hostId);
+  return transport === undefined ? { status: "unavailable" } : readMobileUntracedThreads(transport);
+};
 const liveKeptPages = () =>
   (keptPages ??= new KeptPagesStore({
     index: createSealedText({
@@ -207,12 +213,7 @@ const liveKeptPages = () =>
         keyName: `octant.pages.${kind}.${String(slot)}.key.v1`,
         storage: createExpoSecureStringStorage(),
       }),
-    untraced: async (hostId) => {
-      const transport = transportsNow.find((entry) => entry.hostId === hostId);
-      return transport === undefined
-        ? { status: "unavailable" }
-        : readMobileUntracedThreads(transport);
-    },
+    untraced: readUntraced,
     now: Date.now,
   }));
 const UNTRACED_ASKED_AGAIN_MS = 60_000;

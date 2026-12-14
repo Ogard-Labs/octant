@@ -79,6 +79,8 @@ vi.mock("./MobileThreadsContext", async () => {
     noteThreadPage: async (...args: unknown[]) => void kept.noted.push(args),
     notePullRequestPage: async () => undefined,
     pullRequestPage: async () => undefined,
+    forgetPullRequestPage: async () => undefined,
+    whenLoaded: async () => undefined,
     pullRequestRows: () => [],
     threadPage: async (hostId: string, mode: string, threadId: string) =>
       kept.pages.get(`${hostId}:${mode}:${threadId}`),

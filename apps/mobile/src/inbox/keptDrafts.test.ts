@@ -68,6 +68,22 @@ describe("kept drafts", () => {
     expect(back.some((entry) => entry.thread === thread(`t${KEPT_DRAFTS + 19}`))).toBe(true);
   });
 
+  it("never keeps the words of a Leave no trace thread or words that hold a secret", () => {
+    const secret = draft("secret", {
+      text: "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD",
+    });
+    const untraced = new Map([[studio.hostId, new Set(["work:hidden"])]]);
+    const text = keptDraftsText(
+      [draft("hidden"), secret, draft("ordinary")],
+      [studio],
+      NOW,
+      untraced,
+    );
+    expect(restoreKeptDrafts(text ?? null, [studio], NOW).map((entry) => entry.thread)).toEqual([
+      thread("ordinary"),
+    ]);
+  });
+
   it("ignores text that is not a kept list", () => {
     expect(restoreKeptDrafts(null, [studio], NOW)).toEqual([]);
     expect(restoreKeptDrafts("not json", [studio], NOW)).toEqual([]);

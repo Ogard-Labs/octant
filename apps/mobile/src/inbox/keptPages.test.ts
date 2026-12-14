@@ -4,6 +4,7 @@ import {
   KEPT_PAGE_MAX_BYTES,
   parseKeptPagesIndex,
   sealablePage,
+  type KeptPullRequestPage,
   type KeptThreadPage,
 } from "./keptPages";
 import { KeptPagesStore } from "./keptPagesStore";
@@ -58,6 +59,24 @@ function phone(
 }
 
 describe("saved thread pages", () => {
+  it("drops a saved page whose shape the app no longer reads", async () => {
+    const kept = phone();
+    await kept.store.noteThreadPage("host-1", "work", "old", {
+      mode: "work",
+      turns: [{ turnId: "from-an-older-build" }],
+    } as unknown as KeptThreadPage);
+    expect(await kept.store.threadPage("host-1", "work", "old")).toBeUndefined();
+  });
+
+  it("forgets a pull request page once its computer answers and refuses", async () => {
+    const kept = phone();
+    await kept.store.notePullRequestPage("host-1", "p:acme/octant#7", {
+      view: {},
+    } as unknown as KeptPullRequestPage);
+    await kept.store.forgetPullRequestPage("host-1", "p:acme/octant#7");
+    expect(kept.slotFiles()).toEqual([]);
+  });
+
   it("never keeps a thread its computer lists as Leave no trace, and drops one marked later", async () => {
     let untraced = new Set<string>(["code:secret"]);
     const kept = phone(() => ({ status: "read", threads: untraced }));

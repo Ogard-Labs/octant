@@ -233,8 +233,8 @@ const row: MobileInboxRow = {
 const asked: string[] = [];
 const transport: MobileRemoteTransport = {
   hostId: studio,
-  authenticatedFetch: async (path) => {
-    asked.push(String(path));
+  authenticatedFetch: async ({ path }) => {
+    asked.push(path);
     return Response.json({});
   },
 };
@@ -1075,6 +1075,8 @@ describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
     const later = await launch();
     await settled(() => expect(later.threads().drafts.read(draftKey("key-1"))).toBe(DRAFT_WORDS));
     await act(async () => later.threads().refresh());
+    // The check below reads real paths: the app did ask its computer something.
+    expect(asked.length).toBeGreaterThan(0);
     expect(
       asked.filter(
         (path) => /commands|chat|turn|message/i.test(path) && !/person-memory/.test(path),
