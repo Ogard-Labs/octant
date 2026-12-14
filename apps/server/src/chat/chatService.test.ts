@@ -18056,6 +18056,13 @@ describe("moving a personal conversation", () => {
     expect(box.persistence.readChatThreads()).toHaveLength(1);
     const moved = box.service.read(decodeChatThreadId(result.destinationThreadId));
     const original = laptop.service.read(threadId);
+    expect(
+      laptop.service.settleInactiveThread(threadId, {
+        afterDays: 1,
+        now: "2026-12-31T00:00:00.000Z",
+        readLastActivityAt: () => "2026-12-14T00:00:00.000Z",
+      }),
+    ).toEqual({ status: "skipped", reason: "busy" });
     const transcript = (view: typeof moved) =>
       view.turns.map((turn) =>
         [turn.userMessageRef, ...turn.attempts.flatMap((a) => a.responseRefs)].map(

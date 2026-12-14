@@ -660,7 +660,9 @@ merged (or, when that rule is on, closed without merging), read from cached
 evidence only; a thread set to Never settle automatically is skipped by every
 one of them, and each records why it settled. None of them settles a thread whose side tasks or child
 runs are not done, none marks a thread Done, and Un-settle brings it
-back. None of the host's own settles touches a thread that holds an open
+back. The host skips automatic settlement of a thread held for a move or
+already released to another computer. Cancelling before release restores
+eligibility on the source. None of the host's own settles touches a thread that holds an open
 follow-up suggestion; dismissing the set, or starting the last one as a thread
 of its own, has the host look again (using one in the thread itself does not),
 while

@@ -572,6 +572,17 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
             title: "Later",
           }),
         ).rejects.toThrow();
+        expect(await source.service.settleFinishedThread(threadId)).toEqual({
+          status: "skipped",
+          reason: "busy",
+        });
+        expect(
+          await source.service.settleInactiveThread(threadId, {
+            afterDays: 1,
+            now: "2026-12-31T00:00:00.000Z",
+            readLastActivityAt: clock,
+          }),
+        ).toEqual({ status: "skipped", reason: "busy" });
         const recovered = await run({ kind: "retry", threadId });
         expect(recovered).toMatchObject({ status: "complete" });
         expect(recovered).not.toHaveProperty("nextWork");

@@ -5404,6 +5404,7 @@ export class CodeService {
    * it in view for anyone, or an open follow-up suggestion.
    */
   #holdsHostSettle(thread: CodeThread): "busy" | "child-work" | "follow-ups-open" | undefined {
+    if (this.#moveHeld?.(thread.id)) return "busy";
     return (
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)

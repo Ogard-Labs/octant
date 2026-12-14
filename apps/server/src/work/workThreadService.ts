@@ -1207,7 +1207,7 @@ export class WorkThreadService {
     }
     // The read above awaited the runtime; a person's change meanwhile wins.
     const latest = this.#projection.read(threadId);
-    if (latest === undefined || latest.version !== current.version) {
+    if (latest === undefined || latest.version !== current.version || this.#moveHeld?.(threadId)) {
       return { status: "skipped", reason: "busy" };
     }
     const updatedAt = decodeTimestamp(this.#clock());
@@ -1276,7 +1276,7 @@ export class WorkThreadService {
     // The read above awaited the runtime; a person's change or a turn
     // meanwhile wins.
     const latest = this.#projection.read(threadId);
-    if (latest === undefined || latest.version !== current.version) {
+    if (latest === undefined || latest.version !== current.version || this.#moveHeld?.(threadId)) {
       return { status: "skipped", reason: "busy" };
     }
     if (

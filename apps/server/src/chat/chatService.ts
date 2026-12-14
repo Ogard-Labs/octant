@@ -9913,6 +9913,8 @@ export class ChatService {
     ) {
       return { status: "skipped", reason: "not-due" };
     }
+    if (threadMoveHeld(this.#persistence.journal, threadId))
+      return { status: "skipped", reason: "busy" };
     if (thread.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
     const decision = decideCompleteThread({
       lifecycle: thread.lifecycle,
