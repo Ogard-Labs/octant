@@ -799,3 +799,52 @@ export function threadIdAtPosition(
 ): string | undefined {
   return drawn[position - 1];
 }
+
+/** A thread one of the sidebar's lists draws, as a keyboard step opens it. */
+export interface DrawnThread {
+  readonly threadId: string;
+  readonly title: string;
+  readonly projectId?: string | undefined;
+}
+
+/**
+ * The thread a keyboard step opens, and the mode it opens in. Chat and Work
+ * share one sidebar list in which each row keeps its own kind, so a row of the
+ * other kind opens in its own mode, as a click on it does; Code draws only Code
+ * threads.
+ */
+export function drawnThreadToOpen(
+  lists: {
+    readonly activeMode: OctantMode;
+    readonly chat: ReadonlyArray<DrawnThread>;
+    readonly work: ReadonlyArray<DrawnThread>;
+    readonly code: ReadonlyArray<DrawnThread>;
+  },
+  threadId: string,
+):
+  | {
+      readonly threadId: string;
+      readonly title: string;
+      readonly mode: OctantMode;
+      readonly projectId?: string;
+    }
+  | undefined {
+  const sources: ReadonlyArray<readonly [OctantMode, ReadonlyArray<DrawnThread>]> =
+    lists.activeMode === "code"
+      ? [["code", lists.code]]
+      : [
+          ["chat", lists.chat],
+          ["work", lists.work],
+        ];
+  for (const [mode, threads] of sources) {
+    const thread = threads.find((candidate) => String(candidate.threadId) === threadId);
+    if (thread === undefined) continue;
+    return {
+      threadId,
+      title: thread.title,
+      mode,
+      ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+    };
+  }
+  return undefined;
+}

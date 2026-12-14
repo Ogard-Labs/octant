@@ -2,6 +2,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { describe, expect, it } from "vitest";
 import {
   adjacentThreadId,
+  drawnThreadToOpen,
   threadIdAtPosition,
   buildChatThreadNavigation,
   buildSidebarAppMenu,
@@ -792,5 +793,37 @@ describe("moving between the threads the sidebar draws", () => {
   it("opens the third drawn row for position three and nothing when fewer are drawn", () => {
     expect(threadIdAtPosition(drawn, 3)).toBe("idle-3");
     expect(threadIdAtPosition(["only"], 3)).toBeUndefined();
+  });
+});
+
+describe("opening a drawn row from the keyboard", () => {
+  const lists = {
+    chat: [{ threadId: "chat-1", title: "Chat one" }],
+    work: [{ threadId: "work-1", title: "Work one", projectId: "project-w" }],
+    code: [{ threadId: "code-1", title: "Code one", projectId: "project-c" }],
+  };
+
+  it("opens a Chat row from Work and a Work row from Chat in the row's own mode", () => {
+    expect(drawnThreadToOpen({ activeMode: "work", ...lists }, "chat-1")).toEqual({
+      threadId: "chat-1",
+      title: "Chat one",
+      mode: "chat",
+    });
+    expect(drawnThreadToOpen({ activeMode: "chat", ...lists }, "work-1")).toEqual({
+      threadId: "work-1",
+      title: "Work one",
+      mode: "work",
+      projectId: "project-w",
+    });
+  });
+
+  it("opens only Code rows in Code, where the sidebar draws no Chat or Work row", () => {
+    expect(drawnThreadToOpen({ activeMode: "code", ...lists }, "code-1")).toEqual({
+      threadId: "code-1",
+      title: "Code one",
+      mode: "code",
+      projectId: "project-c",
+    });
+    expect(drawnThreadToOpen({ activeMode: "code", ...lists }, "chat-1")).toBeUndefined();
   });
 });

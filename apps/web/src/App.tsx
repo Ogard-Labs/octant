@@ -747,10 +747,11 @@ import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
 import { useWorkThreadNavigation } from "./work/useWorkThreadNavigation";
 import { createWorkReadCursorStore } from "./work/workReadCursors";
 import { resolveThreadExportClient } from "./thread/threadExport";
-import type {
-  ChatThreadNavigationItem,
-  SidebarNavigationDescriptorId,
-  ThreadProviderIdentity,
+import {
+  drawnThreadToOpen,
+  type ChatThreadNavigationItem,
+  type SidebarNavigationDescriptorId,
+  type ThreadProviderIdentity,
 } from "./shell/navigationModel";
 import {
   disconnectedRunningServicesClient,
@@ -3839,33 +3840,25 @@ function LaunchedShell(
   const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
   latestJumpToNextWaiting.current = jumpToNextWaiting;
   useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
-  // Next, previous and numbered threads open the rows the sidebar draws, in
-  // the mode it draws.
+  // Next, previous and numbered threads open the rows the sidebar draws, each
+  // in its own mode: Chat and Work share one list of both kinds.
   useThreadSequenceShortcuts({
     currentThreadId: watchedThreadId,
     open: (threadId) => {
-      const listed: ReadonlyArray<{
-        readonly threadId: string;
-        readonly title: string;
-        readonly projectId?: string;
-      }> =
-        activeMode === "code"
-          ? codeController.navigation.map((thread) => ({
-              threadId: String(thread.threadId),
-              title: thread.title,
-              projectId: String(thread.projectId),
-            }))
-          : activeMode === "work"
-            ? workNavigation.navigation
-            : chatController.navigation;
-      const thread = listed.find((candidate) => String(candidate.threadId) === threadId);
-      if (thread === undefined) return;
-      openCommandThread({
+      const thread = drawnThreadToOpen(
+        {
+          activeMode,
+          chat: chatController.navigation,
+          work: workNavigation.navigation,
+          code: codeController.navigation.map((candidate) => ({
+            threadId: String(candidate.threadId),
+            title: candidate.title,
+            projectId: String(candidate.projectId),
+          })),
+        },
         threadId,
-        title: thread.title,
-        mode: activeMode,
-        ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-      });
+      );
+      if (thread !== undefined) openCommandThread(thread);
     },
   });
 

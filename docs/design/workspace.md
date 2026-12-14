@@ -611,7 +611,9 @@ opens the next entry after the open thread. A send the host refuses keeps the
 person in the thread with the draft and the host's sentence shown, and with
 nothing else waiting the send happens and the thread stays open. Next and
 previous thread, and the numbered jumps, are separate: they follow the sidebar's
-drawn rows ([Reserved keybindings](workspace-presentation.md#reserved-keybindings)).
+drawn rows and open each in its own mode, so a Chat row in the shared Chat and
+Work list opens in Chat
+([Reserved keybindings](workspace-presentation.md#reserved-keybindings)).
 
 ### Project conversations
 
