@@ -353,6 +353,7 @@ import {
   type ThreadWorkCommandResult,
 } from "./threadWorkService";
 import { MultiModelRouteService } from "./multiModelRouteService";
+import { pageOfArchivedThreads, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import {
   INHERITED_MARK_REFUSAL,
@@ -10076,4 +10077,3 @@ function describedWordsOf(
     return content === undefined ? [] : [content.body];
   });
 }
-import { pageOfArchivedThreads, type ArchivedThreadsPosition } from "../archivedThreadsPage";

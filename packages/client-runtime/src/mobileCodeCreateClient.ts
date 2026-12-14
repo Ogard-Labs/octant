@@ -34,6 +34,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
+import { fetchMobileCodeSettings } from "./mobileHostSettings";
 
 export interface MobileCodeProjectOption {
   readonly projectId: string;
@@ -686,4 +687,3 @@ export async function createMobileCodeFromPrompt(input: {
   }
   return codeRow(input.transport.hostId, thread);
 }
-import { fetchMobileCodeSettings } from "./mobileHostSettings";

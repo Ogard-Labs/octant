@@ -34,6 +34,7 @@ import {
   type TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
+import { fetchMobileCodeSettings } from "./mobileHostSettings";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
 import type {
   CoordinatorProposalDecisionPort,
@@ -1131,4 +1132,3 @@ export async function revokeMobileTerminalBrowserGrant(input: {
     };
   }
 }
-import { fetchMobileCodeSettings } from "./mobileHostSettings";
