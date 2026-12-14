@@ -334,6 +334,42 @@ describe("scripted workflow run driver", () => {
     }
   });
 
+  it("a Start that loses to the same Start on another host answers that host's run, and a reuse is still refused", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    const elsewhere = h.openElsewhere();
+    try {
+      const request = {
+        definitionId,
+        input: { issue: 1 },
+        origin: "person",
+        commandId: "start-1",
+        principal: PERSON,
+      } as const;
+      const first = elsewhere.driver.startRun(request);
+      if (first.status !== "started") throw new Error(`start refused: ${first.reason}`);
+      await elsewhere.driver.idle();
+
+      // This host has not read the other host's run, so its append loses.
+      expect(h.driver.startRun(request)).toEqual({
+        status: "started",
+        runId: first.runId,
+        repeated: true,
+      });
+      expect(eventsNamed(journaled(h, first.runId), "run-started")).toHaveLength(1);
+
+      const second = elsewhere.driver.startRun({ ...request, commandId: "start-2" });
+      if (second.status !== "started") throw new Error(`start refused: ${second.reason}`);
+      await elsewhere.driver.idle();
+      expect(h.driver.startRun({ ...request, commandId: "start-2", input: { issue: 2 } })).toEqual({
+        status: "refused",
+        reason: "command-id-reused",
+      });
+    } finally {
+      elsewhere.connection.close();
+    }
+  });
+
   it("an unsent claim gives its turn back to the count", async () => {
     const h = newHarness();
     h.policy.agentTurnsPerRun = 1;

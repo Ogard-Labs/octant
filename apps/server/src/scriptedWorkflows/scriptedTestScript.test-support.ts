@@ -564,6 +564,15 @@ export class ScriptedTestHarness {
   }
 
   /**
+   * A second host on the same file, as another process would open it: its
+   * own connection, journal and projection, so neither sees the other's
+   * writes until it reads them again. The caller closes its connection.
+   */
+  openElsewhere(): ScriptedTestHost {
+    return this.#open();
+  }
+
+  /**
    * Appends run events as another writer on the same file would: through its
    * own connection and journal, so this host's projection does not see them
    * and its next write at the version it knows loses the race.

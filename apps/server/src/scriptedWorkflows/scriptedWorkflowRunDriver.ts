@@ -283,6 +283,16 @@ export type ScriptedWorkflowCommandOutcome =
         | "conflict";
     };
 
+export interface ScriptedWorkflowStartRequest {
+  readonly definitionId: string;
+  readonly input: unknown;
+  readonly origin: "person" | "agent";
+  readonly principal?: ScriptedWorkflowPrincipal;
+  readonly commandId?: string;
+  readonly key?: string;
+  readonly ownerThreadId?: string;
+}
+
 export type ScriptedWorkflowStartOutcome =
   | { readonly status: "started"; readonly runId: string; readonly repeated: boolean }
   | {
@@ -450,15 +460,11 @@ export class ScriptedWorkflowRunDriver {
   // -------------------------------------------------------------------------
   // Starting and admission
 
-  startRun(input: {
-    readonly definitionId: string;
-    readonly input: unknown;
-    readonly origin: "person" | "agent";
-    readonly principal?: ScriptedWorkflowPrincipal;
-    readonly commandId?: string;
-    readonly key?: string;
-    readonly ownerThreadId?: string;
-  }): ScriptedWorkflowStartOutcome {
+  startRun(input: ScriptedWorkflowStartRequest): ScriptedWorkflowStartOutcome {
+    return this.#startRun(input, 0);
+  }
+
+  #startRun(input: ScriptedWorkflowStartRequest, pass: number): ScriptedWorkflowStartOutcome {
     const definition = this.#store.projection.definition(input.definitionId);
     const enabled = definition?.enabled;
     if (definition === undefined || enabled === undefined || !definition.active) {
@@ -572,8 +578,13 @@ export class ScriptedWorkflowRunDriver {
         }
       });
     } catch (error) {
-      if (!isRace(error)) throw error;
-      return this.startRun(input);
+      if (!isRace(error) || pass >= 3) throw error;
+      // Another writer started this run, or used this command id, first. Its
+      // records are not in this host's projection yet, so retrying without
+      // reading them again would repeat the same losing append.
+      this.#store.reloadRun(runId);
+      this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+      return this.#startRun(input, pass + 1);
     }
     this.#track(this.admitQueued());
     return { status: "started", runId, repeated: false };
