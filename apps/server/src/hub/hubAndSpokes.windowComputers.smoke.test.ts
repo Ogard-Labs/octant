@@ -246,7 +246,7 @@ function desktopWindow(host: HubTestHost, network: HubTestNetwork) {
       identity: createHubWindowIdentityStore(storage),
       dismissals,
       deviceLabel: `${host.name} window`,
-      removeHost: (hostId) => lifecycle.removeLocal(hostId),
+      removeHost: lifecycle.removeLocal,
       retryDelay: async () => undefined,
     });
     // As the window does: a member that issued a new device gets a new session with it.

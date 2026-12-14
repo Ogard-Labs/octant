@@ -369,13 +369,23 @@ export class LiveStatusDeliveryService {
             },
           } as typeof candidate);
 
+    // The alert registration can supply both title consent and the Android
+    // delivery token, independently of the activity registration.
+    const stillCurrent = () =>
+      !this.#stopped &&
+      this.#states.get(key) === state &&
+      this.#hasStanding(current.hostId, current.deviceId) &&
+      this.#registrations.getLiveStatus(current) === current &&
+      this.#registrations.get(current) === alert;
     const outcome = await this.#sendChecked({
       hostId: current.hostId,
       deviceId: current.deviceId,
       platform: current.platform,
       token,
       message,
+      current: stillCurrent,
     });
+    if (!stillCurrent()) return;
     if (outcome === "destination-gone") {
       this.#clearState(key);
       this.#registrations.clearLiveStatus({ hostId: current.hostId, deviceId: current.deviceId });
@@ -425,6 +435,7 @@ export class LiveStatusDeliveryService {
     readonly platform: LiveStatusTokenRecord["platform"];
     readonly token: string;
     readonly message: ReturnType<typeof buildLiveStatusPushMessage>;
+    readonly current?: () => boolean;
   }): Promise<"delivered" | "destination-gone" | "failed"> {
     try {
       const result = await this.#transport.send({
@@ -434,6 +445,8 @@ export class LiveStatusDeliveryService {
           token: input.token,
         },
         message: input.message,
+        // A final end update intentionally outlives sign-out and carries no thread rows.
+        ...(input.current ? { current: input.current } : {}),
       });
       return result.kind;
     } catch {

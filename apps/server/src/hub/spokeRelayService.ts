@@ -1,3 +1,4 @@
+import { localPublicHost } from "./publicStandIn";
 // The device relay on the host a device paired with (decision H36). The host's
 // own person names which paired devices may come through the hub; the host
 // tells the hub only those devices' key fingerprints, and only while its
@@ -177,6 +178,11 @@ export class SpokeRelayService {
       : `${hub}|${recipients}#${fingerprints.join(",")}`;
   }
 
+  #relayOwner() {
+    const state = this.#options.state.load();
+    return localPublicHost(state) ?? state.link?.hubMemberId;
+  }
+
   async publish(): Promise<void> {
     const fingerprints = this.#fingerprints();
     const key = this.#sendKey(fingerprints);
@@ -187,7 +193,7 @@ export class SpokeRelayService {
       this.#lastSentAt = this.#now();
       // Only an address naming the hub this host follows is kept; the hub
       // naming none (its switch off, or no public address) clears it.
-      const hub = this.#options.state.load().link?.hubMemberId;
+      const hub = this.#relayOwner();
       const address =
         sent.relay !== undefined &&
         hub !== undefined &&
@@ -202,7 +208,7 @@ export class SpokeRelayService {
       // The primary hub accepted the device list even though one or more
       // standby copies failed: preserve the primary hub's relay address now
       // while keeping `unpublished: true` so offline standbys are retried.
-      const hub = this.#options.state.load().link?.hubMemberId;
+      const hub = this.#relayOwner();
       const address =
         sent.relay !== undefined &&
         hub !== undefined &&
@@ -232,10 +238,10 @@ export class SpokeRelayService {
     if (!held.deviceIds.includes(deviceId)) return unavailable;
     if (!this.#options.devices().some((device) => device.deviceId === deviceId && device.active))
       return unavailable;
-    const link = this.#options.state.load().link;
+    const owner = this.#relayOwner();
     const address = held.address;
-    if (link === undefined || address === undefined) return unavailable;
-    if (String(address.hubMemberId) !== String(link.hubMemberId)) return unavailable;
+    if (owner === undefined || address === undefined) return unavailable;
+    if (String(address.hubMemberId) !== String(owner)) return unavailable;
     return { status: "available", hubMemberId: address.hubMemberId, relayUrl: address.relayUrl };
   }
 

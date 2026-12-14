@@ -28,7 +28,7 @@ import { ConnectionDiagnosisPanel } from "./ConnectionDiagnosisPanel";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
 import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
-import { GuestHubPanel, GuestHubRefusals } from "./GuestHubPanel";
+import { GuestHubRefusals } from "./GuestHubPanel";
 import { hostHealthTone } from "./hostHealthTone";
 import type { GuestSpokeRefusal } from "./hubGuestFlow";
 import { NewDevicesPanel } from "./NewDevicesPanel";
@@ -117,9 +117,6 @@ export function HostsScreen(props: {
   }
   const focusRefreshKey = props.focusRefreshKey ?? 0;
   const ownerRefreshKey = `${focusRefreshKey}:${hostsRevision.current}`;
-  const handleGuestHubJoined = useCallback(() => {
-    void refreshHosts();
-  }, [refreshHosts]);
   useEffect(() => {
     // The computers on a joined hub that refused this phone are listed beside the hosts.
     void guestHubStore
@@ -428,16 +425,6 @@ export function HostsScreen(props: {
                   props.onPaired();
                 }}
               />
-              {props.entryMode === "add" ? (
-                <GuestHubPanel
-                  registry={registry}
-                  deviceKeyStore={deviceKeyStore}
-                  guestHubStore={guestHubStore}
-                  removeHost={removeMobileHostInTurn}
-                  {...(unlockKey === undefined ? {} : { unlockKey })}
-                  onJoined={handleGuestHubJoined}
-                />
-              ) : null}
             </View>
           )
         ) : page?.kind === "appearance" ? (

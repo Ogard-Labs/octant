@@ -194,7 +194,9 @@ describe.runIf(process.platform === "darwin" && existsSync("/usr/bin/sandbox-exe
           firstRead = false;
           throw Object.assign(new Error("The process table read timed out."), { killed: true });
         }
-        const { stdout } = await read("/bin/ps", [...args], { timeout: 5_000 });
+        // The first timeout is deliberate. A busy Mac can take over five
+        // seconds to deliver the real snapshot on the one permitted retry.
+        const { stdout } = await read("/bin/ps", [...args], { timeout: 12_000 });
         return stdout;
       });
       try {

@@ -1,3 +1,5 @@
+import { directSetup } from "./directSetup";
+import { directSignIn } from "./directSignIn";
 import {
   decodeEventActor,
   decodeUtcTimestamp,
@@ -44,7 +46,7 @@ import type { PersonMemorySyncNetwork } from "../personMemory/personMemorySynchr
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import { openSqlite } from "../persistence/sqlitePort";
 import { nodeServe } from "../nodeServe";
-import type { RequestTransportFacts, Serve } from "../server";
+import type { RequestTransportFacts, Serve, ServeOptions } from "../server";
 import type { LocalDeviceAdministrationPort } from "../remote/localDeviceAdministrationRoutes";
 import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
 import {
@@ -77,9 +79,8 @@ import {
 import {
   handBackPublicQueue,
   servesOwnPublicEndpoints,
-  servesPublicEntrance,
+  publicServiceAccess,
   servingRosterMemberIds,
-  servingRosterMembers,
 } from "./publicStandIn";
 import { createHubOwnerRouteHandler } from "./hubOwnerRoutes";
 import { TestCredentialBroker, TestPostureHost, TestThreadWakeHost } from "./hubOwner.test-support";
@@ -91,6 +92,12 @@ import { OwnerApprovalAnswerUnlock } from "./ownerApprovalAnswerUnlock";
 import { createHubStateStore, type HubStatePort } from "./hubStateStore";
 import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
 import { createHubMemberSenders } from "./memberSenders";
+import { createDirectComputerLinks, type DirectComputerLinks } from "./directComputerLinks";
+import {
+  createSharedPullRequests,
+  type SharedPullRequestForge,
+  type SharedPullRequests,
+} from "./sharedPullRequests";
 import {
   createPeerThreadActionsJournal,
   type PeerThreadActionsJournal,
@@ -119,6 +126,8 @@ import { SpokePushService } from "./spokePushService";
 import { SpokeSignInService, type SignInAccountState } from "./spokeSignInService";
 import { SpokeWakeService, type WakeRoutineView } from "./spokeWakeService";
 import { WakeService } from "./wakeService";
+import { createDirectWake, servedWakeAddress } from "./directWake";
+import { createDirectPush } from "./directPush";
 import {
   HUB_ACT_WITHDRAWN_REASON,
   HUB_OWNER_STANDING_ENDED_REASON,
@@ -217,11 +226,15 @@ export class HubTestNetwork {
 }
 
 export interface HubTestHost {
+  readonly direct: DirectComputerLinks;
+  readonly sharing: SharedPullRequests;
+  readonly reopenLinks: () => DirectComputerLinks;
   readonly hostId: string;
   readonly origin: string;
   readonly address: string;
   readonly name: string;
   readonly directory: string;
+  readonly networkPort: number;
   readonly administration: LocalDeviceAdministrationPort;
   readonly gateway: RemoteGateway;
   readonly hub: HubService;
@@ -231,6 +244,8 @@ export interface HubTestHost {
   readonly failover: FailoverService;
   /** The hub side of the wake service, and what a standing-in standby wakes with. */
   readonly wake: WakeService;
+  readonly reminders: ReturnType<typeof createDirectWake>;
+  readonly restartReminders: () => void;
   /** This host's side of the wake service as a spoke. */
   readonly spokeWake: SpokeWakeService;
   /** The hub side of push through the hub, and what a standing-in standby forwards with. */
@@ -239,6 +254,7 @@ export interface HubTestHost {
   readonly spokePush: SpokePushService;
   /** This host's own direct push sender service and what it sent to Apple and Google. */
   readonly directPush: PushSenderService;
+  readonly phoneStatus: ReturnType<typeof createDirectPush>["status"];
   readonly directSent: DirectPushSendInput[];
   /** The transport this host's notifications are sent through: the hub's way where the grant ticks Push, else its own direct sender. */
   readonly pushDelivery: PushDeliveryTransport;
@@ -335,12 +351,17 @@ function isThreadActionsGrantChange(
 }
 
 export async function startHubTestHost(input: {
+  readonly hostId?: string;
   readonly ownerApprovals?: OwnerApprovalHost;
   readonly name: string;
   readonly address: string;
   readonly network: HubTestNetwork;
   readonly cleanups: Array<() => Promise<void> | void>;
   readonly listenerStatus?: Partial<PrivateListenerHostStatus>;
+  /** Additional served LAN addresses, all on this host's private listener. */
+  readonly lanAddresses?: ReadonlyArray<string>;
+  readonly sshRoute?: Parameters<typeof createDirectComputerLinks>[0]["sshRoute"];
+  readonly directTransport?: (transport: HubTransport) => HubTransport;
   /**
    * The relay address this host names as hub; absent, it works it out from
    * its own state as a real hub does. A test names its loopback entrance here.
@@ -372,6 +393,7 @@ export async function startHubTestHost(input: {
   readonly wakeTransport?: (transport: HubTransport) => HubTransport;
   /** Wraps the transport this host hands sealed notifications to the hub through, so a test can read what is sent. */
   readonly pushHandoffTransport?: (transport: HubTransport) => HubTransport;
+  readonly sendOutcome?: () => "accepted" | "failed";
   /** How many forwards one spoke may ask of this host in a minute; absent, the service's own. */
   readonly pushMaxPerMinute?: number;
   /** The release keys this host trusts for a mirrored update feed; absent, it cannot check one. */
@@ -386,20 +408,23 @@ export async function startHubTestHost(input: {
   readonly useNodeServe?: boolean;
   /** Asked-host thread provider for cross-computer thread status/read/state tests. */
   readonly peerThreadsHost?: PeerThreadsHostPort;
+  readonly sharedForge?: SharedPullRequestForge;
   /** What this host does when another member's agent acts on a thread here. */
   readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
   /** What this host does to hold a member's threads when a launch outruns a lowered grant. */
   readonly peerThreadsHoldMember?: (memberId: string) => Promise<void>;
   /** How long this host's agents wait for an action on another computer to answer. */
   readonly remoteThreadsActTimeoutMs?: number;
-  /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
+  /** When true, omits `/api/computers/threads*` so the host behaves like an older build (404). */
   readonly peerThreadsDisabled?: boolean;
-  /** Optional rate limit override for `/api/hub/peer/threads*`. */
+  /** Replay the old membership policy for the pre-upgrade fixtures. */
+  readonly legacyPeerThreads?: boolean;
+  /** Optional rate limit override for `/api/computers/threads*`. */
   readonly peerThreadsMaxPerMinute?: number;
 }): Promise<HubTestHost> {
   const directory = mkdtempSync(join(tmpdir(), "octant-hub-"));
   input.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-  const hostId = decodeStableHostId(randomUUID());
+  const hostId = decodeStableHostId(input.hostId ?? randomUUID());
   let origin = `https://${input.address}:8443`;
   const connection = openSqlite(join(directory, "store.sqlite3"));
   const isoNow = () => new Date().toISOString();
@@ -440,14 +465,11 @@ export async function startHubTestHost(input: {
       },
     ],
   });
-  const certificate = createSelfMadeListenerCertificateStore({ dataDirectory: directory }).ensure(
-    input.address,
-  );
+  const certificates = createSelfMadeListenerCertificateStore({ dataDirectory: directory });
+  const certificate = certificates.ensure(input.address);
   if (certificate.status !== "ready") throw new Error(certificate.code);
   const requests: string[] = [];
-  let gatewayFetch:
-    | ((request: Request, facts?: RequestTransportFacts) => Promise<Response>)
-    | undefined;
+  let gatewayFetch: ServeOptions["fetch"] | undefined;
   let listenerPort = 8443;
   let networkPort = 8443;
   if (input.useNodeServe === true) {
@@ -499,6 +521,14 @@ export async function startHubTestHost(input: {
     certificateReady: true,
     certificateSource: "self-made",
     tlsPin: certificate.tlsPin,
+    addresses:
+      input.lanAddresses?.map((address) => ({
+        address,
+        origin: `https://${address}:${listenerPort}`,
+        addressClass: "lan-private" as const,
+        primary: false,
+        serving: "served" as const,
+      })) ?? [],
     ...input.listenerStatus,
   };
 
@@ -553,6 +583,7 @@ export async function startHubTestHost(input: {
     now: Date.now,
   });
   const hub = new HubService({
+    usageLinks: () => direct,
     state,
     rosterKey: createRosterSigningKeyStore(directory),
     identity: () => identity,
@@ -627,17 +658,18 @@ export async function startHubTestHost(input: {
   });
   const wakeNow = input.wakeClock ?? Date.now;
   const magicPackets: Uint8Array[] = [];
+  const wakeOnLan = {
+    broadcast: async (packet: Uint8Array) => {
+      if (input.wakeSocketFails === true) return false;
+      magicPackets.push(packet);
+      return true;
+    },
+  };
   const wake = new WakeService({
     state,
     identity: () => identity,
     transport,
-    wakeOnLan: {
-      broadcast: async (packet) => {
-        if (input.wakeSocketFails === true) return false;
-        magicPackets.push(packet);
-        return true;
-      },
-    },
+    wakeOnLan,
     record: (change) => records.push(change),
     now: wakeNow,
     ...(input.wakeLeadMs === undefined ? {} : { leadMs: input.wakeLeadMs }),
@@ -683,7 +715,7 @@ export async function startHubTestHost(input: {
   const directSender = {
     send: async (sendInput: DirectPushSendInput) => {
       directSent.push(sendInput);
-      return "accepted" as const;
+      return input.sendOutcome?.() ?? ("accepted" as const);
     },
     sendDetailed: async (sendInput: DirectPushSendInput) => {
       directSent.push(sendInput);
@@ -719,10 +751,7 @@ export async function startHubTestHost(input: {
       pushSender: directPush,
       sender: directSender,
     }),
-    handoff: () => ({
-      granted: () => spokePush.granted(),
-      hand: (delivery) => spokePush.hand(delivery),
-    }),
+    handoff: () => computerPush.handoff,
   });
   // This host's own services for each kind of offer, as fakes a test reads: what the spoke
   // would install, add, or author is recorded here, and a test can make any of them fail.
@@ -735,6 +764,7 @@ export async function startHubTestHost(input: {
     fail: false,
   };
   const provision = new ProvisionService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -742,6 +772,7 @@ export async function startHubTestHost(input: {
     now: wakeNow,
   });
   const spokeProvision = new SpokeProvisionService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -811,6 +842,7 @@ export async function startHubTestHost(input: {
   const signInCommands: Partial<Record<HubSignInKind, string>> = {};
   const accountGate: { current: Promise<void> | undefined } = { current: undefined };
   const signIn = new SignInService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -818,6 +850,7 @@ export async function startHubTestHost(input: {
     now: wakeNow,
   });
   const spokeSignIn = new SpokeSignInService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -841,8 +874,12 @@ export async function startHubTestHost(input: {
     standbyGranted,
     own: () => ({ webhooks, visitors, spokeWebhooks, spokeVisitors, relay: relayHub, spokeRelay }),
   };
-  const servesPublicNow = () =>
-    servesPublicEntrance({ hubEnabled: hub.status().enabled, state: state.load() });
+  const publicAccess = publicServiceAccess(
+    state,
+    () => identity,
+    (item) => spoke.hubMayUse(item).status === "allowed",
+  );
+  const servesPublicNow = publicAccess.serving;
   const webhooks = new HubWebhookService({
     state,
     identity: () => identity,
@@ -861,7 +898,7 @@ export async function startHubTestHost(input: {
   });
   const spokeWebhooks = new SpokeWebhookService({
     state,
-    publicGranted: () => spoke.hubMayUse("public").status === "allowed",
+    publicGranted: publicAccess.endpoints,
     remoteAccessPaused: () => false,
     hub: spokeWebhookHubPort(webhookLinks),
     record: (change) => records.push(change),
@@ -879,11 +916,11 @@ export async function startHubTestHost(input: {
   };
   const spokeVisitors = new SpokeVisitorService({
     state,
-    publicGranted: () => spoke.hubMayUse("public").status === "allowed",
+    publicGranted: publicAccess.visitors,
     remoteAccessPaused: () => false,
     hub: spokeVisitorHubPort(webhookLinks),
     signing: () => ({
-      memberId: state.load().link?.selfMemberId,
+      memberId: publicAccess.signer(),
       publicKey: identity.signing.hostPublicKey,
       sign: (payload) => identity.signing.signHostPayload(payload),
     }),
@@ -894,12 +931,10 @@ export async function startHubTestHost(input: {
   const visitors = new HubVisitorService({
     state,
     serving: servesPublicNow,
-    standingIn: () => !hub.status().enabled && servesPublicNow(),
+    standingIn: () => !publicAccess.local() && !hub.status().enabled && servesPublicNow(),
     remoteAccessPaused: () => false,
     hubMemberId: () => hub.hubMemberId(),
-    rosterFingerprintFor: (memberId) =>
-      servingRosterMembers(state.load()).find((member) => String(member.memberId) === memberId)
-        ?.identityKeyFingerprint,
+    rosterFingerprintFor: publicAccess.fingerprint,
     ask: (spokeMemberId, request) =>
       askVisitorSpoke(
         { ...webhookLinks, selfMemberId: () => hub.hubMemberId() },
@@ -913,7 +948,7 @@ export async function startHubTestHost(input: {
   const relayHub = new HubRelayService({
     state,
     serving: servesPublicNow,
-    standingIn: () => !hub.status().enabled && servesPublicNow(),
+    standingIn: () => !publicAccess.local() && !hub.status().enabled && servesPublicNow(),
     members: () => servingRosterMemberIds(state.load()),
     hubMemberId: () =>
       hub.status().enabled
@@ -932,11 +967,14 @@ export async function startHubTestHost(input: {
     record: (change) => records.push(change),
     address:
       input.relayAddress ??
-      (() => (hub.status().enabled ? hubRelayAddress(state.load(), hub.hubMemberId()) : undefined)),
+      (() =>
+        hub.status().enabled || publicAccess.local()
+          ? hubRelayAddress(state.load(), hub.hubMemberId())
+          : undefined),
   });
   const spokeRelay = new SpokeRelayService({
     state,
-    relayGranted: () => spoke.hubMayUse("relay").status === "allowed",
+    relayGranted: publicAccess.relay,
     hub: spokeRelayHubPort(webhookLinks),
     devices: () =>
       (gateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
@@ -958,6 +996,7 @@ export async function startHubTestHost(input: {
   input.cleanups.push(() => forwardRelay.closeAll());
   let attachedPublicEntrance: Pick<PublicEntrance, "dispatchForwarded"> | undefined;
   const hubLinkRoutes = createHubLinkRouteHandler({
+    usageLinks: () => direct,
     hub,
     spoke,
     failover,
@@ -1050,6 +1089,64 @@ export async function startHubTestHost(input: {
   });
   const peerCredentialRoutes = createPeerCredentialRouteHandler({ copy: credentialCopy });
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
+  const reopenLinks = () =>
+    createDirectComputerLinks({
+      journal,
+      connection,
+      identity: () => identity,
+      listener: () => listener,
+      transport: input.directTransport?.(transport) ?? transport,
+      now: input.now ?? Date.now,
+      ...(input.sshRoute ? { sshRoute: input.sshRoute } : {}),
+      hold: input.peerThreadsHoldMember ?? (async () => {}),
+    });
+  const direct = reopenLinks();
+  const computerPush = createDirectPush({
+    links: direct,
+    identity: () => identity,
+    transport: input.pushHandoffTransport?.(transport) ?? transport,
+    now: wakeNow,
+    local: directPush,
+    sender: directSender,
+    legacy: spokePush,
+    readHeldSecrets: async () => ({ status: "ready", values: [] }),
+  });
+  const makeReminders = () =>
+    createDirectWake({
+      links: direct,
+      connection,
+      identity: () => identity,
+      transport: input.wakeTransport?.(transport) ?? transport,
+      routines: () => routines,
+      scheduler: {
+        poke: () => {
+          schedulerPokes.count += 1;
+        },
+      },
+      now: wakeNow,
+      wakeOnLan,
+      hardwareAddress: () =>
+        servedWakeAddress(direct.endpoint()?.routes ?? [], {
+          en0: [
+            {
+              address: "192.168.1.12",
+              family: "IPv4",
+              internal: false,
+              cidr: "192.168.1.12/24",
+              netmask: "255.255.255.0",
+              mac: "02:03:04:05:06:07",
+            },
+          ],
+        }),
+    });
+  let reminders = makeReminders();
+  const sharing = createSharedPullRequests({
+    links: direct,
+    transport,
+    identity: () => identity,
+    journal,
+    forge: input.sharedForge,
+  });
   const peerThreadsJournal = createPeerThreadsJournal({
     journal,
     connection,
@@ -1067,12 +1164,13 @@ export async function startHubTestHost(input: {
     clock: isoNow,
   });
   const actionsHost = input.peerThreadActionsHost;
+  const threadSenders = input.legacyPeerThreads ? memberSenders : direct.senders;
   const peerThreadsRoutes =
     input.peerThreadsDisabled === true || input.peerThreadsHost === undefined
       ? undefined
       : createPeerThreadsRouteHandler({
           peerThreads: new PeerThreadsService({
-            authenticate: memberSenders.authenticate,
+            authenticate: threadSenders.authenticate,
             host: input.peerThreadsHost,
             ...(actionsHost === undefined
               ? {}
@@ -1086,7 +1184,7 @@ export async function startHubTestHost(input: {
             record: peerThreadsJournal,
             now: input.now ?? Date.now,
             clock: isoNow,
-            liveThreadActionLevel: memberSenders.threadActionsLevel,
+            liveThreadActionLevel: threadSenders.threadActionsLevel,
             ...(input.peerThreadsHoldMember === undefined
               ? {}
               : { holdMemberThreads: input.peerThreadsHoldMember }),
@@ -1096,9 +1194,9 @@ export async function startHubTestHost(input: {
           }),
         });
   const remoteThreads = createRemoteThreadsClient({
-    senders: memberSenders,
+    senders: threadSenders,
     identity: () => identity,
-    transport,
+    transport: input.directTransport?.(transport) ?? transport,
     now: input.now ?? Date.now,
     ...(input.remoteThreadsActTimeoutMs === undefined
       ? {}
@@ -1119,8 +1217,9 @@ export async function startHubTestHost(input: {
     });
     const sync = createPersonMemorySyncTransport({
       senders: memberSenders,
+      links: direct,
       identity: () => identity,
-      transport,
+      transport: input.directTransport?.(transport) ?? transport,
       synchronization: store.synchronization,
       now: input.now ?? Date.now,
     });
@@ -1131,13 +1230,29 @@ export async function startHubTestHost(input: {
   };
   const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
     (await hubLinkRoutes(request, facts)) ??
+    (await reminders.route(request, facts)) ??
+    (await computerPush.route(request, facts)) ??
+    (await directSetup(request, facts, direct, provision, spokeProvision)) ??
+    (await directSignIn(request, facts, direct, signIn, spokeSignIn)) ??
+    (await sharing.route(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await memoryRoute?.(request, facts)) ??
     (await peerCredentialRoutes(request)) ??
     hubOwnerRoutes(request);
 
+  const lan = new Map<string, { readonly origin: string; readonly fetch: ServeOptions["fetch"] }>();
   const serve: Serve = (serveOptions) => {
-    gatewayFetch = serveOptions.fetch as typeof gatewayFetch;
+    if (input.lanAddresses?.includes(serveOptions.hostname)) {
+      const url = new URL(`https://${serveOptions.hostname}:${serveOptions.port}`);
+      lan.set(url.host, { origin: url.origin, fetch: serveOptions.fetch });
+      return {
+        url,
+        stop: vi.fn(async () => {
+          lan.delete(url.host);
+        }),
+      };
+    }
+    gatewayFetch = serveOptions.fetch;
     return { url: new URL(origin), stop: vi.fn(async () => {}) };
   };
   const startGateway = async (
@@ -1155,7 +1270,7 @@ export async function startHubTestHost(input: {
       hubLink,
       ownerDeviceActsAsPerson: (deviceId) =>
         hub.ownerDeviceActsAsPerson(deviceId) || spoke.ownerDeviceActsAsPerson(deviceId),
-      pushStatus: () => directPush.pushStatusForPhone(spokePush.granted()),
+      pushStatus: computerPush.status,
       relayAddressFor: (deviceId) => spokeRelay.relayAddressFor(deviceId),
       onDeviceRemoved: (deviceId) => {
         pairedDeviceAlerts.dropDevice(deviceId);
@@ -1171,6 +1286,20 @@ export async function startHubTestHost(input: {
       config: { listener: { hostname, port: listenerPort, origin, tls } },
     });
     await started.start();
+    if (input.lanAddresses)
+      await started.setRoutes(
+        input.lanAddresses.map((name) => {
+          const route = certificates.ensureRoute(name);
+          if (route.status !== "ready" || route.tlsPin !== certificate.tlsPin)
+            throw new Error("Missing route certificate");
+          return {
+            hostname: name,
+            port: listenerPort,
+            tls: route.tls,
+            origin: `https://${name}:${listenerPort}`,
+          };
+        }),
+      );
     return started;
   };
   gateway = await startGateway(input.address, certificate.tls);
@@ -1190,14 +1319,18 @@ export async function startHubTestHost(input: {
           if (typeof value === "string") headers.set(name, value);
         }
         const body = chunks.length === 0 ? undefined : Buffer.concat(chunks);
-        const request = new Request(`${origin}${incoming.url}`, {
+        const alternate = incoming.headers.host ? lan.get(incoming.headers.host) : undefined;
+        const target = alternate?.origin ?? origin;
+        const request = new Request(`${target}${incoming.url}`, {
           method: incoming.method ?? "GET",
           headers,
           ...(body === undefined ? {} : { body }),
         });
         void (async () => {
           if (gatewayFetch === undefined) throw new Error("The gateway is not serving.");
-          const response = await gatewayFetch(request, tailscaleFacts);
+          const response = alternate
+            ? await alternate.fetch(request, tailscaleFacts)
+            : await gatewayFetch(request, tailscaleFacts);
           outgoing.writeHead(response.status, Object.fromEntries(response.headers));
           outgoing.end(Buffer.from(await response.arrayBuffer()));
         })();
@@ -1236,6 +1369,7 @@ export async function startHubTestHost(input: {
     if (address === null || typeof address === "string") throw new Error("No listener port.");
     networkPort = address.port;
     input.network.register(input.address, networkPort);
+    for (const name of input.lanAddresses ?? []) input.network.register(name, networkPort);
     server = testServer;
     input.cleanups.push(
       () =>
@@ -1252,6 +1386,7 @@ export async function startHubTestHost(input: {
     address: input.address,
     name: input.name,
     directory,
+    networkPort,
     administration,
     gateway,
     hub,
@@ -1262,6 +1397,12 @@ export async function startHubTestHost(input: {
     get spokeWake() {
       return spokeWake;
     },
+    get reminders() {
+      return reminders;
+    },
+    restartReminders: () => {
+      reminders = makeReminders();
+    },
     restartSpokeWake: () => {
       spokeWake = makeSpokeWake();
       return spokeWake;
@@ -1269,6 +1410,7 @@ export async function startHubTestHost(input: {
     push,
     spokePush,
     directPush,
+    phoneStatus: computerPush.status,
     directSent,
     pushDelivery,
     provision,
@@ -1293,6 +1435,9 @@ export async function startHubTestHost(input: {
     state,
     records,
     grantRecords,
+    direct,
+    sharing,
+    reopenLinks,
     remoteThreads,
     peerThreadActions,
     startPersonMemory,

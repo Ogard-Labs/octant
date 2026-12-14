@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { ComputerWakeMode } from "./computerLinks";
 import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 
@@ -66,6 +67,44 @@ export const HubWakeNudge = Schema.Struct({
 });
 export type HubWakeNudge = typeof HubWakeNudge.Type;
 export const decodeHubWakeNudge = Schema.decodeUnknownSync(HubWakeNudge, STRICT_DECODE_OPTIONS);
+
+// The reporting computer waits for a fresh offer before sending any schedule.
+export const DirectWakeOffer = Schema.Struct({
+  ticket: GuidString,
+  version: PositiveInt,
+  mode: ComputerWakeMode,
+});
+export const DirectWakeReport = Schema.Struct({
+  ownerVersion: PositiveInt,
+  times: wakeTimes,
+  hardwareAddress: Schema.optional(HardwareAddress),
+  expiresAt: Schema.optional(UtcTimestamp),
+});
+export type DirectWakeReport = typeof DirectWakeReport.Type;
+export const DirectWakeRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("check"), ownerVersion: PositiveInt }),
+  Schema.Struct({ kind: Schema.Literal("withdraw"), ownerVersion: PositiveInt }),
+  Schema.Struct({ kind: Schema.Literal("report"), ticket: GuidString, report: DirectWakeReport }),
+  Schema.Struct({
+    kind: Schema.Literal("nudge"),
+    ownerVersion: PositiveInt,
+    senderVersion: PositiveInt,
+    ...HubWakeNudge.fields,
+  }),
+]);
+export type DirectWakeRequest = typeof DirectWakeRequest.Type;
+export const decodeDirectWakeRequest = Schema.decodeUnknownSync(
+  DirectWakeRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDirectWakeReport = Schema.decodeUnknownSync(
+  DirectWakeReport,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDirectWakeOffer = Schema.decodeUnknownSync(
+  DirectWakeOffer,
+  STRICT_DECODE_OPTIONS,
+);
 
 export const WAKE_NUDGE_IGNORED_KINDS = ["unknown-routine", "too-early", "time-mismatch"] as const;
 export const WakeNudgeIgnoredKind = Schema.Literals(WAKE_NUDGE_IGNORED_KINDS);

@@ -1,3 +1,4 @@
+import { localPublicHost } from "./publicStandIn";
 // Webhook endpoints on the spoke that owns them (decisions H33 and H34). The
 // spoke mints each endpoint and its secret, shows the secret once, and hands
 // the hub only the secret sealed to the hub's own sealing key. Stripe mints
@@ -459,7 +460,9 @@ export class SpokeWebhookService {
       // Without the hub's own key there is nothing the hub could open.
       if (!keys.has(targets[0]?.memberId ?? "")) return false;
     }
-    const spokeMemberId = this.#options.state.load().link?.selfMemberId;
+    const state = this.#options.state.load();
+    const local = localPublicHost(state);
+    const spokeMemberId = local ? decodeMemberId(local) : state.link?.selfMemberId;
     if (endpoints.length > 0 && spokeMemberId === undefined) return false;
     // Each recipient gets only the copy sealed to its own key, preferring its
     // verified v2 hybrid X-Wing key and falling back to v1 P-256 otherwise.

@@ -6,6 +6,7 @@ import type {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingsSection } from "../settings/primitives";
+import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
 
 /**
@@ -27,7 +28,9 @@ const STATE_LABELS: Readonly<Record<FederatedHostLifecycleSnapshot["state"], str
   unavailable: "Unavailable",
 };
 
-function guidanceCopy(snapshot: FederatedHostLifecycleSnapshot): string | undefined {
+export function hostConnectionGuidance(
+  snapshot: FederatedHostLifecycleSnapshot,
+): string | undefined {
   if (snapshot.reasonCode === "expired" || snapshot.expiry?.expired === true) {
     return "This browser's device credential expired. Re-pair to restore access.";
   }
@@ -44,6 +47,27 @@ function guidanceCopy(snapshot: FederatedHostLifecycleSnapshot): string | undefi
     return "Session ended. Reconnect renews from this browser's device key without pairing again.";
   }
   return undefined;
+}
+
+export function DisconnectComputer({ host }: { readonly host: FederatedHostLifecycleSnapshot }) {
+  const stack = useHostFederationStack();
+  if (!stack || host.kind !== "remote" || host.state !== "ready") return null;
+  return (
+    <OctantButton
+      type="button"
+      size="sm"
+      variant="secondary"
+      aria-label={`Disconnect from ${host.displayName} in this window`}
+      title="Keep the pairing and leave work running on the other computer."
+      onClick={() => {
+        // Retain the registered transport. Dropping it would reconnect on the next registry refresh.
+        const slot = stack.transports.get(host.hostId);
+        if (slot?.state.kind === "ready") slot.bridge?.disconnect();
+      }}
+    >
+      Disconnect
+    </OctantButton>
+  );
 }
 
 function identityFacts(snapshot: FederatedHostLifecycleSnapshot): string {
@@ -147,7 +171,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
     >
       <ul className="setgroup federated-hosts-lifecycle__list">
         {snapshots.map((snapshot) => {
-          const guidance = guidanceCopy(snapshot);
+          const guidance = hostConnectionGuidance(snapshot);
           const busy = busyHostId === snapshot.hostId;
           const isLocal = snapshot.hostId === LOCAL_HOST_ID;
           return (

@@ -1355,7 +1355,11 @@ export class Journal {
    * reports the first one that no longer decodes. A caller passes a non-zero
    * `verifiedThrough` only for rows an earlier scan already found compatible.
    */
-  inspectCompatibility(batchSize = 100, verifiedThrough = 0): JournalCompatibility {
+  inspectCompatibility(
+    batchSize = 100,
+    verifiedThrough = 0,
+    onProgress?: (decodedThrough: number, journalHead: number) => void,
+  ): JournalCompatibility {
     const limit =
       Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 1000 ? batchSize : 100;
     const journalHead = this.headSequence();
@@ -1386,6 +1390,7 @@ export class Journal {
       const lastEvent = committed.at(-1);
       if (lastEvent === undefined) break;
       afterSequence = lastEvent.globalSequence;
+      onProgress?.(afterSequence, journalHead);
     }
 
     return { compatible: true };

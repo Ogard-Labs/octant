@@ -548,6 +548,7 @@ export class ThreadNotificationDeliveryService {
     } catch {
       heldSecrets = { status: "unavailable" };
     }
+    if (this.#current(destination) !== destination) return { outcome: "destination-gone" };
     this.#sequence += 1;
     const message = buildPushAlert({
       source: "test",
@@ -567,6 +568,7 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
+        current: () => this.#current(destination) === destination,
       });
     } catch {
       this.#report("A test notification failed in the push transport.");
@@ -646,8 +648,9 @@ export class ThreadNotificationDeliveryService {
       heldSecrets = { status: "unavailable" };
     }
 
-    // Re-check standing after the async secret read before sending.
-    if (this.#current(destination) === undefined) return;
+    // The store replaces the record on any token or preference change. The
+    // payload below was approved for exactly this registration.
+    if (this.#current(destination) !== destination) return;
 
     this.#sequence += 1;
     const message = delivery.buildMessage({
@@ -666,6 +669,11 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
+        current: () =>
+          this.#current(destination) === destination &&
+          (message.type !== "alert" ||
+            message.alert.threadId === undefined ||
+            this.#readThread(message.alert.threadId) !== undefined),
       });
     } catch {
       this.#report("A thread notification failed in the push transport.");
@@ -727,6 +735,7 @@ export class ThreadNotificationDeliveryService {
     } catch {
       heldSecrets = { status: "unavailable" };
     }
+    if (this.#current(destination) !== destination) return;
     this.#sequence += 1;
     const message = buildPushAlert({
       source: "held-summary",
@@ -747,6 +756,7 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
+        current: () => this.#current(destination) === destination,
       });
     } catch {
       this.#report("A held-notifications summary failed in the push transport.");
@@ -844,6 +854,7 @@ export class ThreadNotificationDeliveryService {
   }
 
   #clearGone(destination: PushTokenRecord): void {
+    if (this.#registrations.get(destination) !== destination) return;
     try {
       this.#registrations.clear({
         hostId: destination.hostId,

@@ -1,6 +1,7 @@
-import { AggregateId, type EventActor, type HubMemberId } from "@octant/contracts";
+import { AggregateId, type EventActor } from "@octant/contracts";
 import {
   MEMBER_INSTALL_STEPS,
+  type InstalledComputerIdentity,
   type MemberInstallAddressOption,
   type MemberInstallFailure,
   type MemberInstallPlan,
@@ -35,11 +36,8 @@ import type { ShieldServerStore } from "./shieldServerStore";
  * the copy is recognized as the build checked here, `octant server install`
  * checks the signature again and installs into the login's data folder, the
  * user service starts, the listener comes up on the private address the
- * person picked, and the server joins this computer's hub. That confirmation
- * also approves the hub join, for its one ticket and only when the comparison
- * code the hub derives matches the one the server printed, read over the same
- * SSH connection. Octant never runs sudo and copies no credential: the join
- * code goes to the server on standard input and is never journaled.
+ * person picked. Verify its identity at the exact address and pin observed
+ * over SSH. This records a maintenance target without pairing any client.
  */
 
 /** Who confirms the sheet. Only the host's own person may: a local window or a device they paired. */
@@ -55,44 +53,22 @@ export type MemberInstallRequester =
   /** A routine or another turn the host started on its own. */
   | { readonly kind: "routine" };
 
-/** What this computer can do for a join: hand out a code for its hub, and decide that code's claim. */
-export interface MemberInstallHub {
-  readonly readiness: () =>
-    | { readonly status: "ready"; readonly hubName: string }
-    | {
-        readonly status: "refused";
-        readonly reason: "no-hub" | "not-the-hub" | "hub-unavailable";
-        readonly message: string;
-      };
-  readonly mintJoinCode: () =>
-    | { readonly status: "minted"; readonly code: string; readonly ticketId: string }
-    | { readonly status: "refused"; readonly message: string };
-  /** The comparison code of the claim waiting on this ticket, as this hub derives it. */
-  readonly pendingComparisonCode: (ticketId: string) => string | undefined;
-  readonly approve: (ticketId: string, actor: EventActor) => boolean;
-  readonly deny: (ticketId: string, actor: EventActor) => void;
-  /** The roster member whose listener is at that address and port, read now. */
-  readonly memberAt: (listener: {
-    readonly address: string;
-    readonly port: number;
-  }) => HubMemberId | undefined;
-}
-
 export interface MemberInstallOptions {
   /** The account's registered servers, read now. */
   readonly servers: () => ReadonlyArray<ShieldServer>;
   readonly connection: Pick<ServerConnection, "run">;
   readonly builds: HeadlessBuilds;
-  readonly hub: MemberInstallHub;
+  readonly identify: (input: {
+    readonly address: string;
+    readonly port: number;
+    readonly output: string;
+    readonly version: string;
+  }) => Promise<InstalledComputerIdentity | undefined>;
   readonly journal: Pick<ShieldServerStore, "recordMemberInstall">;
   /** Shared with updates and removals, so only one of them runs on a server at a time. */
   readonly work?: MemberServerWork;
   readonly uuid: () => string;
   readonly now: () => number;
-  readonly sleep?: (milliseconds: number) => Promise<void>;
-  /** How long the server's join may take to print its comparison code, and then to finish. */
-  readonly joinClaimMs?: number;
-  readonly joinFinishMs?: number;
 }
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -104,13 +80,6 @@ const PROBE_TIMEOUT_MS = 20_000;
 const COPY_TIMEOUT_MS = 10 * 60 * 1_000;
 const STEP_TIMEOUT_MS = 5 * 60 * 1_000;
 const SHORT_STEP_TIMEOUT_MS = 2 * 60 * 1_000;
-const JOIN_CLAIM_MS = 60_000;
-/** The server's `octant hub join` waits five minutes for approval; this waits a little longer. */
-const JOIN_FINISH_MS = 6 * 60 * 1_000;
-const POLL_MS = 1_000;
-/** The grant a new spoke starts with: roster, Introduce and Owners, as `octant hub join` defaults. */
-const DEFAULT_GRANT_ITEMS = "roster,introduce,owners";
-
 /**
  * Read-only facts about the server: its system, its login's state folder
  * (where the headless CLI keeps its install), whether systemd keeps the
@@ -151,7 +120,7 @@ printf '%s\\n%s\\n%s' "$r" "$(digest "$r/octant-artifact.json")" "$(digest "$r/o
  * build's own CLI installs it and checks its signature first; there is no
  * \`--self-built\` here, ever. The CLI refuses only a version whose folder
  * already exists; it does not stop a different version from being made
- * current. \`$4\` is \`resume\` only when this hub's own earlier attempt on
+ * current. \`$4\` is \`resume\` only when the earlier attempt on
  * this server installed this build and then failed at a later step: that
  * retry goes on past the CLI's refusal when \`current\` holds this exact
  * signed build (the same manifest and signature). Otherwise the CLI decides.
@@ -174,30 +143,6 @@ const START_SCRIPT = `"$1" server enable >/dev/null && "$1" server start`;
 
 /** `$1` the installed CLI, `$2` address, `$3` port: the listener serves the certificate it makes itself. */
 const LISTEN_SCRIPT = `"$1" listener enable --hostname "$2" --port "$3"`;
-
-/**
- * `$1` work folder, `$2` the installed CLI, `$3` grant items, the join code on
- * standard input so it is never part of the command this host's ssh is given,
- * nor of any process's arguments on the server: the shell's own `printf`
- * hands it to `octant hub join -` on standard input.
- * The join runs on in the background, writing what it prints to a private log,
- * because it waits for this computer to approve it.
- */
-const JOIN_START_SCRIPT = `umask 077
-IFS= read -r code || exit 3
-log="$1/join.log"
-rm -f -- "$log"
-printf '%s\\n' "$code" | nohup sh -c '"$0" hub join - --items "$1"; printf "\\nexit=%s\\n" "$?"' "$2" "$3" >"$log" 2>&1 &
-exit 0`;
-
-/**
- * `$1` the installed CLI. Builds from before \`hub join -\` would submit the
- * dash itself as the join code, and the code never goes in an argument as a
- * fallback, so the join runs only when the build's usage offers the dash.
- */
-const JOIN_SUPPORT_SCRIPT = `"$1" --help 2>/dev/null | grep -q -- 'hub join <code|->'`;
-
-const JOIN_READ_SCRIPT = `cat -- "$1/join.log" 2>/dev/null; exit 0`;
 
 /** What the server reported, parsed. */
 interface ServerFacts {
@@ -267,18 +212,14 @@ export class MemberInstallService {
   readonly #installs = new Map<string, RunningInstall>();
   readonly #work: MemberServerWork;
   /**
-   * The build each server's last attempt from this hub installed, at that SSH
+   * The build each server's last attempt installed, at that SSH
    * login and host, before a later step failed, by its SHA-256. Kept in memory: after a restart the
    * CLI's refusal stands, which fails closed.
    */
   readonly #installedBefore = new Map<string, string>();
-  readonly #sleep: (milliseconds: number) => Promise<void>;
-
   constructor(options: MemberInstallOptions) {
     this.#options = options;
     this.#work = options.work ?? new MemberServerWork();
-    this.#sleep =
-      options.sleep ?? ((milliseconds) => new Promise((done) => setTimeout(done, milliseconds)));
   }
 
   /** Reads the server and this computer's build and states the plan; changes nothing. */
@@ -291,8 +232,6 @@ export class MemberInstallService {
     if (actorOf(requester) === undefined) return refusedRequester(requester);
     const server = this.#server(serverId);
     if (server === undefined) return refused("server-not-found");
-    const hub = this.#options.hub.readiness();
-    if (hub.status === "refused") return refused(hub.reason, hub.message);
     const address = { alias: server.alias, user: server.user };
     const probe = await this.#options.connection.run(address, {
       script: PROBE_SCRIPT,
@@ -353,7 +292,7 @@ export class MemberInstallService {
         : {}),
       addresses: facts.facts.addresses,
       listenPort: LISTEN_PORT,
-      joins: { kind: "hub", hubName: hub.hubName.slice(0, 128) },
+      joins: { kind: "direct" },
     };
     this.#forgetExpiredPlans();
     this.#plans.set(String(plan.planId), {
@@ -391,8 +330,6 @@ export class MemberInstallService {
       return refused("server-not-found");
     }
     if (this.#work.busy(String(plan.serverId))) return refused("already-installing");
-    const hub = this.#options.hub.readiness();
-    if (hub.status === "refused") return refused(hub.reason, hub.message);
     // The build is checked again: the file the sheet named may have changed since.
     const build = await this.#options.builds.check(prepared.buildPath, plan.target);
     if (build.status === "refused") return refused("build-unverified", buildRefusal(build));
@@ -418,7 +355,7 @@ export class MemberInstallService {
           ring: plan.ring,
           listenAddress: input.listenAddress,
           listenPort: plan.listenPort,
-          joins: "hub",
+          joins: "direct",
         },
       },
       actor,
@@ -477,11 +414,14 @@ export class MemberInstallService {
     const work = `${prepared.stateRoot}/member-install/${install.installId}`;
     const cli = `${plan.installRoot}/current/bin/octant`;
     let unpacked = "";
-    let joined: HubMemberId | undefined;
+    let listenerOutput = "";
+    let direct: InstalledComputerIdentity | undefined;
     // Keyed by the SSH destination too: after the registry points the server
     // at another login or host, an install there starts fresh, not as a retry.
     const retryKey = JSON.stringify([String(plan.serverId), server.user, server.alias]);
-    const steps: Readonly<Record<MemberInstallStep, () => Promise<StepOutcome>>> = {
+    const steps: Readonly<
+      Record<(typeof MEMBER_INSTALL_STEPS)[number], () => Promise<StepOutcome>>
+    > = {
       copy: async () => {
         const call = await this.#call(server, {
           script: COPY_SCRIPT,
@@ -547,16 +487,23 @@ export class MemberInstallService {
           args: [cli, listenAddress, String(plan.listenPort)],
           timeoutMs: SHORT_STEP_TIMEOUT_MS,
         });
-        return call.ok ? { ok: true } : call;
+        if (!call.ok) return call;
+        listenerOutput = call.output;
+        return { ok: true };
       },
-      join: async () => {
-        const outcome = await this.#join(server, plan.alias, work, cli, actor);
-        // Read right after the join this connection approved, the member at
-        // the listener is the one this server became; later, another member
-        // may hold that address.
-        if (outcome.ok)
-          joined = this.#options.hub.memberAt({ address: listenAddress, port: plan.listenPort });
-        return outcome;
+      identify: async () => {
+        direct = await this.#options.identify({
+          address: listenAddress,
+          port: plan.listenPort,
+          output: listenerOutput,
+          version: plan.artifactVersion,
+        });
+        return direct
+          ? { ok: true }
+          : failed(
+              "identity-unproven",
+              "The installed computer did not prove its identity on the chosen private address. Check its listener and network, then try again.",
+            );
       },
     };
     const mark = (step: MemberInstallStep, change: Omit<MemberInstallStepState, "step">) => {
@@ -578,7 +525,7 @@ export class MemberInstallService {
             step,
             outcome: outcome.ok ? "succeeded" : "failed",
             ...(outcome.ok ? {} : { failure: outcome.failure }),
-            ...(step === "join" && joined !== undefined ? { memberId: joined } : {}),
+            ...(step === "identify" && direct ? { direct } : {}),
           },
         },
         actor,
@@ -602,92 +549,9 @@ export class MemberInstallService {
       return;
     }
     this.#installedBefore.delete(retryKey);
-    install.state = "joined";
+    install.state = "installed";
   }
 
-  async #join(
-    server: ServerAddress,
-    alias: string,
-    work: string,
-    cli: string,
-    actor: EventActor,
-  ): Promise<StepOutcome> {
-    const supported = await this.#call(server, {
-      script: JOIN_SUPPORT_SCRIPT,
-      args: [cli],
-      timeoutMs: SHORT_STEP_TIMEOUT_MS,
-    });
-    if (!supported.ok) {
-      return supported.failure === "server-unreachable"
-        ? supported
-        : failed(
-            "command-failed",
-            `The build installed on ${alias} cannot take a join code on standard input. Put a newer release build in the builds folder, then try again.`,
-          );
-    }
-    const minted = this.#options.hub.mintJoinCode();
-    if (minted.status === "refused") return failed("join-code-unavailable", minted.message);
-    const started = await this.#call(server, {
-      script: JOIN_START_SCRIPT,
-      args: [work, cli, DEFAULT_GRANT_ITEMS],
-      stdin: Buffer.from(`${minted.code}\n`, "utf8"),
-      timeoutMs: SHORT_STEP_TIMEOUT_MS,
-    });
-    if (!started.ok) return started;
-    const read = async () => {
-      const call = await this.#call(server, {
-        script: JOIN_READ_SCRIPT,
-        args: [work],
-        timeoutMs: SHORT_STEP_TIMEOUT_MS,
-      });
-      return call.ok ? call.output : undefined;
-    };
-    let comparison: string | undefined;
-    const claimDeadline = this.#options.now() + (this.#options.joinClaimMs ?? JOIN_CLAIM_MS);
-    while (comparison === undefined) {
-      const log = await read();
-      if (log !== undefined) {
-        comparison = /^Comparison code (\d{6})$/m.exec(log)?.[1];
-        const exit = exitOf(log);
-        if (comparison === undefined && exit !== undefined) return joinFailed(log);
-      }
-      if (comparison !== undefined) break;
-      if (this.#options.now() >= claimDeadline) {
-        return failed(
-          "timed-out",
-          `${alias} did not reach this computer's hub. Check that it can reach this computer over Tailscale or your local network.`,
-        );
-      }
-      await this.#sleep(POLL_MS);
-    }
-    // The approval is bound to what the server printed over this SSH
-    // connection: a claim on the ticket whose code differs came from somewhere
-    // else, and is refused rather than approved.
-    if (this.#options.hub.pendingComparisonCode(minted.ticketId) !== comparison) {
-      this.#options.hub.deny(minted.ticketId, actor);
-      return failed(
-        "comparison-mismatch",
-        `The request waiting on this hub does not show the comparison code ${alias} printed (${comparison}), so it was refused. Try again.`,
-      );
-    }
-    if (!this.#options.hub.approve(minted.ticketId, actor)) {
-      return failed("join-code-unavailable", "The hub could not approve the join. Try again.");
-    }
-    const finishDeadline = this.#options.now() + (this.#options.joinFinishMs ?? JOIN_FINISH_MS);
-    for (;;) {
-      const log = await read();
-      const exit = log === undefined ? undefined : exitOf(log);
-      if (log !== undefined && exit !== undefined) {
-        return exit === "0" ? { ok: true } : joinFailed(log);
-      }
-      if (this.#options.now() >= finishDeadline) {
-        return failed("timed-out", `${alias} did not finish joining the hub.`);
-      }
-      await this.#sleep(POLL_MS);
-    }
-  }
-
-  /** One call whose script must exit 0; its output, trimmed of a final newline. */
   #call(
     server: ServerAddress,
     input: {
@@ -846,18 +710,6 @@ function progressOf(install: RunningInstall): MemberInstallProgress {
     state: install.state,
     steps: install.steps,
   };
-}
-
-/** The server's `octant hub join` ended without joining: its own last words say why. */
-function joinFailed(log: string): StepOutcome & { ok: false } {
-  return failed(
-    "command-failed",
-    lastLine(log.slice(0, log.lastIndexOf("exit="))) ?? "The server's join ended without joining.",
-  );
-}
-
-function exitOf(log: string): string | undefined {
-  return /(?:^|\n)exit=(\d+)\s*$/.exec(log)?.[1];
 }
 
 export function lastLine(text: string): string | undefined {

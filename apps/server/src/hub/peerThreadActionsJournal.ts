@@ -80,7 +80,7 @@ export interface PeerThreadActionsJournal {
   /** Receiving computer: the member whose agent started this thread here, if one did. */
   readonly startedBy: (threadId: string) => PeerThreadStart | undefined;
   /** Receiving computer: the newest threads members' agents started here, for "Started by" labels. */
-  readonly startedThreads: () => ReadonlyArray<{
+  readonly startedThreads: (memberId?: string) => ReadonlyArray<{
     readonly threadId: string;
     readonly memberId: string;
   }>;
@@ -98,6 +98,16 @@ export function createPeerThreadActionsJournal(
     `SELECT payload_json FROM event_journal
      WHERE aggregate_type = ? AND event_name = ?
      ORDER BY global_sequence DESC LIMIT ?`,
+  );
+  // Labels are bounded. A permission change must reach every launch, even
+  // after a long run has pushed the launch outside that recent window.
+  const selectMemberLaunches = options.connection.prepare(
+    `SELECT payload_json FROM event_journal
+     WHERE aggregate_type=? AND event_name=?
+     AND json_extract(payload_json,'$.memberId')=?
+     AND json_extract(payload_json,'$.action')='launch'
+     AND json_extract(payload_json,'$.outcome')='done'
+     ORDER BY global_sequence DESC`,
   );
   const actor = { kind: "system" as const, actorId: decodeActorId(options.localActorId) };
   const append = (
@@ -194,11 +204,11 @@ export function createPeerThreadActionsJournal(
       const arrival = options.limitedArrival?.(threadId);
       return arrival === undefined ? undefined : { memberId: arrival.memberId, fenced: true };
     },
-    startedThreads: () => {
-      const rows = selectStarted.all(
-        HUB_THREAD_ACTION_AGGREGATE,
-        HUB_THREAD_ACTION,
-        STARTED_THREADS_LIMIT,
+    startedThreads: (memberId) => {
+      const rows = (
+        memberId === undefined
+          ? selectStarted.all(HUB_THREAD_ACTION_AGGREGATE, HUB_THREAD_ACTION, STARTED_THREADS_LIMIT)
+          : selectMemberLaunches.all(HUB_THREAD_ACTION_AGGREGATE, HUB_THREAD_ACTION, memberId)
       ) as ReadonlyArray<{ readonly payload_json: string }>;
       const seen = new Set<string>();
       return rows.flatMap((row) => {

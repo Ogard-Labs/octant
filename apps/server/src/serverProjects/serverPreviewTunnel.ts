@@ -170,6 +170,22 @@ export function serverPreviewSshArguments(
   pinnedKnownHosts?: string,
   identityAgent?: string,
 ): ReadonlyArray<string> {
+  return serverStreamSshArguments(
+    server,
+    `127.0.0.1:${String(port)}`,
+    configFile,
+    pinnedKnownHosts,
+    identityAgent,
+  );
+}
+
+export function serverStreamSshArguments(
+  server: ServerAddress,
+  target: string,
+  configFile?: string,
+  pinnedKnownHosts?: string,
+  identityAgent?: string,
+): ReadonlyArray<string> {
   return [
     ...(configFile === undefined ? [] : ["-F", configFile]),
     ...[
@@ -182,7 +198,7 @@ export function serverPreviewSshArguments(
     ].flatMap((option) => ["-o", option]),
     "-T",
     "-W",
-    `127.0.0.1:${String(port)}`,
+    target,
     "-l",
     server.user,
     "--",
@@ -847,7 +863,7 @@ export class ServerPreviewTunnels {
  * server Project preview rides the private listener's existing relay without
  * opening a loopback listener on this host.
  */
-class SshStdioDuplex extends Duplex {
+export class SshStdioDuplex extends Duplex {
   readonly #child: ChildProcessWithoutNullStreams;
   readonly #onActivity: () => void;
   #timeoutTimer: ReturnType<typeof setTimeout> | undefined;

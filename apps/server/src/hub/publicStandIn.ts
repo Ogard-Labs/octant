@@ -26,6 +26,45 @@ import { memberOrigin } from "./memberOrigin";
 import type { HubTransport } from "./pinnedHubTransport";
 import { hubSignedAnchor } from "./spokeLinkService";
 
+/** An old listener, group membership or a standby copy is never an opt-in. */
+export function localPublicHost(
+  state: HubState,
+  identity?: () => HubHostIdentity,
+): string | undefined {
+  const entrance = state.publicEntrance;
+  if (!entrance?.enabled || !entrance.localHostId || state.hub || state.link) return;
+  if (identity && String(identity().hostId) !== entrance.localHostId) return;
+  return entrance.localHostId;
+}
+
+export function publicServiceAccess(
+  store: HubStatePort,
+  identity: () => HubHostIdentity,
+  groupAllows: (item: "public" | "relay") => boolean,
+) {
+  const local = () => localPublicHost(store.load(), identity) !== undefined;
+  const allowed = (item: "public" | "relay") =>
+    store.load().publicEntrance?.localHostId ? local() : groupAllows(item);
+  return {
+    local,
+    serving: () => {
+      const state = store.load();
+      if (state.publicEntrance?.localHostId) return local();
+      return servesPublicEntrance({ state, hubEnabled: state.hub?.enabled === true });
+    },
+    endpoints: () => allowed("public"),
+    visitors: () => allowed("public") && (!local() || store.load().visitorHub?.enabled === true),
+    relay: () => allowed("relay") && (!local() || store.load().relayHub?.enabled === true),
+    signer: () => (local() ? String(identity().hostId) : store.load().link?.selfMemberId),
+    fingerprint: (id: string) => {
+      if (local())
+        return id === String(identity().hostId) ? identity().signing.hostKeyFingerprint : undefined;
+      return servingRosterMembers(store.load()).find((member) => String(member.memberId) === id)
+        ?.identityKeyFingerprint;
+    },
+  };
+}
+
 export const PUBLIC_WEBHOOK_HANDBACK_ROUTE = "/api/hub/public/webhook-handback";
 
 /**
@@ -38,7 +77,7 @@ export function servesPublicEntrance(input: {
   readonly hubEnabled: boolean;
   readonly state: HubState;
 }): boolean {
-  if (input.hubEnabled) return true;
+  if (input.hubEnabled || localPublicHost(input.state)) return true;
   const link = input.state.link;
   return (
     link !== undefined &&
@@ -57,6 +96,7 @@ export function servesPublicEntrance(input: {
  * promoted to hub has no link left, so no routine would run them.
  */
 export function servesOwnPublicEndpoints(state: HubState): boolean {
+  if (localPublicHost(state)) return true;
   const link = state.link;
   return (
     link !== undefined &&
@@ -75,7 +115,7 @@ export function holdsPublicCopies(input: {
   readonly hubEnabled: boolean;
   readonly state: HubState;
 }): boolean {
-  if (input.hubEnabled) return true;
+  if (input.hubEnabled || input.state.publicEntrance?.localHostId) return true;
   // A host that was a hub and is in no hub now keeps what it held, so turning
   // the role back on does not lose every spoke's endpoints.
   if (input.state.link === undefined) return true;
@@ -137,7 +177,7 @@ export function copyEpoch(link: HubLinkState | undefined): string {
 
 /** Whether a member id names this host, as its hub link knows it. */
 export function isSelf(state: HubState, memberId: string): boolean {
-  const self = state.link?.selfMemberId;
+  const self = localPublicHost(state) ?? state.link?.selfMemberId;
   return self !== undefined && String(self) === memberId;
 }
 
@@ -197,6 +237,8 @@ export function servingRosterMembers(state: HubState): ReadonlyArray<RosterMembe
 
 /** The member ids of that roster, or nothing to prune by while this host serves from none. */
 export function servingRosterMemberIds(state: HubState): ReadonlyArray<string> | undefined {
+  const local = localPublicHost(state);
+  if (local) return [local];
   const members = servingRosterMembers(state);
   return members.length === 0 ? undefined : members.map((member) => String(member.memberId));
 }

@@ -26,7 +26,15 @@ import { Schema } from "effect";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { sendHubLinkRequest } from "./hubLink";
 import type { HubHostIdentity } from "./hubService";
-import type { HubStatePort, ProvisionDeliveryRecord, ProvisionOfferRecord } from "./hubStateStore";
+import type { SetupLinks, SetupPeer } from "./directComputerLinks";
+import { sendDirectMessage } from "./directServiceLink";
+import { directSetupPath } from "./directSetup";
+import type {
+  HubProvisionState,
+  HubStatePort,
+  ProvisionDeliveryRecord,
+  ProvisionOfferRecord,
+} from "./hubStateStore";
 import { memberOrigin } from "./memberOrigin";
 import type { HubTransport } from "./pinnedHubTransport";
 
@@ -36,6 +44,7 @@ const decodeOfferId = Schema.decodeUnknownSync(HubOfferId);
 const MAX_OFFERS = 32;
 
 export interface ProvisionServiceOptions {
+  readonly links?: SetupLinks;
   readonly state: HubStatePort;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
@@ -89,8 +98,19 @@ export class ProvisionService {
     this.#options = options;
   }
 
-  status(): ProvisionStatus {
-    const provision = this.#options.state.load().hub?.provision;
+  targets() {
+    return this.#options.links?.().setupComputers("offerSetup") ?? [];
+  }
+
+  #save(provision: HubProvisionState, direct: boolean) {
+    const state = this.#options.state.load();
+    if (direct) this.#options.state.save({ ...state, directProvisionSent: provision });
+    else if (state.hub) this.#options.state.save({ ...state, hub: { ...state.hub, provision } });
+  }
+
+  status(direct = false): ProvisionStatus {
+    const state = this.#options.state.load();
+    const provision = direct ? state.directProvisionSent : state.hub?.provision;
     return {
       enabled: provision?.enabled === true,
       offers: (provision?.offers ?? []).map((record) => ({
@@ -109,17 +129,16 @@ export class ProvisionService {
   }
 
   /** The offer switch. Turning it off forgets every offer, so no mirror is served and nothing is resent. */
-  setEnabled(enabled: boolean, principal: AuditActingPrincipal): ProvisionSwitchOutcome {
+  setEnabled(
+    enabled: boolean,
+    principal: AuditActingPrincipal,
+    direct = false,
+  ): ProvisionSwitchOutcome {
     const state = this.#options.state.load();
     const hub = state.hub;
-    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
-    this.#options.state.save({
-      ...state,
-      hub: {
-        ...hub,
-        provision: { enabled, offers: enabled ? (hub.provision?.offers ?? []) : [] },
-      },
-    });
+    if (!direct && !hub?.enabled) return { status: "refused", kind: "hub-role-off" };
+    const current = direct ? state.directProvisionSent : hub?.provision;
+    this.#save({ enabled, offers: enabled ? (current?.offers ?? []) : [] }, direct);
     this.#options.record({ change: "provision-switch-changed", actingPrincipal: principal });
     return { status: "changed", enabled };
   }
@@ -132,12 +151,14 @@ export class ProvisionService {
   async offer(request: HubOfferRequest, principal: AuditActingPrincipal): Promise<OfferOutcome> {
     const state = this.#options.state.load();
     const hub = state.hub;
-    if (hub?.enabled !== true || hub.roster === undefined) {
-      return { status: "refused", kind: "hub-role-off" };
-    }
-    if (hub.provision?.enabled !== true) {
-      return { status: "refused", kind: "provision-service-off" };
-    }
+    const links = this.#options.links?.();
+    const peer = request.computerId ? links?.setupPeer(request.computerId) : undefined;
+    if (request.computerId !== undefined) {
+      if (request.memberIds !== undefined) return { status: "refused", kind: "malformed" };
+      if (!peer?.access.offerSetup) return { status: "refused", kind: "unknown-member" };
+    } else if (!hub?.enabled || !hub.roster) return { status: "refused", kind: "hub-role-off" };
+    const provision = peer ? state.directProvisionSent : hub?.provision;
+    if (!provision?.enabled) return { status: "refused", kind: "provision-service-off" };
     // A mirror belongs to an update-channel offer that says so, and only that offer.
     const wantsMirror = request.offer.kind === "update-channel" && request.offer.mirror === true;
     if (
@@ -148,46 +169,41 @@ export class ProvisionService {
     ) {
       return { status: "refused", kind: "malformed" };
     }
-    const roster = hub.roster.roster;
-    const targets =
-      request.memberIds === undefined
-        ? roster.members.filter(isSpoke)
-        : request.memberIds.map((id) =>
-            roster.members.find((member) => String(member.memberId) === String(id)),
+    const eligible = (hub?.roster?.roster.members ?? []).filter(
+      (member) => isSpoke(member) && !links?.has(member.memberId),
+    );
+    const targets = peer
+      ? []
+      : request.memberIds === undefined
+        ? eligible
+        : eligible.filter((member) =>
+            request.memberIds?.some((id) => String(id) === String(member.memberId)),
           );
-    if (targets.some((member) => member === undefined || !isSpoke(member))) {
+    if (request.memberIds && targets.length !== request.memberIds.length)
       return { status: "refused", kind: "unknown-member" };
-    }
     const offerId = decodeOfferId((this.#options.newOfferId ?? randomUUID)());
     const record: ProvisionOfferRecord = {
       offerId,
       createdAt: this.#options.now(),
       offer: request.offer,
       ...(request.mirrorFeed === undefined ? {} : { mirrorFeed: request.mirrorFeed }),
+      ...(peer ? { target: { id: peer.peer.id, version: peer.version } } : {}),
       deliveries: [],
     };
     // Held before it is sent, because a spoke asks for the mirror while it is still answering.
-    this.#options.state.save({
-      ...state,
-      hub: {
-        ...hub,
-        provision: {
-          enabled: true,
-          offers: [...(hub.provision.offers ?? []), record].slice(-MAX_OFFERS),
-        },
-      },
-    });
+    this.#save({ enabled: true, offers: [...provision.offers, record].slice(-MAX_OFFERS) }, !!peer);
     this.#options.record({
       change: "provision-offered",
       actingPrincipal: principal,
       offerId,
       provisionKind: request.offer.kind,
     });
-    const members = targets.flatMap((member) => (member === undefined ? [] : [member]));
-    const outcomes = await Promise.all(
-      members.map((member) => this.#deliver(record, member, hub.members)),
-    );
-    this.#noteDeliveries(offerId, outcomes);
+    const outcomes = peer
+      ? [await this.#deliverDirect(record, peer)]
+      : await Promise.all(
+          targets.map((member) => this.#deliver(record, member, hub?.members ?? [])),
+        );
+    this.#noteDeliveries(offerId, outcomes, !!peer);
     return {
       status: "offered",
       offerId,
@@ -198,21 +214,15 @@ export class ProvisionService {
   withdraw(offerId: HubOfferId, principal: AuditActingPrincipal): WithdrawOutcome {
     const state = this.#options.state.load();
     const hub = state.hub;
-    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
-    const offers = hub.provision?.offers ?? [];
-    if (!offers.some((record) => String(record.offerId) === String(offerId))) {
-      return { status: "refused", kind: "unknown-offer" };
-    }
-    this.#options.state.save({
-      ...state,
-      hub: {
-        ...hub,
-        provision: {
-          enabled: hub.provision?.enabled === true,
-          offers: offers.filter((record) => String(record.offerId) !== String(offerId)),
-        },
-      },
-    });
+    const matches = (record: ProvisionOfferRecord) => String(record.offerId) === String(offerId);
+    const direct = !!state.directProvisionSent?.offers.some(matches);
+    if (!direct && !hub?.enabled) return { status: "refused", kind: "hub-role-off" };
+    const provision = direct ? state.directProvisionSent : hub?.provision;
+    if (!provision?.offers.some(matches)) return { status: "refused", kind: "unknown-offer" };
+    this.#save(
+      { ...provision, offers: provision.offers.filter((record) => !matches(record)) },
+      direct,
+    );
     this.#options.record({ change: "provision-withdrawn", actingPrincipal: principal, offerId });
     return { status: "withdrawn" };
   }
@@ -222,8 +232,26 @@ export class ProvisionService {
    * key. The hub answers only a spoke in its roster, and only with the document
    * it was given, unchanged.
    */
-  serveMirror(senderMemberId: string, offerId: HubOfferId): MirrorOutcome {
-    const hub = this.#options.state.load().hub;
+  serveMirror(senderMemberId: string, offerId: HubOfferId, peer?: SetupPeer): MirrorOutcome {
+    const { hub, directProvisionSent } = this.#options.state.load();
+    if (peer) {
+      const offer = directProvisionSent?.offers.find(
+        (item) => String(item.offerId) === String(offerId),
+      );
+      if (
+        !directProvisionSent?.enabled ||
+        !peer.current() ||
+        !peer.access.offerSetup ||
+        peer.peer.id !== senderMemberId ||
+        offer?.target?.id !== senderMemberId ||
+        offer.target.version !== peer.version ||
+        !offer.mirrorFeed
+      )
+        return { status: "refused", kind: "unknown-offer" };
+      return { status: "served", bytes: JSON.stringify(offer.mirrorFeed) };
+    }
+    if (this.#options.links?.().has(senderMemberId))
+      return { status: "refused", kind: "not-a-spoke" };
     if (hub?.enabled !== true || hub.provision?.enabled !== true || hub.roster === undefined) {
       return { status: "refused", kind: "provision-service-off" };
     }
@@ -236,15 +264,23 @@ export class ProvisionService {
     return { status: "served", bytes: JSON.stringify(record.mirrorFeed) };
   }
 
+  async #deliverDirect(record: ProvisionOfferRecord, peer: SetupPeer) {
+    const response = await sendDirectMessage(
+      this.#options,
+      peer,
+      directSetupPath,
+      { offerId: record.offerId, offer: record.offer },
+      1024,
+    );
+    if (response) peer.used();
+    return this.#deliveryResult(record, peer.peer.id, response);
+  }
+
   async #deliver(
     record: ProvisionOfferRecord,
     member: RosterMember,
     members: ReadonlyArray<{ memberId: HubMemberId; listenerOrigin?: string | undefined }>,
-  ): Promise<{
-    readonly memberId: HubMemberId;
-    readonly result: HubOfferDeliveryResult;
-    readonly reason?: HubProvisionReason;
-  }> {
+  ): Promise<Omit<ProvisionDeliveryRecord, "at">> {
     const memberId = decodeMemberId(String(member.memberId));
     const origin =
       members.find((entry) => String(entry.memberId) === String(member.memberId))?.listenerOrigin ??
@@ -262,9 +298,21 @@ export class ProvisionService {
       body: JSON.stringify({ offerId: record.offerId, offer: record.offer }),
       now: this.#options.now(),
     });
-    if (answer.status === "unreachable") return { memberId, result: "unreachable" };
-    if (answer.response.ok) return { memberId, result: "proposed" };
-    const reason = await refusalReason(answer.response);
+    return this.#deliveryResult(
+      record,
+      memberId,
+      answer.status === "unreachable" ? undefined : answer.response,
+    );
+  }
+
+  async #deliveryResult(
+    record: ProvisionOfferRecord,
+    memberId: HubMemberId,
+    response?: Response,
+  ): Promise<Omit<ProvisionDeliveryRecord, "at">> {
+    if (!response) return { memberId, result: "unreachable" };
+    if (response.ok) return { memberId, result: "proposed" };
+    const reason = await refusalReason(response);
     this.#options.record({
       change: "provision-offer-refused",
       actingPrincipal: { kind: "hub", memberId },
@@ -278,34 +326,23 @@ export class ProvisionService {
 
   #noteDeliveries(
     offerId: HubOfferId,
-    outcomes: ReadonlyArray<{
-      readonly memberId: HubMemberId;
-      readonly result: HubOfferDeliveryResult;
-      readonly reason?: HubProvisionReason;
-    }>,
+    outcomes: ReadonlyArray<Omit<ProvisionDeliveryRecord, "at">>,
+    direct: boolean,
   ): void {
     const state = this.#options.state.load();
-    const hub = state.hub;
-    if (hub?.provision === undefined) return;
+    const provision = direct ? state.directProvisionSent : state.hub?.provision;
+    if (!provision) return;
     const at = this.#options.now();
-    const deliveries: ProvisionDeliveryRecord[] = outcomes.map((outcome) => ({
-      memberId: outcome.memberId,
-      at,
-      result: outcome.result,
-      ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
-    }));
-    this.#options.state.save({
-      ...state,
-      hub: {
-        ...hub,
-        provision: {
-          ...hub.provision,
-          offers: hub.provision.offers.map((record) =>
-            String(record.offerId) === String(offerId) ? { ...record, deliveries } : record,
-          ),
-        },
+    const deliveries = outcomes.map((outcome) => ({ ...outcome, at }));
+    this.#save(
+      {
+        ...provision,
+        offers: provision.offers.map((record) =>
+          String(record.offerId) === String(offerId) ? { ...record, deliveries } : record,
+        ),
       },
-    });
+      direct,
+    );
   }
 }
 

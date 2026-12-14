@@ -16,7 +16,10 @@ import type { PushHandoffResult } from "./spokePushService";
 /** What the transport needs of this host's spoke role; attached once the hub services exist. */
 export interface HubPushHandoffPort {
   readonly granted: () => boolean;
-  readonly hand: (delivery: HubPushHandoffV2) => Promise<PushHandoffResult>;
+  readonly hand: (
+    delivery: HubPushHandoffV2,
+    current?: () => boolean,
+  ) => Promise<PushHandoffResult | { readonly status: "unconfirmed" }>;
 }
 
 /**
@@ -54,13 +57,27 @@ export function createHubPushDeliveryTransport(
       options.handoff()?.granted() === true ? "available" : options.direct.providerDelivery(),
     async send(input) {
       const port = options.handoff();
+      const withdrawn = {
+        kind: "failed",
+        retryable: false,
+        category: "destination-without-standing",
+      } as const;
+      if (input.current?.() === false) return withdrawn;
       if (port === undefined || !port.granted()) return options.direct.send(input);
-      const handed = await port.hand({
-        version: 2,
-        platform: input.destination.platform,
-        token: input.destination.token,
-        message: input.message,
-      });
+      const handed = await port.hand(
+        {
+          version: 2,
+          platform: input.destination.platform,
+          token: input.destination.token,
+          message: input.message,
+        },
+        input.current,
+      );
+      if (handed.status === "unconfirmed")
+        return { kind: "failed", retryable: false, category: "delivery-unconfirmed" };
+      if (handed.status === "forwarded" && handed.answer.outcome === "accepted")
+        return { kind: "delivered" };
+      if (input.current?.() === false) return withdrawn;
       if (handed.status === "forwarded") {
         const result = classifyHubOutcome(handed.answer.outcome);
         if (result.kind === "failed" && result.category === "provider-unavailable") {

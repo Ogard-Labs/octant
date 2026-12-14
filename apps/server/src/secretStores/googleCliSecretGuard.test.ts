@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ afterEach(async () => {
   );
 });
 async function fixture() {
-  const data = await mkdtemp(join(tmpdir(), "octant-google-global-guard-"));
+  const data = await realpath(await mkdtemp(join(tmpdir(), "octant-google-global-guard-")));
   directories.push(data);
   const root = join(data, "harness", "cloud-cli");
   const resource = join(root, "google-running-command");

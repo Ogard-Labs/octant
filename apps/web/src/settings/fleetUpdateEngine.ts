@@ -132,14 +132,6 @@ function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise<void>
   });
 }
 
-function originForMember(member: MemberComputer): string {
-  const host =
-    member.listenAddress.includes(":") && !member.listenAddress.startsWith("[")
-      ? `[${member.listenAddress}]`
-      : member.listenAddress;
-  return `https://${host}:${member.listenPort}`;
-}
-
 async function readProvidersInventory(input: {
   readonly client: Pick<ProviderClient, "bootstrap" | "execute">;
   readonly snapshot?: ProviderRegistrySnapshot | undefined;
@@ -597,7 +589,7 @@ export async function collectFleetUpdateInventory(
           cachedLatest: sources.localLatestVersions,
         });
 
-  // 2. Read over-SSH headless servers managed by this hub (Slice 2).
+  // 2. Read installations managed over SSH.
   const sshMembersPromise = (async (): Promise<
     ReadonlyArray<{
       readonly member: MemberComputer;
@@ -688,10 +680,9 @@ export async function collectFleetUpdateInventory(
   const remoteHosts = await Promise.all(
     federatedRemotes.map(async (snapshot): Promise<FleetUpdateHostInventory> => {
       const hostId = String(snapshot.hostId);
+      // A reused IP address cannot authorize an update to the computer that replaced it.
       const matchedSsh = sshMembers.find(
-        ({ member }) =>
-          (member.memberId !== undefined && String(member.memberId) === hostId) ||
-          (snapshot.origin !== undefined && originForMember(member) === snapshot.origin),
+        ({ member }) => String(member.direct?.hostId ?? member.memberId ?? "") === hostId,
       );
       if (matchedSsh !== undefined) {
         matchedSshServerIds.add(String(matchedSsh.member.serverId));
@@ -791,12 +782,11 @@ export async function collectFleetUpdateInventory(
   const unmatchedSshHosts: FleetUpdateHostInventory[] = sshMembers
     .filter(({ member }) => !matchedSshServerIds.has(String(member.serverId)))
     .map(({ member, server, octant }) => ({
-      hostId:
-        member.memberId !== undefined ? String(member.memberId) : `ssh-server:${member.serverId}`,
+      hostId: String(member.direct?.hostId ?? member.memberId ?? `ssh-server:${member.serverId}`),
       displayName: server?.alias ?? member.listenAddress,
       kind: "remote",
       isHeadless: true,
-      through: "hub" as const,
+      ...(member.direct ? {} : { through: "hub" as const }),
       connectionState: octant.state === "offline" ? "unavailable" : "ready",
       actsAsHostPerson: false,
       currentVersion: octant.fromVersion,

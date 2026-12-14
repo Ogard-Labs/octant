@@ -668,7 +668,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
         "Host issued a session for another origin than the one signed in on.",
       );
     }
-    return {
+    const facts = {
       hostId: issued.hostId,
       deviceId: issued.deviceId,
       sessionId: issued.sessionId,
@@ -682,6 +682,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       idleExpiresAt: issued.idleExpiresAt,
       absoluteExpiresAt: issued.absoluteExpiresAt,
     };
+    return carriedByRelay(response) ? markCarriedByRelay(facts) : facts;
   };
 
   /**

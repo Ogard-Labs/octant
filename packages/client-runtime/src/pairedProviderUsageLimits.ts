@@ -29,8 +29,8 @@ export interface PairedProviderLimits {
   readonly hostDisplayName: string;
   readonly freshness: FederatedHostReadFreshness;
   readonly accounts: ReadonlyArray<ProviderLimitAccount>;
-  /** Present when this computer's reading comes from a hub membership rather than direct pairing. */
-  readonly through?: "hub";
+  /** Absent for the window's own personal device pairing. */
+  readonly through?: "direct" | "hub";
 }
 
 export interface HubMemberUsageProviderSummary {
@@ -40,6 +40,7 @@ export interface HubMemberUsageProviderSummary {
 }
 
 export interface HubMemberUsageSnapshotReading {
+  readonly through?: "direct";
   readonly memberId: string;
   readonly name: string;
   readonly freshness: "ready" | "stale" | "refused" | "unavailable";
@@ -114,16 +115,11 @@ async function readHostLimits(host: FederatedRemoteTransport) {
   return { status: "read", snapshot, instances } as const;
 }
 
-/**
- * Read each paired computer and connected hub member using its own authority
- * and keep stale readings only for the same pairing. When this computer is the
- * hub, `readHubMembersUsage` also reads spokes that granted Usage, and any
- * computer present in both sources is deduplicated cleanly by host id.
- */
+/** Read each personal pairing independently of the host's approved usage links. */
 export function createPairedProviderUsageLimits(options: {
   readonly registry: Pick<ClientHostRegistry, "list">;
   readonly transports: Pick<HostFederationTransports, "get" | "remoteTransportFor">;
-  /** Optional hub-role reader (`GET /api/desktop/hub/usage`) for spokes that granted Usage. */
+  /** Direct usage grants and existing membership grants share the desktop read. */
   readonly readHubMembersUsage?: () => Promise<ReadonlyArray<HubMemberUsageSnapshotReading>>;
 }): () => Promise<ReadonlyArray<PairedProviderLimits>> {
   type CachedReading = {
@@ -148,6 +144,8 @@ export function createPairedProviderUsageLimits(options: {
           const key = String(hostId);
           const pairing = JSON.stringify([
             registration.origin,
+            registration.through,
+            credential?.deviceId,
             credential?.keyId,
             credential?.credentialGeneration,
             credential?.hostKeyFingerprint,
@@ -206,11 +204,16 @@ export function createPairedProviderUsageLimits(options: {
         ? Promise.resolve<ReadonlyArray<HubMemberUsageSnapshotReading>>([])
         : options.readHubMembersUsage().catch(() => []),
     ]);
-    if (request === sequence) cache = next;
     const hubLimits: ReadonlyArray<PairedProviderLimits> = hubMemberReadings.map((member) => {
       const hostId = decodeHostId(member.memberId);
       const freshness: FederatedHostReadFreshness =
         member.freshness === "refused" ? "unauthorized" : member.freshness;
+      if (
+        freshness === "unauthorized" &&
+        directReadings.find((reading) => reading.hostId === hostId)?.freshness !== "ready"
+      ) {
+        next.delete(String(hostId));
+      }
       const accounts =
         (freshness === "ready" || freshness === "stale") && member.limits !== undefined
           ? providerLimitAccounts(hostId, member.limits, member.providers ?? [], member.name).map(
@@ -222,9 +225,10 @@ export function createPairedProviderUsageLimits(options: {
         hostDisplayName: member.name,
         freshness,
         accounts,
-        through: "hub",
+        through: member.through ?? "hub",
       };
     });
+    if (request === sequence) cache = next;
     return deduplicateHostReadings(directReadings, hubLimits);
   };
 }
@@ -232,6 +236,8 @@ export function createPairedProviderUsageLimits(options: {
 function freshnessRank(host: PairedProviderLimits): number {
   switch (host.freshness) {
     case "ready":
+      return 5;
+    case "unauthorized":
       return 4;
     case "stale":
       return 3;
@@ -239,17 +245,12 @@ function freshnessRank(host: PairedProviderLimits): number {
       return 2;
     case "unavailable":
       return 1;
-    case "unauthorized":
     case "incompatible":
       return 0;
   }
 }
 
-/**
- * Combines directly paired / federated host readings with hub-role spoke
- * readings so a computer reachable through both appears once, preferring the
- * live reading over a refusal or stale fallback.
- */
+/** A live authorized source wins. Never mask an explicit refusal with cached rows. */
 function deduplicateHostReadings(
   federated: ReadonlyArray<PairedProviderLimits>,
   hubMembers: ReadonlyArray<PairedProviderLimits>,

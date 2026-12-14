@@ -11,7 +11,8 @@ import { listenerPinFromDigest } from "../hub/hubCrypto";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "../hub/hubLink";
 import type { HubHostIdentity } from "../hub/hubService";
 import { memberOrigin } from "../hub/memberOrigin";
-import type { HubMemberSenders } from "../hub/memberSenders";
+import type { HubMemberSenders, MemberSignedRequest } from "../hub/memberSenders";
+import type { DirectComputerLinks } from "../hub/directComputerLinks";
 import type { HubTransport } from "../hub/pinnedHubTransport";
 import { originIsPrivate } from "../hub/privateListenerReading";
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
@@ -39,6 +40,10 @@ function computerFor(member: RosterMember): PersonMemorySyncComputer {
 
 export function createPersonMemorySyncTransport(input: {
   readonly senders: HubMemberSenders;
+  readonly links: Pick<
+    DirectComputerLinks,
+    "memoryPeer" | "memoryPeerIds" | "memoryRevoked" | "has"
+  >;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
   readonly synchronization: Pick<PersonMemorySynchronization, "receive">;
@@ -47,28 +52,74 @@ export function createPersonMemorySyncTransport(input: {
   readonly network: PersonMemorySyncNetwork;
   readonly route: (request: Request, facts?: RemoteRouteFacts) => Promise<Response | undefined>;
 } {
-  const currentTarget = (id: string) => {
-    const target = input.senders.target(id);
+  const { links, senders } = input;
+  function currentTarget(id: string, signed?: MemberSignedRequest) {
+    if (links.has(id)) {
+      const direct = links.memoryPeer(id);
+      if (!direct || (signed && !direct.verify(signed))) return;
+      const { peer, self, memoryReset, current, used } = direct;
+      const computer: PersonMemorySyncComputer = {
+        id: peer.id,
+        name: peer.name,
+        key: peer.fingerprint,
+        pin: peer.pin,
+        ...(memoryReset === undefined ? {} : { memoryReset }),
+      };
+      return { self, computer, origin: peer.origin, routes: direct.routes, current, used };
+    }
+    const target = senders.target(id);
     if (target.status !== "member" || target.member.role === "guest" || String(target.self) === id)
       return undefined;
     const origin = memberOrigin(target.member);
     if (origin === undefined || !originIsPrivate(origin)) return undefined;
-    return { self: target.self, computer: computerFor(target.member), origin };
-  };
+    const computer = computerFor(target.member);
+    if (signed) {
+      const auth = senders.authenticate(signed);
+      if (auth.status !== "member" || !sameMemoryComputer(computer, computerFor(auth.member)))
+        return;
+    }
+    return {
+      self: target.self,
+      computer,
+      origin,
+      routes: undefined,
+      used: undefined,
+      current: () => {
+        if (links.has(id)) return false;
+        const next = senders.target(id);
+        return (
+          next.status === "member" &&
+          next.self === target.self &&
+          next.member.role !== "guest" &&
+          sameMemoryComputer(computer, computerFor(next.member))
+        );
+      },
+    };
+  }
 
   return {
     network: {
       computers: () =>
-        input.senders.listFullMembers().flatMap(({ memberId }) => {
-          const target = currentTarget(String(memberId));
+        [
+          ...links.memoryPeerIds(),
+          ...senders
+            .listFullMembers()
+            .map(({ memberId }) => String(memberId))
+            .filter((id) => !links.has(id)),
+        ].flatMap((id) => {
+          const target = currentTarget(id);
           return target === undefined ? [] : [target.computer];
         }),
       ownKey: () => input.identity().signing.hostKeyFingerprint,
       enrollmentRevoked: (computer) => {
         // A member can lack a private address while its enrolled identity is still current.
-        const target = input.senders.target(computer.id);
+        if (links.has(computer.id)) return links.memoryRevoked(computer);
+        const target = senders.target(computer.id);
         if (target.status === "refused") {
-          return target.kind === "hub-revoked" || target.kind === "not-in-roster";
+          return (
+            target.kind === "hub-revoked" ||
+            (target.kind === "not-in-roster" && senders.hasRoster?.() === true)
+          );
         }
         return (
           target.member.role === "guest" ||
@@ -82,7 +133,12 @@ export function createPersonMemorySyncTransport(input: {
         const identity = input.identity();
         const result = await sendHubLinkRequest({
           transport: input.transport,
-          target: { origin: target.origin, pin: listenerPinFromDigest(computer.pin) },
+          target: {
+            origin: target.origin,
+            pin: listenerPinFromDigest(computer.pin),
+            ...(target.routes ? { routes: target.routes } : {}),
+            current: target.current,
+          },
           signHostPayload: identity.signing.signHostPayload,
           senderMemberId: String(target.self),
           recipientMemberId: computer.id,
@@ -94,13 +150,13 @@ export function createPersonMemorySyncTransport(input: {
           signal,
           maxResponseBytes: PERSON_MEMORY_SYNC_MAX_BYTES,
         });
-        const current = currentTarget(computer.id);
-        if (signal.aborted || current === undefined || result.status !== "answered")
-          return undefined;
-        if (!sameMemoryComputer(current.computer, computer) || result.response.status === 410)
-          return "revoked";
-        if (result.response.status !== 200) return undefined;
-        return decodeResponse(JSON.parse(await result.response.text()));
+        if (signal.aborted || !target.current() || result.status !== "answered") return;
+        if (result.response.status === 410) return "revoked";
+        if (result.response.status !== 200) return;
+        const response = decodeResponse(JSON.parse(await result.response.text()));
+        if (signal.aborted || !target.current()) return;
+        if (response.accepted) target.used?.();
+        return response;
       },
     },
     route: async (request, facts) => {
@@ -116,19 +172,17 @@ export function createPersonMemorySyncTransport(input: {
         return new Response(null, { status: 403, headers });
       }
       const body = await request.text();
-      const authenticated = input.senders.authenticate({
-        header: request.headers.get(HUB_LINK_HEADER),
+      const header = request.headers.get(HUB_LINK_HEADER);
+      const id = header?.split(".", 2)[1];
+      if (!id) return new Response(null, { status: 403, headers });
+      const target = currentTarget(id, {
+        header,
         publicKey: request.headers.get(HUB_PEER_KEY_HEADER),
         method: request.method,
         path: url.pathname,
         body,
       });
-      if (authenticated.status !== "member") return new Response(null, { status: 403, headers });
-      const target = currentTarget(String(authenticated.member.memberId));
-      if (
-        target === undefined ||
-        !sameMemoryComputer(target.computer, computerFor(authenticated.member))
-      ) {
+      if (!target || !target.current()) {
         return new Response(null, { status: 403, headers });
       }
       let decoded: PersonMemorySyncRequest;
@@ -138,6 +192,7 @@ export function createPersonMemorySyncTransport(input: {
         return new Response(null, { status: 400, headers });
       }
       const response = input.synchronization.receive(target.computer, decoded);
+      if (response?.accepted) target.used?.();
       return response === undefined
         ? new Response(null, { status: 410, headers })
         : Response.json(response, { headers });
