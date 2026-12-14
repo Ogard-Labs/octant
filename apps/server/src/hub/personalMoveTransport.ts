@@ -3,6 +3,7 @@ import {
   PERSONAL_MOVE_MAX_BYTES,
   decodePersonalMoveRequest,
   decodePersonalMoveReply,
+  type PersonalMoveReply,
   type PersonalMoveRequest,
 } from "@octant/contracts/thread-move-requests";
 import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
@@ -13,6 +14,16 @@ import type { HubHostIdentity } from "./hubService";
 import { memberOrigin } from "./memberOrigin";
 import type { HubMemberSenders } from "./memberSenders";
 import type { HubTransport } from "./pinnedHubTransport";
+
+function activated(request: PersonalMoveRequest, reply: PersonalMoveReply) {
+  return (
+    request.kind === "activate" &&
+    reply.status === "active" &&
+    request.move.moveId === reply.moveId &&
+    request.move.digest === reply.digest &&
+    request.destinationThreadId === reply.destinationThreadId
+  );
+}
 
 export function personalMoveTransport(options: {
   readonly senders: HubMemberSenders & {
@@ -81,7 +92,9 @@ export function personalMoveTransport(options: {
         }
         if (sent.status === "unreachable" || sent.response.status !== 200) return undefined;
         const reply = decodePersonalMoveReply(await sent.response.json());
-        return permitted(memberId, "send") ? reply : undefined;
+        if (resolved.current?.() === false || !permitted(memberId, "send")) return undefined;
+        if (activated(request, reply)) resolved.used?.();
+        return reply;
       } catch {
         return undefined;
       }
@@ -116,6 +129,9 @@ export function personalMoveTransport(options: {
         return refused(400, "invalid");
       }
       const result = await moves.receive(sender.member.memberId, message);
+      if (sender.current?.() === false || !permitted(sender.member.memberId, "receive"))
+        return refused(403, "unauthorized");
+      if (activated(message, result)) sender.used?.();
       return Response.json(result, { headers: { "cache-control": "no-store" } });
     },
   };

@@ -1160,7 +1160,7 @@ export function threadsToolDefinition(
                 type: "integer",
                 minimum: 0,
                 maximum: waitLimitMs,
-                description: `How long wait blocks before returning the current state (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs))}).`,
+                description: `Wait timeout in milliseconds (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs))}).`,
               },
             }
           : {}),

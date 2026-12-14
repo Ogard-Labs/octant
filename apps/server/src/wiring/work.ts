@@ -1305,6 +1305,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      moveHeld: (id) => threadMoveHeld(persistence.journal, id),
       runtimeScratch: deps.threadRuntimeScratch,
       restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,

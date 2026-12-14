@@ -883,6 +883,7 @@ export function wireRemote(deps: RemoteDependencies) {
           services.hubLink ??
           (async (request, facts) =>
             (await hubLinkRoutes(request, facts)) ??
+            (await movesTransport.route(request, personalMoves)) ??
             (await directWake.route(request, facts)) ??
             (await computerPush.route(request, facts)) ??
             (await directSetup(
@@ -1937,6 +1938,8 @@ export function wireRemote(deps: RemoteDependencies) {
     );
   }
   const directLinks = createDirectComputerLinks({
+    movePhones: () =>
+      movePhones().map((device) => ({ id: device.device_id, name: device.device_label })),
     sshRoute: installedComputerRoute({
       store: deps.shieldServerStore,
       connection: deps.serverConnection,

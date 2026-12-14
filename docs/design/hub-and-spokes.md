@@ -77,7 +77,12 @@ remove its key, pages and pin.
   Full cannot use other links to discover, read, wait on or act on a third
   computer. Moving threads requires a separate choice at both ends. A link
   for moves alone allows neither browsing threads nor starting agents.
-  The general worker grant provides no memory, credential or forge sharing.
+  The desktop destination picker can pair another personal computer using
+  the same code and confirmation as Settings. Closing before approval drops
+  only the staged pairing. Pairing returns to the computer list and grants
+  no move access. Review that permission separately in the picker. Saving
+  a link refreshes the picker and never moves a conversation by itself. The
+  general worker grant provides no memory, credential or forge sharing.
 - [Memory sync](memory.md#person-memory) defaults off. A pair can allow it
   independently of thread access. The person must also enroll both computers
   in their own local Memory settings. Each uses its approved private routes.
@@ -106,7 +111,8 @@ remove its key, pages and pin.
   limit of 1, 7, 30 or 90 days runs from approval or the most recent
   successful authorized use. A fixed expiry always wins if earlier.
   Inspecting permissions, checking connectivity and refused requests do
-  not extend a link. Successful reads, including live previews, count.
+  not extend a link. Successful reads, including live previews, and
+  confirmed transfer activations count. A move preview does not.
   Record only the grant version and time in a separate journal stream.
   Save first use immediately and coalesce subsequent writes over 15 minutes.
   After a crash the restored time can be earlier, shortening the idle period.

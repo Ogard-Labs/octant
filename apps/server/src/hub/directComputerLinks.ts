@@ -69,6 +69,7 @@ interface DirectLinkOptions {
   readonly sshRoute?: (peer: ComputerEndpoint) => ComputerSshRoute | undefined;
   readonly now: () => number;
   readonly hold: (id: string) => Promise<void>;
+  readonly movePhones?: () => NonNullable<ComputerLinkInventory["movePhones"]>;
   readonly projects?: () => ComputerLinkInventory["projects"];
 }
 
@@ -820,6 +821,12 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     change,
     expire,
     level,
+    permissionVersion: (id: string) => links.get(id)?.version ?? 0,
+    movePhone: (id: string) => active(id)?.access?.movePhone,
+    moveSourceName(id: string) {
+      const link = active(id);
+      return link?.access?.receiveMoves ? link.peer.name : undefined;
+    },
     outgoingComputers,
     outgoing: (id: string, version: number) =>
       links.get(id)?.version === version && active(id)?.access?.outgoing === true,

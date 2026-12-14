@@ -48,7 +48,7 @@ const STAGE_RECENT_LIMIT = 3;
 export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
   const { colors } = useTheme();
-  const { hosts, hostsLoaded, health } = useMobileSession();
+  const { hosts, hostsLoaded, health, transports } = useMobileSession();
   const { rows, loading, refreshIfStale } = useMobileThreads();
   useFollowThreadList();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });

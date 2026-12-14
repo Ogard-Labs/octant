@@ -1,3 +1,14 @@
+import { directTransport } from "./directMoveTransport";
+import { MoveLinkReview } from "../../host/MoveLinkReview";
+import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { decodeProjectId } from "@octant/contracts/projects";
+import { decodeHostId } from "@octant/contracts/host";
+import { AddRepositoryToComputerContext } from "../../projects/addRepositoryToComputerContext";
+import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts/code-operations";
+import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
+import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
+import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import type { HostFederationStack } from "../../host/useHostFederationLifecycle";
 import { continuationLink } from "../../continuity/continuationLink";
 import { useHostFederationStack } from "../../host/useHostFederationLifecycle";
 import { getInjectedHostBridge } from "../../shell/hostBridge";
@@ -46,19 +57,30 @@ export function PersonalMoveControls({
     );
   if (!result) return null;
   if (result.status === "available")
-    return result.computers.map(({ memberId, name }) => (
-      <OctantButton
-        key={memberId}
-        className="environment-move__row window-no-drag"
-        type="button"
-        variant="bare"
-        disabled={busy}
-        onClick={() => void run({ kind: "preview", destination: memberId })}
-      >
-        <EnvironmentTile icon={ArrowRight} />
-        <span className="environment-move__name">Move to {name}…</span>
-      </OctantButton>
-    ));
+    return (
+      <>
+        {result.computers.map(({ memberId, name }) => (
+          <OctantButton
+            key={memberId}
+            className="environment-move__row window-no-drag"
+            type="button"
+            variant="bare"
+            disabled={busy}
+            onClick={() => void run({ kind: "preview", destination: memberId })}
+          >
+            <EnvironmentTile icon={ArrowRight} />
+            <span className="environment-move__name">
+              {result.previousComputer === memberId ? "Move back to " : "Move to "}
+              {name}…
+            </span>
+          </OctantButton>
+        ))}
+        <MoveLinkReview
+          available={result.computers.map((item) => item.memberId)}
+          onReady={() => void run({ kind: "inspect" })}
+        />
+      </>
+    );
   const link = () => {
     if (
       result.status !== "complete" ||

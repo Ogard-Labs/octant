@@ -18,6 +18,7 @@ const remote = vi.hoisted(() => ({
 }));
 vi.mock("../../host/useHostFederationLifecycle", () => ({
   useHostFederationStack: () => ({
+    lifecycle: { list: () => (remote.ready ? remote.hosts : undefined), subscribe: () => () => {} },
     transports: {
       remoteTransportFor: (hostId: string) =>
         remote.ready ? { hostId, authenticatedFetch: remote.send } : undefined,

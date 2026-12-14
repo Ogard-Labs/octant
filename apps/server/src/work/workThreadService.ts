@@ -350,6 +350,8 @@ export interface ServerWorkProjectThreads {
 
 /** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
 export interface WorkThreadExecutionContext {
+  /** The receiver binds the new thread, retained content and receipt in the same transaction. */
+  readonly commitPersonalMove?: (write: () => void) => void;
   /**
    * Who a Complete is recorded as: set only by the host when an agent's
    * organize action runs it. No wire command carries it.
