@@ -639,7 +639,7 @@ describe("usage-resume ports", () => {
     expect(executeOperation).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
       expect.not.objectContaining({ executionPolicy: expect.anything() }),
-      { limitRecovery: true },
+      { limitRecovery: true, admissionCurrent: expect.any(Function) },
     );
   });
 
@@ -691,7 +691,7 @@ describe("usage-resume ports", () => {
       expect(sent?.[1].executionPolicy).toBe(
         "executionPolicy" in command ? command.executionPolicy : undefined,
       );
-      expect(sent?.[2]).toEqual(options);
+      expect(sent?.[2]).toEqual({ ...options, admissionCurrent: expect.any(Function) });
     }
   });
 

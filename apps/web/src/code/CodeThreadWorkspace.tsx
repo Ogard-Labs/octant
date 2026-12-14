@@ -3932,12 +3932,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       ? undefined
                       : "The conversation could not be moved. Nothing changed.";
                   }}
-                  onUsageLimitHandoffChange={async (providerInstanceId) => {
+                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
                       kind: "set-code-thread-usage-limit-handoff",
                       threadId: thread.id,
                       expectedVersion: thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
                     });
                     return result?.kind === "thread-updated"
                       ? undefined

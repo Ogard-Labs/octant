@@ -105,8 +105,11 @@ thread has one: each with its time left, its source and **Revoke**),
 **Provider cloud sessions** (Code, local
 host), **Continue elsewhere**, **On usage limit** (where the thread's provider
 has another account: **Wait for the reset** or **Hand off to** one named
-account, with **Move to account…** in the same menu in Work and Code, and a
-line saying what the last usage limit did;
+account, with an **And continue there** switch under the menu once an account
+is named, which sends the stopped message once on that account (maintainer
+decision, 2026-12-13), **Move to account…** in the same menu in Work and Code,
+and a line saying what the last usage limit did and whether the thread
+continued;
 [Architecture: providers](../architecture.md#providers)), and the thread's **Recap** and the person's
 **Notes** ([Thread view](thread-view.md#thread-recap-and-notes)), and, where the
 thread has started any, its **Subagents**: a heading with how many run ("1

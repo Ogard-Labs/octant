@@ -680,6 +680,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "workThreadProjection"
     | "threadWakeups"
     | "resolveHostStrict"
+    | "usageLimitHandoffContinuation"
     | "resolveThreadStrict"
   > & {
     /** Earliest wait time per Code thread across all wait sources, for the sidebar. */
@@ -719,6 +720,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
   const {
     threadWakeups,
     resolveHostStrict,
+    usageLimitHandoffContinuation,
     resolveThreadStrict,
     conversationInputTransfer,
     threadAwaitsHarnessApproval,
@@ -2440,8 +2442,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           if (codeService instanceof CodeService) codeService.noteReportAdmitted(threadId);
         },
         onUsageLimitStop: async (threadId, stopped) => {
-          if (codeService instanceof CodeService)
-            await codeService.handOffAfterUsageLimit(threadId);
+          if (codeService instanceof CodeService) {
+            const handedOff = await codeService.handOffAfterUsageLimit(threadId);
+            if (handedOff !== undefined) {
+              usageLimitHandoffContinuation.continueAfter?.({
+                mode: "code",
+                threadId: String(threadId),
+                stopId: handedOff.stopId,
+                turnId: handedOff.stopId,
+                toProviderInstanceId: String(handedOff.toProviderInstanceId),
+              });
+            }
+          }
           // A coordinator's worker may carry on with its role's next model;
           // the person's own hand-off above goes first and then rules it out.
           await continueWorkerOnFallback.current?.(threadId, "usage-limit", stopped);

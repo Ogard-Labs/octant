@@ -192,6 +192,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   Pick<WorkRequestStateWiring, "workRequestRuntime"> &
   Pick<CodeWiring, "environmentService"> &
   Partial<Pick<FoundationsWiring, "browserAuthority">> &
+  Pick<FoundationsWiring, "usageLimitHandoffContinuation"> &
   Partial<Pick<AuthorityWiring, "browserModelBindings">> &
   Partial<Pick<BrowserWiring, "browserAutomationService" | "browserToolApprovalService">> &
   Pick<
@@ -626,6 +627,14 @@ export function wireChat(deps: ChatDependencies) {
             ),
         }),
       spendCeiling,
+      onUsageLimitHandedOff: (input) =>
+        deps.usageLimitHandoffContinuation.continueAfter?.({
+          mode: "chat",
+          threadId: String(input.threadId),
+          turnId: String(input.turnId),
+          stopId: input.stopId,
+          toProviderInstanceId: String(input.toProviderInstanceId),
+        }),
       persistence,
       issueContext: githubIssueContextService,
       linearIssueContext: linearIssueContextService,

@@ -4511,12 +4511,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           props.onThreadUpdated?.(result.thread);
                           return undefined;
                         }}
-                        onUsageLimitHandoffChange={async (providerInstanceId) => {
+                        onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                           const result = await props.threadClient.execute({
                             kind: "set-work-thread-usage-limit-handoff",
                             threadId: thread.id,
                             expectedVersion: thread.version,
                             ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                            ...(continuesTurn === undefined ? {} : { continuesTurn }),
                           });
                           if (!("kind" in result) || result.kind !== "thread-updated") {
                             return "The choice could not be saved. Nothing changed.";

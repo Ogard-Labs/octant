@@ -2,6 +2,7 @@ import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import {
   decodeProviderInstance,
   decodeProviderInstanceId,
+  decodeProviderModelId,
   decodeProviderSessionId,
   type ProviderFailure,
   type ProviderModelId,
@@ -9,6 +10,7 @@ import {
   type ProviderResumeCursor,
   type ProviderRuntimeEvent,
   type ProviderToolDefinition,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import { cacheHitRate, deriveTurnMetrics, foldCodeTurnUsage } from "@octant/domain";
 import { WINDOWS_STRICT_CHAT_REFUSAL } from "@octant/domain/guardrail-policy";
@@ -234,6 +236,7 @@ function fixture(
       | "managedToolsBridgeFactory"
       | "permissionPersistence"
       | "process"
+      | "usageLimitAfterRefusal"
     >
   > & {
     readonly authMethods?: ReadonlyArray<{ readonly id: string }>;
@@ -316,6 +319,9 @@ function fixture(
       ? {}
       : { permissionPersistence: overrides.permissionPersistence }),
     ...(overrides.process === undefined ? {} : { process: overrides.process }),
+    ...(overrides.usageLimitAfterRefusal === undefined
+      ? {}
+      : { usageLimitAfterRefusal: overrides.usageLimitAfterRefusal }),
   });
   return {
     driver,
@@ -7102,5 +7108,71 @@ describe("ACP runtime process state and attention", () => {
         }),
       ),
     );
+  });
+});
+
+describe("Google Antigravity refusal and quota", () => {
+  const antigravity = acpProviderProfiles.antigravity;
+  const geminiModel = decodeProviderModelId("gemini-3-pro");
+
+  async function refusedTurn(
+    usageLimitAfterRefusal: NonNullable<AcpDriverOptions["usageLimitAfterRefusal"]> | undefined,
+  ) {
+    const { driver, client } = fixture(antigravity, {
+      runtimeVersion: "1.5.30",
+      ...(usageLimitAfterRefusal === undefined ? {} : { usageLimitAfterRefusal }),
+    });
+    client.prompt.mockImplementation(async () => ({ stopReason: "refusal" }));
+    return Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({
+            sessionId,
+            modelId: geminiModel,
+            executionPolicy: "approval-gated",
+          });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          const events = yield* Fiber.join(collected);
+          yield* connection.stop(sessionId);
+          return events;
+        }),
+      ),
+    );
+  }
+
+  it("an Antigravity turn that ends with refusal while the CLI reports the turn's model family exhausted stops as a usage limit carrying that bucket's reset", async () => {
+    const seen: string[] = [];
+    const events = await refusedTurn(async ({ modelId }) => {
+      seen.push(modelId);
+      return { kind: "exhausted", resetsAt: "2026-12-17T00:00:00.000Z" as UtcTimestamp };
+    });
+    expect(seen).toEqual(["gemini-3-pro"]);
+    const failed = events.at(-1);
+    expect(failed).toMatchObject({
+      kind: "failed",
+      failure: {
+        category: "rate-limited",
+        usageLimit: { kind: "exhausted", resetsAt: "2026-12-17T00:00:00.000Z" },
+      },
+    });
+    expect(events.filter((event) => event.kind === "failed")).toHaveLength(1);
+  });
+
+  it("an Antigravity refusal with quota left, or whose quota read fails or times out, stays a plain provider failure", async () => {
+    for (const read of [
+      async () => undefined,
+      async () => {
+        throw new Error("agy usage failed");
+      },
+      undefined,
+    ]) {
+      const events = await refusedTurn(read);
+      const failed = events.at(-1);
+      expect(failed).toMatchObject({ kind: "failed", failure: { category: "provider-failed" } });
+      expect(failed?.kind === "failed" ? failed.failure.usageLimit : "wrong").toBeUndefined();
+    }
   });
 });
