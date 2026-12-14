@@ -162,12 +162,12 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
       {props.handoff.ready && props.handoff.project ? (
         <OctantCollapsible
           className="first-run__optional"
-          summary={props.prompt ? "First task selected" : "Choose a first task"}
+          summary={props.prompt ? "First message selected" : "Choose a first message"}
         >
           <div
             className="first-run__choices"
             role="group"
-            aria-label={`First task for ${props.handoff.project.name}`}
+            aria-label={`First message for ${props.handoff.project.name}`}
           >
             <p className="first-run__caveat">
               Start with a draft for {props.handoff.project.name}. Select again to clear it.

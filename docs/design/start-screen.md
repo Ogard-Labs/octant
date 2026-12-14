@@ -1233,7 +1233,7 @@ says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
 The readiness view puts provider, Project and model first. When all three are
-ready, **Choose a first task** offers three editable starting points for the
+ready, **Choose a first message** offers three editable starting points for the
 selected workspace. Code can suggest reviewing recent changes when a connected
 repository is known. Choosing a suggestion previews the text. Selecting it
 again clears it. Going back clears the choice, and a different Project or

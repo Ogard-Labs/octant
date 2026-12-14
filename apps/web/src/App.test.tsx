@@ -1449,7 +1449,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Check now" }));
     // A fallback host is also present on repositories with no remotes.
     expect(screen.getByText("Git remote").nextElementSibling).toHaveTextContent("Not reported");
-    await user.click(await screen.findByText("Choose a first task"));
+    await user.click(await screen.findByText("Choose a first message"));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     await user.click(await screen.findByRole("button", { name: "Start a thread" }));
     await act(() => vi.dynamicImportSettled());

@@ -181,8 +181,8 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const view = mount(readyHandoff());
     await openHandoff(user);
-    await user.click(screen.getByText("Choose a first task"));
-    const choices = screen.getByRole("group", { name: "First task for octant" });
+    await user.click(screen.getByText("Choose a first message"));
+    const choices = screen.getByRole("group", { name: "First message for octant" });
     expect(within(choices).getAllByRole("button")).toHaveLength(3);
     await user.click(within(choices).getByRole("button", { name: "Map the codebase" }));
     expect(view.onStartThread).not.toHaveBeenCalled();
@@ -202,7 +202,7 @@ describe("FirstRunOnboarding", () => {
     const view = mount({ ...readyHandoff(), onSetProviderEnabled: () => pending.promise });
     await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
     await openHandoff(user);
-    await user.click(screen.getByText("Choose a first task"));
+    await user.click(screen.getByText("Choose a first message"));
     const task = screen.getByRole("button", { name: "Map the codebase" });
     await user.click(task);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
@@ -217,7 +217,7 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const view = mount(readyHandoff());
     await openHandoff(user);
-    await user.click(screen.getByText("Choose a first task"));
+    await user.click(screen.getByText("Choose a first message"));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     const replacement = {
       ...codeProject,
