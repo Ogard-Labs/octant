@@ -217,6 +217,67 @@ describe("mobileInboxClient", () => {
     expect(running[0]?.live).toBe("working");
   });
 
+  it("gives each listed thread its own runtime report whatever order the reports arrive in", () => {
+    const ids = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000020${n}`);
+    const threads = ids.map((id, index) =>
+      decodeWorkThread({
+        id,
+        projectId: "20000000-0000-4000-8000-000000000001",
+        title: `Work ${index}`,
+        lifecycle: "active",
+        providerInstanceId: "10000000-0000-4000-8000-000000000001",
+        modelId: "model-a",
+        version: 1,
+        createdAt: now,
+        updatedAt: `2026-08-05T1${index}:00:00.000Z`,
+      }),
+    );
+    const rows = normalizeMobileInbox({
+      hostId,
+      chatThreads: [],
+      workThreads: threads,
+      codeThreads: [],
+      workRuntime: [
+        { threadId: ids[2] ?? "", executing: false, awaitingInput: true },
+        { threadId: ids[0] ?? "", executing: true },
+        { threadId: ids[1] ?? "", executing: false },
+      ],
+    });
+    const live = (title: string) => rows.find((row) => row.title === title)?.live;
+    expect(live("Work 0")).toBe("working");
+    expect(live("Work 1")).toBeUndefined();
+    expect(live("Work 2")).toBe("needs-input");
+  });
+
+  it("lists Code threads from the navigation read without reading the Code bootstrap", async () => {
+    const paths: string[] = [];
+    const rows = await listMobileInbox({
+      hostId,
+      authenticatedFetch: async ({ path }) => {
+        paths.push(path);
+        if (path === "/api/chat/bootstrap")
+          return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [] }));
+        if (path === "/api/work/threads/bootstrap")
+          return Response.json(decodeWorkThreadBootstrap({ threads: [] }));
+        if (path === "/api/code/navigation")
+          return Response.json({
+            threads: [codeThread],
+            activity: [{ threadId: codeThread.id, lastSequence: 44 }],
+            runtime: [{ threadId: codeThread.id, executing: true }],
+            plannerThreadIds: [codeThread.id],
+          });
+        if (path === "/api/code/board") return Response.json(codeBoard);
+        return new Response("missing", { status: 404 });
+      },
+    });
+    expect(paths).not.toContain("/api/code/bootstrap");
+    expect(rows.find((row) => row.mode === "code")).toMatchObject({
+      lastSequence: 44,
+      live: "working",
+      coordinator: true,
+    });
+  });
+
   it("attaches authoritative Code Board review state to inbox rows", () => {
     const decodedCodeThread = decodeCodeBootstrap({
       settings: codeSettings,
@@ -240,7 +301,7 @@ describe("mobileInboxClient", () => {
     ]);
   });
 
-  it("lists inbox through authenticated transport fan-out", async () => {
+  it("lists inbox through authenticated transport fan-out, reading the Code bootstrap from a host with no navigation read", async () => {
     const fetch = vi.fn(async ({ path }: { path: string }) => {
       if (path === "/api/chat/bootstrap") {
         return Response.json(
@@ -273,7 +334,7 @@ describe("mobileInboxClient", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]?.mode).toBe("work");
     expect(rows.find((row) => row.mode === "code")).toMatchObject({ reviewState: "approved" });
-    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(fetch).toHaveBeenCalledTimes(6);
     // This computer answers no Chat run states, and still lists its Chats.
     expect(rows.find((row) => row.mode === "chat")?.lastSequence).toBeUndefined();
   });
@@ -295,11 +356,10 @@ describe("mobileInboxClient", () => {
         ],
       },
       "/api/work/threads/bootstrap": { threads: [] },
-      "/api/code/bootstrap": {
-        settings: codeSettings,
+      "/api/code/navigation": {
         threads: [codeThread],
-        checkouts: [codeCheckout],
         activity: [{ threadId: codeThread.id, lastSequence: 44 }],
+        runtime: [],
       },
       "/api/code/board": codeBoard,
     };

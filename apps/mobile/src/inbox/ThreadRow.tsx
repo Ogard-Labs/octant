@@ -21,12 +21,11 @@ import {
   type ThemeColors,
 } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
-import { useMobileSession } from "../session/MobileSessionContext";
 import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
-import { useMobileThreads } from "./MobileThreadsContext";
+import { useMobileThreadActions } from "./MobileThreadsContext";
 import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
@@ -111,8 +110,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
     () => (selected ? { ...themeColors, textTertiary: themeColors.textSecondary } : themeColors),
     [selected, themeColors],
   );
-  const { transports } = useMobileSession();
+  // Only the list's actions, which a refresh does not change: reading the whole
+  // list here drew every mounted row again on each refresh.
   const {
+    transportFor,
     hostLabel,
     isScratchProject,
     lastStanding,
@@ -121,9 +122,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
     provider: providerOf,
     refresh,
     settled,
-  } = useMobileThreads();
+  } = useMobileThreadActions();
   const [promoteOpen, setPromoteOpen] = useState(false);
-  const transport = transports.find((entry) => entry.hostId === row.hostId);
+  const transport = transportFor(row.hostId);
   const project = projectName(row);
   const scratchProject =
     row.projectId !== undefined &&
