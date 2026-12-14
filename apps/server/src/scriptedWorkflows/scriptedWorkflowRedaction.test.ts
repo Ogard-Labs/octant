@@ -3,6 +3,7 @@ import { GlobalSequence } from "@octant/contracts";
 import { MAX_SCRIPTED_WORKFLOW_REPLY_BYTES } from "@octant/contracts/scripted-workflows";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { holdSecretValue } from "../process/secretRedaction";
 import { ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import { ScriptedWorkflowActivations } from "./scriptedWorkflowActivations";
 import { RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
@@ -185,6 +186,23 @@ describe("scripted workflow redaction", () => {
     // Ids and digests are not secret-shaped, so they are journaled as they were.
     expect(journal.some((row) => row.includes(runId))).toBe(true);
     expect(h.run(runId).steps[0]?.argsDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+
+  it("cuts a displayed log line only after the host's own secrets are redacted", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable("logs"), "start-logs");
+    // A value only the host knows has no shape the worker could recognise.
+    const issued = `workflow-held-${"q7".repeat(12)}`;
+    const release = holdSecretValue(issued);
+    try {
+      // The kept line is 1 KiB, quotes included; this one runs across that cut.
+      const kept = await displayedLog(h, runId, [`${"x".repeat(1024 - 2 - 17)} ${issued} after`]);
+      expect(kept).toHaveLength(1);
+      expect(kept[0]).not.toContain(issued.slice(0, 12));
+      expect(Buffer.byteLength(JSON.stringify(kept[0]))).toBeLessThanOrEqual(1024);
+    } finally {
+      release();
+    }
   });
 
   it("keeps a secret in an agent step's brief out of the Work turn's journal", async () => {

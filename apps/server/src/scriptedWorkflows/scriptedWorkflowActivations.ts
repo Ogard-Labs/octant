@@ -1,6 +1,9 @@
-import type { ScriptedWorkflowWorkerMessage } from "@octant/contracts/scripted-workflows";
+import {
+  MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+  type ScriptedWorkflowWorkerMessage,
+} from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
-import { redactScriptedWorkflowText } from "./scriptedWorkflowRedaction";
+import { fitRedactedText } from "./scriptedWorkflowRedaction";
 import type {
   ScriptedWorkflowActivationAnswer,
   ScriptedWorkflowActivationPort,
@@ -35,6 +38,8 @@ export const SCRIPTED_WORKFLOW_REAL_TIMERS: ScriptedWorkflowTimers = {
 /** The supervisor's own start deadline for a worker process. */
 export const SCRIPTED_WORKFLOW_START_MS = 10_000;
 export const SCRIPTED_WORKFLOW_LOG_LINES = 200;
+/** A kept log line; the worker sends more, so the host's own redaction runs before the cut. */
+export const SCRIPTED_WORKFLOW_LOG_LINE_BYTES = 1024;
 /** Logs live in memory only, so the host keeps them for the runs that logged last. */
 export const SCRIPTED_WORKFLOW_LOG_RUNS = 128;
 
@@ -113,7 +118,10 @@ export async function describeScriptedWorkflow(
         resolve({ status: "described", declaration: message.declaration });
       } else if (message.type === "script-error") {
         cancel();
-        resolve({ status: "invalid", message: message.message });
+        resolve({
+          status: "invalid",
+          message: fitRedactedText(message.message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+        });
       }
     });
   });
@@ -171,6 +179,8 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
   readonly #activations = new Map<string, Activation>();
   /** Per run: settles once its latest process has exited, so the next waits for it. */
   readonly #exits = new Map<string, Promise<void>>();
+  /** Activations whose process has not exited yet, stopped ones included. */
+  readonly #live = new Set<string>();
   readonly #logs = new Map<string, string[]>();
   #driver: Driver | undefined;
 
@@ -190,10 +200,13 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
   start(runId: string, activationId: string): void {
     const activation: Activation = { runId, id: activationId, phase: "starting" };
     this.#activations.set(activationId, activation);
+    this.#live.add(activationId);
     const previous = this.#exits.get(runId) ?? Promise.resolve();
-    const exited = previous.then(() =>
-      this.#launch(activation).catch(() => this.#fail(activation, "The worker could not start.")),
-    );
+    const exited = previous
+      .then(() =>
+        this.#launch(activation).catch(() => this.#fail(activation, "The worker could not start.")),
+      )
+      .finally(() => this.#live.delete(activationId));
     this.#exits.set(runId, exited);
     void exited.then(() => {
       if (this.#exits.get(runId) === exited) this.#exits.delete(runId);
@@ -217,9 +230,12 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
     return this.#logs.get(runId) ?? [];
   }
 
-  /** Whether the activation's process is running or starting. */
+  /**
+   * Whether the activation's process is starting, running or still exiting.
+   * A stop ends the activation at once, but a purge waits for the process.
+   */
   running(activationId: string): boolean {
-    return this.#activations.has(activationId);
+    return this.#live.has(activationId);
   }
 
   async #launch(activation: Activation): Promise<void> {
@@ -380,7 +396,7 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
 
   #keepLog(runId: string, line: string): void {
     const lines = this.#logs.get(runId) ?? [];
-    lines.push(redactScriptedWorkflowText(line));
+    lines.push(fitRedactedText(line, SCRIPTED_WORKFLOW_LOG_LINE_BYTES));
     if (lines.length > SCRIPTED_WORKFLOW_LOG_LINES) {
       lines.splice(0, lines.length - SCRIPTED_WORKFLOW_LOG_LINES);
     }
