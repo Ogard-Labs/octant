@@ -577,7 +577,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const listCodeThreads = baseRouteCodeService.listSearchableThreads;
   const threadSearchRoutes = createThreadSearchRouteHandler({
     sources: {
-      search: (query, visible, limit) => persistence.searchThreads(query, visible, limit),
+      search: (query, visible, limit, order) =>
+        persistence.searchThreads(query, visible, limit, order),
       chat: () => chatService.listSearchableThreads(),
       work: (windowId) => workThreadService.listSearchableThreads(windowId),
       ...(listCodeThreads === undefined ? {} : { code: (windowId) => listCodeThreads(windowId) }),

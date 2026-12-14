@@ -296,6 +296,7 @@ describe("search across modes", () => {
       "release",
       [{ mode: "code", threadId: codeThread, updatedAt: now }],
       500,
+      "turn",
     );
     const answer = (await response?.json()) as { hits: ReadonlyArray<{ operationId: string }> };
     expect(answer.hits.map((hit) => hit.operationId)).toEqual(turns);

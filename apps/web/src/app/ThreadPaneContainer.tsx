@@ -757,6 +757,19 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       void openDraftThread(request.mode, targetProjectId);
     });
   };
+  // A paired computer's Code surface runs under another host's limits, which this
+  // window's Settings do not change, so the link to them is not offered there.
+  const pairedComputerCodeStart =
+    renderPairedComputerCodeStart === undefined
+      ? undefined
+      : () => {
+          const start = renderPairedComputerCodeStart();
+          return start === undefined ? undefined : (
+            <ToolStepSettingsContext.Provider value={undefined}>
+              {start}
+            </ToolStepSettingsContext.Provider>
+          );
+        };
   const threadPane = (
     <VideoClientContext.Provider value={videoGenerationClient}>
       <RoutineOpenContext.Provider value={openRoutine}>
@@ -938,9 +951,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     hosts={hosts}
                     selectedCreateHostId={createHostId}
                     createHostViewScope={createHostViewScope}
-                    {...(renderPairedComputerCodeStart === undefined
+                    {...(pairedComputerCodeStart === undefined
                       ? {}
-                      : { renderPairedComputerCodeStart })}
+                      : { renderPairedComputerCodeStart: pairedComputerCodeStart })}
                     {...(lastSelectedHealthyHostId === undefined
                       ? {}
                       : { lastSelectedHealthyHostId })}
@@ -1344,9 +1357,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         const read = await findInThread({ mode, threadId }, query, { signal });
         if (read.status !== "ready") return undefined;
         const turns: string[] = [];
-        // The host lists a thread's newest turns first within each kind of match;
-        // Find steps oldest to newest, so the list is turned around.
-        for (const hit of read.find.hits.toReversed()) {
+        // The host lists a thread-scoped read's hits oldest turn first, as Find steps.
+        for (const hit of read.find.hits) {
           const turn = hit.mode === "code" ? hit.operationId : hit.turnId;
           if (turn !== undefined && !turns.includes(turn)) turns.push(turn);
         }

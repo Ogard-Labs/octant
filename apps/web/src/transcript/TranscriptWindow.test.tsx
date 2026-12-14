@@ -553,6 +553,26 @@ describe("TranscriptWindow", () => {
       ).toBeInTheDocument();
     });
 
+    it("steps from the older host turn through the loaded match to the newer host turn", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => ["turn-old", "row-2", "turn-new"]),
+        reveal: vi.fn(),
+      };
+      render(renderFind(loaded, host));
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      const input = await screen.findByRole("textbox", { name: "Find in thread" });
+      fireEvent.change(input, { target: { value: "Row 2" } });
+      expect(
+        await screen.findByText("1 of 3", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(host.reveal).not.toHaveBeenCalled();
+      expect(await screen.findByText("2 of 3")).toBeInTheDocument();
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(host.reveal).toHaveBeenCalledWith("chat", "thread-a", "turn-new", "Row 2");
+    });
+
     it("leaves Find counting the loaded rows when the host cannot answer", async () => {
       const host: ThreadFindHost = {
         turnsMatching: vi.fn(async () => undefined),

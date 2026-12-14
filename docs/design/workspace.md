@@ -1355,8 +1355,9 @@ A long thread opens on its newest page, so Find also asks the host's index
 (`GET /api/search?q=&thread=`, see
 [Message search](host-reads-and-commands.md#search-across-modes)) which turns
 hold the words. Each turn the host reports that this window has not loaded
-adds one to the count, listed before the loaded matches, so a word only an
-older page holds reads "1 of 1". Stepping to one shows the run of turns that
+adds one to the count, in turn order: those before the loaded run's matches
+come first and those after them last, so a word only an older page holds reads
+"1 of 1". Stepping to one shows the run of turns that
 ends with it, the same jump a search hit makes, and Find then opens on the
 words there and highlights them in the rendered text; the count is by turn
 until the page loads and by occurrence after. Where the host's index and the

@@ -36,6 +36,7 @@ export interface ThreadSearchSources {
     query: string,
     visible: ReadonlyArray<ThreadSearchVisibleThread>,
     limit: number,
+    order?: "turn",
   ) => ThreadSearchRows;
   /**
    * Each mode's own listing for the caller. A mode the host does not run is
@@ -254,6 +255,8 @@ async function findInThread(
     request.query,
     [{ mode: target.mode, threadId: thread.id, updatedAt: thread.updatedAt }],
     MAX_THREAD_FIND_MATCHES,
+    // Find steps through the thread, so the hits come oldest turn first.
+    "turn",
   );
   return {
     query: request.query,

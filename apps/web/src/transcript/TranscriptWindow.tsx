@@ -243,8 +243,10 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     findQuery,
     scrollElementRef,
   );
-  // Matches the host's index reports in turns this list does not hold come
-  // first: they are the older ones, and stepping to one brings its turn in.
+  // Matches the host's index reports in turns this list does not hold, oldest
+  // turn first. Those before the loaded run's first match are older and come
+  // first; those after its last match are newer and come last; stepping to one
+  // brings its turn in. With no loaded match to place them by, they are older.
   const threadFindHost = useContext(ThreadFindContext);
   const hostFind = props.hostFind;
   const hostTurns = useHostTurnMatches(
@@ -253,15 +255,23 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     findQuery,
     findActive && findQuery !== "" && hostFind !== undefined,
   );
-  const unloadedTurns = useMemo(
-    () => hostTurns.turns.filter((turn) => hostFind?.loadedTurns.has(turn) !== true),
-    [hostFind?.loadedTurns, hostTurns.turns],
-  );
-  const hostMatchCount = unloadedTurns.length;
+  const { olderHostTurns, newerHostTurns } = useMemo(() => {
+    const loaded = (turn: string) => hostFind?.loadedTurns.has(turn) === true;
+    const lastLoaded = hostTurns.turns.findLastIndex(loaded);
+    return {
+      olderHostTurns: hostTurns.turns.filter(
+        (turn, index) => !loaded(turn) && (lastLoaded < 0 || index < lastLoaded),
+      ),
+      newerHostTurns: hostTurns.turns.filter(
+        (turn, index) => !loaded(turn) && lastLoaded >= 0 && index > lastLoaded,
+      ),
+    };
+  }, [hostFind?.loadedTurns, hostTurns.turns]);
+  const hostMatchCount = olderHostTurns.length;
   const findPending = find.pending || hostTurns.pending;
-  const findCount = hostMatchCount + find.matches.total;
+  const findCount = hostMatchCount + find.matches.total + newerHostTurns.length;
   const currentFindIndex = Math.min(findIndex, Math.max(0, findCount - 1));
-  // The current match among the loaded rows; negative while it is a host one.
+  // The current match among the loaded rows; outside the loaded rows while it is a host one.
   const loadedFindIndex = currentFindIndex - hostMatchCount;
   const findRow = find.matches.rows.find(
     (row) => loadedFindIndex >= row.first && loadedFindIndex < row.first + row.count,
@@ -827,7 +837,10 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   function stepFind(direction: 1 | -1): void {
     if (findPending || findCount === 0) return;
     const next = (currentFindIndex + direction + findCount) % findCount;
-    const hostTurn = unloadedTurns[next];
+    const hostTurn =
+      next < hostMatchCount
+        ? olderHostTurns[next]
+        : newerHostTurns[next - hostMatchCount - find.matches.total];
     if (hostTurn !== undefined && hostFind !== undefined) {
       // The turn is not loaded: the shell shows the run that ends with it and
       // opens Find on these words there, which counts its matches as rows.

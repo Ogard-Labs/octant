@@ -276,7 +276,8 @@ Find. It takes no `scope` or `project`, and a thread the caller does not list
 (or that does not exist) answers 404 `invalid`, so the answer never confirms a
 thread that is not theirs. It answers the same hits, one per turn, ranked as
 above, up to 500 with `truncated`, in a `ThreadFind` answer that differs from
-`ThreadSearch` only in that cap. A host that predates the parameter refuses the
+`ThreadSearch` only in that cap and in its order: the kept hits come oldest
+turn first, so Find steps through the thread. A host that predates the parameter refuses the
 key with 400, which a client reads as "unavailable". Code reply text past the
 256 parts the conversation keeps is not indexed, so a long reply may hold
 words the host does not report.
