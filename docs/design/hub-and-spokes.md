@@ -1037,7 +1037,11 @@ member are the ones it gave other members on itself.
 - Every join, grant change, leave, and removal is journaled on the host where
   it happened, with its principal.
 - **An agent forgets a computer** with `octant_environment` `forget`, naming a
-  member from `octant_agents` `capabilities`. It does what the person's own
+  computer from `octant_agents` `capabilities`. For a direct link the host
+  ends its current outgoing link and associated grants with the same
+  version check as Revoke. A missing, expired or already revoked outgoing
+  grant cannot fall back to an older introduction. Window pairings and
+  phones are separate. For membership alone it does what the person's own
   action for that computer does on its host, with no card: on the hub, Remove;
   on a spoke, for the hub itself, Leave; on a spoke, for a computer only the
   hub introduced, what Remove on that computer's alert does (the spoke ends
@@ -1057,7 +1061,7 @@ member are the ones it gave other members on itself.
   window, outside any hub, is held by that window's client rather than by the
   host, so an agent cannot list or forget it; the person unpairs it in
   Settings. A phone in the roster is no computer either: an agent is never
-  shown one, so `forget` names only a hub or spoke, and the person removes a
+  shown one, and the person removes a
   phone in Settings.
 
 ### Adding a computer over SSH
@@ -3714,26 +3718,19 @@ was, the first place the person would try to type.
 
 ### An agent asks to link a computer
 
-An agent asks the person to link another computer with `octant_environment`
-`link`: the person's own words for the computer, one sentence on why, and
-optionally a computer the hub already lists, an address the person gave
-(Tailscale, LAN or loopback, never a guessed one), and a level to suggest. It
-answers `pending` at once and links nothing. The thread shows a card, **Link a
-computer**, above its composer, on a window and on a paired device, the phone
-app included; anyone who may answer the thread's approvals answers it, and an
-agent never does.
+An agent can suggest a direct link using `octant_environment` `link`.
+It supplies the person's name for the computer and a reason. It can suggest
+an access level, a private address supplied by the person or an existing
+direct computer to review. The result is `pending`. Only the owner can
+pair a computer and approve a link.
 
-The person links the computer the way they always do, in Settings › Remote
-access with a hub join code, with its comparison code and approval on the
-other computer, and chooses its level there; Ask first is the default and
-every level is offered. A computer paired directly with a window is that
-window's, not this host's, so the card cannot name it. The card then offers each computer listed
-since the agent asked (**Linked ‹name›**), with **It did not link** and
-**Decline**. A computer listed before the agent asked is refused as an answer,
-so the card never tells the agent of a link the person did not make. The card
-does not open Settings itself: opening it from a thread would add to the
-first-loaded renderer, which the [initial renderer
-budget](workspace.md) keeps from growing.
+The **Link a computer** card above the composer on desktop and phone points
+to Settings › Remote access on the requesting computer. A person allowed
+to answer the thread's approvals can confirm a newly approved outgoing
+link, decline or report that linking failed. If the agent named a computer
+by ID, only a fresh approval of that exact link counts. Reordering routes,
+window pairings, membership and changes to other links never qualify.
+The host checks again at answer time and excludes expired or revoked links.
 
 The answer reaches the thread as one host turn, started once per card: the
 computer's member id and the level this host gives it (where it keeps one),

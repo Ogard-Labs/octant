@@ -594,6 +594,13 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     if (!record?.access?.offerUsage || !signedBy(id, record, request)) return undefined;
     return () => used(id, record);
   }
+  function outgoingComputers() {
+    return Array.from(links, ([id, link]) => {
+      const record = active(id);
+      if (record?.access?.outgoing)
+        return { memberId: record.peer.id, name: record.peer.name, version: link.version };
+    }).filter((computer) => computer !== undefined);
+  }
   const senders: HubMemberSenders & { readonly canMoveThreads: typeof canMoveThreads } = {
     canMoveThreads,
     authenticate(request) {
@@ -635,11 +642,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     },
     listFullMembers() {
       const result = legacy.listFullMembers().filter((item) => !links.has(item.memberId));
-      for (const id of links.keys()) {
-        const record = active(id);
-        if (record?.access?.outgoing)
-          result.push({ memberId: record.peer.id, name: record.peer.name });
-      }
+      for (const { memberId, name } of outgoingComputers()) result.push({ memberId, name });
       return result;
     },
     threadActionsLevel(id, project) {
@@ -717,6 +720,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     change,
     expire,
     level,
+    outgoingComputers,
     outgoing: (id: string, version: number) =>
       links.get(id)?.version === version && active(id)?.access?.outgoing === true,
     has: (id: string) => links.has(id),

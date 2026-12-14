@@ -146,7 +146,7 @@ export const PROJECTS_TOOL_HELP = [
 export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ENVIRONMENT_TOOL_NAME,
   description:
-    "Read this host's identity, linked hub environments, and environment-wide preferences (read-only in this turn). Call operation help for usage.",
+    "Read this host's identity, directly linked computers, and environment-wide preferences (read-only in this turn). Call operation help for usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -161,7 +161,7 @@ export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const ENVIRONMENT_READ_ONLY_TOOL_HELP =
-  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (read-only).";
+  "read: returns this host's identity, active modes, environment-wide preferences, and directly linked computers (read-only).";
 
 const ENVIRONMENT_PREFERENCE_PROPERTIES = {
   defaultThreadEnvMode: { type: "string", enum: ["local", "worktree"] },
@@ -189,7 +189,7 @@ const ENVIRONMENT_PREFERENCE_PROPERTIES = {
 const ENVIRONMENT_PREFERENCES_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ENVIRONMENT_TOOL_NAME,
   description:
-    "Read this host's identity, linked hub environments, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks only under Strict below Full access. Call operation help for usage.",
+    "Read this host's identity, directly linked computers, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks only under Strict below Full access. Call operation help for usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -239,7 +239,7 @@ const ENVIRONMENT_LINK_LEVELS: ReadonlyArray<PlatformEnvironmentLinkLevel> = [
 ];
 
 const ENVIRONMENT_READ_HELP =
-  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).";
+  "read: returns this host's identity, active modes, environment-wide preferences, and directly linked computers (Plan-safe).";
 const ENVIRONMENT_UPDATE_HELP =
   'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks only under Strict below Full access.';
 
@@ -250,8 +250,8 @@ const ENVIRONMENT_PREFERENCES_TOOL_HELP = [ENVIRONMENT_READ_HELP, ENVIRONMENT_UP
 export const ENVIRONMENT_TOOL_HELP = [
   ENVIRONMENT_READ_HELP,
   ENVIRONMENT_UPDATE_HELP,
-  "link { name, reason, memberId?, address?, level? }: asks the person, with a card in this thread, to link a computer; name is the person's own words for it, address only one the person gave, level a suggestion. Answers pending at once; the person's answer (linked, with the computer and level they chose, declined, cancelled or failed) arrives in this thread later. Refused in Plan.",
-  "forget { memberId }: forgets a computer from octant_agents capabilities as the person's own Remove (on the hub) or Leave (for the hub) would, or ends what this computer gives it; no card. Refused in Plan; asks only under Strict below Full access.",
+  "link { name, reason, memberId?, address?, level? }: asks the person, with a card in this thread, to link a computer; name is the person's own words for it, memberId requests a fresh approval of that direct link, address only one the person gave, level a suggestion. Answers pending at once; the person's answer (linked, with the computer and level they chose, declined, cancelled or failed) arrives in this thread later. Refused in Plan.",
+  "forget { memberId }: ends this host's direct link to the named computer or removes its earlier membership; no card. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
 export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {

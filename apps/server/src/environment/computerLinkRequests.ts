@@ -1,8 +1,7 @@
 // An agent's request that the person link another computer. The request
 // links nothing: it waits as a card in the thread until a person who may
-// answer the thread's approvals answers it, after linking the computer the
-// way they always do (a hub join code) and choosing its
-// level there. The answer then reaches the thread as one host turn. A card
+// answer the thread's approvals confirms a direct link they approved.
+// The answer then reaches the thread as one host turn. A card
 // waits until the thread asks again, the thread goes away, or this host stops.
 // Canonical: docs/design/hub-and-spokes.md "An agent asks to link a computer".
 
@@ -94,6 +93,7 @@ export interface ComputerLinksPort {
 export interface ListedComputer {
   readonly memberId: string;
   readonly name: string;
+  readonly version?: number;
 }
 
 export type LinkAnswerDelivery =
@@ -131,8 +131,8 @@ interface WaitingLink {
   readonly address?: string;
   readonly memberId?: string;
   readonly level?: WorkAccess;
-  /** The computers listed when the agent asked; any other is one the person may just have linked. */
-  readonly listedBefore: ReadonlySet<string>;
+  /** Only new approvals count. Route ordering and recent use have separate versions. */
+  readonly listedBefore: ReadonlyMap<string, number | undefined>;
   readonly requestedAt: UtcTimestamp;
 }
 
@@ -176,7 +176,7 @@ export class ComputerLinkRequests {
       ...(address === undefined ? {} : { address }),
       ...(input.memberId === undefined ? {} : { memberId: input.memberId }),
       ...(input.level === undefined ? {} : { level: input.level }),
-      listedBefore: new Set(listed.map((computer) => computer.memberId)),
+      listedBefore: new Map(listed.map((computer) => [computer.memberId, computer.version])),
       requestedAt: decodeTimestamp(new Date(this.#options.now()).toISOString()),
     };
     this.#waiting.set(keyOf(input.thread), waiting);
@@ -216,7 +216,7 @@ export class ComputerLinkRequests {
   }
 
   /**
-   * The person's answer. `linked` names a computer listed since the agent
+   * The person's answer. `linked` names a computer approved since the agent
    * asked, so a card never tells the agent of a link the person did not make.
    */
   answer(input: {
@@ -271,7 +271,15 @@ export class ComputerLinkRequests {
   }
 
   #joined(waiting: WaitingLink, listed: ReadonlyArray<ListedComputer>) {
-    return listed.filter((computer) => !waiting.listedBefore.has(computer.memberId)).slice(0, 16);
+    return listed
+      .filter(({ memberId, version }) =>
+        waiting.memberId === undefined
+          ? !waiting.listedBefore.has(memberId)
+          : memberId === waiting.memberId &&
+            version !== undefined &&
+            version > (waiting.listedBefore.get(memberId) ?? 0),
+      )
+      .slice(0, 16);
   }
 
   async #deliver(
@@ -378,6 +386,8 @@ export function forgetComputer(options: {
   readonly spoke: Pick<SpokeLinkService, "leave" | "forgetMember">;
   readonly state: HubStatePort;
   readonly record: Pick<ComputerLinkRecorder, "computerForgotten">;
+  /** Only a computer without any direct decision can use an earlier membership. */
+  readonly revokeDirect?: (id: string) => Promise<boolean> | undefined;
   /** A thread that works for another computer acts under that computer's grant here. */
   readonly actsForAnotherComputer: (threadId: string) => Promise<boolean>;
 }): ComputerLinksPort["forget"] {
@@ -390,6 +400,8 @@ export function forgetComputer(options: {
       options.record.computerForgotten({ thread, memberId: member.value, how });
       return { status: "forgotten", memberId } as const;
     };
+    const direct = options.revokeDirect?.(memberId);
+    if (direct !== undefined) return (await direct) ? forgotten("grants-ended") : NO_SUCH_COMPUTER;
     const state = options.state.load();
     // Only a computer is forgotten here: a phone in the roster is the person's
     // to remove in Settings, as it is never listed to an agent.

@@ -2300,19 +2300,12 @@ export function wireRemote(deps: RemoteDependencies) {
     deps.navigatorStopSlot.current = async (thread) =>
       (await stopThreadWork(thread)).status === "stopped";
   }
-  const linkedComputers = () =>
-    hubMemberSenders
-      .listFullMembers()
-      .map((member) => ({ memberId: String(member.memberId), name: member.name }));
   // An agent's request that the person link a computer waits as a card in
   // its thread; the person's answer reaches the thread as one host turn.
   const computerLinks = new ComputerLinkRequests({
     record: computerLinkJournal,
-    computers: linkedComputers,
-    levelOf: (memberId) =>
-      directLinks.has(memberId)
-        ? directLinks.level(memberId)
-        : spokeLinkService.peerLevel(memberId),
+    computers: directLinks.outgoingComputers,
+    levelOf: directLinks.level,
     threadOpen: (thread) => threadWakeupPortOf(thread)?.threadOpen(thread.threadId) === true,
     deliver: async ({ thread, prompt, key, outsideText }) => {
       const port = threadWakeupPortOf(thread);
@@ -2351,6 +2344,18 @@ export function wireRemote(deps: RemoteDependencies) {
         : NO_SUCH_COMPUTER;
     },
     forget: forgetComputer({
+      revokeDirect(id) {
+        if (!directLinks.has(id)) return undefined;
+        const target = directLinks.outgoingComputers().find((c) => c.memberId === id);
+        if (!target) return Promise.resolve(false);
+        return directLinks
+          .change(
+            { kind: "revoke", id: target.memberId, expectedVersion: target.version },
+            { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+            () => directLinks.outgoing(id, target.version),
+          )
+          .then((result) => result.status === "saved");
+      },
       hub: hubService,
       spoke: spokeLinkService,
       state: hubStateStore,
@@ -2359,7 +2364,7 @@ export function wireRemote(deps: RemoteDependencies) {
     }),
   };
   computerLinksHolder.listLinkedEnvironments = async () => {
-    const members = hubMemberSenders.listFullMembers();
+    const members = directLinks.outgoingComputers();
     return Promise.all(
       members.map(async (member) => ({
         memberId: String(member.memberId),
