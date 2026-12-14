@@ -3068,6 +3068,19 @@ They record the current cost, including the per-thread statements the Code and
 Work navigation reads still run; a change that lowers a measure may lower the
 budget in the same change.
 
+The sidebar's thread list draws only the rows in view and six either side
+(maintainer decision, 2026-12-14). With 6,000 threads it had mounted 1,400 to
+2,800 rows, and they reached the screen 1.3 s after first paint. A run of more
+than 40 rows, a Status group or a Project's list, is windowed on the sidebar's
+own scroller. The open thread, the focused row, their neighbours and the run's
+first and last row stay mounted, so the arrow keys, Tab, Shift+Arrow and next
+and previous thread step from any of them to the row beside it, and a focused
+row keeps focus while it is scrolled out of view and back. Each drawn row is a
+list item that carries its place in the whole run (`aria-posinset`,
+`aria-setsize`), so a screen reader still hears the length of the list. A
+Shift-click selects only the drawn rows between the two it joins; the
+sidebar's search still reads every thread, drawn or not.
+
 The shell's commit fan-out has ceilings measured over 1,500 listed threads
 (2026-12-14): an unchanged list commits the sidebar, chrome, readers and dock
 tool no more than zero times, and one changed row commits the sidebar once. The

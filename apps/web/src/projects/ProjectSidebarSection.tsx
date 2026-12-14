@@ -173,6 +173,8 @@ import {
   threadRowAgeFact,
   hasInlineActions,
   ThreadRowContextMenu,
+  THREAD_VIRTUALIZATION_THRESHOLD,
+  VirtualThreadRows,
 } from "./ProjectThreadList";
 import { useMinuteClock } from "./minuteClock";
 import { SidebarThreadRowContent, sidebarThreadRowLabel } from "./SidebarThreadRowContent";
@@ -2281,6 +2283,23 @@ function ActivityThreadList(props: {
           !folds || shown
             ? group.threads
             : group.threads.filter((thread) => thread.navigationId === props.activeThreadId);
+        const row = (thread: SidebarActivityThread) => (
+          <ActivityThreadButton
+            // Only a row in the Pinned heading leaves Pinned when it is
+            // dragged out. With no headings a pinned row has no group to
+            // leave, and a drag aimed at a pane that ended over the list,
+            // or one dropped back where it started, unpinned it. Unpin
+            // stays on the row's menu and in the palette.
+            {...(group.id === "pinned" ? { inPinnedGroup: true } : {})}
+            actions={props.actions}
+            isOpen={openThreadSet?.has(thread.navigationId) === true}
+            key={thread.navigationId}
+            lineageThreads={props.lineageThreads}
+            onSelectThread={props.onSelectThread}
+            selected={props.activeThreadId === thread.navigationId}
+            thread={thread}
+          />
+        );
         return (
           <section
             aria-label={group.label}
@@ -2311,23 +2330,16 @@ function ActivityThreadList(props: {
               <h2 className="oct-nav-group sidebar-section">{group.label}</h2>
             )}
             <div className="activity-nav__threads" id={folds ? threadsId : undefined}>
-              {threads.map((thread) => (
-                <ActivityThreadButton
-                  // Only a row in the Pinned heading leaves Pinned when it is
-                  // dragged out. With no headings a pinned row has no group to
-                  // leave, and a drag aimed at a pane that ended over the list,
-                  // or one dropped back where it started, unpinned it. Unpin
-                  // stays on the row's menu and in the palette.
-                  {...(group.id === "pinned" ? { inPinnedGroup: true } : {})}
-                  actions={props.actions}
-                  isOpen={openThreadSet?.has(thread.navigationId) === true}
-                  key={thread.navigationId}
-                  lineageThreads={props.lineageThreads}
-                  onSelectThread={props.onSelectThread}
-                  selected={props.activeThreadId === thread.navigationId}
-                  thread={thread}
+              {threads.length > THREAD_VIRTUALIZATION_THRESHOLD ? (
+                <VirtualThreadRows
+                  activeId={props.activeThreadId}
+                  id={(thread) => thread.navigationId}
+                  items={threads}
+                  row={row}
                 />
-              ))}
+              ) : (
+                threads.map(row)
+              )}
             </div>
           </section>
         );

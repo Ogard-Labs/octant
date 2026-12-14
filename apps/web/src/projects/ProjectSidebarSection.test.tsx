@@ -4203,3 +4203,157 @@ describe("ProjectSidebarSection selecting several threads", () => {
     expect(screen.queryByRole("menuitem", { name: /Move to folder/ })).toBeNull();
   });
 });
+
+describe("ProjectSidebarSection long Status list", () => {
+  const VIEWPORT = 160;
+  const ROW = 32;
+
+  function manyThreads(count: number): ReadonlyArray<ChatThreadNavigationItem> {
+    const newest = Date.parse("2026-08-14T14:00:00.000Z");
+    return Array.from({ length: count }, (_, index) => ({
+      projectId: String(chatProjectA.id),
+      threadId: `thread-${String(index)}`,
+      title: `Thread ${String(index)}`,
+      updatedAt: new Date(newest - index * 60_000).toISOString(),
+    }));
+  }
+
+  // The sidebar's scroller is 160px tall and each drawn row 32px; jsdom lays
+  // nothing out, so the sizes are given.
+  function renderInViewport(threads: ReadonlyArray<ChatThreadNavigationItem>) {
+    window.localStorage.clear();
+    const viewport = document.createElement("div");
+    viewport.style.overflowY = "auto";
+    let scrollTop = 0;
+    Object.defineProperty(viewport, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    document.body.append(viewport);
+    const offsetHeight = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this === viewport ? VIEWPORT : this.hasAttribute("data-index") ? ROW : 0;
+      });
+    const view = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T15:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        threads={threads}
+      />,
+      { container: viewport },
+    );
+    const scrollTo = (top: number) => {
+      act(() => {
+        scrollTop = top;
+        viewport.dispatchEvent(new Event("scroll"));
+      });
+    };
+    const drawnRows = () => [...viewport.querySelectorAll<HTMLElement>("button[data-thread-id]")];
+    const done = () => {
+      view.unmount();
+      offsetHeight.mockRestore();
+      viewport.remove();
+      window.localStorage.clear();
+    };
+    return { drawnRows, scrollTo, done };
+  }
+
+  it("a list of 6,000 threads mounts no more rows than fit plus the overscan", () => {
+    const threads = manyThreads(6_000);
+    const list = renderInViewport(threads);
+    try {
+      const rows = list.drawnRows();
+      // What fits, six rows either side, and the list's first and last row.
+      const fit = Math.ceil(VIEWPORT / ROW) + 1;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThanOrEqual(fit + 2 * 6 + 2);
+      expect(rows[0]?.dataset.threadId).toBe("thread-0");
+      // A screen reader still hears each row's place in the whole list.
+      const items = rows.map((row) => row.closest("[role='listitem']"));
+      expect(items[0]).toHaveAttribute("aria-setsize", "6000");
+      expect(items[0]).toHaveAttribute("aria-posinset", "1");
+      expect(items.at(-1)).toHaveAttribute("aria-posinset", "6000");
+    } finally {
+      list.done();
+    }
+  });
+
+  it("arrow keys move through every thread in order across the window edge", () => {
+    const threads = manyThreads(120);
+    // The arrow keys walk the list while a running thread holds the foot.
+    const list = renderInViewport([
+      ...threads,
+      {
+        projectId: String(chatProjectA.id),
+        threadId: "thread-running",
+        title: "Running",
+        activity: "working",
+        updatedAt: "2026-08-14T14:30:00.000Z",
+      },
+    ]);
+    try {
+      expect(list.drawnRows().length).toBeLessThan(threads.length);
+      const first = list.drawnRows()[0];
+      if (first === undefined) throw new Error("no row drawn");
+      act(() => first.focus());
+      const visited = [first.dataset.threadId];
+      for (let step = 1; step < threads.length; step += 1) {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement)) throw new Error("focus left the list");
+        fireEvent.keyDown(focused, { key: "ArrowDown" });
+        visited.push(
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement.dataset.threadId
+            : undefined,
+        );
+      }
+      expect(visited).toEqual(threads.map((thread) => thread.threadId));
+      // And back up again, one row at a time.
+      for (let step = threads.length - 1; step > 0; step -= 1) {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement)) throw new Error("focus left the list");
+        fireEvent.keyDown(focused, { key: "ArrowUp" });
+        expect(document.activeElement).toHaveAttribute(
+          "data-thread-id",
+          threads[step - 1]?.threadId,
+        );
+      }
+      expect(list.drawnRows().length).toBeLessThan(threads.length);
+    } finally {
+      list.done();
+    }
+  });
+
+  it("a focused thread scrolled out of view keeps focus when it scrolls back", () => {
+    const threads = manyThreads(400);
+    const list = renderInViewport(threads);
+    try {
+      const row = list.drawnRows().find((candidate) => candidate.dataset.threadId === "thread-3");
+      if (row === undefined) throw new Error("thread-3 is not drawn");
+      act(() => row.focus());
+      list.scrollTo(200 * (ROW + 2));
+      // The window has moved on: the rows around the focused one are gone.
+      const drawnIds = list.drawnRows().map((drawn) => drawn.dataset.threadId);
+      expect(drawnIds).not.toContain("thread-6");
+      expect(drawnIds.length).toBeLessThan(40);
+      expect(document.activeElement).toBe(row);
+      list.scrollTo(0);
+      expect(row.isConnected).toBe(true);
+      expect(document.activeElement).toBe(row);
+    } finally {
+      list.done();
+    }
+  });
+});
