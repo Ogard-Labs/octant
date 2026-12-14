@@ -292,6 +292,110 @@ function makeAskerService(
 }
 
 describe("standalone computers", () => {
+  it("keeps the two reachable computers working as each goes offline and never repeats a launch after losing the reply", async () => {
+    const network = new HubTestNetwork();
+    const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    let dropReply = false;
+    async function computer(name: string, address: string) {
+      const actions = fakeActionsHost();
+      const host = await startHubTestHost({
+        name,
+        address,
+        network,
+        cleanups,
+        peerThreadActionsHost: actions.host,
+        peerThreadsHost: {
+          ...fakeAskedHost({ current: { state: "working" } }),
+          workerProjects: () => ({
+            platform: "darwin",
+            load: "light",
+            projects: [{ projectId: grantedProjectId, name: "Billing" }],
+          }),
+        },
+        directTransport: (transport) => (target) => async (url, init) => {
+          const reply = await transport(target)(url, init);
+          if (dropReply && new URL(url).pathname === PEER_THREADS_ROUTES.act) {
+            dropReply = false;
+            throw new Error("Reply lost after launch.");
+          }
+          return reply;
+        },
+      });
+      const peer = host.direct.endpoint();
+      if (!peer) throw new Error("Missing private endpoint.");
+      expect(host.hub.status().enabled).toBe(false);
+      return { host, peer, actions };
+    }
+    const laptop = await computer("Laptop", "100.64.0.1");
+    const studio = await computer("Studio", "100.64.0.2");
+    const devbox = await computer("Devbox", "100.64.0.3");
+    const cases = [
+      [laptop, studio, devbox],
+      [studio, devbox, laptop],
+      [devbox, laptop, studio],
+    ] as const;
+    for (const [a, b] of cases) {
+      for (const [from, to] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        expect(
+          await from.host.direct.change(
+            {
+              kind: "approve",
+              peer: to.peer,
+              expectedVersion: 0,
+              access: {
+                incoming: "ask",
+                outgoing: true,
+                projects: [grantedProjectId],
+                sendMoves: false,
+                receiveMoves: false,
+              },
+            },
+            owner,
+            () => true,
+          ),
+        ).toMatchObject({ status: "saved" });
+      }
+    }
+    for (const [source, target, absent] of cases) {
+      network.stop(absent.host.address);
+      const { remoteThreads, peerThreadActions } = source.host;
+      expect((await remoteThreads.list(absent.peer.id)).status).toBe("refused");
+      expect(
+        (await remoteThreads.read(target.peer.id, grantedProjectId, remoteThreadId)).status,
+      ).toBe("read");
+      const workers = () => new LinkedWorkers(remoteThreads, peerThreadActions);
+      const input = {
+        callerThreadId,
+        assignmentId: randomUUID(),
+        mode: "code" as const,
+        title: "Run tests",
+        prompt: "Run the billing suite",
+        level: "ask-first" as const,
+        ask: false,
+        linked: {
+          targets: [{ member: target.peer.id, projectId: grantedProjectId }],
+          current: () => true,
+        },
+      };
+      dropReply = absent === laptop;
+      const launched = await workers().start(input);
+      if (absent === laptop) {
+        expect(dropReply).toBe(false);
+        expect(launched).toMatchObject({
+          isError: true,
+          result: { message: expect.stringContaining("may have started") },
+        });
+      } else expect(launched).toMatchObject({ result: { status: "started" } });
+      network.start(absent.host.address);
+      expect(await workers().start(input)).toEqual(launched);
+      expect(await workers().start(input)).toEqual(launched);
+      expect(target.actions.runs).toHaveLength(1);
+      expect((await remoteThreads.list(absent.peer.id)).status).toBe("listed");
+    }
+  });
   it("prefers the quicker verified LAN address and keeps a slower manual choice", async () => {
     const network = new HubTestNetwork();
     const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
