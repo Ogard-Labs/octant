@@ -1,9 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   COMPUTER_LINK_CHANGED,
+  COMPUTER_LINK_USED,
   HubMemberId,
   decodeComputerLinkChanged,
+  decodeComputerLinkUsed,
   decodeHostAnswer,
+  decodeUtcTimestamp,
   type ComputerEndpoint,
   type ComputerLinkAccess,
   type ComputerLinkChanged,
@@ -12,6 +15,7 @@ import {
   type EventActor,
   type PeerGrant,
   type RosterMember,
+  type UtcTimestamp,
   type WorkAccess,
 } from "@octant/contracts";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER, HostHelloV1 } from "@octant/contracts/remote-access";
@@ -36,10 +40,16 @@ import { originIsPrivate, readPrivateListener } from "./privateListenerReading";
 
 const memberId = Schema.decodeUnknownSync(HubMemberId);
 const aggregateType = "direct-computer-link";
+const useAggregateType = "direct-computer-link-use";
+const useWriteIntervalMs = 15 * 60_000;
 
 interface LinkState {
   readonly version: number;
   readonly change: ComputerLinkChanged;
+  useVersion: number;
+  lastUsedAt?: UtcTimestamp;
+  nextWriteAt: number;
+  pendingUse?: boolean;
 }
 
 interface DirectLinkOptions {
@@ -150,20 +160,36 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   const links = new Map<string, LinkState>();
   const rows = options.connection
     .prepare(
-      `SELECT e.aggregate_id, e.aggregate_version, e.payload_json FROM event_journal e
+      `SELECT e.aggregate_id, e.aggregate_version, e.payload_json,
+       u.aggregate_version AS use_version, u.payload_json AS use_json
+     FROM event_journal e
      JOIN aggregate_heads h ON h.aggregate_type=e.aggregate_type AND h.aggregate_id=e.aggregate_id
-       AND h.aggregate_version=e.aggregate_version WHERE e.aggregate_type=?`,
+       AND h.aggregate_version=e.aggregate_version
+     LEFT JOIN aggregate_heads a ON a.aggregate_type=? AND a.aggregate_id=e.aggregate_id
+     LEFT JOIN event_journal u ON u.aggregate_type=a.aggregate_type AND u.aggregate_id=a.aggregate_id
+       AND u.aggregate_version=a.aggregate_version WHERE e.aggregate_type=?`,
     )
-    .all(aggregateType) as ReadonlyArray<{
+    .all(useAggregateType, aggregateType) as ReadonlyArray<{
     readonly aggregate_id: string;
     readonly aggregate_version: number;
     readonly payload_json: string;
+    readonly use_version: number | null;
+    readonly use_json: string | null;
   }>;
   for (const row of rows) {
     const change = decodeComputerLinkChanged(JSON.parse(row.payload_json));
     if (change.peer.id !== row.aggregate_id)
       throw new Error("The computer link has a different identity.");
-    links.set(row.aggregate_id, { version: row.aggregate_version, change });
+    const use =
+      row.use_json === null ? undefined : decodeComputerLinkUsed(JSON.parse(row.use_json));
+    const lastUsedAt = use?.linkVersion === row.aggregate_version ? use.lastUsedAt : undefined;
+    links.set(row.aggregate_id, {
+      version: row.aggregate_version,
+      change,
+      useVersion: row.use_version ?? 0,
+      nextWriteAt: lastUsedAt ? Date.parse(lastUsedAt) + useWriteIntervalMs : 0,
+      ...(lastUsedAt ? { lastUsedAt } : {}),
+    });
   }
 
   function endpoint(): ComputerEndpoint | null {
@@ -179,10 +205,22 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     };
   }
 
+  function expired(link: LinkState) {
+    const access = link.change.access;
+    if (!access) return false;
+    const time = now();
+    return (
+      (access.expiresAt !== undefined && Date.parse(access.expiresAt) <= time) ||
+      (access.inactivityDays !== undefined &&
+        Date.parse(link.lastUsedAt ?? link.change.changedAt) + access.inactivityDays * 86_400_000 <=
+          time)
+    );
+  }
+
   function active(id: string) {
-    const entry = links.get(id)?.change;
-    if (!entry?.access || (entry.access.expiresAt && Date.parse(entry.access.expiresAt) <= now()))
-      return undefined;
+    const link = links.get(id);
+    if (!link?.change.access || expired(link)) return undefined;
+    const entry = link.change;
     const local = identity();
     if (
       entry.localId !== String(local.hostId) ||
@@ -190,6 +228,46 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     )
       return undefined;
     return entry;
+  }
+
+  // Persist first use immediately. A live preview can refresh every five seconds,
+  // so the expiry sweep also saves the most recent observation after the burst.
+  function flushUse(link: LinkState) {
+    const { lastUsedAt } = link;
+    if (!link.pendingUse || !lastUsedAt || now() < link.nextWriteAt) return;
+    link.nextWriteAt = now() + useWriteIntervalMs;
+    try {
+      options.journal.append({
+        aggregate: { aggregateType: useAggregateType, aggregateId: link.change.peer.id },
+        expectedVersion: link.useVersion,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: COMPUTER_LINK_USED,
+            eventVersion: 1,
+            actor: { kind: "system", actorId: link.change.localId },
+            correlationId: randomUUID(),
+            occurredAt: lastUsedAt,
+            payload: { linkVersion: link.version, lastUsedAt },
+          },
+        ],
+      });
+      link.useVersion += 1;
+      link.pendingUse = false;
+    } catch {
+      // Never repeat an already completed operation for a timestamp. Retry on
+      // the next sweep interval. Restarting first can only shorten the lease.
+    }
+  }
+
+  function used(id: string, record: ComputerLinkChanged) {
+    const link = links.get(id);
+    if (!link || active(id) !== record) return;
+    const time = now();
+    if (link.lastUsedAt && Date.parse(link.lastUsedAt) >= time) return;
+    link.lastUsedAt = decodeUtcTimestamp(new Date(time).toISOString());
+    link.pendingUse = true;
+    flushUse(link);
   }
   function incoming(id: string) {
     const entry = active(id);
@@ -199,10 +277,11 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     return {
       endpoint: endpoint(),
       projects: options.projects?.() ?? [],
-      links: Array.from(links, ([id, { change, version }]) => ({
+      links: Array.from(links, ([id, { change, version, lastUsedAt }]) => ({
         peer: change.peer,
         access: active(id)?.access ?? null,
         version,
+        ...(lastUsedAt ? { lastUsedAt } : {}),
       })),
     };
   }
@@ -260,21 +339,26 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         },
       ],
     });
-    links.set(id, { version: command.expectedVersion + 1, change: payload });
+    links.set(id, {
+      version: command.expectedVersion + 1,
+      change: payload,
+      useVersion: previous?.useVersion ?? 0,
+      nextWriteAt: 0,
+    });
     await options.hold(id);
     return { status: "saved" as const, version: command.expectedVersion + 1 };
   }
 
   async function expire(actor: EventActor) {
-    for (const [id, { version, change: record }] of links) {
-      const expires = record.access?.expiresAt;
-      if (expires && Date.parse(expires) <= now()) {
+    for (const [id, link] of links) {
+      const { version, change: record } = link;
+      if (expired(link)) {
         await change(
           { kind: "revoke", id: record.peer.id, expectedVersion: version },
           actor,
           () => links.get(id)?.version === version,
         );
-      }
+      } else flushUse(link);
     }
   }
   function canMoveThreads(id: string, direction: "send" | "receive") {
@@ -311,6 +395,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         readThreads: peerGrantReadThreadsScope(peer),
         mayDo: peerAgentsMayDo(peer),
         current: () => active(id) === record,
+        used: () => used(id, record),
         threadActions: (input) => {
           if (active(id) !== record) return { status: "refused" };
           const decision = peerThreadActionAllowed({ peer, ...input });
@@ -327,6 +412,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
             self: record.localId,
             member: memberFor(record.peer),
             current: () => active(id) === record,
+            used: () => used(id, record),
           }
         : { status: "refused", kind: "not-in-roster" };
     },

@@ -290,6 +290,94 @@ function makeAskerService(
 }
 
 describe("standalone computers", () => {
+  it("remembers successful use at both ends and ends access at the earlier of the idle and fixed deadlines", async () => {
+    const network = new HubTestNetwork();
+    const start = Date.now();
+    let time = start;
+    const now = () => time;
+    const day = 86_400_000;
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      now,
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      now,
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    const a = laptop.direct.endpoint();
+    const b = studio.direct.endpoint();
+    if (!a || !b) throw new Error("Missing listener");
+    for (const [host, peer] of [
+      [laptop, b],
+      [studio, a],
+    ] as const) {
+      const command = decodeComputerLinkCommand({
+        kind: "approve",
+        peer,
+        expectedVersion: 0,
+        access: {
+          incoming: host === studio ? "view" : "off",
+          outgoing: host === laptop,
+          projects: [grantedProjectId],
+          sendMoves: false,
+          receiveMoves: false,
+          inactivityDays: 1,
+          ...(host === studio ? { expiresAt: new Date(start + day).toISOString() } : {}),
+        },
+      });
+      if (command.kind !== "approve") throw new Error("Missing approval");
+      expect(await host.direct.change(command, actor, () => true)).toMatchObject({
+        status: "saved",
+      });
+    }
+    time += 5000;
+    expect(await laptop.remoteThreads.reachable(b.id)).toBe(true);
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("granted");
+    expect(
+      (await laptop.remoteThreads.read(b.id, ungrantedProjectId, ungrantedThreadId)).status,
+    ).toBe("refused");
+    for (const host of [laptop, studio])
+      expect(host.direct.inventory().links[0]).not.toHaveProperty("lastUsedAt");
+    const first = new Date(time).toISOString();
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    time += 5000;
+    expect((await laptop.remoteThreads.read(b.id, grantedProjectId, remoteThreadId)).status).toBe(
+      "read",
+    );
+    const last = new Date(time).toISOString();
+    for (const host of [laptop, studio]) {
+      expect(host.direct.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
+      const rows = host.connection
+        .prepare("SELECT payload_json FROM event_journal WHERE aggregate_type = ?")
+        .all("direct-computer-link-use") as ReadonlyArray<{ readonly payload_json: string }>;
+      expect(rows.map((row) => JSON.parse(row.payload_json))).toEqual([
+        { linkVersion: 1, lastUsedAt: first },
+      ]);
+    }
+    time += 3_600_000;
+    await laptop.direct.expire(actor);
+    await studio.direct.expire(actor);
+    const outgoing = laptop.reopenLinks();
+    const incoming = studio.reopenLinks();
+    expect(outgoing.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
+    expect(incoming.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
+    time = start + day;
+    expect(incoming.inventory().links[0]?.access).toBeNull();
+    expect(outgoing.outgoing(b.id, 1)).toBe(true);
+    time = Date.parse(last) + day;
+    expect(outgoing.outgoing(b.id, 1)).toBe(false);
+    await outgoing.expire(actor);
+    time = start;
+    expect(laptop.reopenLinks().inventory().links[0]).toMatchObject({ version: 2, access: null });
+  });
   it("replays grants and revocations, and holds running work when access expires", async () => {
     const network = new HubTestNetwork();
     let time = Date.now();

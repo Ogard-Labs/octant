@@ -30,6 +30,14 @@ between neighbors. An existing membership can coexist with these links.
   Ending access on this computer works while the other computer is offline.
   Expiry and revocation hold affected work. Neither restores an older
   introduction. Keep existing device pairings separate.
+- Show last use for the current grant on each computer. An optional idle
+  limit of 1, 7, 30 or 90 days runs from approval or the most recent
+  successful authorized use. A fixed expiry always wins if earlier.
+  Inspecting permissions, checking connectivity and refused requests do
+  not extend a link. Successful reads, including live previews, count.
+  Record only the grant version and time in a separate journal stream.
+  Save first use immediately and coalesce subsequent writes over 15 minutes.
+  After a crash the restored time can be earlier, shortening the idle period.
 - In a local desktop window, the person can preview up to 32 recent open
   Work and Code threads on an authorized computer, including delegated work.
   Follow one thread to read its 12 most recent messages within the signed

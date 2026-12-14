@@ -1,3 +1,4 @@
+import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   decodeComputerPullRequestScope,
   decodeSharedPullRequestResult,
@@ -121,14 +122,14 @@ export function ComputerPullRequestSharing({
       </label>
       {busy && <span role="status">Checking repository and account…</span>}
       {error && (
-        <span role="alert">
+        <OctantAlert tone="warning">
           Choose a connected Code Project with a signed-in repository account.
-        </span>
+        </OctantAlert>
       )}
       {mismatch ? (
-        <span role="alert">
+        <OctantAlert tone="warning">
           The two choices differ. Turn sharing off and select the Project again.
-        </span>
+        </OctantAlert>
       ) : (
         scope && (
           <>

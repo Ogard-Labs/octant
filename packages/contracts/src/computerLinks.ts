@@ -68,6 +68,7 @@ export const decodeSharedPullRequestResult = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+export const COMPUTER_LINK_INACTIVITY_DAYS = [1, 7, 30, 90] as const;
 export const ComputerLinkAccess = Schema.Struct({
   incoming: Schema.Literals(["off", "view", "ask", "full"]),
   outgoing: Schema.Boolean,
@@ -78,6 +79,7 @@ export const ComputerLinkAccess = Schema.Struct({
   offerPullRequests: Schema.optional(pullRequestGrant),
   usePullRequests: Schema.optional(pullRequestGrant),
   expiresAt: Schema.optional(UtcTimestamp),
+  inactivityDays: Schema.optional(Schema.Literals(COMPUTER_LINK_INACTIVITY_DAYS)),
 });
 export type ComputerLinkAccess = typeof ComputerLinkAccess.Type;
 
@@ -130,11 +132,26 @@ export const decodeComputerLinkChanged = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+export const COMPUTER_LINK_USED = "remote.computer-link-used@1";
+export const ComputerLinkUsed = Schema.Struct({
+  linkVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  lastUsedAt: UtcTimestamp,
+});
+export const decodeComputerLinkUsed = Schema.decodeUnknownSync(
+  ComputerLinkUsed,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const ComputerLinkInventory = Schema.Struct({
   endpoint: Schema.NullOr(ComputerEndpoint),
   projects: Schema.Array(Schema.Struct({ id: ProjectId, name: Schema.String })),
   links: Schema.Array(
-    Schema.Struct({ peer: ComputerEndpoint, access: Schema.NullOr(ComputerLinkAccess), version }),
+    Schema.Struct({
+      peer: ComputerEndpoint,
+      access: Schema.NullOr(ComputerLinkAccess),
+      version,
+      lastUsedAt: Schema.optional(UtcTimestamp),
+    }),
   ),
 });
 export type ComputerLinkInventory = typeof ComputerLinkInventory.Type;

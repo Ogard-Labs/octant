@@ -13,6 +13,7 @@ import { decodeHostId } from "@octant/contracts/host";
 import type { MachineConnectionMapInput } from "@octant/domain";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
 import { MoveLinkReview } from "./MoveLinkReview";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
 import { HostFederationStackContext } from "./useHostFederationLifecycle";
 
@@ -114,6 +115,7 @@ describe("MachineConnectionsMap", () => {
     };
     const access = {
       incoming: "view",
+      inactivityDays: 30,
       outgoing: false,
       projects: "all",
       sendMoves: false,
@@ -128,7 +130,14 @@ describe("MachineConnectionsMap", () => {
             status: 200,
             body: {
               endpoint: null,
-              links: [{ peer, version: 7, access: writes.length ? null : access }],
+              links: [
+                {
+                  peer,
+                  version: 7,
+                  access: writes.length ? null : access,
+                  lastUsedAt: "2026-12-01T11:30:00.000Z",
+                },
+              ],
               projects: [],
             },
           };
@@ -137,6 +146,8 @@ describe("MachineConnectionsMap", () => {
       },
     };
     render(<MachineConnectionsMap hub={hub} />);
+    expect(await screen.findByText(/Last used/)).toHaveTextContent("30 days without use");
+    expect(writes).toHaveLength(0);
     await user.click(
       await screen.findByRole("button", { name: "Revoke Travel computer on this computer" }),
     );
@@ -236,6 +247,16 @@ describe("MachineConnectionsMap", () => {
       await user.click(screen.getByRole("button", { name: "List" }));
       await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
       const approve = await screen.findByRole("button", { name: "Approve link" });
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Inactivity limit on Studio" }),
+        "7 days without use",
+      );
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Expiry on Studio" }),
+        "24 hours",
+      );
       expect(writes).toEqual([]);
       await user.click(approve);
       expect(await screen.findByText(/Access changed/)).toBeVisible();
@@ -248,6 +269,8 @@ describe("MachineConnectionsMap", () => {
           peer: laptop,
           access: expect.objectContaining({
             incoming: "view",
+            inactivityDays: 7,
+            expiresAt: expect.any(String),
             outgoing: false,
             receiveMoves: false,
           }),

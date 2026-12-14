@@ -1,4 +1,5 @@
 import {
+  COMPUTER_LINK_INACTIVITY_DAYS,
   decodeComputerLinkInventory,
   decodeUtcTimestamp,
   type ComputerEndpoint,
@@ -85,6 +86,18 @@ function editing(
   );
 }
 
+function inactivityLabel(days: number) {
+  return days === 1 ? "1 day without use" : days + " days without use";
+}
+
+const inactivityOptions = [
+  { id: "never", label: "No inactivity limit" },
+  ...COMPUTER_LINK_INACTIVITY_DAYS.map((days) => ({
+    id: String(days),
+    label: inactivityLabel(days),
+  })),
+];
+
 function AccessFields({
   computer,
   peer,
@@ -97,7 +110,8 @@ function AccessFields({
   readonly onChange: (value: ComputerLinkAccess) => void;
 }) {
   const id = useId();
-  const { projects, incoming, expiresAt } = access;
+  const { projects, incoming, expiresAt, inactivityDays } = access;
+  const saved = computer.links.find((item) => item.peer.id === peer.id);
   const path = peer.name + " → " + computer.endpoint.name;
   return (
     <div className="connections-map__list-copy">
@@ -179,7 +193,7 @@ function AccessFields({
             ...(expiresAt
               ? [{ id: "current", label: "Until " + new Date(expiresAt).toLocaleString() }]
               : []),
-            { id: "never", label: "No expiry" },
+            { id: "never", label: "No fixed expiry" },
             { id: "day", label: "24 hours" },
             { id: "week", label: "7 days" },
           ]}
@@ -197,7 +211,28 @@ function AccessFields({
             }
           }}
         />
+        <OctantSelectField
+          id={id + "-inactivity"}
+          aria-label={"Inactivity limit on " + computer.endpoint.name}
+          value={inactivityDays ? String(inactivityDays) : "never"}
+          options={inactivityOptions}
+          onValueChange={(value) => {
+            const days = COMPUTER_LINK_INACTIVITY_DAYS.find((day) => String(day) === value);
+            if (days !== undefined) onChange({ ...access, inactivityDays: days });
+            if (value === "never") {
+              const { inactivityDays: _, ...rest } = access;
+              onChange(rest);
+            }
+          }}
+        />
       </div>
+      {saved?.access && (
+        <span className="connections-map__node-meta">
+          {saved.lastUsedAt
+            ? "Last used " + new Date(saved.lastUsedAt).toLocaleString()
+            : "No recorded use under this approval."}
+        </span>
+      )}
     </div>
   );
 }
@@ -284,7 +319,15 @@ export function SavedComputerLinks({
                     : undefined,
                   access.expiresAt
                     ? "Until " + new Date(access.expiresAt).toLocaleString()
-                    : "No expiry",
+                    : access.inactivityDays
+                      ? undefined
+                      : "No expiry",
+                  access.inactivityDays
+                    ? "Expires after " + inactivityLabel(access.inactivityDays)
+                    : undefined,
+                  link.lastUsedAt
+                    ? "Last used " + new Date(link.lastUsedAt).toLocaleString()
+                    : "No recorded use under this approval",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -454,6 +497,12 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       {moves && (
         <span className="connections-map__node-meta">
           This approves a link. You will review the thread separately before moving it.
+        </span>
+      )}
+      {(a.inactivityDays || b.inactivityDays) && (
+        <span className="connections-map__node-meta">
+          Inactivity starts at approval and resets after successful use in either direction. A fixed
+          expiry still applies.
         </span>
       )}
       <AccessFields

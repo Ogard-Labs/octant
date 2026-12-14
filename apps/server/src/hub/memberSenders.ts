@@ -47,6 +47,8 @@ export type AuthenticatedMemberSender =
       readonly readThreads: EffectiveReadThreadsScope | undefined;
       /** False when the direct grant changed during an asynchronous read. */
       readonly current?: () => boolean;
+      /** Called only for a successful operation, never discovery or authentication alone. */
+      readonly used?: () => void;
       /** What this member's agents may do here, as this computer tells them. */
       readonly mayDo: PeerAgentsMayDo;
       /** Whether this member's agent may take a thread action here, and at most at what level. */
@@ -61,7 +63,10 @@ export type AuthenticatedMemberSender =
 export interface HubMemberSenders {
   readonly canMoveThreads?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
-  readonly target: (memberId: string) => MemberTarget & { readonly current?: () => boolean };
+  readonly target: (memberId: string) => MemberTarget & {
+    readonly current?: () => boolean;
+    readonly used?: () => void;
+  };
   /** Other full members (spoke, standby-hub, hub; never guest or self) in the current roster. */
   readonly listFullMembers: () => ReadonlyArray<{
     readonly memberId: HubMemberId;

@@ -244,6 +244,7 @@ export class PeerThreadsService {
       returnedBytes: byteLength(response),
     });
     if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
     return { status: "listed", response };
   }
 
@@ -294,6 +295,7 @@ export class PeerThreadsService {
       returnedBytes: byteLength(response),
     });
     if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
     return { status: "read", response };
   }
 
@@ -331,6 +333,7 @@ export class PeerThreadsService {
       returnedBytes: byteLength(response),
     });
     if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
     return { status: "state", response };
   }
 
@@ -535,6 +538,7 @@ export class PeerThreadsService {
         .catch(() => undefined);
     }
     if (!recorded) return { status: "refused", kind: "unavailable" };
+    if (!outcome.isError) sender.used?.();
     return {
       status: "acted",
       response: {
@@ -587,6 +591,7 @@ export class PeerThreadsService {
     if (!this.#recordAction(actions, { ...entry, outcome: outcome.isError ? "failed" : "done" })) {
       return { status: "refused", kind: "unavailable" };
     }
+    if (!outcome.isError) sender.used?.();
     return { status: "acted", response: { result: outcome.result, isError: outcome.isError } };
   }
 

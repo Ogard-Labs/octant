@@ -106,11 +106,15 @@ export function createSharedPullRequests(options: {
     try {
       const result = decodeSharedPullRequestResult(await sent.response.json());
       if (!current() || !target.current()) return denied;
-      if (result.status === "read")
-        return command.request.kind === "read" && result.number === command.request.number
-          ? { ...result, canComment: result.canComment && grant.level === "act" }
-          : denied;
-      return command.request.kind === "review-comment" ? result : denied;
+      if (result.status === "read") {
+        if (command.request.kind !== "read" || result.number !== command.request.number)
+          return denied;
+        target.used?.();
+        return { ...result, canComment: result.canComment && grant.level === "act" };
+      }
+      if (command.request.kind !== "review-comment" || result.status !== "done") return denied;
+      target.used?.();
+      return result;
     } catch {
       return denied;
     }
@@ -215,6 +219,7 @@ export function createSharedPullRequests(options: {
       request.signal,
       sender.current,
     ).catch(() => denied);
+    if (result.status !== "refused") sender.used?.();
     return Response.json(result, { headers: { "cache-control": "no-store" } });
   }
   return { scope, execute, route };

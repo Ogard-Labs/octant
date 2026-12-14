@@ -127,7 +127,7 @@ export type RemoteThreadsGrantResult =
     };
 
 type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
-  | { readonly status: "ok"; readonly body: string }
+  | { readonly status: "ok"; readonly body: string; readonly used: (() => void) | undefined }
   | {
       readonly status: "refused";
       readonly kind: TTransport | "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
@@ -203,7 +203,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         // caller's reservation and never return data under an old grant.
         return { status: "refused", kind: "unavailable" };
       }
-      return { status: "ok", body: response };
+      return { status: "ok", body: response, used: resolved.used };
     } catch {
       return { status: "refused", kind: onTransportFailure };
     }
@@ -226,6 +226,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
           return parsed !== undefined && String(parsed.memberId) === String(memberId);
         });
         if (!allMatch) return { status: "refused", kind: "unavailable" };
+        sent.used?.();
         return { status: "listed", response };
       } catch {
         return { status: "refused", kind: "unavailable" };
@@ -257,6 +258,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         if (response.reference !== expectedRef) {
           return { status: "refused", kind: "unavailable" };
         }
+        sent.used?.();
         return { status: "read", response };
       } catch {
         return { status: "refused", kind: "unavailable" };
@@ -280,7 +282,9 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return { status: "refused", kind: sent.timedOut === true ? "no-answer" : sent.kind };
       }
       try {
-        return { status: "acted", response: decodePeerThreadActResponse(JSON.parse(sent.body)) };
+        const response = decodePeerThreadActResponse(JSON.parse(sent.body));
+        if (!response.isError) sent.used?.();
+        return { status: "acted", response };
       } catch {
         return { status: "refused", kind: "unavailable" };
       }
@@ -296,6 +300,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       if (sent.status === "refused") return sent;
       try {
         const response = decodePeerThreadStateResponse(JSON.parse(sent.body));
+        sent.used?.();
         return { status: "state", response };
       } catch {
         return { status: "refused", kind: "unavailable" };

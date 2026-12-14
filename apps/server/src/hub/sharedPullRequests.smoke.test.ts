@@ -113,6 +113,7 @@ it("reads and comments on the approved revision only through two matching direct
     status: "saved",
   });
   expect(await run("read")).toMatchObject({ status: "refused" });
+  expect(first.direct.inventory().links[0]).not.toHaveProperty("lastUsedAt");
   expect(await change(other, first, { ...offer, incoming: "view" })).toMatchObject({
     status: "refused",
   });
@@ -121,6 +122,12 @@ it("reads and comments on the approved revision only through two matching direct
   ).toMatchObject({ status: "refused" });
   expect(await change(other, first, offer)).toMatchObject({ status: "saved" });
   const preview = await run("read");
+  for (const host of [first, other]) {
+    expect(host.reopenLinks().inventory().links[0]).toMatchObject({
+      version: 1,
+      lastUsedAt: expect.any(String),
+    });
+  }
   expect(preview).toEqual({
     status: "read",
     headSha,

@@ -259,6 +259,8 @@ own person paired makes; the server reads each value where it applies.
 pairing separately from any background access between computers. Review
 each direction, Project scope, expiry and thread moves before saving. A
 saved link can be revoked here without reconnecting to the other computer.
+Each computer can also end a link after a fixed interval or after a period
+without use. Show its last use and both limits in the saved link.
 
 **Load balancing** is off by default in each desktop client. For ordinary
 new Code drafts the person may link specific local and remote Projects and
