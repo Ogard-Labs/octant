@@ -163,6 +163,7 @@ import { personalWorkMoves } from "../environment/personalWorkMoves";
 import { personalCodeMoves } from "../environment/personalCodeMoves";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
 import { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import { receivedMoves } from "../environment/receivedMoves";
 import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRoutes";
 import {
   ACTING_FOR_ANOTHER_COMPUTER,
@@ -2381,6 +2382,15 @@ export function wireRemote(deps: RemoteDependencies) {
   };
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
     transfer: personalMoves,
+    received: (windowId) =>
+      receivedMoves({
+        persistence,
+        work: workThreadProjection,
+        workspace: persistence.readWindowWorkspace(windowId)?.workspace,
+        self: movesTransport.self(),
+        sourceName: directLinks.moveSourceName,
+        listsChat: (id) => deps.chatService.listsActiveThread(id),
+      }),
     windowAuthorityStore,
     links: computerLinks,
     authorizeThread: ({ thread, windowId }) =>

@@ -3,10 +3,33 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createMobileThreadMoveRequestClient,
   createThreadMoveRequestClient,
+  readReceivedMoves,
 } from "./threadMoveRequestClient";
 
 const thread = { mode: "work", threadId: "00000000-0000-4000-8000-000000000021" } as const;
 const requestId = "00000000-0000-4000-8000-000000000031" as ComputerLinkRequestId;
+
+it("keeps received thread lookups local to the window and rejects extra content", async () => {
+  const item = { ...thread, from: "Laptop" };
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json([item]))
+    .mockResolvedValueOnce(Response.json([{ ...item, history: ["secret"] }]));
+  try {
+    const baseUrl = "http://127.0.0.1:4100";
+    const options = { fetch: globalThis.fetch, baseUrl, windowCapability: "cap" };
+    const signal = new AbortController().signal;
+    expect(await readReceivedMoves(options, signal)).toEqual([item]);
+    expect(fetch).toHaveBeenCalledWith(new URL("/api/thread-move-requests/received", baseUrl), {
+      signal,
+      redirect: "error",
+      headers: { "x-octant-window-capability": "cap" },
+    });
+    expect(await readReceivedMoves(options, signal)).toBeUndefined();
+  } finally {
+    fetch.mockRestore();
+  }
+});
 
 function client(respond: () => Promise<Response>) {
   const fetch = vi.fn((_url: string, _init: RequestInit) => respond());

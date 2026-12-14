@@ -1,5 +1,6 @@
 import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import { receivedMoves } from "../environment/receivedMoves";
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import {
   connectorAppKeeper,
@@ -17236,8 +17237,44 @@ describe("moving a personal conversation", () => {
       return (action: Parameters<PersonalThreadMoves["command"]>[0]) =>
         fromBox.command(action, actor, () => true);
     };
-    return { laptop, box, access, threadId, command, preview, confirm, send, returning, source };
+    const received = (visible = true) =>
+      receivedMoves({
+        persistence: box.persistence,
+        self: destination,
+        workspace: undefined,
+        sourceName: (peer) => (peer === source && access.receive ? "Laptop" : undefined),
+        listsChat: (id) => visible && box.service.listsActiveThread(id),
+      });
+    return {
+      laptop,
+      box,
+      access,
+      threadId,
+      command,
+      preview,
+      confirm,
+      send,
+      returning,
+      source,
+      received,
+    };
   }
+
+  it("lists only an activated and still visible receipt from a permitted computer", async () => {
+    const { access, threadId, command, confirm, received } = await pair();
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending" });
+    expect(received()).toEqual([]);
+    access.lost = "";
+    const result = await command({ kind: "retry", threadId });
+    if (result.status !== "complete") throw new Error("Move did not finish.");
+    expect(received()).toEqual([
+      { mode: "chat", threadId: result.destinationThreadId, from: "Laptop" },
+    ]);
+    expect(received(false)).toEqual([]);
+    access.receive = false;
+    expect(received()).toEqual([]);
+  });
 
   it("offers a return only with a reverse grant and keeps one writer through a round trip", async () => {
     const { laptop, command, confirm, returning, source, send } = await pair();

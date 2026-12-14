@@ -4,6 +4,52 @@ import { PERSONAL_MOVE_COMMAND_PATH } from "@octant/contracts/thread-move-reques
 import { expect, it, vi } from "vitest";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createThreadMoveRequestRouteHandler } from "./threadMoveRequestRoutes";
+import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
+import { Schema } from "effect";
+import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
+
+it("lists received threads only for the authenticated local window without accepting a caller scope", async () => {
+  const store = new WindowAuthorityStore();
+  const capability = "A".repeat(43);
+  const windowId = decodeWindowId(randomUUID());
+  store.register({ windowId, capability, now: 1 });
+  const rows = [{ mode: "chat" as const, threadId: randomUUID(), from: "Laptop" }];
+  const received = vi.fn(() => rows);
+  const route = createThreadMoveRequestRouteHandler({
+    windowAuthorityStore: store,
+    received,
+    authorizeThread: () => false,
+    now: () => 2,
+  });
+  const read = (token: string, query = "") =>
+    route(
+      new Request("http://127.0.0.1/api/thread-move-requests/received" + query, {
+        headers: { "x-octant-window-capability": token },
+      }),
+    );
+  expect((await read(""))?.status).toBe(401);
+  const remote = new Request("http://127.0.0.1/api/thread-move-requests/received");
+  bindPrincipalRouteContext(remote, {
+    scopeId: windowId,
+    principal: createRemoteDevicePrincipal({
+      hostId: decodeStableHostId(randomUUID()),
+      deviceId: Schema.decodeUnknownSync(DeviceId)(randomUUID()),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(randomUUID()),
+      credentialGeneration: 1,
+      origin: "https://example.invalid",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      admittedBy: "host-person",
+    }),
+  });
+  expect((await route(remote))?.status).toBe(403);
+  expect((await read(capability, "?windowId=other"))?.status).toBe(401);
+  expect((await read(capability, "?mode=work"))?.status).toBe(400);
+  expect(received).not.toHaveBeenCalled();
+  expect(await (await read(capability))?.json()).toEqual(rows);
+  expect(received).toHaveBeenCalledExactlyOnceWith(windowId);
+});
 
 it("keeps transfer commands on an authenticated window and rejects unreviewed extra fields", async () => {
   const store = new WindowAuthorityStore();

@@ -48,6 +48,9 @@ import { ThreadExportService } from "../threadExportService";
 import { personalCodeMoves } from "./personalCodeMoves";
 import { personalMoveHistory } from "./personalMoveHistory";
 import { PersonalThreadMoves } from "./personalThreadMoves";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
+import { receivedMoves } from "./receivedMoves";
 
 const exec = promisify(execFile);
 const git = async (...args: string[]) =>
@@ -395,6 +398,26 @@ it("moves Code once across two local clones, even if the destination receipt is 
         if (result.status !== "complete") throw new Error("Retry did not recover the receipt.");
         expect(await run({ kind: "retry", threadId })).toEqual(result);
         const id = decodeCodeThreadId(result.destinationThreadId);
+        const workspace = defaultWindowWorkspace(target.windowId);
+        const received = {
+          persistence: targetDb,
+          self: target.id,
+          sourceName: (peer: string) => (peer === source.id ? "Laptop" : undefined),
+          listsChat: () => false,
+        };
+        expect(receivedMoves({ ...received, workspace })).toEqual([]);
+        expect(
+          receivedMoves({
+            ...received,
+            workspace: {
+              ...workspace,
+              contextByMode: {
+                ...workspace.contextByMode,
+                code: contextKeyForProject("code", LOCAL_HOST_ID, target.projectId, devbox),
+              },
+            },
+          }),
+        ).toEqual([{ mode: "code", threadId: id, from: "Laptop" }]);
         const { thread, checkout } = await target.service.read(target.windowId, id);
         expect(thread).toMatchObject({
           strict: true,

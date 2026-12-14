@@ -35,6 +35,9 @@ import { WorkThreadProjection } from "../work/workThreadProjection";
 import { WorkThreadService } from "../work/workThreadService";
 import { PersonalThreadMoves } from "./personalThreadMoves";
 import { personalWorkMoves } from "./personalWorkMoves";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
+import { receivedMoves } from "./receivedMoves";
 
 const now = "2026-12-14T08:00:00.000Z";
 const clock = () => now;
@@ -306,6 +309,32 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
         expect(target.projection.list()).toHaveLength(1);
         const [moved] = target.projection.list();
         if (!moved) throw new Error("Expected a thread");
+        const workspace = defaultWindowWorkspace(target.windowId);
+        const received = {
+          persistence: b,
+          self: target.id,
+          work: target.projection,
+          sourceName: (peer: string) => (peer === source.id ? "Laptop" : undefined),
+          listsChat: () => false,
+        };
+        expect(receivedMoves({ ...received, workspace })).toEqual([]);
+        expect(
+          receivedMoves({
+            ...received,
+            workspace: {
+              ...workspace,
+              contextByMode: {
+                ...workspace.contextByMode,
+                work: contextKeyForProject(
+                  "work",
+                  LOCAL_HOST_ID,
+                  target.projectId,
+                  join(root, "target"),
+                ),
+              },
+            },
+          }),
+        ).toEqual([{ mode: "work", threadId: moved.id, from: "Laptop" }]);
         expect(moved).toMatchObject({
           access: "plan",
           strict: true,

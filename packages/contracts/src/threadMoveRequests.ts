@@ -352,6 +352,18 @@ export const decodePersonalMoveReply = Schema.decodeUnknownSync(
 export const PERSONAL_MOVE_PATH = "/api/hub/peer/threads/move";
 export const PERSONAL_MOVE_MAX_BYTES = 4 * 1024 * 1024;
 export const PERSONAL_MOVE_COMMAND_PATH = "/api/thread-move-requests/transfer";
+export const RECEIVED_MOVES_PATH = "/api/thread-move-requests/received";
+
+/** Only local navigation ids. The window already has the titles of threads it can show. */
+export const ReceivedMoves = Schema.Array(
+  Schema.Struct({
+    mode: OctantMode,
+    threadId: GuidString,
+    from: bounded(256),
+  }),
+).check(Schema.isMaxLength(32));
+export type ReceivedMoves = typeof ReceivedMoves.Type;
+export const decodeReceivedMoves = Schema.decodeUnknownSync(ReceivedMoves, STRICT_DECODE_OPTIONS);
 
 export const PersonalMoveHistory = Schema.Struct({
   contentId: GuidString,

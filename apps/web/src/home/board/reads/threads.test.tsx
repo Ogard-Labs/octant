@@ -363,3 +363,46 @@ describe("Pinned threads on Home", () => {
     expect(tile.querySelectorAll(".home-tile__slot")).toHaveLength(3);
   });
 });
+
+describe("Handovers on Home", () => {
+  it("opens the exact local thread from a received move and drops it after access ends", async () => {
+    const user = userEvent.setup();
+    const base = boardSources();
+    const opened = vi.fn();
+    const entry = thread(5);
+    const handovers = vi.fn(async () => [
+      { mode: "code" as const, threadId: entry.thread.threadId, from: "Laptop" },
+      { mode: "chat" as const, threadId: "thread-4", from: "Other mode" },
+      { mode: "code" as const, threadId: "thread-3", from: "No longer listed" },
+    ]);
+    const sources = {
+      ...base,
+      handovers,
+      recentWork: {
+        ...base.recentWork,
+        threads: [thread(4), entry],
+        onOpenThread: opened,
+      },
+    };
+    const { rerenderWidget } = renderWidget("handovers", "wide", sources);
+    const tile = await findWidget("Handovers");
+    const row = await within(tile).findByRole("button", { name: /Task 5/ });
+    expect(row).toHaveTextContent("Laptop");
+    expect(within(tile).queryByText("Task 4")).toBeNull();
+    await user.click(row);
+    expect(opened).toHaveBeenCalledExactlyOnceWith(entry);
+    handovers.mockResolvedValue([]);
+    rerenderWidget(sources, 1);
+    expect(await within(tile).findByText("No handovers waiting.")).toBeVisible();
+    expect(within(tile).queryByRole("button", { name: /Task 5/ })).toBeNull();
+  });
+
+  it("keeps the handover read unavailable outside a desktop window", async () => {
+    renderWidget("handovers", "wide", boardSources());
+    expect(
+      await within(await findWidget("Handovers")).findByText(
+        "Handovers continue in the desktop app.",
+      ),
+    ).toBeVisible();
+  });
+});

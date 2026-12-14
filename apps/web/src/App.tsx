@@ -8374,6 +8374,7 @@ function LaunchedShell(
     hostFederationTransports,
     hostResourceClient,
     isDesktop: props.hostBridge !== undefined,
+    windowCapability: props.projectWindowCapability,
     loadCodeBoard,
     needsYouAskClients,
     otherComputerAsks,

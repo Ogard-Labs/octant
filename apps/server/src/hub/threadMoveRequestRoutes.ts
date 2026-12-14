@@ -6,6 +6,8 @@
 import { type EventActor, type MovedThreadReference, type WindowId } from "@octant/contracts";
 import {
   PERSONAL_MOVE_COMMAND_PATH,
+  RECEIVED_MOVES_PATH,
+  type ReceivedMoves,
   decodePersonalMoveCommand,
   decodeMovedThreadReference,
   decodeThreadMoveRequestCommand,
@@ -32,6 +34,7 @@ export const THREAD_MOVE_REQUEST_ROUTES = {
 const MAX_BODY_BYTES = 4_096;
 
 export interface ThreadMoveRequestRouteOptions {
+  readonly received?: (windowId: WindowId) => ReceivedMoves;
   readonly transfer?: Pick<PersonalThreadMoves, "command">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** The agent's request that the person link a computer. */
@@ -48,8 +51,9 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const read = url.pathname === THREAD_MOVE_REQUEST_ROUTES.read;
+    const received = url.pathname === RECEIVED_MOVES_PATH;
     const transfer = url.pathname === PERSONAL_MOVE_COMMAND_PATH;
-    if (!transfer && !read && url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands)
+    if (!received && !transfer && !read && url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands)
       return undefined;
     const origin = request.headers.get("origin");
     if (
@@ -61,7 +65,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: headers(origin) });
     }
-    if (read ? request.method !== "GET" : request.method !== "POST") {
+    if (read || received ? request.method !== "GET" : request.method !== "POST") {
       return respond({ error: "Computer link card method is not supported." }, 405, origin);
     }
     // An agent's grant never answers a computer link card, as it never answers an approval.
@@ -78,6 +82,20 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         store: options.windowAuthorityStore,
         now: (options.now ?? Date.now)(),
       });
+      if (received) {
+        if (
+          !options.received ||
+          context.principal.kind !== "local-window" ||
+          !boundPrincipalIsThePerson(request)
+        )
+          return respond(
+            { error: "A local window is required to list received threads." },
+            403,
+            origin,
+          );
+        if (url.search) return respond({ error: "Received threads take no scope." }, 400, origin);
+        return respond(options.received(context.scopeId), 200, origin);
+      }
       if (transfer) {
         if (
           !options.transfer ||
