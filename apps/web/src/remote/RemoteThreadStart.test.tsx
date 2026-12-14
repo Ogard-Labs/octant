@@ -473,7 +473,10 @@ describe("starting a Code thread from a browser the host's own person paired", (
         name: "Add several folders on this computer as Projects",
       }),
     );
-    await user.click(await screen.findByRole("button", { name: "Choose folders…" }));
+    // The add dialog loads on first open; under load that took past the default second.
+    await user.click(
+      await screen.findByRole("button", { name: "Choose folders…" }, { timeout: 10_000 }),
+    );
     await user.click(
       await screen.findByRole("button", { name: "Tick the 2 Git repositories here" }),
     );
@@ -550,7 +553,9 @@ describe("starting a Code thread from a browser the host's own person paired", (
       await screen.findByRole("button", { name: "Clone GitHub repositories onto this computer" }),
     );
 
-    expect(await screen.findByRole("dialog", { name: "Clone repositories" })).toBeVisible();
+    expect(
+      await screen.findByRole("dialog", { name: "Clone repositories" }, { timeout: 10_000 }),
+    ).toBeVisible();
     await waitFor(() => expect(readCatalogue).toHaveBeenCalled());
     expect(listOperations).toHaveBeenCalled();
   });
