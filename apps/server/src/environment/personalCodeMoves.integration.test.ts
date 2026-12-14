@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -370,7 +370,18 @@ it("moves Code once across two local clones, even if the destination receipt is 
           });
         const run = (command: Parameters<PersonalThreadMoves["command"]>[0]) =>
           sender().command(command, actor, () => true, source.windowId);
-        const review = await run({ kind: "preview", threadId, destination: target.id });
+        const preview = { kind: "preview", threadId, destination: target.id } as const;
+        const unsaved = join(devbox, "private-notes.md");
+        await writeFile(unsaved, "Private text stays here.");
+        const blocked = await run(preview);
+        expect(blocked).toMatchObject({
+          status: "refused",
+          message: expect.stringMatching(/destination.*working files/i),
+        });
+        expect(JSON.stringify(blocked)).not.toContain("private-notes");
+        expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
+        await rm(unsaved);
+        const review = await run(preview);
         expect(review).toMatchObject({
           status: "preview",
           turns: 1,

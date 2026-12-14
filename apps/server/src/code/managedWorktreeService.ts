@@ -1578,7 +1578,7 @@ function isFilesystemRoot(path: string): boolean {
   return resolved === dirname(resolved);
 }
 
-function isInsidePath(candidate: string, ancestor: string): boolean {
+export function isInsidePath(candidate: string, ancestor: string): boolean {
   const rel = relative(resolve(ancestor), resolve(candidate));
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }

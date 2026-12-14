@@ -2585,6 +2585,12 @@ On a received thread, label the original computer **Move back** only
 when it is eligible in the reverse direction. Verify the active receipt for
 this exact thread and apply the full preview, permission and ownership
 checks again. Earlier source copies stay read-only.
+A readiness check includes the conversation byte count. Every mode checks
+available space for durable journal writes on both computers, including
+staged text on the receiver. Failure to verify that space stops the move
+before release to protect recovery, even with Strict off. An estimate
+reserves no space and never replaces a durable receipt. Only fixed refusal
+reasons travel back to the sending host.
 The local command at `POST /api/thread-move-requests/transfer` checks the
 original window's authority again across network waits.
 

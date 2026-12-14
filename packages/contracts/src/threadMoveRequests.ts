@@ -317,6 +317,7 @@ export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
 export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("check"),
+    bytes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4_000_000 }))),
     checkout: Schema.optional(MoveCheckout),
     work: Schema.optional(MoveWorkSource),
   }),
@@ -337,6 +338,22 @@ export const decodePersonalMoveRequest = Schema.decodeUnknownSync(
   PersonalMoveRequest,
   STRICT_DECODE_OPTIONS,
 );
+// Only fixed reasons cross the link. Diagnostics, repository paths and space
+// estimates stay on the computer that made the observation.
+const MovePreflightIssue = Schema.Literals([
+  "origin",
+  "checkout",
+  "detached",
+  "dirty",
+  "nested",
+  "submodule",
+  "lfs",
+  "filter",
+  "revision",
+  "storage",
+  "location",
+]);
+export type MovePreflightIssue = typeof MovePreflightIssue.Type;
 export const PersonalMoveReply = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ready"),
@@ -346,7 +363,7 @@ export const PersonalMoveReply = Schema.Union([
     providerName: bounded(256),
     ...provider,
   }),
-  Schema.Struct({ status: Schema.Literal("refused") }),
+  Schema.Struct({ status: Schema.Literal("refused"), reason: Schema.optional(MovePreflightIssue) }),
   Schema.Struct({ status: Schema.Literal("cancelled"), moveId: GuidString }),
   Schema.Struct({
     status: Schema.Literals(["prepared", "active"]),

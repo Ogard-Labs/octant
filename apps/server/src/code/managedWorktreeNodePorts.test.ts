@@ -1401,12 +1401,13 @@ it("matches clean clones by origin and commit and refuses a new untracked file",
   const origin = "https://example.test/owner/project.git";
   await execFileAsync("git", ["-C", repository, "remote", "add", "origin", origin]);
   const source = await cleanMoveCheckout(repository);
-  expect(source).toMatchObject({ branch: "development" });
+  expect(source).toMatchObject({ checkout: { branch: "development" } });
+  if ("reason" in source) throw new Error("Expected a clean branch.");
   expect(JSON.stringify(source)).not.toContain(origin);
   const target = join(dirname(repository), "clone");
   await execFileAsync("git", ["clone", "--local", repository, target]);
   await execFileAsync("git", ["-C", target, "remote", "set-url", "origin", origin]);
-  expect(await cleanMoveCheckout(target)).toEqual(source);
+  expect(await cleanMoveCheckout(target)).toMatchObject({ checkout: source.checkout });
   const worktree = join(dirname(repository), "managed");
   await execFileAsync("git", [
     "-C",
@@ -1418,7 +1419,9 @@ it("matches clean clones by origin and commit and refuses a new untracked file",
     worktree,
     "HEAD",
   ]);
-  expect(await cleanMoveCheckout(worktree)).toEqual({ ...source, branch: "feature/branch" });
+  expect(await cleanMoveCheckout(worktree)).toMatchObject({
+    checkout: { ...source.checkout, branch: "feature/branch" },
+  });
   await execFileAsync("git", [
     "-C",
     target,
@@ -1427,7 +1430,75 @@ it("matches clean clones by origin and commit and refuses a new untracked file",
     "origin",
     "https://example.test/owner/other.git",
   ]);
-  expect((await cleanMoveCheckout(target))?.repository).not.toEqual(source?.repository);
+  expect(await cleanMoveCheckout(target)).toMatchObject({
+    checkout: { repository: expect.not.stringMatching(source.checkout.repository) },
+  });
   await writeFile(join(repository, "unsaved.txt"), "my changes");
-  expect(await cleanMoveCheckout(repository)).toBeUndefined();
+  expect(await cleanMoveCheckout(repository)).toEqual({ reason: "dirty" });
+});
+
+it("explains unsupported checkout states before attempting to move any working files", async () => {
+  const root = await realpath((await createRepository()).repository);
+  const git = async (...args: string[]) =>
+    execFileAsync(
+      "git",
+      [
+        "-C",
+        root,
+        "-c",
+        "user.name=Octant Test",
+        "-c",
+        "user.email=test@octant.local",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      {
+        env: {
+          ...process.env,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_TERMINAL_PROMPT: "0",
+        },
+      },
+    );
+  await git("remote", "add", "origin", "https://example.test/personal/project.git");
+  const branch = await cleanMoveCheckout(root);
+  if ("reason" in branch) throw new Error("Expected a clean branch");
+  await git("switch", "-c", "feature", "--track", "development");
+  await writeFile(join(root, "notes.txt"), "Ordinary text.");
+  await git("add", "notes.txt");
+  await git("commit", "-m", "Feature");
+  expect(await cleanMoveCheckout(root)).toMatchObject({ ahead: true, behind: false, bytes: 4096 });
+  await git("switch", "development");
+  await git("commit", "--allow-empty", "-m", "Elsewhere");
+  await git("switch", "feature");
+  expect(await cleanMoveCheckout(root)).toMatchObject({ ahead: true, behind: true });
+  expect(await cleanMoveCheckout(root, { ...branch.checkout, plan: false })).toEqual({
+    reason: "revision",
+  });
+  const nested = join(root, "another");
+  await git("init", "-b", "child", nested);
+  await git("-C", nested, "commit", "--allow-empty", "-m", "Nested");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "nested" });
+  await rm(nested, { recursive: true });
+  const head = (await git("rev-parse", "HEAD")).stdout.trim();
+  await git("update-index", "--add", "--cacheinfo", "160000," + head + ",sub");
+  await git("commit", "-m", "Gitlink");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "submodule" });
+  await git("rm", "--cached", "sub");
+  await writeFile(
+    join(root, "pointer.bin"),
+    "version https://git-lfs.github.com/spec/v1\noid sha256:" + "a".repeat(64) + "\nsize 10\n",
+  );
+  await git("add", "pointer.bin");
+  await git("commit", "-m", "Pointer");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "lfs" });
+  await git("rm", "pointer.bin");
+  await writeFile(join(root, ".gitattributes"), "*.mov filter=lfs diff=lfs merge=lfs -text\n");
+  await git("add", ".gitattributes");
+  await git("commit", "-m", "LFS");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "lfs" });
+  await git("switch", "--detach", head);
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "detached" });
 });

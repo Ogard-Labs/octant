@@ -22,6 +22,24 @@ apply with Strict off. The source rechecks its branch and conversation
 before release. The destination validates managed creation before accepting
 the text and rechecks the Project before activation.
 
+Preflight reads Git metadata, the index, commit and working status locally
+without fetching, invoking checkout filters or refreshing the index. It blocks
+unresolved Git operations, locked or incomplete checkouts, hidden index
+changes, nested untracked repositories, submodules, repository-defined
+filters and Git LFS rules or pointers. These cases can omit work, execute
+a repository program or create an incomplete checkout even with Strict off.
+Ignored files stay on the original computer. Selecting working files does
+not transfer them.
+
+Both copies must already have the same commit checked out. A different
+branch name or lack of a tracking branch alone does not block the move.
+If commits differ, local upstream information helps explain unpushed or
+diverging work. Octant never pushes or reconciles those branches. The
+destination checks its managed worktree location and estimates space from
+the local committed file sizes. Neither file names nor Git diagnostics are
+sent back. It rechecks before accepting the conversation and again before
+activation.
+
 Activation creates a new managed worktree from the exact local commit on a
 fresh branch. The move performs no fetch, push or file copy. The destination
 starts with Strict on to preserve protections across different host defaults.

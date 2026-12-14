@@ -532,6 +532,7 @@ function openFixture(options?: {
     clock: () => now,
   });
   const persistence = {
+    dataDirectory,
     connection,
     journal,
     projections: runtime.projections,
@@ -17157,12 +17158,15 @@ describe("moving a personal conversation", () => {
       lost: "",
       busy: false,
       startWorkOnCheck: false,
+      missingStorage: false,
       localVersion: 1,
       remoteVersion: 1,
     };
     const receiver = () =>
       new PersonalThreadMoves({
-        persistence: box.persistence,
+        persistence: access.missingStorage
+          ? { ...box.persistence, dataDirectory: join(box.dataDirectory, "unavailable") }
+          : box.persistence,
         chat: box.service,
         self: () => destination,
         permissionVersion: () => access.remoteVersion,
@@ -17276,6 +17280,14 @@ describe("moving a personal conversation", () => {
     expect(received()).toEqual([]);
   });
 
+  it("refuses a preview if the receiving computer cannot verify journal space", async () => {
+    const { access, preview } = await pair();
+    access.missingStorage = true;
+    expect(await preview()).toMatchObject({
+      status: "refused",
+      message: expect.stringMatching(/destination.*space/i),
+    });
+  });
   it("offers a return only with a reverse grant and keeps one writer through a round trip", async () => {
     const { laptop, command, confirm, returning, source, send } = await pair();
     const first = await command(await confirm());

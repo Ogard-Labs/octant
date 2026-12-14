@@ -31,11 +31,12 @@ import { redactHostSecrets } from "../process/secretRedaction";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves";
+import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./movePreflight";
 import { workMoveCommand, type personalWorkMoves } from "./personalWorkMoves";
 interface MoveOptions {
   readonly work?: ReturnType<typeof personalWorkMoves>;
   readonly code?: ReturnType<typeof personalCodeMoves>;
-  readonly persistence: Pick<PersistenceService, "journal" | "connection">;
+  readonly persistence: Pick<PersistenceService, "journal" | "connection" | "dataDirectory">;
   readonly chat: Pick<
     ChatService,
     "idleForMove" | "providerForMove" | "read" | "importMovedThread"
@@ -216,6 +217,7 @@ export class PersonalThreadMoves {
           readonly conversation: MovedConversation;
           readonly revision: number;
           readonly checkout?: MoveCheckout;
+          readonly upstream?: { readonly ahead: boolean; readonly behind: boolean };
           readonly work?: MoveWorkSource;
         } =
       code?.owns(threadId) && windowId
@@ -234,7 +236,17 @@ export class PersonalThreadMoves {
       return {
         error: "The conversation contains a private path or sensitive text. It stayed here.",
       } as const;
-    return { conversation, bytes, revision, digest: digest(body), checkout, work: input.work };
+    if (!(await moveSpaceAvailable(this.#options.persistence.dataDirectory, journalEstimate(0))))
+      return { error: movePreflightMessage("storage") } as const;
+    return {
+      conversation,
+      bytes,
+      revision,
+      digest: digest(body),
+      checkout,
+      work: input.work,
+      upstream: input.upstream,
+    };
   }
   #chatSnapshot(threadId: string) {
     const { chat } = this.#options;
@@ -388,13 +400,23 @@ export class PersonalThreadMoves {
         if (!current() || !this.#canSend(destination)) return unavailable;
         const peer = await send(destination, {
           kind: "check",
+          bytes: snapshot.bytes,
           ...(snapshot.checkout ? { checkout: snapshot.checkout } : {}),
           ...(snapshot.work ? { work: snapshot.work } : {}),
         });
         if (
           !current() ||
           !this.#canSend(destination) ||
-          this.#options.permissionVersion(destination) !== sendVersion ||
+          this.#options.permissionVersion(destination) !== sendVersion
+        )
+          return unavailable;
+        if (
+          peer?.status === "refused" &&
+          peer.reason &&
+          (snapshot.checkout || peer.reason === "storage")
+        )
+          return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+        if (
           peer?.status !== "ready" ||
           Boolean(peer.project) !== Boolean(snapshot.checkout) ||
           Boolean(peer.workProject) !== Boolean(snapshot.work)
@@ -567,18 +589,29 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        const authorized = () =>
+          permitted(sender, "receive") &&
+          this.#options.permissionVersion(sender) === receiveVersion;
+        const bytes = request.bytes ?? 4_000_000;
+        if (
+          !(await moveSpaceAvailable(
+            this.#options.persistence.dataDirectory,
+            journalEstimate(bytes),
+          ))
+        )
+          return authorized() ? { status: "refused", reason: "storage" } : denied;
+        if (!authorized()) return denied;
         if (!request.work && !request.checkout)
           return { status: "ready", receiveVersion, ...chat.providerForMove() };
         const target = request.work
           ? await work?.target(request.work)
           : request.checkout
-            ? await code?.target(request.checkout)
+            ? await code?.target(request.checkout, bytes)
             : undefined;
-        return target &&
-          permitted(sender, "receive") &&
-          this.#options.permissionVersion(sender) === receiveVersion
-          ? { status: "ready", receiveVersion, ...target }
-          : denied;
+        if (!target || !authorized()) return denied;
+        if ("reason" in target && target.reason)
+          return { status: "refused", reason: target.reason };
+        return { status: "ready", receiveVersion, ...target };
       }
       const { move } = request;
       const { moveId } = move;
@@ -608,11 +641,19 @@ export class PersonalThreadMoves {
       if (request.kind === "activate" && request.destinationThreadId !== destinationThreadId)
         return denied;
       if (prior?.phase === "active") return { status: "active", ...receipt };
+      const bytes =
+        request.kind === "prepare" ? Buffer.byteLength(JSON.stringify(request.conversation)) : 0;
+      if (
+        bytes > 4_000_000 ||
+        !(await moveSpaceAvailable(this.#options.persistence.dataDirectory, journalEstimate(bytes)))
+      )
+        return permitted(sender, "receive") ? { status: "refused", reason: "storage" } : denied;
       if (move.work && !(await work?.target(move.work.source))) return denied;
       if (move.code) {
-        const target = await code?.target(move.code.checkout);
+        const target = await code?.target(move.code.checkout, bytes);
         if (
           !target ||
+          !("project" in target) ||
           target.project.projectId !== move.code.project.projectId ||
           target.project.bindingRevisionId !== move.code.project.bindingRevisionId
         )

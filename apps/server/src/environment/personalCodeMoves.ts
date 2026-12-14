@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import {
   decodeCodeCommand,
   decodeCodeThreadId,
@@ -7,12 +8,16 @@ import {
 import {
   decodeMovedConversation,
   type MoveCheckout,
+  type MovePreflightIssue,
   type PersonalMove,
   type MovedConversation,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
 import type { CodeService } from "../code/codeService";
-import { cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
+import { expandWorktreeLocation, isInsidePath } from "../code/managedWorktreeService";
+import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./movePreflight";
+import { assessWorktreeLocation, cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
@@ -64,10 +69,11 @@ export function personalCodeMoves(options: {
       model: model.modelId,
     };
   };
-  const target = async (checkout: MoveCheckout) => {
+  const target = async (checkout: MoveCheckout, bytes: number) => {
     const configured = provider();
     if (!configured) return;
     const matches = [];
+    let issue: MovePreflightIssue | undefined;
     for (const project of persistence.readProjects()) {
       if (
         project.type !== "code" ||
@@ -81,8 +87,31 @@ export function personalCodeMoves(options: {
         !(await service.admitsMoveProject(project.id, configured.provider, configured.model))
       )
         continue;
-      const local = await cleanMoveCheckout(project.binding.canonicalRoot).catch(() => undefined);
-      if (local?.head !== checkout.head || local.repository !== checkout.repository) continue;
+      const root = project.binding.canonicalRoot;
+      const local = await cleanMoveCheckout(root, checkout);
+      if ("reason" in local) {
+        if (local.reason !== "origin") issue = local.reason;
+        continue;
+      }
+      const location = resolveWorktreeSettingsForProject(
+        persistence.readCodeSettings()?.settings.worktrees,
+        project.id,
+      ).location;
+      const directory = location === undefined ? dirname(root) : expandWorktreeLocation(location);
+      const base = directory ? await assessWorktreeLocation(directory) : undefined;
+      if (
+        !base ||
+        (base.status !== "ready" && base.status !== "will-create") ||
+        isInsidePath(base.resolvedPath, root) ||
+        !(await moveSpaceAvailable(
+          base.resolvedPath,
+          local.bytes + journalEstimate(bytes),
+          base.status === "will-create",
+        ))
+      ) {
+        issue = "location";
+        continue;
+      }
       matches.push({
         projectId: project.id,
         bindingRevisionId: revision.revisionId,
@@ -91,6 +120,7 @@ export function personalCodeMoves(options: {
     }
     const project = matches[0];
     if (matches.length === 1 && project) return { ...configured, project };
+    if (!matches.length && issue) return { reason: issue };
   };
   function current(move: PersonalMove) {
     const settings = provider();
@@ -156,11 +186,9 @@ export function personalCodeMoves(options: {
           error: "Finish work, approvals and terminals before moving an independent Code thread.",
         } as const;
       const root = await service.moveRoot(windowId, source);
-      const local = root && (await cleanMoveCheckout(root));
-      if (!local)
-        return {
-          error: "Use a clean Git branch with an origin. Commit or set aside changes first.",
-        } as const;
+      if (!root) return { error: "Choose a Code thread with its own available checkout." } as const;
+      const local = await cleanMoveCheckout(root);
+      if ("reason" in local) return { error: movePreflightMessage(local.reason) } as const;
       const exported = await options.exporter.exportThread(windowId, "local-window", {
         mode: "code",
         threadId: id,
@@ -195,10 +223,11 @@ export function personalCodeMoves(options: {
           ],
         });
       }
-      const checkout = { ...local, plan: source.executionPolicy === "plan" };
+      const checkout = { ...local.checkout, plan: source.executionPolicy === "plan" };
       return {
         revision: source.version,
         checkout,
+        upstream: { ahead: local.ahead, behind: local.behind },
         conversation: decodeMovedConversation({ title: source.title, turns }),
       };
     },
