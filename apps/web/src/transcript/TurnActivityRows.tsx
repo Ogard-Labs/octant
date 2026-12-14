@@ -416,8 +416,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   // The full read replaces the page's first steps once it arrives.
   const activity = allSteps?.status === "read" ? allSteps.activity : props.activity;
   const { running } = props;
+  // The full read is a snapshot, so it is offered only once the turn has finished:
+  // taken while the turn runs, it froze the steps and later tool calls never showed.
   const offerAllSteps =
-    props.loadAllSteps !== undefined && allSteps?.status !== "read" ? showAllSteps : undefined;
+    props.loadAllSteps !== undefined && !running && allSteps?.status !== "read"
+      ? showAllSteps
+      : undefined;
   const settled = props.settled === true;
   const hasRows = activity.rows.length > 0;
   const hasReasoning = activity.reasoning.trim().length > 0;

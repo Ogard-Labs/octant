@@ -2524,8 +2524,11 @@ recorded before the count existed) keeps the note "Earliest steps kept", and
 **Keep more in Settings** follows the same rule: it is offered only in a window
 that may change this host's settings.
 Code's conversation page summarizes a turn's first 64 steps so reopening a
-thread stays cheap, and marks the turn when it holds more; **Show all steps**
-then reads the turn's kept steps through a paged steps read, up to the
+thread stays cheap, and marks the turn when it holds more; once the turn has
+finished, **Show all steps** reads the turn's kept steps through a paged steps
+read (a running turn keeps its live steps instead, since the read is a
+snapshot), through the thread that journaled the turn (the source thread for a
+turn a fork inherited), up to the
 tool-step setting (every call at Full access when it is 0, and never more than
 4,096). A Code reply with more than 256 parts is marked `assistantTruncated`,
 and the transcript says the reply was cut short instead of showing it whole.

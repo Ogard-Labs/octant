@@ -1531,6 +1531,27 @@ describe("a turn that kept only its earliest steps", () => {
     expect(screen.queryByText(/Earliest steps kept/)).toBeNull();
   });
 
+  it("offers Show all steps only once the turn has finished, so a running turn keeps its live steps", () => {
+    const loadAllSteps = vi.fn(async () => ({ rows: toolRows(300), reasoning: "" }));
+    const view = render(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        loadAllSteps={loadAllSteps}
+        running
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Show all steps" })).toBeNull();
+
+    view.rerender(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        loadAllSteps={loadAllSteps}
+        running={false}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Show all steps" })).toBeVisible();
+  });
+
   it("keeps the keyboard on Show all steps while it reads and after a failure, then on the steps", async () => {
     const reads: Array<{ resolve: (activity: TurnActivity) => void; reject: () => void }> = [];
     const loadAllSteps = vi.fn(
