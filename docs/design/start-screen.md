@@ -15,7 +15,8 @@ Update this specification with an approved change, following the
 On first run, the **Project** step (in Code mode) offers a host-side, read-only
 scan of folders the person already used with Claude Code, Codex, OpenCode, and
 Pi, so they can tick existing folders and import them as Code Projects in one
-click (continuing existing sessions is already built per provider).
+click (continuing existing sessions is already built per provider; bringing them in is the optional
+[next step](#first-run-bring-in-past-sessions)).
 
 - **Scope and sources.** The scan reads only session metadata on the host from
   registered provider homes and extra account directories: `~/.claude`,
@@ -59,6 +60,56 @@ click (continuing existing sessions is already built per provider).
   without reading provider files, re-checks Strict throughout in-flight scans
   and imports before returning labels or issuing receipts, and the UI omits the
   scan section.
+
+## First run: bring in past sessions
+
+The readiness view, **Your first thread**, may carry one more optional step,
+**Bring in past sessions (optional)**, above **Memory and optional
+capabilities**. It is collapsed, adds no counted setup step and no readiness
+requirement, and appears only in a local window outside Strict when the first
+thread is a Code thread with a chosen Project. It brings in the sessions Claude
+Code, Codex, OpenCode and Pi (with Oh My Pi) already hold for that Project as
+Octant threads. Importing
+from another agent app is not offered (maintainer decision, 2026-12-13). An ACP
+agent's sessions are not scanned here; they stay available through **Import
+all** on a thread.
+
+- **Scope.** Opening it reads nothing until then. It lists the Project chosen
+  for the first thread, and choosing another Project in first run starts the
+  step afresh for that one. The person scopes the listing by range (last 7, 30
+  or 90 days, or all time; 30 days at first) and by provider account (shown
+  when there is more than one to choose). Changing the scope lists again.
+- **Binding.** The host lists and imports only for Projects the window binds,
+  and a Project added during first run is bound to none yet. So before its
+  first listing the step switches the window to that Project with the same
+  shell Project switch **Start a thread** makes: the window opens the
+  Project's overview behind first run, opens no draft, and first run stays up.
+  If the switch does not land, the step says so and lists nothing.
+- **Selection.** The host lists the matching sessions with title,
+  provider account, last activity and branch. Nothing is ticked at first. The
+  Project has **Select all** and **Select none**, the count of selected
+  sessions updates as the person ticks, and **Import N sessions** brings in
+  exactly those. A listing is capped at 200 sessions per Project and says when
+  more match. An account with no Code model for its provider is named as
+  unavailable rather than listed, with its reason shown even when it is the only
+  account. A session's size is shown when its provider's list reports one
+  (Claude Code's does, as its transcript's size on disk); the other providers'
+  lists carry none, so their rows show no size.
+- **Authority.** Skipping, leaving it closed, or finishing first run imports
+  nothing and reads nothing. The routes are specified with
+  [Import all](runtime-claude.md#sessions-started-outside-octant): each import
+  names a Project, a provider account and explicit session ids, and the host
+  refuses an id it did not list for that Project and account. Only a window on
+  this computer may use them; a paired device is refused, and Strict refuses
+  and hides the step.
+- **Result.** The step says how many sessions were imported, skipped and
+  refused, and drops the ones that were brought in. A session a thread came to
+  hold after the listing counts as skipped, not refused. A failure or refusal
+  appears beside the counts. For each refused session, show its title and the
+  host’s reason, and keep it selected for retry. Navigation is held while an import runs, and
+  **Stop** ends it between requests and aborts the one in flight; sessions not
+  yet brought in stay listed and ticked, though the host may finish the request
+  already sent.
 
 ## Optional capability card in Your first task
 

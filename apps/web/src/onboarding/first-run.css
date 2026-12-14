@@ -763,6 +763,31 @@ button.first-run__fact-action {
   gap: var(--oct-space-3);
 }
 
+.first-run__session-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@container first-run (width < 32rem) {
+  .first-run__session-scope [role="radiogroup"] {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.first-run__session-project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
+}
+
 .first-run__computer-guide {
   container: computer-guide / inline-size;
   padding-block-start: var(--oct-space-4);

@@ -31,6 +31,8 @@ import {
   installProviderCli,
   stopProviderCliInstall,
 } from "../providers/providerCliInstallRequests";
+import { FirstRunSessionImport } from "./FirstRunSessionImport";
+import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
 import { FirstRunAppearance, type FirstRunAppearanceProps } from "./FirstRunAppearance";
 import {
@@ -115,6 +117,12 @@ export interface FirstRunOnboardingProps {
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
+  /**
+   * Optional, local window only, and absent under Strict: lists and imports
+   * the provider sessions the chosen Code Project already has. Absent hides
+   * the step.
+   */
+  readonly sessionImport?: FirstRunSessionImportClient | undefined;
   /** Open the Project create surface — the same Choose a folder flow the shell uses. */
   readonly onCreateProject: (mode: FirstRunTaskMode) => void;
   /** Open the new-task composer for this Project. It creates no thread by itself. */
@@ -556,6 +564,21 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                   />
                 )
               }
+              {...(mode !== "code" ||
+              handoff.project === undefined ||
+              props.sessionImport === undefined
+                ? {}
+                : {
+                    sessionImport: (
+                      <FirstRunSessionImport
+                        client={props.sessionImport}
+                        // Another Project is another listing, bound afresh.
+                        key={String(handoff.project.id)}
+                        onBusyChange={setImportingProjects}
+                        project={handoff.project}
+                      />
+                    ),
+                  })}
               handoff={handoff}
               onSetup={openSetup}
               updateChecks={

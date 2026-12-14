@@ -12,6 +12,8 @@ export interface FirstRunReadinessStepProps {
   readonly options: ReactNode;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
+  /** The optional step that brings in past provider sessions; absent hides it. */
+  readonly sessionImport?: ReactNode;
   readonly onSetup: (target: FirstRunHandoffSetupTarget) => void;
   /**
    * The one first-run question about updates. Absent in a window that updates
@@ -216,6 +218,8 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           </ul>
         </section>
       )}
+
+      {props.sessionImport}
 
       <OctantCollapsible
         className="first-run__optional"

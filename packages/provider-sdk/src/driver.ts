@@ -559,6 +559,8 @@ export interface ProviderNativeSession {
   /** When the runtime last wrote it, in milliseconds since the epoch. */
   readonly lastModified: number;
   readonly gitBranch?: string;
+  /** The session's size on disk in bytes, for a runtime whose list reports it. */
+  readonly sizeBytes?: number;
 }
 
 /**

@@ -1614,6 +1614,12 @@ export function decodeSessions(
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(title.length === 0 ? {} : { title }),
         ...(gitBranch === undefined || gitBranch.length === 0 ? {} : { gitBranch }),
+        ...(options.titles === true &&
+        typeof session.fileSize === "number" &&
+        Number.isFinite(session.fileSize) &&
+        session.fileSize >= 0
+          ? { sizeBytes: session.fileSize }
+          : {}),
       },
     ];
   });

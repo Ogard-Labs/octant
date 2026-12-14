@@ -1489,6 +1489,7 @@ export function startOctantServer(
       contributedMediaTools,
       hostSiblingThreadsSlot,
       imageDescriber,
+      resolveHostStrict,
       resolveThreadStrict,
       isPairedDeviceScope,
       isRestrictedDeviceScope,

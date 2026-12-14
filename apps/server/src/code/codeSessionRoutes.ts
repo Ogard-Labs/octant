@@ -3,6 +3,8 @@ import {
   decodeCodeNativeSessionsBefore,
   decodeCodeThreadId,
   decodeImportCodeNativeSession,
+  decodeImportFirstRunSessions,
+  decodeListFirstRunSessions,
   decodeStopCodeLiveTasks,
   type AdoptCodeNativeSessionResult,
   type CodeLiveTasks,
@@ -12,6 +14,10 @@ import {
   type ImportCodeNativeSessionResult,
   type CodeThreadId,
   type EventActor,
+  type FirstRunSessionList,
+  type ImportFirstRunSessions,
+  type ImportFirstRunSessionsResult,
+  type ListFirstRunSessions,
   type WindowId,
 } from "@octant/contracts";
 import { authenticateRoutePrincipal, authenticateRouteWindowId } from "../principalRouteContext";
@@ -26,10 +32,15 @@ const STOP_LIVE_TASKS_PATH = "/api/code-live-tasks/stop";
 const NATIVE_SESSIONS_PATH = "/api/code-native-sessions";
 const ADOPT_NATIVE_SESSION_PATH = "/api/code-native-sessions/adopt";
 const IMPORT_NATIVE_SESSION_PATH = "/api/code-native-sessions/import";
+const FIRST_RUN_SESSIONS_PATH = "/api/code-native-sessions/first-run";
+const FIRST_RUN_IMPORT_PATH = "/api/code-native-sessions/first-run/import";
+const FIRST_RUN_MAX_BODY_BYTES = 16_384;
 const NATIVE_SESSION_PATHS = new Set([
   NATIVE_SESSIONS_PATH,
   ADOPT_NATIVE_SESSION_PATH,
   IMPORT_NATIVE_SESSION_PATH,
+  FIRST_RUN_SESSIONS_PATH,
+  FIRST_RUN_IMPORT_PATH,
 ]);
 const PATHS = new Set([LIVE_TASKS_PATH, STOP_LIVE_TASKS_PATH, ...NATIVE_SESSION_PATHS]);
 
@@ -44,6 +55,11 @@ export interface CodeSessionRouteDependencies {
    * own paired device. An agent or the host acting for a routine is not.
    */
   readonly isPerson: (windowId: WindowId) => boolean;
+  /**
+   * Whether Strict is on. First run's session import reads provider homes the
+   * person has not opened a thread on, so Strict refuses it before any read.
+   */
+  readonly isStrict?: () => boolean;
   /** The runtime's sessions a thread may start from; absent, none are offered. */
   readonly nativeSessions: () =>
     | {
@@ -66,6 +82,18 @@ export interface CodeSessionRouteDependencies {
           actor: EventActor,
           before?: CodeNativeSessionsBefore,
         ) => Promise<ImportCodeNativeSessionResult>;
+        /** Absent where the host cannot start a thread from a Project alone. */
+        readonly firstRun?: {
+          readonly list: (
+            windowId: WindowId,
+            request: ListFirstRunSessions,
+          ) => Promise<FirstRunSessionList>;
+          readonly import: (
+            windowId: WindowId,
+            request: ImportFirstRunSessions,
+            actor: EventActor,
+          ) => Promise<ImportFirstRunSessionsResult>;
+        };
       }
     | undefined;
   readonly now?: () => number;
@@ -85,6 +113,12 @@ export interface CodeSessionRouteDependencies {
  * `beforeLastModified` and `beforeSessionId`. Each answers only the person,
  * at a window here or on the host's paired device; the runtime then checks
  * the thread's Project and folder.
+ *
+ * First run has no thread to ask from. `POST /api/code-native-sessions/first-run`
+ * lists the sessions of the Projects it added, in the scope the person chose,
+ * and `POST /api/code-native-sessions/first-run/import` imports exactly the
+ * ids the person ticked for one Project and account. Both answer only a
+ * window on this computer, never a paired device, and nothing under Strict.
  */
 export function createCodeSessionRouteHandler(deps: CodeSessionRouteDependencies) {
   return async (request: Request): Promise<Response | undefined> => {
@@ -168,10 +202,13 @@ async function nativeSessionResponse(
   const read = request.method === "GET" && url.pathname === NATIVE_SESSIONS_PATH;
   const adopt = request.method === "POST" && url.pathname === ADOPT_NATIVE_SESSION_PATH;
   const importing = request.method === "POST" && url.pathname === IMPORT_NATIVE_SESSION_PATH;
-  if (!read && !adopt && !importing)
+  const firstRunList = request.method === "POST" && url.pathname === FIRST_RUN_SESSIONS_PATH;
+  const firstRunImport = request.method === "POST" && url.pathname === FIRST_RUN_IMPORT_PATH;
+  if (!read && !adopt && !importing && !firstRunList && !firstRunImport)
     return response({ error: "Session method is not supported." }, 405, origin);
   let windowId: WindowId;
   let actor: EventActor;
+  let local: boolean;
   try {
     const context = authenticateRoutePrincipal({
       request,
@@ -180,6 +217,7 @@ async function nativeSessionResponse(
     });
     windowId = context.scopeId;
     actor = eventActorForPrincipal(context.principal);
+    local = context.principal.kind === "local-window";
   } catch (error) {
     return response(
       { error: "Session request is unauthorized." },
@@ -189,6 +227,8 @@ async function nativeSessionResponse(
   }
   if (!deps.isPerson(windowId))
     return response({ error: "Only the person can start a thread from a session." }, 403, origin);
+  if (firstRunList || firstRunImport)
+    return firstRunSessionResponse({ request, url, deps, origin, windowId, actor, local });
   const sessions = deps.nativeSessions();
   if (sessions === undefined)
     return response({ error: "Sessions are not available yet." }, 503, origin);
@@ -248,6 +288,53 @@ async function nativeSessionResponse(
     200,
     origin,
   );
+}
+
+async function firstRunSessionResponse(input: {
+  readonly request: Request;
+  readonly url: URL;
+  readonly deps: CodeSessionRouteDependencies;
+  readonly origin: string | null;
+  readonly windowId: WindowId;
+  readonly actor: EventActor;
+  readonly local: boolean;
+}): Promise<Response> {
+  const { request, url, deps, origin, windowId, actor } = input;
+  const refuse = (message: string, status: number) =>
+    response({ kind: "first-run-sessions-refused", message }, status, origin);
+  // The host's own paired device is the person elsewhere, but first run reads
+  // this computer's provider homes, so only a window here may ask.
+  if (!input.local)
+    return refuse("Bringing in past sessions needs a window on this computer.", 403);
+  if (deps.isStrict?.() === true)
+    return refuse("Bringing in past sessions is unavailable while Strict is on.", 403);
+  if (url.search !== "") return refuse("Session command target is invalid.", 400);
+  const firstRun = deps.nativeSessions()?.firstRun;
+  if (firstRun === undefined) return refuse("Sessions are not available yet.", 503);
+  let body: unknown;
+  try {
+    const text = await request.text();
+    if (new TextEncoder().encode(text).byteLength > FIRST_RUN_MAX_BODY_BYTES) throw new Error();
+    body = JSON.parse(text);
+  } catch {
+    return refuse("Session command is invalid.", 400);
+  }
+  if (url.pathname === FIRST_RUN_SESSIONS_PATH) {
+    let command: ListFirstRunSessions;
+    try {
+      command = decodeListFirstRunSessions(body);
+    } catch {
+      return refuse("Session command is invalid.", 400);
+    }
+    return response(await firstRun.list(windowId, command), 200, origin);
+  }
+  let command: ImportFirstRunSessions;
+  try {
+    command = decodeImportFirstRunSessions(body);
+  } catch {
+    return refuse("Session command is invalid.", 400);
+  }
+  return response(await firstRun.import(windowId, command, actor), 200, origin);
 }
 
 // Shared with the Work session routes, which answer the same origins.
