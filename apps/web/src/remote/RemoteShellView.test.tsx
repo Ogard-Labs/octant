@@ -810,8 +810,9 @@ describe("RemoteShellView", () => {
     personView.unmount();
 
     const restricted: ProductRequest[] = [];
-    const restrictedBridge = (await readyBridge(restricted, false, false, false, false, "read-only"))
-      .bridge;
+    const restrictedBridge = (
+      await readyBridge(restricted, false, false, false, false, "read-only")
+    ).bridge;
     render(<RemoteShellView bridge={restrictedBridge} onReset={() => undefined} />);
     await user.click(await screen.findByRole("button", { name: "Active work" }));
     await screen.findByRole("region", { name: "Active work" });

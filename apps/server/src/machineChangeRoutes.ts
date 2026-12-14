@@ -166,7 +166,15 @@ function failure(
   headers: Record<string, string> = {},
 ): Response {
   return Response.json(
-    { category: status === 401 || status === 403 ? "unauthorized" : status === 503 ? "unavailable" : "invalid", message },
+    {
+      category:
+        status === 401 || status === 403
+          ? "unauthorized"
+          : status === 503
+            ? "unavailable"
+            : "invalid",
+      message,
+    },
     { status, headers: { ...corsHeaders(origin), ...headers } },
   );
 }

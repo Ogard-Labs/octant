@@ -64,9 +64,7 @@ export const ThreadListPage = Schema.Struct({
   shelf: ThreadListShelf,
   rows: Schema.Array(ThreadListRow).check(Schema.isMaxLength(MAX_THREAD_LIST_ROWS)),
   /** The settled threads the current shelf holds back, and where they resume. */
-  olderSettled: Schema.optional(
-    Schema.Struct({ count: NonNegativeInt, before: ThreadListCursor }),
-  ),
+  olderSettled: Schema.optional(Schema.Struct({ count: NonNegativeInt, before: ThreadListCursor })),
   /** More of this settled or archived shelf follows from this cursor. */
   next: Schema.optional(Schema.Struct({ before: ThreadListCursor })),
   /** The computer held more current rows than one answer carries. */

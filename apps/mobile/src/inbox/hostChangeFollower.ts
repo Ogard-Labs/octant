@@ -138,7 +138,12 @@ export async function followHostChanges(input: {
     let received = false;
     let wait = 0;
     try {
-      for await (const frame of input.client.subscribe(cursor, attempt.signal, epoch, input.onOpen)) {
+      for await (const frame of input.client.subscribe(
+        cursor,
+        attempt.signal,
+        epoch,
+        input.onOpen,
+      )) {
         received = true;
         cursor = frame.sequence;
         epoch = frame.epoch;

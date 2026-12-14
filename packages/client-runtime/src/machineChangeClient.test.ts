@@ -135,9 +135,12 @@ describe("MachineChangeClient", () => {
     const client = createMachineChangeClient({
       baseUrl: "https://octant.example",
       fetch: (async () =>
-        new Response(`${JSON.stringify({ kind: "changed", sequence: 1, topics: ["projects"] })}\n`, {
-          headers: { "content-type": "application/x-ndjson" },
-        })) as typeof globalThis.fetch,
+        new Response(
+          `${JSON.stringify({ kind: "changed", sequence: 1, topics: ["projects"] })}\n`,
+          {
+            headers: { "content-type": "application/x-ndjson" },
+          },
+        )) as typeof globalThis.fetch,
       windowCapability: "",
     });
     const stream = client.subscribe(0, new AbortController().signal, undefined, opened);

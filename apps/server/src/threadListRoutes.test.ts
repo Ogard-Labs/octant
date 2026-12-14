@@ -111,11 +111,17 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
     chat: {
       listSearchableThreads: () => chatSeeds.map(thread),
       navigation: () => ({
-        threads: inSlice.map((seed) => ({ ...runtime(seed), id: seed.id, lastSequence: sequence(9) })),
+        threads: inSlice.map((seed) => ({
+          ...runtime(seed),
+          id: seed.id,
+          lastSequence: sequence(9),
+        })),
       }),
       navigationRow: (id) => {
         const seed = chatSeeds.find((candidate) => candidate.id === id);
-        return seed === undefined ? undefined : { ...runtime(seed), id: seed.id, lastSequence: sequence(9) };
+        return seed === undefined
+          ? undefined
+          : { ...runtime(seed), id: seed.id, lastSequence: sequence(9) };
       },
     },
     work: {
@@ -139,7 +145,10 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
             threadId: seed.id,
             projectId: "project-1",
             reviewState: { freshness: "fresh", state: "approved" as const },
-            worktree: { kind: "available" as const, head: { kind: "branch" as const, name: "feat" } },
+            worktree: {
+              kind: "available" as const,
+              head: { kind: "branch" as const, name: "feat" },
+            },
             pullRequestSummaries: { items: [], hiddenCount: 0 },
             linkedPullRequest: { kind: "none" as const, freshness: "fresh" },
           })),
@@ -165,10 +174,7 @@ function localRequest(search = ""): Request {
   });
 }
 
-function deviceRequest(
-  principal: ClientPrincipal,
-  search = "",
-): Request {
+function deviceRequest(principal: ClientPrincipal, search = ""): Request {
   const request = new Request(`http://127.0.0.1/api/thread-list${search}`);
   bindPrincipalRouteContext(request, {
     principal,
@@ -177,9 +183,11 @@ function deviceRequest(
   return request;
 }
 
-function device(
-  input: { readonly admittedBy?: "host-person"; readonly accessLevel?: "read-only"; readonly origin?: string },
-): ClientPrincipal {
+function device(input: {
+  readonly admittedBy?: "host-person";
+  readonly accessLevel?: "read-only";
+  readonly origin?: string;
+}): ClientPrincipal {
   return createRemoteDevicePrincipal({
     hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
     deviceId: "22222222-2222-4222-8222-222222222222" as DeviceId,
@@ -207,7 +215,9 @@ describe("thread list", () => {
     expect(page.rows.some((row) => row.lifecycle === "archived")).toBe(false);
     const settled = page.rows.filter((row) => row.completedAt !== undefined);
     // 300 newest settled, and the running and waiting settled threads count as current instead.
-    expect(settled.filter((row) => row.executing !== true && row.awaitingInput !== true)).toHaveLength(300);
+    expect(
+      settled.filter((row) => row.executing !== true && row.awaitingInput !== true),
+    ).toHaveLength(300);
     expect(page.rows).toHaveLength(40 + 10 + 2 + 300);
     expect(page.olderSettled?.count).toBe(SETTLED - 300);
     expect(page.truncated).toBeUndefined();

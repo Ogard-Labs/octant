@@ -55,15 +55,15 @@ type ChatRuntime = RuntimeFacts & { readonly id: string };
 type ThreadRuntime = RuntimeFacts & { readonly threadId: string };
 
 interface BoardCard {
-    readonly threadId: string;
-    readonly projectId: string;
-    readonly reviewState: { readonly state: NonNullable<ThreadListRow["reviewState"]> };
-    readonly worktree: {
-      readonly kind: string;
-      readonly head?: { readonly kind: string; readonly name?: string } | undefined;
-    };
-    readonly pullRequestSummaries: ThreadBoardPullRequestSummaries;
-    readonly linkedPullRequest: NonNullable<ThreadListRow["linkedPullRequest"]>;
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly reviewState: { readonly state: NonNullable<ThreadListRow["reviewState"]> };
+  readonly worktree: {
+    readonly kind: string;
+    readonly head?: { readonly kind: string; readonly name?: string } | undefined;
+  };
+  readonly pullRequestSummaries: ThreadBoardPullRequestSummaries;
+  readonly linkedPullRequest: NonNullable<ThreadListRow["linkedPullRequest"]>;
 }
 
 interface CodeNavigationRead {
@@ -100,10 +100,7 @@ export interface ThreadListSources {
   readonly code: {
     readonly navigation: (windowId: WindowId) => Promise<CodeNavigationRead> | CodeNavigationRead;
     readonly queryBoard?:
-      | ((
-          windowId: WindowId,
-          query: { readonly version: 1 },
-        ) => Promise<BoardRead> | BoardRead)
+      | ((windowId: WindowId, query: { readonly version: 1 }) => Promise<BoardRead> | BoardRead)
       | undefined;
   };
 }
@@ -125,9 +122,9 @@ interface CursorPosition {
 }
 
 export function encodeThreadListCursor(position: CursorPosition): string {
-  return Buffer.from(`${position.timestamp}\u0000${position.mode}\u0000${position.threadId}`).toString(
-    "base64url",
-  );
+  return Buffer.from(
+    `${position.timestamp}\u0000${position.mode}\u0000${position.threadId}`,
+  ).toString("base64url");
 }
 
 /** Only the host reads a cursor; one it did not write decodes to nothing. */
