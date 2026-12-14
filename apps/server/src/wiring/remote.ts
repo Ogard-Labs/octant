@@ -2149,6 +2149,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   const personalMoves = new PersonalThreadMoves({
+    canvases: deps.canvasService,
     sourceName: directLinks.moveSourceName,
     phones: moveApprovals,
     ...movesTransport,

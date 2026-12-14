@@ -2650,6 +2650,13 @@ An inspection lists file names, media types, sizes and indices. A local
 owner window can request one indexed file from that thread after a fresh
 access check. No attachment location or source identifier travels.
 
+Require explicit peer support for stored Chat research and, separately,
+for [Canvas histories](canvas.md#moving-a-canvas-with-its-thread) in all three
+modes. Preflight carries capability flags. The content digest includes the
+reviewed versions and cited evidence. Names, URLs and bodies stay local
+until confirmation. Project file copies and Canvas versions stay out of
+the carried provider transcript.
+
 Up to 4,000,000 encoded bytes travel in a single preparation. Larger
 conversations and reviewed text changes use signed, ordered 2 MiB parts on the
 same route. The listener's per-request limit stays unchanged. Each part

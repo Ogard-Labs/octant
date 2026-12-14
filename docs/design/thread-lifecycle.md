@@ -258,7 +258,7 @@ out of the conversation and provider context.
 
 The host checks both roots, the original window's Project access and the
 destination's provider policy. Pending work, Project file edits, tools,
-artifacts and unsupported history block the move even with Strict off to
+unsupported artifacts and unsupported history block the move even with Strict off to
 prevent loss of work or disclosure of private material. Project files,
 source approvals and provider sessions stay on the source.
 

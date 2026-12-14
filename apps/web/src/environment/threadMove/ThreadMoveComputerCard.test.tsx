@@ -399,6 +399,7 @@ it.each(["chat", "code", "work"] as const)(
                   { turn: 3, name: "draft.txt", bytes: 380 },
                 ],
                 researchReview: { citations: 2, notes: 1 },
+                canvasReview: [{ title: "Release plan", versions: 2 }],
               }
             : {}),
           ...(mode === "work"
@@ -477,6 +478,9 @@ it.each(["chat", "code", "work"] as const)(
       if (mode === "chat") {
         expect(screen.getByText(/copies.*attachments.*Devbox.*originals stay here/i)).toBeVisible();
         expect(screen.getByText(/2 citations.*1 research note/)).toBeVisible();
+        expect(screen.getByRole("list", { name: "Artifacts to copy" })).toHaveTextContent(
+          "Release plan · 2 versions",
+        );
         const attachments = screen.getByRole("list", { name: "Attachments to copy" });
         expect(attachments).toHaveTextContent("Turn 1 · draft.txt · 140 B");
         expect(attachments).toHaveTextContent(/Turn 2 · photo.png · 68 B.*metadata/i);

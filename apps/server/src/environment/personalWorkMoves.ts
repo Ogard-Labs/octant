@@ -305,7 +305,6 @@ export function personalWorkMoves(options: {
       const localTurns = turnProjection.listForThread(threadId);
       if (
         exported.kind !== "exported" ||
-        exported.bundle.evidence.artifacts.length ||
         exported.bundle.evidence.attachments.length ||
         exported.bundle.evidence.toolCalls?.length ||
         exported.bundle.evidence.citations.length ||
@@ -360,6 +359,8 @@ export function personalWorkMoves(options: {
         });
       }
       return {
+        artifactCount: exported.bundle.evidence.artifacts.length,
+        sourceWorkProject: project.id,
         revision: source.version,
         conversation: decodeMovedConversation({
           title: source.title,

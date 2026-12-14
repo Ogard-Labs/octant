@@ -1,5 +1,10 @@
 import { threadMoveHeld } from "./threadMoveOwnership";
 import {
+  CANVAS_AGGREGATE_TYPE,
+  CANVAS_CREATED,
+  CANVAS_VERSION_APPENDED,
+  decodeCanvasCreated,
+  decodeCanvasVersionAppended,
   AppendEventsRequest,
   EventActor,
   EventEnvelope as EventEnvelopeSchema,
@@ -489,6 +494,20 @@ export class Journal {
     let committed: CommittedAppend;
     try {
       committed = this.#connection.transaction(() => {
+        // Canvas versions have their own aggregate, but a pending or released
+        // thread cannot gain a new version after its content was reviewed.
+        if (request.aggregate.aggregateType === CANVAS_AGGREGATE_TYPE) {
+          for (const { eventName, payload } of request.events) {
+            const version =
+              eventName === CANVAS_CREATED
+                ? decodeCanvasCreated(payload).version
+                : eventName === CANVAS_VERSION_APPENDED
+                  ? decodeCanvasVersionAppended(payload).version
+                  : undefined;
+            if (version && threadMoveHeld(this, version.definition.provenance.threadId))
+              throw new JournalInputInvalid({ operation: "append" });
+          }
+        }
         // Fence writes here too: background work can arrive after UI admission.
         if (
           [

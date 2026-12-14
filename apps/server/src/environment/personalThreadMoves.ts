@@ -5,6 +5,7 @@ import {
   decodeChatAttachmentId,
   decodeEventActor,
   decodeChatThreadId,
+  decodeProjectId,
   decodeContextManifestId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -46,6 +47,8 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves";
 import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./movePreflight";
 import { workMoveCommand, type personalWorkMoves } from "./personalWorkMoves";
+import { bindMoveCanvases, reviewCanvases } from "./moveCanvases";
+import type { CanvasService } from "../canvas/canvasService";
 import { MoveParts, sendMovePreparation } from "./moveParts";
 
 export type PersonalMoveActivity = (threadId: string) => {
@@ -55,13 +58,14 @@ export type PersonalMoveActivity = (threadId: string) => {
 
 interface MoveOptions {
   readonly sourceName?: (id: string) => string | undefined;
+  readonly canvases?: Pick<CanvasService, "carryMovedCanvas">;
   readonly phones?: import("./movePhoneApprovals").MovePhoneApprovals;
   readonly activity?: PersonalMoveActivity;
   readonly work?: ReturnType<typeof personalWorkMoves>;
   readonly code?: ReturnType<typeof personalCodeMoves>;
   readonly persistence: Pick<
     PersistenceService,
-    "journal" | "connection" | "dataDirectory" | "automationProjection"
+    "journal" | "connection" | "dataDirectory" | "automationProjection" | "canvasProjection"
   >;
   readonly chat: Pick<
     ChatService,
@@ -349,6 +353,8 @@ export class PersonalThreadMoves {
           readonly revision: number;
           readonly checkout?: MoveCheckout;
           readonly sourceCodeProject?: string;
+          readonly sourceWorkProject?: string;
+          readonly artifactCount?: number;
           readonly checkoutBytes?: number;
           readonly newFiles?: NonNullable<Awaited<ReturnType<typeof selectNewFiles>>>;
           readonly upstream?: { readonly ahead: boolean; readonly behind: boolean };
@@ -360,7 +366,26 @@ export class PersonalThreadMoves {
           ? await work.snapshot(threadId, windowId)
           : await this.#chatSnapshot(threadId);
     if ("error" in input) return { error: input.error } as const;
-    const { conversation, revision } = input;
+    const { revision } = input;
+    const project = input.sourceCodeProject ?? input.sourceWorkProject;
+    const mode = input.work ? "work" : input.checkout ? "code" : "chat";
+    const entries = this.#options.persistence.canvasProjection.byThread({
+      threadId,
+      mode,
+      projectId: project ? decodeProjectId(project) : null,
+    });
+    const canvases = entries.map((entry) => entry.versions);
+    if (
+      (input.artifactCount !== undefined && input.artifactCount !== canvases.length) ||
+      (canvases.length && (!this.#options.canvases || !reviewCanvases(canvases, threadId, mode)))
+    )
+      return {
+        error:
+          "An artifact needs linked content, actions or a version that cannot move safely. All versions stay on this computer.",
+      } as const;
+    const conversation = canvases.length
+      ? decodeMovedConversation({ ...input.conversation, canvases })
+      : input.conversation;
     const checkout = input.checkout;
     const body = JSON.stringify(conversation);
     const bytes = Buffer.byteLength(body);
@@ -736,10 +761,16 @@ export class PersonalThreadMoves {
             }) ?? [],
         );
         const researchReview = researchSummary(initial.conversation);
+        const canvasReview = initial.conversation.canvases?.map((versions) => {
+          const latest = versions.at(-1);
+          if (!latest) throw Error("Missing artifact version");
+          return { title: latest.definition.title, versions: versions.length };
+        });
         const withImages = attachmentReview.some((file) => "image" in file);
         const check = (findBase = false) =>
           send(destination, {
             kind: "check",
+            ...(canvasReview ? { withCanvases: true as const } : {}),
             ...(researchReview ? { withResearch: true as const } : {}),
             ...(attachmentReview.length ? { withAttachments: true as const } : {}),
             ...(withImages ? { withImages: true as const } : {}),
@@ -775,6 +806,8 @@ export class PersonalThreadMoves {
               !authorized() ||
               updated.revision !== snapshot.revision ||
               updated.checkout?.head !== snapshot.checkout.head ||
+              JSON.stringify(updated.conversation.canvases) !==
+                JSON.stringify(initial.conversation.canvases) ||
               JSON.stringify(updated.conversation.attachments) !==
                 JSON.stringify(initial.conversation.attachments) ||
               JSON.stringify(updated.conversation.turns) !==
@@ -832,6 +865,10 @@ export class PersonalThreadMoves {
           (snapshot.checkout || peer.reason === "storage")
         )
           return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+        if (canvasReview && (peer?.status !== "ready" || !peer.canReceiveCanvases))
+          return refuse(
+            "The destination couldn’t confirm support for artifact history. Nothing moved.",
+          );
         if (researchReview && (peer?.status !== "ready" || !peer.canReceiveResearch))
           return refuse(
             "The destination couldn’t confirm support for research history. This thread stays here.",
@@ -953,6 +990,7 @@ export class PersonalThreadMoves {
             ...(peer.phoneRequired ? { phoneRequired: true as const } : {}),
             ...(phoneRequestId ? { phoneRequestId } : {}),
             status: "preview",
+            ...(canvasReview ? { canvasReview } : {}),
             ...(researchReview ? { researchReview } : {}),
             ...(snapshot.work?.scratch && conversation.files
               ? {
@@ -1199,6 +1237,7 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        if (request.withCanvases && !this.#options.canvases) return denied;
         if (request.withResearch && (request.work || request.checkout)) return denied;
         if (request.withImages && !request.withAttachments) return denied;
         if (request.findBase && (!request.checkout || request.checkout.commits)) return denied;
@@ -1230,6 +1269,7 @@ export class PersonalThreadMoves {
             ...chat.providerForMove(),
             ...(request.withResearch ? { canReceiveResearch: true as const } : {}),
             ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
+            ...(request.withCanvases ? { canReceiveCanvases: true as const } : {}),
             ...(request.withImages ? { canReceiveImages: true as const } : {}),
           };
         if (request.work?.scratch && !request.projectChoice)
@@ -1259,6 +1299,7 @@ export class PersonalThreadMoves {
           receiveVersion,
           ...target,
           ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
+          ...(request.withCanvases ? { canReceiveCanvases: true as const } : {}),
           ...(request.withImages ? { canReceiveImages: true as const } : {}),
           ...(request.work?.scratch && request.withFiles
             ? { canReceiveDocuments: true as const }
@@ -1404,6 +1445,10 @@ export class PersonalThreadMoves {
       if (request.kind === "prepare") {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
+        if (request.conversation.canvases) {
+          if (!this.#options.canvases) return denied;
+          bindMoveCanvases(request.conversation.canvases, move, destinationThreadId);
+        }
         if (move.continueCode && request.conversation.attachments) return denied;
         if ((move.work || move.code) && researchSummary(request.conversation)) return denied;
         if (
@@ -1453,15 +1498,29 @@ export class PersonalThreadMoves {
       )
         return denied;
       const conversation = decodeMovedConversation(JSON.parse(content.body));
-      const commit = (write: () => void) =>
+      const carried = conversation.canvases
+        ? bindMoveCanvases(conversation.canvases, move, destinationThreadId)
+        : [];
+      const commit = (write: () => void) => {
+        const announcements: Array<() => void> = [];
         this.#durable(() => {
           if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head?.version)
             throw new Error("Move admission changed.");
           write();
+          for (const canvas of carried) {
+            if (!this.#options.canvases) throw Error("Canvas service unavailable.");
+            this.#options.canvases.carryMovedCanvas({
+              ...canvas,
+              afterCommit: (publish) => announcements.push(publish),
+            });
+          }
           const projectMode = move.code ? code : move.work ? work : undefined;
-          if (projectMode && (conversation.files || conversation.commits)) {
-            // Only the checkout owns file content after activation. Keep it
-            // out of the transcript and the next provider's context.
+          if (
+            projectMode &&
+            (conversation.files || conversation.commits || conversation.canvases)
+          ) {
+            // Files and Canvas versions now have their own stores. Keep them
+            // out of transcript history and the next provider’s context.
             const body = JSON.stringify({
               attachments: conversation.attachments,
               title: conversation.title,
@@ -1502,6 +1561,8 @@ export class PersonalThreadMoves {
             remoteActor,
           );
         });
+        for (const publish of announcements) publish();
+      };
       let newChatVersion: number | undefined;
       let newWorkVersion: number | undefined;
       if (move.code || move.work) {

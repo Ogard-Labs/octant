@@ -1,3 +1,4 @@
+import { CanvasVersion } from "./canvas";
 /**
  * A thread's cards about the person's linked computers: the agent's request
  * that the person link a computer, and the person's answer to it. Its own
@@ -377,6 +378,11 @@ export const PersonalMoveResult = Schema.Union([
     phoneRequired: Schema.optional(Schema.Literal(true)),
     phoneRequestId: Schema.optional(GuidString),
     canContinueCode: Schema.optional(Schema.Literal(true)),
+    canvasReview: Schema.optional(
+      Schema.Array(
+        Schema.Struct({ title: bounded(256), versions: Schema.Int.check(Schema.isGreaterThan(0)) }),
+      ),
+    ),
     researchReview: Schema.optional(
       Schema.Struct({
         citations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -496,6 +502,11 @@ const movedCitation = Schema.Struct({
 });
 export type MovedCitation = typeof movedCitation.Type;
 export const MovedConversation = Schema.Struct({
+  canvases: Schema.optional(
+    Schema.Array(Schema.Array(CanvasVersion).check(Schema.isMinLength(1))).check(
+      Schema.isMinLength(1),
+    ),
+  ),
   attachments: Schema.optional(Schema.Array(movedAttachment).check(Schema.isMinLength(1))),
   commits: Schema.optional(Schema.Array(movedCommit).check(Schema.isMinLength(1))),
   files: Schema.optional(Schema.Array(movedFile).check(Schema.isMinLength(1))),
@@ -604,6 +615,7 @@ export const PersonalMoveRequest = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("check"),
+    withCanvases: Schema.optional(Schema.Literal(true)),
     withResearch: Schema.optional(Schema.Literal(true)),
     withAttachments: Schema.optional(Schema.Literal(true)),
     withImages: Schema.optional(Schema.Literal(true)),
@@ -689,6 +701,7 @@ export const PersonalMoveReply = Schema.Union([
     phoneRequired: Schema.optional(Schema.Literal(true)),
     canReceiveDocuments: Schema.optional(Schema.Literal(true)),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),
+    canReceiveCanvases: Schema.optional(Schema.Literal(true)),
     canReceiveResearch: Schema.optional(Schema.Literal(true)),
     canReceiveAttachments: Schema.optional(Schema.Literal(true)),
     canReceiveImages: Schema.optional(Schema.Literal(true)),

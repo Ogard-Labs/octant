@@ -52,6 +52,18 @@ export function MoveContentReview({
           {work?.source.scratch ? "Folder" : "Project"} ID · {projectChoice.projectId.slice(0, 8)}
         </span>
       ) : null}
+      {result.canvasReview?.length ? (
+        <>
+          <span>Copy artifact history to {result.name}. Comments and sharing stay here.</span>
+          <ul className="move-thread__list" aria-label="Artifacts to copy">
+            {result.canvasReview.map(({ title, versions }, index) => (
+              <li key={index}>
+                {title} · {versions} {versions === 1 ? "version" : "versions"}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {result.researchReview && (
         <span>
           Research history · {result.researchReview.citations}{" "}
@@ -190,6 +202,7 @@ export function MoveContentReview({
           ? formatBytes(bytes) + " to transfer"
           : bytes.toLocaleString() +
             (attachments?.length ||
+            result.canvasReview?.length ||
             result.scratchDocuments?.length ||
             commits ||
             changes?.length ||

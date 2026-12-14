@@ -383,7 +383,6 @@ export function personalCodeMoves(options: {
       );
       if (
         exported.kind !== "exported" ||
-        exported.bundle.evidence.artifacts.length ||
         exported.bundle.evidence.attachments.length ||
         exported.bundle.omissions.some((row) => row.kind !== "bulk-outside-journal") ||
         !idle(id, source.version)
@@ -444,6 +443,7 @@ export function personalCodeMoves(options: {
       };
       return {
         revision: source.version,
+        artifactCount: exported.bundle.evidence.artifacts.length,
         sourceCodeProject: source.projectId,
         checkout,
         checkoutBytes: local.bytes,

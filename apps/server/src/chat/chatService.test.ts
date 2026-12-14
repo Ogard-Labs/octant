@@ -137,7 +137,14 @@ import {
   decodePreviewTargetId,
 } from "@octant/contracts/previews";
 import { decodeCanvasContextSelectionId } from "@octant/contracts/canvasContext";
-import { decodeCanvasId, decodeCanvasVersionId } from "@octant/contracts/canvas";
+import {
+  decodeCanvasId,
+  decodeCanvasVersionId,
+  decodeCanvasVersion,
+  CANVAS_SCHEMA_VERSION,
+} from "@octant/contracts/canvas";
+import { CanvasEventStore } from "../canvas/canvasEventStore";
+import { CanvasService } from "../canvas/canvasService";
 import type { HostId } from "@octant/contracts/host";
 import type {
   MultiModelPool,
@@ -545,6 +552,7 @@ function openFixture(options?: {
     connection,
     journal,
     automationProjection: runtime.automationProjection,
+    canvasProjection: runtime.canvasProjection,
     projections: runtime.projections,
     readShellSettings: () =>
       options?.chatEnabled === undefined
@@ -17186,12 +17194,32 @@ describe("moving a personal conversation", () => {
       localVersion: 1,
       remoteVersion: 1,
     };
+    const canvases = (fixture: typeof box) => {
+      const { journal, canvasProjection } = fixture.persistence;
+      const uuid = () => crypto.randomUUID();
+      const events = new CanvasEventStore({ journal, uuid, actor });
+      return {
+        events,
+        service: new CanvasService(
+          {
+            projection: canvasProjection,
+            eventStore: events,
+            uuid,
+            clock: () => fixture.service.read(threadId).thread.createdAt,
+          },
+          { authorize: () => true },
+        ),
+      };
+    };
+    const here = canvases(laptop);
+    const there = canvases(box);
     const receiver = () =>
       new PersonalThreadMoves({
         persistence: access.missingStorage
           ? { ...box.persistence, dataDirectory: join(box.dataDirectory, "unavailable") }
           : box.persistence,
         chat: box.service,
+        canvases: there.service,
         self: () => destination,
         permissionVersion: () => access.remoteVersion,
         targets: () => [],
@@ -17203,6 +17231,7 @@ describe("moving a personal conversation", () => {
       new PersonalThreadMoves({
         persistence: laptop.persistence,
         chat: laptop.service,
+        canvases: here.service,
         self: () => source,
         permissionVersion: () => access.localVersion,
         targets: () => [{ memberId: destination, name: "Devbox" }],
@@ -17271,6 +17300,7 @@ describe("moving a personal conversation", () => {
       const back = new PersonalThreadMoves({
         persistence: laptop.persistence,
         chat: laptop.service,
+        canvases: here.service,
         self: () => source,
         permissionVersion: () => 3,
         targets: () => [],
@@ -17281,6 +17311,7 @@ describe("moving a personal conversation", () => {
       const fromBox = new PersonalThreadMoves({
         persistence: box.persistence,
         chat: box.service,
+        canvases: there.service,
         self: () => destination,
         permissionVersion: () => 4,
         targets: () => [{ memberId: source, name: "Laptop" }],
@@ -17302,6 +17333,8 @@ describe("moving a personal conversation", () => {
     return {
       laptop,
       box,
+      here,
+      there,
       access,
       threadId,
       command,
@@ -17314,6 +17347,100 @@ describe("moving a personal conversation", () => {
       received,
     };
   }
+
+  it("moves all versions of a Canvas once and refuses later writes to its source", async () => {
+    const { laptop, box, here, preview, command, confirm, threadId, access } = await pair();
+    const current = laptop.service.read(threadId).thread;
+    const canvasId = decodeCanvasId(crypto.randomUUID());
+    const actor = { kind: "local-user", actorId: ids.actor };
+    const version = (sequence: number, title: string) =>
+      decodeCanvasVersion({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        canvasId,
+        sequence,
+        versionId: crypto.randomUUID(),
+        createdBy: actor,
+        createdAt: current.createdAt,
+        definition: {
+          title,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          sourceManifest: [],
+          provenance: {
+            mode: "chat",
+            hostId: "local",
+            projectId: null,
+            threadId,
+            actor,
+            providerInstanceId: ids.provider,
+            modelId: "model-a",
+            createdAt: current.createdAt,
+          },
+          blocks: [
+            {
+              blockId: "heading",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "heading",
+              level: 1,
+              text: "A portable draft",
+            },
+          ],
+        },
+      });
+    const first = version(1, "Draft");
+    const second = version(2, "Release plan");
+    here.events.appendCreate({ canvasId, version: first, occurredAt: current.createdAt });
+    const outdated = await confirm();
+    here.events.appendVersion({
+      canvasId,
+      current: first,
+      next: second,
+      occurredAt: current.createdAt,
+    });
+    expect(await command(outdated)).toMatchObject({ status: "refused" });
+    access.textFilesOnly = true;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.textFilesOnly = false;
+    expect(await preview()).toMatchObject({
+      status: "preview",
+      canvasReview: [{ title: "Release plan", versions: 2 }],
+    });
+    const ask = await confirm();
+    const { connection } = box.persistence;
+    connection.exec(`CREATE TEMP TRIGGER fail_artifact_receipt BEFORE INSERT ON event_journal
+      WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
+      BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
+    expect(await command(ask)).toMatchObject({ status: "pending", canCancel: false });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.canvasProjection.snapshot().size).toBe(0);
+    connection.exec("DROP TRIGGER fail_artifact_receipt");
+    access.lost = "activate";
+    expect(await command({ kind: "retry", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
+    expect(box.persistence.canvasProjection.snapshot().size).toBe(1);
+    access.lost = "";
+    const moved = await command({ kind: "retry", threadId });
+    if (moved.status !== "complete") throw Error(JSON.stringify(moved));
+    expect(await command({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
+    const copied = box.persistence.canvasProjection.byThread({
+      mode: "chat",
+      threadId: moved.destinationThreadId,
+      projectId: null,
+    });
+    expect(copied).toHaveLength(1);
+    expect(copied[0]?.canvasId).not.toEqual(canvasId);
+    expect(copied[0]?.versions.map((v) => v.definition.title)).toEqual(["Draft", "Release plan"]);
+    expect(copied[0]?.currentVersion.versionId).not.toEqual(second.versionId);
+    expect(() =>
+      here.events.appendVersion({
+        canvasId,
+        current: second,
+        next: version(3, "Too late"),
+        occurredAt: current.createdAt,
+      }),
+    ).toThrow();
+  });
 
   it("keeps the citation, snippet and original attempt together on a round trip without a fresh search", async () => {
     const url = "https://octant.example/reference";
