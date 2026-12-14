@@ -80,10 +80,12 @@ These rules hold for every phase and are not reopened by any slice:
   the hub's roster, local-host-required actions stay unavailable, except what
   an owner device may do through a host's owner routes under
   [Hub and spokes: Owner devices](hub-and-spokes.md#owner-devices).
-- Add each computer directly by default. An existing group invitation is
-  optional. Guest admission and roster cleanup preserve direct pairings,
-  including a pairing made while a guest request is waiting. A queued
-  removal applies only to the original registration key.
+- Pair each computer directly. On reopening an existing group, only
+  refresh an introduction for the same saved device, address, key and pin.
+  A new computer, a removed registration or a changed identity requires
+  direct pairing. Preserve direct pairings, including one made while a
+  group request is waiting. A queued removal applies only to the original
+  registration key.
 - **Companion-focused scope (maintainer decision, 2026-12-11).** Mobile is a
   first-class companion focused on everyday work on the go: threads across
   modes, diffs and pull-request review, tool approvals, Browser prompts and

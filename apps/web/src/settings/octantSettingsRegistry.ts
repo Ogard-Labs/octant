@@ -2318,30 +2318,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "tailscale certificate https ts.net browser web app trusted certificate transparency hub",
         },
         {
-          id: settingId("hub-accept-thread-actions"),
-          label: "Agents from other computers",
-          scope: "host",
-          keywords: "hub start steer threads act ask first members on by default",
-        },
-        {
-          id: settingId("hub-peer-thread-actions"),
-          label: "Agents from other computers, per member",
-          scope: "host",
-          keywords: "hub members start steer threads projects level full access grant",
-        },
-        {
           id: settingId("hub-wake-service"),
           label: "Wake service",
           scope: "host",
           keywords:
             "hub wake service routines wake on lan magic packet nudge spokes sleeping computers hardware address",
-        },
-        {
-          id: settingId("hub-join"),
-          label: "Join a hub",
-          scope: "host",
-          keywords:
-            "hub join spoke code comparison grant leave roster introduce owners sign-in sign in request accept decline provider account",
         },
         {
           id: settingId("hub-paired-merge-unlock"),
@@ -2433,12 +2414,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "agent access grant bot outside agent another computer mcp connection code key fingerprint confirm direct key revoke started by",
-        },
-        {
-          id: settingId("browser-hub-code"),
-          label: "Join the hub as a guest",
-          scope: "host",
-          keywords: "hub join guest browser code owner passkey comparison leave",
         },
       ],
     },

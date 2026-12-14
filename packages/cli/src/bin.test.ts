@@ -67,8 +67,27 @@ describe("server lifecycle CLI output", () => {
       expect(await runCli(["hub", "--help"], desktopIdentity("stable"))).toBe(0);
       expect(writes.join("")).toContain("octant hub leave");
       expect(writes.join("")).toContain("octant hub status");
+      expect(writes.join("")).not.toMatch(/hub (enable|join|promote|stand-in join-code)/);
     } finally {
       stdout.mockRestore();
+    }
+  });
+
+  it("directs former group setup commands to pairing before opening a computer", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const args of [
+        ["hub", "enable"],
+        ["hub", "join", "old"],
+        ["hub", "join-code"],
+        ["hub", "promote", "--confirm"],
+        ["hub", "read-threads", "project"],
+      ]) {
+        expect(await runCli(args, desktopIdentity("stable"))).toBe(1);
+        expect(err).toHaveBeenLastCalledWith(expect.stringContaining("octant pair"));
+      }
+    } finally {
+      err.mockRestore();
     }
   });
 

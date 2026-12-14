@@ -353,11 +353,13 @@ export function createHubAdministrationRouteHandler(
     const body = await readBody(request, maxBody);
     if (body.kind !== "ok") return failure("invalid", body.kind === "too-large" ? 413 : 400);
 
+    // Still authenticate and validate earlier clients. Existing members may
+    // finish pending decisions, withdraw access and leave, but cannot expand a group.
     try {
       switch (route) {
         case HUB_ADMINISTRATION_ROUTES.enable: {
           requireNoBody(body.text);
-          return outcome(options.hub.enable(WINDOW_PRINCIPAL));
+          return outcome({ status: "refused", kind: "pair-directly" });
         }
         case HUB_ADMINISTRATION_ROUTES.disable: {
           requireNoBody(body.text);
@@ -366,7 +368,7 @@ export function createHubAdministrationRouteHandler(
         case HUB_ADMINISTRATION_ROUTES.joinCode: {
           const value = requireJson(request, body.text, ["owner"]);
           if (typeof value.owner !== "boolean") throw new Error("invalid");
-          return outcome(options.hub.mintJoinCode({ owner: value.owner }));
+          return outcome({ status: "refused", kind: "pair-directly" });
         }
         case HUB_ADMINISTRATION_ROUTES.remove: {
           const value = requireJson(request, body.text, ["memberId"]);
@@ -379,7 +381,7 @@ export function createHubAdministrationRouteHandler(
           const value = requireJson(request, body.text, ["code"]);
           if (typeof value.code !== "string" || value.code.length > 4_096)
             throw new Error("invalid");
-          return outcome(await options.spoke.startJoin({ code: value.code }));
+          return outcome({ status: "refused", kind: "pair-directly" });
         }
         case HUB_ADMINISTRATION_ROUTES.joinFinish: {
           // The unlock public key is optional: the device that joins with an
@@ -509,22 +511,20 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.standbyOrder: {
           const value = decodeHubStandbyOrderRequest(parseJson(request, body.text));
-          return outcome(await options.hub.setStandbyOrder(value.memberIds, WINDOW_PRINCIPAL));
+          if (value.memberIds.length) return outcome({ status: "refused", kind: "pair-directly" });
+          return outcome(await options.hub.setStandbyOrder([], WINDOW_PRINCIPAL));
         }
         case HUB_ADMINISTRATION_ROUTES.promote: {
-          // The literal `confirmed: true` is the person's confirmation in this window.
           decodeHubPromoteRequest(parseJson(request, body.text));
-          return outcome(options.hub.promote(WINDOW_PRINCIPAL));
+          return outcome({ status: "refused", kind: "pair-directly" });
         }
         case HUB_ADMINISTRATION_ROUTES.acceptNewHub: {
-          const value = decodeHubAcceptNewHubRequest(parseJson(request, body.text));
-          return outcome(
-            await options.spoke.acceptNewHub(String(value.hubMemberId), WINDOW_PRINCIPAL),
-          );
+          decodeHubAcceptNewHubRequest(parseJson(request, body.text));
+          return outcome({ status: "refused", kind: "pair-directly" });
         }
         case HUB_ADMINISTRATION_ROUTES.standInJoinCode: {
           requireNoBody(body.text);
-          return outcome(options.failover.mintJoinCode());
+          return outcome({ status: "refused", kind: "pair-directly" });
         }
         case HUB_ADMINISTRATION_ROUTES.standInRemove: {
           const value = decodeHubMemberReference(parseJson(request, body.text));

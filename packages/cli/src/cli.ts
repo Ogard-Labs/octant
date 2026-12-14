@@ -691,6 +691,23 @@ export async function runCli(
       printUsage(context.identity, args.command === "hub");
       return 1;
     }
+    if (
+      command.action === "enable" ||
+      command.action === "join-code" ||
+      command.action === "read-threads" ||
+      command.action === "join" ||
+      command.action === "promote" ||
+      command.action === "accept-hub" ||
+      (command.action === "standby" && !command.clear) ||
+      (command.action === "stand-in" && command.step === "join-code")
+    ) {
+      process.stderr.write(
+        "Pair each computer directly with `" +
+          context.identity.commandName +
+          " pair`, then review the link in Settings → Remote access → Connections. Existing pairings stay in place.\n",
+      );
+      return 1;
+    }
     return await runHubFlow(context, command);
   }
   if (args.command === "status") {
@@ -1115,25 +1132,12 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
 
 const HUB_USAGE: typeof USAGE = [
   { octant: "hub status" },
-  { octant: "hub enable [--install-service]", nightly: "hub enable" },
   { octant: "hub disable [--remove-service]", nightly: "hub disable" },
   { octant: "hub certificate [--enable --acknowledge-transparency | --disable | --status]" },
-  { octant: "hub join-code [--owner]" },
-  {
-    octant:
-      "hub join <code|-> [--items <roster,status,introduce,wake,owners,standby,push,provision,act|none>]",
-  },
   { octant: "hub grant [--items <list>|none]" },
-  {
-    octant:
-      "hub read-threads [--member <member-id-or-name>] [--depth status|status-and-text] [<project-id>... | --clear]",
-  },
   { octant: "hub leave" },
   { octant: "hub remove <member-id-or-name>" },
-  { octant: "hub standby [<member-id-or-name>... | --clear]" },
-  { octant: "hub promote [--confirm]" },
-  { octant: "hub accept-hub <member-id-or-name>" },
-  { octant: "hub stand-in join-code" },
+  { octant: "hub standby --clear" },
   { octant: "hub stand-in remove <member-id-or-name>" },
   { octant: "hub wake on|off" },
   { octant: "hub push on|off" },

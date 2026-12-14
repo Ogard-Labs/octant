@@ -302,7 +302,11 @@ Recent observations count more. Show unknown history without penalizing it.
 Restored links wait for the first interval before requesting load. A person
 editing a link can refresh load immediately without affecting the estimate.
 
-**Hub settings** remain available to existing members in Settings › Remote access. On the hub, **Member
+**Hub settings** remain available to existing members in Settings › Remote
+access. Pair each new computer directly. Keep pending approvals, removal and
+exit controls available until the group is gone. A browser can open the
+selected computer’s private address even while it has an older membership.
+On the hub, **Member
 windows** holds the checklist **Projects a member's window may work in**,
 this computer's Projects by name, the same checklist a member's Act item
 shows, with **Save the Projects**; it is the hub's own Act list, read at each

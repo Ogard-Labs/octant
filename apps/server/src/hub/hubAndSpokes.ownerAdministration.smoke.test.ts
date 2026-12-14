@@ -455,7 +455,8 @@ describe("one unlock covering five minutes of administration", () => {
     const plain = await asPhone(hub, HUB_OWNER_ROUTES.joinCode, { owner: false }, { session });
     const ownerCode = await asPhone(hub, HUB_OWNER_ROUTES.joinCode, { owner: true }, { session });
 
-    expect(plain.status).toBe(200);
+    expect(plain.status).toBe(409);
+    expect(plain.json).toMatchObject({ kind: "pair-directly" });
     expect(ownerCode.json).toEqual({ status: "refused", kind: "own-unlock-required" });
   });
 

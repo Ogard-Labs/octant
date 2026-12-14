@@ -899,10 +899,9 @@
       a live key on startup, renewal or ordinary reconnect.
       Activation is refused while this computer is an enabled hub or joined
       spoke: signed roster pins retain their separate authority. Disable the
-      hub role and leave the hub before activation, then explicitly rejoin
-      affected members with the new key. Turning a hub role back on is not a
-      client trust migration; existing peers cannot fetch a new roster through
-      an unknown pin. Roster trust migration is retired (maintainer decision,
+      hub role and leave the hub before activation. Pair affected computers
+      directly with the new key. Existing peers cannot fetch a new roster
+      through an unknown pin. Roster trust migration is retired (maintainer decision,
       2026-12-11) under the simpler one-person linked-machine model.
     - **Copy.** A pin mismatch says "This isn't the computer you paired with:
       its security key has changed. Octant stopped before sending anything.

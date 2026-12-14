@@ -28,7 +28,7 @@ import { ConnectionDiagnosisPanel } from "./ConnectionDiagnosisPanel";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
 import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
-import { GuestHubPanel, GuestHubRefusals } from "./GuestHubPanel";
+import { GuestHubRefusals } from "./GuestHubPanel";
 import { hostHealthTone } from "./hostHealthTone";
 import type { GuestSpokeRefusal } from "./hubGuestFlow";
 import { NewDevicesPanel } from "./NewDevicesPanel";
@@ -109,7 +109,6 @@ export function HostsScreen(props: {
     [hosts],
   );
   const [notAccepted, setNotAccepted] = useState<ReadonlyArray<GuestSpokeRefusal>>([]);
-  const [invitation, setInvitation] = useState(false);
   const previousHosts = useRef(hosts);
   const hostsRevision = useRef(0);
   if (previousHosts.current !== hosts) {
@@ -118,9 +117,6 @@ export function HostsScreen(props: {
   }
   const focusRefreshKey = props.focusRefreshKey ?? 0;
   const ownerRefreshKey = `${focusRefreshKey}:${hostsRevision.current}`;
-  const handleGuestHubJoined = useCallback(() => {
-    void refreshHosts();
-  }, [refreshHosts]);
   useEffect(() => {
     // The computers on a joined hub that refused this phone are listed beside the hosts.
     void guestHubStore
@@ -407,25 +403,6 @@ export function HostsScreen(props: {
                   props.onPaired();
                 }}
               />
-              {props.entryMode !== "add" ? null : invitation ? (
-                <GuestHubPanel
-                  registry={registry}
-                  deviceKeyStore={deviceKeyStore}
-                  guestHubStore={guestHubStore}
-                  removeHost={removeMobileHostInTurn}
-                  {...(unlockKey === undefined ? {} : { unlockKey })}
-                  onJoined={handleGuestHubJoined}
-                />
-              ) : (
-                <ListSection>
-                  <ListRow
-                    label="Use an existing group invitation"
-                    testID="mobile-existing-invitation"
-                    onPress={() => setInvitation(true)}
-                    last
-                  />
-                </ListSection>
-              )}
             </View>
           )
         ) : page?.kind === "appearance" ? (

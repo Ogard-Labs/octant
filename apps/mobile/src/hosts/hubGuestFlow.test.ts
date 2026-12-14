@@ -361,7 +361,28 @@ describe("a phone that joined a hub as a guest", () => {
     expect(retryDelay).toHaveBeenCalledTimes(3);
   });
 
-  it("admits the phone again when a spoke left and rejoined while the phone was offline", async () => {
+  it("does not enroll another computer or bring back a removed pairing on refresh", async () => {
+    const world = await setup({ "100.101.102.104": "admit", "100.101.102.105": "admit" });
+    const first = await connectGuestSpokes({
+      ...world,
+      record: recordWith(laptop),
+      deviceLabel: "Phone",
+    });
+    await world.registry.remove(String(id("2")));
+    world.contacted.length = 0;
+    const refreshed = await connectGuestSpokes({
+      ...world,
+      record: recordWith(laptop, studio),
+      deviceLabel: "Phone",
+      previous: first,
+    });
+    expect(world.contacted).toEqual([]);
+    expect(refreshed.spokes).toEqual([]);
+    expect(await world.registry.get(String(id("2")))).toBeUndefined();
+    expect(await world.registry.get(String(id("3")))).toBeUndefined();
+  });
+
+  it("requires pairing again when a former member issues a new device", async () => {
     const world = await setup({ "100.101.102.104": "admit" });
     const first = await connectGuestSpokes({
       ...world,
@@ -388,22 +409,12 @@ describe("a phone that joined a hub as a guest", () => {
     });
 
     expect(world.removed).toEqual([String(id("2"))]);
-    expect(second.spokes).toEqual([
-      {
-        memberId: String(id("2")),
-        hostId: String(id("2")),
-        deviceId: freshDeviceId,
-        origin: "https://100.101.102.104:8443",
-        hostKeyFingerprint: laptop.identityKeyFingerprint,
-        pin: expect.stringMatching(/^sha256-/),
-      },
-    ]);
-    const listed = await world.registry.list();
-    expect(listed.kind === "ok" && listed.hosts.map((host) => host.keyId)).toEqual(["key-2"]);
-    expect(world.stored.get("key-2")?.metadata).toMatchObject({ deviceId: freshDeviceId });
+    expect(second.spokes).toEqual([]);
+    expect(await world.registry.get(String(id("2")))).toBeUndefined();
+    expect(world.stored.has("key-2")).toBe(false);
   });
 
-  it("re-saves a spoke when its pinned certificate or origin changes even with the same deviceId", async () => {
+  it("requires direct pairing for a changed pin before contacting the computer", async () => {
     const world = await setup({ "100.101.102.104": "admit" });
     const first = await connectGuestSpokes({
       ...world,
@@ -416,28 +427,17 @@ describe("a phone that joined a hub as a guest", () => {
       listenerPort: 8443,
       listenerPin: "c".repeat(64),
     });
+    world.contacted.length = 0;
     const second = await connectGuestSpokes({
       ...world,
       record: recordWith(rotatedLaptop),
       deviceLabel: "Phone",
       previous: first,
     });
-
+    expect(world.contacted).toEqual([]);
+    expect(second.spokes).toEqual([]);
     expect(world.removed).toEqual([String(id("2"))]);
-    expect(second.spokes).toEqual([
-      {
-        memberId: String(id("2")),
-        hostId: String(id("2")),
-        deviceId: DEVICE_ID,
-        origin: "https://100.101.102.104:8443",
-        hostKeyFingerprint: rotatedLaptop.identityKeyFingerprint,
-        pin: expect.stringMatching(/^sha256-/),
-      },
-    ]);
-    expect(second.spokes[0]?.pin).not.toBe(first.spokes[0]?.pin);
-    expect(world.stored.get("key-2")?.metadata).toMatchObject({
-      listenerTrust: { current: { kind: "pinned", pin: second.spokes[0]?.pin } },
-    });
+    expect(world.stored.has("key-2")).toBe(false);
   });
 
   it("keeps a saved spoke when it cannot be reached on reopening", async () => {

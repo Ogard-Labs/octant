@@ -66,7 +66,7 @@ function harness(answers: Answers) {
 
 function renderHub(answers: Answers) {
   const fixture = harness(answers);
-  render(<HubSettingsSection hub={fixture.hub} now={() => NOW} pairing={fixture.pairing} />);
+  render(<HubSettingsSection hub={fixture.hub} pairing={fixture.pairing} />);
   return fixture;
 }
 
@@ -95,43 +95,15 @@ describe("HubSettingsSection", () => {
     await waitFor(() => expect(calls.some((call) => call.operation === "disable")).toBe(true));
   });
 
-  it("shows a join code as QR and text with its time left and asks for an owner when chosen", async () => {
-    const user = userEvent.setup();
-    const { calls } = renderHub({
-      status: { status: 200, body: statusBody({ enabled: true, members: [] }) },
-      "join-code": {
-        status: 200,
-        body: {
-          status: "minted",
-          code: "octant-join-abc123",
-          expiresAt: NOW + 272_000,
-          owner: true,
-        },
-      },
-    });
-    await user.click(await screen.findByRole("checkbox", { name: /owner of this hub/i }));
-    await user.click(screen.getByRole("button", { name: "Make a join code" }));
-    expect(await screen.findByLabelText("Join code")).toHaveTextContent("octant-join-abc123");
-    expect(screen.getByRole("img", { name: "Pairing code QR" })).toBeVisible();
-    expect(screen.getByText("4:32")).toBeVisible();
-    expect(calls.find((call) => call.operation === "join-code")?.body).toEqual({ owner: true });
-  });
-
-  it("lists the joining device's comparison code beside an approve step", async () => {
+  it("keeps pending decisions without offering new group invitations or inherited agent permissions", async () => {
     const user = userEvent.setup();
     const { pairing } = renderHub({
       status: { status: 200, body: statusBody({ enabled: true, members: [] }) },
-      "join-code": {
-        status: 200,
-        body: {
-          status: "minted",
-          code: "octant-join-abc123",
-          expiresAt: NOW + 60_000,
-          owner: false,
-        },
-      },
     });
-    await user.click(await screen.findByRole("button", { name: "Make a join code" }));
+    await screen.findByRole("switch", { name: "Act as hub" });
+    expect(screen.queryByRole("button", { name: "Make a join code" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Agents from other computers" })).toBeNull();
+    expect(screen.getByText(/Review each pair in Connections/)).toBeVisible();
     const requests = await screen.findByRole("list", { name: "Join requests" });
     expect(within(requests).getByText("482913")).toBeVisible();
     await user.click(within(requests).getByRole("button", { name: "Deny Work laptop" }));
@@ -176,7 +148,6 @@ describe("HubSettingsSection", () => {
     render(
       <HubSettingsSection
         hub={fixture.hub}
-        now={() => NOW}
         pairing={fixture.pairing}
         projectNames={new Map([[service, "Service"]])}
       />,
@@ -212,7 +183,6 @@ describe("HubSettingsSection", () => {
     render(
       <HubSettingsSection
         hub={fixture.hub}
-        now={() => NOW}
         pairing={fixture.pairing}
         projectNames={
           new Map([
@@ -240,169 +210,6 @@ describe("HubSettingsSection", () => {
     expect(
       await screen.findByText("Saved. A member's window may work only in the Projects you ticked."),
     ).toHaveAttribute("role", "status");
-  });
-
-  it("on the hub, saves which Projects and depth other hub computers may read", async () => {
-    const user = userEvent.setup();
-    const service = "40000000-0000-4000-8000-000000000001";
-    const fixture = harness({
-      status: { status: 200, body: statusBody({ enabled: true, members: [] }) },
-      "read-threads": {
-        status: 200,
-        body: { status: "changed", readThreads: { projects: [service], depth: "status-and-text" } },
-      },
-    });
-    render(
-      <HubSettingsSection
-        hub={fixture.hub}
-        now={() => NOW}
-        pairing={fixture.pairing}
-        projectNames={new Map([[service, "Service"]])}
-      />,
-    );
-    const projects = await screen.findByRole("group", {
-      name: "Projects other hub computers may read",
-    });
-    await user.click(
-      screen.getByRole("checkbox", {
-        name: "Include recent transcript text (leave unticked for status only)",
-      }),
-    );
-    await user.click(within(projects).getByRole("checkbox", { name: "Service" }));
-    await user.click(screen.getByRole("button", { name: "Save thread reads" }));
-
-    await waitFor(() =>
-      expect(fixture.calls.find((call) => call.operation === "read-threads")?.body).toEqual({
-        projects: [service],
-        depth: "status-and-text",
-      }),
-    );
-  });
-
-  it("on a joined spoke, offers the thread-read editor for the linked hub before any peer grant exists while hiding unaccepted spoke peers and guests", async () => {
-    const user = userEvent.setup();
-    const service = "40000000-0000-4000-8000-000000000001";
-    const fixture = harness({
-      status: {
-        status: 200,
-        body: statusBody({
-          spoke: {
-            membership: "member",
-            hub: { memberId: "m-1", name: "Mac mini" },
-            grant: { items: ["roster"], actProjects: [] },
-            acceptedMemberIds: [],
-            peerReadThreads: [],
-            roster: {
-              roster: {
-                members: [
-                  { memberId: "m-1", name: "Mac mini", role: "hub", owner: true },
-                  { memberId: "m-2", name: "Laptop", role: "spoke", owner: false },
-                  { memberId: "m-3", name: "Phone", role: "guest", owner: false },
-                ],
-              },
-            },
-          },
-        }),
-      },
-      "peer-read-threads": {
-        status: 200,
-        body: {
-          status: "changed",
-          memberId: "m-1",
-          readThreads: { projects: [service], depth: "status-and-text" },
-        },
-      },
-    });
-    render(
-      <HubSettingsSection
-        hub={fixture.hub}
-        now={() => NOW}
-        pairing={fixture.pairing}
-        projectNames={new Map([[service, "Service"]])}
-      />,
-    );
-
-    const hubProjects = await screen.findByRole("group", {
-      name: "Projects Mac mini may read",
-    });
-    expect(
-      screen.queryByRole("group", { name: "Projects Laptop may read" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("group", { name: "Projects Phone may read" }),
-    ).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("checkbox", {
-        name: "Include recent transcript text for Mac mini (leave unticked for status only)",
-      }),
-    );
-    await user.click(within(hubProjects).getByRole("checkbox", { name: "Service" }));
-    await user.click(screen.getByRole("button", { name: "Save for Mac mini" }));
-
-    await waitFor(() =>
-      expect(fixture.calls.find((call) => call.operation === "peer-read-threads")?.body).toEqual({
-        memberId: "m-1",
-        projects: [service],
-        depth: "status-and-text",
-      }),
-    );
-  });
-
-  it("on a joined spoke, lets the hub's agents act in the Projects ticked, at a level the person picks like any member's", async () => {
-    const user = userEvent.setup();
-    const service = "40000000-0000-4000-8000-000000000001";
-    const fixture = harness({
-      status: {
-        status: 200,
-        body: statusBody({
-          spoke: {
-            membership: "member",
-            hub: { memberId: "m-1", name: "Mac mini" },
-            grant: { items: ["roster"], actProjects: [] },
-            acceptedMemberIds: [],
-            peerReadThreads: [],
-            roster: {
-              roster: {
-                members: [{ memberId: "m-1", name: "Mac mini", role: "hub", owner: true }],
-              },
-            },
-          },
-        }),
-      },
-      "peer-thread-actions": { status: 200, body: { status: "changed" } },
-      "peer-grant-level": { status: 200, body: { status: "changed" } },
-    });
-    render(
-      <HubSettingsSection
-        hub={fixture.hub}
-        now={() => NOW}
-        pairing={fixture.pairing}
-        projectNames={new Map([[service, "Service"]])}
-      />,
-    );
-
-    const projects = await screen.findByRole("group", {
-      name: "Projects Mac mini's agents may start and steer threads in",
-    });
-    expect(
-      screen.getByRole("combobox", { name: "Level for Mac mini's agents" }),
-    ).toBeInTheDocument();
-    await user.click(within(projects).getByRole("checkbox", { name: "Service" }));
-    await user.click(screen.getByRole("button", { name: "Save what Mac mini's agents may do" }));
-
-    await waitFor(() =>
-      expect(fixture.calls.find((call) => call.operation === "peer-thread-actions")?.body).toEqual({
-        memberId: "m-1",
-        projects: [service],
-      }),
-    );
-    await waitFor(() =>
-      expect(fixture.calls.find((call) => call.operation === "peer-grant-level")?.body).toEqual({
-        memberId: "m-1",
-        level: "approval-gated",
-      }),
-    );
   });
 
   it("asks before leaving a hub and tells the person when the hub could not be told", async () => {
@@ -1161,42 +968,18 @@ describe("HubSettingsSection failover", () => {
     },
   });
 
-  it("lists the standby order and lets the window reorder, add, and save it", async () => {
+  it("allows clearing a former standby order without naming replacements", async () => {
     const user = userEvent.setup();
     const { calls } = renderHub({
       status: { status: 200, body: hubBody(["m-2"]) },
       "standby-order": { status: 200, body: { status: "ordered" } },
     });
-
-    const order = await screen.findByRole("list", { name: "Standby order" });
-    expect(within(order).getByText("1. Laptop")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Save the standby order" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Name Laptop a standby" })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Name Studio a standby" }));
-    await user.click(screen.getByRole("button", { name: "Move Studio up" }));
-    expect(within(order).getByText("1. Studio")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Save the standby order" }));
-
+    expect(await screen.findByText(/Earlier standby order.*Laptop/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Name Studio a standby/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear standby order" }));
     await waitFor(() =>
-      expect(calls.find((call) => call.operation === "standby-order")?.body).toEqual({
-        memberIds: ["m-3", "m-2"],
-      }),
+      expect(calls.find((c) => c.operation === "standby-order")?.body).toEqual({ memberIds: [] }),
     );
-    expect(await screen.findByText("Standby order saved.")).toBeVisible();
-  });
-
-  it("says plainly when a named computer's person has not ticked Standby", async () => {
-    const user = userEvent.setup();
-    renderHub({
-      status: { status: 200, body: hubBody([]) },
-      "standby-order": { status: 409, body: { status: "refused", kind: "standby-not-granted" } },
-    });
-
-    await user.click(await screen.findByRole("button", { name: "Name Laptop a standby" }));
-    await user.click(screen.getByRole("button", { name: "Save the standby order" }));
-
-    expect(await screen.findByText(/has not ticked Standby/)).toBeVisible();
   });
 
   it("shows a standby that is standing in and what it changed", async () => {
@@ -1211,32 +994,17 @@ describe("HubSettingsSection failover", () => {
     expect(screen.getByText(/added 1 and removed 2/)).toBeVisible();
   });
 
-  it("makes a named standby the hub only after the person confirms in its own window", async () => {
-    const user = userEvent.setup();
-    const { calls } = renderHub({
-      status: { status: 200, body: standbySpoke({}) },
-      promote: { status: 200, body: { status: "promoted" } },
-    });
+  it.each([true, false])(
+    "offers no promotion when former standby status is %s",
+    async (namedStandby) => {
+      renderHub({ status: { status: 200, body: standbySpoke({ namedStandby }) } });
 
-    await user.click(await screen.findByRole("button", { name: "Make this computer the hub…" }));
-    expect(calls.some((call) => call.operation === "promote")).toBe(false);
-    await user.click(await screen.findByRole("button", { name: "Make this the hub" }));
-
-    await waitFor(() =>
-      expect(calls.find((call) => call.operation === "promote")?.body).toEqual({
-        confirmed: true,
-      }),
-    );
-  });
-
-  it("offers no promotion to a computer the hub did not name a standby", async () => {
-    renderHub({ status: { status: 200, body: standbySpoke({ namedStandby: false }) } });
-
-    await screen.findByText("Joined");
-    expect(
-      screen.queryByRole("button", { name: "Make this computer the hub…" }),
-    ).not.toBeInTheDocument();
-  });
+      await screen.findByText("Joined");
+      expect(
+        screen.queryByRole("button", { name: "Make this computer the hub…" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("HubSettingsSection wake service", () => {

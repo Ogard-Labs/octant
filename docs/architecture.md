@@ -617,7 +617,9 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   providers and permissions. The person reviews an additional link for work
   between two hosts. Either direction works without a hub, shared account,
   relay or third computer. A prior group membership grants no thread
-  access. Direct decisions alone control discovery, worker launches,
+  access. Pair directly to add a computer. Existing groups can wind down
+  without another election, invitation or promotion. Direct decisions alone
+  control discovery, worker launches,
   messages, follow-up reads and moves. Old journal references remain valid
   for the same computer after approval. Existing service configurations
   stay with the computers chosen by the owner.

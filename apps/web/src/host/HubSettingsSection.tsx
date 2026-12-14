@@ -21,7 +21,6 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
   NewMemberAlertsList,
@@ -35,7 +34,6 @@ import {
   type OwnerKeyMismatchRow,
   type OwnerRow,
 } from "./HubOwnerPanels";
-import { PairingCodeQr } from "./PairingCodeQr";
 
 /**
  * The hub role and hub membership of this host. Every action goes through the
@@ -56,8 +54,6 @@ export interface HubSettingsSectionProps {
    * code was an owner code. Absent when the desktop has none to offer.
    */
   readonly ownerUnlock?: Pick<OwnerUnlockBridge, "ownerUnlockMakeKey" | "ownerUnlockForgetKey">;
-  /** Reads the clock so a test can freeze a code's time left. */
-  readonly now?: () => number;
   /**
    * This computer's Code and Work Projects by id, for the Projects the Act
    * item names. A saved id missing here stays listed so it can be unticked.
@@ -166,7 +162,7 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "cannot-own-itself": "A computer cannot list itself as an owner.",
   "unlock-key-invalid": "That is not a valid unlock key, so nothing was added.",
   "no-unlock-key-listed":
-    "The roster lists no unlock key for that device. Join the hub again with an owner code.",
+    "The roster lists no unlock key for that device. Pair the device directly.",
   "unlock-key-mismatch":
     "The roster lists a different unlock key for that device, so nothing was added.",
   "already-owner": "That device is already an owner here.",
@@ -281,44 +277,6 @@ interface Grant {
   readonly actProjects: ReadonlyArray<string>;
 }
 
-/** Every Project here, including ones added later, or the ones named. */
-type ProjectScope = "all" | ReadonlyArray<string>;
-
-interface ReadThreadsScope {
-  readonly projects: ProjectScope;
-  readonly depth: "status" | "status-and-text";
-}
-
-/** The level a member's agents act at here; Full access holds for the Projects it names. */
-type PeerLevel = "plan" | "approval-gated" | "auto-accept-edits" | "auto" | "full-access";
-
-interface ThreadActionsScope {
-  readonly projects: ProjectScope;
-  readonly level: PeerLevel;
-  /** The Projects Full access covers, while the level is Full access. */
-  readonly fullAccess: ProjectScope;
-}
-
-interface PeerThreadActionsEntry extends ThreadActionsScope {
-  readonly memberId: string;
-}
-
-const PEER_LEVEL_OPTIONS: ReadonlyArray<{ readonly id: PeerLevel; readonly label: string }> = [
-  { id: "plan", label: "Plan" },
-  { id: "approval-gated", label: "Ask first" },
-  { id: "auto-accept-edits", label: "Accept edits" },
-  { id: "auto", label: "Auto" },
-  { id: "full-access", label: "Full access" },
-];
-
-function scopeIsEmpty(scope: ProjectScope): boolean {
-  return scope !== "all" && scope.length === 0;
-}
-
-interface PeerReadThreadsEntry extends ReadThreadsScope {
-  readonly memberId: string;
-}
-
 interface HubStatus {
   readonly enabled: boolean;
   /** Whether a paired phone or web client's merge needs a fresh unlock on an owner device here. */
@@ -332,12 +290,8 @@ interface HubStatus {
   readonly ownerCandidates: ReadonlyArray<OwnerCandidateRow>;
   /** The standby hubs this hub's roster names, in the order members try them. */
   readonly standbyOrder: ReadonlyArray<string>;
-  /** Whether agents on this hub's members may start and steer threads here. */
-  readonly acceptThreadActions: boolean;
   /** The hub's own Act list: the Projects here a member's window may work in. */
   readonly actProjects: ReadonlyArray<string>;
-  /** The hub's own thread-read list: Projects here that full members may read. */
-  readonly readThreads?: ReadThreadsScope;
   readonly wake?: WakeView;
   readonly push?: PushView;
   readonly provision?: ProvisionView;
@@ -347,10 +301,6 @@ interface HubStatus {
     readonly hubMemberId?: string;
     readonly hubName: string;
     readonly grant: Grant;
-    readonly peerReadThreads: ReadonlyArray<PeerReadThreadsEntry>;
-    readonly peerThreadActions: ReadonlyArray<PeerThreadActionsEntry>;
-    /** This computer is a named standby: its own window may make it the hub for good. */
-    readonly namedStandby: boolean;
     /** The roster this computer holds was signed by a standby because the hub is unreachable. */
     readonly followsStandby: boolean;
     /** Set while this computer stands in for a hub it cannot reach. */
@@ -485,13 +435,6 @@ type StatusState =
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly status: HubStatus };
 
-interface MintedJoinCode {
-  readonly code: string;
-  /** Epoch milliseconds. */
-  readonly expiresAt: number;
-  readonly owner: boolean;
-}
-
 /** How often the hub re-reads its pairing requests while a code is live. */
 const PENDING_POLL_MS = 3_000;
 
@@ -499,35 +442,23 @@ export function HubSettingsSection({
   hub,
   pairing,
   ownerUnlock,
-  now,
   projectNames = NO_PROJECTS,
   onHubStatusChanged,
   linkRevision,
 }: HubSettingsSectionProps) {
-  const clock = now ?? (() => Date.now());
   const forgetUnlockKey = useCallback(async () => {
     await ownerUnlock?.ownerUnlockForgetKey().catch(() => undefined);
   }, [ownerUnlock]);
-  const clockRef = useRef(clock);
-  clockRef.current = clock;
   const [state, setState] = useState<StatusState>({ kind: "loading" });
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [owner, setOwner] = useState(false);
-  const [minted, setMinted] = useState<MintedJoinCode>();
-  const [codeExpired, setCodeExpired] = useState(false);
-  const [, setTick] = useState(0);
   const [pending, setPending] = useState<ReadonlyArray<RemotePendingPairingRequest>>([]);
   const [removing, setRemoving] = useState<Member>();
   const [askingMemberId, setAskingMemberId] = useState<string>();
   const [leaving, setLeaving] = useState(false);
-  const [promoting, setPromoting] = useState(false);
-  /** The standby order being edited; absent while the window shows the order the hub holds. */
-  const [standbyDraft, setStandbyDraft] = useState<ReadonlyArray<string>>();
   /** The hardware address being typed; absent while the field shows the one this computer holds. */
   const [addressDraft, setAddressDraft] = useState<string>();
   const addressId = useId();
-  const promoteOpener = useRef<HTMLButtonElement>(null);
   const [certificate, setCertificate] = useState<CertificateStatus>();
   const [transparencyRead, setTransparencyRead] = useState(false);
   const transparencyId = useId();
@@ -536,16 +467,6 @@ export function HubSettingsSection({
   const [actDraft, setActDraft] = useState<ReadonlyArray<string>>();
   /** The hub's own Act list, as edited; absent while the list shows the saved one. */
   const [hubActDraft, setHubActDraft] = useState<ReadonlyArray<string>>();
-  /** The hub's own read-threads draft, and per-member drafts on a spoke. */
-  const [hubReadDraft, setHubReadDraft] = useState<ReadThreadsScope>();
-  const [peerReadDrafts, setPeerReadDrafts] = useState<Readonly<Record<string, ReadThreadsScope>>>(
-    {},
-  );
-  /** Per-member Start and steer threads drafts on a spoke. */
-  const [peerActionDrafts, setPeerActionDrafts] = useState<
-    Readonly<Record<string, ThreadActionsScope>>
-  >({});
-  const ownerId = useId();
   const removeOpener = useRef<HTMLButtonElement>(null);
   const leaveOpener = useRef<HTMLButtonElement>(null);
 
@@ -667,20 +588,9 @@ export function HubSettingsSection({
       "Octant could not turn off the hub role.",
     );
     if (reply !== undefined) {
-      setMinted(undefined);
       setPending([]);
     }
     await refresh();
-  };
-
-  const mintCode = async () => {
-    setCodeExpired(false);
-    const reply = await act("join-code", { owner }, "minted", "Octant could not make a join code.");
-    const code = field(reply?.body, "code");
-    const expiresAt = field(reply?.body, "expiresAt");
-    if (typeof code === "string" && typeof expiresAt === "number") {
-      setMinted({ code, expiresAt, owner });
-    }
   };
 
   const removeMember = async (member: Member) => {
@@ -710,29 +620,18 @@ export function HubSettingsSection({
   };
 
   const heldStandbyOrder = status?.standbyOrder ?? [];
-  const standbyOrder = standbyDraft ?? heldStandbyOrder;
-  const standbyChanged =
-    standbyDraft !== undefined && standbyDraft.join() !== heldStandbyOrder.join();
   const nameOf = (memberId: string) =>
     status?.members.find((member) => member.memberId === memberId)?.name ?? memberId;
-
-  const moveStandby = (index: number, by: -1 | 1) => {
-    const next = [...standbyOrder];
-    const [moved] = next.splice(index, 1);
-    if (moved !== undefined) next.splice(index + by, 0, moved);
-    setStandbyDraft(next);
-  };
 
   const saveStandbyOrder = async () => {
     const reply = await act(
       "standby-order",
-      { memberIds: standbyOrder },
+      { memberIds: [] },
       "ordered",
       "Octant could not set the standby order.",
     );
     if (reply !== undefined) {
-      setStandbyDraft(undefined);
-      setMessage("Standby order saved.");
+      setMessage("Standby order cleared.");
     }
     await refresh();
   };
@@ -750,106 +649,6 @@ export function HubSettingsSection({
         actProjects.length === 0
           ? "A member's window can see this hub but start nothing here."
           : "Saved. A member's window may work only in the Projects you ticked.",
-      );
-    }
-    await refresh();
-  };
-
-  const saveHubReadThreads = async (scope: ReadThreadsScope) => {
-    const reply = await act(
-      "read-threads",
-      { projects: scope.projects, depth: scope.depth },
-      "changed",
-      "Octant could not save thread-read sharing for this hub.",
-    );
-    if (reply !== undefined) {
-      setHubReadDraft(undefined);
-      setMessage(
-        scopeIsEmpty(scope.projects)
-          ? "Other computers can no longer read threads on this hub."
-          : "Saved. Full members may read only the Projects you ticked.",
-      );
-    }
-    await refresh();
-  };
-
-  const savePeerReadThreads = async (memberId: string, name: string, scope: ReadThreadsScope) => {
-    const reply = await act(
-      "peer-read-threads",
-      { memberId, projects: scope.projects, depth: scope.depth },
-      "changed",
-      `Octant could not save thread-read sharing for ${name}.`,
-    );
-    if (reply !== undefined) {
-      setPeerReadDrafts((current) => {
-        const next = { ...current };
-        delete next[memberId];
-        return next;
-      });
-      setMessage(
-        scopeIsEmpty(scope.projects)
-          ? `${name} can no longer read threads on this computer.`
-          : `Saved thread-read sharing for ${name}.`,
-      );
-    }
-    await refresh();
-  };
-
-  const savePeerThreadActions = async (
-    memberId: string,
-    name: string,
-    saved: ThreadActionsScope | undefined,
-    scope: ThreadActionsScope,
-  ) => {
-    const failed = `Octant could not save what ${name}'s agents may do here.`;
-    const projectsChanged =
-      saved === undefined || JSON.stringify(saved.projects) !== JSON.stringify(scope.projects);
-    const levelChanged =
-      saved === undefined ||
-      saved.level !== scope.level ||
-      (scope.level === "full-access" &&
-        JSON.stringify(saved.fullAccess) !== JSON.stringify(scope.fullAccess));
-    const projectsSaved = projectsChanged
-      ? await act("peer-thread-actions", { memberId, projects: scope.projects }, "changed", failed)
-      : true;
-    const levelSaved =
-      projectsSaved !== undefined && levelChanged
-        ? await act(
-            "peer-grant-level",
-            scope.level === "full-access"
-              ? { memberId, level: "full-access", projects: scope.fullAccess }
-              : { memberId, level: scope.level },
-            "changed",
-            failed,
-          )
-        : projectsSaved;
-    if (levelSaved !== undefined) {
-      setPeerActionDrafts((current) => {
-        const next = { ...current };
-        delete next[memberId];
-        return next;
-      });
-      setMessage(
-        scopeIsEmpty(scope.projects)
-          ? `${name}'s agents can no longer start or steer threads here.`
-          : `Saved what ${name}'s agents may do here.`,
-      );
-    }
-    await refresh();
-  };
-
-  const setAcceptThreadActions = async (on: boolean) => {
-    const reply = await act(
-      "accept-thread-actions",
-      { enabled: on },
-      "changed",
-      "Octant could not change whether agents on your other computers act here.",
-    );
-    if (reply !== undefined) {
-      setMessage(
-        on
-          ? "Agents on your other computers may start and steer threads here, at Ask first."
-          : "Agents on your other computers can no longer start or steer threads here.",
       );
     }
     await refresh();
@@ -1039,22 +838,6 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const promote = async () => {
-    setPromoting(false);
-    const reply = await act(
-      "promote",
-      { confirmed: true },
-      "promoted",
-      "Octant could not make this computer the hub.",
-    );
-    if (reply !== undefined) {
-      setMessage(
-        "This computer is now the hub. Each other computer accepts it from its own window.",
-      );
-    }
-    await refresh();
-  };
-
   const saveGrant = async (items: ReadonlyArray<HubGrantItem>, current: Grant) => {
     const reply = await act(
       "grant",
@@ -1225,9 +1008,9 @@ export function HubSettingsSection({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [savedGrant]);
 
-  // The hub shows the devices that ask to join while a code is live.
+  // A pending pairing can predate the upgrade. Keep the decision available.
   useEffect(() => {
-    if (!hubOn || minted === undefined) return;
+    if (!hubOn) return;
     let cancelled = false;
     const read = async () => {
       try {
@@ -1243,27 +1026,7 @@ export function HubSettingsSection({
       cancelled = true;
       stopRefresh();
     };
-  }, [hubOn, minted, pairing]);
-
-  // An expired code is dropped from state, not merely hidden.
-  useEffect(() => {
-    if (minted === undefined) return;
-    const remaining = minted.expiresAt - clockRef.current();
-    if (remaining <= 0) {
-      setMinted(undefined);
-      setCodeExpired(true);
-      return;
-    }
-    const countdown = setInterval(() => setTick((tick) => tick + 1), 1_000);
-    const timer = setTimeout(() => {
-      setMinted(undefined);
-      setCodeExpired(true);
-    }, remaining);
-    return () => {
-      clearInterval(countdown);
-      clearTimeout(timer);
-    };
-  }, [minted]);
+  }, [hubOn, pairing]);
 
   const toggle = (item: HubGrantItem, on: boolean) =>
     setDraft((items) =>
@@ -1310,24 +1073,6 @@ export function HubSettingsSection({
       </fieldset>
     );
   };
-
-  const scopeEditor = (
-    scope: ProjectScope,
-    legend: string,
-    change: (next: ProjectScope) => void,
-  ) => (
-    <>
-      <label className="check">
-        <OctantCheckbox
-          checked={scope === "all"}
-          disabled={busy}
-          onChange={(event) => change(event.target.checked ? "all" : [])}
-        />
-        <span>All Projects, including ones added later</span>
-      </label>
-      {scope === "all" ? null : actProjectsEditor(scope, legend, change)}
-    </>
-  );
 
   const grantEditor = (current: Grant, actionLabel: string) => (
     <fieldset className="settings-panel__stack">
@@ -1501,7 +1246,6 @@ export function HubSettingsSection({
     status?.signIn?.spoke.direct || status?.signIn?.spoke.requests.some((entry) => entry.from)
       ? "Incoming sign-in requests"
       : "Sign-in requests from the hub";
-  const timeLeft = minted === undefined ? undefined : Math.max(0, minted.expiresAt - clock());
 
   return (
     <>
@@ -1658,7 +1402,7 @@ export function HubSettingsSection({
           {message === undefined ? null : (
             <SettingsState
               kind={
-                /^(Approved|Denied|Removed|Left|Added|Confirm|Dismissed|The hub grant is saved|Standby order saved|This computer is now the hub|Wake service is|Accept moved threads is|Push sender is|Direct sending is|Apple key (stored|removed)|Apple notifications go|Google service account (stored|removed)|Offers are|Offered|Offer withdrawn|Offer applied|Hardware address|Saved\. A member|A member.s window can see this hub)/.test(
+                /^(Approved|Denied|Removed|Left|Added|Confirm|Dismissed|The hub grant is saved|Standby order cleared|Wake service is|Accept moved threads is|Push sender is|Direct sending is|Apple key (stored|removed)|Apple notifications go|Google service account (stored|removed)|Offers are|Offered|Offer withdrawn|Offer applied|Hardware address|Saved\. A member|A member.s window can see this hub)/.test(
                   message,
                 )
                   ? "success"
@@ -1672,53 +1416,12 @@ export function HubSettingsSection({
       ) : null}
 
       {!hubOn ? null : (
-        <SettingsSection title="Add a device">
+        <SettingsSection title="Existing group">
           <div className="settings-panel__stack">
-            <label className="check">
-              <OctantCheckbox
-                checked={owner}
-                id={ownerId}
-                onChange={(event) => setOwner(event.target.checked)}
-              />
-              <span>The device that joins is an owner of this hub</span>
-            </label>
-            <div className="host-settings__controls">
-              <OctantButton
-                disabled={busy}
-                onClick={() => void mintCode()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Make a join code
-              </OctantButton>
-            </div>
-            {minted === undefined || timeLeft === undefined ? null : (
-              <>
-                <PairingCodeQr code={minted.code} />
-                <SettingsFactList
-                  facts={[
-                    {
-                      label: "Code",
-                      value: (
-                        <code aria-label="Join code" className="oct-meta--mono remote-pairing-code">
-                          {minted.code}
-                        </code>
-                      ),
-                    },
-                    { label: "Time left", value: formatTimeLeft(timeLeft) },
-                    { label: "Owner", value: minted.owner ? "Yes" : "No" },
-                  ]}
-                />
-                <p className="settings-section-line">
-                  On the other computer, open Settings, Remote access, Join a hub, and paste this
-                  code. On a phone, scan the QR code. Then compare the short code and approve here.
-                </p>
-              </>
-            )}
-            {codeExpired && minted === undefined ? (
-              <SettingsState kind="empty">That join code expired. Make a new one.</SettingsState>
-            ) : null}
+            <p className="settings-section-line">
+              Review each pair in Connections to allow thread access or moves. Devices added through
+              a group need a direct pairing.
+            </p>
             {pending.length === 0 ? null : (
               <ul aria-label="Join requests" className="settings-panel__stack">
                 {pending.map((item) => (
@@ -1828,111 +1531,22 @@ export function HubSettingsSection({
         </SettingsSection>
       )}
 
-      {!hubOn || status === undefined ? null : (
-        <SettingsSection title="Standby hubs">
+      {hubOn && heldStandbyOrder.length > 0 ? (
+        <SettingsSection title="Former standbys">
           <p className="settings-section-line">
-            A standby hub takes over the roster while this hub is unreachable, and hands its changes
-            back when this hub returns. Members try the standbys in this order. A computer can be a
-            standby only if its own person ticked Standby in its hub grant. Only this window changes
-            the order.
+            Earlier standby order · {heldStandbyOrder.map(nameOf).join(", ")}
           </p>
-          {standbyOrder.length === 0 ? (
-            <SettingsState kind="empty">No standby hub is named.</SettingsState>
-          ) : (
-            <ol aria-label="Standby order" className="setgroup">
-              {standbyOrder.map((memberId, index) => (
-                <li className="setrow" key={memberId}>
-                  <span className="setrow-label">{`${index + 1}. ${nameOf(memberId)}`}</span>
-                  <div className="setrow-control">
-                    <OctantButton
-                      aria-label={`Move ${nameOf(memberId)} up`}
-                      disabled={busy || index === 0}
-                      onClick={() => moveStandby(index, -1)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Up
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Move ${nameOf(memberId)} down`}
-                      disabled={busy || index === standbyOrder.length - 1}
-                      onClick={() => moveStandby(index, 1)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Down
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Stop ${nameOf(memberId)} being a standby`}
-                      disabled={busy}
-                      onClick={() => setStandbyDraft(standbyOrder.filter((id) => id !== memberId))}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Remove
-                    </OctantButton>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div className="host-settings__controls">
-            {status.members
-              .filter(
-                (member) =>
-                  (member.role === "spoke" || member.role === "standby-hub") &&
-                  !standbyOrder.includes(member.memberId),
-              )
-              .map((member) => (
-                <OctantButton
-                  aria-label={`Name ${member.name} a standby`}
-                  disabled={busy}
-                  key={member.memberId}
-                  onClick={() => setStandbyDraft([...standbyOrder, member.memberId])}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  {`Add ${member.name}`}
-                </OctantButton>
-              ))}
-            <OctantButton
-              disabled={busy || !standbyChanged}
-              onClick={() => void saveStandbyOrder()}
-              size="sm"
-              type="button"
-              variant="default"
-            >
-              Save the standby order
-            </OctantButton>
-          </div>
+          <OctantButton
+            disabled={busy}
+            onClick={() => void saveStandbyOrder()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Clear standby order
+          </OctantButton>
         </SettingsSection>
-      )}
-
-      {!hubOn || status === undefined ? null : (
-        <SettingsSection title="Agents from other computers">
-          <div className="setgroup">
-            <SettingRow
-              description="Agents on your other computers may start and steer threads here."
-              more="They act at Ask first, at most, and only on threads they started here. On by default."
-              label="Agents from other computers"
-              scope="host"
-              settingId="hub-accept-thread-actions"
-            >
-              <OctantSwitch
-                checked={status.acceptThreadActions}
-                disabled={busy}
-                label="Agents from other computers"
-                onCheckedChange={(on) => void setAcceptThreadActions(on)}
-              />
-            </SettingRow>
-          </div>
-        </SettingsSection>
-      )}
-
+      ) : null}
       {!hubOn || status === undefined ? null : (
         <SettingsSection title="Member windows">
           <p className="settings-section-line">
@@ -1956,53 +1570,6 @@ export function HubSettingsSection({
               Save the Projects
             </OctantButton>
           </div>
-        </SettingsSection>
-      )}
-
-      {!hubOn || status === undefined ? null : (
-        <SettingsSection title="Thread reads from other computers">
-          <p className="settings-section-line">
-            Let threads on your other hub computers check status or read recent messages from open
-            Work and Code threads in the Projects you tick. Projects with a provider access rule
-            never answer cross-computer reads. Off by default.
-          </p>
-          {(() => {
-            const current: ReadThreadsScope = hubReadDraft ??
-              status.readThreads ?? { projects: [], depth: "status" };
-            return (
-              <>
-                <label className="check">
-                  <OctantCheckbox
-                    checked={current.depth === "status-and-text"}
-                    disabled={busy}
-                    onChange={(event) =>
-                      setHubReadDraft({
-                        projects: current.projects,
-                        depth: event.target.checked ? "status-and-text" : "status",
-                      })
-                    }
-                  />
-                  <span>Include recent transcript text (leave unticked for status only)</span>
-                </label>
-                {scopeEditor(
-                  current.projects,
-                  "Projects other hub computers may read",
-                  (projects) => setHubReadDraft({ projects, depth: current.depth }),
-                )}
-                <div className="host-settings__controls">
-                  <OctantButton
-                    disabled={busy || hubReadDraft === undefined}
-                    onClick={() => void saveHubReadThreads(current)}
-                    size="sm"
-                    type="button"
-                    variant="default"
-                  >
-                    Save thread reads
-                  </OctantButton>
-                </div>
-              </>
-            );
-          })()}
         </SettingsSection>
       )}
 
@@ -2212,163 +1779,15 @@ export function HubSettingsSection({
               onSetConfirmNewMembers={(enabled) => void setConfirmNewMembers(enabled)}
             />
           </SettingsSection>
-          {linked.membership !== "member" ? null : (
-            <SettingsSection title="Thread reads from other computers">
-              <p className="settings-section-line">
-                Choose, per hub member, which Projects here its threads may inspect for status or
-                recent messages. Projects with a provider access rule never answer cross-computer
-                reads. Off by default.
-              </p>
-              {linked.roster
-                .filter(
-                  (member) =>
-                    member.role !== "guest" &&
-                    (member.accepted ||
-                      member.role === "hub" ||
-                      (linked.hubMemberId !== undefined && member.memberId === linked.hubMemberId)),
-                )
-                .map((member) => {
-                  const saved = linked.peerReadThreads.find(
-                    (entry) => entry.memberId === member.memberId,
-                  );
-                  const draftEntry = peerReadDrafts[member.memberId];
-                  const current: ReadThreadsScope = draftEntry ??
-                    saved ?? { projects: [], depth: "status" };
-                  return (
-                    <div className="settings-panel__stack" key={member.memberId}>
-                      <strong>{member.name}</strong>
-                      <label className="check">
-                        <OctantCheckbox
-                          checked={current.depth === "status-and-text"}
-                          disabled={busy}
-                          onChange={(event) =>
-                            setPeerReadDrafts((prev) => ({
-                              ...prev,
-                              [member.memberId]: {
-                                projects: current.projects,
-                                depth: event.target.checked ? "status-and-text" : "status",
-                              },
-                            }))
-                          }
-                        />
-                        <span>
-                          Include recent transcript text for {member.name} (leave unticked for
-                          status only)
-                        </span>
-                      </label>
-                      {scopeEditor(
-                        current.projects,
-                        `Projects ${member.name} may read`,
-                        (projects) =>
-                          setPeerReadDrafts((prev) => ({
-                            ...prev,
-                            [member.memberId]: { projects, depth: current.depth },
-                          })),
-                      )}
-                      <div className="host-settings__controls">
-                        <OctantButton
-                          disabled={busy || draftEntry === undefined}
-                          onClick={() =>
-                            void savePeerReadThreads(member.memberId, member.name, current)
-                          }
-                          size="sm"
-                          type="button"
-                          variant="default"
-                        >
-                          Save for {member.name}
-                        </OctantButton>
-                      </div>
-                    </div>
-                  );
-                })}
-            </SettingsSection>
-          )}
-          {linked.membership !== "member" ? null : (
-            <SettingsSection title="Agents from other computers">
-              {/* A row of its own, so Settings search and deep links reach the per-member editors below. */}
-              <SettingRow
-                description="Choose, per hub member, the Projects here its agents may start and steer threads in, and the level they act at."
-                label="Agents from other computers"
-                labelledBySection
-                more="Below Full access they reach only threads they started here. Projects with a provider access rule never take them."
-                scope="host"
-                settingId="hub-peer-thread-actions"
-              >
-                {null}
-              </SettingRow>
-              {linked.roster
-                .filter(
-                  (member) =>
-                    member.role !== "guest" &&
-                    (member.accepted ||
-                      member.role === "hub" ||
-                      (linked.hubMemberId !== undefined && member.memberId === linked.hubMemberId)),
-                )
-                .map((member) => {
-                  const saved = linked.peerThreadActions.find(
-                    (entry) => entry.memberId === member.memberId,
-                  );
-                  const draftEntry = peerActionDrafts[member.memberId];
-                  const current: ThreadActionsScope = draftEntry ??
-                    saved ?? { projects: [], level: "approval-gated", fullAccess: [] };
-                  const change = (next: Partial<ThreadActionsScope>) =>
-                    setPeerActionDrafts((prev) => ({
-                      ...prev,
-                      [member.memberId]: { ...current, ...next },
-                    }));
-                  return (
-                    <div className="settings-panel__stack" key={member.memberId}>
-                      <strong>{member.name}</strong>
-                      {scopeEditor(
-                        current.projects,
-                        `Projects ${member.name}'s agents may start and steer threads in`,
-                        (projects) => change({ projects }),
-                      )}
-                      <OctantSelectField
-                        aria-label={`Level for ${member.name}'s agents`}
-                        disabled={busy}
-                        onValueChange={(level) => {
-                          const found = PEER_LEVEL_OPTIONS.find((option) => option.id === level);
-                          if (found !== undefined) change({ level: found.id });
-                        }}
-                        options={PEER_LEVEL_OPTIONS}
-                        value={current.level}
-                      />
-                      {current.level !== "full-access"
-                        ? null
-                        : scopeEditor(
-                            current.fullAccess,
-                            `Projects where ${member.name}'s agents act at Full access`,
-                            (fullAccess) => change({ fullAccess }),
-                          )}
-                      <div className="host-settings__controls">
-                        <OctantButton
-                          aria-label={`Save what ${member.name}'s agents may do`}
-                          disabled={
-                            busy ||
-                            draftEntry === undefined ||
-                            (current.level === "full-access" && scopeIsEmpty(current.fullAccess))
-                          }
-                          onClick={() =>
-                            void savePeerThreadActions(member.memberId, member.name, saved, current)
-                          }
-                          size="sm"
-                          type="button"
-                          variant="default"
-                        >
-                          Save for {member.name}
-                        </OctantButton>
-                      </div>
-                    </div>
-                  );
-                })}
-            </SettingsSection>
-          )}
         </>
       )}
 
       {hubOn || linked === undefined ? null : (
         <SettingsSection title="Existing membership">
+          <p className="settings-section-line">
+            Review each pair in Connections to allow thread access or moves. Pair directly to keep
+            using the other computer after leaving.
+          </p>
           <div className="settings-panel__stack">
             <SettingsFactList
               facts={[
@@ -2391,36 +1810,6 @@ export function HubSettingsSection({
                 {`This computer saw no hub for the failover time and now serves the roster. Since then it added ${linked.standIn.added} and removed ${linked.standIn.removed}. It hands those changes back when the hub answers.`}
               </p>
             )}
-            {!linked.namedStandby || linked.membership !== "member" ? null : (
-              <div className="host-settings__controls">
-                <OctantButton
-                  aria-expanded={promoting}
-                  aria-haspopup="dialog"
-                  disabled={busy}
-                  onClick={() => setPromoting(true)}
-                  ref={promoteOpener}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Make this computer the hub…
-                </OctantButton>
-              </div>
-            )}
-            <OctantDialogPresence>
-              {!promoting ? null : (
-                <OctantConfirmDialog
-                  cancelLabel="Not now"
-                  confirmLabel="Make this the hub"
-                  onCancel={() => setPromoting(false)}
-                  onConfirm={() => void promote()}
-                  restoreFocus={promoteOpener}
-                  title="Make this computer the hub for good?"
-                >
-                  {`${linked.hubName} leaves the roster and this computer becomes the hub. Nothing follows by itself: each other computer's person accepts this one from their own window.`}
-                </OctantConfirmDialog>
-              )}
-            </OctantDialogPresence>
             {linked.roster.length === 0 ? null : (
               <ul aria-label="Members of this hub" className="setgroup">
                 {linked.roster.map((member) => (
@@ -2577,11 +1966,6 @@ export function HubSettingsSection({
   );
 }
 
-function formatTimeLeft(milliseconds: number): string {
-  const seconds = Math.ceil(milliseconds / 1_000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 /** The server's refusal as a plain sentence, else the fallback. */
 function refusalText(reply: Reply, fallback: string): string {
   const kind = field(reply.body, "kind");
@@ -2628,7 +2012,6 @@ function readStatus(body: unknown): HubStatus | undefined {
     const startedAt = field(standIn, "startedAt");
     const added = field(standIn, "added");
     const removed = field(standIn, "removed");
-    const hubReadThreads = readThreadsScope(field(hub, "readThreads"));
     return {
       enabled,
       pairedMergeUnlock,
@@ -2638,9 +2021,7 @@ function readStatus(body: unknown): HubStatus | undefined {
       owners: readOwners(field(hub, "owners")),
       ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
       standbyOrder,
-      acceptThreadActions: field(hub, "acceptThreadActions") !== false,
       actProjects: readProjectIds(field(hub, "actProjects")),
-      ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
       ...(wake === undefined ? {} : { wake }),
       ...(push === undefined ? {} : { push }),
       ...(provision === undefined ? {} : { provision }),
@@ -2650,9 +2031,6 @@ function readStatus(body: unknown): HubStatus | undefined {
         ...(typeof hubMemberId === "string" ? { hubMemberId } : {}),
         hubName,
         grant,
-        peerReadThreads: readPeerReadThreads(field(spoke, "peerReadThreads")),
-        peerThreadActions: readPeerThreadActions(field(spoke, "peerThreadActions")),
-        namedStandby: field(spoke, "namedStandby") === true,
         followsStandby: field(spoke, "rosterSignedBy") === "standby",
         ...(typeof startedAt === "number" &&
         typeof added === "number" &&
@@ -2669,7 +2047,6 @@ function readStatus(body: unknown): HubStatus | undefined {
       },
     };
   }
-  const hubReadThreads = readThreadsScope(field(hub, "readThreads"));
   return {
     enabled,
     pairedMergeUnlock,
@@ -2679,55 +2056,12 @@ function readStatus(body: unknown): HubStatus | undefined {
     owners: readOwners(field(hub, "owners")),
     ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
     standbyOrder,
-    acceptThreadActions: field(hub, "acceptThreadActions") !== false,
     actProjects: readProjectIds(field(hub, "actProjects")),
-    ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
     ...(wake === undefined ? {} : { wake }),
     ...(push === undefined ? {} : { push }),
     ...(provision === undefined ? {} : { provision }),
     ...(signIn === undefined ? {} : { signIn }),
   };
-}
-
-function readProjectScope(value: unknown): ProjectScope {
-  return value === "all" ? "all" : readProjectIds(value);
-}
-
-function readThreadsScope(value: unknown): ReadThreadsScope | undefined {
-  const depth = field(value, "depth");
-  if (depth !== "status" && depth !== "status-and-text") return undefined;
-  return { projects: readProjectScope(field(value, "projects")), depth };
-}
-
-function readPeerThreadActions(value: unknown): ReadonlyArray<PeerThreadActionsEntry> {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item: unknown) => {
-    const memberId = field(item, "memberId");
-    const posture = PEER_LEVEL_OPTIONS.find((option) => option.id === field(item, "level"));
-    if (typeof memberId !== "string" || posture === undefined) return [];
-    const fullAccess = field(item, "fullAccess");
-    return [
-      {
-        memberId,
-        projects: readProjectScope(field(item, "projects")),
-        level: fullAccess === undefined ? posture.id : "full-access",
-        fullAccess: fullAccess === undefined ? [] : readProjectScope(fullAccess),
-      },
-    ];
-  });
-}
-
-function readPeerReadThreads(value: unknown): ReadonlyArray<PeerReadThreadsEntry> {
-  if (!Array.isArray(value)) return [];
-  const entries: PeerReadThreadsEntry[] = [];
-  for (const item of value) {
-    const memberId = field(item, "memberId");
-    const scope = readThreadsScope(item);
-    if (typeof memberId === "string" && scope !== undefined) {
-      entries.push({ memberId, ...scope });
-    }
-  }
-  return entries;
 }
 
 function readTargets(value: unknown) {

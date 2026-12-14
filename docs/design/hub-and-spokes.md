@@ -10,10 +10,15 @@ between neighbors. An existing membership can coexist with these links.
 
 Start with a direct pairing on each computer. A paired browser opens the
 chosen private HTTPS origin in a separate tab and the person pairs there.
-The original page sends no code or key to it. The phone also offers direct
-pairing first. Group invitations have an explicit, separate entry. The
-command line lists pairing in the main help and keeps group operations
-under `hub --help`. A client-only desktop skips group introduction.
+The original page sends no code or key to it. A phone pairs with the chosen
+computer too. Desktop, CLI, browser and phone no longer offer group
+enrollment. Earlier setup commands point to direct pairing. `hub --help`
+retains administration and removal for existing groups. The host refuses
+new group setup, invitations, promotions and standby nominations. The
+person can still resolve pending decisions, clear a standby order and end
+an existing group. No new election runs. A computer already standing in
+can return pending deliveries to their original owner.
+
 A window checks old introductions for revocation only for the computers
 it already holds. Merely being listed in a group never adds a new computer
 to this window. Pair directly from the map or list. Compare the saved
@@ -115,6 +120,12 @@ remove its key, pages and pin.
   described below apply only to those installations.
 
 ## Existing memberships
+
+The following sections describe the earlier protocol, stored roles and
+features retained for existing installations. Where they describe starting
+a group, joining, electing a replacement or granting agent access through
+membership, those flows describe older clients only. The direct link rules
+above govern current setup and access.
 
 The earlier model used a hub-and-spoke topology on a
 person's own devices: one running Octant host turned into the hub, an optional

@@ -1189,9 +1189,8 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     now: Date.now,
   });
-  // A member that cannot reach the hub for the failover time tries the standbys,
-  // and a named standby that sees no hub starts standing in. Off for a host that
-  // is not a hub member: the look does nothing without a link.
+  // An earlier stand-in may still hold pending deliveries. Let it hand them
+  // back without electing a new intermediary or following another member.
   let handBackPublic: (link: HubLinkState) => Promise<boolean> = async () => true;
   const failoverService = new FailoverService({
     state: hubStateStore,
@@ -1208,10 +1207,9 @@ export function wireRemote(deps: RemoteDependencies) {
     handBackPublic: (link) => handBackPublic(link),
     onStandInFrozen: () => publicEntranceSlot.standInFrozen(),
   });
-  scheduleBackgroundInterval(
-    () => void failoverService.tick().catch(() => undefined),
-    FAILOVER_LOOK_MS,
-  );
+  scheduleBackgroundInterval(() => {
+    if (failoverService.standingIn()) void failoverService.tick().catch(() => undefined);
+  }, FAILOVER_LOOK_MS);
   // The wake service is off until the person turns it on in the hub's window; its
   // looks do nothing while it is off. A spoke reports only if its hub grant ticks Wake.
   const wakeOnLan = createUdpWakeOnLanPort();

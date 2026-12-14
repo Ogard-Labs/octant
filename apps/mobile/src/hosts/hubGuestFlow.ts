@@ -226,10 +226,18 @@ async function admitGuestSpokes(
     const existing = listed.hosts.filter((host) =>
       holdsGuestTarget(host, target.memberId, target.origin),
     );
-    if (existing.length > 0) {
+    // An upgrade can check a saved introduction for revocation. A roster
+    // alone cannot add, restore or replace a pairing on this phone.
+    if (input.previous !== undefined || existing.length > 0) {
       const saved = input.previous?.spokes.find((spoke) => spoke.memberId === target.memberId);
       if (
         saved === undefined ||
+        saved.origin !== target.origin ||
+        saved.pin !== target.pin ||
+        saved.hostKeyFingerprint !==
+          input.record.roster.roster.members.find(
+            (member) => String(member.memberId) === target.memberId,
+          )?.identityKeyFingerprint ||
         existing.length !== 1 ||
         existing[0]?.hostId !== target.memberId ||
         existing[0].keyId !== (await guestKeyId(input.deviceKeyStore, saved))
@@ -277,8 +285,6 @@ async function persistGuestSpokes(
   const notAccepted = new Map<string, GuestSpokeRefusal>();
   for (const { target, admission } of input.admissions) {
     if (input.signal?.aborted) break;
-    // A saved spoke is asked again: one that left and rejoined while the phone
-    // was away revoked its device and now answers with a new one.
     const saved = held.get(target.memberId);
     if (admission.status === "refused" && admission.kind !== "devices-unavailable") {
       if (saved !== undefined) {
@@ -312,7 +318,8 @@ async function persistGuestSpokes(
       }
       await removeGuestSpoke(input, saved);
       held.delete(target.memberId);
-      if (input.signal?.aborted) break;
+      // A replacement device needs a fresh direct pairing.
+      continue;
     }
     // The phone reaches the spoke with the key it paired with at the hub, held
     // to the pin the roster gave: the spoke admitted that key as a paired device.
@@ -377,11 +384,9 @@ async function persistGuestSpokes(
 }
 
 /**
- * Brings the phone's hosts in line with a roster: every spoke on it is asked,
- * directly, to admit this phone and is added as a host when it does; a spoke
- * that refuses is recorded as not accepting; a host for a spoke that left the
- * roster is removed. A spoke that cannot be reached is left as it was and asked
- * again the next time the app opens.
+ * Refresh only the phone's saved introductions. A refused or removed
+ * registration expires, an unreachable one stays, and a computer first
+ * seen on refresh needs its own pairing.
  */
 export async function connectGuestSpokes(
   input: GuestSpokeDependencies & {

@@ -613,11 +613,12 @@ export function createHubOwnerRouteHandler(
       case HUB_OWNER_ROUTES.hubRole:
         return outcome(
           decodeHubRoleRequest(json()).enabled
-            ? options.hub.enable(principal)
+            ? { status: "refused", kind: "pair-directly" }
             : options.hub.disable(principal),
         );
       case HUB_OWNER_ROUTES.joinCode:
-        return outcome(options.hub.mintJoinCode(decodeOwnerJoinCodeRequest(json()), principal));
+        decodeOwnerJoinCodeRequest(json());
+        return outcome({ status: "refused", kind: "pair-directly" });
       case HUB_OWNER_ROUTES.removeMember:
         return outcome(
           await options.hub.removeMember(
