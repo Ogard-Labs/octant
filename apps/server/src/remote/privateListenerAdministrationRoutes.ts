@@ -216,7 +216,7 @@ function transitionResponse(
           category: "unavailable",
           errorCode: result.code,
           message:
-            "Listener key activation is unavailable while this computer is an enabled hub or joined spoke. Disable the hub role and leave the hub before activation, then explicitly rejoin with the new key. Signed roster pins are never changed automatically.",
+            "Before activating the new key, leave the existing group or turn off this computer’s hub role. Then pair affected devices directly with the new key. Octant never changes a group’s saved pins automatically.",
         },
         { status: 503 },
       )
