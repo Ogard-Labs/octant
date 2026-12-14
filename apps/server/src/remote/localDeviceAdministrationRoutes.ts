@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { decodeComputerLinkCommand, type EventActor } from "@octant/contracts";
+import { parseRemoteSiblingThreadReference } from "@octant/domain";
 import type { DirectComputerLinks } from "../hub/directComputerLinks";
+import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import type { SharedPullRequests } from "../hub/sharedPullRequests";
 import {
   isDeviceAccessLevel,
@@ -104,7 +106,8 @@ export interface LocalDeviceAdministrationPort {
 }
 
 export interface LocalDeviceAdministrationRouteOptions {
-  readonly computerLinks?: Pick<DirectComputerLinks, "inventory" | "change">;
+  readonly computerLinks?: Pick<DirectComputerLinks, "inventory" | "change" | "outgoing">;
+  readonly peerThreads?: Pick<RemoteThreadsPort, "list" | "read">;
   readonly sharedPullRequests?: Pick<SharedPullRequests, "scope" | "execute">;
   readonly desktopBridgeSecret: string | undefined;
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -282,6 +285,41 @@ export function createLocalDeviceAdministrationRouteHandler(
         return failure("invalid", 400);
       }
       if (command.kind === "inspect") return Response.json(links.inventory());
+      if (command.kind === "list-threads" || command.kind === "read-thread") {
+        // A paired device must connect to the computer it wants to read directly.
+        if (asking) return failure("unauthorized", 401);
+        const threads = options.peerThreads;
+        if (!control || !threads) return failure("unavailable", 503);
+        const { id, expectedVersion } = command;
+        const allowed = () =>
+          current() && !control.remoteAccessPaused() && links.outgoing(id, expectedVersion);
+        if (!allowed()) return failure("unauthorized", 401);
+        if (command.kind === "list-threads") {
+          const result = await threads.list(id);
+          if (!allowed()) return failure("unauthorized", 401);
+          if (result.status !== "listed") return failure("unavailable", 503);
+          return Response.json({
+            truncated: result.response.truncated,
+            threads: result.response.threads.map(
+              ({ reference, title, state, stateChangedAt, kind, projectTitle }) => ({
+                reference,
+                title,
+                state,
+                stateChangedAt,
+                kind,
+                projectTitle,
+              }),
+            ),
+          });
+        }
+        const target = parseRemoteSiblingThreadReference(command.reference);
+        if (!target || target.memberId !== id) return failure("invalid", 400);
+        const result = await threads.read(id, target.projectId, target.threadId);
+        if (!allowed()) return failure("unauthorized", 401);
+        return result.status === "read"
+          ? Response.json(result.response)
+          : failure("unavailable", 503);
+      }
       if (command.kind === "pull-request-scope") {
         const scope = await options.sharedPullRequests?.scope(command.projectId, request.signal);
         if (!current()) return failure("unauthorized", 401);

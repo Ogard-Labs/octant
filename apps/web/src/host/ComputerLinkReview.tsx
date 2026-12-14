@@ -13,6 +13,7 @@ import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { ComputerThreadPreview } from "./ComputerThreadPreview";
 import {
   ComputerPullRequestSharing,
   narrowSharing,
@@ -257,10 +258,10 @@ export function SavedComputerLinks({
         const { peer, access } = link;
         if (!access) return null;
         const incoming = {
-          off: "Thread reads and actions off",
-          view: "View only",
-          ask: "Work with approval",
-          full: "Full access",
+          off: undefined,
+          view: "Incoming · View only",
+          ask: "Incoming · Work with approval",
+          full: "Incoming · Full access",
         }[access.incoming];
         return (
           <div className="connections-map__plan-row" key={peer.id}>
@@ -288,6 +289,14 @@ export function SavedComputerLinks({
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {access.outgoing && node.kind === "this-computer" && (
+                <ComputerThreadPreview
+                  key={"threads-" + link.version}
+                  hub={hub}
+                  peer={peer}
+                  version={link.version}
+                />
+              )}
               {access.usePullRequests && (
                 <SharedPullRequest
                   key={link.version}

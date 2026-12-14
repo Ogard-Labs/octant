@@ -3,6 +3,7 @@ import { HubMemberId, PeerProjectScope } from "./hubAndSpokes";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { ConnectedGitHubRepository, ProjectId } from "./projects";
+import { RemoteSiblingThreadReference } from "./siblingThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const version = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -82,6 +83,17 @@ export type ComputerLinkAccess = typeof ComputerLinkAccess.Type;
 
 export const ComputerLinkCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("inspect") }),
+  Schema.Struct({
+    kind: Schema.Literal("list-threads"),
+    id: HubMemberId,
+    expectedVersion: version,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("read-thread"),
+    id: HubMemberId,
+    expectedVersion: version,
+    reference: RemoteSiblingThreadReference,
+  }),
   Schema.Struct({ kind: Schema.Literal("pull-request-scope"), projectId: ProjectId }),
   Schema.Struct({
     kind: Schema.Literal("pull-request"),

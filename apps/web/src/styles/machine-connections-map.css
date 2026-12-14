@@ -243,6 +243,20 @@
   color: var(--oct-fg);
 }
 
+.connections-map__thread-preview {
+  min-width: 0;
+  max-height: min(24rem, 45vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--oct-text-sm);
+}
+
+.connections-map__thread-preview p {
+  margin: var(--oct-space-1) 0 var(--oct-space-3);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
 .watching-thread-bar {
   display: flex;
   flex-wrap: wrap;

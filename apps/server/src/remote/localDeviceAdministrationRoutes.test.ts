@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeWindowId, type UtcTimestamp } from "@octant/contracts";
+import {
+  decodePeerThreadReadResponse,
+  decodePeerThreadsListResponse,
+  decodeWindowId,
+  type UtcTimestamp,
+} from "@octant/contracts";
+import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import type { DeviceRegistrationV1, StableHostId } from "@octant/contracts/remote-access";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
@@ -35,7 +41,12 @@ function device(): DeviceRegistrationV1 {
 }
 
 function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}, listener = true) {
+  const peerThreads = {
+    list: vi.fn<RemoteThreadsPort["list"]>(),
+    read: vi.fn<RemoteThreadsPort["read"]>(),
+  };
   const computerLinks = {
+    outgoing: vi.fn((id: string, version: number) => id === hostId && version === 1),
     inventory: vi.fn(() => ({ endpoint: null, links: [], projects: [] })),
     change: vi.fn(async () => ({ status: "saved" as const, version: 1 })),
   };
@@ -95,8 +106,10 @@ function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}, listener 
   return {
     control,
     computerLinks,
+    peerThreads,
     handle: createLocalDeviceAdministrationRouteHandler({
       computerLinks,
+      peerThreads,
       desktopBridgeSecret: secret,
       windowAuthorityStore: authority,
       control: listener ? control : () => undefined,
@@ -288,6 +301,67 @@ describe("device administration from a paired device", () => {
     });
     return remote;
   }
+
+  it("only previews a directly linked computer from a local window while the reviewed grant is current", async () => {
+    const { handle, computerLinks, peerThreads } = setup();
+    const post = (body: unknown) =>
+      handle(
+        request("/api/desktop/remote/devices/computer-links", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+    const list = { kind: "list-threads", id: hostId, expectedVersion: 1 };
+    const reference = [deviceId, windowId, hostId].join("@");
+    const read = { ...list, kind: "read-thread", reference };
+    const path = "/api/remote/devices/computer-links";
+    for (const command of [list, read]) {
+      expect((await handle(fromDevice(path, command, "host-person")))?.status).toBe(401);
+      expect((await post({ ...command, expectedVersion: 2 }))?.status).toBe(401);
+    }
+    expect(
+      (await post({ ...read, reference: [deviceId, windowId, deviceId].join("@") }))?.status,
+    ).toBe(400);
+    expect((await post({ ...read, message: "Send" }))?.status).toBe(400);
+    expect(peerThreads.list).not.toHaveBeenCalled();
+    expect(peerThreads.read).not.toHaveBeenCalled();
+    const row = {
+      reference,
+      title: "Billing fix",
+      state: "working",
+      stateChangedAt: timestamp,
+      kind: "worker",
+      projectTitle: "Billing",
+    };
+    peerThreads.list.mockResolvedValue({
+      status: "listed",
+      response: decodePeerThreadsListResponse({
+        threads: [{ ...row, branch: "unrelated", repository: "example/finance" }],
+        truncated: false,
+      }),
+    });
+    expect(await (await post(list))?.json()).toEqual({ threads: [row], truncated: false });
+    expect(peerThreads.list).toHaveBeenCalledWith(hostId);
+    const response = decodePeerThreadReadResponse({
+      reference,
+      title: row.title,
+      state: "idle",
+      transcript: [{ role: "assistant", text: "Finished.", occurredAt: timestamp }],
+      truncated: true,
+    });
+    peerThreads.read.mockResolvedValue({ status: "read", response });
+    expect(await (await post(read))?.json()).toEqual(response);
+    expect(peerThreads.read).toHaveBeenCalledWith(hostId, windowId, deviceId);
+    peerThreads.read.mockImplementationOnce(async () => {
+      computerLinks.outgoing.mockReturnValue(false);
+      return { status: "read", response };
+    });
+    const expired = await post(read);
+    expect(expired?.status).toBe(401);
+    expect(await expired?.text()).not.toContain("Finished.");
+    expect(computerLinks.change).not.toHaveBeenCalled();
+  });
 
   it("only a current directly paired full device can review or change computer links", async () => {
     const path = "/api/remote/devices/computer-links";

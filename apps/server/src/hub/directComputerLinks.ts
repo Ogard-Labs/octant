@@ -365,6 +365,8 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     change,
     expire,
     level,
+    outgoing: (id: string, version: number) =>
+      links.get(id)?.version === version && active(id)?.access?.outgoing === true,
     has: (id: string) => links.has(id),
   };
 }

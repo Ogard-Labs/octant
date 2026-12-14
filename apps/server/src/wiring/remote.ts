@@ -2679,6 +2679,7 @@ export function wireRemote(deps: RemoteDependencies) {
   );
   const localDeviceAdministrationRoutes = createLocalDeviceAdministrationRouteHandler({
     computerLinks: directLinks,
+    peerThreads: remoteThreadsClient,
     sharedPullRequests,
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,

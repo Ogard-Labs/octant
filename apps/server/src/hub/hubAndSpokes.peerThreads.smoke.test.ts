@@ -434,6 +434,20 @@ describe("standalone computers", () => {
     expect(await save(laptop, b, "off")).toMatchObject({ status: "saved" });
     expect((await laptop.remoteThreads.grant(b.id)).status).toBe("refused");
     expect(await save(studio, a, "view")).toMatchObject({ status: "saved" });
+    expect(laptop.direct.outgoing(b.id, 1)).toBe(true);
+    expect(laptop.direct.outgoing(b.id, 0)).toBe(false);
+    expect(studio.direct.outgoing(a.id, 1)).toBe(false);
+    expect(await laptop.remoteThreads.list(b.id)).toMatchObject({
+      status: "listed",
+      response: { threads: [{ title: "Remote billing fix" }] },
+    });
+    expect(await laptop.remoteThreads.read(b.id, grantedProjectId, remoteThreadId)).toMatchObject({
+      status: "read",
+      response: { transcript: [{ role: "user" }, { role: "assistant" }] },
+    });
+    expect(
+      (await laptop.remoteThreads.read(b.id, ungrantedProjectId, ungrantedThreadId)).status,
+    ).toBe("refused");
     expect(await laptop.remoteThreads.grant(b.id)).toMatchObject({
       status: "granted",
       response: { readThreads: { projects: [grantedProjectId] } },

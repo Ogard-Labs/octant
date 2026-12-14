@@ -30,6 +30,12 @@ between neighbors. An existing membership can coexist with these links.
   Ending access on this computer works while the other computer is offline.
   Expiry and revocation hold affected work. Neither restores an older
   introduction. Keep existing device pairings separate.
+- In a local desktop window, the person can preview up to 32 recent open
+  Work and Code threads on an authorized computer, including delegated work.
+  Follow one thread to read its 12 most recent messages within the signed
+  reply's text limit. Mark truncation. Refresh only while visible and clear
+  the transcript when access fails. A preview grants no interaction, files,
+  terminal or artifact access. Pair directly to work on that computer.
 - The map and list use the same review. Standalone computers offer direct
   pairing. Older installations keep their existing administration, including
   leaving a group or disabling an existing hub. The legacy roles and services
