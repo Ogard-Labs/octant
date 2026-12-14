@@ -2610,8 +2610,9 @@ export function wireWork(deps: WorkDependencies) {
         },
         resolveWorkRoot: async (windowId, threadId) => {
           try {
-            const bootstrap = await workThreadService.bootstrap(windowId);
-            const thread = bootstrap.threads.find((candidate) => String(candidate.id) === threadId);
+            const thread = await workThreadService
+              .thread(windowId, threadId)
+              .catch(() => undefined);
             if (thread === undefined) return { kind: "not-found" };
             const project = persistence.readProject(thread.projectId);
             if (
@@ -2670,8 +2671,9 @@ export function wireWork(deps: WorkDependencies) {
           try {
             const id = decodeWorkThreadId(threadId);
             const turns = await workTurnService.turns(windowId, id);
-            const bootstrap = await workThreadService.bootstrap(windowId);
-            const thread = bootstrap.threads.find((candidate) => String(candidate.id) === threadId);
+            const thread = await workThreadService
+              .thread(windowId, threadId)
+              .catch(() => undefined);
             if (thread === undefined) return undefined;
             return { thread, turns };
           } catch {

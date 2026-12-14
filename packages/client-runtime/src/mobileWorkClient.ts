@@ -31,6 +31,7 @@ import {
   type WorkTurnState,
   type ProjectSummary,
   WorkThreadBootstrap,
+  WorkThreadView,
   WorkThreadCommandResult,
   WorkTurnLookupResult,
   ProjectBootstrap,
@@ -437,11 +438,32 @@ async function decodeJson<T>(
   }
 }
 
-/** The host-owned Work thread as its inventory reports it, or unavailable. */
+/**
+ * The host-owned Work thread, archived or not, or unavailable. The list read
+ * leaves archived threads out, so a thread opened from search or the Archive
+ * page needs its own read; a host that predates it answers 404 and still lists
+ * every thread in bootstrap.
+ */
 export async function loadMobileWorkThread(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<WorkThread> {
+  const single = await transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/work/threads/${encodeURIComponent(threadId)}`,
+  });
+  if (single.status !== 404) {
+    if (single.status === 400) {
+      throw new MobileInboxFailure("unavailable", "Work thread is not available on this host.");
+    }
+    return (
+      await decodeJson(
+        single,
+        decodeHostAnswer(WorkThreadView),
+        "Could not load the Work thread from the host.",
+      )
+    ).thread;
+  }
   const bootstrap = await decodeJson(
     await transport.authenticatedFetch({ method: "GET", path: "/api/work/threads/bootstrap" }),
     decodeHostAnswer(WorkThreadBootstrap),

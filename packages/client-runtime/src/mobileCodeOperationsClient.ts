@@ -13,6 +13,7 @@ import {
   type CodePullRequestReview,
   CodeThread,
   CodeBootstrap,
+  CodeThreadView,
   CodeConversationPage,
   CodeConversationWindow,
   CodeCommandResult,
@@ -70,21 +71,28 @@ function newOperationId(): string {
   return crypto.randomUUID();
 }
 
-/** Resolve a Code thread (including checkoutId) from the host bootstrap. */
+/**
+ * Resolve a Code thread (including checkoutId) through its own read. The host
+ * bootstrap lists every Code thread, so a phone polling an open thread through
+ * it downloaded the whole list on every tick. The thread read shows the
+ * thread as its window sees it, so its execution policy is the effective one.
+ */
 export async function loadMobileCodeThread(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<CodeThread> {
-  const bootstrap = await decodeJson(
-    await transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" }),
-    decodeHostAnswer(CodeBootstrap),
-    "Code bootstrap failed over the remote session.",
+  const view = await decodeJson(
+    await transport.authenticatedFetch({
+      method: "GET",
+      path: `/api/code/threads/${encodeURIComponent(threadId)}`,
+    }),
+    decodeHostAnswer(CodeThreadView),
+    "Could not load the Code thread from the host.",
   );
-  const thread = bootstrap.threads.find((entry) => entry.id === threadId);
-  if (thread === undefined) {
-    throw new MobileInboxFailure("unavailable", "Code thread is not available on this host.");
+  if (String(view.thread.id) !== threadId) {
+    throw new MobileInboxFailure("unavailable", "Code thread identity mismatch.");
   }
-  return decodeHostAnswer(CodeThread)(thread);
+  return view.thread;
 }
 
 /** One pending worker a coordinator proposed, with the version a decision echoes. */
@@ -495,6 +503,12 @@ export interface MobileCodeConversation {
   readonly hasEarlier: boolean;
   /** The thread has turns newer than the last one here: the run ends at an earlier turn. */
   readonly hasLater: boolean;
+  /**
+   * The text of every part shown, keyed `${operationId}:${contentId}`. A later
+   * read passes it back as `knownText` so settled turns are not downloaded
+   * again.
+   */
+  readonly text: ReadonlyMap<string, string>;
 }
 
 /**
@@ -507,7 +521,9 @@ export interface MobileCodeConversation {
 export async function readMobileCodeNewestTurn(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<Pick<MobileCodeConversationTurn, "operationId" | "status"> | null | undefined> {
+): Promise<
+  Pick<MobileCodeConversationTurn, "operationId" | "status" | "usageLimit"> | null | undefined
+> {
   const response = await transport.authenticatedFetch({
     method: "GET",
     path: `/api/code/threads/${encodeURIComponent(threadId)}/conversation/window`,
@@ -525,7 +541,13 @@ export async function readMobileCodeNewestTurn(
   const newest = window.turns.at(-1);
   return newest === undefined
     ? null
-    : { operationId: String(newest.operationId), status: newest.status };
+    : {
+        operationId: String(newest.operationId),
+        status: newest.status,
+        ...(newest.status === "waiting" && newest.failure?.usageLimit !== undefined
+          ? { usageLimit: newest.failure.usageLimit }
+          : {}),
+      };
 }
 
 /**
@@ -545,6 +567,14 @@ export async function loadMobileCodeConversation(
      * longer holds the turn, or has no window read, answers the newest.
      */
     readonly through?: string;
+    /**
+     * Text a previous read of this thread already holds, keyed as
+     * `MobileCodeConversation.text`. A part found here is not requested again
+     * unless its turn is still running or waiting: a finished turn's text
+     * cannot change. Known parts still count toward the batch bound, so the
+     * page kept is the page a read without them would keep.
+     */
+    readonly knownText?: ReadonlyMap<string, string>;
   } = {},
 ): Promise<MobileCodeConversation> {
   const read = await readCodeTurns(transport, threadId, options.through);
@@ -563,12 +593,25 @@ export async function loadMobileCodeConversation(
     wanted.push(...items.slice(0, MAX_CODE_EVIDENCE_BATCH_ITEMS - wanted.length));
   }
   const text = new Map<string, string>();
-  if (wanted.length > 0) {
+  const unsettled = new Set(
+    kept
+      .filter((turn) => turn.status === "incomplete" || turn.status === "waiting")
+      .map((turn) => String(turn.operationId)),
+  );
+  const known = options.knownText;
+  const requested = wanted.filter((item) => {
+    const key = `${item.operationId}:${item.contentId}`;
+    const held = known?.get(key);
+    if (held === undefined || unsettled.has(item.operationId)) return true;
+    text.set(key, held);
+    return false;
+  });
+  if (requested.length > 0) {
     const batch = await decodeJson(
       await transport.authenticatedFetch({
         method: "POST",
         path: "/api/code/evidence/batch",
-        body: JSON.stringify({ threadId, items: wanted }),
+        body: JSON.stringify({ threadId, items: requested }),
       }),
       decodeHostAnswer(CodeEvidenceBatchResponse),
       "Could not load the Code conversation text from the host.",
@@ -618,6 +661,7 @@ export async function loadMobileCodeConversation(
     })),
     hasEarlier: read.hasEarlier || kept.length < read.turns.length,
     hasLater: read.hasLater,
+    text,
   };
 }
 

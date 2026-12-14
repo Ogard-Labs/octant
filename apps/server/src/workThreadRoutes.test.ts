@@ -42,6 +42,46 @@ describe("Work thread routes", () => {
     expect(navigation).toHaveBeenCalledWith(windowId);
   });
 
+  it("pages archived Work threads through the archive read and refuses a limit above 100 or a stray query", async () => {
+    const archivedThreads = vi.fn(async () => ({ threads: [thread()], nextCursor: "next" }));
+    const route = routeFixture({ archivedThreads });
+
+    const page = await route(request("/api/work/threads/archived?limit=100&before=cursor-1"));
+    const defaulted = await route(request("/api/work/threads/archived"));
+
+    expect(page?.status).toBe(200);
+    expect(await page?.json()).toMatchObject({ nextCursor: "next" });
+    expect(archivedThreads).toHaveBeenNthCalledWith(1, windowId, {
+      limit: 100,
+      before: "cursor-1",
+    });
+    expect(defaulted?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenNthCalledWith(2, windowId, { limit: 50 });
+    for (const refused of [
+      "/api/work/threads/archived?limit=101",
+      "/api/work/threads/archived?limit=0",
+      "/api/work/threads/archived?extra=1",
+    ]) {
+      expect((await route(request(refused)))?.status).toBe(400);
+    }
+    expect(archivedThreads).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers one Work thread by id and refuses a query on it", async () => {
+    const read = vi.fn(async () => thread());
+    const route = routeFixture({ thread: read });
+    const id = String(thread().id);
+
+    const response = await route(request(`/api/work/threads/${id}`));
+    const refused = await route(request(`/api/work/threads/${id}?x=1`));
+
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ thread: thread() });
+    expect(read).toHaveBeenCalledWith(windowId, id);
+    expect(refused?.status).toBe(400);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("executes Work thread commands for an authenticated window", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const route = routeFixture({ execute });

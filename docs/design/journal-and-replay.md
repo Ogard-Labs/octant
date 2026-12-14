@@ -43,7 +43,15 @@ flowchart LR
   2–15 ms per append, dozens of times a second with concurrent turns; the
   local-first store accepts losing the newest seconds on power loss for that.
   The size limit truncates the WAL after a checkpoint instead of leaving it at
-  its largest size. A burst is also
+  its largest size. The host also keeps the query planner's statistics current
+  as the store grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
+  open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
+  both adapters bundle 3.54), every six hours while no turn streams, and once
+  after a bulk import, instead of only when a connection closes. Chat
+  navigation over 6,000 threads took a median 4.6 s on statistics gathered at
+  100 threads and 30 ms on fresh ones, and the read runs on the host's event
+  loop. Each pass is bounded by the limit and its duration reaches the
+  slow-statement log. A burst is also
   bounded in size (256 Ki characters of Code text, merged into one event; 64
   Chat deltas, each its own event), so no single commit, including the one
   that settles a Stop, grows with how fast the provider streams: an unbounded Chat burst under a flood held nearly 600 deltas and

@@ -474,6 +474,16 @@ Headings in the thread list brings back its counted headings: **Pinned**,
 (everything else), newest first within each. A thread appears once, under the
 first heading that holds it.
 
+The Archive page pages archived Code and Work threads from the host's archive
+reads (50 at a time, with **Show older**), because navigation no longer lists
+them ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)); the
+thread search lists the newest 500 of them while it is open. Code and Work page
+separately, so a row older than the oldest time every mode with older pages
+has loaded back to waits for that mode's next page: a later page never lands
+above rows already shown, and **Show older** asks only the mode that holds rows
+back. A tab restored on
+an archived Code thread reads that thread by id to name it.
+
 In Status and the Activity feed, **Working** (threads whose turn is running),
 **Snoozed** and **Settled** sit together at the foot of the sidebar, below the list and
 the Archive. The foot stays in sight while the list above scrolls, takes at

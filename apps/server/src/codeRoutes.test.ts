@@ -181,6 +181,32 @@ describe("Code routes", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
+  it("pages archived threads through the archive read and refuses a limit above 100 or a stray query", async () => {
+    const archivedThreads = vi.fn(async () => ({ threads: [thread], nextCursor: "next" }));
+    const route = routeFixture({ archivedThreads });
+
+    const page = await route(request("/api/code/archived?limit=100&before=cursor-1"));
+    const defaulted = await route(request("/api/code/archived"));
+
+    expect(page?.status).toBe(200);
+    expect(await page?.json()).toMatchObject({ nextCursor: "next" });
+    expect(archivedThreads).toHaveBeenNthCalledWith(1, windowId, {
+      limit: 100,
+      before: "cursor-1",
+    });
+    expect(defaulted?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenNthCalledWith(2, windowId, { limit: 50 });
+    for (const refused of [
+      "/api/code/archived?limit=101",
+      "/api/code/archived?limit=0",
+      "/api/code/archived?limit=x",
+      "/api/code/archived?extra=1",
+    ]) {
+      expect((await route(request(refused)))?.status).toBe(400);
+    }
+    expect(archivedThreads).toHaveBeenCalledTimes(2);
+  });
+
   it("answers branches-to-push only for an authenticated local window and refuses remote, paired, and agent callers", async () => {
     const view = {
       branches: [
@@ -5280,6 +5306,7 @@ function routeFixture(
   const service = {
     bootstrap: vi.fn(async () => ({ settings: settings(), threads: [], checkouts: [] })),
     navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
+    archivedThreads: vi.fn(async () => ({ threads: [] })),
     read: vi.fn(() => ({ thread, checkout, lastSequence: 0 })),
     execute: vi.fn(),
     executeOperation: vi.fn(),

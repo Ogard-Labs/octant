@@ -195,6 +195,63 @@ describe("WorkThreadService", () => {
     expect(fixture.projects.bootstrap).toHaveBeenCalledWith(ids.window);
   });
 
+  it("leaves archived threads out of bootstrap and pages them newest first through the archive read", async () => {
+    const live = thread();
+    const archived = Array.from({ length: 3 }, (_, index) =>
+      thread({
+        id: `72000000-0000-4000-8000-00000000002${index}` as never,
+        lifecycle: "archived",
+        title: `Archived ${index}`,
+        updatedAt: `2026-07-26T21:0${index}:00.000Z` as UtcTimestamp,
+      }),
+    );
+    const hidden = thread({
+      id: "72000000-0000-4000-8000-000000000029" as never,
+      projectId: "72000000-0000-4000-8000-000000000007" as never,
+      lifecycle: "archived",
+      title: "Hidden",
+    });
+    const fixture = serviceFixture({ threads: [live, ...archived, hidden] });
+
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const first = await fixture.service.archivedThreads(ids.window, { limit: 2 });
+    const second = await fixture.service.archivedThreads(ids.window, {
+      limit: 2,
+      ...(first.nextCursor === undefined ? {} : { before: first.nextCursor }),
+    });
+
+    expect(bootstrap.threads.map((row) => row.title)).toEqual(["Draft brief"]);
+    expect(first.threads.map((row) => row.title)).toEqual(["Archived 2", "Archived 1"]);
+    expect(first.nextCursor).toBeDefined();
+    expect(second.threads.map((row) => row.title)).toEqual(["Archived 0"]);
+    expect(second.nextCursor).toBeUndefined();
+    await expect(fixture.service.archivedThreads(ids.window, { limit: 101 })).rejects.toThrow();
+  });
+
+  it("reads one archived thread by id that bootstrap leaves out, and refuses one in a Project the window cannot use", async () => {
+    const archived = thread({
+      id: "72000000-0000-4000-8000-000000000031" as never,
+      lifecycle: "archived",
+      title: "Put away",
+    });
+    const hidden = thread({
+      id: "72000000-0000-4000-8000-000000000032" as never,
+      projectId: "72000000-0000-4000-8000-000000000007" as never,
+      lifecycle: "archived",
+    });
+    const fixture = serviceFixture({ threads: [archived, hidden] });
+
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const read = await fixture.service.thread(ids.window, String(archived.id));
+
+    expect(bootstrap.threads).toEqual([]);
+    expect(read.title).toBe("Put away");
+    await expect(fixture.service.thread(ids.window, String(hidden.id))).rejects.toThrow();
+    await expect(
+      fixture.service.thread(ids.window, "72000000-0000-4000-8000-0000000000ff"),
+    ).rejects.toThrow();
+  });
+
   it("reads navigation from projections without bootstrapping Projects", async () => {
     const allowed = thread();
     const archived = thread({
@@ -212,6 +269,21 @@ describe("WorkThreadService", () => {
       runtime: [{ threadId: allowed.id, executing: false }],
     });
     expect(fixture.projects.bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("lists many threads of one Project with one read of that Project", async () => {
+    const threads = Array.from({ length: 50 }, (_, index) =>
+      thread({
+        id: `72000000-0000-4000-8000-${String(1_000 + index).padStart(12, "0")}` as never,
+      }),
+    );
+    const fixture = serviceFixture({ threads });
+    fixture.persistence.readProject.mockClear();
+
+    const navigation = await fixture.service.navigation(ids.window);
+
+    expect(navigation.threads).toHaveLength(50);
+    expect(fixture.persistence.readProject).toHaveBeenCalledTimes(1);
   });
 
   it("carries a running turn's start time and latest step onto its navigation row and bootstrap", async () => {

@@ -27,6 +27,7 @@ import {
   type AttachmentPictures,
   type AttachmentPictureSize,
 } from "./image/attachmentPicture";
+import { DEFAULT_ARCHIVED_THREADS_PAGE, isArchivedThreadsLimit } from "./archivedThreadsPage";
 import {
   refusesTerminalSessionImport,
   TERMINAL_SESSION_LOCAL_ONLY,
@@ -203,6 +204,7 @@ import {
   type CodeThreadId,
   type CodeThreadView,
   type WindowId,
+  decodeCodeArchivedThreads,
   decodeCodeTranscriptSearch,
   type CodeThread,
   type CodeTranscriptSearch,
@@ -390,6 +392,8 @@ export interface CodeRouteService {
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<CodeNavigation> | CodeNavigation;
+  /** One page of archived threads, newest first; see `CodeService`. */
+  readonly archivedThreads?: CodeService["archivedThreads"];
   readonly read: (
     authenticatedWindowId: WindowId,
     threadId: CodeThreadId,
@@ -1039,6 +1043,23 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             200,
             origin,
           );
+        case "archived": {
+          const request_ = archivedPageRequest(request, url);
+          if (dependencies.service.archivedThreads === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Archived Code threads are unavailable." },
+              503,
+              origin,
+            );
+          }
+          return jsonResponse(
+            decodeCodeArchivedThreads(
+              await dependencies.service.archivedThreads(authenticatedWindowId, request_),
+            ),
+            200,
+            origin,
+          );
+        }
         case "thread": {
           // A client built before the thread view named a cleaned-up worktree
           // refuses a view with a key it does not know, so the field is sent
@@ -3377,6 +3398,7 @@ type MatchedRoute =
       kind:
         | "bootstrap"
         | "navigation"
+        | "archived"
         | "transcript-search"
         | "commands"
         | "terminal-inspection"
@@ -3585,6 +3607,7 @@ function readAttachmentIdentity(url: URL): {
 function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/bootstrap") return { kind: "bootstrap" };
   if (pathname === "/api/code/navigation") return { kind: "navigation" };
+  if (pathname === "/api/code/archived") return { kind: "archived" };
   if (pathname === "/api/code/transcript-search") return { kind: "transcript-search" };
   if (pathname === "/api/code/commands") return { kind: "commands" };
   if (pathname === "/api/code/terminals/inspect") return { kind: "terminal-inspection" };
@@ -4133,6 +4156,26 @@ function boundedIdentity(value: string): string {
     throw new Error("invalid identity");
   }
   return value;
+}
+
+/** The archive read's `limit` (default 50, at most 100) and opaque `before` cursor. */
+function archivedPageRequest(
+  request: Request,
+  url: URL,
+): { readonly limit: number; readonly before?: string } {
+  if (
+    request.method !== "GET" ||
+    [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before")
+  ) {
+    throw new CodeRouteRejected("Code request is invalid.", 400);
+  }
+  const rawLimit = url.searchParams.get("limit");
+  const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
+  if (!/^\d*$/.test(rawLimit ?? "") || !isArchivedThreadsLimit(limit)) {
+    throw new CodeRouteRejected("Code request is invalid.", 400);
+  }
+  const before = url.searchParams.get("before");
+  return before === null || before === "" ? { limit } : { limit, before };
 }
 
 function requireMethodAndEmptyQuery(request: Request, url: URL, method: string): void {

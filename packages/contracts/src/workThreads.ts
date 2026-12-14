@@ -768,11 +768,27 @@ export const WorkThreadNavigation = Schema.Struct({
 });
 export type WorkThreadNavigation = typeof WorkThreadNavigation.Type;
 
+/** One page of archived Work threads, newest first; see `CodeArchivedThreads`. */
+export const WorkArchivedThreads = Schema.Struct({
+  threads: Schema.Array(WorkThread).check(Schema.isMaxLength(100)),
+  nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+});
+export type WorkArchivedThreads = typeof WorkArchivedThreads.Type;
+
+/** One Work thread by id, archived or not; a list read leaves archived threads out. */
+export const WorkThreadView = Schema.Struct({ thread: WorkThread });
+export type WorkThreadView = typeof WorkThreadView.Type;
+
 export const decodeWorkSettingsUpdated = Schema.decodeUnknownSync(
   WorkSettingsUpdated,
   STRICT_DECODE_OPTIONS,
 );
 
+export const decodeWorkThreadView = Schema.decodeUnknownSync(WorkThreadView, STRICT_DECODE_OPTIONS);
+export const decodeWorkArchivedThreads = Schema.decodeUnknownSync(
+  WorkArchivedThreads,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeWorkThreadId = Schema.decodeUnknownSync(WorkThreadId, STRICT_DECODE_OPTIONS);
 export const decodeWorkThread = Schema.decodeUnknownSync(WorkThread, STRICT_DECODE_OPTIONS);
 export const decodeWorkThreadCommand = Schema.decodeUnknownSync(

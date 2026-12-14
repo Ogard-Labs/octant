@@ -323,6 +323,7 @@ describe("mobile mock scenarios", () => {
       ],
       hasEarlier: false,
       hasLater: false,
+      text: expect.any(Map),
     });
   });
 });

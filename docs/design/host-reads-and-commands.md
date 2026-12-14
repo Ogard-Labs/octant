@@ -15,6 +15,29 @@ Each mode keeps its sidebar current with a projection-only navigation read:
 `GET /api/code/navigation`. The behavior rule is in
 [Workspace: navigation and Projects](workspace.md#navigation-and-projects).
 
+Code navigation, Code bootstrap and the running-thread read list threads that
+are not archived, and the Work bootstrap does the same, so a list stops growing
+with history and a paired device stays under its answer cap. Archived threads
+page newest first through `GET /api/code/archived` and
+`GET /api/work/threads/archived`, each answering `{threads, nextCursor?}`;
+`?limit=` defaults to 50 and is refused above 100, `?before=` is the opaque
+cursor of the previous page, and any other query is refused. Both are admitted
+through the same prefixes as the other Code and Work reads. A page cuts the
+stored rows before the browse rule runs, so it can hold fewer threads than its
+limit and still carry a cursor. Work's gain is answer size: its threads are in
+memory, while Code's list read no longer decodes archived rows. A thread
+archived while a window or phone has it open is read through its own thread
+route, not found in a list: `GET /api/code/threads/:id` for Code and
+`GET /api/work/threads/:id` for Work, which answers `{thread}` for a thread the
+window may use, archived or not, and refuses a query. Opening an archived Work
+thread from the Archive page or search, the phone, the thread's environment
+panel, its files and the command line read it there, and a window never
+discards an unsent draft because a list lacks the thread. A host that predates
+the archive routes answers 404, and a client then shows no archived Code or Work
+threads rather than failing its page; one that predates the Work thread route
+answers 404 and the client reads the Work bootstrap, which still lists every
+thread (maintainer decision, 2026-12-13).
+
 ## Pending requests
 
 Every Needs you surface (Home's Needs you widget, Board cards, the command
@@ -187,7 +210,7 @@ The phone and the CLI open a Code thread on its newest window and offer no
 Load earlier. The phone asks 20 turns and resolves their text in one evidence
 batch, keeping turns newest first while their references fit it, so the
 newest turn always shows (a very long one its first parts) and an older turn
-is left out rather than shown blank; it says when earlier turns exist. The CLI
+is left out rather than shown blank; it says when earlier turns exist. A read of the same thread again does not request the text of a part it already shows unless its turn still runs or waits, and the parts it already shows still count toward the page's 64-item bound, so the page kept is the same. The CLI
 asks 50, and while earlier turns exist its footer counts the turns shown as
 `newest 50 turns`.
 
@@ -233,8 +256,9 @@ A read lists the threads its mode's sidebar and Archived group list, filtered
 on the host before the cap, so `truncated` counts only matches the caller may
 see: Chat leaves out deleted threads and hidden Side Chat sidecars; Work leaves
 out threads being deleted and threads whose Project is gone or not an active
-Work Project; Code lists the threads its bootstrap lists by the same browse
-rule. Each hit carries the thread, its title, `active` or `archived` (a waiting
+Work Project; Code lists the threads it browses by the same rule, archived
+ones too: search keeps archived threads even though bootstrap no longer lists
+them. Each hit carries the thread, its title, `active` or `archived` (a waiting
 or interrupted Code thread reads `active`), its Project, and the turn holding
 the match: `turnId` for Chat and Work, the provider turn's `operationId` for
 Code. Work and Code answer one hit per turn, the prompt's match before the

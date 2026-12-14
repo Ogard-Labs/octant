@@ -3,6 +3,7 @@ import { MAX_CODE_EVIDENCE_BATCH_ITEMS } from "@octant/contracts";
 import {
   MOBILE_CODE_CONVERSATION_TURNS,
   loadMobileCodeConversation,
+  loadMobileCodeThread,
   loadMobileCoordinatorProposals,
   loadMobilePullRequestMergeState,
   mergeMobilePullRequest,
@@ -347,22 +348,24 @@ describe("mobile Code follow-through", () => {
   function transport(
     requests: Array<{ method: string; path: string; body?: string }>,
     turnFields: Record<string, unknown> = {},
+    threadOverrides: Record<string, unknown> = {},
   ) {
     const fetch = vi.fn(
       async (input: { method: string; path: string; query?: string; body?: string }) => {
         requests.push(input);
         const { method, path, body } = input;
-        if (method === "GET" && path === "/api/code/bootstrap") {
+        if (method === "GET" && path === `/api/code/threads/${threadId}`) {
           return jsonResponse({
-            settings: {
-              defaultExecutionPolicy: "approval-gated",
-              defaultPermissionPersistence: "current-session",
-              version: 1,
-              updatedAt: now,
+            thread: { ...thread, ...threadOverrides },
+            checkout: {
+              id: checkoutId,
+              repositoryId: thread.repositoryId,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "octant/mobile-fix", oid: "c".repeat(40) },
+              observedAt: now,
             },
-            threads: [thread],
-            checkouts: [],
-            activity: [],
+            lastSequence: 7,
           });
         }
         if (method === "GET" && path === `/api/code/threads/${threadId}/conversation/window`) {
@@ -440,7 +443,60 @@ describe("mobile Code follow-through", () => {
       ],
       hasEarlier: false,
       hasLater: false,
+      text: new Map([
+        [`${operationId}:${promptContentId}`, "Fix the test"],
+        [`${operationId}:${replyContentId}`, "Done: the test now passes."],
+      ]),
     });
+  });
+
+  const batchItems = (body: unknown) =>
+    (
+      JSON.parse(typeof body === "string" ? body : "{}") as {
+        items: Array<{ operationId: string; contentId: string }>;
+      }
+    ).items;
+
+  it("asks the host only for the text of turns still running or not yet shown when a page is read again", async () => {
+    const batches: Array<ReadonlyArray<{ operationId: string; contentId: string }>> = [];
+    const base = transport([]);
+    const recording: MobileRemoteTransport = {
+      hostId: base.hostId,
+      authenticatedFetch: async (input) => {
+        if (input.path === "/api/code/evidence/batch") {
+          batches.push(batchItems(input.body));
+        }
+        return base.authenticatedFetch(input);
+      },
+    };
+    const first = await loadMobileCodeConversation(recording, threadId);
+    expect(batches[0]).toHaveLength(2);
+
+    const again = await loadMobileCodeConversation(recording, threadId, {
+      knownText: first.text,
+    });
+
+    expect(batches).toHaveLength(1);
+    expect(again).toEqual(first);
+
+    const running = transport([], { status: "incomplete" });
+    const runningRecording: MobileRemoteTransport = {
+      hostId: running.hostId,
+      authenticatedFetch: async (input) => {
+        if (input.path === "/api/code/evidence/batch") {
+          batches.push(batchItems(input.body));
+        }
+        return running.authenticatedFetch(input);
+      },
+    };
+    await loadMobileCodeConversation(runningRecording, threadId, { knownText: first.text });
+    expect(batches).toHaveLength(2);
+    expect(batches[1]).toHaveLength(2);
+
+    await loadMobileCodeConversation(recording, threadId, {
+      knownText: new Map([[`${operationId}:${promptContentId}`, "Fix the test"]]),
+    });
+    expect(batches[2]).toEqual([{ operationId, contentId: replyContentId }]);
   });
 
   it("carries a turn's recorded context handoff so the phone renders the same boundary as desktop", async () => {
@@ -624,6 +680,7 @@ describe("mobile Code follow-through", () => {
       ],
       hasEarlier: false,
       hasLater: false,
+      text: expect.any(Map),
     });
   });
 
@@ -767,7 +824,16 @@ describe("mobile Code follow-through", () => {
       ],
       hasEarlier: false,
       hasLater: false,
+      text: expect.any(Map),
     });
+    // Parts already shown still count toward the bound, so the page kept does
+    // not grow into older turns because their text was not requested again.
+    requested.length = 0;
+    const again = await loadMobileCodeConversation(port, threadId, {
+      knownText: conversation.text,
+    });
+    expect(requested).toHaveLength(0);
+    expect(again.turns).toEqual(conversation.turns);
   });
 
   /** A turn numbered `index`, whose prompt text is `prompt-<index>`. */
@@ -960,6 +1026,46 @@ describe("mobile Code follow-through", () => {
     });
     await expect(
       sendMobileCodeTurn({ transport: port, threadId, prompt: " " }),
+    ).rejects.toMatchObject({ category: "unavailable" });
+  });
+
+  it("opens a Code thread through its own thread route and never through the host's Code bootstrap", async () => {
+    const requests: Array<{ method: string; path: string }> = [];
+
+    const opened = await loadMobileCodeThread(transport(requests), threadId);
+
+    expect(opened).toMatchObject({ id: threadId, checkoutId, title: "Fix the flaky test" });
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `GET /api/code/threads/${threadId}`,
+    ]);
+  });
+
+  it("sends a follow-up after reading that thread alone", async () => {
+    const requests: Array<{ method: string; path: string }> = [];
+
+    await sendMobileCodeTurn({ transport: transport(requests), threadId, prompt: "Also lint" });
+
+    expect(requests.map((request) => request.path)).not.toContain("/api/code/bootstrap");
+    expect(requests.filter((request) => request.path.startsWith("/api/code/threads/"))).toEqual([
+      expect.objectContaining({ path: `/api/code/threads/${threadId}` }),
+    ]);
+  });
+
+  it("shows the execution policy the thread read reports for the person's window", async () => {
+    const opened = await loadMobileCodeThread(
+      transport([], {}, { executionPolicy: "full-access" }),
+      threadId,
+    );
+
+    expect(opened.executionPolicy).toBe("full-access");
+  });
+
+  it("refuses a thread read that names a different thread", async () => {
+    await expect(
+      loadMobileCodeThread(
+        transport([], {}, { id: "84000000-0000-4000-8000-000000000099" }),
+        threadId,
+      ),
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 

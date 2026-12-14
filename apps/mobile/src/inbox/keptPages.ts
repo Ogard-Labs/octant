@@ -252,8 +252,13 @@ export function readKeptPage(
     conversation !== null &&
     "turns" in conversation &&
     Array.isArray(conversation.turns)
-  )
-    return page as KeptThreadPage;
+  ) {
+    // Its `text` is a Map of parts a later read need not fetch again, which
+    // JSON seals as `{}`. A saved page is only drawn, never re-read from, so it
+    // comes back with none rather than with an object posing as a Map.
+    const kept = page as Extract<KeptThreadPage, { readonly mode: "code" }>;
+    return { ...kept, conversation: { ...kept.conversation, text: new Map() } };
+  }
   return undefined;
 }
 

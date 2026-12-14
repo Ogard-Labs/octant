@@ -166,9 +166,11 @@ import { useForegroundThread } from "../notifications/useForegroundThread";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
-  MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
+  INITIAL_LIVE_REFRESH_PACE,
   MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS,
   enteredMobileForeground,
+  nextLiveRefreshPace,
+  type LiveRefreshOutcome,
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 import { pollWhileActive } from "../runtime/pollWhileActive";
@@ -505,8 +507,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const refreshers = { chat: chat.refresh, work: work.refresh, code: code.refresh };
   const refreshSelected = refreshers[mode ?? "chat"];
   const refresh = useCallback(
-    (options?: { readonly quiet?: boolean; readonly transcriptOnly?: boolean }) =>
-      identity === undefined ? Promise.resolve() : refreshSelected(options),
+    async (options?: {
+      readonly quiet?: boolean;
+      readonly transcriptOnly?: boolean;
+    }): Promise<LiveRefreshOutcome | undefined> =>
+      identity === undefined ? undefined : ((await refreshSelected(options)) ?? undefined),
     [identity, refreshSelected],
   );
 
@@ -605,19 +610,39 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const workTurnLive = work.live;
   const codeTurnLive = code.live;
   const codeRereads = code.rereads;
+  // `liveReadKick` restarts the loop at its short cadence when the person
+  // sends a message, so a backed-off loop does not delay the first read of it.
+  const [liveReadKick, setLiveReadKick] = useState(0);
+  const [liveReadsFailing, setLiveReadsFailing] = useState(false);
   useEffect(() => {
     if (mode === "chat" || (!workTurnLive && !codeRereads)) return;
-    let inFlight = false;
-    const timer = setInterval(() => {
-      if (inFlight || AppState.currentState !== "active") return;
-      inFlight = true;
-      const done = () => {
-        inFlight = false;
-      };
-      void refresh({ quiet: true, transcriptOnly: true }).then(done, done);
-    }, MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS);
-    return () => clearInterval(timer);
-  }, [codeRereads, mode, refresh, workTurnLive]);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pace = INITIAL_LIVE_REFRESH_PACE;
+    const schedule = () => {
+      timer = setTimeout(() => void tick(), pace.delayMs);
+    };
+    const tick = async () => {
+      if (stopped) return;
+      if (AppState.currentState !== "active") return schedule();
+      const outcome = await refresh({ quiet: true, transcriptOnly: true }).catch(
+        () => "failed" as const,
+      );
+      if (stopped) return;
+      // A read that was dropped for another thread says nothing about this one.
+      if (outcome !== undefined) {
+        pace = nextLiveRefreshPace(pace, outcome);
+        setLiveReadsFailing(pace.reconnecting);
+      }
+      schedule();
+    };
+    schedule();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) clearTimeout(timer);
+      setLiveReadsFailing(false);
+    };
+  }, [codeRereads, liveReadKick, mode, refresh, workTurnLive]);
 
   // A turn started on another device reaches a settled Code page no other
   // way, so the page takes one light look at the newest turn on the idle
@@ -1038,8 +1063,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
       (selected?.mode === "work" || selected?.mode === "code"),
   });
   const threadHint = mode === "code" || mode === "work" ? mobileThreadHint(mode) : undefined;
-  const sendFollowUp = (options?: { readonly toolCatalogHandoff?: boolean }) =>
-    void sendNow(() =>
+  const sendFollowUp = (options?: { readonly toolCatalogHandoff?: boolean }) => {
+    setLiveReadKick((count) => count + 1);
+    return void sendNow(() =>
       (mode === "work" ? work : code).sendFollowUp({
         ...options,
         ...(desktopDestination.selectionForSend === undefined
@@ -1047,6 +1073,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           : { computerUseDestination: desktopDestination.selectionForSend }),
       }),
     );
+  };
   const runningChatTurn = chat.view?.turns.at(-1);
   const liveBusy = busy || chat.activeAttempt !== undefined;
   const [resumeBusy, setResumeBusy] = useState(false);
@@ -1138,13 +1165,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A reset the pill names is looked at again when it comes, so the pill then
   // says how long the turn has waited instead of a time already past.
   const [resetChecks, setResetChecks] = useState(0);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
   const resetsAt = usageLimitStop?.resetsAt;
   useEffect(() => {
     const due = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt) - Date.now();
     if (Number.isNaN(due) || due < 0) return;
     // Within a timer's range; a later reset is looked at again on the hour.
     const timer = setTimeout(
-      () => setResetChecks((count) => count + 1),
+      () => {
+        setResetChecks((count) => count + 1);
+        // The phone stopped re-reading a turn parked at its limit, so the reset
+        // is when it reads the thread again to see the turn resume.
+        if (Date.now() >= Date.parse(resetsAt ?? "")) void refreshRef.current({ quiet: true });
+      },
       Math.min(due + 1_000, 3_600_000),
     );
     return () => clearTimeout(timer);
@@ -2535,7 +2569,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 {MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
               </Text>
             ) : null}
-            {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting ? (
+            {connectionStatus.kind === "waiting-to-retry" ||
+            chat.reconnecting ||
+            liveReadsFailing ? (
               <Text
                 accessibilityLiveRegion="polite"
                 style={styles.connectionStatus}

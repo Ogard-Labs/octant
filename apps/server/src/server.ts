@@ -97,6 +97,7 @@ import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatAttempt } from "./persistence/chatProjection";
+import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
@@ -4016,6 +4017,7 @@ export function startOctantServer(
     let warmingProviders: Promise<void> = Promise.resolve();
     let stopArtifactSync: () => void = () => undefined;
     let stopBenchmarkRunner: () => Promise<void> = () => Promise.resolve();
+    let stopPlannerStatistics: (() => void) | undefined;
     let stopPublicShareSweep: () => void = () => undefined;
     return yield* Effect.acquireRelease(
       Effect.tryPromise({
@@ -4152,6 +4154,10 @@ export function startOctantServer(
           worktreeReclaimSweep.start();
           scratchFolderCleanup.start();
           idleCompactions.start();
+          stopPlannerStatistics = startPlannerStatisticsRefresh({
+            connection: persistence.connection,
+            busy: () => liveTurns.count() > 0,
+          });
           stopBenchmarkRunner = benchmarkRunner.start();
           personMemorySweep.start();
           // The memory guard reads the last run's state before it overwrites
@@ -4279,6 +4285,7 @@ export function startOctantServer(
           worktreeReclaimSweep.stop();
           scratchFolderCleanup.stop();
           idleCompactions.stop();
+          stopPlannerStatistics?.();
           personMemorySweep.stop();
           personMemory.close();
           serverAttachmentCleanup.close();

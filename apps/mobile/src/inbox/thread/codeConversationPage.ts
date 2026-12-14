@@ -15,12 +15,17 @@ export async function loadCodeConversationPage(
   threadId: string,
   anchor: string | undefined,
   focus: string | undefined,
+  knownText?: ReadonlyMap<string, string>,
 ): Promise<{ readonly loaded: MobileCodeConversation; readonly anchoredAt: string | undefined }> {
+  const known = knownText === undefined ? {} : { knownText };
   if (anchor !== undefined) {
-    const loaded = await loadMobileCodeConversation(transport, threadId, { through: anchor });
+    const loaded = await loadMobileCodeConversation(transport, threadId, {
+      through: anchor,
+      ...known,
+    });
     return { loaded, anchoredAt: loaded.hasLater ? anchor : undefined };
   }
-  const newest = await loadMobileCodeConversation(transport, threadId);
+  const newest = await loadMobileCodeConversation(transport, threadId, known);
   if (
     focus === undefined ||
     !newest.hasEarlier ||
@@ -28,20 +33,36 @@ export async function loadCodeConversationPage(
   ) {
     return { loaded: newest, anchoredAt: undefined };
   }
-  const earlier = await loadMobileCodeConversation(transport, threadId, { through: focus });
+  const earlier = await loadMobileCodeConversation(transport, threadId, {
+    through: focus,
+    ...known,
+  });
   return { loaded: earlier, anchoredAt: earlier.hasLater ? focus : undefined };
+}
+
+/** A turn stopped at a provider usage limit: waiting, with hours possibly left to its reset. */
+function parkedAtUsageLimit(
+  turn: Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">,
+): boolean {
+  return turn.status === "waiting" && turn.usageLimit !== undefined;
 }
 
 /**
  * Whether the phone keeps re-reading the thread: its newest turn runs, or a
  * turn waits. The phone holds no stream of a Code turn, so without this a
  * running reply, and a message sent into it, shows only at the next refresh.
- * It decides reading alone; the composer stays open while a turn runs.
+ * A turn parked at a usage limit does not count: it waits for a reset that may
+ * be hours away, and the phone read it every 750 ms until then. The screen
+ * reads again when the reset comes. It decides reading alone; the composer
+ * stays open while a turn runs.
  */
 export function rereadsCodeThread(
-  turns: ReadonlyArray<Pick<MobileCodeConversation["turns"][number], "status">>,
+  turns: ReadonlyArray<Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">>,
 ): boolean {
-  return turns.at(-1)?.status === "incomplete" || turns.some((turn) => turn.status === "waiting");
+  return (
+    turns.at(-1)?.status === "incomplete" ||
+    turns.some((turn) => turn.status === "waiting" && !parkedAtUsageLimit(turn))
+  );
 }
 
 /**
@@ -61,11 +82,21 @@ export function looksForTurnStartedElsewhere(shown: MobileCodeConversation | und
 export function refreshesForNewestTurn(
   shown: MobileCodeConversation,
   newest:
-    | Pick<MobileCodeConversation["turns"][number], "operationId" | "status">
+    | Pick<MobileCodeConversation["turns"][number], "operationId" | "status" | "usageLimit">
     | null
     | undefined,
 ): boolean {
   if (newest === undefined || newest === null) return false;
+  const last = shown.turns.at(-1);
+  // The same turn, still parked at its limit: nothing to read until it resumes.
+  if (
+    newest.operationId === last?.operationId &&
+    parkedAtUsageLimit(newest) &&
+    last !== undefined &&
+    parkedAtUsageLimit(last)
+  ) {
+    return false;
+  }
   return (
     newest.operationId !== shown.turns.at(-1)?.operationId ||
     newest.status === "incomplete" ||

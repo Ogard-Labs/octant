@@ -57,6 +57,7 @@ import {
 import { hasPendingLocalDataRemoval } from "./dataLifecycle";
 import { bundledBuildIdentity, type BuildIdentity } from "./buildIdentity";
 import { migrateStoreWithBackup } from "./migrationBackup";
+import { refreshPlannerStatistics } from "./plannerStatistics";
 import { backupPathFor, createStoreBackup, type StoreBackupReceipt } from "./storeBackup";
 import {
   DatabaseVersionTooNew,
@@ -127,7 +128,10 @@ import {
 import type { PendingChatPurge, ProjectedChatContent } from "./chatPersistenceSchema";
 import type { ProjectedCodeSettings } from "./codePersistenceSchema";
 import {
+  type ArchivedThreadsPage,
+  readArchivedCodeThreads,
   readCodeCheckout,
+  readCodeCheckoutsById,
   readCodeCheckoutAggregateVersion,
   readCodeCheckouts,
   readCodePlannerDesignation,
@@ -137,7 +141,9 @@ import {
   readCodeRuntimeWork,
   readCodeRuntimeWorkAggregateVersion,
   readCodeRuntimeWorks,
+  readCodeRuntimeWorksForThreads,
   readCodeThreadsWithUnconfirmedRemoteSteps,
+  readListedCodeThreads,
   readCodeReviewFinding,
   readCodeReviewFindings,
   readCodeSettings,
@@ -251,7 +257,9 @@ export interface PersistenceService {
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
   readonly readChatThread: (threadId: ChatThreadId) => ChatThread | undefined;
   readonly readChatThreads: () => ReadonlyArray<ChatThread>;
-  readonly readChatNavigation: () => ReadonlyArray<ChatNavigationThread>;
+  readonly readChatNavigation: (options?: {
+    readonly threadIds?: ReadonlyArray<string>;
+  }) => ReadonlyArray<ChatNavigationThread>;
   readonly readChatThreadView: (threadId: ChatThreadId) => ChatThreadView | undefined;
   /** One page of a thread's active turns; see `readChatThreadWindow`. */
   readonly readChatThreadWindow: (
@@ -280,6 +288,10 @@ export interface PersistenceService {
   /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
+  /** The threads a list shows: those not archived. */
+  readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
+  /** One page of archived threads, newest first. */
+  readonly readArchivedCodeThreads: (page: ArchivedThreadsPage) => ReadonlyArray<CodeThread>;
   readonly searchCodeTranscript: (
     query: string,
     visibleThreadIds: ReadonlySet<string>,
@@ -307,6 +319,12 @@ export interface PersistenceService {
   readonly readCodeRuntimeWorks: (
     threadId: CodeThreadId,
   ) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readCodeRuntimeWorksForThreads: (
+    threadIds: ReadonlyArray<CodeThreadId>,
+  ) => ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>>;
+  readonly readCodeCheckoutsById: (
+    checkoutIds: ReadonlyArray<CodeCheckoutId>,
+  ) => ReadonlyMap<string, CodeCheckoutIdentity>;
   /** The provider turns this start found the previous host still running. */
   readonly codeTurnsCutOffByRestart: ReadonlyArray<CodeTurnCutOffByRestart>;
   readonly readCodeThreadsWithUnconfirmedRemoteSteps: () => ReadonlyArray<CodeThreadId>;
@@ -465,6 +483,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
   const connection = migration.connection;
 
   try {
+    // After migrations, so a new index starts with statistics too.
+    try {
+      refreshPlannerStatistics(connection, { initial: true });
+    } catch {
+      // Statistics only steer the planner; a start must not fail for them.
+    }
     const runtime = createPhase1RuntimeRegistries();
     const projections = runtime.projections;
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
@@ -708,7 +732,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatSettings: () => readChatSettings(connection),
       readChatThread: (threadId) => readChatThread(connection, threadId),
       readChatThreads: () => readChatThreads(connection),
-      readChatNavigation: () => readChatNavigation(connection),
+      readChatNavigation: (options) => readChatNavigation(connection, options),
       readChatThreadView: (threadId) => readChatThreadView(connection, threadId),
       readChatThreadWindow: (threadId, request) =>
         readChatThreadWindow(connection, threadId, request),
@@ -729,6 +753,8 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readCodeThread: (threadId) => readCodeThread(connection, threadId),
       readThreadIdModes: (threadId) => readThreadIdModes(connection, threadId),
       readCodeThreads: () => readCodeThreads(connection),
+      readListedCodeThreads: () => readListedCodeThreads(connection),
+      readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>
         searchCodeTranscript(connection, query, visibleThreadIds),
       searchThreads: (query, visible, limit, order) =>
@@ -750,6 +776,9 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readCodeRuntimeWorkAggregateVersion(connection, workId),
       readCodeRuntimeWork: (workId) => readCodeRuntimeWork(connection, workId),
       readCodeRuntimeWorks: (threadId) => readCodeRuntimeWorks(connection, threadId),
+      readCodeRuntimeWorksForThreads: (threadIds) =>
+        readCodeRuntimeWorksForThreads(connection, threadIds),
+      readCodeCheckoutsById: (checkoutIds) => readCodeCheckoutsById(connection, checkoutIds),
       codeTurnsCutOffByRestart,
       readCodeThreadsWithUnconfirmedRemoteSteps: () =>
         readCodeThreadsWithUnconfirmedRemoteSteps(connection),

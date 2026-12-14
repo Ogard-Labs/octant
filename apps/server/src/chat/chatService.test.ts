@@ -618,7 +618,8 @@ function openFixture(options?: {
         .all() as Array<{ readonly thread_json: string }>;
       return rows.map((row) => JSON.parse(row.thread_json));
     },
-    readChatNavigation: () => readChatNavigation(connection),
+    readChatNavigation: (options?: { readonly threadIds?: ReadonlyArray<string> }) =>
+      readChatNavigation(connection, options),
     readChatThreadView: (threadId: ChatThreadId) => readChatThreadView(connection, threadId),
     readChatThreadWindow: (
       threadId: ChatThreadId,
@@ -7014,6 +7015,32 @@ describe("ChatService", () => {
     expect(view.thread.usageResume?.record.turnId).toBe(String(turn.id));
     expect(view.thread.usageResume?.record.attemptId).toBe(String(attempt.id));
     expect(view.thread.usageResume?.record.resetsAt).toBe("2026-07-19T13:00:00.000Z");
+  });
+
+  it("gives one thread's sidebar row from a read of that thread alone, the same row the listing gives", async () => {
+    const { service, persistence } = openFixture({});
+    const first = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "First",
+    });
+    const second = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Second",
+    });
+    if (first.kind !== "thread-created" || second.kind !== "thread-created") {
+      throw new Error("Expected threads.");
+    }
+    const read = vi.spyOn(persistence, "readChatNavigation");
+
+    const row = service.navigationRow(first.thread.id);
+
+    expect(read).toHaveBeenCalledWith({ threadIds: [String(first.thread.id)] });
+    expect(row).toEqual(
+      service.navigation().threads.find((candidate) => candidate.id === first.thread.id),
+    );
+    expect(service.navigationRow(second.thread.id)?.title).toBe("Second");
   });
 
   it("marks the navigation row Limited while the stop is current and drops it after a resume", async () => {
