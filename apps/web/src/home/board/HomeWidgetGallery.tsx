@@ -306,7 +306,7 @@ function YoursSection(props: {
   );
 }
 
-const READ_OPTIONS = HOME_WIDGET_READS.filter((read) => read !== "handovers").map((read) => ({
+const READ_OPTIONS = HOME_WIDGET_READS.map((read) => ({
   id: read,
   label: HOME_WIDGET_READ_DESCRIPTIONS[read].label,
 }));

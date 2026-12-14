@@ -84,6 +84,7 @@ import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
 import { CommandCredentialCards, CredentialRequestCards } from "../surfaces/CredentialRequestCards";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
+import { createMobileThreadMoveRequestClient } from "@octant/client-runtime/thread-move-request-client";
 import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
@@ -1969,6 +1970,33 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   bar: true,
                 },
               ]),
+          ...(standing.actsAsHostPerson &&
+          (standing.accessLevel === undefined || standing.accessLevel === "full") &&
+          staleGate.allowProductMutations
+            ? [
+                {
+                  label: "Request a move…",
+                  icon: "swap-horizontal-outline" as const,
+                  testID: "mobile-request-move",
+                  onPress: async () => {
+                    const response = await createMobileThreadMoveRequestClient(transport).answer({
+                      kind: "request-move",
+                      thread: { mode: selected.mode, threadId: selected.threadId },
+                    });
+                    if (response !== "unavailable" && response.status === "answered")
+                      Alert.alert(
+                        "Move requested",
+                        `Open this thread on ${hostLabel} to choose the destination and review the move. Nothing has moved yet.`,
+                      );
+                    else
+                      Alert.alert(
+                        "Move unavailable",
+                        "Open the thread on its computer and check the device’s direct pairing and Full access.",
+                      );
+                  },
+                },
+              ]
+            : []),
           ...(threadTools.includes("terminal")
             ? [
                 {

@@ -122,6 +122,7 @@ describe("Home widgets", () => {
       ["running-services", "Local servers"],
       ["computers", "Computers"],
       ["automations", "Automations"],
+      ["handovers", "Handovers"],
       ["open-issues", "Open issues"],
       ["ci-failures", "CI failures"],
       ["your-repositories", "Your repositories"],

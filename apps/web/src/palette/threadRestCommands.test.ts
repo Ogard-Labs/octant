@@ -89,6 +89,27 @@ describe("the commands for the thread in front", () => {
   const snoozeTitles = () =>
     resolveSnoozePresets(new Date()).map((preset) => `Snooze · ${preset.label}`);
 
+  it.each(["code", "work", "chat"] as const)(
+    "opens the computer review only for a %s thread with a local move action",
+    (mode) => {
+      const onReviewMove = vi.fn();
+      const commands = buildOctantCommands(
+        sources({
+          activeMode: mode,
+          frontThread: {
+            thread: { threadId: IDS[mode], title: "Draft" },
+            actions: threadRestRowActions(shellActions())[mode],
+            onReviewMove,
+          },
+        }),
+      );
+      expect(titles(frontCommands(mode))).not.toContain("Move thread to another computer…");
+      expect(onReviewMove).not.toHaveBeenCalled();
+      run(commands, "Move thread to another computer…");
+      expect(onReviewMove).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each([
     ["code", ["Pin", "Settle", "Never settle automatically"]],
     ["work", ["Settle", "Never settle automatically"]],

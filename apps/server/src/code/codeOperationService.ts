@@ -342,6 +342,8 @@ export interface CodeOperationAuthorityPort {
     projectId: CodeThread["projectId"],
   ) => boolean;
   readonly readThread: (threadId: CodeOperationCommand["threadId"]) => CodeThread | undefined;
+  /** A pending or completed move holds writes while its owner can still read retained history. */
+  readonly readHistoryThread?: CodeOperationAuthorityPort["readThread"];
   readonly effectiveThread?: (windowId: WindowId, thread: CodeThread) => CodeThread;
   readonly readCheckout: (
     checkoutId: Extract<CodeOperationCommand, { readonly checkoutId: unknown }>["checkoutId"],
@@ -1311,6 +1313,8 @@ export interface CodeOperationTurnPort {
     readonly runtimeScratch?: ProviderRuntimeScratch;
     /** The selected MCP servers' tools, beside the host's own for this turn. */
     readonly extensionTools?: AppManagedToolSet;
+    /** Reinspect the moved worktree after driver and credential waits. */
+    readonly recheckMovedCheckout?: () => Promise<boolean>;
     /** The host rechecks this after runtime preparation, before launching. */
     readonly admissionCurrent?: () => boolean;
     readonly connectorTransferSignal?: AbortSignal;
@@ -1637,6 +1641,13 @@ export interface CodeOperationServiceOptions {
     checkoutId: CodeCheckoutId,
     head: CodeCheckoutIdentity["head"],
   ) => Awaitable<void>;
+  /** Verify the exact activated checkout without starting a setup recipe. */
+  readonly inspectMovedTurn?: (input: {
+    readonly thread: CodeThread;
+    readonly checkout: CodeCheckoutIdentity;
+    readonly operationId: CodeOperationId;
+    readonly root: string;
+  }) => Promise<(() => boolean) | undefined>;
   readonly prepareWorktree?: (
     thread: CodeThread,
     root: string,
@@ -2349,6 +2360,7 @@ export class CodeOperationService {
     // starts there, as if the window had already seen the move.
     if (
       command.kind === "start-provider-turn" &&
+      !command.expectedFirstTurn &&
       options.admissionCurrent?.() !== false &&
       String(this.#options.authority.readThread(command.threadId)?.checkoutId) ===
         String(command.checkoutId)
@@ -2415,6 +2427,37 @@ export class CodeOperationService {
         );
       }
     }
+    if (
+      command.kind === "start-provider-turn" &&
+      command.expectedFirstTurn &&
+      (initiator !== "user" ||
+        options.typedByPerson !== true ||
+        options.admissionCurrent?.() !== true ||
+        command.typedByPerson !== true ||
+        isRoutineHostScope(windowId) ||
+        String(command.sessionId) !== String(command.operationId) ||
+        scope.thread.version !== command.expectedFirstTurn.threadVersion ||
+        command.delivery ||
+        command.attachmentIds ||
+        command.executionPolicy ||
+        command.sideChatReturns ||
+        command.toolCatalogHandoff ||
+        command.freshContext ||
+        command.contextInputPolicy ||
+        command.extensionSelections ||
+        command.computerUseSelection ||
+        command.computerUseDestination ||
+        command.reviewFindingReferences ||
+        command.pullRequestLineNotesSource ||
+        command.threadMentionIds ||
+        command.fileMentionPaths)
+    )
+      return this.#failed(
+        command.operationId,
+        "unauthorized",
+        "Review this moved thread before sending a message.",
+        "refused",
+      );
     if (command.kind === "start-provider-turn" && command.delivery !== undefined) {
       const delivery =
         this.#agentResultDelivery(command) ??
@@ -2430,6 +2473,26 @@ export class CodeOperationService {
         readonly event: { readonly kind: "operation-result"; readonly result: CodeOperationResult };
       } => frame.event.kind === "operation-result",
     );
+    // A start consumes the move's one submission even when no result
+    // survived. Omitting the first-turn fields on replay cannot unlock it.
+    const movedStart =
+      command.kind === "start-provider-turn" &&
+      replay.frames.some(
+        ({ event }) => event.kind === "conversation-turn-started" && event.moveContinuation,
+      );
+    if (
+      existing === undefined &&
+      (movedStart ||
+        (command.kind === "start-provider-turn" &&
+          command.expectedFirstTurn &&
+          replay.frames.length))
+    )
+      return this.#failed(
+        command.operationId,
+        "unavailable",
+        "Check the moved thread before sending another message.",
+        "refused",
+      );
     if (existing !== undefined) {
       // A start stopped after its `running` result was journaled (one
       // recovered after a restart) carries its stop as a later result. That
@@ -2453,6 +2516,8 @@ export class CodeOperationService {
       if (stoppedStart !== undefined) return deliveredResult(stoppedStart.event.result);
       if (
         command.kind === "start-provider-turn" &&
+        !movedStart &&
+        !command.expectedFirstTurn &&
         isStaleRunningProviderTurn(existing.event.result, replay.frames)
       ) {
         return deliveredResult(
@@ -2655,8 +2720,11 @@ export class CodeOperationService {
             // A start stopped while it prepares is refused at its next
             // admission check, at the latest just before the runtime takes it on.
             let inputCurrent: (() => boolean) | undefined;
+            let moveCurrent: (() => boolean) | undefined;
             const preparationCurrent = () =>
-              startingTurn?.cancelled !== true && options.admissionCurrent?.() !== false;
+              startingTurn?.cancelled !== true &&
+              options.admissionCurrent?.() !== false &&
+              moveCurrent?.() !== false;
             const admissionCurrent =
               startingTurn === undefined
                 ? options.admissionCurrent
@@ -2791,6 +2859,28 @@ export class CodeOperationService {
                   scope.checkout.kind === "remote-root"
                     ? undefined
                     : await this.#checkpoint(turnThread, scope.checkout.id, root.checkoutRoot);
+                if (command.expectedFirstTurn) {
+                  moveCurrent = await this.#options.inspectMovedTurn?.({
+                    thread: scope.thread,
+                    checkout: scope.checkout,
+                    operationId: command.operationId,
+                    root: root.checkoutRoot,
+                  });
+                  // No await between this read and journaling the start.
+                  const history = this.#options.events.historyForThread(command.threadId);
+                  if (
+                    !moveCurrent ||
+                    !moveCurrent() ||
+                    history.status !== "ok" ||
+                    history.frames.some((frame) => frame.event.kind === "conversation-turn-started")
+                  )
+                    return this.#failed(
+                      command.operationId,
+                      "unavailable",
+                      "Check the moved checkout and setup before sending a message.",
+                      "refused",
+                    );
+                }
                 // Check again after the asynchronous checkpoint so a changed generation or
                 // an intervening parent admission cannot acquire a stale delivery mark.
                 const afterCheckpoint =
@@ -2841,6 +2931,7 @@ export class CodeOperationService {
                     expectedCursor: resultCursor,
                     event: {
                       kind: "conversation-turn-started",
+                      ...(command.expectedFirstTurn ? { moveContinuation: true as const } : {}),
                       // Read from the person's own message, never a delivery
                       // the host composed; no tracker is asked for anything.
                       ...(command.delivery === undefined
@@ -3767,6 +3858,11 @@ export class CodeOperationService {
     return pending;
   }
 
+  #historyThread(threadId: CodeThreadId) {
+    const { authority } = this.#options;
+    return (authority.readHistoryThread ?? authority.readThread)(threadId);
+  }
+
   async subscribe(
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -3774,7 +3870,7 @@ export class CodeOperationService {
     afterCursor: number,
     limit: number,
   ): Promise<ReadonlyArray<CodeOperationEventFrame>> {
-    const thread = this.#options.authority.readThread(threadId);
+    const thread = this.#historyThread(threadId);
     if (thread === undefined || thread.id !== threadId)
       throw new CodeOperationServiceError("invalid");
     if (!(await this.#options.authority.canAccessProject(windowId, thread.projectId)))
@@ -4350,10 +4446,11 @@ export class CodeOperationService {
     threadId: CodeThreadId,
     frame: CodeOperationEventFrame,
   ): CodeCheckoutId | false | undefined {
-    const thread = this.#options.authority.readThread(threadId);
+    // Live thread reads check move ownership. Only scoped evidence needs that lookup.
     if (frame.event.kind === "conversation-turn-review-preview") {
       const checkoutId = frame.event.preview.capture?.checkoutId;
       if (checkoutId === undefined) return undefined;
+      const thread = this.#options.authority.readThread(threadId);
       return frame.threadId === threadId &&
         thread !== undefined &&
         threadReachesCheckout(thread, checkoutId, "git-and-review").reachable
@@ -4367,6 +4464,7 @@ export class CodeOperationService {
       return undefined;
     const bound = frame.event.result.reviewScope;
     if (bound === undefined) return undefined;
+    const thread = this.#options.authority.readThread(threadId);
     return bound.threadId === threadId &&
       thread !== undefined &&
       threadReachesCheckout(thread, bound.checkoutId, "git-and-review").reachable
@@ -4483,7 +4581,7 @@ export class CodeOperationService {
     operationId: CodeOperationId,
     contentId: CodeEvidenceReference["contentId"],
   ): Promise<{ readonly reference: CodeEvidenceReference; readonly text: string }> {
-    const thread = this.#options.authority.readThread(threadId);
+    const thread = this.#historyThread(threadId);
     if (thread === undefined || thread.id !== threadId) {
       throw new CodeOperationServiceError("invalid");
     }
@@ -4521,7 +4619,7 @@ export class CodeOperationService {
       readonly text: string;
     }>
   > {
-    const thread = this.#options.authority.readThread(threadId);
+    const thread = this.#historyThread(threadId);
     if (thread === undefined || String(thread.id) !== String(threadId)) {
       throw new CodeOperationServiceError("invalid");
     }
@@ -8063,11 +8161,20 @@ export class CodeOperationService {
         "Provider prompt evidence is unavailable.",
         "refused",
       );
-    const preparationRefusal = await this.#options.prepareWorktree?.(
-      thread,
-      checkoutRoot,
-      () => admissionCurrent?.() !== false,
-    );
+    if (command.expectedFirstTurn && !prompt.trim())
+      return this.#failed(
+        command.operationId,
+        "invalid",
+        "Enter a message to continue.",
+        "refused",
+      );
+    const preparationRefusal = command.expectedFirstTurn
+      ? undefined
+      : await this.#options.prepareWorktree?.(
+          thread,
+          checkoutRoot,
+          () => admissionCurrent?.() !== false,
+        );
     if (preparationRefusal !== undefined)
       return this.#failed(command.operationId, "unavailable", preparationRefusal, "refused");
     const selections =
@@ -8387,6 +8494,22 @@ export class CodeOperationService {
           threadId: String(command.threadId),
         });
     const turn = await this.#options.turns.start({
+      ...(command.expectedFirstTurn
+        ? {
+            recheckMovedCheckout: async () => {
+              const checkout = this.#options.authority.readCheckout(command.checkoutId);
+              const current =
+                checkout &&
+                (await this.#options.inspectMovedTurn?.({
+                  thread,
+                  checkout,
+                  operationId: command.operationId,
+                  root: checkoutRoot,
+                }));
+              return current?.() === true;
+            },
+          }
+        : {}),
       windowId,
       thread,
       ...(withoutAuto ? { withoutAuto: true as const } : {}),

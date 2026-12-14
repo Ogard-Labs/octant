@@ -60,6 +60,7 @@ import {
   decodeChatAttempt,
   decodeChatAttemptResponseAppended,
   decodeChatAttemptUpdated,
+  decodeChatAttemptId,
   decodeChatCitation,
   decodeChatCitationId,
   decodeChatCommand,
@@ -91,6 +92,7 @@ import {
   type ChatAttachment,
   type ChatAttachmentMediaType,
   type ChatAttempt,
+  type ChatCitation,
   type AccountMoveSessionHandoff,
   type AccountMoveTextHandoffCause,
   type ChatAttemptHandoff,
@@ -323,6 +325,7 @@ import {
 } from "../providers/providerContextFacts";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import type { ReviewedModelManifest } from "../providers/reviewedModelManifest";
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { createDiagnosticsFailureIncidentEvent } from "../diagnosticsExportService";
@@ -1223,6 +1226,10 @@ export interface MovedChatThreadImport {
       readonly modelId: ChatAttempt["modelId"];
       readonly contextManifestId: ChatAttempt["contextManifestId"];
       readonly responses: ReadonlyArray<string>;
+      readonly research?: string | undefined;
+      readonly citations?:
+        | ReadonlyArray<import("@octant/contracts/thread-move-requests").MovedCitation>
+        | undefined;
       readonly createdAt: ChatAttempt["createdAt"];
       readonly updatedAt: ChatAttempt["updatedAt"];
     }>;
@@ -2305,6 +2312,8 @@ export class ChatService {
   ): Promise<ChatCommandResult | ThreadWorkCommandResult> {
     try {
       this.#assertChatEnabled();
+      const named = threadIdNamedBy(input);
+      if (named !== undefined) this.#assertNotMoving(named);
       if (this.#isThreadWorkCommand(input)) {
         return await this.#threadWork.execute(input);
       }
@@ -4755,12 +4764,23 @@ export class ChatService {
   /**
    * Opens a thread moved here from another of the person's computers, with
    * the conversation it carried as real turns, the way a branch carries its
-   * source's. The attempts keep the source's provider identifiers, so the next
-   * turn here sees another provider and hands the conversation over in the
-   * ordinary disclosed way; the provider's own session never moves. The
-   * caller holds the thread until the source commits the move.
+   * source's. Historical attempts carry fresh local references so that the next
+   * turn takes the normal cross-provider context handoff. The caller commits
+   * the thread and receipt in the same transaction after source release.
    */
-  async importMovedThread(input: MovedChatThreadImport): Promise<ChatThread> {
+  async importMovedThread(
+    input: MovedChatThreadImport,
+    commit: (write: () => void) => void = (write) => write(),
+  ): Promise<ChatThread> {
+    // Activation can be retried while files are staging. A losing import
+    // must see the winning thread before it can stage or purge its files.
+    return this.#withThreadAdmission(input.threadId, () => this.#importMovedThread(input, commit));
+  }
+
+  async #importMovedThread(
+    input: MovedChatThreadImport,
+    commit: (write: () => void) => void,
+  ): Promise<ChatThread> {
     this.#assertReady();
     if (input.projectId !== undefined) this.#assertActiveChatProject(input.projectId);
     const threadId = input.threadId;
@@ -4769,13 +4789,15 @@ export class ChatService {
     const timestamp = decodeTimestamp(this.#clock());
     const copiedContent: PreparedChatContent[] = [];
     const turns: ChatTurn[] = [];
-    const carried: Array<{
-      readonly turnId?: ChatTurn["id"];
-      readonly moved: MovedChatAttachment;
-    }> = (input.unsentAttachments ?? []).map((moved) => ({ moved }));
+    const citations: ChatCitation[] = [];
+    const carried = new Map<MovedChatAttachment, ChatTurn["id"] | undefined>();
+    for (const file of input.unsentAttachments ?? []) carried.set(file, undefined);
     for (const moved of input.turns) {
       const turnId = this.#uuid() as ChatTurn["id"];
-      for (const attachment of moved.attachments ?? []) carried.push({ turnId, moved: attachment });
+      // A file used in multiple turns has no single owning turn. Store
+      // it once and make it available in every transcript window.
+      for (const file of moved.attachments ?? [])
+        carried.set(file, carried.has(file) ? undefined : turnId);
       const userMessage = this.#prepareContent(threadId, "user", moved.userText);
       copiedContent.push(userMessage);
       const attempts = moved.attempts.map((attempt) => {
@@ -4783,19 +4805,41 @@ export class ChatService {
           this.#prepareContent(threadId, "assistant", text),
         );
         copiedContent.push(...responses);
+        const id = decodeChatAttemptId(this.#uuid());
+        const research =
+          attempt.research === undefined
+            ? undefined
+            : this.#prepareContent(threadId, "research", attempt.research);
+        if (research) copiedContent.push(research);
+        const citationIds = (attempt.citations ?? []).map(({ snippet, ...source }) => {
+          const citationId = decodeChatCitationId(this.#uuid());
+          const content =
+            snippet === undefined ? undefined : this.#prepareContent(threadId, "snippet", snippet);
+          if (content) copiedContent.push(content);
+          citations.push(
+            decodeChatCitation({
+              ...source,
+              citationId,
+              threadId,
+              turnId,
+              attemptId: id,
+              ...(content ? { snippetRef: content.reference } : {}),
+            }),
+          );
+          return citationId;
+        });
         return decodeChatAttempt({
-          id: this.#uuid(),
+          id,
           turnId,
           threadId,
           providerInstanceId: attempt.providerInstanceId,
-          // The source attempt's real identifiers, kept so the copy points at
-          // what actually happened, as a branch keeps them.
           providerSessionId: attempt.providerSessionId,
           modelId: attempt.modelId,
           contextManifestId: attempt.contextManifestId,
           outcome: "completed",
           responseRefs: responses.map((content) => content.reference),
-          citationIds: [],
+          citationIds,
+          ...(research ? { researchRef: research.reference } : {}),
           createdAt: attempt.createdAt,
           updatedAt: attempt.updatedAt,
         });
@@ -4816,7 +4860,7 @@ export class ChatService {
     // it is not, so no attachment exists here without the thread naming it.
     const attachments: ChatAttachment[] = [];
     try {
-      for (const { turnId, moved } of carried) {
+      for (const [moved, turnId] of carried) {
         const finalized = await this.#attachmentStore.finalize(
           await this.#attachmentStore.stage({
             chatThreadId: threadId,
@@ -4856,7 +4900,7 @@ export class ChatService {
     });
     const settled = decodeChatThread({
       ...created,
-      version: (turns.length + attachments.length + 2) as AggregateVersion,
+      version: (turns.length + attachments.length + citations.length + 2) as AggregateVersion,
       updatedAt: timestamp,
     });
     // What the thread read on its source is in its context from the first
@@ -4866,30 +4910,39 @@ export class ChatService {
       : undefined;
     try {
       await this.#scratchStore.acquire(threadId);
-      this.#journalNewThread(threadId, inheritedMark, () =>
-        this.#persistence.journal.append(
-          {
-            aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
-            expectedVersion: 0,
-            events: [
-              this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
-              ...turns.map((turn) =>
-                this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
-              ),
-              ...attachments.map((attachment) =>
-                this.#pending("chat.attachment-updated@1", {
-                  kind: "attachment-updated",
-                  attachment,
-                }),
-              ),
-              this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
-            ],
-          },
-          {
-            beforeEvents: (connection) => {
-              for (const content of copiedContent) this.#writePreparedContent(connection, content);
+      commit(() =>
+        this.#journalNewThread(threadId, inheritedMark, () =>
+          this.#persistence.journal.append(
+            {
+              aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+              expectedVersion: 0,
+              events: [
+                this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
+                ...turns.map((turn) =>
+                  this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+                ),
+                ...citations.map((citation) =>
+                  this.#pending("chat.citation-recorded@1", {
+                    kind: "citation-recorded",
+                    citation,
+                  }),
+                ),
+                ...attachments.map((attachment) =>
+                  this.#pending("chat.attachment-updated@1", {
+                    kind: "attachment-updated",
+                    attachment,
+                  }),
+                ),
+                this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+              ],
             },
-          },
+            {
+              beforeEvents: (connection) => {
+                for (const content of copiedContent)
+                  this.#writePreparedContent(connection, content);
+              },
+            },
+          ),
         ),
       );
     } catch (error) {
@@ -9860,6 +9913,8 @@ export class ChatService {
     ) {
       return { status: "skipped", reason: "not-due" };
     }
+    if (threadMoveHeld(this.#persistence.journal, threadId))
+      return { status: "skipped", reason: "busy" };
     if (thread.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
     const decision = decideCompleteThread({
       lifecycle: thread.lifecycle,
@@ -9989,6 +10044,35 @@ export class ChatService {
     }
   }
 
+  #assertNotMoving(threadId: string): void {
+    if (threadMoveHeld(this.#persistence.journal, threadId))
+      throw new ChatServiceError({
+        category: "unavailable",
+        message: "This conversation is moving or has moved to another computer.",
+      });
+  }
+
+  idleForMove(threadId: string): boolean {
+    this.#assertChatEnabled();
+    return (
+      !this.#hiddenThreadIds().has(threadId) &&
+      !this.#threadAdmissions.has(threadId) &&
+      !this.#startingTurns.has(threadId)
+    );
+  }
+
+  providerForMove() {
+    this.#assertChatEnabled();
+    const settings = this.#requireChatSettings();
+    const instance = this.#persistence.readProviderInstance(settings.defaultProviderInstanceId);
+    if (!instance?.enabled) throw this.#unavailable();
+    return {
+      provider: settings.defaultProviderInstanceId,
+      providerName: instance.displayName,
+      model: settings.defaultModelId,
+    };
+  }
+
   async #withThreadAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
     const key = String(threadId);
     const previous = this.#threadAdmissions.get(key) ?? Promise.resolve();
@@ -10000,6 +10084,7 @@ export class ChatService {
     this.#threadAdmissions.set(key, queued);
     await previous;
     try {
+      this.#assertNotMoving(key);
       return await work();
     } finally {
       releaseCurrent?.();

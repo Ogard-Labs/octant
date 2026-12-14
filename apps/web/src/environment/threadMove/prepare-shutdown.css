@@ -1,0 +1,17 @@
+.project-dialog.prepare-shutdown {
+  --octant-dialog-width: 640px;
+  --octant-dialog-height: 90vh;
+}
+
+.prepare-shutdown .move-thread__list {
+  font-size: var(--oct-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.prepare-shutdown .move-thread__title {
+  display: flex;
+}
+
+.prepare-shutdown .project-dialog__actions {
+  flex-wrap: wrap;
+}

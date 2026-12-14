@@ -1,4 +1,9 @@
 import {
+  MOVE_PHONE_PATH,
+  PERSONAL_MOVE_MAX_BYTES,
+  PERSONAL_MOVE_PATH,
+} from "@octant/contracts/thread-move-requests";
+import {
   PERSON_MEMORY_SYNC_MAX_BYTES,
   PERSON_MEMORY_SYNC_PATH,
 } from "@octant/contracts/person-memory";
@@ -292,6 +297,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsState: "hub-link-peer-threads-state",
   peerThreadsAct: "hub-link-peer-threads-act",
   peerThreadsGrant: "hub-link-peer-threads-grant",
+  peerThreadsMove: "hub-link-peer-threads-move",
   computerPullRequest: "computer-pull-request",
   computerUsage: "computer-usage",
   computerWake: "computer-wake",
@@ -857,6 +863,18 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     // A queue read answers up to 16,000 characters, which JSON escaping can
     // grow sixfold; a cut answer would read as unavailable.
     maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsMove,
+    match: { kind: "exact", path: PERSONAL_MOVE_PATH },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: PERSONAL_MOVE_MAX_BYTES,
+    // Readiness may return the list of matching destination Projects.
+    maxResponseBytes: 64 * 1024,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.computerSignIn,
@@ -1650,6 +1668,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 1_024,
+  },
+  // Full devices only. The destination checks the selected direct registration.
+  {
+    kind: "exact" as const,
+    path: MOVE_PHONE_PATH,
+    methods: ["GET", "POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4096,
   },
   // A thread's move cards: an agent's waiting move request and a limited
   // arrival, read by `?mode=&threadId=` and answered on the commands route.

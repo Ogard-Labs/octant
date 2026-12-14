@@ -1,3 +1,4 @@
+import { CanvasVersion } from "./canvas";
 /**
  * A thread's cards about the person's linked computers: the agent's request
  * that the person link a computer, and the person's answer to it. Its own
@@ -10,6 +11,7 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 import { OctantMode } from "./modes";
 import { WorkAccess } from "./workThreads";
+import { AnyAttachmentMediaType } from "./attachmentMediaType";
 
 const bounded = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
@@ -94,14 +96,18 @@ export const PendingComputerLinkRequest = Schema.Struct({
 });
 export type PendingComputerLinkRequest = typeof PendingComputerLinkRequest.Type;
 
-/**
- * What a window or a paired device reads for one thread's computer-link card:
- * the agent's request that the person link a computer, while it waits.
- */
+export const MoveSuggestion = Schema.Struct({
+  requestId: GuidString,
+  reason: bounded(512),
+  fromDevice: Schema.optional(Schema.Literal(true)),
+  name: Schema.optional(bounded(256)),
+});
+export type MoveSuggestion = typeof MoveSuggestion.Type;
 export const ThreadMoveRequestsRead = Schema.Struct({
   status: Schema.Literal("read"),
   /** The agent's request that the person link a computer, while it waits. */
   link: Schema.optional(PendingComputerLinkRequest),
+  move: Schema.optional(MoveSuggestion),
 });
 export type ThreadMoveRequestsRead = typeof ThreadMoveRequestsRead.Type;
 
@@ -109,13 +115,21 @@ export type ThreadMoveRequestsRead = typeof ThreadMoveRequestsRead.Type;
  * The person's answer to a link card: the computer they linked (one listed
  * since the agent asked), that they declined, or that linking failed.
  */
-export const ThreadMoveRequestCommand = Schema.Struct({
-  kind: Schema.Literal("link-answer"),
-  thread: MovedThreadReference,
-  requestId: ComputerLinkRequestId,
-  answer: Schema.Literals(["linked", "declined", "failed"]),
-  memberId: Schema.optional(HubMemberId),
-});
+export const ThreadMoveRequestCommand = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("request-move"), thread: MovedThreadReference }),
+  Schema.Struct({
+    kind: Schema.Literal("dismiss-move"),
+    thread: MovedThreadReference,
+    requestId: GuidString,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("link-answer"),
+    thread: MovedThreadReference,
+    requestId: ComputerLinkRequestId,
+    answer: Schema.Literals(["linked", "declined", "failed"]),
+    memberId: Schema.optional(HubMemberId),
+  }),
+]);
 export type ThreadMoveRequestCommand = typeof ThreadMoveRequestCommand.Type;
 
 export const ThreadMoveRequestOutcome = Schema.Union([
@@ -143,5 +157,601 @@ export const decodeThreadMoveRequestOutcome = Schema.decodeUnknownSync(
 );
 export const decodeMovedThreadReference = Schema.decodeUnknownSync(
   MovedThreadReference,
+  STRICT_DECODE_OPTIONS,
+);
+
+const gitObjectId = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/));
+const moveDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+const source = { threadId: GuidString };
+const destination = { destination: GuidString };
+const provider = { provider: GuidString, model: bounded(256) };
+const projectReference = {
+  projectId: GuidString,
+  bindingRevisionId: GuidString,
+};
+const MoveProjectChoice = Schema.Struct(projectReference);
+export type MoveProjectChoice = typeof MoveProjectChoice.Type;
+const choice = { projectChoice: Schema.optional(MoveProjectChoice) };
+const newFilePaths = Schema.Array(bounded(1024));
+const selection = { selectedUntracked: Schema.optional(newFilePaths) };
+const projectMatches = {
+  status: Schema.Literal("projects"),
+  projects: Schema.Array(Schema.Struct({ ...projectReference, name: bounded(256) })).check(
+    Schema.isMinLength(2),
+  ),
+};
+
+const handoverDraft = { ...source, ...destination, note: bounded(4096), ...selection };
+const notice = {
+  handoverId: GuidString,
+  repository: moveDigest,
+  commit: gitObjectId,
+  plan: Schema.Boolean,
+};
+export const GitHandoverRecord = Schema.Struct({
+  ...notice,
+  receiveVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  source: GuidString,
+  ...destination,
+  threadId: Schema.optional(GuidString),
+});
+export type GitHandoverRecord = typeof GitHandoverRecord.Type;
+export const decodeGitHandoverRecord = Schema.decodeUnknownSync(
+  GitHandoverRecord,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Only the owning window can confirm a review or release an outstanding move. */
+export const PersonalMoveCommand = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("preview-handover"), ...handoverDraft }),
+  Schema.Struct({ kind: Schema.Literal("publish-handover"), ...handoverDraft, review: moveDigest }),
+  Schema.Struct({ kind: Schema.Literal("list-handovers") }),
+  Schema.Struct({
+    kind: Schema.Literal("continue-handover"),
+    handoverId: GuidString,
+    projectChoice: MoveProjectChoice,
+  }),
+  Schema.Struct({ kind: Schema.Literal("inspect"), ...source }),
+  Schema.Struct({
+    kind: Schema.Literal("read-attachment"),
+    ...source,
+    index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("preview"),
+    askPhone: Schema.optional(moveDigest),
+    ...source,
+    ...destination,
+    ...choice,
+    ...selection,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("confirm"),
+    phoneRequestId: Schema.optional(GuidString),
+    ...source,
+    ...destination,
+    ...choice,
+    ...selection,
+    review: moveDigest,
+    continueChat: Schema.optional(Schema.Literal(true)),
+    continueWork: Schema.optional(Schema.Literal(true)),
+    continueCode: Schema.optional(Schema.Literal(true)),
+  }),
+  Schema.Struct({ kind: Schema.Literal("retry"), ...source }),
+  Schema.Struct({ kind: Schema.Literal("cancel"), ...source }),
+]);
+export type PersonalMoveCommand = typeof PersonalMoveCommand.Type;
+export const decodePersonalMoveCommand = Schema.decodeUnknownSync(
+  PersonalMoveCommand,
+  STRICT_DECODE_OPTIONS,
+);
+
+const MoveCheckout = Schema.Struct({
+  repository: moveDigest,
+  head: gitObjectId,
+  commits: Schema.optional(
+    Schema.Struct({ base: gitObjectId, count: Schema.Int.check(Schema.isGreaterThan(0)) }),
+  ),
+  branch: bounded(255),
+  plan: Schema.Boolean,
+});
+export type MoveCheckout = typeof MoveCheckout.Type;
+const MoveProject = Schema.Struct({
+  ...projectReference,
+  name: bounded(256),
+  versions: Schema.optional(
+    Schema.Struct({
+      project: Schema.Int.check(Schema.isGreaterThan(0)),
+      provider: Schema.Int.check(Schema.isGreaterThan(0)),
+    }),
+  ),
+});
+export type MoveProject = typeof MoveProject.Type;
+const MoveWorkSource = Schema.Struct({
+  scratch: Schema.optional(Schema.Literal(true)),
+  nameDigest: moveDigest,
+  bindingDigest: moveDigest,
+  plan: Schema.Boolean,
+});
+export type MoveWorkSource = typeof MoveWorkSource.Type;
+const MoveWorkProject = Schema.Struct({
+  ...projectReference,
+  name: bounded(256),
+  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  providerVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+const projectTarget = {
+  work: Schema.optional(Schema.Struct({ source: MoveWorkSource, project: MoveWorkProject })),
+  code: Schema.optional(Schema.Struct({ checkout: MoveCheckout, project: MoveProject })),
+};
+
+const computer = Schema.Struct({ memberId: GuidString, name: bounded(256) });
+const priorConversation = {
+  history: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        role: Schema.Literals(["user", "assistant"]),
+        text: Schema.String,
+        attachments: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+              name: bounded(255),
+              mediaType: AnyAttachmentMediaType,
+              bytes: Schema.Int.check(Schema.isGreaterThan(0)),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+};
+const codeStart = {
+  expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  checkoutId: GuidString,
+};
+const firstMessage = Schema.Struct({
+  expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  submissionId: GuidString,
+});
+// Small preparations retain the original envelope. Larger ones use independent
+// signed requests with room for base64 and the reviewed move metadata.
+export const PERSONAL_MOVE_INLINE_BYTES = 4_000_000;
+export const PERSONAL_MOVE_PART_BYTES = 2 * 1024 * 1024;
+export const PERSONAL_MOVE_CONTENT_BYTES = 64 * 1024 * 1024;
+const attachmentMetadata = {
+  name: bounded(255),
+  mediaType: AnyAttachmentMediaType,
+};
+const attachmentBody = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES),
+);
+const movedAttachment = Schema.Union([
+  Schema.Struct({ ...attachmentMetadata, text: attachmentBody }),
+  Schema.Struct({ ...attachmentMetadata, imageBase64: attachmentBody }),
+]);
+export type MovedAttachment = typeof movedAttachment.Type;
+export const PersonalMoveResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("attachment"), file: movedAttachment }),
+  Schema.Struct({
+    status: Schema.Literal("handover-review"),
+    ...handoverDraft,
+    review: moveDigest,
+    origin: bounded(1024),
+    branch: bounded(120),
+    head: gitObjectId,
+    paths: newFilePaths,
+    untracked: newFilePaths,
+    excluded: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("handover-saved"),
+    branch: bounded(120),
+    commit: gitObjectId,
+    pushed: Schema.Boolean,
+    notified: Schema.Boolean,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("handovers"),
+    items: Schema.Array(
+      Schema.Struct({
+        handoverId: GuidString,
+        from: bounded(256),
+        branch: bounded(120),
+        repository: bounded(1024),
+        projects: Schema.Array(Schema.Struct({ ...projectReference, name: bounded(256) })),
+      }),
+    ),
+  }),
+  Schema.Struct({ status: Schema.Literal("handover-started"), threadId: GuidString }),
+  Schema.Struct({ ...projectMatches, ...destination, name: bounded(256) }),
+  Schema.Struct({ status: Schema.Literal("scratch"), ...destination, name: bounded(256) }),
+  Schema.Struct({
+    status: Schema.Literal("available"),
+    computers: Schema.Array(computer),
+    previousComputer: Schema.optional(GuidString),
+    ...priorConversation,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("preview"),
+    phoneRequired: Schema.optional(Schema.Literal(true)),
+    phoneRequestId: Schema.optional(GuidString),
+    canContinueCode: Schema.optional(Schema.Literal(true)),
+    canvasReview: Schema.optional(
+      Schema.Array(
+        Schema.Struct({ title: bounded(256), versions: Schema.Int.check(Schema.isGreaterThan(0)) }),
+      ),
+    ),
+    researchReview: Schema.optional(
+      Schema.Struct({
+        citations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        notes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      }),
+    ),
+    scratchDocuments: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          path: bounded(1024),
+          bytes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        }),
+      ),
+    ),
+    attachmentReview: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          turn: Schema.Int.check(Schema.isGreaterThan(0)),
+          name: bounded(255),
+          image: Schema.optional(Schema.Literal(true)),
+          bytes: Schema.Int.check(Schema.isGreaterThan(0)),
+        }),
+      ),
+    ),
+    commitReview: Schema.optional(
+      Schema.Array(Schema.Struct({ subject: bounded(512), paths: Schema.Array(bounded(1024)) })),
+    ),
+    sourceProjectTerminal: Schema.optional(Schema.Literal(true)),
+    sourceSchedules: Schema.optional(
+      Schema.Struct({
+        routines: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        followUps: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        inThread: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        watching: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      }),
+    ),
+    untracked: Schema.optional(newFilePaths),
+    excludedUntracked: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    ...selection,
+    ...choice,
+    review: moveDigest,
+    name: bounded(256),
+    providerName: bounded(256),
+    ...destination,
+    ...provider,
+    ...projectTarget,
+    turns: Schema.Int,
+    bytes: Schema.Int,
+    estimatedDestinationBytes: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    workingChanges: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          path: bounded(1024),
+          staged: Schema.Boolean,
+          unstaged: Schema.Boolean,
+          deleted: Schema.Boolean,
+        }),
+      ),
+    ),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    message: bounded(512),
+    setup: Schema.optional(
+      Schema.Struct({ ...destination, projectId: GuidString, name: bounded(256) }),
+    ),
+  }),
+  Schema.Struct({
+    ...priorConversation,
+    status: Schema.Literal("pending"),
+    ...destination,
+    name: bounded(256),
+    canCancel: Schema.Boolean,
+    projectTerminalChanged: Schema.optional(Schema.Literal(true)),
+    schedulesChanged: Schema.optional(Schema.Literal(true)),
+  }),
+  Schema.Struct({
+    ...priorConversation,
+    status: Schema.Literal("complete"),
+    name: bounded(256),
+    ...destination,
+    destinationThreadId: GuidString,
+    nextChat: Schema.optional(firstMessage),
+    nextWork: Schema.optional(firstMessage),
+    nextCode: Schema.optional(Schema.Struct({ ...codeStart, submissionId: GuidString })),
+  }),
+]);
+export type PersonalMoveResult = typeof PersonalMoveResult.Type;
+export const decodePersonalMoveResult = Schema.decodeUnknownSync(
+  PersonalMoveResult,
+  STRICT_DECODE_OPTIONS,
+);
+
+const messageText = Schema.String.check(Schema.isMaxLength(1_000_000));
+// An absent layer inherits the previous one. Null removes the file at this layer.
+const fileLayer = Schema.optional(
+  Schema.NullOr(Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES))),
+);
+const movedFile = Schema.Struct({
+  path: bounded(1024),
+  staged: fileLayer,
+  unstaged: fileLayer,
+  untracked: Schema.optional(Schema.Literal(true)),
+});
+export type MovedFile = typeof movedFile.Type;
+const movedCommit = Schema.Struct({
+  raw: Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES)),
+  files: Schema.Array(movedFile),
+});
+export type MovedCommit = typeof movedCommit.Type;
+const movedCitation = Schema.Struct({
+  sourceTitle: bounded(1_000_000),
+  sourceUrl: bounded(1_000_000),
+  backend: Schema.Literals(["searxng", "provider-native"]),
+  snippet: Schema.optional(messageText),
+  retrievedAt: UtcTimestamp,
+});
+export type MovedCitation = typeof movedCitation.Type;
+export const MovedConversation = Schema.Struct({
+  canvases: Schema.optional(
+    Schema.Array(Schema.Array(CanvasVersion).check(Schema.isMinLength(1))).check(
+      Schema.isMinLength(1),
+    ),
+  ),
+  attachments: Schema.optional(Schema.Array(movedAttachment).check(Schema.isMinLength(1))),
+  commits: Schema.optional(Schema.Array(movedCommit).check(Schema.isMinLength(1))),
+  files: Schema.optional(Schema.Array(movedFile).check(Schema.isMinLength(1))),
+  title: bounded(512),
+  turns: Schema.Array(
+    Schema.Struct({
+      userText: messageText,
+      attachmentIndexes: Schema.optional(
+        Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
+          Schema.isMinLength(1),
+        ),
+      ),
+      createdAt: UtcTimestamp,
+      attempts: Schema.Array(
+        Schema.Struct({
+          modelId: bounded(256),
+          responses: Schema.Array(messageText),
+          research: Schema.optional(messageText),
+          citations: Schema.optional(Schema.Array(movedCitation).check(Schema.isMinLength(1))),
+          createdAt: UtcTimestamp,
+          updatedAt: UtcTimestamp,
+        }),
+      ).check(Schema.isMinLength(1)),
+    }),
+  ),
+});
+export type MovedConversation = typeof MovedConversation.Type;
+export const decodeMovedConversation = Schema.decodeUnknownSync(
+  MovedConversation,
+  STRICT_DECODE_OPTIONS,
+);
+
+const permissionVersion = Schema.Int.check(Schema.isGreaterThan(0));
+const transfer = {
+  continueCode: Schema.optional(Schema.Literal(true)),
+  moveId: GuidString,
+  sendVersion: permissionVersion,
+  receiveVersion: permissionVersion,
+  ...projectTarget,
+  source: GuidString,
+  ...source,
+  ...destination,
+  revision: Schema.Int.check(Schema.isGreaterThan(0)),
+  digest: moveDigest,
+  ...provider,
+};
+export const PersonalMove = Schema.Struct(transfer);
+export type PersonalMove = typeof PersonalMove.Type;
+export const PersonalMoveRecord = Schema.Struct({
+  // Outgoing preparation only. No paths or file bodies enter the journal.
+  newFiles: Schema.optional(
+    Schema.Struct({
+      inventory: moveDigest,
+      selected: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ),
+  sourceProjectTerminal: Schema.optional(Schema.Literal(true)),
+  sourceScheduleDigest: Schema.optional(moveDigest),
+  restoredInventory: Schema.optional(moveDigest),
+  codeStart: Schema.optional(Schema.Struct(codeStart)),
+  move: PersonalMove,
+  phase: Schema.Literals([
+    "preparing",
+    "cancelling",
+    "cancelled",
+    "released",
+    "complete",
+    "prepared",
+    "active",
+  ]),
+  destinationThreadId: Schema.optional(GuidString),
+  contentId: Schema.optional(GuidString),
+});
+export type PersonalMoveRecord = typeof PersonalMoveRecord.Type;
+export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
+  PersonalMoveRecord,
+  STRICT_DECODE_OPTIONS,
+);
+export const MovePhoneCard = Schema.Struct({
+  requestId: GuidString,
+  source: bounded(256),
+  destination: bounded(256),
+  threadId: GuidString,
+  title: bounded(512),
+  mode: OctantMode,
+  expiresAt: UtcTimestamp,
+});
+export type MovePhoneCard = typeof MovePhoneCard.Type;
+export const decodeMovePhoneCards = Schema.decodeUnknownSync(
+  Schema.Array(MovePhoneCard),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeMovePhoneAnswer = Schema.decodeUnknownSync(
+  Schema.Struct({ requestId: GuidString, approve: Schema.Boolean }),
+  STRICT_DECODE_OPTIONS,
+);
+export const MOVE_PHONE_PATH = "/api/thread-move-requests/phone";
+export const PersonalMoveRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("handover"), ...notice }),
+  Schema.Struct({
+    kind: Schema.Literal("phone"),
+    move: PersonalMove,
+    review: moveDigest,
+    title: bounded(512),
+    ask: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("check"),
+    withCanvases: Schema.optional(Schema.Literal(true)),
+    withResearch: Schema.optional(Schema.Literal(true)),
+    withAttachments: Schema.optional(Schema.Literal(true)),
+    withImages: Schema.optional(Schema.Literal(true)),
+    withFiles: Schema.optional(Schema.Literal(true)),
+    withUntracked: Schema.optional(Schema.Literal(true)),
+    ...choice,
+    bytes: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PERSONAL_MOVE_CONTENT_BYTES })),
+    ),
+    checkout: Schema.optional(MoveCheckout),
+    findBase: Schema.optional(Schema.Literal(true)),
+    offerCodeContinuation: Schema.optional(Schema.Literal(true)),
+    work: Schema.optional(MoveWorkSource),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("prepare"),
+    move: PersonalMove,
+    conversation: MovedConversation,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("prepare-part"),
+    move: PersonalMove,
+    totalBytes: Schema.Int.check(
+      Schema.isBetween({
+        minimum: PERSONAL_MOVE_INLINE_BYTES + 1,
+        maximum: PERSONAL_MOVE_CONTENT_BYTES,
+      }),
+    ),
+    offset: Schema.Int.check(
+      Schema.isBetween({ minimum: 0, maximum: PERSONAL_MOVE_CONTENT_BYTES - 1 }),
+    ),
+    data: bounded(4 * Math.ceil(PERSONAL_MOVE_PART_BYTES / 3)),
+  }),
+  Schema.Struct({ kind: Schema.Literal("cancel"), move: PersonalMove }),
+  Schema.Struct({
+    kind: Schema.Literal("activate"),
+    claimCodeStart: Schema.optional(Schema.Literal(true)),
+    move: PersonalMove,
+    destinationThreadId: GuidString,
+  }),
+]);
+export type PersonalMoveRequest = typeof PersonalMoveRequest.Type;
+export const decodePersonalMoveRequest = Schema.decodeUnknownSync(
+  PersonalMoveRequest,
+  STRICT_DECODE_OPTIONS,
+);
+// Only fixed reasons cross the link. Diagnostics, repository paths and space
+// estimates stay on the computer that made the observation.
+const MovePreflightIssue = Schema.Literals([
+  "origin",
+  "checkout",
+  "detached",
+  "dirty",
+  "size",
+  "nested",
+  "submodule",
+  "lfs",
+  "filter",
+  "revision",
+  "storage",
+  "location",
+]);
+export type MovePreflightIssue = typeof MovePreflightIssue.Type;
+export const PersonalMoveReply = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("handover-received"), handoverId: GuidString }),
+  Schema.Struct({
+    status: Schema.Literal("phone"),
+    decision: Schema.Literals(["waiting", "approved", "denied", "expired"]),
+  }),
+  Schema.Struct({ status: Schema.Literal("base"), base: gitObjectId }),
+  Schema.Struct({
+    status: Schema.Literal("receiving"),
+    moveId: GuidString,
+    digest: moveDigest,
+    nextOffset: Schema.Int.check(
+      Schema.isBetween({ minimum: 1, maximum: PERSONAL_MOVE_CONTENT_BYTES - 1 }),
+    ),
+  }),
+  Schema.Struct(projectMatches),
+  Schema.Struct({ status: Schema.Literal("scratch") }),
+  Schema.Struct({
+    status: Schema.Literal("ready"),
+    phoneRequired: Schema.optional(Schema.Literal(true)),
+    canReceiveDocuments: Schema.optional(Schema.Literal(true)),
+    canReceiveUntracked: Schema.optional(Schema.Literal(true)),
+    canReceiveCanvases: Schema.optional(Schema.Literal(true)),
+    canReceiveResearch: Schema.optional(Schema.Literal(true)),
+    canReceiveAttachments: Schema.optional(Schema.Literal(true)),
+    canReceiveImages: Schema.optional(Schema.Literal(true)),
+    canContinueCode: Schema.optional(Schema.Literal(true)),
+    receiveVersion: permissionVersion,
+    project: Schema.optional(MoveProject),
+    workProject: Schema.optional(MoveWorkProject),
+    providerName: bounded(256),
+    ...provider,
+  }),
+  Schema.Struct({ status: Schema.Literal("refused"), reason: Schema.optional(MovePreflightIssue) }),
+  Schema.Struct({ status: Schema.Literal("cancelled"), moveId: GuidString }),
+  Schema.Struct({
+    status: Schema.Literals(["prepared", "active"]),
+    moveId: GuidString,
+    destinationThreadId: GuidString,
+    digest: moveDigest,
+    newChatVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    newWorkVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    newCode: Schema.optional(Schema.Struct(codeStart)),
+  }),
+]);
+export type PersonalMoveReply = typeof PersonalMoveReply.Type;
+export const decodePersonalMoveReply = Schema.decodeUnknownSync(
+  PersonalMoveReply,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const PERSONAL_MOVE_PATH = "/api/hub/peer/threads/move";
+export const PERSONAL_MOVE_MAX_BYTES = 4 * 1024 * 1024;
+export const PERSONAL_MOVE_COMMAND_PATH = "/api/thread-move-requests/transfer";
+export const RECEIVED_MOVES_PATH = "/api/thread-move-requests/received";
+
+/** Only local navigation ids. The window already has the titles of threads it can show. */
+export const ReceivedMoves = Schema.Array(
+  Schema.Struct({
+    mode: OctantMode,
+    threadId: GuidString,
+    from: bounded(256),
+  }),
+).check(Schema.isMaxLength(32));
+export type ReceivedMoves = typeof ReceivedMoves.Type;
+export const decodeReceivedMoves = Schema.decodeUnknownSync(ReceivedMoves, STRICT_DECODE_OPTIONS);
+
+export const PersonalMoveHistory = Schema.Struct({
+  contentId: GuidString,
+  digest: moveDigest,
+  delivered: Schema.Boolean,
+});
+export const decodePersonalMoveHistory = Schema.decodeUnknownSync(
+  PersonalMoveHistory,
   STRICT_DECODE_OPTIONS,
 );

@@ -423,7 +423,7 @@ export function authorizeAgentRunParentThread(input: {
  * stores: its mode and Project, when that Project is still active here. A
  * Chat outside any Project counts, as the sidebar lists it.
  */
-function devicePartOfAgentRunParent(input: {
+export function devicePartOfAgentRunParent(input: {
   readonly persistence: PersistenceService;
   readonly workThreadProjection: WorkThreadProjection;
   readonly parentThreadId: string;

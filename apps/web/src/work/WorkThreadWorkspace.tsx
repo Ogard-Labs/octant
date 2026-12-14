@@ -260,6 +260,7 @@ import {
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
   LoadEarlierMessages,
@@ -848,6 +849,9 @@ function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
 
 export interface WorkThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   /** Set when this view runs in a paired browser rather than a local desktop window. */
   readonly pairedDevice?: boolean;
   /** True when the host says this paired browser acts as the host's own person (Full). */
@@ -1249,7 +1253,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
-  const readOnly = props.readOnly === true;
+  const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const onOpenCitedFile = props.onOpenCitedFile;
   const fileActions = useMemo(
     () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
@@ -1410,7 +1414,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const artifactsChoosable =
     thread !== undefined &&
     thread.lifecycle === "active" &&
-    props.readOnly !== true &&
+    !readOnly &&
     (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
     threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
   const [accessChanging, setAccessChanging] = useState(false);
@@ -2057,7 +2061,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     textarea: () => textareaRef.current,
     disabled: creating || completionLocked,
   });
-  const threadNotices = useThreadNotices(String(props.threadId));
+  const threadNotices = [
+    ...(props.transfer?.notice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
+    ...useThreadNotices(String(props.threadId)),
+  ];
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -3743,6 +3752,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
               lead={
                 <>
+                  <PersonalMoveHistory transfer={props.transfer} />
                   <ImportedTerminalHistory
                     threadId={String(props.threadId)}
                     {...(props.terminalSessionClient === undefined

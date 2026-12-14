@@ -285,16 +285,17 @@ export function runBoundedGit(options: BoundedGitOptions): Promise<BoundedGitRes
       watchGroup(child.pid, killedAt);
     };
     const onAbort = () => stop("aborted");
-    const collect = (current: string, chunk: Buffer): string => {
-      const next = current + chunk.toString("utf8");
+    const collect = (current: string, chunk: string): string => {
+      const next = current + chunk;
       if (next.length > maxBuffer) stop("buffer");
       return next.length > maxBuffer ? next.slice(0, maxBuffer) : next;
     };
 
-    child.stdout?.on("data", (chunk: Buffer) => {
+    // Decode across pipe reads. A UTF-8 code point can straddle two writes.
+    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
       stdout = collect(stdout, chunk);
     });
-    child.stderr?.on("data", (chunk: Buffer) => {
+    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
       stderr = collect(stderr, chunk);
     });
     child.once("error", (error) => {

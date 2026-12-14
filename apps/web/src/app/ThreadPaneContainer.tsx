@@ -84,7 +84,7 @@ import {
 import { isScratchProject } from "../projects/scratchProject";
 import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
-import { FolderPlus } from "../ui/icons";
+import { FolderPlus, HostTower } from "../ui/icons";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { ShellNavigationModel } from "./shellNavigationModel";
@@ -102,6 +102,7 @@ export interface ThreadPaneContainerProps {
     | "setCodeThreadRestartContinuation"
     | "setCodeThreadAutoSettle"
     | "setWindowNotice"
+    | "addDockTab"
     | "activateContentTab"
     | "activatePane"
     | "clearFocus"
@@ -521,7 +522,27 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const hostPlatform = useHostPlatform();
   const coordinatorActions = codeThreadCoordinatorActions(actions);
   const openModelRouting = () => void openSettings({ section: "harness", setting: "model-roles" });
-  const threadMenuItems = (surface: WorkspaceTab): ReactNode => {
+  const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
+    if (
+      surface.kind !== "work-thread" &&
+      surface.kind !== "code-overview" &&
+      surface.kind !== "chat-thread"
+    )
+      return undefined;
+    const mode =
+      surface.kind === "code-overview" ? "code" : surface.kind === "work-thread" ? "work" : "chat";
+    const move =
+      active && props.hostBridge && workspace.contextByMode[mode].host === "local" ? (
+        <OctantContextMenuGroup>
+          <OctantContextMenuItem
+            className="thread-row-context-menu__item"
+            label="Move to another computer…"
+            onClick={() => actions.addDockTab("environment")}
+          >
+            <MenuContent icon={HostTower}>Move to another computer…</MenuContent>
+          </OctantContextMenuItem>
+        </OctantContextMenuGroup>
+      ) : undefined;
     if (surface.kind === "work-thread") {
       const workThread = workNavigation.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(surface.threadId),
@@ -534,7 +555,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                 String(candidate.id) === String(workThread.projectId) &&
                 isScratchProject(candidate),
             );
-      if (scratchProject === undefined || workThread === undefined) return undefined;
+      if (scratchProject === undefined || workThread === undefined) return move;
       return (
         <OctantContextMenuGroup>
           <OctantContextMenuItem
@@ -552,13 +573,17 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         </OctantContextMenuGroup>
       );
     }
-    if (surface.kind !== "code-overview") return undefined;
+    if (surface.kind === "chat-thread") return move;
     const row = navigation.codeProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),
     );
-    return row === undefined ||
-      !threadCoordinatorMenuOffers(row, coordinatorActions) ? undefined : (
-      <ThreadCoordinatorMenuItems actions={coordinatorActions} thread={row} />
+    return row === undefined || !threadCoordinatorMenuOffers(row, coordinatorActions) ? (
+      move
+    ) : (
+      <>
+        {move}
+        <ThreadCoordinatorMenuItems actions={coordinatorActions} thread={row} />
+      </>
     );
   };
   // A coordinator's pane header offers its Workers panel; a worker's names its
@@ -890,6 +915,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     appleToolchainClient={appleToolchainClient}
                     agentRunClient={agentRunClient}
                     nativeHarnessClient={nativeHarnessClient}
+                    onReviewMove={() => actions.addDockTab("environment")}
                     onOpenSubagent={openSubagent}
                     onReviewSubagentChanges={reviewSubagentChanges}
                     {...(workerRequestSource === undefined ? {} : { workerRequestSource })}

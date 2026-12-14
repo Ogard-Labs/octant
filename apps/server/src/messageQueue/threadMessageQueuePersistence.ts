@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { createHash, randomUUID } from "node:crypto";
 import {
   MentionableThreadId,
@@ -388,6 +389,7 @@ export class ThreadMessageQueuePersistence {
       readonly actor?: EventActor;
     } = {},
   ): "applied" | "conflict" | "unavailable" {
+    if (threadMoveHeld(this.#journal, state.scope.threadId)) return "unavailable";
     const contentJson = input.content === undefined ? undefined : JSON.stringify(input.content);
     try {
       this.#journal.append(
