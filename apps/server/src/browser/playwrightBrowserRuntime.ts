@@ -4639,10 +4639,11 @@ function jpegDataUrl(bytes: Uint8Array): string {
  * onto this computer with it; production callers get none.
  */
 export function headlessBrowserLaunch(
+  dataDirectory: string,
   chromiumArgs: ReadonlyArray<string> = [],
 ): PlaywrightBrowserRuntimeOptions["launch"] {
   return async (executablePath, onProcessStarted) => {
-    const downloadsPath = await prepareBrowserDownloadHoldRoot("headless");
+    const downloadsPath = await prepareBrowserDownloadHoldRoot("headless", dataDirectory);
     // Loaded at first launch: evaluating it costs boot time a host that never
     // opens a browser should not pay.
     const { chromium } = await import("playwright-core");
@@ -4673,6 +4674,7 @@ export function headlessBrowserLaunch(
 }
 
 export function createPlaywrightBrowserRuntime(
+  dataDirectory: string,
   overrides: Partial<
     Pick<
       PlaywrightBrowserRuntimeOptions,
@@ -4698,8 +4700,8 @@ export function createPlaywrightBrowserRuntime(
     },
     // Downloads arrive here, in a private folder that is emptied when the
     // browser starts, and the runtime watches it to stop a file at the cap.
-    downloadFolder: browserDownloadHoldRoot("headless"),
-    launch: headlessBrowserLaunch(),
+    downloadFolder: browserDownloadHoldRoot("headless", dataDirectory),
+    launch: headlessBrowserLaunch(dataDirectory),
     ...overrides,
   });
 }
