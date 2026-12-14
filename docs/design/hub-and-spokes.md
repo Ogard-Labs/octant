@@ -2634,8 +2634,11 @@ binds both Projects and shows the destination Project and access level.
 A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
 also binds the checkout, Project and binding revision. A move with tracked
 changes additionally binds both file versions and the Project and provider
-versions, even for a single match. An edited conversation
-or changed configuration requires a new review. The receiving host cannot start work as a side effect.
+versions, even for a single match. Hosts that negotiate Code continuation
+also bind those versions for a clean checkout. When a peer only supports
+paused moves, the sender may retry the read-only readiness check without
+the continuation option. An edited conversation or changed configuration
+requires a new review. The receiving host cannot start work as a side effect.
 See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 [durable ownership](journal-and-replay.md#personal-thread-ownership).
 

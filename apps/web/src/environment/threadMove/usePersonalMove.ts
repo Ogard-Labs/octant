@@ -30,10 +30,10 @@ interface MoveState {
 
 type Complete = Extract<PersonalMoveResult, { status: "complete" }>;
 type ContinueMove = {
-  readonly mode: "chat" | "work";
+  readonly mode: "chat" | "work" | "code";
   readonly send: (
     threadId: string,
-    next: NonNullable<Complete["nextChat"]>,
+    next: NonNullable<Complete["nextChat"] | Complete["nextCode"]>,
     signal: AbortSignal,
   ) => Promise<boolean>;
 };
@@ -55,9 +55,11 @@ export function usePersonalMove(
           ? {
               ...action,
               threadId,
-              ...(continuation.mode === "work"
-                ? { continueWork: true as const }
-                : { continueChat: true as const }),
+              ...(continuation.mode === "code"
+                ? { continueCode: true as const }
+                : continuation.mode === "work"
+                  ? { continueWork: true as const }
+                  : { continueChat: true as const }),
             }
           : { ...action, threadId };
       setState((previous) => ({ ...previous, threadId, pending: action.kind }));
@@ -78,8 +80,14 @@ export function usePersonalMove(
           result?.status === "complete" &&
           result.destination === action.destination
         ) {
-          const next = continuation.mode === "work" ? result.nextWork : result.nextChat;
-          if (next && !(result.nextChat && result.nextWork))
+          const { nextChat, nextWork, nextCode } = result;
+          const next =
+            continuation.mode === "code"
+              ? nextCode
+              : continuation.mode === "work"
+                ? nextWork
+                : nextChat;
+          if (next && [nextChat, nextWork, nextCode].filter(Boolean).length === 1)
             accepted = await continuation.send(result.destinationThreadId, next, request.signal);
         }
       } catch {

@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import {
   decodeCodeConversationPage,
   decodeCodeFileId,
+  decodeCodeOperationId,
   decodeCodeSettings,
   decodeCodeThreadId,
   decodeEventActor,
@@ -46,7 +47,8 @@ import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { ProjectService } from "../projectService";
 import { isRoutineHostScope } from "../routineHostScope";
 import { ThreadExportService } from "../threadExportService";
-import { personalCodeMoves } from "./personalCodeMoves";
+import { inspectMovedCodeTurn, personalCodeMoves } from "./personalCodeMoves";
+import { WorktreePreparationService } from "../code/worktreePreparationService";
 import { personalMoveHistory } from "./personalMoveHistory";
 import { PersonalThreadMoves } from "./personalThreadMoves";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";

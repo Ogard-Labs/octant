@@ -482,6 +482,7 @@ export interface CodeOperationRuntimeOptions {
     readonly changed: boolean;
   }) => Promise<void>;
   readonly connectorHistory?: ConnectorHistoryPolicy;
+  readonly inspectMovedTurn?: CodeOperationServiceOptions["inspectMovedTurn"];
   readonly prepareWorktree?: CodeOperationServiceOptions["prepareWorktree"];
   readonly checkoutObserved?: CodeOperationServiceOptions["checkoutObserved"];
   /** How long a Stop waits for the runtime to confirm it; defaults to {@link STOP_CONFIRMATION_MS}. */
@@ -2191,6 +2192,9 @@ export function createCodeOperationRuntime(
         );
     },
     ...(approvalValidator === undefined ? {} : { approvals: approvalValidator }),
+    ...(options.inspectMovedTurn === undefined
+      ? {}
+      : { inspectMovedTurn: options.inspectMovedTurn }),
     ...(options.prepareWorktree === undefined ? {} : { prepareWorktree: options.prepareWorktree }),
     ...(options.checkoutObserved === undefined
       ? {}
@@ -5710,6 +5714,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     // Driver, credentials, and fork preparation may outlive the host's admission.
     if (
+      (input.recheckMovedCheckout && !(await input.recheckMovedCheckout())) ||
       input.folderCurrent?.() === false ||
       input.admissionCurrent?.() === false ||
       inputGuards.some((current) => !current())

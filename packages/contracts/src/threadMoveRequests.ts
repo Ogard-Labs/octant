@@ -176,6 +176,7 @@ export const PersonalMoveCommand = Schema.Union([
     review: moveDigest,
     continueChat: Schema.optional(Schema.Literal(true)),
     continueWork: Schema.optional(Schema.Literal(true)),
+    continueCode: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("retry"), ...source }),
   Schema.Struct({ kind: Schema.Literal("cancel"), ...source }),
@@ -229,6 +230,10 @@ const priorConversation = {
     ),
   ),
 };
+const codeStart = {
+  expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  checkoutId: GuidString,
+};
 const firstMessage = Schema.Struct({
   expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
   submissionId: GuidString,
@@ -243,6 +248,7 @@ export const PersonalMoveResult = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("preview"),
+    canContinueCode: Schema.optional(Schema.Literal(true)),
     ...choice,
     review: moveDigest,
     name: bounded(256),
@@ -279,6 +285,7 @@ export const PersonalMoveResult = Schema.Union([
     destinationThreadId: GuidString,
     nextChat: Schema.optional(firstMessage),
     nextWork: Schema.optional(firstMessage),
+    nextCode: Schema.optional(Schema.Struct({ ...codeStart, submissionId: GuidString })),
   }),
 ]);
 export type PersonalMoveResult = typeof PersonalMoveResult.Type;
@@ -325,6 +332,7 @@ export const decodeMovedConversation = Schema.decodeUnknownSync(
 
 const permissionVersion = Schema.Int.check(Schema.isGreaterThan(0));
 const transfer = {
+  continueCode: Schema.optional(Schema.Literal(true)),
   moveId: GuidString,
   sendVersion: permissionVersion,
   receiveVersion: permissionVersion,
@@ -339,6 +347,7 @@ const transfer = {
 export const PersonalMove = Schema.Struct(transfer);
 export type PersonalMove = typeof PersonalMove.Type;
 export const PersonalMoveRecord = Schema.Struct({
+  codeStart: Schema.optional(Schema.Struct(codeStart)),
   move: PersonalMove,
   phase: Schema.Literals([
     "preparing",
@@ -366,6 +375,7 @@ export const PersonalMoveRequest = Schema.Union([
       Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PERSONAL_MOVE_CONTENT_BYTES })),
     ),
     checkout: Schema.optional(MoveCheckout),
+    offerCodeContinuation: Schema.optional(Schema.Literal(true)),
     work: Schema.optional(MoveWorkSource),
   }),
   Schema.Struct({
@@ -390,6 +400,7 @@ export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("cancel"), move: PersonalMove }),
   Schema.Struct({
     kind: Schema.Literal("activate"),
+    claimCodeStart: Schema.optional(Schema.Literal(true)),
     move: PersonalMove,
     destinationThreadId: GuidString,
   }),
@@ -428,6 +439,7 @@ export const PersonalMoveReply = Schema.Union([
   Schema.Struct(projectMatches),
   Schema.Struct({
     status: Schema.Literal("ready"),
+    canContinueCode: Schema.optional(Schema.Literal(true)),
     receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),
     workProject: Schema.optional(MoveWorkProject),
@@ -443,6 +455,7 @@ export const PersonalMoveReply = Schema.Union([
     digest: moveDigest,
     newChatVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
     newWorkVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    newCode: Schema.optional(Schema.Struct(codeStart)),
   }),
 ]);
 export type PersonalMoveReply = typeof PersonalMoveReply.Type;

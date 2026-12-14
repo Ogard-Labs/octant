@@ -2283,6 +2283,47 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("holds the first message when the moved checkout changes during credential preparation", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    let changed = false;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+      inspectMovedTurn: async () => (changed ? undefined : () => true),
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        resolve: async () => {
+          changed = true;
+          return "credential-value";
+        },
+      },
+    });
+    try {
+      const command = {
+        kind: "start-provider-turn",
+        operationId: operationId(13),
+        threadId,
+        checkoutId,
+        sessionId: operationId(13),
+        prompt: fixture.prompt,
+        typedByPerson: true,
+        expectedFirstTurn: { threadVersion: 1 },
+      } as const;
+      const outcome = await fixture.runtime.execute(windowId, command, {
+        initiator: "user",
+        typedByPerson: true,
+        admissionCurrent: () => true,
+      });
+      expect(changed).toBe(true);
+      expect(outcome).toMatchObject({ admission: "refused" });
+      expect(connection.send).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("keeps feedback images pending through refused credentials and sends them once on retry", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -17577,6 +17618,7 @@ function runtimeFixture(options: {
   canvas?: Parameters<typeof createCodeOperationRuntime>[0]["canvas"];
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
   projectMemoryEntries?: Parameters<typeof createCodeOperationRuntime>[0]["projectMemoryEntries"];
+  inspectMovedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["inspectMovedTurn"];
   restartCutOffNotes?: Parameters<typeof createCodeOperationRuntime>[0]["restartCutOffNotes"];
   recordDeclineReason?: Parameters<typeof createCodeOperationRuntime>[0]["recordDeclineReason"];
   octantInstructionBlocks?: Parameters<
@@ -18132,6 +18174,9 @@ function runtimeFixture(options: {
     ...(options.recordDeclineReason === undefined
       ? {}
       : { recordDeclineReason: options.recordDeclineReason }),
+    ...(options.inspectMovedTurn === undefined
+      ? {}
+      : { inspectMovedTurn: options.inspectMovedTurn }),
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),

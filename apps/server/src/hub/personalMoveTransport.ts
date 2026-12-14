@@ -44,26 +44,41 @@ export function personalMoveTransport(options: {
       if (!origin) return undefined;
       const { signing } = options.identity();
       try {
-        const sent = await sendHubLinkRequest({
-          transport: options.transport,
-          target: {
-            origin,
-            pin: listenerPinFromDigest(resolved.member.listenerPin),
-            ...(resolved.routes ? { routes: resolved.routes } : {}),
-            current: () => resolved.current?.() !== false && permitted(memberId, "send"),
-          },
-          signHostPayload: signing.signHostPayload,
-          senderMemberId: self(),
-          recipientMemberId: memberId,
-          method: "POST",
-          path: PERSONAL_MOVE_PATH,
-          body: JSON.stringify(request),
-          headers: { [HUB_PEER_KEY_HEADER]: signing.hostPublicKey },
-          now: Date.now(),
-          timeoutMs: 30_000,
-          // Only a readiness check can list multiple matching Projects.
-          maxResponseBytes: request.kind === "check" ? 64 * 1024 : 4096,
-        });
+        const transmit = (packet: PersonalMoveRequest) =>
+          sendHubLinkRequest({
+            transport: options.transport,
+            target: {
+              origin,
+              pin: listenerPinFromDigest(resolved.member.listenerPin),
+              ...(resolved.routes ? { routes: resolved.routes } : {}),
+              current: () => resolved.current?.() !== false && permitted(memberId, "send"),
+            },
+            signHostPayload: signing.signHostPayload,
+            senderMemberId: self(),
+            recipientMemberId: memberId,
+            method: "POST",
+            path: PERSONAL_MOVE_PATH,
+            body: JSON.stringify(packet),
+            headers: { [HUB_PEER_KEY_HEADER]: signing.hostPublicKey },
+            now: Date.now(),
+            timeoutMs: 30_000,
+            // Only a readiness check can list multiple matching Projects.
+            maxResponseBytes: request.kind === "check" ? 64 * 1024 : 4096,
+          });
+        let sent = await transmit(request);
+        // Strict peers predating Code continuation can still accept a paused
+        // move. Only retry the read-only check, never a confirmed transfer.
+        if (
+          request.kind === "check" &&
+          request.offerCodeContinuation &&
+          sent.status !== "unreachable" &&
+          sent.response.status === 400 &&
+          resolved.current?.() !== false &&
+          permitted(memberId, "send")
+        ) {
+          const { offerCodeContinuation: _, ...legacy } = request;
+          sent = await transmit(legacy);
+        }
         if (sent.status === "unreachable" || sent.response.status !== 200) return undefined;
         const reply = decodePersonalMoveReply(await sent.response.json());
         return permitted(memberId, "send") ? reply : undefined;

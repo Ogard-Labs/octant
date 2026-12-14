@@ -420,7 +420,9 @@ export class PersonalThreadMoves {
           ...chosen,
           bytes: snapshot.bytes,
           ...(snapshot.conversation.files ? { withFiles: true as const } : {}),
-          ...(snapshot.checkout ? { checkout: snapshot.checkout } : {}),
+          ...(snapshot.checkout
+            ? { checkout: snapshot.checkout, offerCodeContinuation: true as const }
+            : {}),
           ...(snapshot.work ? { work: snapshot.work } : {}),
         });
         if (
@@ -493,9 +495,11 @@ export class PersonalThreadMoves {
           model,
         };
         const review = reviewOf(selection);
+        const canContinueCode = snapshot.checkout && peer.project?.versions && peer.canContinueCode;
         if (command.kind === "preview")
           return {
             status: "preview",
+            ...(canContinueCode ? { canContinueCode } : {}),
             ...chosen,
             ...target,
             destination,
@@ -517,11 +521,16 @@ export class PersonalThreadMoves {
               : {}),
             bytes,
           };
+        if (command.continueCode && !canContinueCode) return unavailable;
         if (command.continueChat && (snapshot.checkout || snapshot.work)) return unavailable;
         if (command.continueWork && (!snapshot.work || snapshot.checkout)) return unavailable;
         if (review !== command.review || !this.#stillIdle(threadId, revision))
           return refuse("The conversation or destination changed. Review the move again.");
-        const move = { ...selection, moveId: randomUUID() };
+        const move = {
+          ...selection,
+          moveId: randomUUID(),
+          ...(command.continueCode ? { continueCode: true as const } : {}),
+        };
         this.#durable(() => this.#record(true, head, { phase: "preparing", move }, actor));
         head = this.#out(threadId);
       }
@@ -594,7 +603,17 @@ export class PersonalThreadMoves {
       }
       if (head?.record.phase === "released" && head.record.destinationThreadId && allowed()) {
         const { destinationThreadId } = head.record;
-        const reply = await send(destination, { kind: "activate", move, destinationThreadId });
+        const claimCodeStart =
+          command.kind === "confirm" &&
+          command.continueCode &&
+          move.continueCode &&
+          this.#options.permissionVersion(destination) === move.sendVersion;
+        const reply = await send(destination, {
+          kind: "activate",
+          move,
+          destinationThreadId,
+          ...(claimCodeStart ? { claimCodeStart: true as const } : {}),
+        });
         if (
           reply?.status === "active" &&
           reply.moveId === moveId &&
@@ -609,7 +628,6 @@ export class PersonalThreadMoves {
           // No retry, duplicate confirmation or status read may send it again.
           if (
             command.kind === "confirm" &&
-            !move.code &&
             this.#options.permissionVersion(destination) === move.sendVersion
           ) {
             const completed = {
@@ -618,7 +636,9 @@ export class PersonalThreadMoves {
               destinationThreadId,
               name: this.#name(destination),
             };
-            if (command.continueChat && !move.work && reply.newChatVersion)
+            if (command.continueCode && move.continueCode && move.code && reply.newCode)
+              return { ...completed, nextCode: { ...reply.newCode, submissionId: moveId } };
+            if (command.continueChat && !move.work && !move.code && reply.newChatVersion)
               return {
                 ...completed,
                 nextChat: { expectedVersion: reply.newChatVersion, submissionId: moveId },
@@ -652,7 +672,8 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
-        if (request.withFiles && !request.checkout) return denied;
+        if ((request.withFiles || request.offerCodeContinuation) && !request.checkout)
+          return denied;
         if (request.projectChoice && !request.work && !request.checkout) return denied;
         const authorized = () =>
           permitted(sender, "receive") &&
@@ -671,7 +692,13 @@ export class PersonalThreadMoves {
         const target = request.work
           ? await work?.target(request.work, request.projectChoice)
           : request.checkout
-            ? await code?.target(request.checkout, bytes, request.projectChoice, request.withFiles)
+            ? await code?.target(
+                request.checkout,
+                bytes,
+                request.projectChoice,
+                request.withFiles,
+                request.offerCodeContinuation,
+              )
             : undefined;
         if (!target || !authorized()) return denied;
         if ("projects" in target && target.projects)
@@ -682,12 +709,21 @@ export class PersonalThreadMoves {
       }
       const { move } = request;
       const { moveId } = move;
-      if (move.source !== sender || move.destination !== self() || (move.work && move.code))
+      if (
+        move.source !== sender ||
+        move.destination !== self() ||
+        (move.work && move.code) ||
+        (move.continueCode && !move.code?.project.versions)
+      )
         return denied;
       const head = moveHead(journal, INCOMING_MOVE, moveId);
       const prior = head?.record;
-      if (prior && reviewOf(prior.move) !== reviewOf(move)) return denied;
-      const key = moveId + ":" + reviewOf(move);
+      if (
+        prior &&
+        (reviewOf(prior.move) !== reviewOf(move) || prior.move.continueCode !== move.continueCode)
+      )
+        return denied;
+      const key = moveId + ":" + reviewOf(move) + (move.continueCode ? ":continue" : "");
       const discard = () => {
         if (prior?.contentId)
           connection
@@ -849,7 +885,18 @@ export class PersonalThreadMoves {
           } else if (projectMode && prior.contentId)
             projectMode.history.record(destinationThreadId, prior.contentId, move.digest);
           else discard();
-          this.#record(false, head, { phase: "active", move, destinationThreadId }, remoteActor);
+          const codeStart =
+            request.claimCodeStart &&
+            move.continueCode &&
+            this.#options.permissionVersion(sender) === move.receiveVersion
+              ? code?.firstTurn(destinationThreadId)
+              : undefined;
+          this.#record(
+            false,
+            head,
+            { phase: "active", move, destinationThreadId, ...(codeStart ? { codeStart } : {}) },
+            remoteActor,
+          );
         });
       let newChatVersion: number | undefined;
       let newWorkVersion: number | undefined;
@@ -899,12 +946,18 @@ export class PersonalThreadMoves {
         )
           newChatVersion = created.version;
       }
-      if (moveHead(journal, INCOMING_MOVE, moveId)?.record.phase !== "active") return denied;
+      const active = moveHead(journal, INCOMING_MOVE, moveId)?.record;
+      if (active?.phase !== "active") return denied;
+      const newCode =
+        this.#options.permissionVersion(sender) === move.receiveVersion
+          ? active.codeStart
+          : undefined;
       return {
         status: "active",
         ...receipt,
         ...(newChatVersion ? { newChatVersion } : {}),
         ...(newWorkVersion ? { newWorkVersion } : {}),
+        ...(newCode ? { newCode } : {}),
       };
     } catch {
       return denied;

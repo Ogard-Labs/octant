@@ -487,3 +487,156 @@ it.each([
     }
   },
 );
+
+it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "old"] as const)(
+  "submits one approved Code instruction only for a fresh matching checkout (%s)",
+  async (outcome) => {
+    const destination = "88888888-8888-4888-8888-888888888888";
+    const destinationThreadId = "99999999-9999-4999-8999-999999999999";
+    const submissionId = "11111111-1111-4111-8111-111111111111";
+    const checkoutId = "22222222-2222-4222-8222-222222222222";
+    const next = { submissionId, expectedVersion: 2 };
+    const review = "a".repeat(64);
+    const commands: unknown[] = [];
+    const evidence = {
+      contentId: "33333333-3333-4333-8333-333333333333",
+      byteLength: 16,
+      digest: "d7cbe9ec3adb889e8e961a5ac3acd69d6dcd91a6730f2b7283f2f33012c0d085",
+    };
+    remote.ready = true;
+    remote.send
+      .mockReset()
+      .mockImplementationOnce(async () => {
+        if (outcome === "changed") remote.ready = false;
+        return Response.json(evidence);
+      })
+      .mockImplementationOnce(async () => {
+        if (outcome === "lost") throw new Error("Lost after dispatch.");
+        return Response.json(
+          { kind: "provider-turn-state", operationId: submissionId, state: "running" },
+          { status: outcome === "refused" ? 409 : 200 },
+        );
+      });
+    vi.stubGlobal("fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body));
+      commands.push(request);
+      if (request.kind === "inspect")
+        return Response.json({
+          status: "available",
+          computers: [{ memberId: destination, name: "Devbox" }],
+        });
+      if (request.kind === "preview")
+        return Response.json({
+          status: "preview",
+          destination,
+          name: "Devbox",
+          provider: destination,
+          providerName: "Personal",
+          model: "example-model",
+          turns: 2,
+          bytes: 420,
+          review,
+          ...(outcome === "old" ? {} : { canContinueCode: true }),
+          code: {
+            checkout: {
+              repository: "a".repeat(64),
+              head: "b".repeat(40),
+              branch: "feature/notes",
+              plan: false,
+            },
+            project: {
+              name: "Notes",
+              projectId: THREAD.threadId,
+              bindingRevisionId: destination,
+              versions: { project: 4, provider: 6 },
+            },
+          },
+        });
+      if (request.kind === "confirm" && outcome === "pending")
+        return Response.json({ status: "pending", name: "Devbox", destination, canCancel: false });
+      return Response.json({
+        status: "complete",
+        destination,
+        destinationThreadId,
+        name: "Devbox",
+        ...(outcome === "missing" ? {} : { nextCode: { ...next, checkoutId } }),
+        ...(outcome === "mixed" ? { nextWork: next } : {}),
+      });
+    });
+    function Computer() {
+      const transfer = usePersonalMove(
+        THREAD.threadId,
+        "http://127.0.0.1:1234",
+        "local-capability",
+      );
+      return (
+        <ThreadMoveComputerCard
+          hostName="Laptop"
+          isThisComputer
+          thread={THREAD}
+          threadTitle="Notes"
+          transfer={transfer}
+        />
+      );
+    }
+    try {
+      const user = userEvent.setup();
+      render(<Computer />);
+      await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+      await screen.findByText(/Move to Devbox\?/);
+      if (outcome === "old") {
+        expect(screen.queryByRole("checkbox", { name: "Continue with one message" })).toBeNull();
+        return;
+      }
+      expect(screen.getByRole("button", { name: "Move and pause" })).toBeEnabled();
+      await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
+      expect(screen.getByText(/Devbox.*Personal.*example-model.*may incur charges/i)).toBeVisible();
+      const submit = screen.getByRole("button", { name: "Move and continue" });
+      expect(submit).toBeDisabled();
+      await user.type(screen.getByRole("textbox", { name: "Next message" }), "Review the draft");
+      expect(remote.send).not.toHaveBeenCalled();
+      await user.click(submit);
+      if (outcome === "pending")
+        await user.click(await screen.findByRole("button", { name: "Retry" }));
+      expect(
+        await screen.findByText(
+          outcome === "sent" ? /next message was accepted/i : /check the conversation/i,
+        ),
+      ).toBeVisible();
+      expect(commands[2]).toEqual({
+        kind: "confirm",
+        threadId: THREAD.threadId,
+        destination,
+        review,
+        continueCode: true,
+      });
+      if (outcome === "missing" || outcome === "mixed" || outcome === "pending") {
+        expect(remote.send).not.toHaveBeenCalled();
+        return;
+      }
+      expect(remote.send.mock.calls[0]?.[0]).toMatchObject({
+        method: "PUT",
+        path: "/api/code/evidence",
+        body: "Review the draft",
+        headers: { "x-octant-code-thread-id": destinationThreadId },
+      });
+      expect(remote.send).toHaveBeenCalledTimes(outcome === "changed" ? 1 : 2);
+      if (outcome === "changed") return;
+      const launch = remote.send.mock.calls[1]?.[0];
+      expect(launch).toMatchObject({ method: "POST", path: "/api/code/commands" });
+      expect(JSON.parse(launch.body)).toEqual({
+        kind: "start-provider-turn",
+        threadId: destinationThreadId,
+        checkoutId,
+        operationId: submissionId,
+        sessionId: submissionId,
+        expectedFirstTurn: { threadVersion: next.expectedVersion },
+        typedByPerson: true,
+        prompt: evidence,
+      });
+    } finally {
+      remote.ready = false;
+      vi.unstubAllGlobals();
+    }
+  },
+);

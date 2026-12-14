@@ -35,7 +35,8 @@ stage it explicitly. A clean destination is required.
 Review lists each changed relative path, whether edits or deletions are
 staged or unstaged, and total encoded bytes. Staged and unstaged versions
 of the same file travel separately. The signed readiness request carries
-only a file-support requirement and size alongside the checkout description.
+the file-support requirement, size and optional continuation capability
+alongside the checkout description.
 The complete content digest binds every version and deletion to the
 confirmation. An edit during preparation invalidates the review.
 
@@ -71,6 +72,25 @@ to read on the new thread. Its next accepted message carries up to the last
 12,000 characters of framed history once to limit context consumption. The
 review discloses this limit. The original remains readable under
 [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
+
+**Move and pause** is the default. With a ready direct pairing and a
+destination that supports continuation and needs no setup, the person can
+choose **Move and continue**, type one message and confirm the destination
+Project, provider, model and possible charge. The private move carries no
+prompt or permission to run a provider. After a fresh activation receipt,
+the confirming window submits the message through the ordinary authenticated
+Code turn route. The move id identifies this operation and its new session.
+
+To prevent an unintended provider run or an edit in a different checkout
+even with Strict off, the destination checks the original thread version,
+managed checkout and ownership receipt, Project binding and version, provider
+version, model, managed branch, commit and restored edits. A temporary
+permission must not widen the reviewed access. The host checks again
+after provider preparation and before accepting the turn. It requires no
+previous turn or pending setup and never runs a setup recipe during the
+move. A failed submission leaves the move intact. An ambiguous receipt,
+retry or interrupted first message waits for the person to check the
+destination before sending again.
 
 ## Saved file review
 

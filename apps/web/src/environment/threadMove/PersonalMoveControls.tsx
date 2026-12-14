@@ -102,7 +102,10 @@ export function PersonalMoveControls({
             transfer={transfer}
             back={back}
             stack={
-              mode === "code" || (mode === "work") !== Boolean(result.work) ? undefined : federation
+              (mode === "code") !== Boolean(result.code) ||
+              (mode === "work") !== Boolean(result.work)
+                ? undefined
+                : federation
             }
           />
         </>
@@ -188,7 +191,13 @@ function ConfirmMove({
   const { busy, run } = transfer;
   const { destination, review } = preview;
   const maxLength = preview.work ? 200_000 : 1_000_000;
-  const ready = !preview.code && !!directTransport(stack, destination);
+  const instruction = prompt.trim();
+  const exceedsLimit = preview.code
+    ? new TextEncoder().encode(instruction).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
+    : instruction.length > maxLength;
+  const ready =
+    (!preview.code || (preview.canContinueCode && preview.code.project.versions)) &&
+    !!directTransport(stack, destination);
   function confirm() {
     const action = {
       kind: "confirm" as const,
@@ -197,11 +206,23 @@ function ConfirmMove({
       ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
     };
     if (!continuing) return void run(action);
-    const instruction = prompt.trim();
-    if (!ready || !instruction || instruction.length > maxLength) return;
+    if (!ready || !instruction || exceedsLimit) return;
     void run(action, {
-      mode: preview.work ? "work" : "chat",
+      mode: preview.code ? "code" : preview.work ? "work" : "chat",
       send: async (threadId, next, signal) => {
+        if (preview.code) {
+          if (!("checkoutId" in next)) return false;
+          const { submitMovedCodeMessage } =
+            await import("@octant/client-runtime/thread-move-request-client");
+          return submitMovedCodeMessage({
+            transport: () => directTransport(stack, destination),
+            destination,
+            threadId,
+            next,
+            instruction,
+            signal,
+          });
+        }
         const transport = directTransport(stack, destination);
         if (!transport || signal.aborted) return false;
         const response = await transport.authenticatedFetch({
@@ -282,10 +303,13 @@ function ConfirmMove({
             placeholder="Next message"
             disabled={busy}
             value={prompt}
-            maxLength={maxLength}
+            maxLength={preview.code ? undefined : maxLength}
             rows={3}
             onChange={(event) => setPrompt(event.target.value)}
           />
+          {preview.code && exceedsLimit ? (
+            <span>Shorten the next message to 64 KiB or less.</span>
+          ) : null}
           {!ready && <span>Reconnect to {preview.name} or move and pause.</span>}
         </>
       ) : (
@@ -295,7 +319,7 @@ function ConfirmMove({
         {back}
         <OctantButton
           size="sm"
-          disabled={busy || (continuing && (!ready || !prompt.trim()))}
+          disabled={busy || (continuing && (!ready || !instruction || exceedsLimit))}
           onClick={confirm}
         >
           {busy

@@ -4,6 +4,7 @@ import {
   createMobileThreadMoveRequestClient,
   createThreadMoveRequestClient,
   readReceivedMoves,
+  submitMovedCodeMessage,
 } from "./threadMoveRequestClient";
 
 const thread = { mode: "work", threadId: "00000000-0000-4000-8000-000000000021" } as const;
@@ -120,3 +121,47 @@ describe("a thread's computer-link card on its own host", () => {
     ]);
   });
 });
+it.each(["wrong text", "truncated", "unrelated operation", "provider refused"] as const)(
+  "never confirms an inconsistent Code continuation after a move (%s)",
+  async (problem) => {
+    const hostId = "00000000-0000-4000-8000-000000000025";
+    const submissionId = "00000000-0000-4000-8000-000000000026";
+    const checkoutId = "00000000-0000-4000-8000-000000000027";
+    const prompt = {
+      contentId: "00000000-0000-4000-8000-000000000028",
+      byteLength: 16,
+      digest:
+        problem === "wrong text"
+          ? "a".repeat(64)
+          : "d7cbe9ec3adb889e8e961a5ac3acd69d6dcd91a6730f2b7283f2f33012c0d085",
+      ...(problem === "truncated" ? { truncated: true } : {}),
+    };
+    const authenticatedFetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(prompt))
+      .mockResolvedValueOnce(
+        Response.json({
+          kind: "provider-turn-state",
+          operationId: problem === "unrelated operation" ? hostId : submissionId,
+          state: problem === "provider refused" ? "failed" : "running",
+        }),
+      );
+    expect(
+      await submitMovedCodeMessage({
+        transport: () => ({ hostId, authenticatedFetch }),
+        destination: hostId,
+        threadId: thread.threadId,
+        next: { checkoutId, submissionId, expectedVersion: 1 },
+        instruction: "Review the draft",
+        signal: new AbortController().signal,
+      }),
+    ).toBe(false);
+    expect(authenticatedFetch).toHaveBeenCalledTimes(
+      problem === "wrong text" || problem === "truncated" ? 1 : 2,
+    );
+    expect(authenticatedFetch.mock.calls[0]?.[0]).toMatchObject({
+      contentType: "text/plain; charset=utf-8",
+      path: "/api/code/evidence",
+    });
+  },
+);

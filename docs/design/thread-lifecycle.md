@@ -155,7 +155,8 @@ completion, snooze or usage recovery blocks the move to prevent competing
 writers or an unintended restart. The transfer carries the title and
 active user and assistant text. A Project, attachment, research reference,
 citation, to-do or follow-up blocks the move to prevent losing required
-context. Material exceeding the private listener envelope, known secrets,
+context. Material exceeding the
+[signed transfer limit](hub-and-spokes.md#moving-a-personal-conversation), known secrets,
 key-shaped text and detected private paths stay here to prevent incomplete
 delivery or disclosure. These checks apply regardless of Strict.
 

@@ -1,4 +1,13 @@
-import type { MovedThreadReference } from "@octant/contracts";
+import {
+  CodeEvidenceReference,
+  CodeOperationResult,
+  decodeCodeOperationCommand,
+  decodeHostAnswer,
+  MAX_CODE_OPERATION_TEXT_BYTES,
+  type MovedThreadReference,
+} from "@octant/contracts";
+import type { FederatedRemoteTransport } from "./hostFederationTransports";
+import { hex, sha256 } from "./hubLinkSigning";
 import {
   PERSONAL_MOVE_COMMAND_PATH,
   RECEIVED_MOVES_PATH,
@@ -151,4 +160,66 @@ export async function requestPersonalMove(
   } catch {
     return undefined;
   }
+}
+
+// Staging the person's message and starting the turn are separate direct
+// requests. A disconnected pairing or an ambiguous reply must never trigger
+// a resend, including a retry with a different command shape.
+export async function submitMovedCodeMessage(input: {
+  readonly transport: () => FederatedRemoteTransport | undefined;
+  readonly destination: string;
+  readonly threadId: string;
+  readonly next: NonNullable<Extract<PersonalMoveResult, { status: "complete" }>["nextCode"]>;
+  readonly instruction: string;
+  readonly signal: AbortSignal;
+}) {
+  const { destination, threadId, next, instruction, signal } = input;
+  const bytes = new TextEncoder().encode(instruction);
+  if (!instruction.trim() || bytes.byteLength > MAX_CODE_OPERATION_TEXT_BYTES) return false;
+  const target = input.transport();
+  if (signal.aborted || target?.hostId !== destination) return false;
+  const staged = await target.authenticatedFetch({
+    method: "PUT",
+    path: "/api/code/evidence",
+    headers: { "x-octant-code-thread-id": threadId },
+    contentType: "text/plain; charset=utf-8",
+    body: instruction,
+    signal,
+  });
+  if (!staged.ok) return false;
+  const prompt = decodeHostAnswer(CodeEvidenceReference)(await staged.json());
+  if (
+    prompt.truncated ||
+    prompt.byteLength !== bytes.byteLength ||
+    prompt.digest !== hex(await sha256(bytes))
+  )
+    return false;
+  const command = decodeCodeOperationCommand({
+    kind: "start-provider-turn",
+    threadId,
+    checkoutId: next.checkoutId,
+    operationId: next.submissionId,
+    sessionId: next.submissionId,
+    prompt,
+    typedByPerson: true,
+    expectedFirstTurn: { threadVersion: next.expectedVersion },
+  });
+  const current = input.transport();
+  if (signal.aborted || current?.hostId !== destination) return false;
+  const response = await current.authenticatedFetch({
+    method: "POST",
+    path: "/api/code/commands",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(command),
+    signal,
+  });
+  if (!response.ok) return false;
+  const started = decodeHostAnswer(CodeOperationResult)(await response.json());
+  return (
+    started.kind === "provider-turn-state" &&
+    started.operationId === next.submissionId &&
+    started.admission !== "refused" &&
+    !started.failure &&
+    (started.state === "running" || started.state === "waiting" || started.state === "completed")
+  );
 }

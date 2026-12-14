@@ -29,6 +29,13 @@ afterward. The private listener sends receipts after durable commit.
    File data stays out of the journal and the provider history.
    A retry of the same id returns the existing receipt. Only a matching receipt completes the source record.
 
+For an opted-in Code continuation, the activation transaction also records
+the initial thread version and managed checkout id. Only fresh activation
+returns these to the confirming window. A separate, authorized turn records
+`moveContinuation` on its start. This consumes the single submission even
+if the host stops before recording a result. Neither operation replay nor
+restart recovery may launch that message again.
+
 For Work and Code the staged text becomes retained conversation history under the
 destination thread id. Its `thread.personal-history@1` record on
 `personal-thread-history` names the content id, digest and first-turn

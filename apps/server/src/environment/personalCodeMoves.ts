@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import type { CodeOperationServiceOptions } from "../code/codeOperationService";
+import type { WorktreePreparationService } from "../code/worktreePreparationService";
+import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { dirname } from "node:path";
 import {
   decodeCodeCommand,
@@ -58,6 +62,136 @@ export function managedMoveCommand(move: PersonalMove, destinationThreadId: stri
   });
 }
 
+function moveProvider(persistence: PersistenceService) {
+  const model = persistence.readCodeSettings()?.settings.defaultModel;
+  const instance = model && persistence.readProviderInstance(model.providerInstanceId);
+  if (!model || !instance?.enabled) return;
+  return {
+    provider: model.providerInstanceId,
+    providerName: instance.displayName,
+    providerVersion: instance.version,
+    model: model.modelId,
+  };
+}
+
+function currentCodeTarget(persistence: PersistenceService, move: PersonalMove) {
+  const settings = moveProvider(persistence);
+  if (
+    !move.code ||
+    !settings ||
+    settings.provider !== move.provider ||
+    settings.model !== move.model
+  )
+    return false;
+  const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
+  const versions = move.code.project.versions;
+  return (
+    project?.type === "code" &&
+    project.lifecycle === "active" &&
+    (!move.continueCode ||
+      (versions !== undefined && !project.actions?.some((action) => action.preparesWorktrees))) &&
+    (!versions ||
+      (project.name === move.code.project.name &&
+        project.version === versions.project &&
+        settings.providerVersion === versions.provider)) &&
+    project.bindingHistory.at(-1)?.revisionId === move.code.project.bindingRevisionId
+  );
+}
+
+export async function inspectMovedCodeTurn(
+  persistence: PersistenceService,
+  preparation: Pick<WorktreePreparationService, "context" | "inspect">,
+  {
+    thread,
+    checkout,
+    root,
+    operationId,
+  }: Parameters<NonNullable<CodeOperationServiceOptions["inspectMovedTurn"]>>[0],
+): Promise<(() => boolean) | undefined> {
+  const active = moveHead(persistence.journal, INCOMING_MOVE, operationId)?.record;
+  if (
+    active?.phase !== "active" ||
+    active.destinationThreadId !== thread.id ||
+    !active.move.continueCode ||
+    !active.move.code ||
+    !active.codeStart ||
+    checkout.kind !== "managed-worktree"
+  )
+    return;
+  const { move, codeStart } = active;
+  const { project, checkout: expected } = active.move.code;
+  const branch = "octant/move-" + thread.id.slice(0, 12);
+  const current = () => {
+    const bound = persistence.readCodeThread(thread.id);
+    const local = persistence.readCodeCheckout(checkout.id);
+    return (
+      thread.version === codeStart.expectedVersion &&
+      bound?.version === thread.version &&
+      bound.lifecycle === "active" &&
+      bound.strict === true &&
+      !bound.autoApprove &&
+      thread.strict === true &&
+      !thread.autoApprove &&
+      thread.executionPolicy === bound.executionPolicy &&
+      bound.executionPolicy === (expected.plan ? "plan" : "approval-gated") &&
+      bound.providerInstanceId === move.provider &&
+      bound.modelId === move.model &&
+      thread.providerInstanceId === move.provider &&
+      thread.modelId === move.model &&
+      bound.projectId === project.projectId &&
+      bound.bindingRevisionId === project.bindingRevisionId &&
+      bound.checkoutId === codeStart.checkoutId &&
+      checkout.id === bound.checkoutId &&
+      thread.checkoutId === checkout.id &&
+      local?.kind === "managed-worktree" &&
+      local.repositoryId === bound.repositoryId &&
+      local.availability === "available" &&
+      local.ownershipReceiptId === checkout.ownershipReceiptId &&
+      local.head.kind === "branch" &&
+      local.head.name === branch &&
+      local.head.oid === expected.head &&
+      !threadMoveHeld(persistence.journal, thread.id) &&
+      currentCodeTarget(persistence, move)
+    );
+  };
+  if (!current()) return;
+  try {
+    const context = await preparation.context({
+      receiptId: checkout.ownershipReceiptId,
+      threadId: thread.id,
+      checkoutId: checkout.id,
+      projectId: thread.projectId,
+      root,
+      executionPolicy: thread.executionPolicy,
+      current,
+    });
+    if (!context || !context.recipeCurrent()) return;
+    const setup = await preparation.inspect(context);
+    if (setup.status !== "available" || setup.view.preparation !== undefined) return;
+    // The journal alone cannot see a branch switch or edits made outside Octant.
+    const local = await cleanMoveCheckout(root);
+    if (
+      "reason" in local ||
+      local.checkout.branch !== branch ||
+      local.checkout.repository !== expected.repository ||
+      local.checkout.head !== expected.head
+    )
+      return;
+    const turns = personalMoveHistory(persistence).read(thread.id, true);
+    if (!turns) return;
+    const conversation = decodeMovedConversation({
+      title: thread.title,
+      turns,
+      ...(local.files ? { files: local.files } : {}),
+    });
+    if (createHash("sha256").update(JSON.stringify(conversation)).digest("hex") !== move.digest)
+      return;
+    return context.current;
+  } catch {
+    return;
+  }
+}
+
 export function personalCodeMoves(options: {
   readonly persistence: PersistenceService;
   readonly service: CodeService;
@@ -67,22 +201,13 @@ export function personalCodeMoves(options: {
   const { persistence, service, busy } = options;
   const history = personalMoveHistory(persistence);
   const thread = (id: string) => persistence.readCodeThread(decodeCodeThreadId(id));
-  const provider = () => {
-    const model = persistence.readCodeSettings()?.settings.defaultModel;
-    const instance = model && persistence.readProviderInstance(model.providerInstanceId);
-    if (!model || !instance?.enabled) return;
-    return {
-      provider: model.providerInstanceId,
-      providerName: instance.displayName,
-      providerVersion: instance.version,
-      model: model.modelId,
-    };
-  };
+  const provider = () => moveProvider(persistence);
   const target = async (
     checkout: MoveCheckout,
     bytes: number,
     choice?: MoveProjectChoice,
     withFiles = false,
+    offerContinuation = false,
   ) => {
     const settings = provider();
     if (!settings) return;
@@ -134,7 +259,7 @@ export function personalCodeMoves(options: {
         projectId: project.id,
         bindingRevisionId: revision.revisionId,
         name: project.name,
-        ...(choice || withFiles
+        ...(choice || withFiles || offerContinuation
           ? { versions: { project: project.version, provider: providerVersion } }
           : {}),
       });
@@ -148,30 +273,17 @@ export function personalCodeMoves(options: {
         })),
       };
     const project = matches[0];
-    if (matches.length === 1 && project) return { ...configured, project };
+    if (matches.length === 1 && project) {
+      const destination = persistence.readProject(project.projectId);
+      const canContinue =
+        offerContinuation &&
+        destination?.type === "code" &&
+        !destination.actions?.some((action) => action.preparesWorktrees);
+      return { ...configured, project, ...(canContinue ? { canContinueCode: true as const } : {}) };
+    }
     if (!matches.length && issue) return { reason: issue };
   };
-  function current(move: PersonalMove) {
-    const settings = provider();
-    if (
-      !move.code ||
-      !settings ||
-      settings.provider !== move.provider ||
-      settings.model !== move.model
-    )
-      return false;
-    const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
-    const versions = move.code.project.versions;
-    return (
-      project?.type === "code" &&
-      project.lifecycle === "active" &&
-      (!versions ||
-        (project.name === move.code.project.name &&
-          project.version === versions.project &&
-          settings.providerVersion === versions.provider)) &&
-      project.bindingHistory.at(-1)?.revisionId === move.code.project.bindingRevisionId
-    );
-  }
+  const current = (move: PersonalMove) => currentCodeTarget(persistence, move);
   function idle(id: string, revision: number) {
     const source = thread(id);
     if (!source || source.version !== revision || busy(id)) return false;
@@ -191,6 +303,10 @@ export function personalCodeMoves(options: {
     provider,
     current,
     history,
+    firstTurn(id: string) {
+      const created = thread(id);
+      if (created) return { expectedVersion: created.version, checkoutId: created.checkoutId };
+    },
     async canReceiveFiles(move: PersonalMove, files: readonly MovedFile[]) {
       if (!move.code || !current(move)) return false;
       const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
