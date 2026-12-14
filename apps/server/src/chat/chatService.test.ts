@@ -17348,6 +17348,146 @@ describe("moving a personal conversation", () => {
     };
   }
 
+  it("moves a partial shutdown batch over direct links and continues with the laptop shut down", async () => {
+    const { startHubTestHost, HubTestNetwork } = await import("../hub/hubHost.test-support");
+    const network = new HubTestNetwork();
+    const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
+    const cleanups: Array<() => Promise<void> | void> = [];
+    const window = { windowId: decodeWindowId(crypto.randomUUID()) };
+    async function computer(name: string, address: string) {
+      const local = openFixture();
+      const owned: typeof cleanups = [() => local.persistence.connection.close()];
+      async function stop() {
+        network.stop(address);
+        for (const cleanup of owned.splice(0).reverse()) await cleanup();
+      }
+      cleanups.push(stop);
+      const host = await startHubTestHost({
+        name,
+        address,
+        cleanups: owned,
+        network,
+        moveReceiver: { receive: (id, request) => moves.receive(id, request) },
+      });
+      const moves: PersonalThreadMoves = new PersonalThreadMoves({
+        ...host.moves,
+        persistence: local.persistence,
+        chat: local.service,
+        permissionVersion: host.direct.permissionVersion,
+        sourceName: host.direct.moveSourceName,
+        childWorkGoing: () => false,
+      });
+      const peer = host.direct.endpoint();
+      if (!peer) throw new Error("No computer endpoint.");
+      return {
+        host,
+        peer,
+        local,
+        stop,
+        run: (action: Parameters<PersonalThreadMoves["command"]>[0]) =>
+          moves.command(action, actor, () => true),
+      };
+    }
+    try {
+      const laptop = await computer("Laptop", "100.64.0.1");
+      const studio = await computer("Studio", "100.64.0.2");
+      const box = await computer("Devbox", "100.64.0.3");
+      for (const other of [studio, box]) {
+        for (const [from, to] of [
+          [laptop, other],
+          [other, laptop],
+        ] as const) {
+          expect(
+            await from.host.direct.change(
+              {
+                kind: "approve",
+                peer: to.peer,
+                expectedVersion: 0,
+                access: {
+                  incoming: "off",
+                  outgoing: from === laptop,
+                  sendMoves: from === laptop,
+                  receiveMoves: to === laptop,
+                  projects: "all",
+                },
+              },
+              actor,
+              () => true,
+            ),
+          ).toMatchObject({ status: "saved" });
+        }
+      }
+      async function draft(prompt: string) {
+        const { service } = laptop.local;
+        const created = await service.execute({
+          kind: "create-chat-thread",
+          hostId: "local",
+          title: prompt,
+        });
+        if (created.kind !== "thread-created") throw new Error("No conversation.");
+        const threadId = created.thread.id;
+        await service.execute(
+          { kind: "send-chat-turn", threadId, expectedVersion: created.thread.version, prompt },
+          window,
+        );
+        return threadId;
+      }
+      async function review(threadId: string, destination: string) {
+        const result = await laptop.run({ kind: "preview", threadId, destination });
+        if (result.status !== "preview") throw new Error(JSON.stringify(result));
+        return { kind: "confirm", threadId, destination, review: result.review } as const;
+      }
+      const first = await draft("Reconcile the receipts");
+      const second = await draft("Revise the introduction");
+      const stay = await draft("Only on this laptop");
+      const here = await laptop.run({ kind: "inspect", threadId: first });
+      if (here.status !== "available") throw new Error("No computer picker.");
+      expect(here.computers.map((c) => c.memberId).sort()).toEqual(
+        [studio.peer.id, box.peer.id].sort(),
+      );
+      const ready = await review(first, box.peer.id);
+      const waiting = await review(second, studio.peer.id);
+      network.stop(studio.host.address);
+      const [done, unavailable] = await Promise.all([laptop.run(ready), laptop.run(waiting)]);
+      if (done.status !== "complete") throw new Error(JSON.stringify(done));
+      expect(unavailable.status).toBe("refused");
+      expect(studio.local.persistence.readChatThreads()).toHaveLength(0);
+      expect(threadMoveHeld(laptop.local.persistence.journal, first)).toBe(true);
+      expect(threadMoveHeld(laptop.local.persistence.journal, second)).toBe(false);
+      expect(threadMoveHeld(laptop.local.persistence.journal, stay)).toBe(false);
+      expect(box.local.fakeDriver.sentTurns).toHaveLength(0);
+      network.start(studio.host.address);
+      const retry = await laptop.run(await review(second, studio.peer.id));
+      expect(retry.status).toBe("complete");
+      expect(await laptop.run({ kind: "retry", threadId: first })).toEqual(done);
+      expect(studio.local.persistence.readChatThreads()).toHaveLength(1);
+      expect(studio.local.fakeDriver.sentTurns).toHaveLength(0);
+      expect(await laptop.run({ kind: "inspect", threadId: stay })).toMatchObject({
+        status: "available",
+      });
+      await laptop.stop();
+      const id = decodeChatThreadId(done.destinationThreadId);
+      const { service, fakeDriver } = box.local;
+      const next = {
+        kind: "send-chat-turn",
+        threadId: id,
+        expectedVersion: service.read(id).thread.version,
+        prompt: "Write the summary",
+      } as const;
+      const before = network.dialled.length;
+      await service.execute(next, window);
+      expect(network.dialled).toHaveLength(before);
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+      expect(fakeDriver.resumeInputs).toHaveLength(0);
+      const context = JSON.stringify(fakeDriver.sentTurns[0]?.context);
+      expect(context).toContain("Reconcile the receipts");
+      expect(context).not.toMatch(/Revise the introduction|Only on this laptop/);
+      expect(service.read(id).turns).toHaveLength(2);
+    } finally {
+      for (const stop of cleanups.reverse()) await stop();
+    }
+  }, 30000);
+
   it("moves all versions of a Canvas once and refuses later writes to its source", async () => {
     const { laptop, box, here, preview, command, confirm, threadId, access } = await pair();
     const current = laptop.service.read(threadId).thread;
