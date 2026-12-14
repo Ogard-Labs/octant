@@ -271,6 +271,20 @@ deliverable and keeps every gate above:
    hosted Windows runner, whose account holds an administrator token, so a
    standard account and a person's Windows machine remain unverified.
 
+## Open in on Windows
+
+Open in finds each application by its executable: VS Code, Cursor and Zed under
+`%LOCALAPPDATA%\Programs` and then `%ProgramFiles%`. The file manager entry
+reads **File Explorer** and starts `explorer.exe` with the folder as its one
+argument (a file is revealed with `/select,`). The terminal entry reads
+**Windows Terminal** and starts `wt.exe -d <folder>`, since a bare path would be
+run as a command. Ghostty and Xcode stay unavailable. Every launch is an
+`execFile`-style spawn with no shell and the path as one argument. The shared
+setting keeps one list of ids across platforms, and a client drops an id it
+does not know instead of refusing the settings, so a later release can add
+applications. This is covered by unit tests that set the platform; a packaged
+Windows smoke is still owed.
+
 ## Windows CLI
 
 **Windows CLI** (step 4). The CLI opens Octant's host through the native

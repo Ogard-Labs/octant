@@ -1,6 +1,6 @@
 import type { SpawnOptions } from "node:child_process";
 import { statSync } from "node:fs";
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve, win32 } from "node:path";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type {
   TerminalPathOpenOutcome,
@@ -35,7 +35,13 @@ interface CatalogueEntry {
   readonly darwinSystemPaths: ReadonlyArray<string>;
   readonly darwinUserApplicationName?: string;
   readonly linuxSystemPaths: ReadonlyArray<string>;
+  /** Paths under a Windows root: `programFiles`, `localAppData` or `systemRoot`. */
+  readonly win32Paths: ReadonlyArray<WindowsPath>;
 }
+
+type WindowsRootName = "programFiles" | "localAppData" | "systemRoot";
+type WindowsPath = readonly [root: WindowsRootName, ...segments: string[]];
+type WindowsEnvironment = Readonly<Record<string, string | undefined>>;
 
 const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
   {
@@ -44,6 +50,10 @@ const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
     darwinSystemPaths: ["/Applications/Visual Studio Code.app"],
     darwinUserApplicationName: "Visual Studio Code.app",
     linuxSystemPaths: ["/usr/share/code/code", "/usr/bin/code", "/snap/bin/code"],
+    win32Paths: [
+      ["localAppData", "Programs", "Microsoft VS Code", "Code.exe"],
+      ["programFiles", "Microsoft VS Code", "Code.exe"],
+    ],
   },
   {
     id: "cursor",
@@ -51,6 +61,10 @@ const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
     darwinSystemPaths: ["/Applications/Cursor.app"],
     darwinUserApplicationName: "Cursor.app",
     linuxSystemPaths: ["/usr/bin/cursor", "/usr/share/cursor/cursor", "/snap/bin/cursor"],
+    win32Paths: [
+      ["localAppData", "Programs", "cursor", "Cursor.exe"],
+      ["programFiles", "Cursor", "Cursor.exe"],
+    ],
   },
   {
     id: "zed",
@@ -58,12 +72,17 @@ const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
     darwinSystemPaths: ["/Applications/Zed.app", "/Applications/Zed Preview.app"],
     darwinUserApplicationName: "Zed.app",
     linuxSystemPaths: ["/usr/bin/zed", "/usr/lib/zed/zed-editor"],
+    win32Paths: [
+      ["localAppData", "Programs", "Zed", "Zed.exe"],
+      ["programFiles", "Zed", "Zed.exe"],
+    ],
   },
   {
     id: "finder",
     label: "Finder",
     darwinSystemPaths: ["/System/Library/CoreServices/Finder.app"],
     linuxSystemPaths: [],
+    win32Paths: [["systemRoot", "explorer.exe"]],
   },
   {
     id: "terminal",
@@ -74,6 +93,7 @@ const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
       "/usr/bin/gnome-terminal",
       "/usr/bin/konsole",
     ],
+    win32Paths: [["localAppData", "Microsoft", "WindowsApps", "wt.exe"]],
   },
   {
     id: "ghostty",
@@ -81,6 +101,7 @@ const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
     darwinSystemPaths: ["/Applications/Ghostty.app"],
     darwinUserApplicationName: "Ghostty.app",
     linuxSystemPaths: ["/usr/bin/ghostty"],
+    win32Paths: [],
   },
   {
     id: "xcode",
@@ -88,6 +109,7 @@ const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
     darwinSystemPaths: ["/Applications/Xcode.app"],
     darwinUserApplicationName: "Xcode.app",
     linuxSystemPaths: [],
+    win32Paths: [],
   },
 ];
 
@@ -98,11 +120,12 @@ export function detectOpenInApplications(options: {
   readonly homeDirectory: string;
   readonly platform?: NodeJS.Platform;
   readonly pathEnv?: string;
+  readonly environment?: WindowsEnvironment;
 }): ReadonlyArray<OpenInApplicationDescriptor> {
   const platform = options.platform ?? "darwin";
   return OPEN_IN_APPLICATIONS.map((entry) => ({
     id: entry.id,
-    label: platform === "linux" && entry.id === "finder" ? "Files" : entry.label,
+    label: applicationLabel(entry, platform),
     available:
       platform === "linux" && entry.id === "finder"
         ? resolveExecutableOnPath("xdg-open", options.exists, options.pathEnv) !== undefined
@@ -117,6 +140,7 @@ export async function launchOpenInApplication(options: {
   readonly homeDirectory: string;
   readonly platform?: NodeJS.Platform;
   readonly pathEnv?: string;
+  readonly environment?: WindowsEnvironment;
   readonly shell: { readonly showItemInFolder: (path: string) => void };
   readonly spawn: SpawnApplication;
 }): Promise<void> {
@@ -124,10 +148,22 @@ export async function launchOpenInApplication(options: {
   const entry = OPEN_IN_APPLICATIONS.find((candidate) => candidate.id === options.applicationId);
   if (
     entry === undefined ||
-    !isAbsolute(options.checkoutRoot) ||
+    !isAbsoluteOn(platform, options.checkoutRoot) ||
     options.checkoutRoot.includes("\0")
   ) {
     throw new Error(OPEN_FAILURE);
+  }
+  if (platform === "win32") {
+    const applicationPath = resolveApplicationPath(entry, options, platform);
+    if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
+    // Explorer and an editor take the folder as their one argument; Windows
+    // Terminal needs -d, since a bare path would be run as a command.
+    await spawnDetachedApplication(
+      options.spawn,
+      applicationPath,
+      entry.id === "terminal" ? ["-d", options.checkoutRoot] : [options.checkoutRoot],
+    );
+    return;
   }
   if (entry.id === "finder") {
     if (platform === "linux") {
@@ -207,13 +243,14 @@ export async function launchFileInApplication(options: {
   readonly homeDirectory: string;
   readonly platform?: NodeJS.Platform;
   readonly pathEnv?: string;
+  readonly environment?: WindowsEnvironment;
   readonly shell: { readonly showItemInFolder: (path: string) => void };
   readonly spawn: SpawnApplication;
 }): Promise<void> {
   const platform = options.platform ?? "darwin";
   const entry = OPEN_IN_APPLICATIONS.find((candidate) => candidate.id === options.applicationId);
   const kind =
-    isAbsolute(options.file.path) && !options.file.path.includes("\0")
+    isAbsoluteOn(platform, options.file.path) && !options.file.path.includes("\0")
       ? options.kindOf(options.file.path)
       : undefined;
   if (entry === undefined || !opensFiles(entry.id) || kind === undefined) {
@@ -222,6 +259,20 @@ export async function launchFileInApplication(options: {
   // A folder opens as a folder; a line printed after one means nothing.
   const file: ApplicationFileTarget =
     kind === "folder" ? { path: options.file.path } : options.file;
+  if (platform === "win32") {
+    const applicationPath = resolveApplicationPath(entry, options, platform);
+    if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
+    const at =
+      file.line === undefined ? file.path : `${file.path}:${file.line}:${file.column ?? 1}`;
+    const arguments_ =
+      entry.id === "finder"
+        ? [kind === "folder" ? file.path : `/select,${file.path}`]
+        : file.line !== undefined && (entry.id === "vscode" || entry.id === "cursor")
+          ? ["--goto", at]
+          : [at];
+    await spawnDetachedApplication(options.spawn, applicationPath, arguments_);
+    return;
+  }
   if (entry.id === "finder") {
     if (platform === "linux") {
       const xdgOpen = resolveExecutableOnPath("xdg-open", options.exists, options.pathEnv);
@@ -504,11 +555,21 @@ function resolveExecutableOnPath(
 
 function resolveApplicationPath(
   entry: CatalogueEntry,
-  options: { readonly exists: (path: string) => boolean; readonly homeDirectory: string },
+  options: {
+    readonly exists: (path: string) => boolean;
+    readonly homeDirectory: string;
+    readonly environment?: WindowsEnvironment;
+  },
   platform: NodeJS.Platform,
 ): string | undefined {
   if (platform === "linux") {
     return entry.linuxSystemPaths.find((path) => options.exists(path));
+  }
+  if (platform === "win32") {
+    const roots = windowsRoots(options.environment ?? process.env, options.homeDirectory);
+    return entry.win32Paths
+      .map(([root, ...segments]) => win32.join(roots[root], ...segments))
+      .find((path) => options.exists(path));
   }
   const candidates = [
     ...entry.darwinSystemPaths,
@@ -517,4 +578,29 @@ function resolveApplicationPath(
       : [join(options.homeDirectory, "Applications", entry.darwinUserApplicationName)]),
   ];
   return candidates.find((path) => options.exists(path));
+}
+
+function applicationLabel(entry: CatalogueEntry, platform: NodeJS.Platform): string {
+  if (entry.id === "finder") {
+    if (platform === "linux") return "Files";
+    if (platform === "win32") return "File Explorer";
+  }
+  if (entry.id === "terminal" && platform === "win32") return "Windows Terminal";
+  return entry.label;
+}
+
+/** `node:path` judges by the running platform, so a path for another one needs its own rule. */
+function isAbsoluteOn(platform: NodeJS.Platform, path: string): boolean {
+  return platform === "win32" ? win32.isAbsolute(path) : isAbsolute(path);
+}
+
+function windowsRoots(
+  environment: WindowsEnvironment,
+  homeDirectory: string,
+): Readonly<Record<WindowsRootName, string>> {
+  return {
+    programFiles: environment.ProgramFiles ?? "C:\\Program Files",
+    localAppData: environment.LOCALAPPDATA ?? win32.join(homeDirectory, "AppData", "Local"),
+    systemRoot: environment.SystemRoot ?? "C:\\Windows",
+  };
 }

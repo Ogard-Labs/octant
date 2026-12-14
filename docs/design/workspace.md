@@ -3856,6 +3856,11 @@ only, with no telemetry and no copy kept by the shell.
   reads as an option (it always starts with `/`), and the program is the
   person's chosen editor, never one the printed text names.
 
+  On Windows the file manager is File Explorer and the terminal is Windows
+  Terminal, and editors are found by their executables
+  ([Open in on Windows](windows-platform.md#open-in-on-windows)); the argument
+  is still one path and no shell.
+
   An OSC 8 hyperlink opens by the same rule: an `http` or `https` target as an address, a `file:` target on this
   computer as a path, and any other target is not a link. It shows its target
   under the pointer when that differs from its text, and opens with no

@@ -786,6 +786,33 @@ export const OpenInApplicationOrder = Schema.Array(OpenInApplicationId).check(
 );
 export type OpenInApplicationOrder = typeof OpenInApplicationOrder.Type;
 
+const KNOWN_OPEN_IN_APPLICATIONS: ReadonlySet<string> = new Set(DEFAULT_OPEN_IN_APPLICATIONS);
+
+/**
+ * The saved order as a reader of it decodes it: an application this build does
+ * not know is dropped rather than refusing the whole settings answer, so a
+ * later release can add an Open in application without an older phone or
+ * window failing to read the host's settings. Writing stays strict, since the
+ * decoded type is the known ids only.
+ */
+export const OpenInApplicationOrderRead = Schema.Array(Schema.String).pipe(
+  Schema.decodeTo(
+    OpenInApplicationOrder,
+    SchemaTransformation.transform({
+      decode: (applications): ReadonlyArray<OpenInApplicationId> => {
+        const known: Array<OpenInApplicationId> = [];
+        for (const application of applications) {
+          if (!KNOWN_OPEN_IN_APPLICATIONS.has(application)) continue;
+          const id = Schema.decodeUnknownSync(OpenInApplicationId)(application);
+          if (!known.includes(id)) known.push(id);
+        }
+        return known;
+      },
+      encode: (applications) => applications,
+    }),
+  ),
+);
+
 export const TranscriptTextSize = Schema.Literals(["small", "medium", "large"]);
 export type TranscriptTextSize = typeof TranscriptTextSize.Type;
 export const TranscriptWidth = Schema.Literals(["narrow", "medium", "wide"]);
@@ -1592,7 +1619,7 @@ export const ShellSettings = Schema.Struct({
    */
   updateChannel: Schema.optional(AppUpdateChannel),
   /** Enabled Open in applications, in the order shown by the native shell. */
-  openInApplications: OpenInApplicationOrder.pipe(
+  openInApplications: OpenInApplicationOrderRead.pipe(
     Schema.withDecodingDefaultType(Effect.sync(() => [...DEFAULT_OPEN_IN_APPLICATIONS])),
   ),
   transcriptTextSize: TranscriptTextSize.pipe(

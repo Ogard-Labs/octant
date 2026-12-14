@@ -266,6 +266,10 @@ describe("shell bootstrap contracts", () => {
       expect(() => decodeShellSettings({ ...settings, pickComponentDepth: value })).toThrow();
   });
 
+  it("decodes the host's settings when they name an Open in application this client does not know", () => {
+    const saved = { ...settings, openInApplications: ["future-editor", "zed", "vscode", "zed"] };
+    expect(decodeShellSettings(saved).openInApplications).toEqual(["zed", "vscode"]);
+  });
   it("keeps 200 Browser captures a thread for a store saved before the setting, and lets a person choose 1 to 500", () => {
     const { browserCapturesPerThread: _omitted, ...saved } = settings;
     expect(decodeShellSettings(saved).browserCapturesPerThread).toBe(200);

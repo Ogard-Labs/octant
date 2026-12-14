@@ -461,4 +461,101 @@ describe("Open in applications", () => {
       "Octant could not open the selected application.",
     );
   });
+
+  describe("on Windows", () => {
+    const environment = {
+      ProgramFiles: "C:\\Program Files",
+      LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local",
+      SystemRoot: "C:\\Windows",
+    };
+    const code = "C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe";
+    const base = {
+      exists: (path: string) => path === code,
+      homeDirectory: "C:\\Users\\me",
+      platform: "win32" as const,
+      environment,
+    };
+
+    it("launches the installed Code.exe with the checkout path as one argument and no shell", async () => {
+      const spawn = vi.fn(() => mockSpawnedChild());
+      await launchOpenInApplication({
+        ...base,
+        applicationId: "vscode",
+        checkoutRoot: "C:\\Work\\My Project",
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      });
+      expect(spawn).toHaveBeenCalledWith(
+        code,
+        ["C:\\Work\\My Project"],
+        expect.objectContaining({ shell: false, detached: true }),
+      );
+    });
+
+    it("names the file manager File Explorer and opens the folder with explorer.exe", async () => {
+      const explorer = "C:\\Windows\\explorer.exe";
+      const exists = (path: string) => path === explorer;
+      const listed = detectOpenInApplications({ ...base, exists });
+      expect(listed.find((entry) => entry.id === "finder")).toMatchObject({
+        label: "File Explorer",
+        available: true,
+      });
+      const spawn = vi.fn(() => mockSpawnedChild());
+      await launchOpenInApplication({
+        ...base,
+        exists,
+        applicationId: "finder",
+        checkoutRoot: "C:\\Work\\My Project",
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      });
+      expect(spawn).toHaveBeenCalledWith(
+        explorer,
+        ["C:\\Work\\My Project"],
+        expect.objectContaining({ shell: false }),
+      );
+    });
+
+    it("opens Windows Terminal in the checkout and leaves macOS-only applications unavailable", async () => {
+      const wt = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe";
+      const exists = (path: string) => path === wt;
+      const listed = detectOpenInApplications({ ...base, exists });
+      expect(listed.find((entry) => entry.id === "terminal")).toMatchObject({
+        label: "Windows Terminal",
+        available: true,
+      });
+      expect(listed.find((entry) => entry.id === "xcode")?.available).toBe(false);
+      const spawn = vi.fn(() => mockSpawnedChild());
+      await launchOpenInApplication({
+        ...base,
+        exists,
+        applicationId: "terminal",
+        checkoutRoot: "C:\\Work\\app",
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      });
+      expect(spawn).toHaveBeenCalledWith(
+        wt,
+        ["-d", "C:\\Work\\app"],
+        expect.objectContaining({ shell: false }),
+      );
+    });
+
+    it("opens a file at its line in Code.exe", async () => {
+      const spawn = vi.fn(() => mockSpawnedChild());
+      await launchFileInApplication({
+        ...base,
+        applicationId: "vscode",
+        file: { path: "C:\\Work\\a b\\app.ts", line: 4, column: 2 },
+        kindOf: () => "file",
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      });
+      expect(spawn).toHaveBeenCalledWith(
+        code,
+        ["--goto", "C:\\Work\\a b\\app.ts:4:2"],
+        expect.objectContaining({ shell: false }),
+      );
+    });
+  });
 });
