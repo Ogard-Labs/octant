@@ -53,7 +53,7 @@ import { MoveParts, sendMovePreparation } from "./moveParts";
 
 export type PersonalMoveActivity = (threadId: string) => {
   readonly projectTerminal: boolean;
-  readonly blocking: "debugger" | "provider" | undefined;
+  readonly blocking: "debugger" | "provider" | "thread-terminal" | undefined;
 };
 
 interface MoveOptions {
@@ -337,6 +337,10 @@ export class PersonalThreadMoves {
     const blocking = this.#options.activity?.(threadId).blocking;
     if (blocking === "debugger")
       return { error: "End the debug session before moving this thread." } as const;
+    if (blocking === "thread-terminal")
+      return {
+        error: "Finish the running command or close the thread terminal before moving.",
+      } as const;
     if (blocking === "provider")
       return {
         error:

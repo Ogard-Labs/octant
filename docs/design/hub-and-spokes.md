@@ -2631,8 +2631,10 @@ No move transfers a schedule or redirects an existing wait. If those
 definitions change before release, require a fresh review to prevent
 unnoticed loss of future work. A pending preparation can be cancelled.
 
-Before moving Work or Code, check for ongoing provider tasks and a Code
-debug session. Wait for those to finish to prevent competing work, even
+Before moving Work or Code, check for ongoing provider tasks, a Code
+debug session, a running Code thread terminal or a command in the Work
+thread shell. An idle Work shell at its prompt can stay behind. Wait for
+active work to finish to prevent competing edits on two computers, even
 with Strict off. Show when a Project terminal or development server stays
 on the source. A change in that warning before release needs a new review.
 No terminal details or process state travel to the destination.

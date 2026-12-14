@@ -3755,6 +3755,13 @@ export function startOctantServer(
           : work
             ? outlivingWorkSessions.liveTasks(workSessionKey(work.id))
             : undefined;
+        const threadTerminal = code
+          ? codeOperationRuntime?.terminalRunning?.(threadId) === true
+          : work &&
+            agentShellCommandRunning(
+              codeOperationRuntime?.terminals,
+              workAgentTerminalId(threadId),
+            );
         return {
           projectTerminal:
             projectId !== undefined && projectTerminals?.hasRunning(projectId) === true,
@@ -3763,7 +3770,9 @@ export function startOctantServer(
               ? "debugger"
               : live?.turnRunning || live?.tasks.length
                 ? "provider"
-                : undefined,
+                : threadTerminal
+                  ? "thread-terminal"
+                  : undefined,
         };
       },
       answeredElsewhere: turnsAnsweredElsewhere.mark,
