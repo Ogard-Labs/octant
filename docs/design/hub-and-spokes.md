@@ -1066,13 +1066,13 @@ member are the ones it gave other members on itself.
 
 ### Adding a computer over SSH
 
-Decided 2026-11-19 ([decision H26](#decisions)): a person turns one of their
-registered SSH servers into a full Octant computer from Settings, without
-visiting it. Octant installs the signed headless build over SSH after the
-person confirms, starts it as a user service, turns on its private listener,
-and joins it to the hub. Later the same row updates it and removes Octant
-from it, over the same connection. Built for a hub, in slice 18 below; what is
-not built is listed at the end.
+A local window or directly paired device can install a signed headless
+build on a registered SSH server. The owner approves installation,
+user service startup, the private listener and identity verification.
+No hub, membership, pairing ticket or local listener is required. The
+result is an independent computer. Pair a client or authorize a direct
+link separately. Earlier installations retain their recorded relationships
+until explicitly changed.
 
 A server registered with **A key Octant keeps** is reached for install,
 update and removal with that key alone, through an agent socket that offers
@@ -1115,8 +1115,8 @@ keys when it has them) and changes nothing anywhere. The sheet states:
   it listens on (port 8443, the listener's own certificate). A server with no
   Tailscale or private network address is refused with a sentence and a link
   to the private network guide;
-- that it joins this computer's hub, and that confirming also approves that
-  one join.
+- that identification allows this installation to be maintained over SSH.
+  Device pairing is separate.
 
 **Where the build comes from.** The newest `octant-<version>-<target>.tar.gz`
 in the `headless-builds` folder of this computer's Octant data folder is
@@ -1168,7 +1168,7 @@ is checked again when the person confirms, and a build changed since the
 sheet was read is refused.
 
 **The steps.** The person's one confirmation journals the request, then runs
-copy, verify, install, start, listen and join over the same connection. Each
+copy, verify, install, start, listen and identify. Each
 step shows its outcome; a failed step names what to fix, and nothing runs
 after it.
 
@@ -1182,8 +1182,8 @@ after it.
    never passes `--self-built` here. The CLI refuses only a version whose
    folder already exists; a different version already current is not
    refused there, and it is switched to without the upgrade flow, so this is
-   no guard against installing over another version. When this hub's own
-   earlier attempt on this server (since the hub last started) installed this
+   no guard against installing over another version. When this computer's own
+   earlier attempt on this server (since it last started) installed this
    build and failed at a later step, and `current` holds this exact signed
    build (the same manifest and signature), the retry goes on past Install
    instead of being refused as already installed. Otherwise that refusal
@@ -1193,30 +1193,23 @@ after it.
    installed copy.
 5. **Listen.** `octant listener enable --hostname <picked address> --port
 8443`.
-6. **Join.** The hub mints a join code for one ticket, which goes to the
-   server on standard input, never in a command line on this host or on the
-   server and never in the journal. The server runs `octant hub join -
---items roster,introduce,owners` (the default hub grant) in the
-   background, the shell's own `printf` handing it the code on standard
-   input (`octant hub join -` reads the code from there, so the server's
-   process list never shows it), and
-   Octant reads the comparison code it prints over the SSH connection. The
-   hub approves that ticket only when the comparison code it derives for the
-   waiting claim matches; a claim whose code differs is denied and the step
-   fails ([decision H26](#decisions)). The step succeeds when the server's
-   join finishes. A build whose CLI usage does not offer `hub join -` (one
-   from before it, which would submit the dash as the code) fails this step
-   before a code is minted; the code is never passed as an argument instead.
+6. **Identify.** Read the selected origin and the listener key pin from
+   the installed CLI over the same SSH connection. Require one of each.
+   Challenge that exact private listener over pinned TLS. Require a fresh
+   signed hello for the nonce and origin, the expected build and an
+   overlapping protocol. Record the stable host ID, signing key fingerprint
+   and listener pin for this installation. If any check fails, offer retry
+   and grant no authority.
 
 **Journal.** The request (`shield-servers.member-install-requested@1`) and
 each step's outcome (`shield-servers.member-install-step@1`, with a closed
 failure reason) are journaled on the server's own id in the server registry,
 with the person or their paired device as the actor. They name the build, the
-target and the address, never a join code, ticket, comparison code or key,
+target and the address, never a join code, ticket, comparison code or private key,
 and no credential is copied to the server.
 
 **Update.** A server this computer made an Octant computer (the journal holds
-an install whose join succeeded, and no removal since) offers **Update** and
+a verified install or historical join, and no removal since) offers **Update** and
 **Remove Octant** in place of Make this an Octant computer, for the same
 principals on the same route, decided before anything is read. The unified fleet update confirmation in Settings › Updates also includes these
 servers through this same route and drain choice, with no new authority;
@@ -1228,7 +1221,7 @@ reads the install over SSH (the version its `current` link names, that
 version's manifest, and the login's state and data folders) and this
 computer's build, and changes nothing on the server. When no build newer
 than the installed one is on this computer it downloads one from the ring,
-as the install does. It refuses a server this hub does not list as a member,
+as the install does. It refuses an install whose identity cannot be verified,
 a build that is not newer than the installed one, and an unsigned or
 untrusted build, exactly as the install does. The sheet states
 the two versions and the ring, that the signature and every file were checked
@@ -1237,10 +1230,11 @@ running work**, ten unless they pick another bound from 1 to 60, or **Stop
 now**), that the store is migrated when the new build's store version is
 higher, and what makes Octant roll back. The one confirmation reads the
 install again and refuses a plan whose starting version is no longer current
-(another sheet finished an update since). Both reading the sheet and
-confirming it need the hub role on and the running hub listing the member,
-since no signed hello is believed while it is off and a swapped member could
-never be confirmed. It then journals the request and runs over the same
+(another sheet finished an update since). At preparation and confirmation, recheck the
+listener over SSH and verify the signed hello against the recorded identity,
+version and pin. Never substitute the computer now at an old address.
+An earlier group install still needs its original roster approval.
+It then journals the request and runs over the same
 connection:
 
 1. **Copy** and **Verify**, exactly as the install does.
@@ -1271,11 +1265,10 @@ connection:
    install's `current` link. It checks the signature again, stages the new
    version, takes a verified backup when the store migrates, swaps, starts it,
    and puts the previous version back itself when its health polls fail.
-4. **Confirm.** This hub reads the member's signed hello
+4. **Confirm.** This computer reads the server's signed hello
    (`/api/remote/hello` with a fresh nonce) over its connection pinned to the
    member's listener, found by the address and port the install recorded, and
-   believes it only when the identity key the hub admitted the member with
-   signed it. The update is confirmed when the hello names the installed
+   believes it only when the recorded identity key signed it and the host ID matches. The update is confirmed when the hello names the installed
    version and its protocol range covers this computer.
 
 **Roll back.** After a failed drain or stop, a failed swap that left the
@@ -1287,7 +1280,7 @@ computer, the **Roll back** step points `current` at the previous version
 again, lifts the drain with `octant server drain --lift` when the member was
 asked to wait and nothing was swapped, starts it, deletes the refused
 version so the update can be tried again, and reads the member's signed hello
-again over the hub's pinned connection — succeeding only once the restored
+again over the pinned connection — succeeding only once the restored
 version answers, signs its hello with the member's own key, names the previous
 version, and covers this computer's protocol; the sheet says why. A
 swap that `octant server upgrade` left stopped for a store restore
@@ -1301,14 +1294,16 @@ restored and the service started.
 folders resolved as the CLI resolves them, honoring `OCTANT_DATA_DIR`, with
 the data folder's canonical path), and refuses an install
 whose CLI does not list `server disable --remove-service` (a build from
-before it), asking the person to update that computer first, while it still
-belongs to the hub. The sheet says plainly
+before it), asking the person to update that computer first. The sheet says plainly
 what is deleted (the user service, the install folder, and the data folder
 only if ticked) and what stays (the data folder, with the member's threads,
 settings and keys, unless ticked; the server stays registered here). The one
 confirmation journals the request and runs:
 
-1. **Leave.** `octant hub leave` on the member. When it cannot (its service
+1. **Verify computer identity.** Check the SSH listener and pinned
+   signed hello again before touching the service. Leave other pairings
+   and links alone. Only a historical group install takes the following
+   **Leave** step instead. Run `octant hub leave` on that member. When it cannot (its service
    may be stopped), or the hub still lists it afterwards (the command exits 0
    even when the hub did not hear it), this hub removes it from its roster
    instead. Both the check and the removal use the hub member identity the

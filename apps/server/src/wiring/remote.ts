@@ -8,12 +8,16 @@ import { CodeService } from "../code/codeService";
 import { randomUUID } from "node:crypto";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { readPrivateListener } from "../hub/privateListenerReading";
 import { createHeadlessBuilds, headlessBuildFeedFor } from "../shield/headlessBuilds";
 import { MemberInstallService, MemberServerWork } from "../shield/memberInstall";
 import { createMemberInstallRouteHandler } from "../shield/memberInstallRoutes";
 import { MemberUpkeepService } from "../shield/memberUpkeep";
-import { hubMemberAt, readMemberHello, rosterListsListener } from "../hub/memberHello";
+import {
+  identifyInstalledComputer,
+  hubMemberAt,
+  readMemberHello,
+  rosterListsListener,
+} from "../hub/memberHello";
 import {
   type AgentRunId,
   AgentRunParentThreadId,
@@ -85,7 +89,7 @@ import {
   enabledModes,
   isAgentRunActiveStatus,
   privateListenerAddresses,
-  readPairingCode,
+  remoteListenerOrigin,
   rosterMemberWebOrigin,
   webhookNumbersKeepSenderText,
 } from "@octant/domain";
@@ -1031,11 +1035,7 @@ export function wireRemote(deps: RemoteDependencies) {
     onMemberJoinedDevice: promoteJoinedDeviceAlert,
     now: Date.now,
   });
-  // Making a registered server an Octant computer: installed over its SSH
-  // connection and joined to this hub, whose pairing decides the one claim
-  // whose comparison code the server printed. A build the person placed is
-  // used; otherwise one is downloaded from this computer's ring through the
-  // updater's own feed, trusted only by its signed listing.
+  // Verify the installed listener independently of any client pairings.
   const headlessFeed = headlessBuildFeedFor({
     environment: process.env,
     chosenRing: () => persistence.readShellSettings()?.settings.releaseRing,
@@ -1053,89 +1053,18 @@ export function wireRemote(deps: RemoteDependencies) {
     connection: deps.serverConnection,
     builds: headlessBuilds,
     work: memberServerWork,
-    hub: {
-      readiness: () => {
-        if (hubService.status().enabled) {
-          return readPrivateListener(privateListenerController.status()).status === "private"
-            ? { status: "ready", hubName: resolveHubIdentity().displayName }
-            : {
-                status: "refused",
-                reason: "hub-unavailable",
-                message:
-                  "This computer's listener is not running on a Tailscale or private network address, so its hub cannot make a join code. Turn it on in Settings › Remote access.",
-              };
-        }
-        return hubStateStore.load().link === undefined
-          ? {
-              status: "refused",
-              reason: "no-hub",
-              message:
-                "This computer is not a hub. Turn on the hub role in Settings › Remote access, then try again. Pairing a server with this computer without a hub is not built yet.",
-            }
-          : {
-              status: "refused",
-              reason: "not-the-hub",
-              message:
-                "This computer is a member of a hub, not the hub. Make the server an Octant computer from the hub's own window, where its join is approved.",
-            };
-      },
-      mintJoinCode: () => {
-        const minted = hubService.mintJoinCode({ owner: false });
-        const reading = minted.status === "minted" ? readPairingCode(minted.code) : undefined;
-        if (minted.status === "refused" || reading?.status !== "read") {
-          return {
-            status: "refused",
-            message:
-              "This computer's hub could not make a join code. Check its listener in Settings › Remote access, then try again.",
-          };
-        }
-        return { status: "minted", code: minted.code, ticketId: reading.contents.ticketId };
-      },
-      pendingComparisonCode: (ticketId) =>
-        currentRemoteGateway
-          ?.localDeviceAdministration()
-          ?.listPendingPairings()
-          .find((claim) => String(claim.ticketId) === ticketId)?.comparisonCode,
-      approve: (ticketId, actor) => {
-        const administration = currentRemoteGateway?.localDeviceAdministration();
-        if (administration === undefined) return false;
-        try {
-          // A window's approval is the host's own record, as the pairing
-          // route writes it; a paired device's names that device.
-          administration.approvePairing({
-            ticketId,
-            ...(actor.kind === "remote-device" ? { actor } : {}),
-          });
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      memberAt: (listener) => {
-        const member = hubMemberAt(hubStateStore, listener);
-        return member === undefined
-          ? undefined
-          : Schema.decodeUnknownSync(HubMemberId)(member.memberId);
-      },
-      deny: (ticketId, actor) => {
-        try {
-          currentRemoteGateway?.localDeviceAdministration()?.denyPairing({
-            ticketId,
-            reasonCode: "comparison-mismatch",
-            ...(actor.kind === "remote-device" ? { actor } : {}),
-          });
-        } catch {
-          // A claim already decided or gone is not approved either way.
-        }
-      },
-    },
+    identify: (input) =>
+      identifyInstalledComputer({
+        ...input,
+        transport: hubTransport,
+        now: Date.now,
+        protocolVersion: REMOTE_ACCESS_PROTOCOL_VERSION,
+      }),
     journal: deps.shieldServerStore,
     uuid: randomUUID,
     now: Date.now,
   });
-  // Updating such a member and removing Octant from it, over the same
-  // connection; this hub reads the updated member's signed hello and removes
-  // a member that could not leave by itself.
+  // Older installs may still need to leave the group when removed.
   const rosterLists = (memberId: HubMemberId): boolean =>
     hubStateStore
       .load()
@@ -1143,6 +1072,24 @@ export function wireRemote(deps: RemoteDependencies) {
         (member) => String(member.memberId) === String(memberId),
       ) === true;
   const memberUpkeep = new MemberUpkeepService({
+    verifyDirect: async (listener, output, version) => {
+      const saved = listener.direct;
+      if (!saved) return false;
+      const actual = await identifyInstalledComputer({
+        address: listener.address,
+        port: listener.port,
+        output,
+        version,
+        transport: hubTransport,
+        now: Date.now,
+        protocolVersion: REMOTE_ACCESS_PROTOCOL_VERSION,
+      });
+      return (
+        actual?.hostId === saved.hostId &&
+        actual.fingerprint === saved.fingerprint &&
+        actual.pin === saved.pin
+      );
+    },
     servers: () => deps.shieldServerStore.servers(),
     connection: deps.serverConnection,
     builds: headlessBuilds,
@@ -1150,7 +1097,14 @@ export function wireRemote(deps: RemoteDependencies) {
       listed: (listener) => rosterListsListener(hubStateStore, listener),
       hellosFrom: (listener) => hubMemberAt(hubStateStore, listener) !== undefined,
       readHello: async (listener) => {
-        const member = hubMemberAt(hubStateStore, listener);
+        const member = listener.direct
+          ? {
+              memberId: listener.direct.hostId,
+              origin: remoteListenerOrigin(listener.address, listener.port),
+              pin: listener.direct.pin,
+              identityKeyFingerprint: listener.direct.fingerprint,
+            }
+          : hubMemberAt(hubStateStore, listener);
         return member === undefined
           ? { status: "unreachable" }
           : await readMemberHello({ member, transport: hubTransport, now: Date.now });

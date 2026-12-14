@@ -864,9 +864,9 @@ this an Octant computer**, which opens one dialog naming the server: it
 states what Octant read over SSH and will do there (server and `uname -sm`,
 version and signature check, install location, user service, the boot
 command with a quiet Copy, a **Listens on** select of the server's private
-addresses, and the hub it joins), with **Install and join** and Cancel; once
+addresses and how to pair directly), with **Install and verify** and Cancel. Once
 confirmed it lists the six steps (Copy the build, Verify it on the server,
-Install, Start the service, Turn on the listener, Join the hub), each with
+Install, Start the service, Turn on the listener, Verify computer identity), each with
 Waiting, Running…, Done, Failed with what to fix, or Not run. A refusal shows
 in the alert role, with **Open the private network guide** for a server with
 no private address
@@ -887,14 +887,14 @@ signed hello) before **Update to <v>** and Cancel, then their states, the
 Drain step saying how many turns were still running when a wait ran out, with
 Roll back to <v> added after a failed drain, swap or confirmation and a
 closing line saying why it was rolled back.
-Remove Octant opens a dialog stating that the server leaves the hub, its user
+Remove Octant shows the identity check (or Leave for an old group install), how its user
 service is stopped and removed, what is Deleted and what is Kept, with one
 **Also delete the data folder** checkbox, unticked, that moves the data
 folder from Kept to Deleted with "This cannot be undone." (Deleted always
 names the install and its install and update work folders, and Kept then names
 service logs Octant keeps outside the data folder, with example paths, since
-logs inside it go with it, and files it did not make); it lists Leave the
-hub, Stop and remove the service, and Delete the install (or the install and
+logs inside it go with it, and files it did not make); it lists Verify computer identity
+(or Leave the hub for older installations), Stop and remove the service, and Delete the install (or the install and
 the data folder), with **Remove Octant** (or **Remove Octant and its data**)
 and Cancel. The form is Alias, User, Profile, Sign in with
 (Your SSH agent, the default, or A key Octant keeps), Deploy commands (one per

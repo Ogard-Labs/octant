@@ -109,6 +109,11 @@
   then this local desktop app last (with **Later** deferring only this local
   app). One host's failure never stops another, and a failed or waiting remote
   update holds automatic local relaunch so the person can review and retry.
+  - **One update per verified computer.** Combine SSH and paired entries
+    only by a proven host identity. A changed private route keeps the
+    same computer. Reusing an address grants no update rights. Keep an
+    older SSH installation without a proven ID separate. Preserve normal
+    signature checks, per-action consent and independent update settings.
   - **Host-owned update route and authority.** `POST /api/host-control/update`
     (`prepare`, `start`, `status`) is gated by `host.service.update` beside
     `host.service.restart`: only a local window or a device the host's own

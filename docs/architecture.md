@@ -618,6 +618,10 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   between two hosts. Either direction works without a hub, shared account,
   relay or third computer. An introduction never grants access. Existing
   memberships retain their original scope until replaced or revoked.
+  [SSH setup](design/hub-and-spokes.md#adding-a-computer-over-ssh)
+  verifies the installed host against its private listener. The resulting
+  identity is for maintenance. Client and worker access require their own
+  explicit decisions.
   A computer may choose one directly linked computer to send routine
   reminders and optionally wake it on the LAN. Routine definitions,
   execution and permissions stay with the computer that owns them.
