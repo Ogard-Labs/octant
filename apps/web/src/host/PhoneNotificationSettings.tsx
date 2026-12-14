@@ -597,11 +597,11 @@ export function PhoneNotificationDevices(props: {
           ))}
         </DeviceRows>
       )}
-      {departed.length === 0 ? null : (
-        <p className="settings-state" role="status">
-          {departed.join(" ")}
-        </p>
-      )}
+      {/* Always present, like each row's own line, so a screen reader announces
+          the first answer it holds; while empty it takes no room. */}
+      <p className="settings-state settings-state--live" role="status">
+        {departed.length === 0 ? null : departed.join(" ")}
+      </p>
     </SettingsSection>
   );
 }

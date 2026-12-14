@@ -203,23 +203,24 @@ describe("PhoneNotificationDevices", () => {
       "push-sender-test": { status: 200, body: { outcome: "destination-gone" } },
     };
     const { hub } = makeHub(responses);
-    render(<PhoneNotificationDevices hub={hub} />);
+    const { container } = render(<PhoneNotificationDevices hub={hub} />);
     const send = await screen.findByRole("button", {
       name: "Send test notification to Ada's phone",
     });
+    // Present and empty before the answer, so a screen reader announces it.
+    const departedLine = container.querySelector("p.settings-state--live");
+    expect(departedLine?.getAttribute("role")).toBe("status");
+    expect(departedLine?.textContent).toBe("");
     // The host drops a registration it finds gone before it answers, so the
     // list read after the test no longer has this phone.
     responses["push-sender-deliveries"] = { status: 200, body: { devices: [] } };
     await user.click(send);
 
     expect(await screen.findByText(/No phone receives notifications/)).toBeTruthy();
-    expect(
-      screen
-        .getByText(
-          "Ada's phone: This phone no longer has a notification registration on this computer. Turn notifications on again on the phone.",
-        )
-        .getAttribute("role"),
-    ).toBe("status");
+    expect(departedLine?.isConnected).toBe(true);
+    expect(departedLine?.textContent).toBe(
+      "Ada's phone: This phone no longer has a notification registration on this computer. Turn notifications on again on the phone.",
+    );
   });
 
   it("lists nothing when no device receives notifications", async () => {
