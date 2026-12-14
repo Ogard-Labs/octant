@@ -132,7 +132,10 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
       });
       if (outcome.kind === "failed") {
         // A move that arrived while this one was out is further along; keep the larger.
+        // A Mark unread made while it was out is newer than this read: sent
+        // again after the mark, the read would clear it on the host.
         for (const move of batch) {
+          if (unsentMarks.has(key(move.mode, move.threadId))) continue;
           const newer = moves.get(key(move.mode, move.threadId));
           if (newer === undefined || newer.sequence < move.sequence) {
             moves.set(key(move.mode, move.threadId), move);

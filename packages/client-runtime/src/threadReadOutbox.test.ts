@@ -156,6 +156,35 @@ describe("thread read outbox", () => {
     expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(false);
   });
 
+  it("does not send a failed read again after the person marked the thread unread while it was out", async () => {
+    const sent: Array<ThreadReadSendRequest> = [];
+    let failFirstRead: (outcome: ThreadReadSendOutcome) => void = () => undefined;
+    const outbox = createThreadReadOutbox({
+      send: (request) => {
+        sent.push(request);
+        if (sent.length === 1) {
+          return new Promise((resolve) => {
+            failFirstRead = resolve;
+          });
+        }
+        return Promise.resolve({ kind: "recorded" });
+      },
+      setTimer: () => undefined,
+      clearTimer: () => undefined,
+    });
+    outbox.setShared(true);
+    outbox.moved("code", THREAD, 19);
+    const firstRead = outbox.flush();
+    while (sent.length === 0) await Promise.resolve();
+    outbox.markedUnread("code", THREAD);
+    failFirstRead({ kind: "failed" });
+    await firstRead;
+    await outbox.flush();
+
+    expect(sent.at(-1)).toEqual({ kind: "mark-unread", mode: "code", threadId: THREAD });
+    expect(sent.filter((request) => request.kind === "read-through")).toHaveLength(1);
+  });
+
   it("splits more than two hundred positions into several requests", async () => {
     const { outbox, sent, fire } = setup();
     outbox.setShared(true);
