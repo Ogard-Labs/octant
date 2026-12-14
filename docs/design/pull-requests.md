@@ -4,7 +4,11 @@
 
 ## Git and pull requests
 
-**Git and pull requests.** A Code thread may push its own branch and open,
+**Git and pull requests.** Pull requests a thread delivers also feed the host's
+settle pass from the refresh cache, never from GitHub: a merged one settles the
+thread, and a closed-unmerged one does when the closed rule is on
+([Workspace](workspace.md#thread-visibility-and-completion)); the cache keeps a
+thread's closed rows as it keeps its merged ones. A Code thread may push its own branch and open,
 update, and stack pull requests from it, and merge them unless the person turned
 the Project's Agents may merge switch off (maintainer decisions, 2026-10-31 and
 2026-12-07). The line sits at force-pushes the person did not ask for and at

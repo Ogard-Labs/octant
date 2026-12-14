@@ -18,6 +18,7 @@ import {
   projectMonogram,
   pullRequestChip,
   pullRequestSpoken,
+  settledThreadNoticeText,
   THREAD_ROW_KINDS,
   threadRowState,
   threadPullRequestStatus,
@@ -183,6 +184,34 @@ describe("a thread row's state", () => {
     expect(
       threadRowState(row({ latestTurnFailed: true, completedAt: "2026-11-23T12:00:00.000Z" }), now),
     ).toEqual({ kind: "settled", word: "2d", spoken: "Settled 2d ago", age: "2d" });
+  });
+});
+
+describe("a settled row's cause", () => {
+  it("names the rule that settled the thread in its spoken text, and nothing for a person's own Settle", () => {
+    const settled = { completedAt: "2026-11-23T12:00:00.000Z" } as const;
+    expect(threadRowState(row({ ...settled, settledBy: "pull-request-merged" }), now).spoken).toBe(
+      "Settled 2d ago, its pull request merged",
+    );
+    expect(threadRowState(row({ ...settled, settledBy: "person" }), now).spoken).toBe(
+      "Settled 2d ago",
+    );
+  });
+});
+
+describe("a settled thread's notice", () => {
+  it("says when the thread settled and why, as the desktop's notice does, and nothing for a thread still in play", () => {
+    const settled = { completedAt: "2026-11-23T12:00:00.000Z" } as const;
+    expect(
+      settledThreadNoticeText(row({ ...settled, settledBy: "pull-request-merged" }), now),
+    ).toBe("Settled 2d ago · its pull request merged");
+    expect(settledThreadNoticeText(row({ ...settled, settledBy: "person" }), now)).toBe(
+      "Settled 2d ago",
+    );
+    expect(settledThreadNoticeText(row(), now)).toBeUndefined();
+    expect(settledThreadNoticeText(row({ completedAt: "2026-11-25T11:59:58.000Z" }), now)).toBe(
+      "Settled just now",
+    );
   });
 });
 

@@ -308,6 +308,13 @@ export const CompleteWorkThreadCommand = Schema.Struct({
   ...WorkThreadCommandFields,
 });
 export type CompleteWorkThreadCommand = typeof CompleteWorkThreadCommand.Type;
+/** Choose whether the host may settle this thread on its own. `default` lifts Never. */
+export const SetWorkThreadAutoSettleCommand = Schema.Struct({
+  kind: Schema.Literal("set-work-thread-auto-settle"),
+  ...WorkThreadCommandFields,
+  autoSettle: Schema.Literals(["default", "never"]),
+});
+export type SetWorkThreadAutoSettleCommand = typeof SetWorkThreadAutoSettleCommand.Type;
 export const ReopenWorkThreadCommand = Schema.Struct({
   kind: Schema.Literal("reopen-work-thread"),
   ...WorkThreadCommandFields,
@@ -599,6 +606,7 @@ export const WorkThreadCommand = Schema.Union([
   RenameWorkThreadCommand,
   ChangeWorkThreadLifecycleCommand,
   CompleteWorkThreadCommand,
+  SetWorkThreadAutoSettleCommand,
   ReopenWorkThreadCommand,
   SnoozeWorkThreadCommand,
   SnoozeWorkThreadAtUsageResetCommand,

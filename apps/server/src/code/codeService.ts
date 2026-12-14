@@ -200,6 +200,7 @@ import type { WorktreeBranchSuggestion } from "./worktreeBranchSuggestion";
 import { evaluateCodeDeliveryOutcomeProposal } from "@octant/domain/delivery-target-policy";
 import {
   completedThreadArchiveDue,
+  inactiveSettleDue,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -207,6 +208,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
@@ -941,6 +943,12 @@ export interface CodeServiceExecutionContext {
    * command carries it.
    */
   readonly usageResumeOrigin?: "default";
+  /**
+   * Who a Complete is recorded as: set only by the host when an agent's
+   * organize action runs it. No wire command carries it, so a window or phone
+   * cannot record its own Settle as an agent's.
+   */
+  readonly settledBy?: "agent";
 }
 
 export interface CodeServiceOptions {
@@ -1349,10 +1357,19 @@ function readWaitingSince(
   }
 }
 
-function withoutRest<T extends Pick<CodeThread, "completedAt" | "snooze">>(
+function withoutRest<T extends Pick<CodeThread, "completedAt" | "snooze" | "settledBy">>(
   thread: T,
-): Omit<T, "completedAt" | "snooze"> {
-  const { completedAt: _completedAt, snooze: _snooze, ...rest } = thread;
+): Omit<T, "completedAt" | "snooze" | "settledBy"> {
+  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
+  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
+  return rest;
+}
+
+/** The thread without its Never choice, as the person lifts it. */
+function withoutAutoSettle<T extends Pick<CodeThread, "autoSettle">>(
+  thread: T,
+): Omit<T, "autoSettle"> {
+  const { autoSettle: _autoSettle, ...rest } = thread;
   return rest;
 }
 
@@ -1402,6 +1419,21 @@ const CODE_MOVE_REFUSALS = {
 export interface MergedPullRequest {
   readonly baseRepository: string;
   readonly number: number;
+  /** `closed` for a pull request closed without merging; absent means merged. */
+  readonly outcome?: "closed" | undefined;
+}
+
+/**
+ * Whether a recorded entry already accounts for an observed one. A record made
+ * because a pull request closed does not cover its later merge: the person
+ * can reopen and merge it after taking the thread back.
+ */
+export function recordCoversPullRequest(
+  known: MergedPullRequest,
+  observed: MergedPullRequest,
+  same: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
+): boolean {
+  return same(known, observed) && (known.outcome !== "closed" || observed.outcome === "closed");
 }
 
 /** What putting a thread away for its merged pull request did. */
@@ -1415,7 +1447,8 @@ export type MergedThreadPutAwayOutcome =
         | "already-put-away"
         | "busy"
         | "child-work"
-        | "follow-ups-open";
+        | "follow-ups-open"
+        | "never";
     };
 
 const COMPLETE_REFUSALS = {
@@ -4144,6 +4177,7 @@ export class CodeService {
           "mark-code-thread-done",
           "change-code-thread-lifecycle",
           "complete-code-thread",
+          "set-code-thread-auto-settle",
           "set-code-thread-coordinator",
           "set-code-thread-coordinator-done-when",
           "move-code-thread",
@@ -4684,6 +4718,7 @@ export class CodeService {
                   {
                     ...withoutPinned(withoutRest(current)),
                     completedAt: updatedAt,
+                    settledBy: executionContext?.settledBy ?? "person",
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
@@ -4694,6 +4729,8 @@ export class CodeService {
                       ...withoutRest(
                         command.kind === "reopen-code-thread" ? withoutDoneMark(current) : current,
                       ),
+                      // The inactivity window restarts from the person's return.
+                      unsettledAt: updatedAt,
                       version: command.expectedVersion + 1,
                       updatedAt,
                     }
@@ -4872,12 +4909,14 @@ export class CodeService {
                                         // the person: then the mark stands and the row stays.
                                         const putAway =
                                           this.#putAwayWhenDone() &&
+                                          current.autoSettle !== "never" &&
                                           this.#holdsSettle(current) === undefined;
                                         return {
                                           ...(putAway
                                             ? {
                                                 ...withoutPinned(withoutRest(current)),
                                                 completedAt: updatedAt,
+                                                settledBy: "marked-done" as const,
                                               }
                                             : current),
                                           markedDoneAt: updatedAt,
@@ -4888,15 +4927,23 @@ export class CodeService {
                                           updatedAt,
                                         };
                                       })()
-                                    : {
-                                        ...current,
-                                        ...(command.workingFolderId === undefined
-                                          ? {}
-                                          : { workingFolderId: command.workingFolderId }),
-                                        workingDirectory: command.workingDirectory,
-                                        version: command.expectedVersion + 1,
-                                        updatedAt,
-                                      },
+                                    : command.kind === "set-code-thread-auto-settle"
+                                      ? {
+                                          ...(command.autoSettle === "never"
+                                            ? { ...current, autoSettle: "never" as const }
+                                            : withoutAutoSettle(current)),
+                                          version: command.expectedVersion + 1,
+                                          updatedAt,
+                                        }
+                                      : {
+                                          ...current,
+                                          ...(command.workingFolderId === undefined
+                                            ? {}
+                                            : { workingFolderId: command.workingFolderId }),
+                                          workingDirectory: command.workingDirectory,
+                                          version: command.expectedVersion + 1,
+                                          updatedAt,
+                                        },
       );
       const next =
         command.kind === "change-code-thread-access"
@@ -5121,26 +5168,44 @@ export class CodeService {
     if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
     const recorded = current.putAwayForPullRequests ?? [];
     const unrecorded = merges.filter(
-      (merge) => !recorded.some((known) => samePullRequest(known, merge)),
+      (merge) => !recorded.some((known) => recordCoversPullRequest(known, merge, samePullRequest)),
     );
     if (unrecorded.length === 0) return { status: "skipped", reason: "already-put-away" };
     const alreadyPutAway = current.completedAt !== undefined;
+    // Never keeps the thread in the list, and nothing is recorded so the
+    // pull request settles it if the person lifts Never later.
+    if (!alreadyPutAway && current.autoSettle === "never") {
+      return { status: "skipped", reason: "never" };
+    }
     const held = alreadyPutAway ? undefined : this.#holdsHostSettle(current);
     if (held !== undefined) return { status: "skipped", reason: held };
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeCodeThread({
       ...(alreadyPutAway
         ? current
-        : { ...withoutPinned(withoutRest(current)), completedAt: updatedAt }),
+        : {
+            ...withoutPinned(withoutRest(current)),
+            completedAt: updatedAt,
+            settledBy: unrecorded.some((pullRequest) => pullRequest.outcome === undefined)
+              ? ("pull-request-merged" as const)
+              : ("pull-request-closed" as const),
+          }),
       // Merges still visible come first and are never the ones dropped at the
       // bound, so a full record does not evict a merge it would then read as
       // new on the next pass.
       putAwayForPullRequests: [
         ...merges,
-        ...recorded.filter((known) => !merges.some((merge) => samePullRequest(known, merge))),
+        ...recorded.filter(
+          (known) =>
+            !merges.some((merge) => recordCoversPullRequest(known, merge, samePullRequest)),
+        ),
       ]
         .slice(0, 32)
-        .map((merge) => ({ baseRepository: merge.baseRepository, number: merge.number })),
+        .map((merge) => ({
+          baseRepository: merge.baseRepository,
+          number: merge.number,
+          ...(merge.outcome === undefined ? {} : { outcome: merge.outcome }),
+        })),
       version: current.version + 1,
       updatedAt,
     });
@@ -5167,12 +5232,64 @@ export class CodeService {
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
     if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
+    if (current.autoSettle === "never") return { status: "skipped", reason: "never" };
     const held = this.#holdsHostSettle(current);
     if (held !== undefined) return { status: "skipped", reason: held };
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeCodeThread({
       ...withoutPinned(withoutRest(current)),
       completedAt: updatedAt,
+      settledBy: "finished-report",
+      version: current.version + 1,
+      updatedAt,
+    });
+    this.#append(
+      "code-thread",
+      current.id,
+      current.version,
+      "code.thread-updated@1",
+      { kind: "thread-updated", thread: next },
+      "system",
+    );
+    return { status: "settled" };
+  }
+
+  /**
+   * Settle a quiet thread on the host's behalf, for the inactivity rule.
+   * Re-reads the thread and decides from the authoritative record, so a thread
+   * the person pinned, snoozed, brought back or set to Never since the sweep
+   * read its list is left alone, and so is one with a turn running or waiting
+   * on the person, unfinished child work, an open follow-up, or a resume the
+   * usage limit armed. A coordinator ends by its own condition, never by being
+   * quiet.
+   */
+  settleInactiveThread(threadId: CodeThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
+    const current = this.#persistence.readCodeThread(threadId);
+    if (current === undefined) return { status: "skipped", reason: "not-found" };
+    if (current.coordinator === true) return { status: "skipped", reason: "coordinator" };
+    if (
+      !inactiveSettleDue({
+        lifecycle: current.lifecycle,
+        completedAt: current.completedAt,
+        snooze: current.snooze,
+        pinned: current.pinned === true,
+        autoSettle: current.autoSettle,
+        lastActivityAt: input.readLastActivityAt(),
+        unsettledAt: current.unsettledAt,
+        afterDays: input.afterDays,
+        now: input.now,
+      })
+    ) {
+      return { status: "skipped", reason: "not-due" };
+    }
+    if (current.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
+    const held = this.#holdsHostSettle(current);
+    if (held !== undefined) return { status: "skipped", reason: held };
+    const updatedAt = decodeTimestamp(this.#clock());
+    const next = decodeCodeThread({
+      ...withoutPinned(withoutRest(current)),
+      completedAt: updatedAt,
+      settledBy: "inactivity",
       version: current.version + 1,
       updatedAt,
     });

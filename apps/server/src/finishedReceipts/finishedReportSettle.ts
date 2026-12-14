@@ -21,7 +21,9 @@ export type FinishedReportSettleOutcome =
         | "decision-pending"
         | "child-work"
         | "follow-ups-open"
-        | "coordinator";
+        | "coordinator"
+        | "pull-request-open"
+        | "never";
     };
 
 export interface FinishedReportSettlePorts {
@@ -44,6 +46,13 @@ export interface FinishedReportSettlePorts {
   readonly settle: (threadId: string) => Promise<FinishedReportSettleOutcome>;
   /** The person's Settle threads when they're done switch; off settles nothing. */
   readonly enabled: () => boolean;
+  /**
+   * The person's Keep threads that have an open pull request choice. It holds
+   * this automatic settle only; a person's Mark done and Settle ignore it.
+   */
+  readonly keepWithOpenPullRequest?: () => boolean;
+  /** Whether the cache shows an open pull request the thread delivers. */
+  readonly deliversOpenPullRequest?: (threadId: string) => boolean;
   readonly onError?: (message: string, error: unknown) => void;
   /** Waits between tries while the runtime still reports the turn live; tests shorten it. */
   readonly wait?: (milliseconds: number) => Promise<void>;
@@ -142,6 +151,12 @@ export class FinishedReportSettle {
     const wait =
       this.#ports.wait ??
       ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+    if (
+      this.#ports.keepWithOpenPullRequest?.() === true &&
+      this.#ports.deliversOpenPullRequest?.(threadId) === true
+    ) {
+      return { status: "skipped", reason: "pull-request-open" };
+    }
     let outcome = await this.#ports.settle(threadId);
     for (let tries = 1; tries < BUSY_TRIES && outcome.status === "skipped"; tries += 1) {
       if (outcome.reason !== "busy") break;

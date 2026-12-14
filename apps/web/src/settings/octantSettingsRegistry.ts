@@ -102,9 +102,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("put-away-when-done"),
-          label: "Settle threads when they're done",
+          label: "Settle threads automatically",
           scope: "host",
-          keywords: "finished merged pull request settle automatically mark shelf sidebar hide",
+          keywords:
+            "settle threads when they're done finished merged merges merging pull request settle automatically mark shelf sidebar hide mark done you report reports agent closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
         },
         {
           id: settingId("completed-thread-archive"),

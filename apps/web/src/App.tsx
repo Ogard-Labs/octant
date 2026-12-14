@@ -7340,6 +7340,7 @@ function LaunchedShell(
             ...(thread.messageWake === true ? { messageWake: true } : {}),
             ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
             ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+            ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
             ...threadRest(thread, {
               now: snoozeClockNow,
               awaitingInput:
@@ -8056,6 +8057,8 @@ function LaunchedShell(
       editCodeThreadCoordinatorBounds: setCoordinatorBoundsThreadId,
       setCodeThreadCoordinatorWake: codeController.setThreadCoordinatorWake,
       setCodeThreadMessageWake: codeController.setThreadMessageWake,
+      setCodeThreadAutoSettle: codeController.setThreadAutoSettle,
+      setChatThreadAutoSettle: chatController.setThreadAutoSettle,
       setCodeThreadRestartContinuation: codeController.setThreadRestartContinuation,
       setChatThreadRestartContinuation: chatController.setThreadRestartContinuation,
       snoozeChatThread: chatController.snoozeThread,

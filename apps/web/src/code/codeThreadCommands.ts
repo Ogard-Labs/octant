@@ -169,6 +169,19 @@ export function setCodeThreadMessageWake(thread: CodeThread, wake: boolean): Cod
   };
 }
 
+/** Whether the host may settle this thread on its own; Default lifts Never. */
+export function setCodeThreadAutoSettle(
+  thread: CodeThread,
+  autoSettle: "default" | "never",
+): CodeCommand {
+  return {
+    kind: "set-code-thread-auto-settle",
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    autoSettle,
+  };
+}
+
 /** The thread's Continue after restart switch. */
 export function setCodeThreadRestartContinuation(
   thread: CodeThread,

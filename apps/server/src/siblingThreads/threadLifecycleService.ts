@@ -102,6 +102,8 @@ export interface CodeThreadLifecycleDeps {
     windowId: WindowId,
     command: CodeCommand,
     signal?: AbortSignal,
+    /** Host-only: who a Settle is recorded as, never read from the command. */
+    context?: { readonly settledBy?: "agent" },
   ) => Promise<CodeCommandResult>;
   readonly executeCodeOperation: (
     windowId: WindowId,
@@ -163,6 +165,14 @@ interface ActingCaller {
   readonly projectId: string;
   readonly fromComputer?: string;
 }
+
+/**
+ * Never guards against the host's own rules, not against a deliberate organize
+ * action, so the settle goes through and the agent is told whose choice it
+ * overrode. A refusal would be a new one with Strict off that protects no hard line.
+ */
+const NEVER_SETTLE_NOTE =
+  "This thread is set to never settle automatically. Your settle went through because settling it was an explicit action; the person can lift that choice.";
 
 function ok(result: unknown): ThreadLifecycleToolOutcome {
   return { result, isError: false };
@@ -837,7 +847,12 @@ export function createCodeThreadLifecyclePort(
                     : undefined;
       if (command === undefined) return fail("invalid-organize-action");
       try {
-        await deps.executeCodeCommand(input.windowId, command, signal);
+        await deps.executeCodeCommand(
+          input.windowId,
+          command,
+          signal,
+          input.action === "settle" ? { settledBy: "agent" } : undefined,
+        );
       } catch (error) {
         return fail("organize-failed", error instanceof Error ? error.message : "Failed.");
       }
@@ -845,6 +860,9 @@ export function createCodeThreadLifecyclePort(
         status: "organized",
         action: input.action,
         reference: `${String(target.id)}@${String(target.projectId)}`,
+        ...(input.action === "settle" && target.autoSettle === "never"
+          ? { note: NEVER_SETTLE_NOTE }
+          : {}),
       });
     },
 

@@ -194,6 +194,7 @@ import {
   browserTransferLimits,
   chosenAutoReviewer,
   defaultShellSettings,
+  effectiveThreadSettleRules,
   enabledModes,
   isAgentRunActiveStatus,
   projectExtraFolderRoots,
@@ -774,8 +775,9 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadService = new WorkThreadService({
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).markedDone,
       unfinishedWork: threadUnfinishedWork,
       openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
       ...(deps.threadsWaitingSince === undefined
@@ -929,8 +931,12 @@ export function wireWork(deps: WorkDependencies) {
           input.callerAccess?.() ??
           workTurnService.runningTurnAccess(String(thread.id)) ??
           thread.access,
-        executeThreadCommand: async (windowId, command) => {
-          await workThreadServiceWithWorkflows.execute(windowId, command);
+        executeThreadCommand: async (windowId, command, context) => {
+          await workThreadServiceWithWorkflows.execute(
+            windowId,
+            command,
+            context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
+          );
         },
         createThread: async (windowId, thread) => {
           const project = persistence.readProject(thread.projectId);
@@ -4170,8 +4176,9 @@ export function wireWork(deps: WorkDependencies) {
         );
       },
       enabled: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).finishedReport,
       settle: async (threadId) => {
         const id = decodeWorkThreadId(threadId);
         const thread = workThreadProjection.read(id);

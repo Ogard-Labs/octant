@@ -2290,6 +2290,37 @@ describe("WorkThreadService", () => {
     expect(markedWhileRunning.thread).not.toHaveProperty("completedAt");
   });
 
+  it("records Done but leaves a Work thread set to Never in the list, while a person's Settle still works", async () => {
+    const fixture = serviceFixture({
+      threads: [thread({ autoSettle: "never" })],
+      putAwayWhenDone: () => true,
+    });
+    const marked = await fixture.service.execute(ids.window, {
+      kind: "confirm-work-thread-completion",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      deliveryTarget: "Draft brief",
+    });
+    if (!("thread" in marked)) throw new Error("Expected the marked thread.");
+    expect(marked.thread).toMatchObject({ completionConfirmed: true });
+    expect(marked.thread).not.toHaveProperty("completedAt");
+    await expect(fixture.service.settleFinishedThread(ids.thread)).resolves.toEqual({
+      status: "skipped",
+      reason: "never",
+    });
+
+    const settled = await serviceFixture({
+      threads: [thread({ autoSettle: "never" })],
+    }).service.execute(ids.window, {
+      kind: "complete-work-thread",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    expect(settled).toMatchObject({
+      thread: { settledBy: "person", autoSettle: "never" },
+    });
+  });
+
   it("settles a finished thread for the host, but not while its turn still runs", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
     await expect(fixture.service.settleFinishedThread(ids.thread)).resolves.toEqual({

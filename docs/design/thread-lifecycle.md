@@ -511,18 +511,21 @@ mark. Marking a Work or Code thread Done while a fresh receipt stands attaches
 that receipt (`completionReceiptId`) as the thread's completion evidence, and
 Reopen clears it. Reporting finished never marks a thread Done.
 
-With **Settle threads when they're done** on (the default), Mark done on a
-Work or Code thread also settles it, the host settles a Work or Code thread
-once the turn that filed its passing finished report completes, and the host
-settles a Code thread once a pull request it delivers merged, read from
-cached evidence only; none of them settles a thread whose side tasks or child
+With **Settle threads automatically** on (the default) and the rule for each
+event on, Mark done on a Work or Code thread also settles it, the host settles a
+Work or Code thread once the turn that filed its passing finished report
+completes, and the host settles a Code thread once a pull request it delivers
+merged (or, when that rule is on, closed without merging), read from cached
+evidence only; a thread set to Never settle automatically is skipped by every
+one of them, and each records why it settled. None of them settles a thread whose side tasks or child
 runs are not done, none marks a thread Done, and Un-settle brings it
-back. Neither of the host's own two settles a thread that holds an open
+back. None of the host's own settles touches a thread that holds an open
 follow-up suggestion; dismissing the set, or starting the last one as a thread
 of its own, has the host look again (using one in the thread itself does not),
 while
 Mark done still settles at once (maintainer request, 2026-11-29)
-([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
+([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion),
+which owns the rules and their defaults).
 
 Each recorded `thread.finished-receipt-recorded@1` receipt also feeds a
 rebuildable projection of replayable run cases (maintainer decision,

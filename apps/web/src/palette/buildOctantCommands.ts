@@ -127,7 +127,14 @@ export interface CommandDockTool {
 export interface CommandFrontThread {
   readonly thread: Pick<
     ChatThreadNavigationItem,
-    "threadId" | "navigationId" | "title" | "pinned" | "completedAt" | "markedDone" | "snooze"
+    | "threadId"
+    | "navigationId"
+    | "title"
+    | "pinned"
+    | "completedAt"
+    | "markedDone"
+    | "snooze"
+    | "autoSettle"
   >;
   /** An absent action offers no command, as it renders no row menu item. */
   readonly actions: ThreadRestRowActions;
@@ -568,6 +575,15 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
     }
   } else if (onCompleteThread !== undefined) {
     offer("settle", "Settle", () => onCompleteThread(threadId));
+  }
+  const { onSetAutoSettle } = actions;
+  if (onSetAutoSettle !== undefined) {
+    const never = thread.autoSettle === "never";
+    offer(
+      never ? "auto-settle-default" : "auto-settle-never",
+      never ? "Settle automatically by default" : "Never settle automatically",
+      () => onSetAutoSettle(threadId, never ? "default" : "never"),
+    );
   }
   if (snoozed) {
     if (onWakeThread !== undefined) offer("wake", "Wake", () => onWakeThread(threadId));

@@ -10,6 +10,7 @@ import {
   type CodeThreadReviewState,
   type ThreadBoardPullRequestSummaries,
   type ProviderModelOptionValues,
+  type ThreadSettledBy,
   type ThreadBoardPullRequestSummary,
   type WorkThread,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
@@ -137,6 +138,10 @@ export interface MobileInboxRow {
   readonly version?: number;
   /** Put away (completed) at this time; absent while the thread is on the active list. */
   readonly completedAt?: string;
+  /** What settled the thread, as the host recorded it; absent for an older settle. */
+  readonly settledBy?: ThreadSettledBy;
+  /** The person's choice that the host never settles this thread on its own. */
+  readonly autoSettle?: "never";
   readonly snooze?: { readonly until: string; readonly at: string; readonly duringTurn?: boolean };
   /** True when the host marks this Code or Work thread as a coordinator (or legacy planner). */
   readonly coordinator?: true;
@@ -147,13 +152,17 @@ export interface MobileInboxRow {
 function restFields(thread: {
   readonly version: number;
   readonly completedAt?: string | undefined;
+  readonly settledBy?: ThreadSettledBy | undefined;
+  readonly autoSettle?: "never" | undefined;
   readonly snooze?:
     | { readonly until: string; readonly at: string; readonly duringTurn?: boolean | undefined }
     | undefined;
-}): Pick<MobileInboxRow, "version" | "completedAt" | "snooze"> {
+}): Pick<MobileInboxRow, "version" | "completedAt" | "settledBy" | "autoSettle" | "snooze"> {
   return {
     version: thread.version,
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+    ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
+    ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
     ...(thread.snooze === undefined
       ? {}
       : {

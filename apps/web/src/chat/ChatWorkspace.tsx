@@ -2388,6 +2388,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 : undefined,
               settledThreadNotice({
                 settledAt: thread.completedAt,
+                settledBy: thread.settledBy,
                 onUnsettle: readOnly
                   ? undefined
                   : () => void props.controller.reopenThread(thread.id),
