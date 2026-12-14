@@ -1,4 +1,8 @@
-import { WORK_TURN_CAPABILITIES, decodeWorkTurnRequestId } from "@octant/contracts";
+import {
+  WORK_TURN_CAPABILITIES,
+  decodeWorkThreadId,
+  decodeWorkTurnRequestId,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   AGENT_RESULT_STEERED,
@@ -340,6 +344,146 @@ describe("a Work turn's steered child results and messages", () => {
         maxScan: 1,
       }),
     ).toBe("snapshot-required");
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))).toBeUndefined();
+  });
+
+  it("rebuilds from the journal the same turns that applying each event as it happened built", () => {
+    const accepted = rows[0];
+    if (accepted === undefined) throw new Error("Expected accepted row");
+    const second = {
+      request: "44444444-4444-4444-8444-444444444444",
+      turn: "55555555-5555-4555-8555-555555555555",
+    } as const;
+    const first = { requestId: ids.request, threadId: ids.thread, turnId: ids.turn } as const;
+    const turnEvent = (
+      globalSequence: number,
+      eventName: string,
+      payload: Record<string, unknown>,
+      aggregateVersion?: number,
+    ) => ({
+      globalSequence,
+      aggregateType: "work-turn",
+      ...(aggregateVersion === undefined ? {} : { aggregateVersion }),
+      eventName,
+      eventVersion: 1,
+      payload,
+    });
+    const journal = [
+      turnEvent(1, "work.turn-accepted@1", accepted.payload, 1),
+      turnEvent(
+        2,
+        "work.turn-loop-noticed@1",
+        { kind: "turn-loop-noticed", ...first, toolName: "octant_read", count: 6, occurredAt: now },
+        2,
+      ),
+      turnEvent(
+        3,
+        "work.turn-stall-noticed@1",
+        { kind: "turn-stall-noticed", ...first, idleMs: 1_800_000, occurredAt: now },
+        3,
+      ),
+      turnEvent(
+        4,
+        "work.turn-updated@1",
+        {
+          kind: "turn-updated",
+          ...first,
+          status: "running",
+          transcript: [
+            { role: "user", text: "Delegate the review" },
+            { role: "assistant", text: "Reading the diff", status: "running" },
+          ],
+          wroteFiles: { paths: ["notes.md"], truncated: false },
+          reasoningMs: 1_200,
+          updatedAt: "2026-08-11T12:01:00.000Z",
+        },
+        4,
+      ),
+      turnEvent(
+        5,
+        "work.turn-updated@1",
+        {
+          kind: "turn-updated",
+          ...first,
+          status: "failed",
+          response: "Stopped.",
+          failure: { category: "rate-limited", message: "The provider asked Octant to slow down." },
+          updatedAt: "2026-08-11T12:02:00.000Z",
+        },
+        5,
+      ),
+      // The second turn's events carry no aggregate version, so each one counts up from the last.
+      turnEvent(6, "work.turn-accepted@1", {
+        ...accepted.payload,
+        requestId: second.request,
+        turnId: second.turn,
+        prompt: "Try again",
+        acceptedAt: "2026-08-11T12:03:00.000Z",
+      }),
+      turnEvent(7, "work.turn-updated@1", {
+        kind: "turn-updated",
+        requestId: second.request,
+        threadId: ids.thread,
+        turnId: second.turn,
+        status: "completed",
+        response: "Done.",
+        updatedAt: "2026-08-11T12:04:00.000Z",
+      }),
+      turnEvent(8, "work.thread-rewound@1", {
+        kind: "thread-rewound",
+        rewindId: "66666666-6666-4666-8666-666666666666",
+        threadId: ids.thread,
+        fromRequestId: ids.request,
+        removedRequestIds: [second.request],
+        rewoundAt: "2026-08-11T12:05:00.000Z",
+      }),
+    ];
+    const replayed = new WorkTurnProjection();
+    expect(
+      hydrateWorkTurnProjectionFromJournal({
+        replay: (cursor) =>
+          journal.filter(
+            (row) =>
+              row.globalSequence > cursor.afterSequence &&
+              (cursor.aggregateType === undefined || row.aggregateType === cursor.aggregateType),
+          ),
+        projection: replayed,
+      }),
+    ).toBe("ok");
+    const live = new WorkTurnProjection();
+    for (const row of journal) {
+      live.apply(
+        row.payload as never,
+        row.aggregateVersion === undefined ? undefined : { aggregateVersion: row.aggregateVersion },
+      );
+    }
+
+    for (const requestId of [ids.request, second.request]) {
+      const expected = live.lookup(decodeWorkTurnRequestId(requestId));
+      const actual = replayed.lookup(decodeWorkTurnRequestId(requestId));
+      expect(expected).toBeDefined();
+      expect(actual).toStrictEqual(expected);
+      expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
+    }
+    const thread = decodeWorkThreadId(ids.thread);
+    expect(replayed.listForThread(thread)).toStrictEqual(live.listForThread(thread));
+    expect(replayed.rewoundSinceLatest(thread)).toBe(true);
+  });
+
+  it("refuses a journal whose rebuilt turn the turn schema does not accept, keeping none of it", () => {
+    const accepted = rows[0];
+    if (accepted === undefined) throw new Error("Expected accepted row");
+    const projection = new WorkTurnProjection();
+
+    expect(() =>
+      hydrateWorkTurnProjectionFromJournal({
+        replay: (cursor) =>
+          cursor.afterSequence > 0
+            ? []
+            : [{ ...accepted, payload: { ...accepted.payload, prompt: " Delegate the review " } }],
+        projection,
+      }),
+    ).toThrow();
     expect(projection.lookup(decodeWorkTurnRequestId(ids.request))).toBeUndefined();
   });
 });
