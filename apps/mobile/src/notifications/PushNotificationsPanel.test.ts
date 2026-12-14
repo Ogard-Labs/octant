@@ -164,6 +164,45 @@ describe("mobile notification settings", () => {
     container.remove();
   });
 
+  it("says notifications are on for a computer the phone is registered with, instead of offering to turn them on", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    await book.record({
+      hostId,
+      deviceId: "22222222-2222-4222-8222-222222222222",
+      tokenDigest: "a",
+    });
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async () =>
+        Response.json({ status: "available", platforms: { ios: true, android: true } }),
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission: { ...createUnavailableNotificationPermissionPort("ios"), available: true },
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    expect(container.querySelector('[data-testid="mobile-push-enable"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mobile-push-on"]')?.textContent).toBe(
+      "Notifications are on for Studio Mac.",
+    );
+    container.remove();
+  });
+
   it("updates the host live-status registration immediately when Show thread names turns off on a live-only Android device", async () => {
     const hostId = "11111111-1111-4111-8111-111111111111";
     const livePrefs = createLiveStatusPreferencesStore(memoryStorage());

@@ -5,6 +5,7 @@ import {
 } from "@octant/client-runtime/push-failure-advice";
 import { decodeRemotePushTestResultV1, type RemotePushTestResultV1 } from "@octant/contracts";
 import { failureMessage } from "../lib/failureMessage";
+import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -510,7 +511,7 @@ export function PhoneNotificationDevices(props: {
         deviceId,
         result === undefined
           ? "Octant could not send the test notification."
-          : describePushTestResult(result),
+          : describePushTestResult(result, "computer"),
       );
     } catch (error) {
       note(deviceId, failureMessage(error, "Octant could not send the test notification."));
@@ -540,28 +541,28 @@ export function PhoneNotificationDevices(props: {
       title="Phones receiving notifications"
     >
       {devices.length === 0 ? (
-        <p className="settings-section-line">
+        <SettingsState kind="empty">
           No phone receives notifications from this computer. A phone turns them on for itself.
-        </p>
+        </SettingsState>
       ) : (
-        <div className="settings-panel__stack">
+        <DeviceRows label="Phones receiving notifications">
           {devices.map((device) => (
-            <SettingRow
-              description={
-                device.lastOutcome === undefined
-                  ? "No notification sent yet."
-                  : device.lastOutcome === "failed"
-                    ? pushFailureAdvice(device.lastFailureCategory)
-                    : device.lastOutcome === "delivered"
-                      ? "The last notification was delivered."
-                      : "The last notification was held back by the rate limit."
+            <DeviceRow
+              detail={
+                <>
+                  {lastOutcomeSentence(device)}{" "}
+                  {/* Always present, so a screen reader announces the first
+                      answer as well as later ones. It sits in the row's own
+                      line, so a long answer wraps there instead of pushing
+                      the controls. */}
+                  <span role="status">{notes[device.deviceId] ?? ""}</span>
+                </>
               }
               key={device.deviceId}
-              label={device.label}
-              scope="host"
-              settingId={`host-push-device-${device.deviceId}`}
+              name={device.label}
             >
               <OctantButton
+                aria-label={`Send a test notification to ${device.label}`}
                 disabled={busy}
                 onClick={() => void sendTest(device.deviceId)}
                 variant="secondary"
@@ -569,19 +570,30 @@ export function PhoneNotificationDevices(props: {
                 Send a test notification
               </OctantButton>
               <OctantButton
+                aria-label={`Stop notifications for ${device.label}`}
                 disabled={busy}
                 onClick={() => void stop(device.deviceId)}
                 variant="secondary"
               >
                 Stop notifications
               </OctantButton>
-              {notes[device.deviceId] === undefined ? null : (
-                <p className="settings-section-line">{notes[device.deviceId]}</p>
-              )}
-            </SettingRow>
+            </DeviceRow>
           ))}
-        </div>
+        </DeviceRows>
       )}
     </SettingsSection>
   );
+}
+
+function lastOutcomeSentence(device: ReceivingDeviceView): string {
+  switch (device.lastOutcome) {
+    case undefined:
+      return "No notification sent yet.";
+    case "failed":
+      return pushFailureAdvice(device.lastFailureCategory);
+    case "delivered":
+      return "The last notification was delivered.";
+    default:
+      return "The last notification was held back by the rate limit.";
+  }
 }

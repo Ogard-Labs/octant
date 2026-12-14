@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
@@ -141,7 +141,9 @@ describe("PhoneNotificationDevices", () => {
       },
     });
     render(<PhoneNotificationDevices hub={hub} />);
-    await user.click(await screen.findByRole("button", { name: "Send a test notification" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Send a test notification to Ada's phone" }),
+    );
     await waitFor(() =>
       expect(calls.find((call) => call.operation === "push-sender-test")?.body).toEqual({
         deviceId,
@@ -149,7 +151,7 @@ describe("PhoneNotificationDevices", () => {
     );
     expect(await screen.findByText(/not this app's/)).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Stop notifications" }));
+    await user.click(screen.getByRole("button", { name: "Stop notifications for Ada's phone" }));
     await waitFor(() =>
       expect(calls.find((call) => call.operation === "push-sender-device-stop")?.body).toEqual({
         deviceId,
@@ -164,8 +166,36 @@ describe("PhoneNotificationDevices", () => {
       "push-sender-test": { status: 200, body: { outcome: "queued-for-later" } },
     });
     render(<PhoneNotificationDevices hub={hub} />);
-    await user.click(await screen.findByRole("button", { name: "Send a test notification" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Send a test notification to Ada's phone" }),
+    );
     expect(await screen.findByText("Octant could not send the test notification.")).toBeTruthy();
+  });
+
+  it("draws each phone as a device row and says a test's answer in that row's own line, announced", async () => {
+    const user = userEvent.setup();
+    const { hub } = makeHub({
+      "push-sender-deliveries": { status: 200, body: failed },
+      "push-sender-test": { status: 200, body: { outcome: "destination-gone" } },
+    });
+    render(<PhoneNotificationDevices hub={hub} />);
+    const list = await screen.findByRole("list", { name: "Phones receiving notifications" });
+    const [row] = within(list).getAllByRole("listitem");
+    expect(row).toBeDefined();
+    if (row === undefined) return;
+    const status = within(row).getByRole("status");
+    expect(status.textContent).toBe("");
+
+    await user.click(
+      within(row).getByRole("button", { name: "Send a test notification to Ada's phone" }),
+    );
+
+    await waitFor(() =>
+      expect(status.textContent).toBe(
+        "This phone no longer has a notification registration on this computer. Turn notifications on again on the phone.",
+      ),
+    );
+    expect(row.querySelector(".device-row__detail")?.contains(status)).toBe(true);
   });
 
   it("lists nothing when no device receives notifications", async () => {

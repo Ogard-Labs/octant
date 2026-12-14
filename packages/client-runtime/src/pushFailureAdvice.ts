@@ -32,15 +32,24 @@ export function pushFailureAdvice(category: string | undefined): string {
   }
 }
 
-/** What to tell a person who asked for a test notification. */
-export function describePushTestResult(result: RemotePushTestResultV1): string {
+/**
+ * What to tell a person who asked for a test notification. The phone asks for
+ * itself and the computer asks for one of its phones, so the one answer that
+ * names where to act is worded for the side that asked.
+ */
+export function describePushTestResult(
+  result: RemotePushTestResultV1,
+  askedFrom: "phone" | "computer" = "phone",
+): string {
   switch (result.outcome) {
     case "delivered":
       return "Test notification sent. It should arrive in a moment.";
     case "rate-limited":
       return "A test was just sent. Try again in half a minute.";
     case "destination-gone":
-      return "The computer holds no notification registration for this device. Turn notifications on first.";
+      return askedFrom === "computer"
+        ? "This phone no longer has a notification registration on this computer. Turn notifications on again on the phone."
+        : "The computer holds no notification registration for this device. Turn notifications on first.";
     case "failed":
       return pushFailureAdvice(result.failureCategory);
   }

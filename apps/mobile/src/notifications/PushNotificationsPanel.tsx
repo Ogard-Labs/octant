@@ -381,7 +381,13 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           color: colors.sendLabel,
           fontWeight: "500",
         },
-        secondary: { alignItems: "center", paddingVertical: mobileSpacing.sm },
+        // 44 points: the text actions measured 33 with padding alone.
+        secondary: {
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: 44,
+          paddingVertical: mobileSpacing.sm,
+        },
         secondaryLabel: { color: colors.accent, fontWeight: "500" },
         message: { ...mobileTypography.body, color: colors.textPrimary },
         row: { flexDirection: "row", alignItems: "center", gap: mobileSpacing.md },
@@ -426,21 +432,28 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               {hostStatusNotice}
             </Text>
           ) : null}
-          <Pressable
-            disabled={busy || hostStatus?.status === "update-host"}
-            onPress={() => void enable()}
-            style={[
-              styles.button,
-              busy || hostStatus?.status === "update-host" ? styles.buttonDisabled : null,
-            ]}
-            testID="mobile-push-enable"
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.sendLabel} />
-            ) : (
-              <Text style={styles.buttonLabel}>Turn on for this computer</Text>
-            )}
-          </Pressable>
+          {registered === undefined ? (
+            <Pressable
+              disabled={busy || hostStatus?.status === "update-host"}
+              onPress={() => void enable()}
+              style={[
+                styles.button,
+                busy || hostStatus?.status === "update-host" ? styles.buttonDisabled : null,
+              ]}
+              testID="mobile-push-enable"
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.sendLabel} />
+              ) : (
+                <Text style={styles.buttonLabel}>Turn on for this computer</Text>
+              )}
+            </Pressable>
+          ) : (
+            // A registered phone offered Turn on again, which read as off.
+            <Text style={styles.rowLabel} testID="mobile-push-on">
+              {`Notifications are on for ${props.hostLabel}.`}
+            </Text>
+          )}
         </>
       ) : (
         <Text style={styles.help} testID="mobile-push-unavailable">

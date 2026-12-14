@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteDeviceKeyStore, RemoteSessionBridge } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobileHostRegistry } from "./HostRegistry";
+import { MOBILE_COPY } from "../copy";
 import { PairedNotificationsStep, PairingPanel } from "./PairingPanel";
 
 const pairing = vi.hoisted(() => ({
@@ -218,6 +219,8 @@ describe("the notifications step right after pairing", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(find(host, "step-content")?.textContent).toBe("host-1");
+    // How to scan a code no longer applies once the computer is paired.
+    expect(host.textContent).not.toContain(MOBILE_COPY.pairWhere);
     expect(approved).toHaveBeenCalledTimes(1);
     expect(paired).not.toHaveBeenCalled();
     await press(host, "mobile-pairing-notifications-continue");

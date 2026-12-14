@@ -604,12 +604,15 @@ export function PairingPanel(props: PairingPanelProps) {
     </>
   );
 
+  // How to scan a code no longer applies once the computer is paired and the
+  // notifications step shows under "Paired with ...".
+  const showWhere = phase.kind !== "approved";
   return (
     <View style={styles.panel} testID="mobile-pairing-panel">
       {focused ? (
         <>
           <Text style={styles.headline}>{MOBILE_COPY.pairHostHeadline}</Text>
-          <Text style={styles.subhead}>{MOBILE_COPY.pairWhere}</Text>
+          {showWhere ? <Text style={styles.subhead}>{MOBILE_COPY.pairWhere}</Text> : null}
           <LiquidGlassSurface contentStyle={styles.card} radius={mobileRadii.lg}>
             {body}
           </LiquidGlassSurface>
@@ -617,7 +620,7 @@ export function PairingPanel(props: PairingPanelProps) {
       ) : (
         <>
           <Text style={styles.title}>{MOBILE_COPY.pairHostTitle}</Text>
-          <Text style={styles.help}>{MOBILE_COPY.pairWhere}</Text>
+          {showWhere ? <Text style={styles.help}>{MOBILE_COPY.pairWhere}</Text> : null}
           {body}
         </>
       )}
@@ -639,12 +642,21 @@ export function PairedNotificationsStep(props: {
         {`Want to hear from ${props.label} when a thread finishes or needs you?`}
       </Text>
       {props.children}
+      {/* Centred like the panel's other text actions, and as tall as a tap
+          target: the bare label measured 18 px. */}
       <Pressable
         accessibilityRole="button"
         onPress={props.onDone}
+        style={{ alignItems: "center", justifyContent: "center", minHeight: 44 }}
         testID="mobile-pairing-notifications-continue"
       >
-        <Text style={{ color: colors.accent, fontSize: mobileTypography.body.fontSize }}>
+        <Text
+          style={{
+            color: colors.accent,
+            fontSize: mobileTypography.body.fontSize,
+            fontWeight: "500",
+          }}
+        >
           Continue
         </Text>
       </Pressable>
