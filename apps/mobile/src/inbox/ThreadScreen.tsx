@@ -1540,7 +1540,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // or Command-Return there would send this one's draft.
     props.stageBar?.onCloseBeside === undefined,
   );
-  const hasStageBar = props.stageBar !== undefined;
+  // On the workbench the bar floats over the transcript, which scrolls under
+  // it. The Next bar sits in the page's flow, so while it shows the page makes
+  // room for the floating bar and the transcript starts below the Next bar:
+  // on an iPad the floating bar covered the Next bar and took its taps.
+  const nextShown = nextThread !== undefined && !fullView;
+  const underStageBar = props.stageBar !== undefined && !nextShown;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const styles = useMemo(
     () =>
@@ -1557,8 +1562,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
         content: {
           paddingLeft: mobileSpacing.md,
           paddingRight: mobileSpacing.md,
-          // On the workbench the bar floats over the transcript, which starts below it.
-          paddingTop: !hasStageBar
+          // Under the floating bar the transcript starts below it.
+          paddingTop: !underStageBar
             ? mobileSpacing.sm
             : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           paddingBottom: mobileSpacing.xl,
@@ -1663,7 +1668,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         listEnds: { gap: mobileSpacing.sm },
         floatingView: {
           position: "absolute",
-          top: !hasStageBar
+          top: !underStageBar
             ? mobileSpacing.sm
             : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           right: mobileSpacing.md,
@@ -1697,7 +1702,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           fontWeight: "500",
         },
       }),
-    [colors, hasStageBar, stageBarTopInset],
+    [colors, stageBarTopInset, underStageBar],
   );
 
   const inspectorPanel =
@@ -2000,7 +2005,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         ) : (
           <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
         )}
-        {props.stageBar !== undefined && fullView ? (
+        {props.stageBar !== undefined && (fullView || nextShown) ? (
           <View style={{ height: (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT }} />
         ) : null}
         {nextThread === undefined || fullView ? null : (
