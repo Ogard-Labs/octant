@@ -346,6 +346,8 @@ export const MOBILE_COPY = {
   archivedThreads: "Archived",
   archivedNone: "Nothing archived here. The archive is read on the computer.",
   archivedMore: "Load more",
+  archivedUnread: "The archive could not be read from a computer.",
+  archivedTryAgain: "Try again",
   toReview: "To review",
   placementHint: "New threads go to the computer marked “New threads go here”.",
   createModeChat: "Chat",

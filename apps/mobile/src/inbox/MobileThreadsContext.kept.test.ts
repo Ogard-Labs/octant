@@ -39,6 +39,15 @@ const phone = vi.hoisted(() => {
     gates: new Map<string, Promise<void>>(),
     /** Times a launch has applied what it read of the kept list. */
     restores: 0,
+    /**
+     * What a computer says when asked whether this phone acts as its person:
+     * by default nothing, as a computer asleep at launch says.
+     */
+    standing: { answered: false, standing: { actsAsHostPerson: false } } as {
+      readonly answered: boolean;
+      readonly standing: { readonly actsAsHostPerson: boolean };
+    },
+    asked: [] as string[],
     // The shared packages are the same through a restart, and slow to load again.
     runtime: undefined as typeof import("@octant/client-runtime") | undefined,
     contracts: undefined as typeof import("@octant/contracts") | undefined,
@@ -155,6 +164,10 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
               })),
             }),
       };
+    },
+    askRemoteSessionStanding: async (transport: MobileRemoteTransport) => {
+      phone.asked.push(transport.hostId);
+      return phone.standing;
     },
     createMobileProductFetch: (transport: MobileRemoteTransport) => ({ hostId: transport.hostId }),
     createMachineChangeClient: (options: { readonly fetch: { readonly hostId: string } }) => ({
@@ -309,6 +322,8 @@ afterEach(() => {
   phone.reads = { list: 0, work: 0, code: 0, server: 0, host: [], older: 0 };
   phone.followers = [];
   phone.older = undefined;
+  phone.standing = { answered: false, standing: { actsAsHostPerson: false } };
+  phone.asked = [];
   phone.gates.clear();
   phone.secure.clear();
   phone.files.clear();
@@ -659,6 +674,21 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     expect(feed.signal.aborted).toBe(false);
     await act(async () => releaseThread());
     expect(feed.signal.aborted).toBe(true);
+    app.quit();
+  });
+
+  it("follows a newly paired computer once it says this phone acts as its person, with no thread opened", async () => {
+    pairedWith("key-1");
+    phone.standing = { answered: true, standing: { actsAsHostPerson: true } };
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().lastStanding(studio)).toEqual(standing));
+    expect(phone.asked).toEqual([studio]);
+    await act(async () => {
+      app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    expect(feed.signal.aborted).toBe(false);
     app.quit();
   });
 

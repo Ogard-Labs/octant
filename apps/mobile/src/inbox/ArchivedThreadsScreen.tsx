@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
-import { readMobileThreadPage, type MobileInboxRow } from "@octant/client-runtime";
+import {
+  askRemoteSessionStanding,
+  readMobileThreadPage,
+  type MobileInboxRow,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import { space } from "../../design-system";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -20,7 +25,7 @@ export function ArchivedThreadsScreen(props: {
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
   const { transports } = useMobileSession();
-  const { lastStanding } = useMobileThreadActions();
+  const { lastStanding, noteStanding } = useMobileThreadActions();
   // Only a computer whose session acts as the person lists its archive; a
   // ref so a standing noted later does not read the screen again.
   const standing = useRef(lastStanding);
@@ -31,6 +36,23 @@ export function ArchivedThreadsScreen(props: {
   // The next page's cursor for each computer that still has one.
   const [cursors, setCursors] = useState<ReadonlyMap<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
+  // A computer that could not be read; with no rows, the screen says so
+  // instead of saying nothing is archived.
+  const [unread, setUnread] = useState(false);
+
+  // A computer the phone has not heard from, such as one just paired, says
+  // here whether the phone acts as its person; until then it showed an empty
+  // archive.
+  const personComputer = useCallback(
+    async (transport: MobileRemoteTransport): Promise<MobileRemoteTransport | undefined> => {
+      const known = standing.current(transport.hostId);
+      if (known !== undefined) return known.actsAsHostPerson ? transport : undefined;
+      const answer = await askRemoteSessionStanding(transport);
+      if (answer.answered) noteStanding(transport.hostId, answer.standing);
+      return answer.standing.actsAsHostPerson ? transport : undefined;
+    },
+    [noteStanding],
+  );
 
   const read = useCallback(
     async (from: ReadonlyMap<string, string> | undefined, signal: AbortSignal) => {
@@ -38,11 +60,13 @@ export function ArchivedThreadsScreen(props: {
       // The first read asks every person computer; "Load more" asks only the
       // computers that still hold a further page, so one whose archive ended
       // or whose first read failed is not read from the start again.
-      const asked = transports.filter((transport) =>
+      const asked =
         from === undefined
-          ? standing.current(transport.hostId)?.actsAsHostPerson === true
-          : from.has(String(transport.hostId)),
-      );
+          ? (await Promise.all(transports.map(personComputer))).filter(
+              (transport): transport is MobileRemoteTransport => transport !== undefined,
+            )
+          : transports.filter((transport) => from.has(String(transport.hostId)));
+      if (signal.aborted) return;
       const pages = await Promise.all(
         asked.map(async (transport) => {
           const hostId = String(transport.hostId);
@@ -63,6 +87,7 @@ export function ArchivedThreadsScreen(props: {
         }),
       );
       if (signal.aborted) return;
+      setUnread(pages.some((entry) => entry === undefined));
       setRows((current) => {
         const keyOf = (row: MobileInboxRow) => `${row.hostId}:${row.mode}:${row.threadId}`;
         const seen = new Set(current.map(keyOf));
@@ -82,16 +107,18 @@ export function ArchivedThreadsScreen(props: {
       });
       setLoading(false);
     },
-    [transports],
+    [personComputer, transports],
   );
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setRows([]);
     setCursors(new Map());
+    setUnread(false);
     void read(undefined, controller.signal);
     return () => controller.abort();
-  }, [read]);
+  }, [attempt, read]);
 
   const loadMore = useCallback(() => {
     void read(cursors, new AbortController().signal);
@@ -106,8 +133,20 @@ export function ArchivedThreadsScreen(props: {
       <ScreenHeader title={MOBILE_COPY.archivedThreads} />
       <ScrollView contentContainerStyle={styles.content}>
         {loading && rows.length === 0 ? <SkeletonRows /> : null}
-        {!loading && rows.length === 0 ? (
+        {!loading && rows.length === 0 && !unread ? (
           <EmptyPlace icon="folder-outline" text={MOBILE_COPY.archivedNone} />
+        ) : null}
+        {!loading && rows.length === 0 && unread ? (
+          <>
+            <EmptyPlace icon="alert-circle-outline" text={MOBILE_COPY.archivedUnread} />
+            <ListRow
+              icon="refresh-outline"
+              label={MOBILE_COPY.archivedTryAgain}
+              last
+              onPress={() => setAttempt((count) => count + 1)}
+              testID="mobile-archived-try-again"
+            />
+          </>
         ) : null}
         {rows.length > 0 ? (
           <ThreadGroup onOpen={props.onOpenThread} rows={rows} testID="mobile-archived-list" />

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  askRemoteSessionStanding,
   createMachineChangeClient,
   createMobileProductFetch,
   fetchMobileCodeProjects,
@@ -940,6 +941,26 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         : new Map([...current, [key, standing]]);
     });
   }, []);
+  // A computer this phone has not heard from is asked whether the phone acts
+  // as its person. Until a thread screen or Share asked, a newly paired phone
+  // read every mode's bootstrap, followed no changes and showed an empty
+  // archive. A computer that does not answer is asked again when the list of
+  // computers or what they said changes.
+  const askingStanding = useRef(new Set<string>());
+  useEffect(() => {
+    for (const host of hosts) {
+      const key = pairingKey(host);
+      const transport = transports.find((entry) => entry.hostId === host.hostId);
+      if (transport === undefined || standings.has(key) || askingStanding.current.has(key)) {
+        continue;
+      }
+      askingStanding.current.add(key);
+      void askRemoteSessionStanding(transport).then((answer) => {
+        askingStanding.current.delete(key);
+        if (answer.answered) noteStanding(host.hostId, answer.standing);
+      });
+    }
+  }, [hosts, noteStanding, standings, transports]);
   const pickerProjects = useMemo(
     () => projects.filter((project) => project.origin !== "scratch"),
     [projects],
