@@ -6861,6 +6861,18 @@ function LaunchedShell(
       persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
     }
   }
+  function openEnvironmentCard() {
+    if (!dockOpen) {
+      setPanelAskedIn(undefined);
+      setActivePaneDockVisible(true);
+      setPanelHeldBack(true);
+    } else {
+      // Explicit inspection stays open if a resize changes the window's default.
+      setDockVisibleFlag(true);
+      if (dockColumnOpen && dockSplit.toolTabIds.length === 0) setPanelAskedIn(dockThreadKey ?? "");
+    }
+    changeDockTiles(withEnvironmentOpen);
+  }
   /**
    * A tool's button: opens the tool as a tab in front, or closes it when it is
    * shown. What a press does is decided by the same model that draws the
@@ -6900,18 +6912,7 @@ function LaunchedShell(
         }
         return;
       case "open-section":
-        if (!dockOpen) {
-          // Environment's own button shows its card, not the side panel.
-          setPanelAskedIn(undefined);
-          setActivePaneDockVisible(true);
-          setPanelHeldBack(true);
-        } else {
-          // Explicit inspection stays open if a resize changes the window's default.
-          setDockVisibleFlag(true);
-          if (dockColumnOpen && dockSplit.toolTabIds.length === 0)
-            setPanelAskedIn(dockThreadKey ?? "");
-        }
-        changeDockTiles(withEnvironmentOpen);
+        openEnvironmentCard();
         return;
       case "open":
         openDockTab(surface);
@@ -11845,6 +11846,19 @@ function LaunchedShell(
           frontThread: {
             thread: frontThreadRow,
             actions: threadRestRowActions(actions)[replyDetailThread.mode],
+            ...(controller.workspace?.contextByMode[replyDetailThread.mode].host === "local" &&
+            props.launch.serverUrl &&
+            props.projectWindowCapability &&
+            allDockToolButtons(dockToolButtons).some(
+              (button) => button.id === "environment" && button.press.kind !== "refused",
+            )
+              ? {
+                  onReviewMove: () => {
+                    if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
+                    openEnvironmentCard();
+                  },
+                }
+              : {}),
           },
         }),
     onOpenReview: openReview,

@@ -138,6 +138,8 @@ export interface CommandFrontThread {
   >;
   /** An absent action offers no command, as it renders no row menu item. */
   readonly actions: ThreadRestRowActions;
+  /** Opens the same destination review as the Computer card. */
+  readonly onReviewMove?: () => void;
 }
 
 export interface CommandProjectAction {
@@ -566,6 +568,16 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
     });
   };
   const { onPinThread, onCompleteThread, onReopenThread, onSnoozeThread, onWakeThread } = actions;
+  if (front.onReviewMove) {
+    commands.push({
+      id: "thread:front:move-computer",
+      title: "Move thread to another computer…",
+      group: "Threads",
+      detail: thread.title,
+      keywords: ["transfer", "handover", "device", "environment", thread.title],
+      action: { kind: "run", run: front.onReviewMove },
+    });
+  }
   if (onPinThread !== undefined) {
     offer("pin", pinned ? "Unpin" : "Pin", () => onPinThread(threadId, !pinned));
   }
