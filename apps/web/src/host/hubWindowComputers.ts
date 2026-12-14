@@ -1,10 +1,7 @@
 import { decodeHubWindowComputers, decodeHubWindowNoteAnswer } from "@octant/contracts";
-import {
-  createHubWindowDismissalStore,
-  createHubWindowIdentityStore,
-  syncHubWindowComputers,
-  type HubWindowComputersSync,
-  type HubWindowIntroduction,
+import type {
+  HubWindowComputersSync,
+  HubWindowIntroduction,
 } from "@octant/client-runtime/hub-window-computers";
 import type { HostFederationStack } from "./useHostFederationLifecycle";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
@@ -21,10 +18,8 @@ import { createPairedComputerFetch } from "./pairedComputerFetch";
 const WINDOW_DEVICE_LABEL = "Octant desktop window";
 
 /**
- * Adds the hub's other members to this desktop window's computers, and takes
- * off the ones the hub no longer lists. Each member is asked through the
- * desktop's paired-computer channel, held to the pin this computer's host
- * named for it, and a computer the person paired directly stays theirs.
+ * Refresh the legacy devices this window already holds while the owner pairs
+ * each computer directly. New roster entries are hints in the map only.
  */
 export async function syncHubComputersInWindow(input: {
   readonly bridge: HubComputersBridge &
@@ -36,9 +31,17 @@ export async function syncHubComputersInWindow(input: {
    * Takes a member the roster dropped off the window. It must not be the
    * person's own Remove, which also records a dismissal.
    */
-  readonly removeHost?: (hostId: string) => Promise<unknown>;
+  readonly removeHost?: HostFederationLifecycle["removeLocal"];
 }): Promise<HubWindowComputersSync> {
   const { bridge, stack } = input;
+  const existing = new Set(
+    (await stack.registry.list())
+      .filter((host) => host.through === "hub")
+      .map((host) => String(host.hostId)),
+  );
+  if (!existing.size) return { status: "unavailable" };
+  const { createHubWindowDismissalStore, createHubWindowIdentityStore, syncHubWindowComputers } =
+    await import("@octant/client-runtime/hub-window-computers");
   const channelFetch = createPairedComputerFetch(bridge);
   const outcome = await syncHubWindowComputers({
     introduce: async (request): Promise<HubWindowIntroduction> => {
@@ -49,7 +52,13 @@ export async function syncHubComputersInWindow(input: {
       });
       if (answer.membership === "unavailable") return answer;
       try {
-        return decodeHubWindowComputers(answer);
+        const group = decodeHubWindowComputers(answer);
+        return group.membership === "none"
+          ? group
+          : {
+              ...group,
+              members: group.members.filter((member) => existing.has(String(member.memberId))),
+            };
       } catch {
         return { membership: "unavailable" };
       }
@@ -61,7 +70,7 @@ export async function syncHubComputersInWindow(input: {
     identity: createHubWindowIdentityStore(input.storage),
     dismissals: createHubWindowDismissalStore(input.storage),
     deviceLabel: WINDOW_DEVICE_LABEL,
-    removeHost: input.removeHost ?? ((hostId) => stack.lifecycle.removeLocal(hostId)),
+    removeHost: input.removeHost ?? stack.lifecycle.removeLocal,
     windowNote: async (request) => windowNoteFrom(bridge, request),
   });
   // A member that issued a new device gets a new session with it.
@@ -102,15 +111,17 @@ export function withHubComputerDismissals(
   registry: ClientHostRegistry,
   storage: ClientHostRegistryStorage,
 ): HostFederationLifecycle {
-  const dismissals = createHubWindowDismissalStore(storage);
   const dismissIfIntroduced = async (hostId: string): Promise<void> => {
-    if ((await registry.get(hostId))?.through === "hub") await dismissals.dismiss(hostId);
+    if ((await registry.get(hostId))?.through !== "hub") return;
+    const { createHubWindowDismissalStore } =
+      await import("@octant/client-runtime/hub-window-computers");
+    await createHubWindowDismissalStore(storage).dismiss(hostId);
   };
   return {
     ...lifecycle,
-    removeLocal: async (hostId) => {
-      await dismissIfIntroduced(String(hostId));
-      return lifecycle.removeLocal(hostId);
+    removeLocal: async (hostId, introducedKeyId) => {
+      if (introducedKeyId === undefined) await dismissIfIntroduced(String(hostId));
+      return lifecycle.removeLocal(hostId, introducedKeyId);
     },
     revoke: async (hostId, options) => {
       await dismissIfIntroduced(String(hostId));

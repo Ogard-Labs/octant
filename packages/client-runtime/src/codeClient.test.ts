@@ -317,6 +317,22 @@ describe("code client", () => {
     );
   });
 
+  it("reads a page of archived Code threads by cursor from the archive route", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(Response.json({ threads: [thread], nextCursor: "cursor-2" }));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.archivedThreads?.({ before: "cursor-1", limit: 25 })).resolves.toEqual({
+      threads: [thread],
+      nextCursor: "cursor-2",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/archived?limit=25&before=cursor-1`,
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
   it("searches Code message text through the authenticated route", async () => {
     const answer = {
       query: "parser",

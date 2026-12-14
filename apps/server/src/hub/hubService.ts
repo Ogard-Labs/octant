@@ -47,7 +47,13 @@ import { Schema } from "effect";
 import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
 import type { HostSigningPort } from "../remote/remoteProtocolService";
 import { listenerPinFromDigest, publicKeyFingerprint } from "./hubCrypto";
-import { HubLinkVerifier, sendHubLinkRequest, type HubLinkVerification } from "./hubLink";
+import type { DirectComputerLinks } from "./directComputerLinks";
+import {
+  HUB_PEER_KEY_HEADER,
+  HubLinkVerifier,
+  sendHubLinkRequest,
+  type HubLinkVerification,
+} from "./hubLink";
 import { readHubWindowNote, sameOwnerWindow } from "./hubWindowNote";
 import { memberOrigin } from "./memberOrigin";
 import type { HostOwnerRecord, HubMemberRecord, HubSideState, HubStatePort } from "./hubStateStore";
@@ -118,6 +124,7 @@ export interface HubPairingPort {
 }
 
 export interface HubServiceOptions {
+  readonly usageLinks?: () => Pick<DirectComputerLinks, "usageTargets" | "has">;
   readonly state: HubStatePort;
   readonly rosterKey: RosterSigningKeyStore;
   readonly identity: () => HubHostIdentity;
@@ -299,6 +306,7 @@ export interface HubMemberUsageProvider {
 }
 
 export interface HubMemberUsageReading {
+  readonly through?: "direct";
   readonly memberId: HubMemberId;
   readonly name: string;
   readonly freshness: "ready" | "stale" | "refused" | "unavailable";
@@ -318,17 +326,19 @@ const publicKeyPem = (publicKey: string): string => {
 /** The most removals the hub remembers for merging a standby's changes back. */
 const MAX_REMEMBERED_REMOVALS = 256;
 
+interface UsageCacheEntry {
+  readonly identityKeyFingerprint: string;
+  readonly directVersion: number | undefined;
+  reading?: {
+    readonly limits: ReturnType<typeof encodeProviderUsageLimitsSnapshot>;
+    readonly providers: ReadonlyArray<HubMemberUsageProvider>;
+  };
+}
+
 export class HubService {
   readonly #options: HubServiceOptions;
   readonly #verifier: HubLinkVerifier;
-  readonly #usageCache = new Map<
-    string,
-    {
-      readonly identityKeyFingerprint: string;
-      readonly limits: ReturnType<typeof encodeProviderUsageLimitsSnapshot>;
-      readonly providers: ReadonlyArray<HubMemberUsageProvider>;
-    }
-  >();
+  readonly #usageCache = new Map<string, UsageCacheEntry>();
   #ownerListRevision = 0;
 
   constructor(options: HubServiceOptions) {
@@ -626,7 +636,9 @@ export class HubService {
         ),
       },
     });
-    this.#usageCache.clear();
+    for (const [id, cached] of this.#usageCache) {
+      if (cached.directVersion === undefined) this.#usageCache.delete(id);
+    }
     this.#revokeMemberDevices(current.hub.members.map((member) => member.windowDeviceId));
     this.#options.record({ change: "hub-role-disabled", actingPrincipal: principal });
     return { status: "disabled" };
@@ -1770,7 +1782,10 @@ export class HubService {
         .filter((member) => String(member.introducedBy) === memberId)
         .map((member) => String(member.memberId)),
     ]);
-    for (const removedId of leaving) this.#usageCache.delete(removedId);
+    for (const removedId of leaving) {
+      if (this.#usageCache.get(removedId)?.directVersion === undefined)
+        this.#usageCache.delete(removedId);
+    }
     const members = roster.members.filter((member) => !leaving.has(String(member.memberId)));
     const signed = this.#sign({
       ...roster,
@@ -1856,67 +1871,90 @@ export class HubService {
     for (const deviceId of ids) this.#revokeMemberDevice(deviceId);
   }
 
-  /**
-   * Reads each roster spoke's provider plan-limit snapshot over the signed hub
-   * link (`GET /api/hub/usage`). Runs only on the hub itself, never on a
-   * standby standing in; drops cached readings immediately on refusal or
-   * member identity change, and never invents zeros for offline or unread spokes.
-   */
+  /** A direct decision always shadows a previous membership, including when off. */
   async readMembersUsage(): Promise<HubMembersUsageOutcome> {
     const hub = this.#options.state.load().hub;
-    if (hub?.enabled !== true || hub.roster === undefined) {
-      return { status: "refused", kind: "hub-role-off" };
-    }
-    const identity = this.#options.identity();
-    const senderMemberId = String(hubMemberId(identity));
-    const spokes = hub.roster.roster.members.filter(
-      (member) => member.role !== "hub" && member.role !== "guest",
+    const links = this.#options.usageLinks?.();
+    const direct = new Map(
+      (links?.usageTargets() ?? []).map((target) => [String(target.member.memberId), target]),
     );
-    const activeIds = new Set(spokes.map((member) => String(member.memberId)));
-    for (const cachedId of Array.from(this.#usageCache.keys())) {
-      if (!activeIds.has(cachedId)) this.#usageCache.delete(cachedId);
+    const roster = hub?.enabled ? hub.roster?.roster : undefined;
+    const targets = [
+      ...Array.from(direct.values(), (target) => target.member),
+      ...(roster?.members ?? []).filter(
+        (member) =>
+          member.role !== "hub" && member.role !== "guest" && !links?.has(member.memberId),
+      ),
+    ];
+    const activeIds = new Set(targets.map((member) => String(member.memberId)));
+    for (const id of this.#usageCache.keys()) {
+      if (!activeIds.has(id)) this.#usageCache.delete(id);
     }
-    const members = await Promise.all(
-      spokes.map(async (member): Promise<HubMemberUsageReading> => {
+    if (!roster && direct.size === 0) return { status: "refused", kind: "hub-role-off" };
+    const identity = this.#options.identity();
+    const current = (id: string) => direct.get(id)?.current() ?? !links?.has(id);
+    const checked = new Map<string, UsageCacheEntry>();
+    const readings = await Promise.all(
+      targets.map(async (member): Promise<HubMemberUsageReading> => {
         const key = String(member.memberId);
-        const cached = this.#usageCache.get(key);
-        const validCache =
-          cached !== undefined && cached.identityKeyFingerprint === member.identityKeyFingerprint
-            ? cached
-            : undefined;
-        if (cached !== undefined && validCache === undefined) {
-          this.#usageCache.delete(key);
-        }
-        const staleOrUnavailable = (): HubMemberUsageReading =>
-          validCache === undefined
-            ? { memberId: member.memberId, name: member.name, freshness: "unavailable" }
+        const grant = direct.get(key);
+        const host = {
+          memberId: member.memberId,
+          name: member.name,
+          ...(grant ? { through: "direct" as const } : {}),
+        };
+        // A refusal invalidates all outstanding requests against this same
+        // cache entry. A later approval starts with no prior reading.
+        const previous = this.#usageCache.get(key);
+        const cache: UsageCacheEntry =
+          previous &&
+          previous.identityKeyFingerprint === member.identityKeyFingerprint &&
+          previous.directVersion === grant?.version
+            ? previous
             : {
-                memberId: member.memberId,
-                name: member.name,
-                freshness: "stale",
-                limits: validCache.limits,
-                providers: validCache.providers,
+                identityKeyFingerprint: member.identityKeyFingerprint,
+                directVersion: grant?.version,
               };
+        this.#usageCache.set(key, cache);
+        checked.set(key, cache);
+        const valid = () => this.#usageCache.get(key) === cache && current(key);
+        const stale = (): HubMemberUsageReading =>
+          !valid() || !cache.reading
+            ? { ...host, freshness: "unavailable" }
+            : { ...host, freshness: "stale", ...cache.reading };
         const origin =
-          hub.members.find((record) => String(record.memberId) === key)?.listenerOrigin ??
+          grant?.origin ??
+          hub?.members.find((record) => String(record.memberId) === key)?.listenerOrigin ??
           memberOrigin(member);
-        if (origin === undefined) return staleOrUnavailable();
+        if (origin === undefined) return stale();
         const answer = await sendHubLinkRequest({
           transport: this.#options.transport,
-          target: { origin, pin: listenerPinFromDigest(member.listenerPin) },
+          target: {
+            origin,
+            pin: listenerPinFromDigest(member.listenerPin),
+            ...(grant?.routes ? { routes: grant.routes } : {}),
+            current: valid,
+          },
           signHostPayload: identity.signing.signHostPayload,
-          senderMemberId,
+          senderMemberId: String(hubMemberId(identity)),
           recipientMemberId: key,
+          ...(grant ? { headers: { [HUB_PEER_KEY_HEADER]: identity.signing.hostPublicKey } } : {}),
           method: "GET",
-          path: "/api/hub/usage",
+          path: grant ? "/api/computers/usage" : "/api/hub/usage",
+          maxResponseBytes: 524_288,
           now: this.#options.now(),
         });
-        if (answer.status !== "answered") return staleOrUnavailable();
-        if (answer.response.status === 401 || answer.response.status === 403) {
-          this.#usageCache.delete(key);
-          return { memberId: member.memberId, name: member.name, freshness: "refused" };
+        if (answer.status !== "answered") {
+          if (!answer.transportRefused) return stale();
+          // Never show a private cache for a route that failed listener verification.
+          if (valid()) this.#usageCache.delete(key);
+          return { ...host, freshness: "unavailable" };
         }
-        if (!answer.response.ok) return staleOrUnavailable();
+        if (answer.response.status === 401 || answer.response.status === 403) {
+          if (valid()) this.#usageCache.delete(key);
+          return { ...host, freshness: "refused" };
+        }
+        if (!answer.response.ok) return stale();
         try {
           const body = (await answer.response.json()) as {
             readonly limits?: unknown;
@@ -1926,22 +1964,21 @@ export class HubService {
             decodeProviderUsageLimitsSnapshot(body.limits),
           );
           const providers = parseUsageProviders(body.providers);
-          this.#usageCache.set(key, {
-            identityKeyFingerprint: member.identityKeyFingerprint,
-            limits,
-            providers,
-          });
-          return {
-            memberId: member.memberId,
-            name: member.name,
-            freshness: "ready",
-            limits,
-            providers,
-          };
+          if (!valid()) return { ...host, freshness: "refused" };
+          cache.reading = { limits, providers };
+          grant?.used();
+          return { ...host, freshness: "ready", limits, providers };
         } catch {
-          return staleOrUnavailable();
+          return stale();
         }
       }),
+    );
+    // A fast computer's grant can disappear while another is still answering.
+    const members = readings.filter(
+      (item) =>
+        current(item.memberId) &&
+        (item.limits === undefined ||
+          this.#usageCache.get(item.memberId) === checked.get(item.memberId)),
     );
     return { status: "read", members };
   }

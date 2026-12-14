@@ -115,8 +115,8 @@ export class ThreadMessageQueueService {
   /**
    * Of those, the messages a running turn's runtime is actually being asked
    * to take. Readers see and are told about only these: the queue's
-   * once-a-second pass offers a message the port rules out at once (a Chat
-   * turn, a runtime that cannot steer), and announcing every such offer made
+   * once-a-second pass offers a message the port rules out at once (a turn on
+   * another provider, a runtime that cannot steer), and announcing every such offer made
    * each open queue panel read unchanged data every second.
    */
   readonly #asking = new Set<string>();

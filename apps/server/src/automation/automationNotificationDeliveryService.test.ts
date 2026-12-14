@@ -6,6 +6,7 @@ import { Schema } from "effect";
 import {
   AutomationNotificationDeliveryRecorded,
   AutomationNotificationPreferences,
+  decodeUtcTimestamp,
   EventActor,
   RemotePushDeliveryRecordedV1,
   type AutomationRun,
@@ -16,6 +17,8 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushTokenRecord } from "../remote/pushNotificationTokenStore";
 import {
   AUTOMATION_NOTIFICATION_PREFERENCES_UPDATED,
@@ -386,6 +389,144 @@ describe("AutomationNotificationDeliveryService", () => {
       [phone1, String(run.threadId), "completion", "delivered"],
       [phone2, String(run.threadId), "completion", "delivered"],
     ]);
+  });
+
+  it("does not resend an unconfirmed notification when a later phone has a retryable failure", async () => {
+    const { journal } = createJournal();
+    const shared = { journal, uuid: sharedUuid(), actor, clock: () => now };
+    const preferences = new AutomationNotificationPreferencesStore(shared);
+    const settings = {
+      enabled: true,
+      waiting: true,
+      approvalNeeded: true,
+      failure: true,
+      completion: true,
+    };
+    preferences.update({ ...settings, expectedVersion: preferences.current().version });
+    const deliveries = new AutomationNotificationDeliveryStore(shared);
+    const first = "22222222-2222-4222-8222-222222222222";
+    const second = "33333333-3333-4333-8333-333333333333";
+    const tokens = destinationsOf([
+      { hostId, deviceId: first, platform: "ios", token: "tok-1", now },
+      { hostId, deviceId: second, platform: "android", token: "tok-2", now },
+    ]);
+    const admission: Array<boolean | undefined> = [];
+    let retry = true;
+    const transport = createRecordingPushDeliveryTransport({
+      send: async ({ destination, current }) => {
+        if (retry) return { kind: "failed", category: "platform-failed", retryable: true };
+        admission.push(current?.());
+        if (destination.deviceId === first)
+          return { kind: "failed", category: "delivery-unconfirmed", retryable: false };
+        preferences.update({
+          ...settings,
+          completion: false,
+          expectedVersion: preferences.current().version,
+        });
+        admission.push(current?.());
+        return { kind: "failed", category: "platform-failed", retryable: true };
+      },
+    });
+    const service = new AutomationNotificationDeliveryService({
+      ...standing,
+      preferences,
+      deliveries,
+      tokens,
+      transport,
+      clock: () => decodeUtcTimestamp(now),
+    });
+    const run = notifiableRun({ lifecycle: "completed" });
+    vi.useFakeTimers();
+    try {
+      service.observeRunStatusChanged({ run, previousLifecycle: "running" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deliveries.getByDedupeKey(`${run.id}:completion`)).toMatchObject({
+        outcome: "queued",
+        attemptCount: 1,
+      });
+      retry = false;
+      service.observeRunStatusChanged({ run, previousLifecycle: "running" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deliveries.getByDedupeKey(`${run.id}:completion`)).toMatchObject({
+        outcome: "failed",
+        failureCategory: "delivery-unconfirmed",
+        attemptCount: 2,
+      });
+      expect(admission).toEqual([true, true, false]);
+      await vi.runAllTimersAsync();
+      expect(transport.sent).toHaveLength(4);
+      expect(deliveries.getByDedupeKey(`${run.id}:completion`)).toMatchObject({
+        failureCategory: "delivery-unconfirmed",
+        attemptCount: 2,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("spends the same per-device window that thread alerts spend", async () => {
+    const { connection, journal } = createJournal();
+    const uuid = sharedUuid();
+    const preferences = new AutomationNotificationPreferencesStore({
+      journal,
+      uuid,
+      actor,
+      clock: () => now,
+    });
+    preferences.update({
+      enabled: true,
+      waiting: true,
+      approvalNeeded: true,
+      failure: true,
+      completion: true,
+      expectedVersion: 0 as never,
+    });
+    const deliveries = new AutomationNotificationDeliveryStore({
+      journal,
+      uuid,
+      actor,
+      clock: () => now,
+    });
+    const phone1 = "22222222-2222-4222-8222-222222222222";
+    const tokens = destinationsOf([
+      { hostId, deviceId: phone1, platform: "ios", token: "tok-1", now },
+    ]);
+    const rateWindows = new RemotePushRateWindows();
+    // Thread alerts already spent this device's whole normal budget.
+    for (let index = 0; index < REMOTE_PUSH_RATE_LIMITS.normal.maximum; index += 1) {
+      rateWindows.admit(`${hostId}\0${phone1}`, "completion", Date.parse(now));
+    }
+    const transport = createRecordingPushDeliveryTransport();
+    const service = new AutomationNotificationDeliveryService({
+      ...standing,
+      preferences,
+      deliveries,
+      tokens,
+      transport,
+      journal,
+      uuid,
+      rateWindows,
+      hostActorId: AUTOMATION_TEST_IDS.actor,
+      clock: () => now as never,
+    });
+
+    service.observeRunStatusChanged({
+      run: notifiableRun({ lifecycle: "completed" }),
+      previousLifecycle: "running",
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        (
+          connection
+            .prepare(
+              "SELECT payload_json FROM event_journal WHERE event_name = 'remote.push-delivery-recorded@1'",
+            )
+            .all() as ReadonlyArray<{ readonly payload_json: string }>
+        ).map((row) => (JSON.parse(row.payload_json) as { readonly outcome: string }).outcome),
+      ).toEqual(["rate-limited"]),
+    );
+    expect(transport.sent).toHaveLength(0);
   });
 
   it("skips disabled preferences and duplicates without mutating run lifecycle", async () => {

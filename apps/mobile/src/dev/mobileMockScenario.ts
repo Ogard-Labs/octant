@@ -164,10 +164,31 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
     readonly threadId?: string;
     readonly until?: string;
     readonly pinned?: boolean;
+    readonly autoSettle?: "default" | "never";
   },
   decode: (value: unknown) => T,
   at: string,
 ): T | undefined {
+  // The Never choice is a standing choice, not a rest: only it changes.
+  if (
+    command.kind !== undefined &&
+    /^set-(chat|work|code)-thread-auto-settle$/.test(command.kind) &&
+    command.threadId !== undefined
+  ) {
+    const index = threads.findIndex((thread) => String(thread.id) === command.threadId);
+    const current = threads[index];
+    if (current === undefined) return undefined;
+    const { autoSettle: _lifted, ...withoutChoice } = current as T & {
+      readonly autoSettle?: unknown;
+    };
+    const next = decode({
+      ...withoutChoice,
+      ...(command.autoSettle === "never" ? { autoSettle: "never" } : {}),
+      version: current.version + 1,
+    });
+    threads[index] = next;
+    return next;
+  }
   const verb = command.kind?.match(
     /^(snooze|wake|complete|reopen|pin)-(chat|work|code)-thread$/,
   )?.[1];

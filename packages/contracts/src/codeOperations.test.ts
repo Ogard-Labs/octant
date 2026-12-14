@@ -4,7 +4,10 @@ import {
   decodeCodeConversationPage,
   decodeCodeTurnReviewPreview,
   decodeCodeConversationWindow,
+  decodeCodeConversationTurnSteps,
+  decodeCodeConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
+  MAX_CODE_TURN_STEPS_PAGE_SIZE,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_TURN_CHANGED_PATHS,
   decodeCodeOperationCommand,
@@ -1191,6 +1194,19 @@ describe("Code operation contracts", () => {
         turns: [{ ...page.turns[0]!, executionPolicy: "plan" }],
       }).turns[0],
     ).toMatchObject({ executionPolicy: "plan" });
+    // A cut reply is named on the turn; a turn that was not cut carries nothing.
+    expect(
+      decodeCodeConversationPage({
+        ...page,
+        turns: [{ ...page.turns[0]!, assistantTruncated: true }],
+      }).turns[0],
+    ).toMatchObject({ assistantTruncated: true });
+    expect(() =>
+      decodeCodeConversationPage({
+        ...page,
+        turns: [{ ...page.turns[0]!, assistantTruncated: false }],
+      }),
+    ).toThrow();
     expect(() =>
       decodeCodeConversationPage({ ...page, turns: [{ ...page.turns[0], providerPayload: {} }] }),
     ).toThrow();
@@ -1255,6 +1271,35 @@ describe("Code operation contracts", () => {
       { limit: 20, after: ids.operation },
     ]) {
       expect(() => decodeCodeConversationWindowRequest(invalid)).toThrow();
+    }
+  });
+
+  it("bounds one page of a turn's steps and the request for it", () => {
+    const step = {
+      kind: "tool",
+      toolCallId: ids.content,
+      toolName: "Read",
+      state: "completed",
+    } as const;
+    expect(
+      decodeCodeConversationTurnSteps({ steps: [step], nextCursor: 1, truncated: true }),
+    ).toEqual({ steps: [step], nextCursor: 1, truncated: true });
+    expect(() =>
+      decodeCodeConversationTurnSteps({
+        steps: Array.from({ length: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 }, () => step),
+        truncated: false,
+      }),
+    ).toThrow();
+    expect(decodeCodeConversationTurnStepsRequest({ after: 0, limit: 256 })).toEqual({
+      after: 0,
+      limit: 256,
+    });
+    for (const invalid of [
+      { after: -1, limit: 10 },
+      { after: 0, limit: 0 },
+      { after: 0, limit: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 },
+    ]) {
+      expect(() => decodeCodeConversationTurnStepsRequest(invalid)).toThrow();
     }
   });
 

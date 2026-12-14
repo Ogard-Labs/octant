@@ -44,6 +44,8 @@ import { MOBILE_COPY } from "../copy";
 import { fonts, radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
+import { pullRequestRef } from "../inbox/keptPages";
+import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -224,7 +226,7 @@ export function PullRequestDetailScreen(props: {
 }) {
   const { colors } = useTheme();
   const { health, transportForHost } = useMobileSession();
-  const { rows: threadRows, refresh: refreshThreads } = useMobileThreads();
+  const { rows: threadRows, refresh: refreshThreads, keptPages } = useMobileThreads();
   const { startCodeThreadFromPullRequest } = useNewThread();
   const { hostId, target: switchTarget } = props.pullRequest;
   const transport = transportForHost(hostId);
@@ -240,6 +242,11 @@ export function PullRequestDetailScreen(props: {
     props.pullRequest.siblingRows ?? [],
   );
   const [detailView, setDetailView] = useState<CodeProjectPullRequestDetailView | undefined>();
+  // What is drawn now, read where a state updater's timing cannot be relied on.
+  const detailViewNow = useRef(detailView);
+  detailViewNow.current = detailView;
+  // When the detail on screen is the page saved on this phone, read last at this time.
+  const [savedAt, setSavedAt] = useState<string | undefined>();
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | undefined>();
   const [refreshing, setRefreshing] = useState(false);
@@ -305,6 +312,7 @@ export function PullRequestDetailScreen(props: {
       snapshotStaleRef.current = nextInitialStale;
       setSnapshotStale(nextInitialStale);
       setPendingNewHeadSha(undefined);
+      setSavedAt(undefined);
       setDraftLineComments([]);
       setEditingLineTarget(undefined);
       setLineCommentDraft("");
@@ -344,6 +352,24 @@ export function PullRequestDetailScreen(props: {
     [switchTarget.projectId, transport],
   );
 
+  // The page saved on this phone stands in for a detail the computer cannot give.
+  const showSavedPage = useCallback(async () => {
+    if (keptPages === undefined) return;
+    const kept = await keptPages.pullRequestPage(hostId, pullRequestRef(switchTarget));
+    if (kept === undefined) return;
+    if (detailViewNow.current !== undefined) return;
+    detailViewNow.current = kept.page.view;
+    snapshotStaleRef.current = true;
+    setDetailView(kept.page.view);
+    setSnapshotStale(true);
+    setSavedAt(kept.savedAt);
+    setDetailError(undefined);
+  }, [hostId, keptPages, switchTarget]);
+
+  useEffect(() => {
+    if (transport === undefined) void showSavedPage();
+  }, [showSavedPage, transport]);
+
   const loadAll = useCallback(
     async (refresh: boolean) => {
       if (transport === undefined) return;
@@ -367,7 +393,9 @@ export function PullRequestDetailScreen(props: {
         }
         if (loadGeneration.current !== run) return;
         if (detailRead.status === "ready") {
+          detailViewNow.current = detailRead.view;
           setDetailView(detailRead.view);
+          setSavedAt(undefined);
           setDetailError(undefined);
           if (detailRead.view.detail.state === "observed") {
             loadedHeadShaRef.current = detailRead.view.detail.headSha;
@@ -381,16 +409,28 @@ export function PullRequestDetailScreen(props: {
           }
         } else {
           setDetailError(detailRead.message);
+          // The saved page stands in only for a computer out of reach; one that
+          // answered and refused leaves no page of this pull request behind.
+          if (detailRead.status === "unavailable") void showSavedPage();
+          else void keptPages?.forgetPullRequestPage(hostId, pullRequestRef(switchTarget));
         }
 
         const listRead = await listMobilePullRequests(transport, { refresh });
         if (loadGeneration.current !== run) return;
+        let matched: CodeProjectPullRequestRow | undefined;
         if (listRead.status === "ready") {
           setSiblingRows(listRead.rows);
-          const matched = listRead.rows.find(
+          matched = listRead.rows.find(
             (entry) => pullRequestKey({ hostId, row: entry }) === prIdentity,
           );
           if (matched !== undefined) setRow(matched);
+        }
+        if (detailRead.status === "ready" && detailRead.view.detail.state === "observed") {
+          const kept = matched ?? props.pullRequest.row;
+          void keptPages?.notePullRequestPage(hostId, pullRequestRef(switchTarget), {
+            view: detailRead.view,
+            ...(kept === undefined ? {} : { row: kept }),
+          });
         }
 
         const detailFresh =
@@ -433,7 +473,17 @@ export function PullRequestDetailScreen(props: {
         }
       }
     },
-    [healthStale, hostId, loadGuide, prIdentity, switchTarget, transport],
+    [
+      healthStale,
+      hostId,
+      keptPages,
+      loadGuide,
+      prIdentity,
+      props.pullRequest.row,
+      showSavedPage,
+      switchTarget,
+      transport,
+    ],
   );
 
   useEffect(() => {
@@ -1454,6 +1504,15 @@ export function PullRequestDetailScreen(props: {
         }
         testID="mobile-pr-detail"
       >
+        {savedAt !== undefined ? (
+          <ListSection testID="mobile-pull-request-saved-page">
+            <ListNote
+              icon="time-outline"
+              last
+              text={MOBILE_COPY.savedPage(relativeTimeLabel(savedAt))}
+            />
+          </ListSection>
+        ) : null}
         <View style={styles.lead}>
           <View style={styles.stateRow}>
             <Text style={[styles.stateBadge, { backgroundColor: stateFill }]}>

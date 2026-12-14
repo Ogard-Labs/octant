@@ -35,6 +35,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { RemoteCodePullRequest } from "./RemoteThreadTools";
 import { RemoteCodeSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
@@ -309,6 +310,64 @@ describe("RemoteWorkspace", () => {
     expect(navigation).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Host brief" })).toBeInTheDocument();
     expect(bootstrap).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("re-reads Work navigation after a change notice for a person-paired browser, and not on a five-second timer", async () => {
+    vi.useFakeTimers();
+    let threads: ReturnType<typeof hostCreatedThread>[] = [];
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap({ threads }));
+    const navigation = vi.fn(async () => ({ threads, runtime: [] }));
+    const quiet: MachineChangeRevisions = {
+      computerUse: 0,
+      chatNavigation: 0,
+      workNavigation: 0,
+      codeNavigation: 0,
+      projects: 0,
+      extensions: 0,
+      imageJobs: 0,
+      browserCaptures: 0,
+      toolApprovals: 0,
+      threadFollowUps: 0,
+      threadMessageQueue: 0,
+      todos: 0,
+      canvasChoiceAnswers: 0,
+      accessActivity: 0,
+      changeNotices: 0,
+    };
+    const clients = workClients({ bootstrap, navigation });
+    const view = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={clients}
+        connected
+        machineChanges={quiet}
+        mode="work"
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    threads = [hostCreatedThread()];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(navigation).not.toHaveBeenCalled();
+
+    view.rerender(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={clients}
+        connected
+        machineChanges={{ ...quiet, workNavigation: 1 }}
+        mode="work"
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(navigation).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Host brief" })).toBeInTheDocument();
     vi.useRealTimers();
   });
 

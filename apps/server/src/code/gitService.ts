@@ -8,6 +8,7 @@ import type { GitMutationPort, GitMutationResult, GitTreeSnapshot } from "./gitM
 import type {
   GitBranchComparisonResult,
   GitDiffOptions,
+  GitIncomingResult,
   GitObservation,
   GitObservationPort,
   GitObservationResult,
@@ -52,6 +53,14 @@ interface ObservationPort {
     signal?: AbortSignal,
   ) => Promise<GitTreeChangesResult>;
   readCapturedFile?: GitObservationPort["readCapturedFile"];
+  /**
+   * Optional: an observation fake without it leaves everything a turn
+   * received from upstream in its comparison.
+   */
+  readIncoming?: (
+    input: Parameters<GitObservationPort["readIncoming"]>[0],
+    signal?: AbortSignal,
+  ) => Promise<GitIncomingResult>;
   readTreeDiff?: (
     input: Parameters<GitObservationPort["readTreeDiff"]>[0],
     signal?: AbortSignal,
@@ -61,6 +70,16 @@ interface ObservationPort {
 }
 
 export type GitCapturedChangesResult = GitTreeChangesResult & {
+  /**
+   * What the checkout received from upstream while the turn ran, when HEAD
+   * moved that way. `excluded` says its files are left out of `changes` and
+   * the patch; false means every one of them was also edited, so they stay.
+   */
+  readonly incoming?: {
+    readonly head: string;
+    readonly commits: number;
+    readonly excluded: boolean;
+  };
   readonly capture?: {
     readonly from: string;
     readonly to: string;
@@ -642,6 +661,12 @@ export class GitService {
       readonly captureCurrent?: () => boolean | Promise<boolean>;
       /** Re-read immediately before the queued capture writes; the grant can drop to Plan while waiting. */
       readonly resolveExecutionPolicy?: () => ProviderExecutionPolicy | undefined;
+      /**
+       * The checkout's HEAD when the earlier capture was taken. When HEAD has
+       * moved because upstream's commits came in, the files they changed are
+       * left out of the comparison.
+       */
+      readonly startHead?: string;
     },
     signal?: AbortSignal,
   ): Promise<GitCapturedChangesResult> {
@@ -691,14 +716,31 @@ export class GitService {
           !(await captureCurrent())
         )
           return { status: "unavailable" };
-        const changes = await read(comparison, signal);
-        if (input.includeDiff !== true) return changes;
+        const received =
+          input.startHead === undefined
+            ? undefined
+            : await this.#observation.readIncoming?.(
+                { ...comparison, startHead: input.startHead },
+                signal,
+              );
+        const incoming = received?.status === "found" ? received : undefined;
+        const exclude = incoming?.exclude;
+        const labelled = incoming === undefined ? {} : { incoming: incomingOf(incoming) };
+        const changes = await read(
+          exclude === undefined ? comparison : { ...comparison, exclude },
+          signal,
+        );
+        if (input.includeDiff !== true) return { ...changes, ...labelled };
         if (changes.status !== "ready" || readDiff === undefined || !(await captureCurrent()))
           return { status: "unavailable" };
-        const patch = await readDiff(comparison, signal);
+        const patch = await readDiff(
+          exclude === undefined ? comparison : { ...comparison, exclude },
+          signal,
+        );
         if (patch.status !== "ready" || !(await captureCurrent())) return { status: "unavailable" };
         return {
           ...changes,
+          ...labelled,
           capture: { from: input.from, to: now.snapshot.worktree, diff: patch.diff },
         };
       } finally {
@@ -1071,4 +1113,16 @@ function mutationPolicy(executionPolicy: ProviderExecutionPolicy | undefined): {
   readonly executionPolicy?: ProviderExecutionPolicy;
 } {
   return executionPolicy === undefined ? {} : { executionPolicy };
+}
+
+function incomingOf(incoming: {
+  readonly head: string;
+  readonly commits: number;
+  readonly exclude: ReadonlySet<string>;
+}) {
+  return {
+    head: incoming.head,
+    commits: incoming.commits,
+    excluded: incoming.exclude.size > 0,
+  };
 }

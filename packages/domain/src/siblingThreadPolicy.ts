@@ -14,7 +14,7 @@ import {
   MAX_SIBLING_THREAD_LIST_ROWS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
-  MAX_SIBLING_THREAD_WAIT_MS,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
   decodeProjectId,
   decodeRemoteSiblingThreadReference,
   decodeSiblingThreadId,
@@ -517,10 +517,18 @@ export function decideSiblingThreadCall(input: {
   return { status: "admitted" };
 }
 
-/** How long one `wait` blocks: the caller's timeout within the bound, or the default. */
-export function siblingThreadWaitMs(requested: number | undefined): number {
-  if (requested === undefined || !Number.isFinite(requested)) return DEFAULT_SIBLING_THREAD_WAIT_MS;
-  return Math.min(Math.max(Math.trunc(requested), 0), MAX_SIBLING_THREAD_WAIT_MS);
+/**
+ * How long one `wait` blocks: the caller's timeout, or the default, within the
+ * person's wait limit.
+ */
+export function siblingThreadWaitMs(
+  requested: number | undefined,
+  limitMs: number = DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
+): number {
+  if (requested === undefined || !Number.isFinite(requested)) {
+    return Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, limitMs);
+  }
+  return Math.min(Math.max(Math.trunc(requested), 0), limitMs);
 }
 
 /**

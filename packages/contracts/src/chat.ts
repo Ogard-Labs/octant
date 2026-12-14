@@ -69,6 +69,7 @@ import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canva
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { LinearIssueContextRequest } from "./linearIssueContext";
 import { ThreadMentionIds } from "./threadMentionIdentity";
+import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
 import { TrackerMentions } from "./trackerMention";
 import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
@@ -424,6 +425,11 @@ export const ChatAttempt = Schema.Struct({
   toolSteps: Schema.optional(ThreadToolStepList),
   /** Whether the attempt called more tools than `toolSteps` keeps. */
   toolStepsTruncated: Schema.optional(Schema.Boolean),
+  /**
+   * How many calls past the limit got no row, when the host counted them.
+   * Absent on a host that does not count, which is not the same as zero.
+   */
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   childObservations: Schema.optional(ProviderChildObservationState),
   /**
    * The attempt's cumulative time in private reasoning, measured from the
@@ -542,6 +548,14 @@ export const ChatTurn = Schema.Struct({
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
   /** Helpers' questions the host steered into this turn while it ran, in arrival order. */
   steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
+  /**
+   * Messages the person sent while this turn ran, which its runtime took into
+   * it, in the order they were said. The journaled `thread.message-steered@1`
+   * record is the source; this is its projection. Clients read answers with
+   * decodeHostAnswer, which drops unknown fields, so older phones and browsers
+   * keep decoding.
+   */
+  steeredMessages: Schema.optional(ThreadMessagesSteeredIntoTurn),
   createdAt: UtcTimestamp,
 })
 
@@ -726,6 +740,12 @@ export const CompleteChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("complete-chat-thread"),
   ...ChatThreadCommandFields,
 });
+/** Choose whether the host may settle this thread on its own. `default` lifts Never. */
+export const SetChatThreadAutoSettleCommand = Schema.Struct({
+  kind: Schema.Literal("set-chat-thread-auto-settle"),
+  ...ChatThreadCommandFields,
+  autoSettle: Schema.Literals(["default", "never"]),
+});
 export const ReopenChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("reopen-chat-thread"),
   ...ChatThreadCommandFields,
@@ -787,6 +807,8 @@ export const SetChatThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: Schema.Literal("set-chat-thread-usage-limit-handoff"),
   ...ChatThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
+  /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+  continuesTurn: Schema.optional(Schema.Boolean),
 });
 
 /**
@@ -1164,6 +1186,7 @@ export const ChatCommand = Schema.Union([
   MoveChatThreadCommand,
   ChangeChatThreadLifecycleCommand,
   CompleteChatThreadCommand,
+  SetChatThreadAutoSettleCommand,
   ReopenChatThreadCommand,
   SnoozeChatThreadCommand,
   SnoozeChatThreadAtUsageResetCommand,
@@ -1447,6 +1470,9 @@ export const ChatNavigation = Schema.Struct({
   threads: Schema.Array(ChatNavigationThread).check(
     Schema.isMaxLength(MAX_CHAT_NAVIGATION_THREADS),
   ),
+  /** Sent only to a reader that asks for pages, when older Chats were left out. */
+  truncated: Schema.optional(Schema.Literal(true)),
+  nextCursor: Schema.optional(Schema.String),
 });
 export type ChatNavigation = typeof ChatNavigation.Type;
 
@@ -1535,6 +1561,8 @@ export const ChatAttemptToolStepChanged = Schema.Struct({
   attemptId: ChatAttemptId,
   toolStep: Schema.optional(ThreadToolStep),
   toolStepsTruncated: Schema.optional(Schema.Literal(true)),
+  /** The calls past the limit counted so far, restated whole; see `ChatAttempt`. */
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   /**
    * The attempt's cumulative reasoning total, restated; absent when the
    * frame carries a step change only. Never reasoning text.

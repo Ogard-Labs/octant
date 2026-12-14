@@ -11,7 +11,7 @@ const checkoutId = "00000000-0000-4000-8000-000000000912" as CodeCheckoutId;
 const mentionClient: FileMentionClient = {
   complete: async () =>
     [
-      { path: "src/inside.ts", kind: "file" },
+      { path: "src/deep/plan.ts", kind: "file" },
       { path: "/Users/me/notes/plan.md", kind: "file" },
     ] as never,
   resolve: async () => ({ mentions: [], unavailable: [] }),
@@ -42,12 +42,12 @@ function Harness() {
 }
 
 describe("useCodePathMentions", () => {
-  it("offers a file in an extra folder by its absolute path and ignores the host's relative hits", async () => {
+  it("offers a file in an extra folder by its absolute path and the checkout files the host ranked", async () => {
     render(<Harness />);
 
     await waitFor(() =>
       expect(screen.getByLabelText("candidates")).toHaveTextContent("/Users/me/notes/plan.md"),
     );
-    expect(screen.getByLabelText("candidates")).not.toHaveTextContent("src/inside.ts");
+    expect(screen.getByLabelText("candidates")).toHaveTextContent("src/deep/plan.ts");
   });
 });

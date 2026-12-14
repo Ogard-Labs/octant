@@ -14,6 +14,10 @@ struct DirectNotification: Equatable {
   let title: String
   let body: String
   let deepLink: String
+  /// The action the notification offers: `review` on an approval, `reply` on a
+  /// waiting or completed thread, nothing on the rest. Both only open the
+  /// thread, so a notification stays awareness and never authority.
+  let category: String?
 }
 
 enum DirectNotificationParser {
@@ -52,6 +56,14 @@ enum DirectNotificationParser {
     if kind == "move-waiting" {
       guard threadId == nil, mode == nil else { return nil }
       deepLink = "octant://hosts/\(hostId)/moves"
+    } else if kind == "test" {
+      // A test names no thread; it opens the computer's own page.
+      guard threadId == nil, mode == nil else { return nil }
+      deepLink = "octant://hosts/\(hostId)"
+    } else if kind == "held-summary" {
+      // Completions the host held back are counted, not named; the Inbox shows them.
+      guard threadId == nil, mode == nil else { return nil }
+      deepLink = "octant://inbox"
     } else if kind == "device-joined" {
       guard threadId == nil, mode == nil else { return nil }
       deepLink = "octant://hosts/\(hostId)/new-devices"
@@ -81,8 +93,32 @@ enum DirectNotificationParser {
       kind: kind,
       title: title,
       body: body,
-      deepLink: deepLink
+      deepLink: deepLink,
+      category: category(for: kind)
     )
+  }
+
+  /// Set from the checked kind, never read from the payload, so an alert whose
+  /// metadata failed the checks cannot carry an action.
+  static func category(for kind: String) -> String? {
+    switch kind {
+    case "approval-needed": return "review"
+    case "waiting", "completion": return "reply"
+    default: return nil
+    }
+  }
+
+  /// Whether a thread link points at this host's thread, so an alert about the
+  /// thread already on screen can be listed without a banner.
+  static func isAbout(deepLink: String, hostId: String, threadId: String) -> Bool {
+    guard !hostId.isEmpty, !threadId.isEmpty,
+      let path = deepLink.split(separator: "?", maxSplits: 1).first
+    else { return false }
+    let parts = path.split(separator: "/").map(String.init)
+    // octant: hosts <hostId> threads [<mode>] <threadId>
+    guard parts.count >= 5, parts[1] == "hosts", parts[2] == hostId, parts[3] == "threads"
+    else { return false }
+    return parts.last == threadId
   }
 
   /// A thread or host id goes into a link, so it holds only characters a path

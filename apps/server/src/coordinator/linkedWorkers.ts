@@ -126,13 +126,22 @@ export class LinkedWorkers {
     const grants = new Map(
       [...new Set(linked.targets.map((target) => target.member))]
         .filter((member) => computers.has(member))
-        .map((member) => [member, this.#remote.grant(member)]),
+        .map((member) => [
+          member,
+          {
+            current: this.#remote.captureLink(member),
+            offer: this.#remote.grant(member),
+          },
+        ]),
     );
     const open = this.#journal.workers(callerThreadId).filter(active);
     const candidates = await Promise.all(
       linked.targets.map(async (target) => {
-        const answer = await grants.get(target.member);
-        const offered = answer?.status === "granted" ? answer.response.workerProjects : undefined;
+        const grant = grants.get(target.member);
+        if (grant === undefined) return [];
+        const answer = await grant.offer;
+        if (answer.status !== "granted") return [];
+        const offered = answer.response.workerProjects;
         const project = offered?.projects.find(
           (candidate) => candidate.projectId === target.projectId && candidate.mode === mode,
         );
@@ -141,6 +150,7 @@ export class LinkedWorkers {
         return [
           {
             member: target.member,
+            current: grant.current,
             projectId: project.projectId,
             name: project.name,
             count,
@@ -155,12 +165,15 @@ export class LinkedWorkers {
         "No selected computer offers that kind of Project for workers. Check list for reachable computers and their workerProjects.",
       );
     const { member, projectId } = selected;
+    const linkChanged = () => refused("The link changed. Review this computer and start again.");
+    if (!selected.current()) return linkChanged();
     if (input.ask) {
       const summary = `Start a ${mode} worker on ${JSON.stringify(computers.get(member))} (${member}), Project ${JSON.stringify(selected.name)} (${projectId}), at most ${input.level}?\n${input.title}\n${input.prompt}`;
       if (Buffer.byteLength(summary) > MAX_CODE_OPERATION_SUMMARY_BYTES)
         return refused("Shorten the worker request so the whole assignment fits in its approval.");
       if ((await linked.askApproval?.(summary, linked.signal)) !== "approved")
         return refused("The linked worker was not approved.");
+      if (!selected.current()) return linkChanged();
     }
     if (!linked.current() || linked.signal?.aborted)
       return refused("This coordinator can no longer start the worker.");

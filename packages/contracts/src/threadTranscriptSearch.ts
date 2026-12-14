@@ -162,3 +162,24 @@ export const ThreadSearch = Schema.Struct({
 export type ThreadSearch = typeof ThreadSearch.Type;
 
 export const decodeThreadSearch = Schema.decodeUnknownSync(ThreadSearch, STRICT_DECODE_OPTIONS);
+
+/**
+ * How many matches one in-thread Find reads from the host. A thread has one
+ * match per turn, so this is far above the 50 a search across threads keeps.
+ */
+export const MAX_THREAD_FIND_MATCHES = 500;
+
+/**
+ * Search narrowed to one thread with `thread=<mode>:<id>`: the same hits as a
+ * search across threads, up to `MAX_THREAD_FIND_MATCHES`, in the order the
+ * host ranks them. Only a thread the caller lists is searched.
+ */
+export const ThreadFind = Schema.Struct({
+  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  scope: ThreadSearchScope,
+  hits: Schema.Array(ThreadSearchHit).check(Schema.isMaxLength(MAX_THREAD_FIND_MATCHES)),
+  truncated: Schema.Boolean,
+  unavailable: Schema.Array(Schema.Literals(["chat", "work", "code"])),
+});
+export type ThreadFind = typeof ThreadFind.Type;
+export const decodeThreadFind = Schema.decodeUnknownSync(ThreadFind, STRICT_DECODE_OPTIONS);

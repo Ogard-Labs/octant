@@ -17,12 +17,16 @@ import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AntigravityStatusLineBridge,
+  antigravityQuotaFamily,
+  antigravityRefusalUsageLimit,
   antigravityStatusLineLimits,
   canonicalAntigravityWindowId,
   makeAntigravityStatusLineUsageFacts,
   parseAntigravityStatusLinePayload,
   parseAntigravityUsageCommandPayload,
+  readAntigravityRefusalUsageLimit,
   runAntigravityUsageCommand,
+  type AntigravityStatusLineReading,
 } from "./antigravityStatusLineUsage";
 
 const instanceId = "11111111-1111-4111-8111-111111111111" as ProviderInstanceId;
@@ -614,5 +618,90 @@ while true; do sleep 1; done
     });
     expect(() => danglingBridge.connect()).toThrow(/dangling symlink/i);
     expect(lstatSync(danglingLink).isSymbolicLink()).toBe(true);
+  });
+});
+
+describe("Antigravity refusal quota classification", () => {
+  const now = new Date("2026-12-13T10:00:00.000Z");
+  const reading = (
+    buckets: AntigravityStatusLineReading["buckets"],
+  ): AntigravityStatusLineReading => ({
+    recordedAt: now.toISOString() as UtcTimestamp,
+    buckets,
+  });
+  const at = (iso: string) => iso as UtcTimestamp;
+
+  it("calls a Gemini refusal a usage limit when a Gemini bucket reads empty, with the later reset when both are spent", () => {
+    const result = antigravityRefusalUsageLimit(
+      reading([
+        { id: "gemini-5h", remainingFraction: 0, resetsAt: at("2026-12-13T12:00:00.000Z") },
+        { id: "gemini-weekly", remainingFraction: 0, resetsAt: at("2026-12-17T00:00:00.000Z") },
+        { id: "3p-5h", remainingFraction: 1 },
+      ]),
+      "gemini-3-pro",
+      now,
+    );
+    expect(result).toEqual({ kind: "exhausted", resetsAt: "2026-12-17T00:00:00.000Z" });
+    expect(antigravityQuotaFamily("Gemini-3-pro")).toBe("gemini");
+    expect(antigravityQuotaFamily("claude-sonnet-4-5")).toBe("claude_gpt");
+    expect(antigravityQuotaFamily("gpt-oss-120b")).toBe("claude_gpt");
+  });
+
+  it("does not call a Gemini refusal a usage limit when only the Claude and GPT bucket is spent", () => {
+    const buckets = [
+      { id: "gemini-5h", remainingFraction: 0.4 },
+      { id: "3p-5h", remainingFraction: 0, resetsAt: at("2026-12-13T12:00:00.000Z") },
+    ];
+    expect(antigravityRefusalUsageLimit(reading(buckets), "gemini-3-pro", now)).toBeUndefined();
+    expect(antigravityRefusalUsageLimit(reading(buckets), "claude-sonnet-4-5", now)).toEqual({
+      kind: "exhausted",
+      resetsAt: "2026-12-13T12:00:00.000Z",
+    });
+  });
+
+  it("does not call a refusal a usage limit for a model of neither quota family or when every bucket has quota left", () => {
+    const spent = [{ id: "gemini-5h", remainingFraction: 0 }];
+    expect(antigravityRefusalUsageLimit(reading(spent), "auto", now)).toBeUndefined();
+    expect(
+      antigravityRefusalUsageLimit(
+        reading([{ id: "gemini-5h", remainingFraction: 0.2 }]),
+        "gemini-3-pro",
+        now,
+      ),
+    ).toBeUndefined();
+    expect(
+      antigravityRefusalUsageLimit(
+        reading([
+          { id: "gemini-5h", remainingFraction: 0, resetsAt: at("2026-12-13T09:00:00.000Z") },
+        ]),
+        "gemini-3-pro",
+        now,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("reads quota fresh with a five second limit and treats a failed read as no limit", async () => {
+    let timeoutMs: number | undefined;
+    const ok = await readAntigravityRefusalUsageLimit({
+      binaryPath: "agy",
+      modelId: "gemini-3-pro",
+      signal: new AbortController().signal,
+      now: () => now,
+      runUsageCommand: async (options) => {
+        timeoutMs = options.timeoutMs;
+        return reading([{ id: "gemini-5h", remainingAmount: 0 }]);
+      },
+    });
+    expect(timeoutMs).toBe(5_000);
+    expect(ok).toEqual({ kind: "exhausted" });
+    const failed = await readAntigravityRefusalUsageLimit({
+      binaryPath: "agy",
+      modelId: "gemini-3-pro",
+      signal: new AbortController().signal,
+      runUsageCommand: async () => {
+        throw new Error("boom");
+      },
+    });
+    expect(failed).toBeUndefined();
   });
 });

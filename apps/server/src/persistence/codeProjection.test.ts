@@ -18,9 +18,13 @@ import {
   readCodeFileReferencesByContentId,
   readCodeRuntimeWork,
   readCodeRuntimeWorks,
+  readCodeRuntimeWorksForThreads,
+  readCodeCheckoutsById,
   readCodeSettings,
   readCodeThread,
   readCodeThreads,
+  readArchivedCodeThreads,
+  readListedCodeThreads,
   readCodeThreadActivity,
   readCodeThreadView,
   reconcileCodeRestart,
@@ -445,6 +449,142 @@ describe("reconcileCodeRestart", () => {
       }
     },
   );
+
+  it("reads many threads' work records and checkouts in one statement each, the same rows the per-thread reads give", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      for (const [id, state] of [
+        [ids.runtimeNewer, "completed"],
+        [ids.runtimeAmbiguous, "ambiguous"],
+      ] as const) {
+        journal.append({
+          aggregate: { aggregateType: "code-runtime", aggregateId: id },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: crypto.randomUUID(),
+              eventName: "code.runtime-work-updated@1",
+              eventVersion: 1,
+              correlationId: ids.correlation,
+              actor: { kind: "system" as const, actorId: ids.actor },
+              occurredAt: now,
+              payload: {
+                kind: "runtime-work-updated",
+                work: { id, threadId: ids.thread, kind: "git", state, updatedAt: now },
+              },
+            },
+          ],
+        });
+      }
+      const threadId = decodeCodeThreadId(ids.thread);
+      const unknown = Array.from({ length: 1_000 }, (_, index) =>
+        decodeCodeThreadId(`82000000-0000-4000-8000-${String(index).padStart(12, "0")}`),
+      );
+      const prepared: Array<string> = [];
+      const counted = {
+        ...connection,
+        prepare: (sql: string) => {
+          prepared.push(sql);
+          return connection.prepare(sql);
+        },
+      };
+
+      const few = readCodeRuntimeWorksForThreads(counted, [threadId]);
+      const fewStatements = prepared.length;
+      const many = readCodeRuntimeWorksForThreads(counted, [threadId, ...unknown]);
+
+      expect(many.get(ids.thread)).toEqual(readCodeRuntimeWorks(connection, threadId));
+      expect(few.get(ids.thread)).toEqual(many.get(ids.thread));
+      expect(many.get(String(unknown[0]))).toEqual([]);
+      expect(prepared.length - fewStatements).toBe(fewStatements);
+      expect(fewStatements).toBe(1);
+
+      const checkoutId = decodeCodeCheckoutId(ids.checkout);
+      const checkouts = readCodeCheckoutsById(connection, [
+        checkoutId,
+        decodeCodeCheckoutId("82000000-0000-4000-8000-0000000000ff"),
+      ]);
+      expect([...checkouts.keys()]).toEqual([ids.checkout]);
+      expect(checkouts.get(ids.checkout)).toEqual(readCodeCheckout(connection, checkoutId));
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("keeps the listed Code threads of a store with 5,000 archived ones under 3 MB", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      connection
+        .prepare(
+          `WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 6000),
+             keyed(n, id, lifecycle) AS (
+               SELECT n, '84000000-0000-4000-8000-' || printf('%012d', n),
+                 CASE WHEN n <= 1000 THEN 'active' ELSE 'archived' END FROM rows)
+           INSERT INTO code_thread_projection
+             (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+              aggregate_version, updated_at, last_sequence)
+           SELECT keyed.id, source.project_id, source.checkout_id, keyed.lifecycle, source.schema_version,
+                  json_set(source.thread_json, '$.id', keyed.id, '$.lifecycle', keyed.lifecycle),
+                  source.aggregate_version, source.updated_at, source.last_sequence
+           FROM keyed, code_thread_projection AS source WHERE source.thread_id = ?`,
+        )
+        .run(ids.thread);
+
+      const listed = readListedCodeThreads(connection);
+
+      expect(listed).toHaveLength(1_001);
+      expect(JSON.stringify(listed).length).toBeLessThan(3 * 1024 * 1024);
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("lists only threads that are not archived and pages the archived ones newest first", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      const clone = (index: number, lifecycle: string, updatedAt: string) =>
+        connection
+          .prepare(
+            `INSERT INTO code_thread_projection
+               (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+                aggregate_version, updated_at, last_sequence)
+             SELECT ?, project_id, checkout_id, ?, schema_version,
+                    json_set(thread_json, '$.id', ?, '$.lifecycle', ?, '$.updatedAt', ?),
+                    aggregate_version, ?, last_sequence
+             FROM code_thread_projection WHERE thread_id = ?`,
+          )
+          .run(
+            `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+            lifecycle,
+            `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+            lifecycle,
+            updatedAt,
+            updatedAt,
+            ids.thread,
+          );
+      for (let index = 1; index <= 5; index += 1) {
+        clone(index, "archived", `2026-01-0${index}T00:00:00.000Z`);
+      }
+      clone(6, "archived", "2026-01-05T00:00:00.000Z");
+      const listed = readListedCodeThreads(connection);
+      const first = readArchivedCodeThreads(connection, { limit: 3 });
+      const last = first.at(-1);
+      const second = readArchivedCodeThreads(connection, {
+        limit: 10,
+        before: { updatedAt: String(last?.updatedAt), id: String(last?.id) },
+      });
+
+      expect(listed.map((thread) => String(thread.id))).toEqual([ids.thread]);
+      expect(first.map((thread) => String(thread.id).slice(-1))).toEqual(["5", "6", "4"]);
+      expect(second.map((thread) => String(thread.id).slice(-1))).toEqual(["3", "2", "1"]);
+      expect(readCodeThreads(connection)).toHaveLength(7);
+    } finally {
+      connection.close();
+    }
+  });
 
   it("keeps turn order and leaves an unresolved outcome unresolved", () => {
     const { connection, journal } = openStore();

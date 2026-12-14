@@ -1,9 +1,5 @@
-import {
-  CodeBootstrap,
-  WorkThreadBootstrap,
-  type PermissionMode,
-  decodeHostAnswer,
-} from "@octant/contracts";
+import { type PermissionMode } from "@octant/contracts";
+import { readHostCodeSettings, readHostWorkSettings } from "./hostSettings";
 import { threadAccessOf, workAccessOfPermissionMode } from "@octant/domain";
 import { failureMessage, type OpenedLocalControlSession } from "./localControl";
 
@@ -58,12 +54,11 @@ export async function runSettingsCliCommand(input: {
   const { command, session, stdout, stderr } = input;
   if (command.action === "sandbox") return await runSandboxDefault(input, command);
   if (!command.work) {
-    const bootstrap = await session.send({ path: "/api/code/bootstrap", method: "GET" });
-    if (bootstrap.status !== 200) {
-      stderr.write(`${failureMessage(bootstrap, "Code settings are unavailable on this host.")}\n`);
+    const { response, settings } = await readHostCodeSettings(session);
+    if (settings === undefined) {
+      stderr.write(`${failureMessage(response, "Code settings are unavailable on this host.")}\n`);
       return 1;
     }
-    const settings = decodeHostAnswer(CodeBootstrap)(bootstrap.body).settings;
     const access = threadAccessOf(command.mode);
     const executed = await session.send({
       path: "/api/code/commands",
@@ -87,14 +82,9 @@ export async function runSettingsCliCommand(input: {
     );
     return 0;
   }
-  const bootstrap = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
-  if (bootstrap.status !== 200) {
-    stderr.write(`${failureMessage(bootstrap, "Work settings are unavailable on this host.")}\n`);
-    return 1;
-  }
-  const settings = decodeHostAnswer(WorkThreadBootstrap)(bootstrap.body).settings;
+  const { response, settings } = await readHostWorkSettings(session);
   if (settings === undefined) {
-    stderr.write("Work settings are unavailable on this host.\n");
+    stderr.write(`${failureMessage(response, "Work settings are unavailable on this host.")}\n`);
     return 1;
   }
   const access = workAccessOfPermissionMode(command.mode);
@@ -136,12 +126,11 @@ async function runSandboxDefault(
     ? `New ${command.work ? "Work" : "Code"} threads at Full access now keep the sandbox: no prompts, writes stay in the Project folder, secret files stay closed. Codex and Octant Harness models only; other providers refuse such a thread.\n`
     : `New ${command.work ? "Work" : "Code"} threads at Full access now run with no sandbox.\n`;
   if (!command.work) {
-    const bootstrap = await session.send({ path: "/api/code/bootstrap", method: "GET" });
-    if (bootstrap.status !== 200) {
-      stderr.write(`${failureMessage(bootstrap, "Code settings are unavailable on this host.")}\n`);
+    const { response, settings } = await readHostCodeSettings(session);
+    if (settings === undefined) {
+      stderr.write(`${failureMessage(response, "Code settings are unavailable on this host.")}\n`);
       return 1;
     }
-    const settings = decodeHostAnswer(CodeBootstrap)(bootstrap.body).settings;
     const executed = await session.send({
       path: "/api/code/commands",
       method: "POST",
@@ -160,11 +149,7 @@ async function runSandboxDefault(
     stdout.write(said);
     return 0;
   }
-  const bootstrap = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
-  const settings =
-    bootstrap.status === 200
-      ? decodeHostAnswer(WorkThreadBootstrap)(bootstrap.body).settings
-      : undefined;
+  const { settings } = await readHostWorkSettings(session);
   if (settings === undefined) {
     stderr.write("Work settings are unavailable on this host.\n");
     return 1;

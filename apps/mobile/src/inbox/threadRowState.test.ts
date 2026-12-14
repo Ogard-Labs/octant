@@ -18,6 +18,7 @@ import {
   projectMonogram,
   pullRequestChip,
   pullRequestSpoken,
+  settledThreadNoticeText,
   THREAD_ROW_KINDS,
   threadRowState,
   threadPullRequestStatus,
@@ -66,8 +67,7 @@ describe("a thread row's state", () => {
     ).toMatchObject({ kind: "asking", word: "Decision" });
   });
 
-  it("names a failure, a requested change and a review in words", () => {
-    expect(threadRowState(row({ status: "failed" }), now)).toMatchObject({ word: "Failed" });
+  it("names a requested change and a review in words", () => {
     expect(threadRowState(row({ reviewState: "changes-requested" }), now)).toMatchObject({
       word: "Changes requested",
     });
@@ -84,7 +84,60 @@ describe("a thread row's state", () => {
     });
     expect(threadRowState(row({ unread: true, live: "working" }), now).kind).toBe("working");
     expect(threadRowState(row({ unread: true, live: "needs-input" }), now).kind).toBe("asking");
-    expect(threadRowState(row({ unread: true, status: "failed" }), now).word).toBe("Failed");
+  });
+
+  it("reads Limited with its reset time until the reset passes, then falls through", () => {
+    const limited = row({ limited: { resetsAt: "2026-11-25T14:00:00.000Z" } });
+    expect(threadRowState(limited, now)).toEqual({
+      kind: "limited",
+      word: "Limited",
+      spoken: "Limited, resets in 2h",
+      age: "2h",
+    });
+    // The provider named no reset, or the stop is a billing one no clock clears.
+    expect(threadRowState(row({ limited: {} }), now)).toMatchObject({
+      kind: "limited",
+      word: "Limited",
+      spoken: "Limited",
+      age: "11m",
+    });
+    const afterReset = new Date("2026-11-25T14:00:01.000Z");
+    expect(threadRowState(limited, afterReset).kind).toBe("idle");
+    // A question or approval is more urgent than a limit.
+    expect(
+      threadRowState(
+        row({ limited: {}, waitingAsk: { label: "Approval", text: "Run npm test" } }),
+        now,
+      ).kind,
+    ).toBe("asking");
+  });
+
+  it("reads Waiting from the host's waiting-since fact, only while nothing running or asking outranks it", () => {
+    const waiting = row({ waitingSince: "2026-11-25T11:54:00.000Z" });
+    expect(threadRowState(waiting, now)).toEqual({
+      kind: "waiting",
+      word: "Waiting",
+      spoken: "Waiting, 6m",
+      age: "6m",
+    });
+    expect(threadRowState({ ...waiting, live: "working" }, now).kind).toBe("working");
+    expect(threadRowState({ ...waiting, live: "needs-input" }, now).kind).toBe("asking");
+    // It ranks last: a thread whose turn finished unread says so first.
+    expect(threadRowState({ ...waiting, unread: true }, now).kind).toBe("finished");
+  });
+
+  it("never shows a status from the words in the lifecycle text", () => {
+    for (const status of ["failed", "error", "waiting for approval", "interrupted by user"])
+      expect(threadRowState(row({ status }), now)).toMatchObject({ kind: "idle", word: "11m" });
+    expect(threadRowState(row({ status: "error", unread: true }), now).kind).toBe("finished");
+  });
+
+  it("says Needs you for a Code thread the host records as waiting or interrupted, as the desktop does", () => {
+    for (const status of ["waiting", "interrupted"])
+      expect(threadRowState(row({ status }), now)).toMatchObject({
+        kind: "asking",
+        word: "Needs you",
+      });
   });
 
   it("says Working while a turn runs, and is spoken with how long it has run", () => {
@@ -96,6 +149,26 @@ describe("a thread row's state", () => {
     });
   });
 
+  it("reads Failed when the host says the latest turn failed, and never from the status text", () => {
+    expect(threadRowState(row({ latestTurnFailed: true }), now)).toMatchObject({
+      kind: "failed",
+      word: "Failed",
+      spoken: "Turn failed",
+    });
+    expect(threadRowState(row({ status: "error: failed to run" }), now).kind).toBe("idle");
+  });
+
+  it("ranks Failed below Limited and Working, and above a finished turn", () => {
+    const resets = "2026-11-25T14:00:00.000Z";
+    expect(
+      threadRowState(row({ latestTurnFailed: true, limited: { resetsAt: resets } }), now).kind,
+    ).toBe("limited");
+    expect(threadRowState(row({ latestTurnFailed: true, live: "working" }), now).kind).toBe(
+      "working",
+    );
+    expect(threadRowState(row({ latestTurnFailed: true, unread: true }), now).kind).toBe("failed");
+  });
+
   it("shows a quiet thread's age", () => {
     expect(threadRowState(row(), now)).toMatchObject({ kind: "idle", word: "11m" });
   });
@@ -105,13 +178,40 @@ describe("a thread row's state", () => {
       word: "Needs you",
       age: "11m",
     });
-    expect(threadRowState(row({ status: "failed" }), now).age).toBe("11m");
   });
 
   it("shows how long ago a settled thread settled, whatever its last turn left", () => {
     expect(
-      threadRowState(row({ status: "failed", completedAt: "2026-11-23T12:00:00.000Z" }), now),
+      threadRowState(row({ latestTurnFailed: true, completedAt: "2026-11-23T12:00:00.000Z" }), now),
     ).toEqual({ kind: "settled", word: "2d", spoken: "Settled 2d ago", age: "2d" });
+  });
+});
+
+describe("a settled row's cause", () => {
+  it("names the rule that settled the thread in its spoken text, and nothing for a person's own Settle", () => {
+    const settled = { completedAt: "2026-11-23T12:00:00.000Z" } as const;
+    expect(threadRowState(row({ ...settled, settledBy: "pull-request-merged" }), now).spoken).toBe(
+      "Settled 2d ago, its pull request merged",
+    );
+    expect(threadRowState(row({ ...settled, settledBy: "person" }), now).spoken).toBe(
+      "Settled 2d ago",
+    );
+  });
+});
+
+describe("a settled thread's notice", () => {
+  it("says when the thread settled and why, as the desktop's notice does, and nothing for a thread still in play", () => {
+    const settled = { completedAt: "2026-11-23T12:00:00.000Z" } as const;
+    expect(
+      settledThreadNoticeText(row({ ...settled, settledBy: "pull-request-merged" }), now),
+    ).toBe("Settled 2d ago · its pull request merged");
+    expect(settledThreadNoticeText(row({ ...settled, settledBy: "person" }), now)).toBe(
+      "Settled 2d ago",
+    );
+    expect(settledThreadNoticeText(row(), now)).toBeUndefined();
+    expect(settledThreadNoticeText(row({ completedAt: "2026-11-25T11:59:58.000Z" }), now)).toBe(
+      "Settled just now",
+    );
   });
 });
 
@@ -123,6 +223,8 @@ describe("a row state's ink", () => {
         asking: colors.warning,
         "changes-requested": colors.danger,
         failed: colors.danger,
+        limited: colors.warning,
+        waiting: colors.textTertiary,
         finished: colors.success,
         "in-review": colors.textTertiary,
         approved: colors.success,
@@ -144,6 +246,8 @@ describe("a row state's ink", () => {
     expect(THREAD_ROW_PRESENTATION.approved).toMatchObject(REVIEW_PRESENTATION.approved);
     expect(THREAD_ROW_PRESENTATION.working).toMatchObject(THREAD_STATUS_PRESENTATION.working);
     expect(THREAD_ROW_PRESENTATION.finished).toMatchObject(THREAD_STATUS_PRESENTATION.unread);
+    expect(THREAD_ROW_PRESENTATION.limited).toMatchObject(THREAD_STATUS_PRESENTATION.limited);
+    expect(THREAD_ROW_PRESENTATION.waiting).toMatchObject(THREAD_STATUS_PRESENTATION.waiting);
     expect(THREAD_ROW_PRESENTATION.sending).toMatchObject(THREAD_STATUS_PRESENTATION.waiting);
   });
 

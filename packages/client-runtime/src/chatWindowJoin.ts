@@ -1,0 +1,106 @@
+import type { ChatThreadView, ChatThreadWindow } from "@octant/contracts/chat";
+import { prependEarlierTurns, refreshNewestTurns } from "@octant/domain";
+
+type ChatTurnView = ChatThreadView["turns"][number];
+
+export const chatTurnKey = (turn: ChatTurnView): string => String(turn.id);
+
+/**
+ * The view a set of kept turns needs: thread-wide facts from `head`, and the
+ * bodies, attachments, sources, and route receipts of the kept turns from
+ * either view, `head` winning. What belongs to no turn yet (an attachment
+ * waiting for the next message, a route receipt whose turn was never
+ * accepted) comes from `head` alone, because only the newest read knows it.
+ */
+export function joinChatViews(
+  head: ChatThreadView,
+  other: ChatThreadView,
+  turns: ReadonlyArray<ChatTurnView>,
+): ChatThreadView {
+  const kept = new Set(turns.map(chatTurnKey));
+  const headTurns = new Set(head.turns.map(chatTurnKey));
+  const attachments = unionBy(head.attachments, other.attachments, (item) =>
+    String(item.id),
+  ).filter((attachment) =>
+    attachment.turnId === undefined
+      ? head.attachments.includes(attachment)
+      : kept.has(String(attachment.turnId)),
+  );
+  const citations = unionBy(head.citations, other.citations, (item) =>
+    String(item.citationId),
+  ).filter((citation) => kept.has(String(citation.turnId)));
+  const routeDecisions = unionBy(head.routeDecisions ?? [], other.routeDecisions ?? [], (item) =>
+    String(item.turnId),
+  ).filter(
+    (decision) =>
+      kept.has(String(decision.turnId)) ||
+      ((head.routeDecisions ?? []).includes(decision) && !headTurns.has(String(decision.turnId))),
+  );
+  const referenced = new Set<string>();
+  for (const turn of turns) {
+    referenced.add(String(turn.userMessageRef.contentId));
+    for (const attempt of turn.attempts) {
+      for (const reference of attempt.responseRefs) referenced.add(String(reference.contentId));
+      if (attempt.researchRef !== undefined) referenced.add(String(attempt.researchRef.contentId));
+    }
+  }
+  for (const citation of citations) {
+    if (citation.snippetRef !== undefined) referenced.add(String(citation.snippetRef.contentId));
+  }
+  const contents = unionBy(head.contents, other.contents, (item) => String(item.contentId)).filter(
+    (content) => referenced.has(String(content.contentId)),
+  );
+  const { routeDecisions: _headDecisions, ...rest } = head;
+  return {
+    ...rest,
+    turns,
+    contents,
+    attachments,
+    citations,
+    ...(routeDecisions.length === 0 ? {} : { routeDecisions }),
+  };
+}
+
+/**
+ * Join a freshly read newest window onto the newest turns the client holds.
+ * When the window's first turn is already held, the earlier pages stay;
+ * otherwise the two runs cannot be shown to touch, and the window replaces
+ * what was held, taking its own bound on earlier turns.
+ */
+export function refreshChatTail(
+  current: ChatThreadView,
+  currentHasEarlier: boolean,
+  newest: ChatThreadWindow,
+): { readonly view: ChatThreadView; readonly hasEarlier: boolean } {
+  const refreshed = refreshNewestTurns(current.turns, newest.view.turns, chatTurnKey);
+  if (refreshed.kind === "replaced") {
+    return { view: newest.view, hasEarlier: newest.hasEarlier };
+  }
+  return {
+    view: joinChatViews(newest.view, current, refreshed.turns),
+    hasEarlier: currentHasEarlier,
+  };
+}
+
+/** Put an earlier page above a run of turns. */
+export function prependChatPage(current: ChatThreadView, page: ChatThreadView): ChatThreadView {
+  return joinChatViews(current, page, prependEarlierTurns(current.turns, page.turns, chatTurnKey));
+}
+
+/** Put a later page below a run of turns. */
+export function appendChatPage(current: ChatThreadView, page: ChatThreadView): ChatThreadView {
+  const held = new Set(current.turns.map(chatTurnKey));
+  return joinChatViews(current, page, [
+    ...current.turns,
+    ...page.turns.filter((turn) => !held.has(chatTurnKey(turn))),
+  ]);
+}
+
+function unionBy<T>(
+  first: ReadonlyArray<T>,
+  second: ReadonlyArray<T>,
+  key: (item: T) => string,
+): ReadonlyArray<T> {
+  const seen = new Set(first.map(key));
+  return [...first, ...second.filter((item) => !seen.has(key(item)))];
+}

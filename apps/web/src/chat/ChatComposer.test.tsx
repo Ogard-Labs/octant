@@ -378,6 +378,25 @@ describe("ChatComposer", () => {
     expect(document.querySelector(".chat-composer--running")).not.toBeNull();
   });
 
+  it("tells assistive technology what Send does while a turn runs, as the send button does", () => {
+    const { unmount } = renderComposer({
+      isSending: true,
+      onStop: vi.fn(),
+      whileTurnRuns: "steer",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Response is streaming. Sending puts your message into the running turn.",
+    );
+    expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeVisible();
+    unmount();
+
+    renderComposer({ isSending: true, onStop: vi.fn(), whileTurnRuns: "queue" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Response is streaming. Sending queues your message for the next turn.",
+    );
+    expect(screen.getByRole("button", { name: "Queue for the next turn" })).toBeVisible();
+  });
+
   it("says why Send is held in the prompt's description when no turn is running", () => {
     renderComposer({ isSending: false });
 

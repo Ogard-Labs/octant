@@ -522,8 +522,8 @@ export const CodeThread = Schema.Struct({
    */
   markedDoneAt: Schema.optional(UtcTimestamp),
   /**
-   * Every merged pull request the host has already accounted for when it put
-   * this thread away, those still visible first, at most 32. A thread a person takes back
+   * Every merged (or, under the closed rule, closed) pull request the host has
+   * already accounted for when it put this thread away, those still visible first, at most 32. A thread a person takes back
    * out of the Put away shelf stays out until a pull request merges that is
    * not here, whatever its number and whichever cache still shows the older
    * ones. Absent until a merge put the thread away.
@@ -533,6 +533,8 @@ export const CodeThread = Schema.Struct({
       Schema.Struct({
         baseRepository: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
         number: Schema.Int.check(Schema.isGreaterThan(0)),
+        /** Absent means the pull request merged. */
+        outcome: Schema.optional(Schema.Literal("closed")),
       }),
     ).check(Schema.isMaxLength(32)),
   ),
@@ -1389,6 +1391,11 @@ export const CodeCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("complete-code-thread"),
     ...CodeThreadCommandFields,
+  }) /** Choose whether the host may settle this thread on its own. `default` lifts Never. */,
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-auto-settle"),
+    ...CodeThreadCommandFields,
+    autoSettle: Schema.Literals(["default", "never"]),
   }) /** Brings a put-away thread back, and clears a person's Done mark. */,
   Schema.Struct({
     kind: Schema.Literal("reopen-code-thread"),
@@ -1516,6 +1523,8 @@ export const CodeCommand = Schema.Union([
     kind: Schema.Literal("set-code-thread-usage-limit-handoff"),
     ...CodeThreadCommandFields,
     providerInstanceId: Schema.optional(ProviderInstanceId),
+    /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+    continuesTurn: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-provider"),
@@ -2413,6 +2422,21 @@ export const CodeNavigation = Schema.Struct({
 });
 export type CodeNavigation = typeof CodeNavigation.Type;
 
+/** The most archived threads one archive read answers. */
+export const MAX_ARCHIVED_THREADS_PAGE = 100;
+
+/**
+ * One page of archived threads, newest first. Navigation and bootstrap leave
+ * archived threads out so a list stops growing with history; this read pages
+ * them for the Archive page and search. `nextCursor` is opaque and present only
+ * while older archived threads remain.
+ */
+export const CodeArchivedThreads = Schema.Struct({
+  threads: Schema.Array(CodeThread).check(Schema.isMaxLength(MAX_ARCHIVED_THREADS_PAGE)),
+  nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+});
+export type CodeArchivedThreads = typeof CodeArchivedThreads.Type;
+
 export const CodeEventFrame = Schema.Struct({
   threadId: CodeThreadId,
   sequence: GlobalSequence.check(Schema.isGreaterThan(0)),
@@ -2523,6 +2547,10 @@ export const decodeCodeWorktreeRefsListed = Schema.decodeUnknownSync(
 export const decodeCodeFailure = Schema.decodeUnknownSync(CodeFailure, STRICT_DECODE_OPTIONS);
 export const decodeCodeBootstrap = Schema.decodeUnknownSync(CodeBootstrap, STRICT_DECODE_OPTIONS);
 export const decodeCodeNavigation = Schema.decodeUnknownSync(CodeNavigation, STRICT_DECODE_OPTIONS);
+export const decodeCodeArchivedThreads = Schema.decodeUnknownSync(
+  CodeArchivedThreads,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeCodeNavigationRuntime = Schema.decodeUnknownSync(
   CodeNavigationRuntime,
   STRICT_DECODE_OPTIONS,

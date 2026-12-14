@@ -1,10 +1,15 @@
-// The hub's lookups of a member by its listener address, against a real hub
-// and spoke: the removal guard reads the roster the hub keeps while its role
-// is off, and a signed hello is believed only while the role is on.
+// Exercise standalone installations and older roster entries on private listeners.
 
 import { afterEach, describe, expect, it } from "vitest";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
-import { hubMemberAt, rosterListsListener } from "./memberHello";
+import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts/remote-access";
+import { createPinnedHubTransport } from "./pinnedHubTransport";
+import {
+  identifyInstalledComputer,
+  readMemberHello,
+  hubMemberAt,
+  rosterListsListener,
+} from "./memberHello";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -26,6 +31,65 @@ async function joinSpoke(hub: HubTestHost, spoke: HubTestHost) {
 }
 
 describe("a member found by its listener address", () => {
+  it("verifies an installed computer through its private listener without enrolling either host", async () => {
+    const network = new HubTestNetwork();
+    const target = await startHubTestHost({
+      name: "Devbox",
+      address: "100.101.102.105",
+      network,
+      cleanups,
+    });
+    const endpoint = target.direct.endpoint();
+    if (!endpoint) throw Error("Listener unavailable");
+    const transport = createPinnedHubTransport(network.networkFor("100.101.102.103"));
+    const input = {
+      address: target.address,
+      port: 8443,
+      version: "0.1.0",
+      output: "Origin " + target.origin + "\nKey pin " + target.listener.tlsPin,
+      transport,
+      now: Date.now,
+      protocolVersion: REMOTE_ACCESS_PROTOCOL_VERSION,
+    };
+    expect(
+      await identifyInstalledComputer({
+        ...input,
+        output: input.output + "\nOrigin " + target.origin,
+      }),
+    ).toBeUndefined();
+    expect(
+      await identifyInstalledComputer({
+        ...input,
+        output: "Origin " + target.origin + "\nKey pin sha256-" + "A".repeat(43),
+      }),
+    ).toBeUndefined();
+    expect(await identifyInstalledComputer({ ...input, version: "1.0.0" })).toBeUndefined();
+    expect(
+      await identifyInstalledComputer({ ...input, output: input.output + "!" }),
+    ).toBeUndefined();
+    const proof = await identifyInstalledComputer(input);
+    expect(proof).toEqual({
+      hostId: target.hostId,
+      fingerprint: endpoint.fingerprint,
+      pin: target.listener.tlsPin,
+    });
+    if (!proof) throw Error("Missing identity");
+    const member = {
+      memberId: String(proof.hostId),
+      origin: target.origin,
+      pin: proof.pin,
+      identityKeyFingerprint: proof.fingerprint,
+    };
+    expect(await readMemberHello({ member, transport, now: Date.now })).toMatchObject({
+      status: "read",
+      buildVersion: "0.1.0",
+    });
+    expect(
+      await readMemberHello({ member: { ...member, memberId: "other" }, transport, now: Date.now }),
+    ).toEqual({ status: "unproven" });
+    expect(target.direct.inventory().links).toEqual([]);
+    expect(target.hub.status().enabled).toBe(false);
+  }, 60000);
   it("stays listed for removal while the hub role is off, though no hello is believed from it then", async () => {
     const network = new HubTestNetwork();
     const hub = await startHubTestHost({

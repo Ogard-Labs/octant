@@ -1,3 +1,4 @@
+import { MIN_STALL_SPAN_MS, stallAttribution, type StallAttribution } from "../stallAttribution";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 
 /** Statements slower than this are logged unless `OCTANT_SLOW_STATEMENT_MS` says otherwise. */
@@ -93,6 +94,7 @@ export function instrumentSqlite(
   connection: SqliteConnection,
   options: SlowStatementOptions = slowStatementOptionsFromEnvironment(),
   tally: Pick<SlowStatementTally, "record"> = slowStatementTally,
+  spans: Pick<StallAttribution, "recordSpan"> = stallAttribution,
 ): SqliteConnection {
   const now = options.now ?? (() => performance.now());
   const time = <A>(sql: string, run: () => A): A => {
@@ -100,7 +102,10 @@ export function instrumentSqlite(
     try {
       return run();
     } finally {
-      const durationMs = now() - start;
+      const end = now();
+      const durationMs = end - start;
+      // Short statements are dropped by the ring itself, before any shape is built.
+      if (durationMs >= MIN_STALL_SPAN_MS) spans.recordSpan("sql", start, end, statementShape(sql));
       if (durationMs > options.thresholdMs) {
         tally.record(durationMs);
         options.log?.(

@@ -58,6 +58,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   readCodeThread,
   readCodeThreads,
+  readListedCodeThreads,
   readCodePlannerDesignation,
   readCodePlannerProposals,
 } from "../persistence/codeProjection";
@@ -283,6 +284,14 @@ function agentProfile(overrides: Partial<AgentProfile> = {}): AgentProfile {
 }
 
 describe("CodeService reads", () => {
+  it("answers the same settings on their own as the bootstrap carries", async () => {
+    const fixture = serviceFixture({ threads: [thread()] });
+
+    expect(fixture.service.settings()).toEqual(
+      (await fixture.service.bootstrap(ids.window)).settings,
+    );
+  });
+
   it("returns Machine-owned thread navigation before the client selects a Project", async () => {
     const allowed = thread();
     const otherProject = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
@@ -590,6 +599,103 @@ describe("CodeService reads", () => {
     expect(fixture.checkouts.observe).not.toHaveBeenCalled();
     expect(fixture.roots.resolve).not.toHaveBeenCalled();
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("answers navigation for 1,000 threads with each row's own work and checkout", async () => {
+    const otherCheckout = decodeCodeCheckoutIdentity({
+      id: testUuid(9_001),
+      repositoryId,
+      kind: "existing-worktree",
+      availability: "available",
+      head: { kind: "branch", name: "feature/other", oid: "e".repeat(40) },
+      observedAt: now,
+    });
+    const threads = Array.from({ length: 1_000 }, (_, index) =>
+      thread({
+        id: decodeCodeThreadId(testUuid(10_000 + index)),
+        checkoutId: index % 3 === 0 ? otherCheckout.id : checkout.id,
+        title: `Thread ${index}`,
+      }),
+    );
+    const fixture = serviceFixture({ threads, allCheckouts: [checkout, otherCheckout] });
+    const work = (threadId: string, kind: "provider-turn" | "terminal", n: number) => ({
+      work: decodeCodeRuntimeWork({
+        id: testUuid(50_000 + n),
+        threadId,
+        kind,
+        state: "running",
+        updatedAt: now,
+      }),
+      firstSequence: n,
+    });
+    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => {
+      const index = Number(String(threadId).slice(-12)) - 10_000;
+      return [
+        ...(index % 2 === 0 ? [work(String(threadId), "provider-turn", index)] : []),
+        ...(index % 7 === 0 ? [work(String(threadId), "terminal", 1_000 + index)] : []),
+      ];
+    });
+
+    const { runtime } = await fixture.service.navigation(ids.window);
+
+    // The read count is constant: one statement each for the works and the
+    // checkouts, however many threads the list holds.
+    expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(1);
+    expect(runtime).toHaveLength(1_000);
+    runtime.forEach((row, index) => {
+      expect(String(row.threadId)).toBe(String(threads[index]?.id));
+      expect(row.executing).toBe(index % 2 === 0);
+      expect(row.runningTerminalCount ?? 0).toBe(index % 7 === 0 ? 1 : 0);
+      expect(row.checkoutChip?.label).toBe(index % 3 === 0 ? "feature/other" : "feature/phase-7");
+    });
+  });
+
+  it("reads the checkouts of 1,000 listed threads in a constant number of reads", async () => {
+    const threads = Array.from({ length: 1_000 }, (_, index) =>
+      thread({ id: decodeCodeThreadId(testUuid(30_000 + index)), title: `Thread ${index}` }),
+    );
+    const fixture = serviceFixture({ threads });
+
+    await fixture.service.bootstrap(ids.window);
+
+    // One read for the checkout recovery and one for the rows' chips.
+    expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves an archived thread out of navigation and bootstrap, still lists it for search, and pages it through the archive read", async () => {
+    const live = thread({ title: "Live" });
+    const archived = Array.from({ length: 3 }, (_, index) =>
+      thread({
+        id: decodeCodeThreadId(testUuid(20_000 + index)),
+        lifecycle: "archived",
+        title: `Archived ${index}`,
+        updatedAt: `2026-01-0${index + 1}T00:00:00.000Z` as never,
+      }),
+    );
+    const fixture = serviceFixture({ threads: [live, ...archived] });
+
+    const navigation = await fixture.service.navigation(ids.window);
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const searchable = await fixture.service.listSearchableThreads(ids.window);
+    const first = await fixture.service.archivedThreads(ids.window, { limit: 2 });
+    const second = await fixture.service.archivedThreads(ids.window, {
+      limit: 2,
+      ...(first.nextCursor === undefined ? {} : { before: first.nextCursor }),
+    });
+
+    expect(navigation.threads.map((row) => row.title)).toEqual(["Live"]);
+    expect(bootstrap.threads.map((row) => row.title)).toEqual(["Live"]);
+    expect(searchable.map((row) => row.title).sort()).toEqual([
+      "Archived 0",
+      "Archived 1",
+      "Archived 2",
+      "Live",
+    ]);
+    expect(first.threads.map((row) => row.title)).toEqual(["Archived 2", "Archived 1"]);
+    expect(first.nextCursor).toBeDefined();
+    expect(second.threads.map((row) => row.title)).toEqual(["Archived 0"]);
+    expect(second.nextCursor).toBeUndefined();
   });
 
   it("names the visible threads that are their Project's designated planner", async () => {
@@ -1530,6 +1636,7 @@ describe("CodeService commands", () => {
         journal,
         readCodeThread: (id: CodeThreadId) => readCodeThread(connection, id),
         readCodeThreads: () => readCodeThreads(connection),
+        readListedCodeThreads: () => readListedCodeThreads(connection),
         readProject: (id: ProjectId) => ({ ...project, id }),
       });
       return { ...fixture, connection, journal };
@@ -8029,6 +8136,25 @@ function serviceFixture(
   const checkoutList = options.allCheckouts ?? [options.checkout ?? checkout];
   const persistence = {
     readCodeSettings: vi.fn(() => undefined),
+    readCodeRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<CodeThreadId>) => {
+      // Answers from the per-thread read, so a test that shapes one shapes both.
+      const byThread = new Map<string, ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>>();
+      for (const threadId of threadIds) {
+        byThread.set(String(threadId), persistence.readCodeRuntimeWorks(threadId));
+      }
+      return byThread;
+    }),
+    readCodeCheckoutsById: vi.fn((checkoutIds: ReadonlyArray<string>) => {
+      const byId = new Map<
+        string,
+        NonNullable<ReturnType<CodePersistencePort["readCodeCheckout"]>>
+      >();
+      for (const checkoutId of checkoutIds) {
+        const found = persistence.readCodeCheckout(checkoutId);
+        if (found !== undefined) byId.set(String(checkoutId), found);
+      }
+      return byId;
+    }),
     readProject: vi.fn(() => options.project),
     readProviderInstance: vi.fn(
       (_instanceId: string) => undefined as ReturnType<ProviderInstanceReader>,
@@ -8046,6 +8172,26 @@ function serviceFixture(
       threads.some((candidate) => String(candidate.id) === threadId) ? ["code" as const] : [],
     ),
     readCodeThreads: vi.fn(() => threads),
+    readListedCodeThreads: vi.fn(() => threads.filter((entry) => entry.lifecycle !== "archived")),
+    readArchivedCodeThreads: vi.fn(
+      (page: {
+        readonly before?: { readonly updatedAt: string; readonly id: string };
+        readonly limit: number;
+      }) =>
+        threads
+          .filter((entry) => entry.lifecycle === "archived")
+          .sort(
+            (a, b) =>
+              b.updatedAt.localeCompare(a.updatedAt) || String(a.id).localeCompare(String(b.id)),
+          )
+          .filter(
+            (entry) =>
+              page.before === undefined ||
+              entry.updatedAt < page.before.updatedAt ||
+              (entry.updatedAt === page.before.updatedAt && String(entry.id) > page.before.id),
+          )
+          .slice(0, page.limit),
+    ),
     readCodeThreadActivity: vi.fn(
       () => options.activity ?? ([] as ReturnType<CodePersistencePort["readCodeThreadActivity"]>),
     ),
@@ -8439,6 +8585,99 @@ describe("completing and snoozing a Code thread", () => {
     });
   });
 
+  it("keeps a thread set to Never in the list when its pull request merges or its agent finishes, and still lets a person settle it", async () => {
+    const pr42 = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof pr42, right: typeof pr42) => left.number === right.number;
+    const never = serviceFixture({
+      threads: [thread({ autoSettle: "never" })],
+      putAwayWhenDone: () => true,
+    });
+    expect(never.service.putAwayMergedThread(ids.thread, [pr42], same)).toEqual({
+      status: "skipped",
+      reason: "never",
+    });
+    expect(never.service.settleFinishedThread(ids.thread)).toEqual({
+      status: "skipped",
+      reason: "never",
+    });
+    const marked = await never.service.execute(ids.window, {
+      kind: "mark-code-thread-done",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in marked)) throw new Error("expected the marked thread");
+    expect(marked.thread.markedDoneAt).toBe(now);
+    expect(marked.thread).not.toHaveProperty("completedAt");
+
+    const settledByPerson = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
+    await expect(
+      settledByPerson.service.execute(ids.window, {
+        kind: "complete-code-thread",
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
+    ).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { completedAt: now, settledBy: "person", autoSettle: "never" },
+    });
+  });
+
+  it("lets a person set and lift Never, and keeps the choice through Un-settle", async () => {
+    const fixture = serviceFixture({
+      threads: [thread({ completedAt: decodeUtcTimestamp(now), settledBy: "agent" })],
+    });
+    const set = await fixture.service.execute(ids.window, {
+      kind: "set-code-thread-auto-settle",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      autoSettle: "never",
+    });
+    expect(set).toMatchObject({
+      kind: "thread-updated",
+      thread: { autoSettle: "never", version: 2 },
+    });
+
+    const reopened = await fixture.service.execute(ids.window, {
+      kind: "reopen-code-thread",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in reopened)) throw new Error("expected the reopened thread");
+    expect(reopened.thread).not.toHaveProperty("completedAt");
+    expect(reopened.thread).not.toHaveProperty("settledBy");
+
+    const lifted = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
+    const result = await lifted.service.execute(ids.window, {
+      kind: "set-code-thread-auto-settle",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      autoSettle: "default",
+    });
+    if (!("thread" in result)) throw new Error("expected the updated thread");
+    expect(result.thread).not.toHaveProperty("autoSettle");
+  });
+
+  it("records why the host settled a thread", async () => {
+    const pr42 = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof pr42, right: typeof pr42) => left.number === right.number;
+    const append = (service: ReturnType<typeof serviceFixture>) =>
+      (
+        service.persistence.journal.append.mock.calls.at(-1)?.[0] as {
+          events: Array<{ payload: { thread: Record<string, unknown> } }>;
+        }
+      ).events[0]?.payload.thread;
+    const merged = serviceFixture();
+    merged.service.putAwayMergedThread(ids.thread, [pr42], same);
+    expect(append(merged)?.settledBy).toBe("pull-request-merged");
+    const closed = serviceFixture();
+    closed.service.putAwayMergedThread(ids.thread, [{ ...pr42, outcome: "closed" }], same);
+    expect(append(closed)?.settledBy).toBe("pull-request-closed");
+    expect(append(closed)?.putAwayForPullRequests).toEqual([{ ...pr42, outcome: "closed" }]);
+    const finished = serviceFixture();
+    finished.service.settleFinishedThread(ids.thread);
+    expect(append(finished)?.settledBy).toBe("finished-report");
+  });
+
   it("puts a thread away once for its merged pull request, as the host, and not again after the person takes it back", async () => {
     const pr41 = { baseRepository: "acme/app", number: 41 };
     const pr42 = { baseRepository: "acme/app", number: 42 };
@@ -8475,6 +8714,15 @@ describe("completing and snoozing a Code thread", () => {
       events: Array<{ payload: { thread: Record<string, unknown> } }>;
     };
     expect(afterLaterMerge.events[0]?.payload.thread.putAwayForPullRequests).toEqual([pr41, pr42]);
+
+    // A pull request that was closed, taken back and then reopened and merged
+    // is a new reason to settle: the closed record does not cover the merge.
+    const reopened = serviceFixture({
+      threads: [thread({ putAwayForPullRequests: [{ ...pr42, outcome: "closed" }] })],
+    });
+    expect(reopened.service.putAwayMergedThread(ids.thread, [pr42], same)).toEqual({
+      status: "put-away",
+    });
 
     const running = serviceFixture();
     running.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
@@ -8859,6 +9107,49 @@ describe("completing and snoozing a Code thread", () => {
       });
     });
     expect(() => stuck.service.noteProviderTurnRequested(ids.thread)).toThrow();
+  });
+
+  it("settles a quiet Code thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {
+    const quiet = "2026-07-01T00:00:00.000Z";
+    const input = { afterDays: 7, now, readLastActivityAt: () => quiet };
+    const settled = serviceFixture({ threads: [thread()] });
+    expect(settled.service.settleInactiveThread(ids.thread, input)).toEqual({ status: "settled" });
+    expect(settled.persistence.journal.append).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            actor: expect.objectContaining({ kind: "system" }),
+            payload: expect.objectContaining({
+              thread: expect.objectContaining({ settledBy: "inactivity" }),
+            }),
+          }),
+        ],
+      }),
+    );
+
+    const never = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
+    expect(never.service.settleInactiveThread(ids.thread, input)).toEqual({
+      status: "skipped",
+      reason: "not-due",
+    });
+    const returned = serviceFixture({
+      threads: [thread({ unsettledAt: decodeUtcTimestamp(now) })],
+    });
+    expect(returned.service.settleInactiveThread(ids.thread, input)).toEqual({
+      status: "skipped",
+      reason: "not-due",
+    });
+    // A turn that ran after the sweep read the activity keeps the thread open.
+    const ranSince = serviceFixture({ threads: [thread()] });
+    expect(
+      ranSince.service.settleInactiveThread(ids.thread, {
+        ...input,
+        readLastActivityAt: () => now,
+      }),
+    ).toEqual({ status: "skipped", reason: "not-due" });
+    expect(never.persistence.journal.append).not.toHaveBeenCalled();
+    expect(returned.persistence.journal.append).not.toHaveBeenCalled();
+    expect(ranSince.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("archives a completed thread on the host's timer only once its completion is old enough", () => {
@@ -9542,7 +9833,8 @@ describe("moving a Code thread to another account", () => {
     const opted = thread({ usageLimitHandoff: { providerInstanceId: personal as never } });
     const fixture = limitedTurn(withAccounts(serviceFixture({ threads: [opted] })));
 
-    await fixture.service.handOffAfterUsageLimit(ids.thread);
+    // Without "and continue there" the handoff starts no turn: it asks nothing of the host.
+    await expect(fixture.service.handOffAfterUsageLimit(ids.thread)).resolves.toBeUndefined();
 
     const written = appendedThreads(fixture);
     expect(written[0]).toMatchObject({
@@ -9575,6 +9867,34 @@ describe("moving a Code thread to another account", () => {
     const again = limitedTurn(withAccounts(serviceFixture({ threads: [handled] })));
     await again.service.handOffAfterUsageLimit(ids.thread);
     expect(again.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("a thread with Hand off to and continue there asks the host to resend its stopped prompt once on the named account", async () => {
+    const opted = thread({
+      usageLimitHandoff: { providerInstanceId: personal as never, continuesTurn: true },
+    });
+    const fixture = limitedTurn(withAccounts(serviceFixture({ threads: [opted] })));
+
+    await expect(fixture.service.handOffAfterUsageLimit(ids.thread)).resolves.toEqual({
+      stopId: operationId,
+      toProviderInstanceId: personal,
+    });
+    const handedOff = appendedThreads(fixture)[1];
+    expect(handedOff?.usageLimitHandoff).toMatchObject({ continuesTurn: true });
+
+    // The outcome lands on the stop the handoff acted on and nowhere else.
+    const continuation = { kind: "continued", at: decodeUtcTimestamp(now) } as const;
+    fixture.persistence.readCodeThread.mockReturnValue(
+      decodeCodeThread({ ...opted, ...handedOff, version: 5 }),
+    );
+    const before = appendedThreads(fixture).length;
+    fixture.service.recordUsageLimitContinuation(ids.thread, "another-stop", continuation);
+    expect(appendedThreads(fixture)).toHaveLength(before);
+    fixture.service.recordUsageLimitContinuation(ids.thread, operationId, continuation);
+    expect(appendedThreads(fixture).at(-1)?.usageLimitHandoff?.last).toMatchObject({
+      kind: "handed-off",
+      continuation,
+    });
   });
 
   it("hands off when a running turn stops at a usage limit", async () => {

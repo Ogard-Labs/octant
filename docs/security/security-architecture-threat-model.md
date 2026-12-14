@@ -551,6 +551,17 @@ governed by external stacks.
   `CLAUDE_CODE_OAUTH_TOKEN`. A leftover helper-token envelope is deleted on upgrade.
 - Vibe disables its keyring lookup in the confined launch and receives its Mistral API key through
   Octant's `api-key` authentication instead.
+- **A Claude thread's runtime scratch is kept on disk.** Background-command output, which may
+  hold anything a command printed, and scratchpad files outlive a reboot under the data directory
+  instead of being emptied with `/tmp`
+  ([runtime scratch](../design/runtime-claude.md#runtime-scratch)). Controls: one 0700 folder per
+  thread, owned by the person and checked for links (`providerRuntimeScratch.ts`,
+  `prepareScratchRoot`). It is removed on archive, delete, purge and Leave no trace marking, and by
+  the host-start pass. A Leave no trace thread keeps only a per-launch folder removed at exit. It is
+  not part of a thread bundle or host export, which are cuts of the journal, and a Nightly import
+  does not copy it, since that copies only named folders. It is listed in the data map. Residual risk: the
+  person's own backups now include it, as they do attachments and worktrees. Exists today
+  (maintainer request, 2026-12-13).
 - **Version reads are confined; three readiness probes are not.** Every `--version` read prepares
   its launch through `prepareConfinedVersionProbe`
   (`apps/server/src/process/confinedVersionProbe.ts`): the six family reads

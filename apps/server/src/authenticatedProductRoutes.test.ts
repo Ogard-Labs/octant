@@ -675,6 +675,19 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  it("refuses a paired device below Full the thread list before the route sees it", async () => {
+    const dispatch = vi.fn(async () => Response.json({ ok: true }));
+    const product = createAuthenticatedProductDispatch({ dispatch });
+
+    expect(
+      classifyProductAction(new Request("https://octant.example/api/thread-list")),
+    ).toBeUndefined();
+    const response = await product(handoff("/api/thread-list"));
+
+    expect(response?.status).toBe(403);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it("lets a paired device read active work as it reads the thread boards, and change nothing there", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });

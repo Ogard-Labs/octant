@@ -257,7 +257,7 @@ import { useThreadFinishedReceipts } from "../finishedReceipts/FinishedReceiptPr
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
-import { approvalCallKind, approvalCallPreview } from "./codeControllerState";
+import { approvalCallKind, approvalCallPreview, readAllCodeTurnSteps } from "./codeControllerState";
 import type { ToolKind } from "../transcript/toolKinds";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
@@ -2746,6 +2746,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 }}
                 key={String(props.threadId)}
                 {...(revealKey === undefined ? {} : { revealKey })}
+                hostFind={{
+                  mode: "code",
+                  threadId: String(props.threadId),
+                  loadedTurns: loadedOperationIds,
+                }}
                 {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
                 listClassName="code-thread-workspace__transcript thread-column"
                 {...(confirmingRestore === undefined
@@ -2827,6 +2832,22 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       : undefined;
                   const split = recorded === undefined ? undefined : splitTurnTasks(recorded);
                   const activity = split?.activity;
+                  const stepsOperationId = message.operationId;
+                  // An inherited turn's steps are journaled under the thread it came
+                  // from; read through the fork, the host does not find the turn.
+                  const stepsThreadId = message.sourceThreadId ?? thread.id;
+                  const loadAllSteps =
+                    activity?.truncated === true &&
+                    stepsOperationId !== undefined &&
+                    codeClient?.turnSteps !== undefined
+                      ? () =>
+                          readAllCodeTurnSteps(
+                            codeClient,
+                            stepsThreadId,
+                            stepsOperationId,
+                            activity,
+                          )
+                      : undefined;
                   const turnTasks = split?.tasks ?? [];
                   const markedCheckpoint =
                     message.operationId === undefined
@@ -3204,6 +3225,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   message.status === "interrupted"
                                 }
                                 {...subagentWindowProp(subagentWindows.get(message.id))}
+                                {...(loadAllSteps === undefined ? {} : { loadAllSteps })}
                                 // A message with no operation has no recorded
                                 // activity, so no row asks under this turn id.
                                 connectorApps={{
@@ -3243,6 +3265,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               ) : (
                                 <p>{busy ? "Thinking…" : ""}</p>
                               )}
+                              {message.assistantTruncated === true ? (
+                                <p className="turn-activity__truncated">
+                                  This reply was cut short: only its first parts are kept.
+                                </p>
+                              ) : null}
                               {turnTasks.length === 0 ? null : (
                                 <ThreadTasksPanel
                                   tasks={{
@@ -3935,12 +3962,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       ? undefined
                       : "The conversation could not be moved. Nothing changed.";
                   }}
-                  onUsageLimitHandoffChange={async (providerInstanceId) => {
+                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
                       kind: "set-code-thread-usage-limit-handoff",
                       threadId: thread.id,
                       expectedVersion: thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
                     });
                     return result?.kind === "thread-updated"
                       ? undefined
@@ -4301,6 +4329,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               ...[
                 settledThreadNotice({
                   settledAt: view?.thread.completedAt,
+                  settledBy: view?.thread.settledBy,
                   onUnsettle: readOnly
                     ? undefined
                     : () => void props.controller.reopenThread(props.threadId),

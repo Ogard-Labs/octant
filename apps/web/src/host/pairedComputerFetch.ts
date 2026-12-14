@@ -14,8 +14,8 @@ import type { PairedComputersBridge } from "../shell/hostBridge";
  * window still builds and signs the request with its own device key; nothing
  * here sees a key.
  *
- * Replies arrive whole, not as a stream, so this carries the pairing, session,
- * and short product requests the main window makes of another computer.
+ * Browser watches and holds pull chunks as the viewer reads them. Other
+ * replies arrive whole, including a refusal to start a watch.
  */
 export function createPairedComputerFetch(
   bridge: Pick<PairedComputersBridge, "requestPairedComputer">,
@@ -44,6 +44,14 @@ export function createPairedComputerFetch(
       headers,
       ...(body === undefined ? {} : { body }),
     });
+    if (signal !== undefined) {
+      void answered.then(
+        (result) => {
+          if (signal.aborted) void result.readBrowserChunk?.(true).catch(() => undefined);
+        },
+        () => undefined,
+      );
+    }
     const answer = await (signal === undefined ? answered : raceAbort(answered, signal));
     if (answer.status === "unreachable") {
       // Keeps the stage it stopped at, so the window can say where it failed.
@@ -54,10 +62,27 @@ export function createPairedComputerFetch(
     if (answer.status !== "answered") throw new TypeError(answer.message);
     const bodyless =
       answer.httpStatus === 204 || answer.httpStatus === 205 || answer.httpStatus === 304;
-    const response = new Response(bodyless ? null : new Uint8Array(answer.body), {
-      status: answer.httpStatus,
-      headers: answer.headers.map(([name, value]) => [name, value]),
-    });
+    const read = answer.readBrowserChunk;
+    const response = new Response(
+      bodyless
+        ? null
+        : read === undefined
+          ? new Uint8Array(answer.body)
+          : new ReadableStream<Uint8Array>({
+              async pull(controller) {
+                const chunk = await read(false);
+                if (chunk === null) controller.close();
+                else controller.enqueue(chunk);
+              },
+              async cancel() {
+                await read(true);
+              },
+            }),
+      {
+        status: answer.httpStatus,
+        headers: answer.headers.map(([name, value]) => [name, value]),
+      },
+    );
     // Another of the computer's routes answered: the session that follows
     // stays on it, so the connection must know which one.
     if (answer.dialledOrigin !== undefined) markDialledOrigin(response, answer.dialledOrigin);

@@ -40,6 +40,7 @@ import {
   decodeHubRelayDevicesUpdate,
   decodeVisitorFetchRequest,
 } from "@octant/contracts";
+import type { DirectComputerLinks } from "./directComputerLinks";
 import type { FailoverService } from "./failoverService";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, HubLinkVerifier } from "./hubLink";
 import type { HubService } from "./hubService";
@@ -73,6 +74,7 @@ export const HUB_LINK_ROUTES = {
    * the provider-reported windows, never a credential, a thread or a cost.
    */
   usage: "/api/hub/usage",
+  computerUsage: "/api/computers/usage",
   /** The hub asks a spoke whether its person ticked Standby, when the person names it a standby. */
   standby: "/api/hub/standby",
   /** A member asks the hub, or a standby that is standing in, whether it is there. */
@@ -160,6 +162,7 @@ export interface HubLinkRouteOptions {
   readonly signIn: SignInService;
   readonly spokeSignIn: SpokeSignInService;
   /** This computer's provider plan-limit readings, as its own Limits view reads them. */
+  readonly usageLinks?: () => Pick<DirectComputerLinks, "has" | "authorizeUsage">;
   readonly readUsageLimits?: () => ProviderUsageLimitsSnapshot;
   /** Non-secret display names and driver kinds for provider accounts reported in `readUsageLimits`. */
   readonly readUsageProviders?: () => ReadonlyArray<{
@@ -276,6 +279,7 @@ export function createHubLinkRouteHandler(
         ? "PUT"
         : route === HUB_LINK_ROUTES.status ||
             route === HUB_LINK_ROUTES.usage ||
+            route === HUB_LINK_ROUTES.computerUsage ||
             route === HUB_LINK_ROUTES.guestRoster ||
             route === HUB_LINK_ROUTES.heartbeat ||
             route === HUB_LINK_ROUTES.publicForwardRelay
@@ -325,27 +329,43 @@ export function createHubLinkRouteHandler(
         : Response.json({ status }, { headers: NO_STORE });
     }
 
-    if (route === HUB_LINK_ROUTES.usage) {
-      const authenticated = options.spoke.authenticateHub({
-        header,
-        method: request.method,
-        path: route,
-        body,
-      });
-      if (authenticated.status === "refused") return refused(401, authenticated.kind);
-      // Off unless the person ticked Usage: the readings name this computer's
-      // provider accounts, which the Status item never lets the hub see.
-      const allowed = options.spoke.hubMayUse("usage");
-      if (allowed.status === "refused") return refused(403, allowed.kind);
+    if (route === HUB_LINK_ROUTES.usage || route === HUB_LINK_ROUTES.computerUsage) {
+      const links = options.usageLinks?.();
+      let used: (() => void) | undefined;
+      if (route === HUB_LINK_ROUTES.computerUsage) {
+        used = links?.authorizeUsage({
+          header,
+          publicKey: presentedKey,
+          method: request.method,
+          path: route,
+          body,
+        });
+        if (!used) return refused(403, "item-not-granted");
+      } else {
+        const authenticated = options.spoke.authenticateHub({
+          header,
+          method: request.method,
+          path: route,
+          body,
+        });
+        if (authenticated.status === "refused") return refused(401, authenticated.kind);
+        // An explicit link decision shadows even an older, wider membership grant.
+        if (links?.has(authenticated.principal.memberId)) return refused(403, "item-not-granted");
+        const allowed = options.spoke.hubMayUse("usage");
+        if (allowed.status === "refused") return refused(403, allowed.kind);
+      }
       if (options.readUsageLimits === undefined) return refused(404, "unavailable");
-      const providers = options.readUsageProviders?.();
-      return Response.json(
-        {
-          limits: encodeProviderUsageLimitsSnapshot(options.readUsageLimits()),
-          ...(providers === undefined ? {} : { providers }),
-        },
+      const limits = encodeProviderUsageLimitsSnapshot(options.readUsageLimits());
+      const reported = new Set(limits.entries.map((entry) => String(entry.providerInstanceId)));
+      const providers = options
+        .readUsageProviders?.()
+        .filter((provider) => reported.has(provider.id));
+      const response = Response.json(
+        { limits, ...(providers === undefined ? {} : { providers }) },
         { headers: NO_STORE },
       );
+      used?.();
+      return response;
     }
 
     if (route === HUB_LINK_ROUTES.roster) {

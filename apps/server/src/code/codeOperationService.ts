@@ -202,6 +202,8 @@ import type {
   ForgePullRequestOwnCommentsResult,
   ForgePullRequestSummaryResult,
 } from "./forgePullRequestPorts";
+import type { ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -1303,6 +1305,8 @@ export interface CodeOperationTurnPort {
      * level and never writes, for files the turn names by path.
      */
     readonly attachmentsFolder?: string;
+    /** Where the thread's runtime keeps its own scratch; absent is its default. */
+    readonly runtimeScratch?: ProviderRuntimeScratch;
     /** The selected MCP servers' tools, beside the host's own for this turn. */
     readonly extensionTools?: AppManagedToolSet;
     /** The host rechecks this after runtime preparation, before launching. */
@@ -1819,6 +1823,8 @@ export interface CodeOperationServiceOptions {
    * turn that names an attachment rather than silently sending it without.
    */
   readonly attachments?: CodeAttachmentStore;
+  /** Gives each local turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   /** Whether the thread's own provider and model can read an image. */
   readonly supportsAttachments?: (thread: CodeThread) => boolean;
   /**
@@ -8367,6 +8373,12 @@ export class CodeOperationService {
     const attachmentsFolder = serverThread
       ? undefined
       : this.#options.attachments?.threadFolder(command.threadId);
+    const runtimeScratch = serverThread
+      ? undefined
+      : await this.#options.runtimeScratch?.forLaunch({
+          mode: "code",
+          threadId: String(command.threadId),
+        });
     const turn = await this.#options.turns.start({
       windowId,
       thread,
@@ -8385,6 +8397,7 @@ export class CodeOperationService {
         : { sentContext }),
       ...(attachments.length === 0 ? {} : { attachments }),
       ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
+      ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
       ...(extensionTools === undefined ? {} : { extensionTools }),
       ...(admissionCurrent === undefined ? {} : { admissionCurrent }),
       ...(connectorTransferSignal === undefined ? {} : { connectorTransferSignal }),

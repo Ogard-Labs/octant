@@ -8,13 +8,13 @@ import { readBody, refused } from "./hubLinkRoutes";
 import type { PeerThreadsRefusal, PeerThreadsService } from "./peerThreadsService";
 
 export const PEER_THREADS_ROUTES = {
-  list: "/api/hub/peer/threads",
-  read: "/api/hub/peer/threads/read",
-  state: "/api/hub/peer/threads/state",
+  list: "/api/computers/threads",
+  read: "/api/computers/threads/read",
+  state: "/api/computers/threads/state",
   /** One thread action from another member's agent: start, send, steer, stop, and the rest. */
-  act: "/api/hub/peer/threads/act",
+  act: "/api/computers/threads/act",
   /** What the asking member's agents may do here: its own grant's items, never another's. */
-  grant: "/api/hub/peer/threads/grant",
+  grant: "/api/computers/threads/grant",
 } as const;
 
 type RouteValue = (typeof PEER_THREADS_ROUTES)[keyof typeof PEER_THREADS_ROUTES];

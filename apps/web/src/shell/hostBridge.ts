@@ -191,6 +191,7 @@ export interface RemoteAccessAdministrationBridge {
  * this window's requests over a connection held to it; a browser cannot.
  */
 export interface PairedComputersBridge {
+  readonly localEnvironment?: (enabled?: boolean) => Promise<boolean>;
   readonly pairWithPairingCode: (code: string) => Promise<PairedComputerOutcome>;
   readonly listPairedComputers: () => Promise<ReadonlyArray<PairedComputer>>;
   readonly forgetPairedComputer: (origin: string) => Promise<ForgetPairedComputerOutcome>;
@@ -204,9 +205,17 @@ export interface PairedComputersBridge {
     origin: string,
     outcome: "approved" | "abandoned",
   ) => Promise<SettlePairedComputerOutcome>;
-  readonly requestPairedComputer: (request: PairedComputerRequest) => Promise<PairedComputerAnswer>;
+  readonly requestPairedComputer: (request: PairedComputerRequest) => Promise<
+    PairedComputerAnswer & {
+      readonly readBrowserChunk?: (cancel: boolean) => Promise<Uint8Array | null>;
+    }
+  >;
   /** This app's choice to reach a computer through its hub when away; absent where the app cannot relay. */
   readonly setPairedComputerRelay?: PairedComputerRelayBridge["setPairedComputerRelay"];
+  readonly setPairedComputerRouteOrder?: (
+    origin: string,
+    order: ReadonlyArray<string> | "automatic",
+  ) => Promise<boolean>;
 }
 
 /**
@@ -269,6 +278,10 @@ function pairedComputersFrom(bridge: OctantHostBridge): PairedComputersBridge | 
     forgetPairedComputer: bridge.forgetPairedComputer,
     settlePairedComputer: bridge.settlePairedComputer,
     requestPairedComputer: bridge.requestPairedComputer,
+    ...(bridge.localEnvironment === undefined ? {} : { localEnvironment: bridge.localEnvironment }),
+    ...(bridge.setPairedComputerRouteOrder === undefined
+      ? {}
+      : { setPairedComputerRouteOrder: bridge.setPairedComputerRouteOrder }),
     ...(bridge.setPairedComputerRelay === undefined
       ? {}
       : { setPairedComputerRelay: bridge.setPairedComputerRelay }),
@@ -325,6 +338,7 @@ export function remoteAccessAdministrationOf(
 
 /** What a window asks of this host's hub role and hub membership. */
 export type HubAdministrationOperation =
+  | "computer-links"
   | "status"
   | "usage"
   | "enable"
@@ -372,6 +386,9 @@ export type HubAdministrationOperation =
   | "relay"
   | "relay-device"
   | "push-sender-status"
+  | "push-sender-deliveries"
+  | "push-sender-device-stop"
+  | "push-sender-test"
   | "direct-push"
   | "direct-push-environment"
   | "direct-push-credential"
@@ -490,6 +507,7 @@ export interface OctantHostBridge
    * the desktop's loopback forwarder, in Octant's browser or the default one.
    * Absent outside the desktop app.
    */
+  readonly updateRemoteServerPreview?: (previewId: string, command: unknown) => Promise<boolean>;
   readonly openRemoteServerPage?: (
     request: unknown,
   ) => Promise<
@@ -938,9 +956,25 @@ export interface OctantHostBridge
   readonly subscribeStartNewAgent?: (listener: () => void) => () => void;
 }
 
+export type ClientUpdateBridge = Pick<
+  OctantHostBridge,
+  | "checkForAppUpdate"
+  | "downloadAppUpdate"
+  | "installAppUpdate"
+  | "subscribeAppUpdateState"
+  | "setAutomaticAppUpdateChecks"
+  | "setAppUpdateRing"
+>;
+
+export type PairedDesktopBridge = ClientUpdateBridge &
+  PairedComputersBridge &
+  PairedComputerRelayBridge &
+  Pick<OctantHostBridge, "replyFilesClose" | "subscribeFilesCloseRequest">;
+
 declare global {
   interface Window {
     readonly octantHost?: OctantHostBridge;
+    readonly octantPairedClient?: PairedDesktopBridge;
   }
 }
 

@@ -131,6 +131,8 @@ export interface ChatThreadNavigationSource {
   readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: boolean | undefined;
+  /** The person's choice that the host never settles this thread on its own. */
+  readonly autoSettle?: "never" | undefined;
   /** Work: the thread's Wake when a message arrives switch is on. */
   readonly messageWake?: boolean | undefined;
   /** Running child subagents owned by this thread; absent when zero. */
@@ -306,6 +308,8 @@ export interface ChatThreadNavigationItem {
   readonly coordinatorWakeOff?: boolean;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: boolean;
+  /** The person's choice that the host never settles this thread on its own. */
+  readonly autoSettle?: "never";
   /** Running terminals owned by this thread (Code); absent when zero. */
   readonly runningTerminalCount?: number;
   /** Running child subagents owned by this thread; absent when zero. */
@@ -416,6 +420,7 @@ export function buildChatThreadNavigation(
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
     ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+    ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
     ...(thread.messageWake === true ? { messageWake: true } : {}),
     ...(thread.runningSubagentCount !== undefined && thread.runningSubagentCount > 0
       ? { runningSubagentCount: thread.runningSubagentCount }

@@ -1475,6 +1475,60 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   font-size: var(--oct-text-xs);
 }
 
+/* What the repository's own file suggests is read before it is adopted, so
+   each entry is a full-width row whose command or prompt wraps and is never
+   cut. The rows share the two tracks, so names and commands line up. */
+.project-actions__repository {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.project-actions__repository > * {
+  grid-column: 1 / -1;
+}
+
+.project-actions__suggestion {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  gap: var(--oct-space-1) var(--oct-space-2);
+}
+
+.project-actions__suggestion > button {
+  justify-self: start;
+  height: auto;
+  min-height: var(--oct-space-6);
+  padding-block: var(--oct-space-1);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  align-items: baseline;
+}
+
+/* A button takes its baseline from its first child, which would be the icon;
+   the name is what the command beside it lines up with. */
+.project-actions__suggestion > button > svg {
+  align-self: center;
+}
+
+.project-actions__suggestion code,
+.project-actions__suggestion pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.project-actions__suggestion > div {
+  display: grid;
+  min-width: 0;
+}
+
+.project-actions__suggestion > pre,
+.project-actions__note {
+  grid-column: 1 / -1;
+}
+
 .project-provider-policy__empty {
   margin: 0;
   color: var(--oct-meta);

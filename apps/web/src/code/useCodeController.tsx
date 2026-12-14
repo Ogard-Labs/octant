@@ -153,10 +153,12 @@ import {
   setCodeThreadCoordinatorDoneWhen,
   setCodeThreadCoordinatorWake,
   setCodeThreadMessageWake,
+  setCodeThreadAutoSettle,
   setCodeThreadRestartContinuation,
   snoozeCodeThread,
   wakeCodeThread,
 } from "./codeThreadCommands";
+import { keepArchivedThreads, rememberThreads } from "./keptArchivedThreads";
 
 export type { CodeConversationMessage, CodeProviderRequest, CodeReadCursorStore };
 export { createCodeReadCursorStore };
@@ -303,6 +305,8 @@ export interface CodeThreadNavigationItem {
   readonly coordinatorWakeOff?: true;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: true;
+  /** A person set this thread to never settle automatically. */
+  readonly autoSettle?: "never";
 }
 
 /**
@@ -395,6 +399,12 @@ export interface CodeThreadUsage {
 }
 
 const EMPTY_THREAD_USAGE: CodeThreadUsage = { limits: [] };
+
+/** A list read with the archived threads the window already knows; see `keepArchivedThreads`. */
+function withKeptArchived(read: CodeBootstrap, known: CodeBootstrap | undefined): CodeBootstrap {
+  const threads = keepArchivedThreads(known?.threads, read.threads);
+  return threads === read.threads ? read : { ...read, threads };
+}
 
 /** A navigation read's planner list replaces the bootstrap's; an older host's absent list clears it. */
 function withNavigationPlanners(current: CodeBootstrap, next: CodeNavigation): CodeBootstrap {
@@ -1165,8 +1175,9 @@ export function useCodeController(options: CodeControllerOptions) {
       let backoffMs = MIN_CODE_RECONNECT_BACKOFF_MS;
       for (;;) {
         try {
-          const next = await client.bootstrap();
+          const read = await client.bootstrap();
           if (!mounted.current || request !== bootstrapGeneration.current) return false;
+          const next = withKeptArchived(read, bootstrapRef.current);
           bootstrapRef.current = next;
           appliedNavigationRead.current = ++navigationReadSequence.current;
           setBootstrap(next);
@@ -1219,6 +1230,55 @@ export function useCodeController(options: CodeControllerOptions) {
     [readCursorStore],
   );
 
+  /**
+   * Adds threads read outside the list (a page of the archive, a restored
+   * tab's own thread) so lookups by id find their title and Project. A thread
+   * the list already holds is left as the list has it.
+   */
+  const rememberListedThreads = useCallback((threads: ReadonlyArray<CodeThread>) => {
+    const current = bootstrapRef.current;
+    if (current === undefined) return;
+    const merged = rememberThreads(current.threads, threads);
+    if (merged === current.threads) return;
+    bootstrapRef.current = { ...current, threads: merged };
+    setBootstrap((latest) =>
+      latest === undefined
+        ? latest
+        : { ...latest, threads: rememberThreads(latest.threads, threads) },
+    );
+  }, []);
+  const threadsReadOutsideList = useRef(new Set<string>());
+  /**
+   * Reads one thread the list does not hold, once, and remembers it: a tab
+   * restored on an archived thread has no row in the list to name it.
+   */
+  const readUnlistedThread = useCallback(
+    async (threadId: CodeThreadId) => {
+      const key = String(threadId);
+      if (threadsReadOutsideList.current.has(key)) return;
+      const list = bootstrapRef.current;
+      // Before the list has loaded nothing is known to be missing from it.
+      if (list === undefined || list.threads.some((thread) => String(thread.id) === key)) return;
+      // Once per thread once the host answered or refused: a thread it will
+      // not show would otherwise be asked for again on every list read. A
+      // failure that is not a refusal (a dropped connection) is asked again.
+      threadsReadOutsideList.current.add(key);
+      try {
+        const view = await client.thread(threadId);
+        if (mounted.current) rememberListedThreads([view.thread]);
+      } catch (error) {
+        const refused =
+          error instanceof CodeClientFailure &&
+          error.status !== undefined &&
+          error.status >= 400 &&
+          error.status < 500;
+        // A thread the host will not show stays unnamed; the tab says so itself.
+        if (!refused) threadsReadOutsideList.current.delete(key);
+      }
+    },
+    [client, rememberListedThreads],
+  );
+
   const applyNavigationRefresh = useCallback(
     (next: CodeNavigation, read: number) => {
       if (read <= appliedNavigationRead.current) return;
@@ -1227,7 +1287,10 @@ export function useCodeController(options: CodeControllerOptions) {
       if (currentBootstrap !== undefined) {
         if (
           !(
-            samePollingData(currentBootstrap.threads, next.threads) &&
+            samePollingData(
+              currentBootstrap.threads,
+              keepArchivedThreads(currentBootstrap.threads, next.threads),
+            ) &&
             samePollingData(currentBootstrap.activity, next.activity) &&
             samePollingData(currentBootstrap.runtime, next.runtime) &&
             samePollingData(currentBootstrap.projectConversationIds, next.projectConversationIds) &&
@@ -1236,7 +1299,7 @@ export function useCodeController(options: CodeControllerOptions) {
         ) {
           bootstrapRef.current = {
             ...withNavigationPlanners(currentBootstrap, next),
-            threads: next.threads,
+            threads: keepArchivedThreads(currentBootstrap.threads, next.threads),
             activity: next.activity,
             runtime: next.runtime,
           };
@@ -1245,7 +1308,7 @@ export function useCodeController(options: CodeControllerOptions) {
       setBootstrap((current) => {
         if (current === undefined) return current;
         if (
-          samePollingData(current.threads, next.threads) &&
+          samePollingData(current.threads, keepArchivedThreads(current.threads, next.threads)) &&
           samePollingData(current.activity, next.activity) &&
           samePollingData(current.runtime, next.runtime) &&
           samePollingData(current.projectConversationIds, next.projectConversationIds) &&
@@ -1255,22 +1318,27 @@ export function useCodeController(options: CodeControllerOptions) {
         }
         return {
           ...withNavigationPlanners(current, next),
-          threads: next.threads,
+          threads: keepArchivedThreads(current.threads, next.threads),
           activity: next.activity,
           runtime: next.runtime,
         };
       });
       setActiveView((current) => {
         if (current === undefined) return current;
-        const refreshedThread = next.threads.find(
-          (candidate) => String(candidate.id) === String(current.thread.id),
-        );
+        const refreshedThread = keepArchivedThreads(
+          bootstrapRef.current?.threads,
+          next.threads,
+        ).find((candidate) => String(candidate.id) === String(current.thread.id));
         if (refreshedThread === undefined || samePollingData(refreshedThread, current.thread)) {
           return current;
         }
         return { ...current, thread: refreshedThread };
       });
-      reconcileDrafts(next.threads.map((thread) => String(thread.id)));
+      reconcileDrafts(
+        keepArchivedThreads(bootstrapRef.current?.threads, next.threads).map((thread) =>
+          String(thread.id),
+        ),
+      );
     },
     [reconcileDrafts],
   );
@@ -2844,6 +2912,7 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(thread.restartContinuationOff === true
               ? { restartContinuationOff: true as const }
               : {}),
+            ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
             updatedAt: thread.updatedAt,
           };
         })
@@ -2916,7 +2985,8 @@ export function useCodeController(options: CodeControllerOptions) {
         if (cancelled || !mounted.current) return;
         applyNavigationRefresh(next, read);
         void refreshWorktreeStanding();
-        // A paired browser has no change feed to hear a queue change from.
+        // Only a browser without the change feed relies on this read to hear a
+        // queue change; one that follows it re-reads on the queue's own notice.
         void readSteeredMessages();
       } catch {
         // A refresh that fails leaves the last list on screen; the stream and
@@ -3566,6 +3636,11 @@ export function useCodeController(options: CodeControllerOptions) {
   const setThreadCoordinatorWake = useCallback(
     (threadId: CodeThreadId, wake: boolean) =>
       restCommand(threadId, (thread) => setCodeThreadCoordinatorWake(thread, wake)),
+    [restCommand],
+  );
+  const setThreadAutoSettle = useCallback(
+    (threadId: CodeThreadId, autoSettle: "default" | "never") =>
+      restCommand(threadId, (thread) => setCodeThreadAutoSettle(thread, autoSettle)),
     [restCommand],
   );
   const setThreadRestartContinuation = useCallback(
@@ -4557,6 +4632,8 @@ export function useCodeController(options: CodeControllerOptions) {
     moveThread,
     sendBackTurn,
     bootstrap,
+    rememberListedThreads,
+    readUnlistedThread,
     client,
     conversation: shownConversation,
     /**
@@ -4602,6 +4679,7 @@ export function useCodeController(options: CodeControllerOptions) {
     setThreadCoordinatorWake,
     setThreadMessageWake,
     setThreadRestartContinuation,
+    setThreadAutoSettle,
     rebindThreadCheckout,
     reloadThreadView,
     renameThread,

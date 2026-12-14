@@ -39,7 +39,7 @@ import type { BoardPendingRequestSource } from "../threadBoard/useBoardPendingRe
 import type { WorkThreadOpenTarget } from "../work/WorkThreadBoard";
 import type { ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
-import type { ArchivedThreadEntry, ArchiveProject } from "./ArchiveView";
+import type { ArchivedThreadEntry, ArchiveProject, ArchiveViewProps } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { homeBoardOutline } from "../home/homeBoardOutline";
 import type { HomePageContainerProps } from "../app/HomePageContainer";
@@ -151,7 +151,8 @@ export interface WorkspaceRailLayersProps {
   readonly boardPendingRequests?: BoardPendingRequestSource;
   readonly archiveOpen?: boolean;
   readonly archiveChatClient?: ChatClient;
-  readonly archiveEntries?: ReadonlyArray<ArchivedThreadEntry>;
+  readonly archiveCodeClient?: ArchiveViewProps["codeClient"];
+  readonly archiveWorkClient?: ArchiveViewProps["workClient"];
   readonly archiveProjects?: ReadonlyArray<ArchiveProject>;
   readonly onCloseArchive?: () => void;
   readonly onOpenArchivedThread?: (entry: ArchivedThreadEntry) => void;
@@ -406,7 +407,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
         </div>
       ) : null}
       {props.archiveOpen === true &&
-      props.archiveEntries !== undefined &&
       props.archiveProjects !== undefined &&
       props.onCloseArchive !== undefined &&
       props.onOpenArchivedThread !== undefined ? (
@@ -416,7 +416,12 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               {...(props.archiveChatClient === undefined
                 ? {}
                 : { chatClient: props.archiveChatClient })}
-              entries={props.archiveEntries}
+              {...(props.archiveCodeClient === undefined
+                ? {}
+                : { codeClient: props.archiveCodeClient })}
+              {...(props.archiveWorkClient === undefined
+                ? {}
+                : { workClient: props.archiveWorkClient })}
               onClose={props.onCloseArchive}
               onOpenThread={props.onOpenArchivedThread}
               projects={props.archiveProjects}

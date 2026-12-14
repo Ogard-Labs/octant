@@ -591,7 +591,7 @@ describe("message queue controls", () => {
     await waitFor(() => expect(screen.queryByText("Waits for the next turn")).toBeNull());
   });
 
-  it("offers no Send now in Chat, which never steers", async () => {
+  it("offers Send now in Chat when the queue is free", async () => {
     const host = queueTestHost();
     host.apply(
       decodeThreadMessageQueueCommand({
@@ -612,7 +612,7 @@ describe("message queue controls", () => {
     }
     render(<Harness />);
     expect(await screen.findByRole("button", { name: "Edit queued message 1" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Send queued message 1 now" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send queued message 1 now" })).toBeVisible();
   });
 
   it("Alt+Up with the caret at the start of the prompt edits the last queued message", async () => {

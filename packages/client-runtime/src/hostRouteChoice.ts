@@ -1,7 +1,7 @@
 // A host serves every private LAN and Tailscale address it has, all on one key
 // and pin. A device keeps the host's routes beside its primary origin and
-// reaches the host on whichever one answers: the route that last worked, then
-// the saved order, then the hub's relay if the person turned it on. It moves on
+// reaches the host on whichever one answers, in the app's preferred order,
+// then the hub's relay if the person turned it on. It moves on
 // only when nothing of the request was sent, so a request that may have
 // reached the host is never sent again on another route. A pin mismatch moves
 // to the next direct route but never to the relay.
@@ -37,6 +37,8 @@ export const DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS = 6_000;
 /** Which route answered last, kept in memory for one host. */
 export interface HostRouteMemory {
   lastWorked: string | undefined;
+  /** Failed direct routes in the latest hello. Losing a race is not a failure. */
+  offline?: ReadonlyArray<string>;
 }
 
 export function createHostRouteMemory(): HostRouteMemory {
@@ -78,7 +80,7 @@ function retarget(
 
 /**
  * A `fetch` to one host over its routes. The hello on the primary origin tries
- * the route that last worked, then the saved order, then the relay when
+ * the app's order, or the route that last worked and the saved order, then the relay when
  * `relayed` gives one and every direct route was unreachable; the connection
  * then signs in on the route that answered. Any other request goes where its
  * URL points: a session answers only on the origin it was made on, so moving a
@@ -90,6 +92,8 @@ export function createRouteFallbackFetch(input: {
   readonly primary: string;
   /** Saved order, primary first; absent or empty means the primary alone. */
   readonly routes?: ReadonlyArray<string>;
+  /** Orders only the routes already learned from this host. */
+  readonly priority?: ReadonlyArray<string>;
   readonly directFor: (origin: string) => Fetch;
   readonly relayed?: () => Fetch | undefined;
   /** Optional ordered fallback relay fetches (primary + standbys). */
@@ -102,8 +106,8 @@ export function createRouteFallbackFetch(input: {
   const saved = hostRoutesOf({ origin: input.primary, routes: input.routes });
 
   /**
-   * Races the hello across the direct routes: the route that last worked
-   * first, the next one after a short stagger or as soon as one fails, and
+   * Races the hello across the direct routes, the next one after a short
+   * stagger or as soon as one fails, and
    * the first answer wins while the others are aborted. A hello carries no
    * authority, so dialling it on several routes at once is safe. A failure
    * that may have sent something ends the race; a pin mismatch ends it after
@@ -117,12 +121,11 @@ export function createRouteFallbackFetch(input: {
     relayFollows: (() => boolean) | undefined,
   ): Promise<Response> => {
     const last = memory.lastWorked;
-    const order =
-      last !== undefined && saved.includes(last)
-        ? [last, ...saved.filter((route) => route !== last)]
-        : saved;
+    const preferred = input.priority ?? (last === undefined ? [] : [last]);
+    const order = [...new Set([...preferred.filter((route) => saved.includes(route)), ...saved])];
     return new Promise<Response>((resolve, reject) => {
       const attempts = new Map<string, AbortController>();
+      const offline: string[] = [];
       const errors: Array<unknown> = [];
       let next = 0;
       let settled = false;
@@ -131,6 +134,7 @@ export function createRouteFallbackFetch(input: {
       const settle = (winner: string | undefined, outcome: () => void) => {
         if (settled) return;
         settled = true;
+        if (!init?.signal?.aborted) memory.offline = offline;
         if (stagger !== undefined) clearTimeout(stagger);
         if (budget !== undefined) clearTimeout(budget);
         for (const [origin, controller] of attempts) {
@@ -196,6 +200,7 @@ export function createRouteFallbackFetch(input: {
                 return;
               }
               errors.push(error);
+              offline.push(origin);
               tried.push(routeFailure("direct", origin, error));
               if (next < order.length) launch();
               else if (attempts.size === 0) failAll();
@@ -210,6 +215,7 @@ export function createRouteFallbackFetch(input: {
           // Routes still dialling count as unreachable, so the relay runs
           // with the rest of the handshake's time.
           for (const origin of attempts.keys()) {
+            offline.push(origin);
             const late = new ListenerUnreachable("reach");
             errors.push(late);
             tried.push(routeFailure("direct", origin, late));

@@ -49,7 +49,7 @@ export const decodeHubThreadsReadPayload = Schema.decodeUnknownSync(
 );
 
 /**
- * Closed status summary returned by `POST /api/hub/peer/threads/state`, used
+ * Closed status summary returned by `POST /api/computers/threads/state`, used
  * both by cross-host `octant_threads wait` and cross-host finish-wait polling.
  */
 export const PeerThreadState = Schema.Literals(["working", "waiting", "idle", "done"]);
@@ -141,7 +141,7 @@ export const PeerThreadActOperation = Schema.Literals(PEER_THREAD_ACT_OPERATIONS
 export type PeerThreadActOperation = typeof PeerThreadActOperation.Type;
 
 /**
- * `POST /api/hub/peer/threads/act`: one thread action from an agent on the
+ * `POST /api/computers/threads/act`: one thread action from an agent on the
  * sending computer. `fields` are the tool call's own fields for the operation,
  * without the remote reference; `threadId` names the target for every
  * operation but `launch`. `callerLevel` is the calling turn's level, which the
@@ -167,7 +167,7 @@ export const PeerThreadActResponse = Schema.Struct({
 export type PeerThreadActResponse = typeof PeerThreadActResponse.Type;
 
 /**
- * `POST /api/hub/peer/threads/grant`: what the asking member's agents may do
+ * `POST /api/computers/threads/grant`: what the asking member's agents may do
  * on the answering computer, under the grant it gives the asker. `readThreads`
  * and `threadActions` are absent when off. `threadActions.level` is the level
  * below Full access, and `fullAccess` the Projects where it is Full access;

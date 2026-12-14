@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeUtcTimestamp } from "@octant/contracts";
 import {
   loadMobileCodeConversation,
   type MobileCodeConversation,
@@ -37,8 +38,15 @@ function page(
       updatedAt: "2026-11-15T10:00:00.000Z",
     })),
     ...bounds,
+    text: new Map(),
   };
 }
+
+const usageLimit = {
+  kind: "temporary",
+  resetsAt: decodeUtcTimestamp("2026-12-01T09:00:00.000Z"),
+} as const;
+const parked = (operationId: string) => ({ operationId, status: "waiting" as const, usageLimit });
 
 describe("the Code page the phone shows", () => {
   beforeEach(() => load.mockReset());
@@ -86,6 +94,12 @@ describe("whether the phone keeps re-reading a Code thread", () => {
     expect(rereadsCodeThread([])).toBe(false);
   });
 
+  it("does not re-read a thread whose only waiting turn is parked at a usage limit, and still does for one that runs", () => {
+    expect(rereadsCodeThread([{ status: "completed" }, parked("a")])).toBe(false);
+    expect(rereadsCodeThread([parked("a"), { status: "incomplete" }])).toBe(true);
+    expect(rereadsCodeThread([parked("a"), { status: "waiting" }])).toBe(true);
+  });
+
   it("does not take an earlier turn left incomplete for one that runs", () => {
     expect(rereadsCodeThread([{ status: "incomplete" }, { status: "completed" }])).toBe(false);
   });
@@ -128,5 +142,33 @@ describe("whether the phone's look at the newest turn refreshes the page", () =>
 
   it("does not refresh when the host answered nothing to compare", () => {
     expect(refreshesForNewestTurn(shown, undefined)).toBe(false);
+  });
+
+  it("leaves a turn parked at a usage limit alone while it is the same turn, and looks again once it runs or another begins", () => {
+    const shownParked = {
+      ...shown,
+      turns: [parked("a")].map((turn) => ({ ...shown.turns[0]!, ...turn })),
+    };
+    expect(refreshesForNewestTurn(shownParked, { ...parked("a") })).toBe(false);
+    expect(refreshesForNewestTurn(shownParked, { operationId: "a", status: "incomplete" })).toBe(
+      true,
+    );
+    expect(refreshesForNewestTurn(shownParked, { operationId: "b", status: "completed" })).toBe(
+      true,
+    );
+    expect(refreshesForNewestTurn(shownParked, { operationId: "a", status: "waiting" })).toBe(true);
+  });
+});
+
+describe("the text a Code page reads again", () => {
+  beforeEach(() => load.mockReset());
+
+  it("hands the text it already holds to the read so settled turns are not downloaded again", async () => {
+    const known = new Map([["a:b", "text"]]);
+    load.mockResolvedValueOnce(page(["new"], { hasEarlier: false, hasLater: false }));
+
+    await loadCodeConversationPage(transport, "thread", undefined, undefined, known);
+
+    expect(load).toHaveBeenCalledWith(transport, "thread", { knownText: known });
   });
 });

@@ -191,7 +191,10 @@ export interface HostFederationLifecycle {
    * Remove a remote host locally without host-side revoke. Never removes
    * the local host.
    */
-  readonly removeLocal: (hostId: HostId | string) => Promise<HostFederationRemoveResult>;
+  readonly removeLocal: (
+    hostId: HostId | string,
+    introducedKeyId?: string,
+  ) => Promise<HostFederationRemoveResult>;
   /** Authority-bearing mutation gate — never queues offline work. */
   readonly mutationDecision: (hostId: HostId | string, action: string) => AuthorityMutationDecision;
   readonly toHostIdentities: () => ReadonlyArray<HostIdentity>;
@@ -466,7 +469,9 @@ export function createHostFederationLifecycle(
 
   const clearHostLocally = async (
     hostId: HostId,
+    introducedKeyId?: string,
   ): Promise<{
+    readonly ok: boolean;
     readonly localCredentialRemoved: boolean;
     readonly warning?: string;
   }> => {
@@ -474,8 +479,10 @@ export function createHostFederationLifecycle(
       throw new Error("Cannot remove the local host from the federation lifecycle.");
     }
     const registration = registrations.get(hostId) ?? (await options.registry.get(hostId));
+    const removed = await options.registry.removeRemote(hostId, introducedKeyId);
+    if (introducedKeyId !== undefined && !removed)
+      return { ok: false, localCredentialRemoved: false };
     await options.transports.disconnectHost(hostId);
-    const removed = await options.registry.removeRemote(hostId);
     const handle = removed?.credential ?? registration?.credential;
     let localCredentialRemoved = true;
     try {
@@ -493,7 +500,7 @@ export function createHostFederationLifecycle(
       warning =
         error instanceof Error ? error.message : "Octant couldn't clear everything this host left.";
     }
-    return { localCredentialRemoved, ...(warning === undefined ? {} : { warning }) };
+    return { ok: true, localCredentialRemoved, ...(warning === undefined ? {} : { warning }) };
   };
 
   return {
@@ -694,11 +701,11 @@ export function createHostFederationLifecycle(
       };
     },
 
-    async removeLocal(hostId) {
+    async removeLocal(hostId, introducedKeyId) {
       const id = decodeHostId(hostId);
-      const cleared = await clearHostLocally(id);
+      const cleared = await clearHostLocally(id, introducedKeyId);
       return {
-        ok: true,
+        ok: cleared.ok,
         hostId: id,
         localCredentialRemoved: cleared.localCredentialRemoved,
         ...(cleared.warning === undefined ? {} : { warning: cleared.warning }),

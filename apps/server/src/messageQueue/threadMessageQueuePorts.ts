@@ -95,7 +95,7 @@ export interface ThreadMessageQueuePortDependencies {
     readonly prepare: (input: ThreadMessageQueueResource) => Promise<boolean>;
   };
   /**
-   * Steering a Work or Code message into the turn already running. Without
+   * Steering a Chat, Work or Code message into the turn already running. Without
    * it every message waits for a turn of its own.
    */
   readonly steering?: {
@@ -469,8 +469,8 @@ export function createThreadMessageQueuePort(
     steering === undefined
       ? undefined
       : async ({ scope, messageId, payload, windowId, asking }) => {
-          // Chat is not steered; its next message is a turn of its own.
-          if (scope.mode === "chat" || scope.mode !== payload.mode) return "unavailable";
+          // Every mode steers under the same checks (maintainer decision, 2026-12-13).
+          if (scope.mode !== payload.mode) return "unavailable";
           if (!steering.isPersonWindow(windowId)) return "unavailable";
           const text = steerableText(payload);
           if (text === undefined) return "unavailable";

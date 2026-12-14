@@ -518,6 +518,22 @@ describe("HostFederationLifecycle (Post-preview B6)", () => {
     expect(lifecycle.get(HOST_B)?.state).toBe("ready");
   });
 
+  it("keeps the current direct connection and pages when an old introduction is withdrawn", async () => {
+    const cleared: string[] = [];
+    const { lifecycle, deviceKeyStore, cache, keyIdA, registry } = await seedTwoRemotes({
+      onHostCleared: async (id) => {
+        cleared.push(id);
+      },
+    });
+    const result = await lifecycle.removeLocal(HOST_A, "old-introduction");
+    expect(result.ok).toBe(false);
+    expect(cleared).toEqual([]);
+    expect(await deviceKeyStore.get(keyIdA)).toBeDefined();
+    expect((await registry.get(HOST_A))?.credential?.keyId).toBe(keyIdA);
+    expect(lifecycle.get(HOST_A)?.state).toBe("ready");
+    expect(cache.get(HOST_A)?.freshness).toBe("ready");
+  });
+
   it("removeLocal clears only that remote without host-side revoke and never removes This Mac", async () => {
     const { lifecycle, registry, deviceKeyStore, cache, keyIdA, keyIdB } = await seedTwoRemotes();
 

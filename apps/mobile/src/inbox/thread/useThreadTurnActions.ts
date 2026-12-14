@@ -53,7 +53,7 @@ export interface ThreadTurnActionsInput {
   readonly setPrompt: (prompt: string) => void;
   /** True while a turn of the thread starts, runs, or waits: nothing is offered then. */
   readonly turnLive: boolean;
-  readonly refresh: () => Promise<void>;
+  readonly refresh: () => Promise<unknown>;
   /** Opens the thread a fork made. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
   readonly chatThread: ChatThreadView["thread"] | undefined;

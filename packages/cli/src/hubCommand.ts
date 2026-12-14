@@ -24,6 +24,14 @@ import type { HubBootService, HubBootServicePlan, ServiceCommandRunner } from ".
 import { renderTerminalQr } from "./terminalQr";
 
 export type HubCliCommand =
+  | { readonly action: "setup"; readonly mode: "status" | "on" | "off" }
+  | {
+      readonly action: "setup";
+      readonly mode: "offer";
+      readonly computerId: string;
+      readonly offer: OfferSource;
+    }
+  | { readonly action: "setup"; readonly mode: "withdraw"; readonly offerId: string }
   | { readonly action: "status" }
   | { readonly action: "enable"; readonly installService: boolean }
   | { readonly action: "disable"; readonly removeService: boolean }
@@ -177,6 +185,45 @@ const HUB_SIDE_ACTIONS: ReadonlySet<HubCliCommand["action"]> = new Set([
 ]);
 
 const JOIN_APPROVAL_WINDOW_MS = 5 * 60_000;
+
+/** A standalone entrance uses the owner's front unless Funnel was requested. */
+export function resolvePublicCliCommand(
+  positional: readonly string[],
+  flags: Readonly<Record<string, string | boolean>>,
+): HubCliCommand | undefined {
+  const [mode] = positional;
+  if (mode === "visitor" || mode === "webhook" || mode === "relay") {
+    return resolveHubCliCommand(positional, flags);
+  }
+  if (mode === "standby") return undefined;
+  if (mode !== "on") return resolveHubCliCommand(["public", ...positional], flags);
+  const { funnel, ...rest } = flags;
+  if (funnel !== undefined && funnel !== true) return undefined;
+  if ("own-front" in rest) return undefined;
+  return resolveHubCliCommand(
+    ["public", ...positional],
+    funnel ? rest : { ...rest, "own-front": true },
+  );
+}
+
+export function resolveSetupCliCommand(
+  positional: readonly string[],
+  flags: Readonly<Record<string, string | boolean>>,
+): HubCliCommand | undefined {
+  const [mode, id, ...rest] = positional;
+  if (mode === "apply" || mode === "dismiss") return resolveHubCliCommand(positional, flags);
+  if (mode === "on" || mode === "off" || mode === "status")
+    return positional.length === 1 && Object.keys(flags).length === 0
+      ? { action: "setup", mode }
+      : undefined;
+  if (!id?.trim()) return;
+  if (mode === "withdraw" && rest.length === 0 && Object.keys(flags).length === 0)
+    return { action: "setup", mode, offerId: id };
+  if (mode !== "offer") return;
+  const parsed = resolveHubCliCommand(["offer", ...rest], flags);
+  if (parsed?.action === "offer")
+    return { action: "setup", mode, computerId: id, offer: parsed.offer };
+}
 
 export function resolveHubCliCommand(
   positional: readonly string[],
@@ -569,6 +616,11 @@ export async function runHubCliCommand(input: Input): Promise<number> {
     return 1;
   }
   switch (command.action) {
+    case "setup":
+      if (command.mode === "status") return await printSetupStatus(input);
+      if (command.mode === "withdraw") return await runOfferWithdraw(input, command.offerId);
+      if (command.mode === "offer") return await runOffer(input, command.offer, command.computerId);
+      return await runProvision(input, command.mode === "on", true);
     case "status":
       return await runStatus(input);
     case "enable":
@@ -650,8 +702,8 @@ async function runRelay(
     if (!isOk(response, "changed")) return refusal(input, response, "Octant refused that.");
     input.stdout.write(
       command.mode === "on"
-        ? "The device relay is on: a device a member listed can reach that member through this hub's public entrance.\n"
-        : "The device relay is off; its route answers nothing and every open relay ended.\n",
+        ? "Device relay is on. Only listed devices can use it.\n"
+        : "Device relay is off. All open relays ended.\n",
     );
     return 0;
   }
@@ -668,7 +720,7 @@ async function runRelay(
         : `${devices
             .map(
               (device: unknown) =>
-                `${String(field(device, "deviceId"))}  ${field(device, "allowed") === true ? "through the hub" : "private network only"}`,
+                `${String(field(device, "deviceId"))}  ${field(device, "allowed") === true ? "relay allowed" : "private network only"}`,
             )
             .join("\n")}\n`,
     );
@@ -682,7 +734,7 @@ async function runRelay(
   if (!isOk(response, "changed")) return refusal(input, response, "Octant refused that.");
   input.stdout.write(
     command.mode === "allow"
-      ? "That device can reach this computer through the hub while this computer's grant ticks Relay.\n"
+      ? "That device can reach this computer when the relay is available.\n"
       : "That device reaches this computer only on the private network now.\n",
   );
   return 0;
@@ -922,9 +974,9 @@ async function runWebhook(
     const endpointId = String(field(response.body, "endpointId"));
     input.stdout.write(
       [
-        `Path on your hub's public address  ${String(field(response.body, "path"))}`,
+        `Path on your public address  ${String(field(response.body, "path"))}`,
         "Add the full URL as an endpoint in Stripe, then copy the signing secret Stripe shows and run:",
-        `  octant hub webhook secret ${endpointId}`,
+        `  octant public webhook secret ${endpointId}`,
         "It reads the secret from standard input. The endpoint takes no delivery until then.",
       ].join("\n") + "\n",
     );
@@ -935,13 +987,13 @@ async function runWebhook(
   }
   input.stdout.write(
     [
-      `Path on your hub's public address  ${String(field(response.body, "path"))}`,
+      `Path on your public address  ${String(field(response.body, "path"))}`,
       `Secret  ${String(field(response.body, "secret"))}`,
       "Give the sender the full URL and this secret now. Octant does not show the secret again.",
       ...(command.mode === "create" && command.scheme === "hmac-sha256"
         ? [
             "If the sender makes its own secret instead, run this and paste it on standard input:",
-            `  octant hub webhook secret ${String(field(response.body, "endpointId"))}`,
+            `  octant public webhook secret ${String(field(response.body, "endpointId"))}`,
           ]
         : []),
       ...(field(response.body, "published") === true
@@ -965,7 +1017,7 @@ async function runVisitor(
       if (!isOk(response, "changed")) return refusal(input, response, "Octant refused that.");
       input.stdout.write(
         command.mode === "on"
-          ? "Visitor links are on for this hub's public entrance.\n"
+          ? "Visitor links are on for this public entrance.\n"
           : "Visitor links are off; every visitor route answers nothing.\n",
       );
       return 0;
@@ -1005,7 +1057,7 @@ async function runVisitor(
         [
           url.startsWith("https://")
             ? `Link  ${url}`
-            : `Path  ${url}\nThis computer does not know your hub's public address; put it in front of the path.`,
+            : `Path  ${url}\nPut your public address in front of this path.`,
           "The part after # is the link's secret. Octant does not show it again; send the whole link to your visitor now.",
           ...(field(response.body, "published") === true
             ? []
@@ -1044,7 +1096,11 @@ async function printPublicStatus(input: Input): Promise<number> {
       `  Funnel  ${
         field(funnel, "enabled") === true ? `on, port ${String(field(funnel, "port"))}` : "off"
       }`,
-      `  Serve while standing in  ${field(entrance, "serveWhileStandingIn") === true ? "on" : "off"}`,
+      ...(field(entrance, "role") === "local"
+        ? []
+        : [
+            `  Serve while standing in  ${field(entrance, "serveWhileStandingIn") === true ? "on" : "off"}`,
+          ]),
       ...(typeof field(entrance, "ownFrontOrigin") === "string"
         ? [`  Your front's public address  ${String(field(entrance, "ownFrontOrigin"))}`]
         : []),
@@ -1076,15 +1132,56 @@ function standbyUrlLines(value: unknown): ReadonlyArray<string> {
   ];
 }
 
-async function runProvision(input: Input, enabled: boolean): Promise<number> {
-  const response = await post(input, "/api/desktop/hub/provision", { enabled });
+async function printSetupStatus(input: Input) {
+  const reply = await input.session.send({ path: "/api/desktop/hub/status", method: "GET" });
+  if (reply.status !== 200) return refusal(input, reply, "Octant could not read setup offers.");
+  const value = field(reply.body, "provision");
+  const spoke = field(value, "spoke");
+  const provision = provisionOf({ hub: field(value, "direct"), spoke });
+  if (!provision) {
+    input.stderr.write("This host does not support direct setup offers.\n");
+    return 1;
+  }
+  input.stdout.write(`Send setup offers ${provision.hub.enabled ? "on" : "off"}\n`);
+  const targets = field(value, "targets");
+  if (Array.isArray(targets))
+    for (const target of targets) {
+      const id = field(target, "memberId"),
+        name = field(target, "name");
+      if (typeof id === "string" && typeof name === "string")
+        input.stdout.write(`  ${id}  ${name}\n`);
+    }
+  for (const offer of provision.hub.offers) {
+    const delivery = offer.deliveries[0];
+    input.stdout.write(
+      `Sent  ${offer.offerId}  ${offer.kind}  ${delivery?.memberId ?? ""}  ${delivery?.result ?? "pending"}\n`,
+    );
+  }
+  for (const proposal of provision.spoke.proposals) {
+    if (proposal.from)
+      input.stdout.write(
+        `From ${proposal.from}  ${proposal.offerId}  ${proposal.kind}  until ${proposal.expiresAt}\n`,
+      );
+  }
+  return 0;
+}
+
+async function runProvision(input: Input, enabled: boolean, direct = false): Promise<number> {
+  const response = await post(input, "/api/desktop/hub/provision", {
+    enabled,
+    ...(direct ? { direct: true } : {}),
+  });
   if (!isOk(response, "changed")) {
     return refusal(input, response, "Octant refused to change offers.");
   }
   input.stdout.write(
-    enabled
-      ? "Offers are on. A spoke holds an offer only if its person ticked Provision in its hub grant, and applies it only when that person says so.\n"
-      : "Offers are off, and the hub forgot the offers it held.\n",
+    direct
+      ? enabled
+        ? "Setup offers are on. Choose a computer with `octant setup status`.\n"
+        : "Setup offers are off. This computer has removed its offers and mirrors.\n"
+      : enabled
+        ? "Offers are on. A spoke holds an offer only if its person ticked Provision in its hub grant, and applies it only when that person says so.\n"
+        : "Offers are off, and the hub forgot the offers it held.\n",
   );
   return 0;
 }
@@ -1127,13 +1224,31 @@ async function offerBody(
   }
 }
 
-async function runOffer(input: Input, source: OfferSource): Promise<number> {
+async function runOffer(input: Input, source: OfferSource, computerId?: string): Promise<number> {
   const body = await offerBody(input, source);
   if (body === undefined) return 1;
-  const response = await post(input, "/api/desktop/hub/provision/offers", body);
+  const response = await post(
+    input,
+    "/api/desktop/hub/provision/offers",
+    computerId ? { ...body, computerId } : body,
+  );
+  if (computerId && field(response.body, "kind") === "provision-service-off") {
+    input.stderr.write("Turn on setup offers with `octant setup on`.\n");
+    return 1;
+  }
   if (!isOk(response, "offered"))
     return refusal(input, response, "Octant refused to make that offer.");
   const delivered = field(response.body, "delivered");
+  if (computerId) {
+    if (delivered !== 1) {
+      input.stderr.write(
+        "Offer could not be delivered. Check the connection and permissions with `octant setup status`.\n",
+      );
+      return 1;
+    }
+    input.stdout.write(`Sent ${String(field(response.body, "offerId"))} to ${computerId}.\n`);
+    return 0;
+  }
   input.stdout.write(
     `Offered ${String(field(response.body, "offerId"))}. ${typeof delivered === "number" ? delivered : 0} spoke(s) hold it as a proposal; see \`octant hub status\` for the rest.\n`,
   );
@@ -1145,7 +1260,7 @@ async function runOfferWithdraw(input: Input, offerId: string): Promise<number> 
   if (!isOk(response, "withdrawn"))
     return refusal(input, response, "Octant refused to withdraw that offer.");
   input.stdout.write(
-    "The offer is withdrawn. Proposals a spoke already holds stay with its person.\n",
+    "The offer is withdrawn. Each computer keeps proposals it already received.\n",
   );
   return 0;
 }
@@ -1218,6 +1333,7 @@ function writeProposals(input: Input, status: HubStatusOutput): void {
     `Offers: applying on arrival ${spoke.autoApply.length === 0 ? "off for every kind" : spoke.autoApply.join(", ")}\n`,
   );
   for (const proposal of spoke.proposals) {
+    if (proposal.from) continue;
     input.stdout.write(`  ${proposal.offerId}  ${proposal.kind}  until ${proposal.expiresAt}\n`);
   }
 }
@@ -1607,7 +1723,9 @@ async function runReadThreads(
       return 0;
     }
     if (status.link === undefined) {
-      input.stderr.write("This computer is not a hub or a member of one.\n");
+      input.stderr.write(
+        "Check this computer's identity and any previous public entrance settings.\n",
+      );
       return 1;
     }
     if (status.link.peerReadThreads.length === 0) {
@@ -1829,7 +1947,7 @@ async function runRemove(input: Input, member: string): Promise<number> {
 
 const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "too-many-replaced-secrets":
-    "This endpoint still holds two replaced secrets: each takes new deliveries for a day after it was replaced and is kept a day more for deliveries the hub still holds, and another would drop one early. Run this again two days after the oldest was replaced. Rotating the endpoint instead retires its URL (a standby standing in for the hub stops taking it once it hears), drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted with `octant hub webhook secret`.",
+    "This endpoint still holds two replaced secrets: each takes new deliveries for a day after it was replaced and is kept a day more for deliveries the hub still holds, and another would drop one early. Run this again two days after the oldest was replaced. Rotating the endpoint instead retires its URL (a standby standing in for the hub stops taking it once it hears), drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted with `octant public webhook secret`.",
   "hub-role-off": "The hub role is off. Turn it on with `octant hub enable`.",
   "listener-not-running":
     "The remote listener is not running. Turn it on first with `octant listener enable`.",
@@ -1882,20 +2000,19 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "roster-not-newer": "That hub's roster is not newer than the one this computer holds.",
   "wake-service-off": "The wake service is off. Turn it on with `octant hub wake on`.",
   "push-service-off": "The push sender is off. Turn it on with `octant hub push on`.",
-  "not-in-a-hub": "This computer is not a hub or a member of one.",
-  "entrance-off": "The public entrance is off. Turn it on with `octant hub public on`.",
+  "not-in-a-hub": "Check this computer's identity and any previous public entrance settings.",
+  "entrance-off": "The public entrance is off. Turn it on with `octant public on`.",
   "remote-access-paused": "Remote access is paused. Resume it first.",
   "port-shadows-private-listener":
     "The private listener serves on that port, and Funnel would hide it. Use 443 or 10000.",
   "funnel-not-allowed":
     "Tailscale refused Funnel. Turn on HTTPS and MagicDNS, and add the funnel node attribute in your tailnet policy.",
   "funnel-off-failed":
-    "Tailscale did not turn Funnel off. Run `tailscale funnel --https=<port> off` yourself, with the port `octant hub public status` shows.",
+    "Tailscale did not turn Funnel off. Run `tailscale funnel --https=<port> off` yourself, with the port `octant public status` shows.",
   "listener-failed": "The public entrance could not open a port on this computer.",
   "no-front-in-address-family":
     "None of those fronts can reach the entrance: it listens on this computer's IPv4 Tailscale address when it has one, otherwise its IPv6 one. List a front of the same kind.",
-  "public-not-granted":
-    "This computer's hub grant does not tick Public. Tick it with `octant hub grant --items` first.",
+  "public-not-granted": "Check the public entrance and this computer's permission to use it.",
   "unknown-endpoint": "This computer has no endpoint with that id.",
   "unknown-thread": "This computer has no live thread with that id in that mode.",
   "provision-service-off": "Offers are off. Turn them on with `octant hub provision on`.",
@@ -2031,6 +2148,7 @@ interface HubStatusOutput {
       readonly offering: boolean;
       readonly autoApply: ReadonlyArray<string>;
       readonly proposals: ReadonlyArray<{
+        readonly from?: string;
         readonly offerId: string;
         readonly kind: string;
         readonly expiresAt: string;
@@ -2180,10 +2298,11 @@ function provisionOf(value: unknown): HubStatusOutput["provision"] {
   }
   const proposals = rawProposals.flatMap((proposal: unknown) => {
     const offerId = field(proposal, "offerId");
+    const from = field(proposal, "from");
     const kind = field(field(proposal, "offer"), "kind");
     const expiresAt = field(proposal, "expiresAt");
     return typeof offerId === "string" && typeof kind === "string" && typeof expiresAt === "string"
-      ? [{ offerId, kind, expiresAt }]
+      ? [{ offerId, kind, expiresAt, ...(typeof from === "string" ? { from } : {}) }]
       : [];
   });
   return {

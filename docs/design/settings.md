@@ -119,7 +119,24 @@ opened on those ten rows, before who the person is. General opens on Your identi
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-has a Composer group after Available modes with **Suggest my next message**
+and a **Threads** group with **Settle threads automatically** (the master switch, setting id
+`put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
+rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
+**When you mark it Done**, **When its agent reports it finished** and **When its pull request
+merges** (all on by default), **When its pull request closes without merging** and **Keep threads
+that have an open pull request** (off by default), then **Settle after no activity** (a select,
+setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on an existing
+one (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; at start-up the host journals
+`threadSettleRules: {}` into a store that holds threads but never saved settings, so the choice
+is made once and a later write of any kind keeps it, and journals the default into a store
+with no threads and no saved settings, so it keeps the 7-day default after a restart; its help text says a queued follow-up, a wake-up, an automation or an unanswered
+question waiting on the thread keeps it open and that
+settled threads are archived by the setting after it), then **Archive settled threads**. The rule
+switches are disabled, with their choices kept, while the master switch is off; each saves the
+whole `threadSettleRules` setting, and Navigator manages it beside the master switch. The rules
+are in [Workspace](workspace.md#thread-visibility-and-completion); they are changed on the
+desktop only.
+General also has a Composer group after Available modes with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and one switch each
 for Chat, Work, and Code (all on by default, disabled with their choices kept
 while Off). In reply works with every provider. Prefer provider allows a supported provider to
@@ -131,7 +148,8 @@ eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
 Up or Down cycles through the available choices. The group also has
 **While a turn runs** (Steer or Queue, Steer by default, kept on this
-device only), which says what a Work or Code message sent during a turn does
+device only), which says what a Chat, Work or Code message sent during a turn
+does (Chat since maintainer decision, 2026-12-13)
 ([Thread view](thread-view.md#message-queue-and-stop)),
 and ends on Notifications, which opens with **Desktop notifications** (Banner,
 Sound, Banner and sound, or Off for every banner; Banner by default in the
@@ -257,7 +275,68 @@ one, and under Strict it always waits for your card." Each change is the
 ordinary journaled settings replacement a local window or a device the host's
 own person paired makes; the server reads each value where it applies.
 
-**Hub settings** sit on Settings › Remote access. On the hub, **Member
+**Connections** in Settings › Remote access lists each computer's direct
+pairing separately from any background access between computers. Review
+each direction, Project scope, expiry and thread moves before saving. A
+saved link can be revoked here without reconnecting to the other computer.
+Each computer can also end a link after a fixed interval or after a period
+without use. Show its last use and both limits in the saved link. Count
+saved links separately from the number of connected computers.
+
+**Disconnect** in Map, List and the client-only computer picker ends
+this window's session. Keep the saved pairing, cached work marked stale,
+other sessions and any running work or host permissions. A background
+refresh leaves that session disconnected. **Reconnect** uses the existing
+pairing, as does reopening the app.
+
+With Local environment off, **Updates on this computer** in the computer
+picker controls the Stable desktop app even when every computer is offline.
+Offer manual checks, download, relaunch, Stable or Preview and automatic
+checks. The selected computer's settings remain its own.
+
+On a link with several verified addresses, show **Routes** for each
+direction in both the saved link and the access review. Refresh the last
+observed results when opened. Moving an address up or down or restoring
+automatic LAN preference takes effect on the next connection, even if the
+other computer is offline. Keep unsaved access choices separate.
+
+**Sign-in requests** default off. In each direction the review names
+the computer asking and the computer where sign-in happens. Show the
+pending request, source, local expiry time and decisions in Settings on
+the receiving computer. Show local instructions only after acceptance.
+The requesting computer sees the last outcome for each provider kind.
+
+**Automation reminders** default to Off in each direction. Identify the sender
+and the computer that owns the routines. Explain that the sender receives
+the next run times. Wake on LAN additionally shares the owner's active LAN
+hardware address when available. Show differing choices on the two
+computers and require an explicit choice to reconcile them.
+
+**Phone notifications** default to Off for each link direction. Show
+which computer supplies the phone token and checked message, and which
+uses its own platform credentials to send them. Each owner can choose
+one sender. Name an existing selection before allowing a switch. Show
+when the two permissions differ and let the person reconcile them.
+
+**Load balancing** is off by default in each desktop client. For ordinary
+new Code drafts the person may link specific local and remote Projects and
+choose Preferred, Normal, Less often or Manual only per computer. Only
+currently ready, authorized, matching Projects qualify. Use fresh free CPU
+and memory measurements and locally observed availability. A manual choice
+wins. Explain the chosen computer or ask for a destination if none qualify.
+Keep the draft bound to that computer and Project. A lost session or missing
+Project cannot redirect a send. Existing threads never move automatically.
+While visible, sample ready, stale and unavailable connections on a
+30-second interval. Skip intermediate connection and permission states.
+Recent observations count more. Show unknown history without penalizing it.
+Restored links wait for the first interval before requesting load. A person
+editing a link can refresh load immediately without affecting the estimate.
+
+**Hub settings** remain available to existing members in Settings › Remote
+access. Pair each new computer directly. Keep pending approvals, removal and
+exit controls available until the group is gone. A browser can open the
+selected computer’s private address even while it has an older membership.
+On the hub, **Member
 windows** holds the checklist **Projects a member's window may work in**,
 this computer's Projects by name, the same checklist a member's Act item
 shows, with **Save the Projects**; it is the hub's own Act list, read at each
@@ -267,12 +346,14 @@ request, and none ticked leaves a member's window nothing to start here
 **Public entrance** has its own page, Settings › Public entrance, split from
 Remote access when that page was full, so search finds each control by its
 name (maintainer decision, 2026-11-27). It holds the **Public entrance**
-switch, **Tailscale Funnel** and **Serve the public entrance** in one section,
+switch and **Tailscale Funnel** in one section,
 then **Visitor links**, **Webhook endpoints** and **Device relay**
 ([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A
-control this computer cannot use keeps its row and says why: it is in no hub,
-the entrance is off, the hub did not name it a standby, or the window is a
-paired browser. Links to the entrance or Funnel on Remote access open this
+standalone computer can enable its own entrance without joining a group.
+The service rows explain how to enable them. Visitor links and Device relay
+each need a separate switch, and the relay lists only this computer's paired
+devices. **Serve the public entrance** applies to previous standby setups.
+A paired browser keeps the rows with the reason they are unavailable. Links to the entrance or Funnel on Remote access open this
 page. The page loads as its own chunk.
 
 **Paired devices** on Settings › Remote access is Settings rows, not a form
@@ -286,6 +367,19 @@ trailing. A device's name is said once; the controls repeat it only in their
 accessible names ("Revoke Living room laptop"). A paired browser's Computer
 settings draws the same rows, with a New device row (network and Pair another
 device) and an Every device row (revoke all, sign out the others, pause) last.
+
+**Phones receiving notifications** sits on Settings › Remote access, only in a
+local window. Each phone that receives this computer's notifications is a row
+with its last result, one plain sentence of what to change when it failed (for
+example "turn Development build off" for a TestFlight build Apple refused as
+the wrong environment), **Send test**, and **Stop**. Their accessible names
+name the phone ("Stop notifications for Ada's phone"), and the labels stay
+short so the buttons sit beside the name as Paired devices' do. A test's answer
+is said in the row's own line. A test that finds the phone's registration gone
+clears it, so that row leaves the list and its answer is said under the list
+with the phone's name. The Apple key form in Settings › General starts with the
+Bundle ID `app.octant.mobile`, and an ID ending in `.notification-service`,
+`.status-widget` or `.share` shows a hint, not a refusal.
 
 **Access activity** sits on Settings › Remote access above Paired devices
 (maintainer decision, 2026-11-22). Its rows are page rows, newest first: a
@@ -828,9 +922,9 @@ this an Octant computer**, which opens one dialog naming the server: it
 states what Octant read over SSH and will do there (server and `uname -sm`,
 version and signature check, install location, user service, the boot
 command with a quiet Copy, a **Listens on** select of the server's private
-addresses, and the hub it joins), with **Install and join** and Cancel; once
+addresses and how to pair directly), with **Install and verify** and Cancel. Once
 confirmed it lists the six steps (Copy the build, Verify it on the server,
-Install, Start the service, Turn on the listener, Join the hub), each with
+Install, Start the service, Turn on the listener, Verify computer identity), each with
 Waiting, Running…, Done, Failed with what to fix, or Not run. A refusal shows
 in the alert role, with **Open the private network guide** for a server with
 no private address
@@ -851,14 +945,14 @@ signed hello) before **Update to <v>** and Cancel, then their states, the
 Drain step saying how many turns were still running when a wait ran out, with
 Roll back to <v> added after a failed drain, swap or confirmation and a
 closing line saying why it was rolled back.
-Remove Octant opens a dialog stating that the server leaves the hub, its user
+Remove Octant shows the identity check (or Leave for an old group install), how its user
 service is stopped and removed, what is Deleted and what is Kept, with one
 **Also delete the data folder** checkbox, unticked, that moves the data
 folder from Kept to Deleted with "This cannot be undone." (Deleted always
 names the install and its install and update work folders, and Kept then names
 service logs Octant keeps outside the data folder, with example paths, since
-logs inside it go with it, and files it did not make); it lists Leave the
-hub, Stop and remove the service, and Delete the install (or the install and
+logs inside it go with it, and files it did not make); it lists Verify computer identity
+(or Leave the hub for older installations), Stop and remove the service, and Delete the install (or the install and
 the data folder), with **Remove Octant** (or **Remove Octant and its data**)
 and Cancel. The form is Alias, User, Profile, Sign in with
 (Your SSH agent, the default, or A key Octant keeps), Deploy commands (one per

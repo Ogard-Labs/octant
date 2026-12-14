@@ -1,4 +1,8 @@
-import type { MachineChangeClient } from "@octant/client-runtime/machine-change-client";
+import {
+  MachineChangeBusy,
+  MachineChangeRefused,
+  type MachineChangeClient,
+} from "@octant/client-runtime/machine-change-client";
 import { MachineChangeTopic } from "@octant/contracts/machine-changes";
 import { useEffect, useState } from "react";
 import { waitForReconnect } from "../lib/waitForReconnect";
@@ -49,10 +53,19 @@ const INITIAL_REVISIONS: MachineChangeRevisions = {
  */
 export const MACHINE_CHANGE_COALESCE_MS = 200;
 
-/** One Machine stream replaces per-feature navigation timers in the renderer. */
-export function useMachineChangeFeed(client: MachineChangeClient): MachineChangeRevisions {
+/**
+ * One Machine stream replaces per-feature navigation timers in the renderer.
+ * Without a client no stream opens: a browser the host does not treat as its
+ * own person is refused the feed and keeps its bounded polling.
+ */
+export function useMachineChangeFeed(
+  client: MachineChangeClient | undefined,
+  options: { readonly coalesceMs?: number } = {},
+): MachineChangeRevisions {
   const [revisions, setRevisions] = useState(INITIAL_REVISIONS);
+  const coalesceMs = options.coalesceMs ?? MACHINE_CHANGE_COALESCE_MS;
   useEffect(() => {
+    if (client === undefined) return;
     const controller = new AbortController();
     const held = new Set<MachineChangeTopic>();
     let hold: ReturnType<typeof setTimeout> | undefined;
@@ -62,12 +75,12 @@ export function useMachineChangeFeed(client: MachineChangeClient): MachineChange
       const topics = [...held];
       held.clear();
       setRevisions((current) => advanceRevisions(current, topics));
-      hold = setTimeout(release, MACHINE_CHANGE_COALESCE_MS);
+      hold = setTimeout(release, coalesceMs);
     };
     void consumeMachineChanges(client, controller.signal, (topics) => {
       if (hold === undefined) {
         setRevisions((current) => advanceRevisions(current, topics));
-        hold = setTimeout(release, MACHINE_CHANGE_COALESCE_MS);
+        hold = setTimeout(release, coalesceMs);
         return;
       }
       for (const topic of topics) held.add(topic);
@@ -76,7 +89,7 @@ export function useMachineChangeFeed(client: MachineChangeClient): MachineChange
       controller.abort();
       if (hold !== undefined) clearTimeout(hold);
     };
-  }, [client]);
+  }, [client, coalesceMs]);
   return revisions;
 }
 
@@ -99,8 +112,15 @@ async function consumeMachineChanges(
         changed(frame.kind === "snapshot-required" ? MachineChangeTopic.literals : frame.topics);
       }
       retryMs = received ? 50 : Math.min(retryMs * 2, 2_000);
-    } catch {
+    } catch (error) {
       if (signal.aborted) return;
+      // A refused session cannot follow however often it asks; it keeps its
+      // polling. A busy host names when a slot may be free.
+      if (error instanceof MachineChangeRefused) return;
+      if (error instanceof MachineChangeBusy) {
+        await waitForReconnect(signal, withJitter(error.retryAfterMs));
+        continue;
+      }
       retryMs = Math.min(retryMs * 2, 2_000);
     }
     await waitForReconnect(signal, withJitter(retryMs));

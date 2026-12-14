@@ -367,6 +367,26 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The review buttons wrap as one group, so a fourth button (Submit review
+   comments) cannot strand Approve on its own line at the far left. */
+.code-pr-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-left: auto;
+}
+
+/* Current and outdated drafts read as separate groups, not as one list. */
+.code-pr-actions__drafts {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.code-pr-actions__draft-group {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
 .code-pr-actions__labels,
 .code-pr-actions__threads {
   display: flex;

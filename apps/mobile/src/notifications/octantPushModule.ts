@@ -1,6 +1,7 @@
 import type {
   MobileNotificationPermissionPort,
   NotificationPermissionStatus,
+  PushUnavailableReason,
 } from "./notificationPermissionPort";
 
 /**
@@ -11,6 +12,8 @@ import type {
 export interface OctantPushNativeModule {
   readonly isSupported: () => unknown;
   readonly isLiveStatusSupported?: () => unknown;
+  /** Why `isSupported` is false; an older module has no such function. */
+  readonly unavailableReason?: () => unknown;
   /** Answers `granted`, `denied`, or `undetermined`. */
   readonly permissionStatus: () => Promise<unknown>;
   /** Asks the system on iOS; on Android only reads the setting. */
@@ -21,6 +24,8 @@ export interface OctantPushNativeModule {
   readonly allowHost?: (hostId: string) => Promise<unknown>;
   /** Answers `true` once delivered notifications, Live Activities, and widget rows are cleared and the host is forgotten. */
   readonly forgetHost: (hostId: string) => Promise<unknown>;
+  /** Names the thread on screen so its completions are listed without a banner; empty strings clear it. */
+  readonly setForegroundThread?: (hostId: string, threadId: string) => Promise<unknown>;
   readonly updateLiveStatus?: (hostId: string, payloadJson: string) => Promise<unknown>;
   readonly endLiveStatus?: (hostId: string) => Promise<unknown>;
   readonly writeWidgetSnapshot?: (snapshotJson: string) => Promise<unknown>;
@@ -65,6 +70,17 @@ export function createNativeNotificationPermissionPort(
     }
   };
   const available = supported();
+  const unavailableReason = (): PushUnavailableReason => {
+    if (native === null || native.unavailableReason === undefined) return "unknown";
+    try {
+      const reason = native.unavailableReason();
+      return reason === "built-without-push" || reason === "simulator" || reason === "no-firebase"
+        ? reason
+        : "unknown";
+    } catch {
+      return "unknown";
+    }
+  };
   const liveStatusSupported = (() => {
     if (native === null || native.isLiveStatusSupported === undefined) return false;
     try {
@@ -76,6 +92,7 @@ export function createNativeNotificationPermissionPort(
 
   return {
     available,
+    ...(available ? {} : { unavailableReason: unavailableReason() }),
     liveStatusSupported,
     platform: options.platform,
     async getStatus() {
@@ -127,6 +144,14 @@ export function createNativeNotificationPermissionPort(
       if (native === null) return;
       if ((await native.forgetHost(hostId)) !== true) {
         throw new Error("The phone could not clear notifications for this computer.");
+      }
+    },
+    async setForegroundThread(hostId, threadId) {
+      if (native === null || native.setForegroundThread === undefined) return;
+      try {
+        await native.setForegroundThread(hostId ?? "", threadId ?? "");
+      } catch {
+        // A banner for the open thread is a nuisance, never a failure.
       }
     },
     async updateLiveStatus(hostId, payloadJson) {

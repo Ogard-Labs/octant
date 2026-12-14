@@ -102,7 +102,9 @@ function memoryStore(): CredentialStore {
   };
 }
 async function fixture() {
-  const directory = await mkdtemp(join(tmpdir(), "octant-google-account-"));
+  const directory = await fsPromises.realpath(
+    await mkdtemp(join(tmpdir(), "octant-google-account-")),
+  );
   configureSecretGuardLocations({ dataDirectory: directory });
   const linked = makeLinkedSecretStores({
     statePath: join(directory, "linked.json"),

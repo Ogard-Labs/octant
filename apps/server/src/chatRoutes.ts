@@ -29,6 +29,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
+import { decodeArchivedThreadsCursor, type ArchivedThreadsPosition } from "./archivedThreadsPage";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
@@ -280,14 +281,15 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         return jsonResponse(await dependencies.service.bootstrap(), 200, origin);
       }
       if (isNavigation) {
-        if (request.method !== "GET" || url.search !== "") {
+        const navigationRead = readNavigationQuery(url.searchParams);
+        if (request.method !== "GET" || navigationRead === undefined) {
           return failureResponse(
             { category: "invalid", message: "Chat request is invalid." },
             400,
             origin,
           );
         }
-        return jsonResponse(dependencies.service.navigation(), 200, origin);
+        return jsonResponse(dependencies.service.navigation(navigationRead), 200, origin);
       }
       if (isSearch) {
         if (request.method !== "GET") {
@@ -1385,4 +1387,22 @@ export function imagesCurrentFor(
     return { imagesCurrent: () => false };
   }
   return { imagesCurrent: retainRouteAdmissionCurrent({ request, context, store, now }) };
+}
+
+/**
+ * The words a navigation read accepts: none, or `reads=pages` with the cursor
+ * of an earlier page. Anything else is refused rather than ignored, so a client
+ * can tell a host that does not page.
+ */
+function readNavigationQuery(
+  query: URLSearchParams,
+): { readonly pages?: true; readonly before?: ArchivedThreadsPosition } | undefined {
+  const names = [...query.keys()];
+  if (names.length === 0) return {};
+  if (new Set(names).size !== names.length || query.get("reads") !== "pages") return undefined;
+  if (names.some((name) => name !== "reads" && name !== "before")) return undefined;
+  const cursor = query.get("before");
+  if (cursor === null) return { pages: true };
+  const before = decodeArchivedThreadsCursor(cursor);
+  return before === undefined ? undefined : { pages: true, before };
 }

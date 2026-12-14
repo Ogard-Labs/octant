@@ -150,6 +150,7 @@ import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { type ClaudeAgentSdkPort, makeClaudeAgentSdkPort } from "../providers/claudeAgentSdkPort";
 import type { ClaudeResumeIdentityPort } from "../providers/claudeDriver";
 import { type ClaudeProcessPort, makeClaudeProcessLive } from "../providers/claudeProcess";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 import {
   type ProviderRuntimeNetworkPort,
   type ProviderServerAccessPort,
@@ -874,6 +875,8 @@ export type ProvidersDependencies = Pick<
     readonly connectorAppReads: ConnectorAppReadsSlot;
     /** Marks a thread's running turn as answered from outside a local window. */
     readonly answeredElsewhere: (threadId: string) => void;
+    /** Told as a runtime given a thread's scratch folder exits. */
+    readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "launchExited">;
   };
 
 export function wireProviders(deps: ProvidersDependencies) {
@@ -2225,6 +2228,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         onProcessStarted: (process) => {
           return providerRuntimeRegistry.trackProcess(`claude:${process.pid}`, process);
         },
+        onThreadScratchExited: (folder) => deps.runtimeScratch?.launchExited(folder),
       });
     const claudeProcess: ClaudeProcessPort = {
       ...claudeProcessPort,

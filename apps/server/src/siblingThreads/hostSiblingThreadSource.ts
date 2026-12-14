@@ -1,5 +1,5 @@
 // Unified same-host and asked-host thread readers for `octant_threads` and
-// `/api/hub/peer/threads{,/read,/state}`. Both reuse the shared `activeWorkRow`
+// `/api/computers/threads{,/read,/state}`. Both reuse the shared `activeWorkRow`
 // builder so status rows stay in lockstep with Active work and never carry
 // pull-request or issue titles.
 
@@ -151,6 +151,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       ? undefined
       : {
           members: actingRemote.members,
+          captureLink: actingRemote.captureLink,
           grant: actingRemote.grant,
           act: actingRemote.act,
           recordSent: actionsRecord.recordSent,

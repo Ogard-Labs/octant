@@ -223,7 +223,8 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
     // The 74 pictures before the ground scenes took about 260 s on the CI
     // runner; at 232 pictures, half of them took 568 s and the other half ran
     // out, and three shards of 228 took up to 428 s, so at 252 CI draws them
-    // in four shards. Add a shard, not time, when a shard nears it.
+    // in four shards; four of 94 took up to 576 s and one ran out, so at 376
+    // it draws them in six. Add a shard, not time, when a shard nears it.
     const lifetime = setTimeout(stop, 600_000);
     const changed: string[] = [];
     const missing: string[] = [];

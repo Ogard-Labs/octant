@@ -120,9 +120,7 @@ describe("VisitorShareDialog", () => {
     await screen.findByText("Nothing is shared with a visitor.");
     await user.click(screen.getByRole("button", { name: "Make link" }));
     const link = await screen.findByRole("group", { name: "New visitor link" });
-    expect(
-      within(link).getByText(/Put your hub's public address in front of it/),
-    ).toBeInTheDocument();
+    expect(within(link).getByText(/Put your public address in front of it/)).toBeInTheDocument();
     expect(within(link).getByText(`/v/${LINK}#k=secret-part`)).toBeInTheDocument();
     expect(within(link).queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
     await user.click(within(link).getByRole("button", { name: "Copy path" }));
@@ -251,7 +249,9 @@ describe("VisitorShareDialog", () => {
     await screen.findByText("Nothing is shared with a visitor.");
     await user.click(screen.getByRole("button", { name: "Make link" }));
     expect(
-      await screen.findByText("Tick Public in this computer's hub grant first."),
+      await screen.findByText(
+        "Check Public entrance and Visitor links in Settings on this computer.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -259,7 +259,7 @@ describe("VisitorShareDialog", () => {
     renderDialog({ "visitor-list": { status: 200, body: { hub: { enabled: false } } } });
     expect(
       await screen.findByText(
-        "This computer is not set up for visitor links. Join a hub and tick Public first.",
+        "This computer is not set up for visitor links. Check Public entrance in Settings.",
       ),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Make link" })).toBeDisabled());

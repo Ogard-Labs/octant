@@ -316,6 +316,7 @@
     Undo, Revoke or End access, and Dismiss as the host offers them (a revoke
     asks first and is confirmed on the phone), and shows nothing to any other
     session.
+  - **Follows and reads the host's lists.** A person-paired device follows the host's Machine change feed while a list or a thread is in front (`GET /api/machine/changes`), and reads its bounded thread list with older settled and archived pages on request (`GET /api/thread-list`) (maintainer decision, 2026-12-13); a device paired below Full, a hub-introduced device and an agent grant are refused both.
   - **What a person-paired device does.** As a local window does, with no
     owner unlock: sets a thread, a Project, or the default to Full access and
     starts a Work or Code thread there (not yet one with No project: making or
@@ -422,9 +423,9 @@
     the thread's session-ready record as whoever adopted it, the local person
     or the paired device that asked; the payloads are unchanged.
 
-  A hub acting on its spoke, or a linked member acting on a peer's threads
-  under its peer grant, is such a remote principal on the receiving
-  host, held to the hub or peer grant that host's person chose there; it can
+  A directly linked computer acting on a peer's threads is such a remote
+  principal on the receiving host, held to that host's direct grant.
+  Group membership alone authorizes no thread operations. A peer can
   never approve, read credentials, or loosen confinement on it
   ([Hub and spokes](hub-and-spokes.md), built). An outside agent on
   another machine on the person's own network is a third such principal, held
@@ -802,9 +803,20 @@
       one origin as its only route. One trust, device key and host id cover
       every route, still kept under the primary origin. A paired browser
       keeps one origin.
-    - **Routes.** A client reaches a host on the route that last worked
-      (kept in memory), then the saved order, then the hub's relay when the
-      person turned it on. The hello, which carries no authority, is dialled
+    - **Routes.** On each new direct connection the desktop tries LAN first.
+      Within each class, try paths that failed the previous hello last.
+      Prefer the shortest recent round trip from the existing signed-in
+      route refresh, then the last successful hello and saved order. Keep
+      one sample per path in memory for five minutes. A failed refresh or
+      a relay reply supplies no timing. A changed pairing or address list
+      drops the samples. No extra requests run to compare paths.
+      A manual order takes priority over all automatic choices. The main
+      process accepts only a permutation of this computer's known routes.
+      Drop retired addresses and append newly learned ones. Show the active
+      path, failed paths and standby paths in Settings. Restoring automatic
+      order or reordering paths applies on the next connection. An active
+      session stays on its own origin. Phones try the last working route
+      first. Any enabled relay remains a fallback. The hello, which carries no authority, is dialled
       on the next route 300 ms after the one before or as soon as it fails;
       the first answer wins and the others are aborted, so dead addresses do
       not each spend a full dial timeout. When the relay can follow, the
@@ -888,10 +900,9 @@
       a live key on startup, renewal or ordinary reconnect.
       Activation is refused while this computer is an enabled hub or joined
       spoke: signed roster pins retain their separate authority. Disable the
-      hub role and leave the hub before activation, then explicitly rejoin
-      affected members with the new key. Turning a hub role back on is not a
-      client trust migration; existing peers cannot fetch a new roster through
-      an unknown pin. Roster trust migration is retired (maintainer decision,
+      hub role and leave the hub before activation. Pair affected computers
+      directly with the new key. Existing peers cannot fetch a new roster
+      through an unknown pin. Roster trust migration is retired (maintainer decision,
       2026-12-11) under the simpler one-person linked-machine model.
     - **Copy.** A pin mismatch says "This isn't the computer you paired with:
       its security key has changed. Octant stopped before sending anything.
@@ -1011,7 +1022,8 @@
       window needs to start a thread on that computer and follow it there:
       `GET /api/code/bootstrap`, `/api/code/navigation`,
       `/api/code/threads/:id`, `.../conversation`, `.../conversation/window`,
-      `.../operations/:id/events`, `.../operations/:id/evidence/:id`, and
+      `.../operations/:id/events`, `.../operations/:id/steps`,
+      `.../operations/:id/evidence/:id`, and
       `.../events` only with `wait=0`;
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;
@@ -1023,6 +1035,15 @@
       choose a folder on that computer and make it a Code Project there; and,
       only to a member of this host's hub (below), `POST /api/hub/guest`. An
       `:id` segment matches only a lowercase UUID.
+      A paired desktop Code thread also carries the Browser client's named
+      `POST` operations for scope, contexts, page reopening offers, actions,
+      task profiles, credential use, permissions, session grants, profiles,
+      extensions, approvals, flows, steps, downloads, captures and remote
+      control. The desktop lists each exact path in
+      `PAIRED_COMPUTER_ALLOWED_REQUESTS`. The receiving host
+      applies the same device and page checks as for a paired web client.
+      Only a chooser upload to `/api/browser/remote-control/file` accepts the
+      Browser lease, chooser and file name headers and up to 10 MiB.
       Thread events are carried only with `wait=0` because without it the
       computer holds the read open until the next change, past this channel's
       time limit; with it the computer answers once it has caught up, and the
@@ -1039,12 +1060,16 @@
       `x-octant-csrf`, `x-octant-command-id`, `x-octant-code-thread-id`
       for a thread's first prompt, and `x-octant-hub-link` for a guest
       admission the window signs with its guest key); any other header refuses
-      the request. A body is text or bytes, at most 8 MiB, and not on `GET`. A
+      the request. Ordinary bodies carry at most 8 MiB of text or bytes. A `GET` carries none. A
       redirect is returned and never followed. A reply's cookies and any header
       whose name reads as a credential (`authorization`, `credential`,
       `secret`, `token`, `key`) are removed, a reply over 16 MiB or slower than
-      30 seconds fails, and replies arrive whole, so the channel carries
-      requests and short reads, not streams. Settings → Remote access lists
+      30 seconds fails, and ordinary replies arrive whole. The two exceptions
+      are successful NDJSON responses on `/api/browser/remote-control/watch`
+      and `/api/browser/remote-control/stream`. The opening window pulls one
+      bounded chunk at a time. Main checks the pairing before and after each read
+      and cancels on viewer cancellation, window reload or destruction, a changed
+      pin or 30 seconds without progress. Settings → Remote access lists
       paired computers with a Forget action and says which are not connected in
       this window (a pin with no record here, as the earlier version left, which
       must be forgotten and paired again).

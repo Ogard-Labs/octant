@@ -12,7 +12,8 @@ import type {
   WorkRequestFrame,
   WorkTurnUpdated,
 } from "@octant/contracts";
-import { REMOTE_PUSH_RATE_LIMIT } from "@octant/domain/push-notification-policy";
+import { REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushDeliverySendResult } from "../automation/pushDeliveryTransport";
 import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
 import { Journal } from "../persistence/journal";
@@ -377,19 +378,110 @@ describe("ordinary-thread notifications", () => {
   it("holds back a device's notifications past the rate limit and journals each one it held", async () => {
     const { register, service, transport, receipts } = host();
     register(phone);
-    const sent = REMOTE_PUSH_RATE_LIMIT.maximum + 2;
+    const sent = REMOTE_PUSH_RATE_LIMITS.normal.maximum + 2;
     for (let index = 0; index < sent; index += 1) {
       service.onCommittedAppend(
         facts.chatCompleted(`a0000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`),
       );
     }
     await vi.waitFor(() => expect(receipts()).toHaveLength(sent));
-    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMIT.maximum);
+    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum);
     expect(receipts().map((receipt) => receipt.outcome)).toEqual([
-      ...Array.from({ length: REMOTE_PUSH_RATE_LIMIT.maximum }, () => "delivered"),
+      ...Array.from({ length: REMOTE_PUSH_RATE_LIMITS.normal.maximum }, () => "delivered"),
       "rate-limited",
       "rate-limited",
     ]);
+  });
+
+  it("still sends an approval after six completions went out in the same minute", async () => {
+    const { register, service, transport, receipts } = host();
+    register(phone);
+    const completions = REMOTE_PUSH_RATE_LIMITS.normal.maximum + 1;
+    for (let index = 0; index < completions; index += 1) {
+      service.onCommittedAppend(
+        facts.chatCompleted(`a0000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`),
+      );
+    }
+    service.onCommittedAppend(facts.codeApproval());
+    await vi.waitFor(() => expect(receipts()).toHaveLength(completions + 1));
+    expect(
+      receipts()
+        .map((receipt) => [receipt.kind, receipt.outcome])
+        .at(-1),
+    ).toEqual(["approval-needed", "delivered"]);
+    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum + 1);
+  });
+
+  it("sends the completions it held back as one More threads finished summary with their count once the minute passes", async () => {
+    let at = Date.parse(now);
+    const scheduled: Array<{ readonly run: () => void; readonly delayMs: number }> = [];
+    let standing = true;
+    const admission: Array<boolean | undefined> = [];
+    const transport = createRecordingPushDeliveryTransport({
+      send: async ({ current, message }) => {
+        if (message.type === "alert" && message.alert.kind === "held-summary") {
+          admission.push(current?.());
+          standing = false;
+          admission.push(current?.());
+        }
+        return { kind: "delivered" };
+      },
+    });
+    const { register, service, connection } = host({
+      transport,
+      hasStanding: () => standing,
+      clock: () => new Date(at).toISOString(),
+      schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
+    });
+    register(phone);
+    const total = REMOTE_PUSH_RATE_LIMITS.normal.maximum + 3;
+    for (let index = 0; index < total; index += 1) {
+      service.onCommittedAppend(
+        facts.chatCompleted(`a0000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`),
+      );
+    }
+    await vi.waitFor(() => expect(scheduled).toHaveLength(1));
+    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum);
+
+    at += scheduled[0]?.delayMs ?? 0;
+    scheduled[0]?.run();
+    await vi.waitFor(() =>
+      expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum + 1),
+    );
+    expect(transport?.sent.at(-1)?.message).toMatchObject({
+      type: "alert",
+      alert: {
+        kind: "held-summary",
+        title: "More threads finished",
+        body: "3 more · On Studio Mac",
+      },
+    });
+    expect(admission).toEqual([true, false]);
+    const summaryReceipts = (
+      connection
+        .prepare(
+          "SELECT payload_json FROM event_journal WHERE event_name = 'remote.push-summary-delivery-recorded@1'",
+        )
+        .all() as ReadonlyArray<{ readonly payload_json: string }>
+    ).map((row) => JSON.parse(row.payload_json) as Record<string, unknown>);
+    expect(summaryReceipts).toMatchObject([
+      { deviceId: phone, heldCount: 3, outcome: "delivered" },
+    ]);
+    expect(scheduled).toHaveLength(1);
+  });
+
+  it("spends one window per device on thread and automation alerts together", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const { register, service, transport, receipts } = host({ rateWindows });
+    register(phone);
+    // Automation alerts spend the same window the thread alerts do.
+    for (let index = 0; index < REMOTE_PUSH_RATE_LIMITS.normal.maximum; index += 1) {
+      rateWindows.admit(`${hostId}\0${phone}`, "completion", Date.parse(now));
+    }
+    service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(receipts()).toHaveLength(1));
+    expect(receipts()[0]?.outcome).toBe("rate-limited");
+    expect(transport?.sent).toHaveLength(0);
   });
 
   it("sends each phone only the kinds it asked for, and thread/project names only to a phone that opted in", async () => {
@@ -414,6 +506,33 @@ describe("ordinary-thread notifications", () => {
       [phone, "failure", "Thread failed", "On Studio Mac"],
       [tablet, "failure", "Thread failed: Quarterly plan", "Finance · On Studio Mac"],
     ]);
+  });
+
+  it("withdraws a pending alert when title sharing ends and keeps a replacement token on a late rejection", async () => {
+    const admission: Array<boolean | undefined> = [];
+    const owner = host({
+      transport: createRecordingPushDeliveryTransport({
+        send: async ({ current }) => {
+          admission.push(current?.());
+          owner.register(phone, allKinds);
+          admission.push(current?.());
+          owner.registrations.register({
+            hostId,
+            deviceId: phone,
+            platform: "ios",
+            token: "replacement",
+            preferences: allKinds,
+            now,
+          });
+          return { kind: "destination-gone" };
+        },
+      }),
+    });
+    owner.register(phone, { ...allKinds, threadTitles: true });
+    owner.service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(owner.receipts()).toHaveLength(1));
+    expect(admission).toEqual([true, false]);
+    expect(owner.registrations.get({ hostId, deviceId: phone })?.token).toBe("replacement");
   });
 
   it("sends nothing for unreadable threads, devices without standing, or while delivery is unavailable, and clears gone destinations", async () => {
@@ -566,5 +685,121 @@ describe("new-device notifications", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(transport?.sent).toHaveLength(0);
     expect(joinedReceipts()).toEqual([]);
+  });
+});
+
+describe("test notifications", () => {
+  it("withdraws a pending test and keeps a new registration on a late rejection", async () => {
+    const admitted: Array<boolean | undefined> = [];
+    const owner = host({
+      transport: createRecordingPushDeliveryTransport({
+        send: async ({ current }) => {
+          admitted.push(current?.());
+          owner.registrations.register({
+            hostId,
+            deviceId: phone,
+            platform: "ios",
+            token: "replacement",
+            preferences: allKinds,
+            now,
+          });
+          admitted.push(current?.());
+          return { kind: "destination-gone" };
+        },
+      }),
+    });
+    owner.register(phone);
+    await owner.service.sendTest({ deviceId: phone });
+    expect(admitted).toEqual([true, false]);
+    expect(owner.registrations.get({ hostId, deviceId: phone })?.token).toBe("replacement");
+  });
+
+  it("cancels a test if device access ends during the content check", async () => {
+    let standing = true;
+    const owner = host({
+      hasStanding: () => standing,
+      readHeldSecrets: async () => {
+        standing = false;
+        return { status: "ready", values: [] };
+      },
+    });
+    owner.register(phone);
+    expect(await owner.service.sendTest({ deviceId: phone })).toEqual({
+      outcome: "destination-gone",
+    });
+    expect(owner.transport?.sent).toHaveLength(0);
+  });
+
+  it("reaches only the asking device's own registration, carries only the word and the computer name, and is journaled apart from thread receipts", async () => {
+    const { register, service, transport, receipts, connection } = host();
+    register(phone);
+    register(tablet);
+    const result = await service.sendTest({ deviceId: phone });
+    expect(result).toEqual({ outcome: "delivered" });
+    expect(transport?.sent).toHaveLength(1);
+    expect(transport?.sent[0]?.destination.deviceId).toBe(phone);
+    expect(transport?.sent[0]?.message).toMatchObject({
+      type: "alert",
+      alert: { kind: "test", title: "Test notification", body: "On Studio Mac" },
+    });
+    const journaled = connection
+      .prepare(
+        "SELECT payload_json FROM event_journal WHERE event_name = 'remote.push-test-delivery-recorded@1'",
+      )
+      .all() as ReadonlyArray<{ readonly payload_json: string }>;
+    expect(journaled.map((row) => JSON.parse(row.payload_json))).toEqual([
+      { hostId, deviceId: phone, outcome: "delivered", recordedAt: now },
+    ]);
+    expect(receipts()).toEqual([]);
+  });
+
+  it("answers why a test failed and turns a second one within thirty seconds away", async () => {
+    const failing = createRecordingPushDeliveryTransport({
+      send: async () => ({
+        kind: "failed",
+        retryable: true,
+        category: "apns-wrong-environment",
+      }),
+    });
+    const { register, service } = host({ transport: failing });
+    register(phone);
+    expect(await service.sendTest({ deviceId: phone })).toEqual({
+      outcome: "failed",
+      failureCategory: "apns-wrong-environment",
+    });
+    expect(await service.sendTest({ deviceId: phone })).toEqual({ outcome: "rate-limited" });
+    expect(failing.sent).toHaveLength(1);
+  });
+
+  it("shares the device's twelve-a-minute window, so a full minute turns a test away without sending", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const { register, service, transport } = host({ rateWindows });
+    register(phone);
+    const at = Date.parse(now);
+    for (let sent = 0; sent < 6; sent += 1) {
+      rateWindows.admit(`${hostId}\0${phone}`, "approval-needed", at);
+      rateWindows.admit(`${hostId}\0${phone}`, "completion", at);
+    }
+    expect(await service.sendTest({ deviceId: phone })).toEqual({ outcome: "rate-limited" });
+    expect(transport?.sent).toHaveLength(0);
+  });
+
+  it("counts a test in the device's window so thread alerts cannot push it past twelve", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const { register, service } = host({ rateWindows });
+    register(phone);
+    await service.sendTest({ deviceId: phone });
+    const key = `${hostId}\0${phone}`;
+    const at = Date.parse(now);
+    for (let sent = 0; sent < 6; sent += 1) rateWindows.admit(key, "approval-needed", at);
+    expect(rateWindows.wouldAdmit(key, "completion", at)).toBe(true);
+    for (let sent = 0; sent < 5; sent += 1) rateWindows.admit(key, "completion", at);
+    expect(rateWindows.wouldAdmit(key, "completion", at)).toBe(false);
+  });
+
+  it("answers that nothing was sent when the device has no registration", async () => {
+    const { service, transport } = host();
+    expect(await service.sendTest({ deviceId: phone })).toEqual({ outcome: "destination-gone" });
+    expect(transport?.sent).toHaveLength(0);
   });
 });

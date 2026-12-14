@@ -2381,6 +2381,74 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(oversized.isError).toBe(true);
   });
 
+  it("gives wait untilOutput the whole of the person's wait limit when it is above the default", async () => {
+    const waitTimeoutsSeen: number[] = [];
+    const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;
+    const waited = {
+      answer: { status: "waited" as const, reference: targetRef, state: "idle" as const },
+      providerResult: { status: "waited", reference: targetRef, state: "idle" },
+    };
+    const service = {
+      answer: async () => waited,
+      admitTargetRead: async () => ({
+        status: "admitted" as const,
+        caller: { threadId, projectId },
+        target: { threadId: siblingThreadId, projectId },
+      }),
+      deliverStructuredRead: async () => waited,
+    };
+    const idle = async () => ({ result: {}, isError: false });
+    const lifecycle = {
+      search: idle,
+      readPaginated: idle,
+      launch: idle,
+      sendDirect: idle,
+      interrupt: idle,
+      organize: idle,
+      update: idle,
+      configure: idle,
+      transfer: idle,
+      queue: idle,
+      pendingRequests: idle,
+      attach: idle,
+      worktreeStatus: idle,
+      worktreeList: idle,
+      waitForOutput: async (arg: { readonly reference: string; readonly timeoutMs: number }) => {
+        waitTimeoutsSeen.push(arg.timeoutMs);
+        return { submitted: false };
+      },
+    };
+    const tools = createThreadsTools({
+      mode: "code",
+      windowId,
+      service: service as never,
+      source: {
+        thread: () => undefined,
+        projectThreads: () => [],
+        readTranscript: async () => [],
+      },
+      callerThreadId: String(threadId),
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "full-access",
+      lifecycle,
+      waitLimitMs: () => 600_000,
+    });
+
+    await tools.execute({
+      name: SIBLING_THREADS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "wait",
+        reference: targetRef,
+        timeoutMs: 300_000,
+        untilOutput: true,
+      }),
+    });
+
+    expect(waitTimeoutsSeen[0]).toBeGreaterThan(120_000);
+    expect(waitTimeoutsSeen[0]).toBeLessThanOrEqual(300_000);
+  });
+
   it("bounds paginated transcript pages and single-item reads within the framed 64 KiB response budget", async () => {
     const callerThread = makeThread();
     const siblingThread = makeThread({ id: siblingThreadId, title: "Long conversation" });
@@ -3341,6 +3409,7 @@ describe("thread actions for every running turn", () => {
     ]);
     const events: string[] = [];
     const commands: Array<Record<string, unknown>> = [];
+    const contexts: Array<unknown> = [];
     const created: Array<Record<string, unknown>> = [];
     const turns: Array<{
       threadId: string;
@@ -3360,8 +3429,9 @@ describe("thread actions for every running turn", () => {
       },
       readThread: (id) => threads.get(String(id)),
       accessOf: (thread) => thread.access,
-      executeThreadCommand: async (_w, command) => {
+      executeThreadCommand: async (_w, command, context) => {
         commands.push(command as unknown as Record<string, unknown>);
+        contexts.push(context);
       },
       createThread: async (_w, input) => {
         created.push(input as unknown as Record<string, unknown>);
@@ -3389,7 +3459,7 @@ describe("thread actions for every running turn", () => {
       askApproval,
       ...overrides,
     });
-    return { port, events, commands, created, turns, askApproval };
+    return { port, events, commands, contexts, created, turns, askApproval };
   }
 
   it("a Work turn starts, messages and stops a sibling Work thread with no card at Auto", async () => {
@@ -3422,6 +3492,30 @@ describe("thread actions for every running turn", () => {
     expect(stopped).toMatchObject({ isError: false, result: { status: "interrupted" } });
     expect(events).toContain(`cancel:${workSiblingId}`);
     expect(askApproval).not.toHaveBeenCalled();
+  });
+
+  it("an agent's settle of a Work thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
+    const { port, commands, contexts } = workPort({
+      readThread: () =>
+        ({
+          ...(workThread(workSiblingId, "Sibling report") as object),
+          autoSettle: "never",
+        }) as never,
+    });
+    const outcome = await port.organize({
+      windowId,
+      callerThreadId: workCallerId,
+      strict: false,
+      reference: `${workSiblingId}@${String(projectId)}`,
+      action: "settle",
+    });
+    expect(outcome).toMatchObject({
+      isError: false,
+      result: { status: "organized", note: expect.stringContaining("never settle automatically") },
+    });
+    expect(commands).toEqual([expect.objectContaining({ kind: "complete-work-thread" })]);
+    expect(commands[0]).not.toHaveProperty("settledBy");
+    expect(contexts).toEqual([{ settledBy: "agent" }]);
   });
 
   it("a Work turn is refused an action Work has no command for, by name", async () => {
@@ -3786,6 +3880,35 @@ describe("thread actions for every running turn", () => {
     });
     return { port, commands, askApproval };
   }
+
+  it("an agent's settle of a Code thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
+    const contexts: Array<unknown> = [];
+    const commands: Array<Record<string, unknown>> = [];
+    const never = makeThread({ id: siblingThreadId, title: "Sibling", autoSettle: "never" });
+    const caller = makeThread({ executionPolicy: "approval-gated" });
+    const { port } = codePort(caller, {
+      readThread: (id) => (String(id) === String(siblingThreadId) ? never : caller),
+      executeCodeCommand: async (_w, command, _signal, context) => {
+        commands.push(command as unknown as Record<string, unknown>);
+        contexts.push(context);
+        return { kind: "thread-updated", thread: never } as never;
+      },
+    });
+    const outcome = await port.organize({
+      windowId,
+      callerThreadId: String(threadId),
+      strict: false,
+      reference: `${String(siblingThreadId)}@${String(projectId)}`,
+      action: "settle",
+    });
+    expect(outcome).toMatchObject({
+      isError: false,
+      result: { status: "organized", note: expect.stringContaining("never settle automatically") },
+    });
+    expect(commands[0]).toMatchObject({ kind: "complete-code-thread" });
+    expect(commands[0]).not.toHaveProperty("settledBy");
+    expect(contexts).toEqual([{ settledBy: "agent" }]);
+  });
 
   it("a Code turn's settle and archive run with no card below Full access", async () => {
     const { port, commands, askApproval } = codePort(
@@ -4233,6 +4356,7 @@ describe("thread actions across Projects", () => {
     const caller = makeThread({ title: "Caller", executionPolicy: "approval-gated" });
     const foreign = makeThread({ id: foreignThreadId, projectId: foreignProjectId, title: "Far" });
     const commands: Array<Record<string, unknown>> = [];
+    const contexts: Array<unknown> = [];
     const askApproval = vi.fn(async (_id: unknown, _summary: string) => "approved" as const);
     const port = createCodeThreadLifecyclePort({
       uuid: randomUUID,
@@ -4246,8 +4370,9 @@ describe("thread actions across Projects", () => {
       listThreads: () => [caller, foreign],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async (_w, command) => {
+      executeCodeCommand: async (_w, command, _signal, context) => {
         commands.push(command as unknown as Record<string, unknown>);
+        contexts.push(context);
         return { kind: "thread-updated", thread: foreign } as never;
       },
       executeCodeOperation: async () => ({ kind: "operation-accepted" }) as never,
@@ -4259,7 +4384,7 @@ describe("thread actions across Projects", () => {
         taint: { externalContentIngested: true, ingestedSources: [] },
       }),
     });
-    return { port, commands, askApproval };
+    return { port, commands, contexts, askApproval, foreign };
   }
 
   function launchHost(

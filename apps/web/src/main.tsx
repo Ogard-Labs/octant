@@ -1,5 +1,5 @@
 import { DEFAULT_PRODUCT_SURFACE_SETTINGS } from "@octant/contracts/modes";
-import { Component, StrictMode, type ReactNode } from "react";
+import { Component, lazy, Suspense, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { IconDefaults } from "./ui/IconDefaults";
 import { OctantEmpty } from "./ui/base/OctantEmpty";
@@ -40,6 +40,8 @@ class AppErrorBoundary extends Component<
 const root = document.getElementById("root");
 if (!root) throw new Error("Octant root element is missing");
 const hostBridge = getInjectedHostBridge();
+const pairedClient = window.octantPairedClient;
+const PairedDesktop = lazy(() => import("./host/PairedDesktop"));
 // Before the first render: screens ahead of the settings provider still honour
 // the system contrast preference.
 followSystemIncreasedContrast();
@@ -50,10 +52,16 @@ createRoot(root).render(
   <StrictMode>
     <IconDefaults>
       <AppErrorBoundary>
-        <App
-          settings={DEFAULT_PRODUCT_SURFACE_SETTINGS}
-          {...(hostBridge === undefined ? {} : { hostBridge })}
-        />
+        {pairedClient === undefined ? (
+          <App
+            settings={DEFAULT_PRODUCT_SURFACE_SETTINGS}
+            {...(hostBridge === undefined ? {} : { hostBridge })}
+          />
+        ) : (
+          <Suspense fallback={<OctantEmpty state="loading" title="Opening computers" />}>
+            <PairedDesktop bridge={pairedClient} />
+          </Suspense>
+        )}
       </AppErrorBoundary>
     </IconDefaults>
   </StrictMode>,

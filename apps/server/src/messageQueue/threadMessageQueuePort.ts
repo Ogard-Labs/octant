@@ -105,7 +105,8 @@ export interface ThreadMessageQueueModePort {
   >;
   /**
    * Delivers the queue's next message into the thread's running turn rather
-   * than holding it for a turn of its own (maintainer decision, 2026-11-21).
+   * than holding it for a turn of its own (maintainer decision, 2026-11-21;
+   * Chat since maintainer decision, 2026-12-13).
    * Asked only while the thread is busy and every dispatch check passed.
    * `steered` means the runtime took it and the turn's transcript records it;
    * `refused` means the runtime would not take it or failed, so the message

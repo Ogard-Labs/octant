@@ -66,7 +66,11 @@ export async function sendThenReload<T>(input: {
   }
 }
 
-/** Read-side twin of `runMutation`: a quiet reload never shows busy or errors. */
+/**
+ * Read-side twin of `runMutation`: a quiet reload never shows busy or errors.
+ * Says how the read ended, so a live loop can back off from a host that does
+ * not answer.
+ */
 export async function runLoad<T>(input: {
   readonly guard: SelectedThreadGuard;
   readonly identity: string;
@@ -76,19 +80,20 @@ export async function runLoad<T>(input: {
   readonly load: () => Promise<T>;
   readonly onLoaded: (value: T) => void;
   readonly onFailed: () => void;
-}): Promise<void> {
+}): Promise<"loaded" | "failed" | "stale"> {
   if (!input.quiet) {
     input.ui.setBusy(true);
     input.ui.setError(undefined);
   }
   const result = await input.guard.guarded(input.identity, input.load);
-  if (result.status === "stale") return;
+  if (result.status === "stale") return "stale";
   if (!input.quiet) input.ui.setBusy(false);
   if (result.status === "done") {
     input.onLoaded(result.value);
-    return;
+    return "loaded";
   }
-  if (input.quiet) return;
+  if (input.quiet) return "failed";
   input.onFailed();
   input.ui.setError(failureMessage(result.cause, input.failure));
+  return "failed";
 }

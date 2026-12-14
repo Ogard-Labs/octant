@@ -613,11 +613,12 @@ export function createHubOwnerRouteHandler(
       case HUB_OWNER_ROUTES.hubRole:
         return outcome(
           decodeHubRoleRequest(json()).enabled
-            ? options.hub.enable(principal)
+            ? { status: "refused", kind: "pair-directly" }
             : options.hub.disable(principal),
         );
       case HUB_OWNER_ROUTES.joinCode:
-        return outcome(options.hub.mintJoinCode(decodeOwnerJoinCodeRequest(json()), principal));
+        decodeOwnerJoinCodeRequest(json());
+        return outcome({ status: "refused", kind: "pair-directly" });
       case HUB_OWNER_ROUTES.removeMember:
         return outcome(
           await options.hub.removeMember(
@@ -718,10 +719,12 @@ export function createHubOwnerRouteHandler(
         return outcome(
           options.provision.dismiss(decodeHubProposalDecisionRequest(json()).offerId, principal),
         );
-      case HUB_OWNER_ROUTES.signInRequests:
-        return options.spoke.status().membership === "none"
+      case HUB_OWNER_ROUTES.signInRequests: {
+        const requests = options.spokeSignIn.view();
+        return options.spoke.status().membership === "none" && !requests.direct
           ? refused(403, "not-a-spoke")
-          : Response.json({ requests: options.spokeSignIn.view() }, { headers: NO_STORE });
+          : Response.json({ requests }, { headers: NO_STORE });
+      }
       case HUB_OWNER_ROUTES.signInAsk:
         return outcome(await options.signIn.ask(decodeHubSignInAsk(json()), principal));
       case HUB_OWNER_ROUTES.signInAccept:

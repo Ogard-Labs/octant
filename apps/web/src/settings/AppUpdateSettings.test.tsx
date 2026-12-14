@@ -88,6 +88,28 @@ function view(
 describe("AppUpdateSettings", () => {
   beforeEach(resetWhatsNewAcknowledgement);
 
+  it("updates the paired desktop itself with every computer offline", async () => {
+    const client = bridge();
+    render(<AppUpdateSettings pairedClient={client} />);
+    expect(screen.getByText(/Octant 0\.1\.0/)).toBeVisible();
+    expect(screen.queryByText("Nightly")).toBeNull();
+    expect(screen.queryByText(/Update all computers/)).toBeNull();
+    const automatic = screen.getByRole("switch", { name: "Check for updates automatically" });
+    expect(automatic).toBeChecked();
+    fireEvent.click(automatic);
+    expect(client.setAutomaticAppUpdateChecks).toHaveBeenCalledWith(false);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(client.checkForAppUpdate).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Relaunch to update" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Relaunch to update" }));
+    await waitFor(() => expect(client.installAppUpdate).toHaveBeenCalledTimes(1));
+  });
+
   it("keeps Nightly update preferences local and shows Nightly no ring switch", () => {
     const local: AppUpdateState = {
       ...ready,

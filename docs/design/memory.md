@@ -295,7 +295,8 @@ default and can be shared among the person's own computers.
   were.
 - **What the distiller reads.** Only what the person wrote in the thread and
   its title: never the agent's answers, tool output, attachments, or files. A
-  message steered into a running Work or Code turn is read with the prompts, in
+  message steered into a running Chat, Work or Code turn (Chat since maintainer
+  decision, 2026-12-13) is read with the prompts, in
   the order it was said, on its own mark as a prompt is, and it counts as the
   newest thing the person wrote when the sweep decides whether a thread has
   anything new. A thread's newest steered messages are read (as many as the
@@ -400,14 +401,27 @@ default and can be shared among the person's own computers.
   Per thread, Leave no trace (from the thread's menu, listed in Settings
   where it can be undone): the thread is not distilled, gets no block and no
   tool, and what was already remembered from it is erased when it is marked.
+  Its Claude [runtime scratch](runtime-claude.md#runtime-scratch) lasts only as
+  long as each launch, and the scratch the thread kept is erased when it is
+  marked, and again as each runtime that still held it exits (maintainer
+  request, 2026-12-13).
 - **Sync across my computers (Settings › Memory).** It starts Off on each
   computer. At a local window the person chooses one paired computer to keep
   the shared set and approves each of their other computers there. Each
   replica independently opts in at its own local window. The memory-specific
-  enrollment names the peer's member identity key and private listener pin.
-  Exchange uses signed requests on the pinned direct private listener.
-  Roster membership and ordinary remote-device sessions grant no sync authority.
-  A revoked grant or changed peer key requires fresh enrollment. Turning sync
+  enrollment names the computer's identity key and private listener pin.
+  For a direct link, select **Allow memory sync** for the pair. It starts
+  off, works with thread access off, and only makes the computers eligible
+  for local enrollment. Neither computer needs a roster. Earlier pairs can
+  continue using their existing enrollment and signed roster until a direct
+  link decision takes precedence for that pair. The same identity and pin
+  can retain that enrollment when the person approves memory on the link.
+  Signed requests use the approved private routes and pin. Each side checks
+  link access and local enrollment, including when a reply arrives. Roster
+  membership and ordinary remote-device sessions grant no sync authority.
+  A revoked grant, expired link or changed peer key requires fresh enrollment,
+  even after a restart or reapproval. A missing roster or an unavailable
+  route leaves the enrollment and pending erasures intact. Turning sync
   off stops exchange and erases this computer's shared copy and unpublished sync
   entries. A queued, content-free erasure stays tied to its original pairing
   and can be delivered when the person rejoins it. A confirmed revocation or

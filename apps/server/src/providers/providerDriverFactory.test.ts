@@ -42,6 +42,18 @@ import {
 } from "./providerDriverFactory";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
+const acpDriverBuilds = vi.hoisted(() => ({ options: [] as Array<AcpDriverOptions> }));
+vi.mock("./acpDriver", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./acpDriver")>();
+  return {
+    ...actual,
+    makeAcpDriver: (options: AcpDriverOptions) => {
+      acpDriverBuilds.options.push(options);
+      return actual.makeAcpDriver(options);
+    },
+  };
+});
+
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000061");
 const timestamp = "2026-07-16T10:00:00.000Z";
 
@@ -249,6 +261,34 @@ describe("makeProviderDriver", () => {
       ])
         expect(environment[name]).toBeUndefined();
     }
+  });
+
+  it("reads Antigravity quota after a refusal only for the personal Google sign-in", () => {
+    const build = (driverKind: "antigravity" | "kimi-code", authentication?: string) => {
+      acpDriverBuilds.options.length = 0;
+      const account = decodeProviderInstance({
+        ...provider("codex"),
+        driverKind,
+        configuration:
+          driverKind === "antigravity"
+            ? {
+                kind: "antigravity-acp",
+                binaryPath: "/opt/tools/agy",
+                ...(authentication === undefined ? {} : { authentication }),
+                ...(authentication === "agent-platform"
+                  ? { googleCloud: { project: "octant-test", location: "global" } }
+                  : {}),
+              }
+            : { kind: "kimi-code-acp", binaryPath: "/opt/tools/kimi" },
+      });
+      makeProviderDriver(account, factoryFixture().options);
+      return acpDriverBuilds.options.at(-1)?.usageLimitAfterRefusal;
+    };
+    expect(build("antigravity")).toBeTypeOf("function");
+    expect(build("antigravity", "provider-owned")).toBeTypeOf("function");
+    for (const authentication of ["api-key", "agent-platform", "isolated-google"])
+      expect(build("antigravity", authentication)).toBeUndefined();
+    expect(build("kimi-code")).toBeUndefined();
   });
 
   it("selects the Codex process only for a Codex instance", async () => {

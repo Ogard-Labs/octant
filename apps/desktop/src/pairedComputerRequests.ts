@@ -40,7 +40,11 @@ import type {
   RelayAdmissionSignature,
 } from "@octant/client-runtime/relay-tunnel";
 import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
-import { HUB_WINDOW_NOTE_HEADER, MAX_WORK_ATTACHMENT_BYTES } from "@octant/contracts";
+import {
+  HUB_WINDOW_NOTE_HEADER,
+  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_PAIRED_BROWSER_FILE_BYTES,
+} from "@octant/contracts";
 import {
   LISTENER_TRUST_REFUSAL_COPY,
   ListenerTrustRefused,
@@ -98,6 +102,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   readonly timeoutMs?: number;
 }> = [
   { method: "GET", path: "/api/remote/hello" },
+  { method: "POST", path: "/api/remote/devices/computer-links" },
   { method: "POST", path: "/api/remote/pairing" },
   { method: "POST", path: "/api/remote/pairing/status" },
   { method: "POST", path: "/api/remote/negotiate" },
@@ -120,6 +125,41 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/code/local-servers/commands" },
   { method: "POST", path: "/api/code/desktops" },
   { method: "POST", path: "/api/code/desktops/frame" },
+  // The host authenticates the device and decides each Browser operation.
+  ...[
+    "/api/browser/scope",
+    "/api/browser/contexts",
+    "/api/browser/contexts/current",
+    "/api/browser/contexts/inspect",
+    "/api/browser/page-offer/claim",
+    "/api/browser/page-offer/release",
+    "/api/browser/page-offer/dismiss",
+    "/api/browser/contexts/take-over",
+    "/api/browser/contexts/hand-back",
+    "/api/browser/contexts/cancel",
+    "/api/browser/contexts/stop",
+    "/api/browser/contexts/release",
+    "/api/browser/actions",
+    "/api/browser/remote-control/watch",
+    "/api/browser/remote-control/stream",
+    "/api/browser/remote-control/input",
+    "/api/browser/remote-control/file",
+    "/api/browser/task-profile/current",
+    "/api/browser/task-profile",
+    "/api/browser/captures",
+    "/api/browser/captures/image",
+    "/api/browser/captures/take",
+    "/api/browser/steps",
+    "/api/browser/downloads",
+    "/api/browser/download-permissions",
+    "/api/browser/upload-permissions",
+    "/api/browser/session-grants",
+    "/api/browser/profiles",
+    "/api/browser/extensions",
+    "/api/browser/flows",
+    "/api/browser/approvals",
+    "/api/browser/credential-use",
+  ].map((path) => ({ method: "POST" as const, path })),
   { method: "GET", path: "/api/todos" },
   { method: "GET", path: "/api/todos/changes" },
   { method: "POST", path: "/api/todos/commands" },
@@ -175,6 +215,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/code/threads/:id/follow-up" },
   { method: "GET", path: "/api/code/threads/:id/events", requiredQuery: { wait: "0" } },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/events" },
+  { method: "GET", path: "/api/code/threads/:id/operations/:id/steps" },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/evidence/:id" },
   { method: "POST", path: "/api/code/commands" },
   { method: "POST", path: "/api/code/evidence/batch" },
@@ -306,6 +347,7 @@ export type PairedComputerAnswer =
       readonly httpStatus: number;
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
+      readonly browserStreamId?: string;
       readonly relayed?: true;
       /** The computer's other origin that answered, when it was not the one asked. */
       readonly dialledOrigin?: string;
@@ -329,6 +371,7 @@ const NOT_PAIRED = "Octant isn't paired with that computer.";
  */
 export async function requestPairedComputer(input: {
   readonly request: unknown;
+  readonly openBrowserStream?: (body: ReadableStream<Uint8Array>, current: () => boolean) => string;
   readonly pins: PairedComputerPins;
   /** The Node transport; replaced only by tests. */
   readonly fetchFor?: (origin: string, trust: ListenerOriginTrust) => typeof globalThis.fetch;
@@ -444,12 +487,17 @@ export async function requestPairedComputer(input: {
       : createRouteFallbackFetch({
           primary,
           routes: input.pins.routesFor(origin),
+          priority: input.pins.routePriorityFor(origin),
           directFor,
           memory: input.pins.routeMemoryFor(origin),
           ...(relayedThrough === undefined ? {} : { relayed: relayedThrough }),
           ...(away === undefined ? {} : { away }),
         });
   const signal = AbortSignal.timeout(timeoutMs);
+  const refreshRoutes =
+    method === "GET" && path === REMOTE_ROUTES_PATH
+      ? input.pins.beginRouteRefresh(origin)
+      : undefined;
   let response: Response;
   try {
     response = await transport(`${origin}${path}`, {
@@ -484,20 +532,31 @@ export async function requestPairedComputer(input: {
   const eventBatch =
     path.split("?", 1)[0]?.endsWith("/events") === true ||
     path.startsWith("/api/work/turns/stream/");
-  const read = await readBounded(response, signal, eventBatch);
+  const live =
+    (path === "/api/browser/remote-control/watch" ||
+      path === "/api/browser/remote-control/stream") &&
+    response.ok &&
+    response.headers.get("content-type")?.split(";", 1)[0]?.trim() === "application/x-ndjson" &&
+    input.openBrowserStream !== undefined
+      ? response.body
+      : null;
+  const read = live === null ? await readBounded(response, signal, eventBatch) : new Uint8Array();
   // A computer forgotten (or re-paired under another key) while this request
   // was out answers nothing, whatever it sent back.
   const currentTrust = input.pins.trustFor(origin, pairing);
+  const responsePin = input.pins.reachPinFor(origin, pairing);
   if (
     currentTrust === undefined ||
-    (input.pins.reachPinFor(origin, pairing) !== pin &&
+    (responsePin !== pin &&
       !(
         trust.staged?.trust.kind === "pinned" &&
         currentTrust.current.kind === "pinned" &&
         currentTrust.current.pin === trust.staged.trust.pin
       ))
-  )
+  ) {
+    void live?.cancel().catch(() => undefined);
     return { status: "refused", message: NOT_PAIRED };
+  }
   if (read === undefined) {
     return { status: "unreachable", message: "That computer's answer was too large or too slow." };
   }
@@ -510,11 +569,11 @@ export async function requestPairedComputer(input: {
   }
   // The computer's routes are kept from its own answer, wherever it came from:
   // each address is judged again before it is dialled.
-  if (method === "GET" && path === REMOTE_ROUTES_PATH) {
+  if (refreshRoutes !== undefined) {
     const learned = await hostRoutesFromResponse(
       new Response(new Uint8Array(read), { status: response.status }),
     );
-    if (learned !== "unchanged") input.pins.rememberRoutes(origin, learned);
+    if (learned !== "unchanged") refreshRoutes(learned, relayed);
   }
   const dialled = dialledOriginOf(response);
   const answered: Array<readonly [string, string]> = [];
@@ -526,6 +585,15 @@ export async function requestPairedComputer(input: {
     httpStatus: response.status,
     headers: answered,
     body: read,
+    ...(live === null || input.openBrowserStream === undefined
+      ? {}
+      : {
+          browserStreamId: input.openBrowserStream(
+            live,
+            () =>
+              responsePin !== undefined && input.pins.reachPinFor(origin, false) === responsePin,
+          ),
+        }),
     ...(relayed ? { relayed: true as const } : {}),
     ...(dialled === undefined || dialled === origin ? {} : { dialledOrigin: dialled }),
   };
@@ -576,13 +644,15 @@ function decodeRequest(value: unknown, pins: PairedComputerPins): DecodedRequest
     else if (body instanceof Uint8Array) bytes = new Uint8Array(body);
     else return refuse("Octant refused that request's body.");
     const limit =
-      method === "POST" && pathname === "/api/chat/attachments"
-        ? MAX_CODE_ATTACHMENT_BYTES
-        : method === "PUT" && pathname === "/api/code/attachments"
+      method === "POST" && pathname === "/api/browser/remote-control/file"
+        ? MAX_PAIRED_BROWSER_FILE_BYTES
+        : method === "POST" && pathname === "/api/chat/attachments"
           ? MAX_CODE_ATTACHMENT_BYTES
-          : method === "PUT" && pathname === "/api/work/attachments"
-            ? MAX_WORK_ATTACHMENT_BYTES
-            : PAIRED_COMPUTER_REQUEST_LIMITS.requestBodyBytes;
+          : method === "PUT" && pathname === "/api/code/attachments"
+            ? MAX_CODE_ATTACHMENT_BYTES
+            : method === "PUT" && pathname === "/api/work/attachments"
+              ? MAX_WORK_ATTACHMENT_BYTES
+              : PAIRED_COMPUTER_REQUEST_LIMITS.requestBodyBytes;
     if (bytes.byteLength > limit) {
       return refuse("That request is too large to send to another computer.");
     }
@@ -664,12 +734,21 @@ function decodeHeaders(
       return undefined;
     }
     const attachment = /^\/api\/(chat|code|work)\/attachments(?:\/[^/]+)?$/.exec(path)?.[1];
+    const browserFileHeader =
+      path === "/api/browser/remote-control/file" &&
+      /^x-octant-browser-(lease-id|chooser-id|file-name)$/.test(name);
     const attachmentHeader =
       attachment !== undefined &&
       new RegExp(`^x-octant-${attachment}-(?:thread-id|attachment-id|display-name)$`).test(name);
     // The host caps each video range below the desktop channel's reply bound.
     const videoRange = rangedClip && name === "range" && /^bytes=\d{1,10}-\d{0,10}$/.test(rawValue);
-    if ((!ALLOWED_REQUEST_HEADERS.has(name) && !attachmentHeader && !videoRange) || name in headers)
+    if (
+      (!ALLOWED_REQUEST_HEADERS.has(name) &&
+        !browserFileHeader &&
+        !attachmentHeader &&
+        !videoRange) ||
+      name in headers
+    )
       return undefined;
     if (name === "cookie" && !SESSION_COOKIE_PATTERN.test(rawValue)) return undefined;
     if (name === "origin" && rawValue !== origin) return undefined;

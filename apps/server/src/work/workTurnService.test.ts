@@ -427,6 +427,22 @@ describe("WorkTurnService", () => {
     await fixture.waitForIdle();
     expect(fixture.projection.lookup(ids.request)?.status).toBe("cancelled");
   });
+  it("hands the thread's runtime scratch to its turn", async () => {
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
+      kind: "completed" as const,
+      response: "Done",
+    }));
+    const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
+    const forLaunch = vi.fn(async () => scratch);
+    const fixture = serviceFixture({ turnRuntime: { run }, runtimeScratch: { forLaunch } });
+
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+
+    expect(forLaunch).toHaveBeenCalledWith({ mode: "work", threadId: String(ids.thread) });
+    expect(run.mock.calls[0]?.[0].runtimeScratch).toEqual(scratch);
+  });
+
   it("journals the exact accepted framed input and keeps it through projection replay and an identical retry", async () => {
     const run = vi.fn(async () => ({ kind: "completed" as const, response: "Done" }));
     const fixture = serviceFixture({ turnRuntime: { run } });
@@ -7891,6 +7907,7 @@ function serviceFixture(
     readonly turnRuntime?: WorkTurnRuntimePort;
     readonly prepareProductFeedbackForTurn?: WorkTurnServiceDependencies["prepareProductFeedbackForTurn"];
     readonly attachments?: WorkAttachmentStore;
+    readonly runtimeScratch?: WorkTurnServiceDependencies["runtimeScratch"];
     readonly supportsAttachments?: () => boolean;
     readonly describeImages?: WorkTurnServiceDependencies["describeImages"];
     readonly supportsModelSwitch?: () => boolean;
@@ -8124,6 +8141,7 @@ function serviceFixture(
         ? defaultDriver
         : options.resolveDriver(id, defaultDriver),
     ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
+    ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options.supportsAttachments === undefined
       ? {}
       : { supportsAttachments: options.supportsAttachments }),

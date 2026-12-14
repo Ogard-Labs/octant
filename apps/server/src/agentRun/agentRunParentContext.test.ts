@@ -1020,6 +1020,30 @@ describe("admitted Chat conversation context", () => {
     },
   );
 
+  it("a Chat handoff carries the person's steered message after its turn's message", () => {
+    const steeredMessages = [
+      {
+        messageId: id(701),
+        body: "Use the staging database.",
+        steeredAt: "2026-10-03T10:00:05.000Z",
+      },
+    ];
+    const result = admittedChatConversationContext(
+      input([decodeChatTurn({ ...turn(1), steeredMessages })]),
+    );
+
+    expect(result.status).toBe("available");
+    if (result.status !== "available") return;
+    expect(result.blocks.map((block) => block.kind)).toEqual([
+      "conversation-summary",
+      "user-message",
+      "user-message",
+      "assistant-message",
+    ]);
+    expect(result.blocks[2]?.text).toContain("Use the staging database.");
+    expect(result.blocks[2]?.text).toContain("2026-10-03T10:00:05.000Z");
+  });
+
   it("reads the active conversation with each message attributed to the provider and model that wrote it", () => {
     const result = admittedChatConversationContext(input([turn(1), turn(2)]));
 

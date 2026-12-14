@@ -620,8 +620,7 @@ with the call and draws it under the tool row
     without a total eight files of 25 MiB would be buffered together. Like
     the per-file bound it is a memory bound on the host and protects no hard
     line; it equals one largest file, so any file the per-file bound allows
-    still saves alone. A paired device receives at most the gateway's 8 MiB
-    answer, so over the gateway a save above about 6 MiB cannot reach it.
+    still saves alone. A paired device receives at most the gateway's 32 MiB answer, so over the gateway a save is bounded by its own per-file and total bounds, up to about 24 MiB as base64 (maintainer decision, 2026-12-13).
     Both are refused with `too-large`: before the ask when the page sent the
     bytes, and for a server's file after it is read and before the answer is
     built, each read bounded by what is left of the save.

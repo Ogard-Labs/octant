@@ -37,9 +37,17 @@
   (`bwrap`) with private `/tmp`, bound roots, and no unconfined fallback.
   A Plan launch's temporary directory is its own, removed when it exits or is
   refused, never the shared temp root, and a temp root inside the checkout is
-  refused. A terminal launch may read metadata, never data, on each exact
-  ancestor of its own shell-state directory, so other threads' histories stay
-  unreadable. A macOS launch whose egress is `allow` may reach the system
+  refused. Where Octant does not wrap a Claude launch, its `TMPDIR` is
+  unchanged and only the runtime's own scratch (`CLAUDE_CODE_TMPDIR`) moves:
+  to the thread's folder in the data directory, or for a Leave no trace thread
+  to a per-launch folder removed at exit
+  ([runtime scratch](runtime-claude.md#runtime-scratch)). This adds no grant.
+  Octant's sandbox settings still name only the Project's folders and the
+  policy's write roots. The Strict lifetime scope adds no filesystem wall on
+  macOS, and on Linux it binds the root filesystem writable (maintainer
+  request, 2026-12-13). A terminal launch may read metadata, never data, on
+  each exact ancestor of its own shell-state directory, so other threads'
+  histories stay unreadable. A macOS launch whose egress is `allow` may reach the system
   trust daemon and the system keychain roots so TLS verifies; user keychains
   and offline launches stay denied.
   The child runs `--unshare-all`, regains the network only when egress
