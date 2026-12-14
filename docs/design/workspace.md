@@ -3096,8 +3096,9 @@ The shell's commit fan-out has ceilings measured over 1,500 listed threads
 (2026-12-14): an unchanged list commits the sidebar, chrome, readers and dock
 tool no more than zero times, and one changed row commits the sidebar once. The
 thread pane re-renders on any revision bump because the app passes it inline
-callbacks. The test stops at 1,500 rows because the sidebar mounts every listed
-row and the jsdom renderer runs out of memory at 6,000. This is narrower than
+callbacks. The test stops at 1,500 rows because, when it was written, the
+sidebar mounted every listed row and the jsdom renderer ran out of memory at
+6,000. This is narrower than
 the target of zero commits for every surface over 6,000 rows: the thread pane,
 transcript, pane header and dock still commit once per unchanged refetch,
 until the callbacks the app hands the pane are stable. The maintainer accepted
