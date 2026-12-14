@@ -185,6 +185,7 @@ export interface OctantMenuAction {
 }
 
 export interface OctantMenuProps {
+  readonly align?: "start" | "end";
   readonly actions?: ReadonlyArray<OctantMenuAction>;
   readonly items: ReadonlyArray<OctantMenuItem>;
   readonly onValueChange: (value: string) => void;
@@ -252,7 +253,7 @@ export function OctantMenu(props: OctantMenuProps) {
         {props.trigger}
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
-        <DropdownMenuPositioner>
+        <DropdownMenuPositioner align={props.align ?? "start"}>
           <DropdownMenuPopup className="window-no-drag" finalFocus={triggerRef}>
             {props.selectionMode === "action" ? (
               props.items.map((item, index) => (

@@ -1477,8 +1477,8 @@ input.switch:checked::after {
 /* The Base UI switch adapter (.octant-switch) is sized and coloured here
    rather than by its utility classes: the utility track and thumb left the
    "on" thumb flush with the track's edge under a drop shadow, which read as
-   a clipped half-moon. Off is a quiet track with a hairline edge and a knob
-   that matches the page; on fills the track and edge with `--oct-accent`
+   a clipped half-moon. A page-coloured thumb looked hollow when off, so
+   the neutral track carries a solid thumb. On fills the track and edge with `--oct-accent`
    (Cobalt blue by default under Colour style, and the neutral primary ink
    under Mono and Increased contrast) with the knob in `--oct-accent-on`.
    Unfocused desktop windows step `--oct-accent` and `--oct-accent-on` back
@@ -1494,34 +1494,39 @@ input.switch:checked::after {
      the knob's travel is the same; on paints it the fill colour. */
   border: 1px solid var(--octant-divider-strong);
   border-radius: var(--oct-radius-pill);
-  background: var(--octant-control);
+  background: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
   box-shadow: none;
   transition:
     background var(--oct-motion-base) var(--oct-ease-standard),
     border-color var(--oct-motion-base) var(--oct-ease-standard);
 }
 .octant-switch[data-slot="switch"]:focus-visible:not([data-checked]) {
-  background: var(--octant-control-hover);
+  background: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control-hover));
 }
 .octant-switch[data-slot="switch"][data-checked] {
   background: var(--oct-accent);
   border-color: var(--oct-accent);
 }
+/* Preserve the saved position without the active accent. The switch or
+   its enclosing menu item already applies the shared disabled opacity. */
+.octant-switch[data-slot="switch"][data-checked][data-disabled] {
+  --oct-accent: var(--octant-text-secondary);
+  --oct-accent-on: var(--octant-workspace);
+}
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
   height: 16px;
   border-radius: var(--oct-radius-pill);
-  background: var(--oct-bg);
-  box-shadow: 0 0 0 1px var(--octant-divider-strong);
+  background: var(--octant-text-strong);
+  box-shadow: none;
   translate: 2px 0;
   transition: translate var(--oct-motion-base) var(--oct-ease-standard);
 }
 .octant-switch[data-slot="switch"][data-checked] > [data-slot="switch-thumb"] {
   background: var(--oct-accent-on);
-  box-shadow: none;
   translate: 18px 0;
 }
-/* Forced colours paint both fills Canvas and drop the knob's ring, which left
+/* Forced colours paint both fills Canvas by default, which left
    an empty outline that looked the same on and off: the mode menu's Strict
    row lost the check that used to show its state. The knob takes the system
    ink, and the on track the system highlight, as a checked box does. */
@@ -8418,4 +8423,12 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 .octant-switch__disabled-reason {
   position: absolute;
   inset: 0;
+}
+
+/* Leave space for the switch and row insets. At 320px the full tooltip
+   flipped below the switch and hid the next row's label. */
+.octant-switch__reason-text {
+  display: block;
+  max-width: 60vw;
+  text-wrap: balance;
 }

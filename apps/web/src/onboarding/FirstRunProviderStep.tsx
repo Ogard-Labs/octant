@@ -295,9 +295,6 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                     (provider.state === "disabled" &&
                       provider.installation === "not-installed") ? null : (
                       <div className="setrow-control">
-                        {provider.state === "disabled" ? (
-                          <span className="first-run__provider-state">Enable</span>
-                        ) : null}
                         <OctantSwitch
                           checked={provider.state !== "disabled"}
                           label={`Enable ${provider.displayName}, ${provider.label}`}

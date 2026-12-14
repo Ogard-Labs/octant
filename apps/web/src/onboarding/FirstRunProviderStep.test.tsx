@@ -141,8 +141,8 @@ describe("FirstRunProviderStep", () => {
 
     expect(rows().slice(0, 4).map(reading)).toEqual([
       "Claude CodeReady",
-      "OpenCodeInstalled · offEnable",
-      "PiInstalled · offEnable",
+      "OpenCodeInstalled · off",
+      "PiInstalled · off",
       "Tool 3Not installed",
     ]);
     expect(screen.getByRole("switch", { name: "Enable Claude Code, Ready" })).toBeChecked();

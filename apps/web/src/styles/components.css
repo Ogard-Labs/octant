@@ -222,6 +222,20 @@ html[data-octant-increased-contrast="true"] .octant-card {
   outline-offset: -1px;
 }
 
+/* Desktop windows cannot blur text behind a menu. Even the dense fill
+   lets a large start heading or the Home toolbar show through the choices. */
+html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    .home-gallery,
+    .chat-composer__command-typeahead,
+    .thread-mention__typeahead,
+    .palette
+  ),
 html[data-octant-reduced-transparency="true"]
   :is(
     .octant-dialog__popup,
