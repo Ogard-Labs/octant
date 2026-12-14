@@ -2115,72 +2115,72 @@ export class WorkThreadService {
                   version: command.expectedVersion + 1,
                   updatedAt,
                 }
-              : command.kind === "set-work-thread-auto-settle"
+              : command.kind === "reopen-work-thread" || command.kind === "wake-work-thread"
                 ? {
-                    ...(command.autoSettle === "never"
-                      ? { ...current, autoSettle: "never" as const }
-                      : withoutAutoSettle(current)),
+                    // Reopen undoes both ways a person closed the thread: put
+                    // away, and marked Done. A wake leaves the mark alone.
+                    ...withoutThreadRest(
+                      command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
+                    ),
+                    // The inactivity window restarts from the person's return.
+                    unsettledAt: updatedAt,
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
-                : command.kind === "reopen-work-thread" || command.kind === "wake-work-thread"
+                : command.kind === "snooze-work-thread" ||
+                    command.kind === "snooze-work-thread-at-usage-reset"
                   ? {
-                      // Reopen undoes both ways a person closed the thread: put
-                      // away, and marked Done. A wake leaves the mark alone.
-                      ...withoutThreadRest(
-                        command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
-                      ),
-                      // The inactivity window restarts from the person's return.
-                      unsettledAt: updatedAt,
+                      ...withoutThreadRest(current),
+                      snooze: {
+                        until:
+                          command.kind === "snooze-work-thread"
+                            ? command.until
+                            : this.#usageResetUntil(command),
+                        at: updatedAt,
+                        // A limit-owned snooze is what lets the resume service
+                        // lift it when it dispatches without touching a snooze
+                        // the person set. For a person's own snooze, a turn
+                        // running now is what "something happened" means
+                        // later: its end wakes the thread early.
+                        ...(command.kind === "snooze-work-thread-at-usage-reset"
+                          ? { origin: "usage-limit" as const }
+                          : restSignals?.executing === true
+                            ? { duringTurn: true }
+                            : {}),
+                      },
                       version: command.expectedVersion + 1,
                       updatedAt,
                     }
-                  : command.kind === "snooze-work-thread" ||
-                      command.kind === "snooze-work-thread-at-usage-reset"
+                  : command.kind === "change-work-thread-provider"
                     ? {
-                        ...withoutThreadRest(current),
-                        snooze: {
-                          until:
-                            command.kind === "snooze-work-thread"
-                              ? command.until
-                              : this.#usageResetUntil(command),
-                          at: updatedAt,
-                          // A limit-owned snooze is what lets the resume service
-                          // lift it when it dispatches without touching a snooze
-                          // the person set. For a person's own snooze, a turn
-                          // running now is what "something happened" means
-                          // later: its end wakes the thread early.
-                          ...(command.kind === "snooze-work-thread-at-usage-reset"
-                            ? { origin: "usage-limit" as const }
-                            : restSignals?.executing === true
-                              ? { duringTurn: true }
-                              : {}),
-                        },
+                        ...withoutModelOptions,
+                        ...(command.modelOptionValues === undefined
+                          ? {}
+                          : { modelOptionValues: command.modelOptionValues }),
+                        providerInstanceId: command.providerInstanceId,
+                        modelId: command.modelId,
+                        ...(String(command.providerInstanceId) ===
+                          String(current.providerInstanceId) &&
+                        String(command.modelId) === String(current.modelId)
+                          ? {}
+                          : {
+                              providerHandoff: {
+                                previousProviderInstanceId: current.providerInstanceId,
+                                previousModelId: current.modelId,
+                                nextProviderInstanceId: command.providerInstanceId,
+                                nextModelId: command.modelId,
+                                changedAt: updatedAt,
+                                ...(releasedStopId === undefined ? {} : { releasedStopId }),
+                              },
+                            }),
                         version: command.expectedVersion + 1,
                         updatedAt,
                       }
-                    : command.kind === "change-work-thread-provider"
+                    : command.kind === "set-work-thread-auto-settle"
                       ? {
-                          ...withoutModelOptions,
-                          ...(command.modelOptionValues === undefined
-                            ? {}
-                            : { modelOptionValues: command.modelOptionValues }),
-                          providerInstanceId: command.providerInstanceId,
-                          modelId: command.modelId,
-                          ...(String(command.providerInstanceId) ===
-                            String(current.providerInstanceId) &&
-                          String(command.modelId) === String(current.modelId)
-                            ? {}
-                            : {
-                                providerHandoff: {
-                                  previousProviderInstanceId: current.providerInstanceId,
-                                  previousModelId: current.modelId,
-                                  nextProviderInstanceId: command.providerInstanceId,
-                                  nextModelId: command.modelId,
-                                  changedAt: updatedAt,
-                                  ...(releasedStopId === undefined ? {} : { releasedStopId }),
-                                },
-                              }),
+                          ...(command.autoSettle === "never"
+                            ? { ...current, autoSettle: "never" as const }
+                            : withoutAutoSettle(current)),
                           version: command.expectedVersion + 1,
                           updatedAt,
                         }

@@ -4708,221 +4708,219 @@ export class CodeService {
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
-                : command.kind === "set-code-thread-auto-settle"
+                : command.kind === "reopen-code-thread" || command.kind === "wake-code-thread"
                   ? {
-                      ...(command.autoSettle === "never"
-                        ? { ...current, autoSettle: "never" as const }
-                        : withoutAutoSettle(current)),
+                      // Reopen undoes both ways a person closed the thread:
+                      // put away, and marked Done. A wake leaves the mark.
+                      ...withoutRest(
+                        command.kind === "reopen-code-thread" ? withoutDoneMark(current) : current,
+                      ),
+                      // The inactivity window restarts from the person's return.
+                      unsettledAt: updatedAt,
                       version: command.expectedVersion + 1,
                       updatedAt,
                     }
-                  : command.kind === "reopen-code-thread" || command.kind === "wake-code-thread"
+                  : command.kind === "snooze-code-thread" ||
+                      command.kind === "snooze-code-thread-at-usage-reset"
                     ? {
-                        // Reopen undoes both ways a person closed the thread:
-                        // put away, and marked Done. A wake leaves the mark.
-                        ...withoutRest(
-                          command.kind === "reopen-code-thread"
-                            ? withoutDoneMark(current)
-                            : current,
-                        ),
-                        // The inactivity window restarts from the person's return.
-                        unsettledAt: updatedAt,
+                        ...withoutRest(current),
+                        snooze: {
+                          until:
+                            command.kind === "snooze-code-thread"
+                              ? command.until
+                              : this.#usageResetUntil(current.id),
+                          at: updatedAt,
+                          // A limit-owned snooze is what lets the resume
+                          // service lift it when it dispatches without
+                          // touching a snooze the person set. For a person's
+                          // own snooze, a turn running now is what
+                          // "something happened" means later: its end wakes
+                          // the thread early.
+                          ...(command.kind === "snooze-code-thread-at-usage-reset"
+                            ? { origin: "usage-limit" as const }
+                            : restSignals?.executing === true
+                              ? { duringTurn: true }
+                              : {}),
+                        },
                         version: command.expectedVersion + 1,
                         updatedAt,
                       }
-                    : command.kind === "snooze-code-thread" ||
-                        command.kind === "snooze-code-thread-at-usage-reset"
+                    : command.kind === "change-code-thread-access"
                       ? {
-                          ...withoutRest(current),
-                          snooze: {
-                            until:
-                              command.kind === "snooze-code-thread"
-                                ? command.until
-                                : this.#usageResetUntil(current.id),
-                            at: updatedAt,
-                            // A limit-owned snooze is what lets the resume
-                            // service lift it when it dispatches without
-                            // touching a snooze the person set. For a person's
-                            // own snooze, a turn running now is what
-                            // "something happened" means later: its end wakes
-                            // the thread early.
-                            ...(command.kind === "snooze-code-thread-at-usage-reset"
-                              ? { origin: "usage-limit" as const }
-                              : restSignals?.executing === true
-                                ? { duringTurn: true }
-                                : {}),
-                          },
+                          ...withoutAccessChoices(current),
+                          executionPolicy: command.executionPolicy,
+                          permissionPersistence: command.permissionPersistence,
+                          // Where an agent's approved plan returns the thread:
+                          // kept only while it stays in Plan, and never Full
+                          // access, which only the person chooses.
+                          ...(command.executionPolicy === "plan" &&
+                          (command.planReturnPolicy ??
+                            (current.executionPolicy === "plan"
+                              ? current.planReturnPolicy
+                              : undefined)) !== undefined
+                            ? {
+                                planReturnPolicy:
+                                  command.planReturnPolicy ?? current.planReturnPolicy,
+                              }
+                            : {}),
+                          // Store `true` when enabled; drop the field when disabled so
+                          // a journal written before the flag existed replays as false.
+                          // A posture-only change omits the field and keeps the current value.
+                          ...(command.autoApprove === true ||
+                          (command.autoApprove === undefined && current.autoApprove === true)
+                            ? { autoApprove: true }
+                            : {}),
+                          // Kept from the command, else from the thread; the
+                          // guardrail stamp drops it below Full access.
+                          ...(command.strict === undefined &&
+                          (command.fullAccessSandbox ?? current.fullAccessSandbox) === true
+                            ? { fullAccessSandbox: true }
+                            : {}),
+                          // Strict holds at every level: kept from the
+                          // command, else from the thread; null returns the
+                          // thread to its Project's and Settings' default.
+                          ...threadStrictChoice(command.strict, current.strict),
                           version: command.expectedVersion + 1,
                           updatedAt,
                         }
-                      : command.kind === "change-code-thread-access"
+                      : command.kind === "change-code-thread-provider"
                         ? {
-                            ...withoutAccessChoices(current),
-                            executionPolicy: command.executionPolicy,
-                            permissionPersistence: command.permissionPersistence,
-                            // Where an agent's approved plan returns the thread:
-                            // kept only while it stays in Plan, and never Full
-                            // access, which only the person chooses.
-                            ...(command.executionPolicy === "plan" &&
-                            (command.planReturnPolicy ??
-                              (current.executionPolicy === "plan"
-                                ? current.planReturnPolicy
-                                : undefined)) !== undefined
-                              ? {
-                                  planReturnPolicy:
-                                    command.planReturnPolicy ?? current.planReturnPolicy,
-                                }
-                              : {}),
-                            // Store `true` when enabled; drop the field when disabled so
-                            // a journal written before the flag existed replays as false.
-                            // A posture-only change omits the field and keeps the current value.
-                            ...(command.autoApprove === true ||
-                            (command.autoApprove === undefined && current.autoApprove === true)
-                              ? { autoApprove: true }
-                              : {}),
-                            // Kept from the command, else from the thread; the
-                            // guardrail stamp drops it below Full access.
-                            ...(command.strict === undefined &&
-                            (command.fullAccessSandbox ?? current.fullAccessSandbox) === true
-                              ? { fullAccessSandbox: true }
-                              : {}),
-                            // Strict holds at every level: kept from the
-                            // command, else from the thread; null returns the
-                            // thread to its Project's and Settings' default.
-                            ...threadStrictChoice(command.strict, current.strict),
+                            ...withoutModelOptionValues(current),
+                            providerInstanceId: command.providerInstanceId,
+                            modelId: command.modelId,
+                            ...nextModelOptionValues(current, command),
+                            // A worker's choice follows its model: the host's
+                            // restart on the next model records its own, and
+                            // anyone else's change reads as a person's pick.
+                            ...(current.coordinatorChoice === undefined ||
+                            (String(current.providerInstanceId) ===
+                              String(command.providerInstanceId) &&
+                              String(current.modelId) === String(command.modelId))
+                              ? {}
+                              : {
+                                  coordinatorChoice: executionContext?.coordinatorChoice ?? {
+                                    role: current.coordinatorChoice.role,
+                                    rank: "person",
+                                  },
+                                }),
+                            ...(String(current.providerInstanceId) ===
+                              String(command.providerInstanceId) &&
+                            String(current.modelId) === String(command.modelId)
+                              ? {}
+                              : {
+                                  providerHandoff: {
+                                    previousProviderInstanceId: current.providerInstanceId,
+                                    previousModelId: current.modelId,
+                                    nextProviderInstanceId: command.providerInstanceId,
+                                    nextModelId: command.modelId,
+                                    changedAt: updatedAt,
+                                    ...(releasedStopId === undefined ? {} : { releasedStopId }),
+                                    // Only the host's own continued-on-fallback move carries it.
+                                    ...(current.coordinatorChoice !== undefined &&
+                                    executionContext?.coordinatorChoice?.move ===
+                                      "continued-on-fallback" &&
+                                    executionContext.coordinatorChoice.reason !== undefined
+                                      ? {
+                                          continuedOnFallback:
+                                            executionContext.coordinatorChoice.reason,
+                                        }
+                                      : {}),
+                                  },
+                                }),
                             version: command.expectedVersion + 1,
                             updatedAt,
                           }
-                        : command.kind === "change-code-thread-provider"
+                        : command.kind === "propose-code-delivery-outcome"
                           ? {
-                              ...withoutModelOptionValues(current),
-                              providerInstanceId: command.providerInstanceId,
-                              modelId: command.modelId,
-                              ...nextModelOptionValues(current, command),
-                              // A worker's choice follows its model: the host's
-                              // restart on the next model records its own, and
-                              // anyone else's change reads as a person's pick.
-                              ...(current.coordinatorChoice === undefined ||
-                              (String(current.providerInstanceId) ===
-                                String(command.providerInstanceId) &&
-                                String(current.modelId) === String(command.modelId))
-                                ? {}
-                                : {
-                                    coordinatorChoice: executionContext?.coordinatorChoice ?? {
-                                      role: current.coordinatorChoice.role,
-                                      rank: "person",
-                                    },
-                                  }),
-                              ...(String(current.providerInstanceId) ===
-                                String(command.providerInstanceId) &&
-                              String(current.modelId) === String(command.modelId)
-                                ? {}
-                                : {
-                                    providerHandoff: {
-                                      previousProviderInstanceId: current.providerInstanceId,
-                                      previousModelId: current.modelId,
-                                      nextProviderInstanceId: command.providerInstanceId,
-                                      nextModelId: command.modelId,
-                                      changedAt: updatedAt,
-                                      ...(releasedStopId === undefined ? {} : { releasedStopId }),
-                                      // Only the host's own continued-on-fallback move carries it.
-                                      ...(current.coordinatorChoice !== undefined &&
-                                      executionContext?.coordinatorChoice?.move ===
-                                        "continued-on-fallback" &&
-                                      executionContext.coordinatorChoice.reason !== undefined
-                                        ? {
-                                            continuedOnFallback:
-                                              executionContext.coordinatorChoice.reason,
-                                          }
-                                        : {}),
-                                    },
-                                  }),
+                              ...current,
+                              deliveryTarget: {
+                                ...current.deliveryTarget,
+                                proposedOutcome: {
+                                  outcomeKind: command.outcomeKind,
+                                  ...(command.rationale === undefined
+                                    ? {}
+                                    : { rationale: command.rationale }),
+                                  proposedAt: updatedAt,
+                                },
+                              },
                               version: command.expectedVersion + 1,
                               updatedAt,
                             }
-                          : command.kind === "propose-code-delivery-outcome"
+                          : command.kind === "confirm-code-delivery-outcome"
                             ? {
                                 ...current,
+                                // The user confirms the outcome kind: the Git-level
+                                // delivery fields stay immutable and any pending agent
+                                // proposal is cleared once resolved.
                                 deliveryTarget: {
-                                  ...current.deliveryTarget,
-                                  proposedOutcome: {
-                                    outcomeKind: command.outcomeKind,
-                                    ...(command.rationale === undefined
-                                      ? {}
-                                      : { rationale: command.rationale }),
-                                    proposedAt: updatedAt,
-                                  },
+                                  ...stripProposedOutcome(current.deliveryTarget),
+                                  outcomeKind: command.outcomeKind,
+                                  confirmedAt: updatedAt,
                                 },
                                 version: command.expectedVersion + 1,
                                 updatedAt,
                               }
-                            : command.kind === "confirm-code-delivery-outcome"
+                            : command.kind === "change-code-thread-document-delivery"
                               ? {
                                   ...current,
-                                  // The user confirms the outcome kind: the Git-level
-                                  // delivery fields stay immutable and any pending agent
-                                  // proposal is cleared once resolved.
-                                  deliveryTarget: {
-                                    ...stripProposedOutcome(current.deliveryTarget),
-                                    outcomeKind: command.outcomeKind,
-                                    confirmedAt: updatedAt,
-                                  },
+                                  documentDelivery: command.documentDelivery,
                                   version: command.expectedVersion + 1,
                                   updatedAt,
                                 }
-                              : command.kind === "change-code-thread-document-delivery"
+                              : command.kind === "change-code-thread-browser-profile"
                                 ? {
                                     ...current,
-                                    documentDelivery: command.documentDelivery,
+                                    browserTaskProfile: command.browserTaskProfile,
                                     version: command.expectedVersion + 1,
                                     updatedAt,
                                   }
-                                : command.kind === "change-code-thread-browser-profile"
+                                : command.kind === "unlink-code-thread-pull-request"
                                   ? {
                                       ...current,
-                                      browserTaskProfile: command.browserTaskProfile,
+                                      unlinkedPullRequests: withUnlinkedPullRequest(
+                                        current.unlinkedPullRequests,
+                                        command,
+                                        updatedAt,
+                                      ),
                                       version: command.expectedVersion + 1,
                                       updatedAt,
                                     }
-                                  : command.kind === "unlink-code-thread-pull-request"
-                                    ? {
-                                        ...current,
-                                        unlinkedPullRequests: withUnlinkedPullRequest(
-                                          current.unlinkedPullRequests,
-                                          command,
+                                  : command.kind === "mark-code-thread-done"
+                                    ? (() => {
+                                        const completionReceiptId = selectCompletionReceiptId(
+                                          this.#readLatestFinishedReceipt?.(String(current.id)),
+                                        );
+                                        // Marking Done also puts the thread away when Settings
+                                        // says so, unless a turn is still running or waits on
+                                        // the person: then the mark stands and the row stays.
+                                        const putAway =
+                                          this.#putAwayWhenDone() &&
+                                          current.autoSettle !== "never" &&
+                                          this.#holdsSettle(current) === undefined;
+                                        return {
+                                          ...(putAway
+                                            ? {
+                                                ...withoutPinned(withoutRest(current)),
+                                                completedAt: updatedAt,
+                                                settledBy: "marked-done" as const,
+                                              }
+                                            : current),
+                                          markedDoneAt: updatedAt,
+                                          ...(completionReceiptId === undefined
+                                            ? {}
+                                            : { completionReceiptId }),
+                                          version: command.expectedVersion + 1,
                                           updatedAt,
-                                        ),
-                                        version: command.expectedVersion + 1,
-                                        updatedAt,
-                                      }
-                                    : command.kind === "mark-code-thread-done"
-                                      ? (() => {
-                                          const completionReceiptId = selectCompletionReceiptId(
-                                            this.#readLatestFinishedReceipt?.(String(current.id)),
-                                          );
-                                          // Marking Done also puts the thread away when Settings
-                                          // says so, unless a turn is still running or waits on
-                                          // the person: then the mark stands and the row stays.
-                                          const putAway =
-                                            this.#putAwayWhenDone() &&
-                                            current.autoSettle !== "never" &&
-                                            this.#holdsSettle(current) === undefined;
-                                          return {
-                                            ...(putAway
-                                              ? {
-                                                  ...withoutPinned(withoutRest(current)),
-                                                  completedAt: updatedAt,
-                                                  settledBy: "marked-done" as const,
-                                                }
-                                              : current),
-                                            markedDoneAt: updatedAt,
-                                            ...(completionReceiptId === undefined
-                                              ? {}
-                                              : { completionReceiptId }),
-                                            version: command.expectedVersion + 1,
-                                            updatedAt,
-                                          };
-                                        })()
+                                        };
+                                      })()
+                                    : command.kind === "set-code-thread-auto-settle"
+                                      ? {
+                                          ...(command.autoSettle === "never"
+                                            ? { ...current, autoSettle: "never" as const }
+                                            : withoutAutoSettle(current)),
+                                          version: command.expectedVersion + 1,
+                                          updatedAt,
+                                        }
                                       : {
                                           ...current,
                                           ...(command.workingFolderId === undefined
