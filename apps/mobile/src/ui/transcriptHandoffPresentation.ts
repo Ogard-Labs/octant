@@ -4,6 +4,7 @@ import type {
   ChatAttemptHandoff,
   ChatThreadView,
   CodeConversationTurnHandoff,
+  ThreadMessageSteeredIntoTurn,
   WorkTurnHandoff,
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain/chat-policy";
@@ -54,7 +55,8 @@ export type MobileRecordedHandoff =
 
 export type MobileChatTranscriptAnnotation =
   | { readonly kind: "handoff"; readonly entry: MobileTranscriptHandoffEntry }
-  | { readonly kind: "described-images" | "question-file"; readonly text: string };
+  | { readonly kind: "described-images" | "question-file"; readonly text: string }
+  | { readonly kind: "steered-message"; readonly entry: ThreadMessageSteeredIntoTurn };
 
 export interface MobileChatTranscriptAnnotations {
   readonly beforeContentId: ReadonlyMap<string, ReadonlyArray<MobileChatTranscriptAnnotation>>;
@@ -500,6 +502,14 @@ export function mobileChatTranscriptAnnotations(
         const researchId = String(attempt.researchRef.contentId);
         if (visibleIds.has(researchId)) lastVisibleAnchor = researchId;
       }
+    }
+
+    // What the person said while the turn ran follows its reply, as on the desktop.
+    for (const entry of turn.steeredMessages ?? []) {
+      const item: MobileChatTranscriptAnnotation = { kind: "steered-message", entry };
+      if (lastVisibleAnchor !== undefined)
+        appendAnnotation(afterContentId, lastVisibleAnchor, item);
+      else trailing.push(item);
     }
 
     const latest = turn.attempts.at(-1);
