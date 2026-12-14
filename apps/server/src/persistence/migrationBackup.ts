@@ -97,6 +97,7 @@ export function migrateStoreWithBackup(
       connection,
       dataDirectory: input.dataDirectory,
       backupPath,
+      method: "clone-when-possible",
       ...(input.windowsFiles === undefined ? {} : { windowsFiles: input.windowsFiles }),
     });
   } catch (error) {
