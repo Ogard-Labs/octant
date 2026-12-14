@@ -180,8 +180,9 @@ authorize a Strict launch.
   with optional choices and a free answer. Questions about secrets stay out
   of this ordinary message path. An answer confers no tool permissions.
   The person submits all answers together through the authenticated message
-  queue. A running Work or Code turn can take them as steering when eligible.
-  Otherwise they wait for a turn of their own, including in Chat. Dismiss
+  queue. A running turn can take them as steering when eligible, in Chat as
+  in Work and Code (maintainer decision, 2026-12-13). Otherwise they wait for
+  a turn of their own. Dismiss
   sends nothing and leaves the turn running. A stale card cannot send a
   second answer or dismiss a newer ask. The shortcut belongs to the thread,
   mode and account and lasts until answered, dismissed, interrupted, the next
