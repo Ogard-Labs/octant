@@ -777,12 +777,15 @@ describe("a lookup of a claim's evidence", () => {
     const held = heldReply();
     host.provider.respond = () => held.reply;
     // The answer is lost after Work accepted the turn: the workflow has no evidence from its send.
+    // It is lost only once reads fail, or the workflow would find the turn by reading it.
+    const lost = new Gate();
     interceptStartTurn(host, {
       after: async () => {
         await vi.waitFor(
           () => expect(host.provider.requestsMarked("[fx:delayed]")).toHaveLength(1),
           WAIT,
         );
+        await lost.arrive();
         throw new Error("The answer was lost.");
       },
     });
@@ -796,14 +799,12 @@ describe("a lookup of a claim's evidence", () => {
       timeout: "1 second",
       output,
     });
-    await vi.waitFor(
-      () => expect(host.provider.requestsMarked("[fx:delayed]")).toHaveLength(1),
-      WAIT,
-    );
+    await lost.reached;
     const { requestId } = firstClaim(host, runId);
     const threadId = linkedThreadId(host, runId);
     if (threadId === undefined) throw new Error("the step's thread is not linked");
     const reads = failTurnReads(requestId);
+    lost.open();
     // The stop waits at Work, so the turn still runs until the test opens the gate.
     const stop = new Gate();
     const stopRequested: string[] = [];
