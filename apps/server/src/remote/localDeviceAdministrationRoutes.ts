@@ -218,7 +218,10 @@ export function createLocalDeviceAdministrationRouteHandler(
         request: context?.abortSignal,
       };
     } else {
-      if (options.desktopBridgeSecret === undefined) {
+      if (
+        options.desktopBridgeSecret === undefined ||
+        (control === undefined && route !== ROUTES.computerLinks)
+      ) {
         return failure("unavailable", 503);
       }
       if (
