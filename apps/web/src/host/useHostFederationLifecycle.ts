@@ -109,6 +109,7 @@ export function useHostFederationLifecycle(
     | "hubAdministrationRequest"
     | "answerPairedComputerRelaySigning"
   >,
+  pairedOnly = false,
 ): HostFederationStack | undefined {
   const [stack, setStack] = useState<HostFederationStack | undefined>();
   // Read when a host is cleared, not when the stack is built, so a bridge that
@@ -129,7 +130,18 @@ export function useHostFederationLifecycle(
     try {
       const deviceKeyStore = createDefaultDeviceKeyStore();
       const storage = createBrowserHostRegistryStorage();
-      const registry = createClientHostRegistry(storage);
+      const saved = createClientHostRegistry(storage);
+      // A client-only window resumes only computers paired by this device.
+      // Filtering the read leaves other windows' registrations unchanged.
+      const registry: ClientHostRegistry = pairedOnly
+        ? {
+            ...saved,
+            list: async () =>
+              (await saved.list()).filter(
+                (host) => host.kind === "remote" && host.through !== "hub",
+              ),
+          }
+        : saved;
       const transports = createHostFederationTransports({
         registry,
         deviceKeyStore,
@@ -179,7 +191,7 @@ export function useHostFederationLifecycle(
     } catch {
       return undefined;
     }
-  }, []);
+  }, [pairedOnly]);
 
   useEffect(() => {
     if (built === undefined) return;

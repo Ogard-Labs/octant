@@ -653,6 +653,23 @@ async function readyBridge(
 }
 
 describe("RemoteShellView", () => {
+  it("opens the paired desktop workspace without browser management controls", async () => {
+    const { bridge } = await readyBridge();
+    const page = render(
+      <RemoteShellView pairedDesktop bridge={bridge} origin={ORIGIN} onReset={vi.fn()} />,
+    );
+    try {
+      expect(
+        await screen.findByRole("navigation", { name: "Chat thread list" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "End remote session" })).toBeNull();
+      expect(screen.queryByRole("note", { name: "Only on that computer" })).toBeNull();
+    } finally {
+      page.unmount();
+      bridge.disconnect();
+    }
+  });
+
   it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
     // A browser's fetch hides why it failed, so the transport stages read unknown.
     const bridge = createRemoteSessionBridge({

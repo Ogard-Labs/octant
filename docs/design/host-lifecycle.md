@@ -4,6 +4,20 @@
 
 ## Process topology
 
+The **Local environment** switch applies on the next normal Stable desktop
+launch. It defaults to on. With it off, a sandboxed window opens the list of
+directly paired computers and accepts new pairing codes even when all saved
+computers are offline. It starts or attaches to no local host and creates no
+private listener. Explicit host-only launches and independently running
+services keep their own lifetime.
+
+Only the window's trusted main frame can manage its pairings, change the
+next-launch preference and answer its own unsaved file checks. The paired
+window receives no local server address, Project capability, administrative
+bridge or automatic introductions. Its selected computer owns the session
+and checks every operation. Changing computers or quitting still checks for
+unsaved file edits.
+
 An unexpected shell renderer exit retires its authority and opens a replacement,
 with at most two automatic recoveries per minute. The desktop retains its
 lifetime across retirement and replacement preparation, so last-window closure

@@ -15,6 +15,7 @@ import {
   IPC_CHANNELS,
   OCTANT_ONLY_BRIDGE_MEMBERS,
   createHostBridge,
+  createPairedClientBridge,
   decodeInitialProjectTarget,
   decodeProjectWindowCapability,
   decodeWindowIdArgument,
@@ -27,6 +28,25 @@ const projectWindowCapability = "C".repeat(43);
 const projectId = "00000000-0000-4000-8000-000000000203";
 
 describe("desktop preload bridge", () => {
+  it("exposes pairing and a next-launch setting without local Project or host authority", async () => {
+    const invoke = vi.fn(async () => false);
+    const client = createPairedClientBridge({ invoke, on: vi.fn(), removeListener: vi.fn() });
+    expect(Object.keys(client).sort()).toEqual([
+      "answerPairedComputerRelaySigning",
+      "forgetPairedComputer",
+      "listPairedComputers",
+      "localEnvironment",
+      "pairWithPairingCode",
+      "replyFilesClose",
+      "requestPairedComputer",
+      "setPairedComputerRelay",
+      "setPairedComputerRouteOrder",
+      "settlePairedComputer",
+      "subscribeFilesCloseRequest",
+    ]);
+    expect(await client.localEnvironment(false)).toBe(false);
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.localEnvironment, false);
+  });
   it("shows a computer's route order and lets an owned window change only the order", async () => {
     const origin = "https://100.100.2.3:8443";
     const lan = "https://192.168.1.2:8443";
@@ -1016,6 +1036,7 @@ describe("desktop preload bridge", () => {
       "listPairedComputers",
       "listProviderApiKeys",
       "listRemotePairingRequests",
+      "localEnvironment",
       "maximizeOrRestore",
       "minimize",
       "mintRemotePairingTicket",

@@ -14,6 +14,64 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
+import { hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
+
+function LocalEnvironmentChoice({
+  change,
+}: {
+  readonly change: (enabled?: boolean) => Promise<boolean>;
+}) {
+  const [enabled, setEnabled] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let closed = false;
+    void change().then(
+      (value) => {
+        if (!closed) setEnabled(value);
+      },
+      () => {
+        if (!closed) setFailed(true);
+      },
+    );
+    return () => {
+      closed = true;
+    };
+  }, [change]);
+  async function save(next: boolean) {
+    setBusy(true);
+    try {
+      setEnabled(await change(next));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <SettingRow
+      settingId="desktop-local-environment"
+      scope="app"
+      label="Local environment"
+      description="Turn off to use paired computers only next time you open Octant. Independently running services stay as they are."
+    >
+      {enabled !== undefined && (
+        <OctantSwitch
+          checked={enabled}
+          disabled={busy}
+          label="Local environment"
+          onCheckedChange={(value) => void save(value)}
+        />
+      )}
+      {failed && (
+        <SettingsState kind="error">
+          Couldn’t read or save the local environment choice.
+        </SettingsState>
+      )}
+    </SettingRow>
+  );
+}
 
 function ComputerRoutes({
   computer,
@@ -112,12 +170,14 @@ export function PairedComputersSettingsSection({
   bridge,
   pairingClient,
   pairingTargetName,
+  onOpenComputer,
 }: {
   readonly bridge: PairedComputersBridge;
   /** Replaces the transport-backed pairing client; only tests do. */
   readonly pairingClient?: RemotePairingClient;
   /** Computer chosen from the connections map to pair directly with. */
   readonly pairingTargetName?: string;
+  readonly onOpenComputer?: (hostId: string) => void;
 }) {
   const federation = useHostFederationStack();
   const codeId = useId();
@@ -301,9 +361,30 @@ export function PairedComputersSettingsSection({
 
   const connectionNote = (computer: PairedComputer): string => {
     const host = connected?.find((entry) => entry.origin === computer.origin);
+    if (connected === undefined) return "Checking connection…";
     if (host === undefined) return "Not connected in this window. Forget it and pair again.";
+    if (onOpenComputer)
+      return (
+        hostConnectionGuidance(host) ??
+        (host.state === "ready"
+          ? "Connected"
+          : host.state === "connecting"
+            ? "Connecting…"
+            : "Offline")
+      );
     return host.state === "ready" ? "Connected" : "Not connected right now";
   };
+
+  async function reconnect(hostId: string) {
+    if (!federation) return;
+    setMessage(undefined);
+    try {
+      const result = await federation.lifecycle.reconnect(hostId);
+      if (!result.ok) setMessage({ kind: "error", text: result.reason ?? "Couldn’t reconnect." });
+    } catch (error) {
+      setMessage({ kind: "error", text: failureMessage(error, "Couldn’t reconnect.") });
+    }
+  }
 
   // The row says what its switch does in either position, as the hub's own
   // device list does; an app that cannot relay shows no switch and says nothing.
@@ -319,6 +400,7 @@ export function PairedComputersSettingsSection({
   return (
     <SettingsSection title="Other computers">
       <div className="setgroup">
+        {bridge.localEnvironment && <LocalEnvironmentChoice change={bridge.localEnvironment} />}
         <SettingRow
           description={
             pairingTargetName === undefined
@@ -442,6 +524,30 @@ export function PairedComputersSettingsSection({
               settingId={`paired-computer-${computer.origin}`}
             >
               <div className="host-settings__controls">
+                {onOpenComputer && snapshot?.state === "ready" && (
+                  <OctantButton
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    aria-label={"Open " + computer.displayName}
+                    onClick={() => onOpenComputer(snapshot.hostId)}
+                  >
+                    Open
+                  </OctantButton>
+                )}
+                {onOpenComputer &&
+                  snapshot?.actions.canReconnect &&
+                  snapshot.state !== "connecting" && (
+                    <OctantButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      aria-label={"Reconnect to " + computer.displayName}
+                      onClick={() => void reconnect(snapshot.hostId)}
+                    >
+                      Reconnect
+                    </OctantButton>
+                  )}
                 {bridge.setPairedComputerRelay === undefined ? null : (
                   <OctantSwitch
                     checked={computer.relayThroughHub?.enabled === true}

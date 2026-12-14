@@ -592,6 +592,7 @@ export interface OctantHostBridge {
    */
   readonly pairWithPairingCode?: (code: string) => Promise<PairedComputerOutcome>;
   readonly listPairedComputers?: () => Promise<ReadonlyArray<PairedComputer>>;
+  readonly localEnvironment?: (enabled?: boolean) => Promise<boolean>;
   readonly forgetPairedComputer?: (origin: string) => Promise<ForgetPairedComputerOutcome>;
   /**
    * Ends the pairing main has open for an origin: `approved` once the other
@@ -694,6 +695,128 @@ export interface OctantHostBridge {
   readonly getRemoteHostIdentityRecovery?: () => Promise<RemoteHostIdentityRecoveryState>;
   readonly rotateRemoteHostIdentity?: () => Promise<RemoteHostIdentityRotationResult>;
   readonly recoverRemoteHostIdentity?: () => Promise<RemoteHostIdentityRecoveryState>;
+}
+
+function filesCloseMethods(ipc: IpcRendererPort) {
+  return {
+    subscribeFilesCloseRequest: (listener: (request: FilesCloseRequestPayload) => void) => {
+      const receive: MaterialListener = (_event, value) => {
+        const request = decodeFilesCloseRequest(value);
+        if (request !== undefined) listener(request);
+      };
+      ipc.on(IPC_CHANNELS.filesCloseRequest, receive);
+      return () => ipc.removeListener(IPC_CHANNELS.filesCloseRequest, receive);
+    },
+    replyFilesClose: async (
+      requestId: number,
+      answer: "checking" | "prompting" | "allow" | "cancel",
+    ) => {
+      if (
+        !Number.isSafeInteger(requestId) ||
+        requestId < 1 ||
+        (answer !== "checking" &&
+          answer !== "prompting" &&
+          answer !== "allow" &&
+          answer !== "cancel")
+      )
+        throw new TypeError("Invalid Files close reply.");
+      return (await ipc.invoke(IPC_CHANNELS.filesCloseReply, { requestId, answer })) === true;
+    },
+  };
+}
+
+function pairedComputerMethods(ipc: IpcRendererPort) {
+  return {
+    pairWithPairingCode: async (code: string): Promise<PairedComputerOutcome> => {
+      if (typeof code !== "string" || code.length > 4_096) {
+        return {
+          status: "refused",
+          message: "Paste the whole pairing code from that computer.",
+        };
+      }
+      return decodePairedComputerOutcome(await ipc.invoke(IPC_CHANNELS.pairedComputerPair, code));
+    },
+    listPairedComputers: async () =>
+      decodePairedComputers(await ipc.invoke(IPC_CHANNELS.pairedComputerList)),
+    forgetPairedComputer: async (origin: string) =>
+      decodeForgetPairedComputerOutcome(
+        await ipc.invoke(IPC_CHANNELS.pairedComputerForget, origin),
+      ),
+    settlePairedComputer: async (
+      origin: string,
+      outcome: "approved" | "abandoned",
+    ): Promise<SettlePairedComputerOutcome> => {
+      if (typeof origin !== "string" || (outcome !== "approved" && outcome !== "abandoned")) {
+        return { status: "refused", message: "Octant refused that pairing answer." };
+      }
+      return decodeSettlePairedComputerOutcome(
+        await ipc.invoke(IPC_CHANNELS.pairedComputerSettle, origin, outcome),
+      );
+    },
+    requestPairedComputer: async (request: PairedComputerRequest) =>
+      decodePairedComputerAnswer(
+        await ipc.invoke(IPC_CHANNELS.pairedComputerRequest, pairedComputerRequestOf(request)),
+      ),
+    setPairedComputerRelay: async (origin: string, enabled: boolean) =>
+      typeof origin === "string" &&
+      typeof enabled === "boolean" &&
+      (await ipc.invoke(IPC_CHANNELS.pairedComputerRelayChoice, origin, enabled)) === true,
+    setPairedComputerRouteOrder: async (
+      origin: string,
+      order: ReadonlyArray<string> | "automatic",
+    ) =>
+      typeof origin === "string" &&
+      (order === "automatic" ||
+        (Array.isArray(order) && order.every((item) => typeof item === "string"))) &&
+      (await ipc.invoke(IPC_CHANNELS.pairedComputerRouteOrder, origin, order)) === true,
+    answerPairedComputerRelaySigning: (
+      sign: (
+        request: PairedComputerRelaySigningRequest,
+      ) => Promise<PairedComputerRelaySignature | undefined>,
+    ) => {
+      const receive = (_event: unknown, value: unknown): void => {
+        if (typeof value !== "object" || value === null) return;
+        const { requestId, origin, payload } = value as Record<string, unknown>;
+        if (
+          typeof requestId !== "string" ||
+          typeof origin !== "string" ||
+          typeof payload !== "string"
+        )
+          return;
+        void sign({ requestId, origin, payload })
+          .catch(() => undefined)
+          .then((answer) =>
+            ipc.invoke(IPC_CHANNELS.pairedComputerRelaySigned, {
+              requestId,
+              ...(answer === undefined
+                ? {}
+                : { signature: answer.signature, deviceSpki: answer.deviceSpki }),
+            }),
+          )
+          .catch(() => undefined);
+      };
+      ipc.on(IPC_CHANNELS.pairedComputerRelaySign, receive);
+      return () => {
+        ipc.removeListener(IPC_CHANNELS.pairedComputerRelaySign, receive);
+      };
+    },
+  };
+}
+
+/** No Project capability, host controls or local credentials are installed for this window. */
+export function createPairedClientBridge(ipc: IpcRendererPort) {
+  return Object.freeze({
+    ...pairedComputerMethods(ipc),
+    ...filesCloseMethods(ipc),
+    localEnvironment: async (enabled?: boolean) => {
+      if (enabled !== undefined && typeof enabled !== "boolean")
+        throw new TypeError("Invalid local environment choice.");
+      const answer = await ipc.invoke(IPC_CHANNELS.localEnvironment, enabled);
+      if (typeof answer !== "boolean")
+        throw new Error("Could not read the local environment choice.");
+      return answer;
+    },
+  });
 }
 
 export function createHostBridge(
@@ -1557,29 +1680,7 @@ export function createHostBridge(
       ipc.on(IPC_CHANNELS.quitShortcutHint, receive);
       return () => ipc.removeListener(IPC_CHANNELS.quitShortcutHint, receive);
     },
-    subscribeFilesCloseRequest: (listener: (request: FilesCloseRequestPayload) => void) => {
-      const receive: MaterialListener = (_event, value) => {
-        const request = decodeFilesCloseRequest(value);
-        if (request !== undefined) listener(request);
-      };
-      ipc.on(IPC_CHANNELS.filesCloseRequest, receive);
-      return () => ipc.removeListener(IPC_CHANNELS.filesCloseRequest, receive);
-    },
-    replyFilesClose: async (
-      requestId: number,
-      answer: "checking" | "prompting" | "allow" | "cancel",
-    ) => {
-      if (
-        !Number.isSafeInteger(requestId) ||
-        requestId < 1 ||
-        (answer !== "checking" &&
-          answer !== "prompting" &&
-          answer !== "allow" &&
-          answer !== "cancel")
-      )
-        throw new TypeError("Invalid Files close reply.");
-      return (await ipc.invoke(IPC_CHANNELS.filesCloseReply, { requestId, answer })) === true;
-    },
+    ...filesCloseMethods(ipc),
     setQuitShortcutSecondPress: (needed: boolean) => {
       void ipc
         .invoke(IPC_CHANNELS.quitShortcutSecondPress, needed !== false)
@@ -1907,84 +2008,9 @@ export function createHostBridge(
             decodeRemoteHostIdentityRecovery(
               await invokeRemote(IPC_CHANNELS.remoteHostIdentityRecover),
             ),
-          pairWithPairingCode: async (code: string): Promise<PairedComputerOutcome> => {
-            if (typeof code !== "string" || code.length > 4_096) {
-              return {
-                status: "refused",
-                message: "Paste the whole pairing code from that computer.",
-              };
-            }
-            return decodePairedComputerOutcome(
-              await ipc.invoke(IPC_CHANNELS.pairedComputerPair, code),
-            );
-          },
-          listPairedComputers: async () =>
-            decodePairedComputers(await ipc.invoke(IPC_CHANNELS.pairedComputerList)),
-          forgetPairedComputer: async (origin: string) =>
-            decodeForgetPairedComputerOutcome(
-              await ipc.invoke(IPC_CHANNELS.pairedComputerForget, origin),
-            ),
-          settlePairedComputer: async (
-            origin: string,
-            outcome: "approved" | "abandoned",
-          ): Promise<SettlePairedComputerOutcome> => {
-            if (typeof origin !== "string" || (outcome !== "approved" && outcome !== "abandoned")) {
-              return { status: "refused", message: "Octant refused that pairing answer." };
-            }
-            return decodeSettlePairedComputerOutcome(
-              await ipc.invoke(IPC_CHANNELS.pairedComputerSettle, origin, outcome),
-            );
-          },
-          requestPairedComputer: async (request: PairedComputerRequest) =>
-            decodePairedComputerAnswer(
-              await ipc.invoke(
-                IPC_CHANNELS.pairedComputerRequest,
-                pairedComputerRequestOf(request),
-              ),
-            ),
-          setPairedComputerRelay: async (origin: string, enabled: boolean) =>
-            typeof origin === "string" &&
-            typeof enabled === "boolean" &&
-            (await ipc.invoke(IPC_CHANNELS.pairedComputerRelayChoice, origin, enabled)) === true,
-          setPairedComputerRouteOrder: async (
-            origin: string,
-            order: ReadonlyArray<string> | "automatic",
-          ) =>
-            typeof origin === "string" &&
-            (order === "automatic" ||
-              (Array.isArray(order) && order.every((item) => typeof item === "string"))) &&
-            (await ipc.invoke(IPC_CHANNELS.pairedComputerRouteOrder, origin, order)) === true,
-          answerPairedComputerRelaySigning: (
-            sign: (
-              request: PairedComputerRelaySigningRequest,
-            ) => Promise<PairedComputerRelaySignature | undefined>,
-          ) => {
-            const receive = (_event: unknown, value: unknown): void => {
-              if (typeof value !== "object" || value === null) return;
-              const { requestId, origin, payload } = value as Record<string, unknown>;
-              if (
-                typeof requestId !== "string" ||
-                typeof origin !== "string" ||
-                typeof payload !== "string"
-              )
-                return;
-              void sign({ requestId, origin, payload })
-                .catch(() => undefined)
-                .then((answer) =>
-                  ipc.invoke(IPC_CHANNELS.pairedComputerRelaySigned, {
-                    requestId,
-                    ...(answer === undefined
-                      ? {}
-                      : { signature: answer.signature, deviceSpki: answer.deviceSpki }),
-                  }),
-                )
-                .catch(() => undefined);
-            };
-            ipc.on(IPC_CHANNELS.pairedComputerRelaySign, receive);
-            return () => {
-              ipc.removeListener(IPC_CHANNELS.pairedComputerRelaySign, receive);
-            };
-          },
+          ...(applicationIdentity?.flavor === "nightly"
+            ? pairedComputerMethods(ipc)
+            : createPairedClientBridge(ipc)),
           introduceWindowToHub: async (request: HubWindowIntroductionRequest) =>
             decodeHubWindowIntroductionOutcome(
               await ipc.invoke(IPC_CHANNELS.pairedComputerIntroduceToHub, {
@@ -2016,6 +2042,7 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "removeNightly",
   "pairWithPairingCode",
   "listPairedComputers",
+  "localEnvironment",
   "forgetPairedComputer",
   "settlePairedComputer",
   "requestPairedComputer",
@@ -3986,7 +4013,10 @@ export function replayBrowserAppShortcut(value: unknown, target: Document = docu
   );
 }
 
-if (process.versions.electron !== undefined) {
+if (process.versions.electron !== undefined && process.argv.includes("--octant-paired-client")) {
+  if (process.isMainFrame)
+    contextBridge.exposeInMainWorld("octantPairedClient", createPairedClientBridge(ipcRenderer));
+} else if (process.versions.electron !== undefined) {
   ipcRenderer.on(IPC_CHANNELS.browserAppShortcut, (_event, value: unknown) =>
     replayBrowserAppShortcut(value),
   );

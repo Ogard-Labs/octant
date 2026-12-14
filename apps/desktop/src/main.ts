@@ -2,6 +2,7 @@ import { storedBrowserProfileOfPartitionFolder } from "@octant/domain";
 import { createDesktopBrowserCredentialFill } from "./desktopBrowserCredentialFill";
 import { configureDesktopProcessErrorNet } from "./desktopProcessErrorNet";
 import { createDesktopClientLifetime } from "./desktopClientLifetime";
+import { localEnvironment } from "./localEnvironment";
 import { refuseClientCertificatesWithoutPage } from "./clientCertificates";
 import {
   confirmUnresponsiveFilesClose,
@@ -1429,8 +1430,6 @@ const resolvedHostStartup = resolveHostOwningStartup({
 // Refuses before any host path is resolved or created.
 if (resolvedHostStartup.kind === "refused") throw new Error(resolvedHostStartup.message);
 const desktopHostStartup = resolvedHostStartup;
-const desktopMayStartHost =
-  applicationIdentity.mayStartHost || desktopHostRole.kind === "test-host";
 const desktopWindowsHost = (() => {
   if (process.platform !== "win32") return undefined;
   const native = loadWindowsHostProfileNative(
@@ -1462,6 +1461,16 @@ function desktopPosixHostPaths(): HostRuntimePaths {
 }
 const desktopDataDirectory =
   desktopWindowsHost?.paths.dataDirectory ?? desktopPosixHostPaths().dataDirectory;
+// Only a normal Stable desktop launch follows the window preference. An
+// independently requested host or background service owns its own lifetime.
+const packagedLaunch = app.isPackaged
+  ? resolvePackagedDesktopLaunch(applicationIdentity, process.argv.slice(1))
+  : undefined;
+const pairedWindowsOnly =
+  applicationIdentity.flavor === "stable" && !localEnvironment(desktopDataDirectory);
+const pairedClient = pairedWindowsOnly && packagedLaunch?.kind !== "host-only";
+const desktopMayStartHost =
+  !pairedClient && (applicationIdentity.mayStartHost || desktopHostRole.kind === "test-host");
 const desktopKeychainServiceFamily = desktopHostStartup.keychainServiceFamily;
 // The relaunch quits through the same interactive path as Quit in the menu, so
 // running work is confirmed first and a cancelled confirmation cancels it.
@@ -1664,7 +1673,7 @@ let appUpdateService: ReturnType<typeof createAppUpdateService> | undefined;
 let nightlyInstallerInstance: ReturnType<typeof createNightlyInstaller> | undefined;
 let credentialBackendPromise: Promise<DesktopCredentialBackend> | undefined;
 let desktopBridgeSecret =
-  (desktopWindowsHost === undefined
+  (!pairedClient && desktopWindowsHost === undefined
     ? readStoredDesktopBridgeSecret(desktopDataDirectory)
     : undefined) ?? generateProjectBridgeToken(randomBytes);
 /** Stable's brokered host calls carry the bridge secret it holds now. */
@@ -4066,6 +4075,45 @@ function forgetAttentionBadge(windowId: number): void {
   applyAttentionBadge();
 }
 
+function hubAdministrationRuntimeFor(event: unknown): HubAdministrationControlRuntime {
+  const context = ownedWindowContext(event as IpcMainInvokeEvent);
+  if (activeServerUrl === undefined) {
+    throw new HubAdministrationControlFailure("Octant hub controls are unavailable.");
+  }
+  return {
+    serverUrl: activeServerUrl,
+    desktopBridgeSecret,
+    windowCapability: context.capability,
+    fetch: globalThis.fetch,
+  };
+}
+
+function installComputerControls(authorize: (event: IpcMainInvokeEvent) => void) {
+  if (applicationIdentity.flavor === "stable") {
+    ipcMain.handle(IPC_CHANNELS.localEnvironment, (event, value: unknown) => {
+      authorize(event);
+      return localEnvironment(desktopDataDirectory, value);
+    });
+  }
+  installPairedComputerIpcHandlers({
+    handle: (channel, handler) => ipcMain.handle(channel, handler),
+    resolveOwnedWindow: (event) => authorize(event as IpcMainInvokeEvent),
+    pins: pairedComputerPins,
+    serverPages: { forgetListener: (origin) => remoteServerPages().forgetListener(origin) },
+    webBuildVersion: app.getVersion(),
+    hubAdministration: hubAdministrationRuntimeFor,
+    relaySigning: {
+      broker: new PairedComputerRelaySigning<WebContents>({
+        send: (contents, request) => {
+          if (!contents.isDestroyed()) contents.send(IPC_CHANNELS.pairedComputerRelaySign, request);
+        },
+        newId: () => randomUUID(),
+      }),
+      windowOf: (event) => (event as IpcMainInvokeEvent).sender,
+    },
+  });
+}
+
 function installIpcHandlers(): void {
   if (handlersInstalled) return;
   handlersInstalled = true;
@@ -4115,18 +4163,6 @@ function installIpcHandlers(): void {
     resolveOwnedWindow: (event) => void ownedWindowContext(event as IpcMainInvokeEvent),
     onRequestQuit: requestInteractiveQuit,
   });
-  const hubAdministrationRuntimeFor = (event: unknown): HubAdministrationControlRuntime => {
-    const context = ownedWindowContext(event as IpcMainInvokeEvent);
-    if (activeServerUrl === undefined) {
-      throw new HubAdministrationControlFailure("Octant hub controls are unavailable.");
-    }
-    return {
-      serverUrl: activeServerUrl,
-      desktopBridgeSecret,
-      windowCapability: context.capability,
-      fetch: globalThis.fetch,
-    };
-  };
   installHubAdministrationIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),
     runtimeFor: hubAdministrationRuntimeFor,
@@ -4166,23 +4202,7 @@ function installIpcHandlers(): void {
     resolveOwnedWindow: (event) => void ownedWindowContext(event as IpcMainInvokeEvent),
     service: getHostIdentitySigningService(),
   });
-  installPairedComputerIpcHandlers({
-    handle: (channel, handler) => ipcMain.handle(channel, handler),
-    resolveOwnedWindow: (event) => void ownedWindowContext(event as IpcMainInvokeEvent),
-    pins: pairedComputerPins,
-    serverPages: { forgetListener: (origin) => remoteServerPages().forgetListener(origin) },
-    webBuildVersion: app.getVersion(),
-    hubAdministration: hubAdministrationRuntimeFor,
-    relaySigning: {
-      broker: new PairedComputerRelaySigning<WebContents>({
-        send: (contents, request) => {
-          if (!contents.isDestroyed()) contents.send(IPC_CHANNELS.pairedComputerRelaySign, request);
-        },
-        newId: () => randomUUID(),
-      }),
-      windowOf: (event) => (event as IpcMainInvokeEvent).sender,
-    },
-  });
+  installComputerControls((event) => void ownedTopLevelWindowContext(event));
   installNativeMenuIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),
     resolveOwnedTopLevelWindow: (event) =>
@@ -6368,7 +6388,94 @@ async function handleFatalStartup(error: unknown): Promise<void> {
   });
 }
 
-const requestWindow = createSingleFlight(() => desktopClientLifetime.openLocalWindow(createWindow));
+function confirmPairedClose(
+  event: { readonly preventDefault: () => void },
+  window: BrowserWindow,
+  close: () => void,
+) {
+  if (systemShuttingDown() || quitPrepared || window.isDestroyed() || filesClose.holds(window))
+    return;
+  event.preventDefault();
+  void filesClose.prepare(window).then((allowed) => {
+    if (allowed && filesClose.holds(window) && !window.isDestroyed()) close();
+  });
+}
+
+let pairedWindow: BrowserWindow | undefined;
+let pairedControlsInstalled = false;
+
+// A paired window owns no Project identity. Only its top-level page can use
+// the saved pairings, and no local server URL or capability reaches it.
+const openPairedWindow = createSingleFlight(async () => {
+  if (pairedWindow && !pairedWindow.isDestroyed()) {
+    if (pairedWindow.isMinimized()) pairedWindow.restore();
+    pairedWindow.show();
+    pairedWindow.focus();
+    return;
+  }
+  if (!pairedControlsInstalled) {
+    const authorize = (event: IpcMainInvokeEvent) => {
+      const window = pairedWindow;
+      if (
+        !window ||
+        window.isDestroyed() ||
+        event.sender !== window.webContents ||
+        event.senderFrame !== window.webContents.mainFrame ||
+        !currentRendererNavigationPolicy().allows(event.senderFrame.url)
+      ) {
+        throw new Error("Octant rejected a request outside the paired computer window.");
+      }
+      return window;
+    };
+    installComputerControls(authorize);
+    ipcMain.handle(IPC_CHANNELS.filesCloseReply, (event, payload: unknown) =>
+      filesClose.reply(authorize(event), payload),
+    );
+    pairedControlsInstalled = true;
+  }
+  installTrustedRendererRequestHeaders();
+  const window = new BrowserWindow({
+    width: 1120,
+    height: 840,
+    minWidth: 560,
+    minHeight: 500,
+    title: applicationIdentity.productName,
+    show: false,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      preload: resolve(dirname(fileURLToPath(import.meta.url)), DESKTOP_PRELOAD_FILENAME),
+      additionalArguments: ["--octant-paired-client"],
+    },
+  });
+  pairedWindow = window;
+  filesClose.install(window);
+  window.on("close", (event) => confirmPairedClose(event, window, () => window.close()));
+  window.once("closed", () => {
+    if (pairedWindow === window) pairedWindow = undefined;
+  });
+  installRendererNavigationGuards(
+    rendererNavigationWebContents(window),
+    rendererNavigationPolicyOptions(),
+  );
+  installCanvasFrameGuards(canvasFrameGuardWebContents(window), { serverUrl: () => undefined });
+  window.once("ready-to-show", () => {
+    if (!window.isDestroyed()) window.show();
+  });
+  try {
+    if (process.env.OCTANT_WEB_URL) await window.loadURL(process.env.OCTANT_WEB_URL);
+    else await window.loadFile(resolve(repositoryRoot(), "apps/web/dist/index.html"));
+  } catch (error) {
+    if (!window.isDestroyed()) window.destroy();
+    throw error;
+  }
+});
+
+const requestWindow = pairedWindowsOnly
+  ? openPairedWindow
+  : createSingleFlight(() => desktopClientLifetime.openLocalWindow(createWindow));
 async function ensureMenuWindow(): Promise<void> {
   if (!(await desktopClientLifetime.reopen())) throw new Error("Octant is closing.");
   if (mainWindow !== undefined && !mainWindow.isDestroyed()) return;
@@ -6561,9 +6668,7 @@ async function prepareLinuxPeerEndpoint(): Promise<void> {
 }
 
 function startDesktopInstance(): void {
-  const launch = app.isPackaged
-    ? resolvePackagedDesktopLaunch(applicationIdentity, process.argv.slice(1))
-    : undefined;
+  const launch = packagedLaunch;
   const withoutWindow = launch?.kind === "host-only";
   const hasSingleInstanceLock = app.requestSingleInstanceLock({ withoutWindow });
   if (!hasSingleInstanceLock) {
@@ -6574,7 +6679,7 @@ function startDesktopInstance(): void {
   let windowRequestedBeforeReady = false;
   app.on("open-url", (event, url) => {
     event.preventDefault();
-    acceptCodeDeepLink(url);
+    if (!pairedWindowsOnly) acceptCodeDeepLink(url);
     if (app.isReady()) void requestActiveWindow();
     else windowRequestedBeforeReady = true;
   });
@@ -6589,20 +6694,17 @@ function startDesktopInstance(): void {
     )
       return;
     for (const argument of commandLine)
-      if (argument.startsWith(`${applicationIdentity.scheme}://`)) acceptCodeDeepLink(argument);
+      if (!pairedWindowsOnly && argument.startsWith(`${applicationIdentity.scheme}://`))
+        acceptCodeDeepLink(argument);
     if (app.isReady()) void requestActiveWindow();
     else windowRequestedBeforeReady = true;
   });
   for (const argument of process.argv)
-    if (argument.startsWith(`${applicationIdentity.scheme}://`)) acceptCodeDeepLink(argument);
+    if (!pairedWindowsOnly && argument.startsWith(`${applicationIdentity.scheme}://`))
+      acceptCodeDeepLink(argument);
   void app
     .whenReady()
     .then(async () => {
-      // Touch ID with Octant's Keychain group alone, and only in a macOS build
-      // signed with that group; without the call no platform passkey request
-      // is served.
-      const passkeys = passkeyPlatformOptions(packagedRuntimeManifest, process.platform);
-      if (passkeys !== undefined) app.configureWebAuthn(passkeys);
       systemShuttingDown = watchSystemShutdown({
         powerMonitor,
         onSessionEnd: (listener) =>
@@ -6611,6 +6713,16 @@ function startDesktopInstance(): void {
             window.on("session-end", listener);
           }),
       });
+      if (pairedClient) {
+        app.on("activate", requestActiveWindow);
+        await requestActiveWindow();
+        return;
+      }
+      // Touch ID with Octant's Keychain group alone, and only in a macOS build
+      // signed with that group; without the call no platform passkey request
+      // is served.
+      const passkeys = passkeyPlatformOptions(packagedRuntimeManifest, process.platform);
+      if (passkeys !== undefined) app.configureWebAuthn(passkeys);
       if (process.platform === "darwin") {
         // The update restart closes windows itself before `before-quit` runs:
         // anything a Files question still holds is released, not asked.
@@ -6697,7 +6809,7 @@ function startDesktopInstance(): void {
         waitForFirstNightlyWindow();
         await ensureDesktopPeerOwnership();
       }
-      installApplicationMenu();
+      if (!pairedWindowsOnly) installApplicationMenu();
       // macOS can emit activate during the initial launch. Once the host is
       // ready, a Dock reopen is an explicit request for a window.
       app.on("activate", requestActiveWindow);
@@ -6745,6 +6857,10 @@ app.on("window-all-closed", () => {
 refuseClientCertificatesWithoutPage(app);
 app.on("before-quit", (event) => {
   if (quitPrepared) return;
+  if (pairedClient) {
+    if (pairedWindow) confirmPairedClose(event, pairedWindow, () => app.quit());
+    return;
+  }
   event.preventDefault();
   if (quitAfterFailedStartup !== undefined) {
     quitAfterFailedStartup();

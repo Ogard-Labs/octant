@@ -191,6 +191,7 @@ export interface RemoteAccessAdministrationBridge {
  * this window's requests over a connection held to it; a browser cannot.
  */
 export interface PairedComputersBridge {
+  readonly localEnvironment?: (enabled?: boolean) => Promise<boolean>;
   readonly pairWithPairingCode: (code: string) => Promise<PairedComputerOutcome>;
   readonly listPairedComputers: () => Promise<ReadonlyArray<PairedComputer>>;
   readonly forgetPairedComputer: (origin: string) => Promise<ForgetPairedComputerOutcome>;
@@ -273,6 +274,7 @@ function pairedComputersFrom(bridge: OctantHostBridge): PairedComputersBridge | 
     forgetPairedComputer: bridge.forgetPairedComputer,
     settlePairedComputer: bridge.settlePairedComputer,
     requestPairedComputer: bridge.requestPairedComputer,
+    ...(bridge.localEnvironment === undefined ? {} : { localEnvironment: bridge.localEnvironment }),
     ...(bridge.setPairedComputerRouteOrder === undefined
       ? {}
       : { setPairedComputerRouteOrder: bridge.setPairedComputerRouteOrder }),
@@ -946,9 +948,14 @@ export interface OctantHostBridge
   readonly subscribeStartNewAgent?: (listener: () => void) => () => void;
 }
 
+export type PairedDesktopBridge = PairedComputersBridge &
+  PairedComputerRelayBridge &
+  Pick<OctantHostBridge, "replyFilesClose" | "subscribeFilesCloseRequest">;
+
 declare global {
   interface Window {
     readonly octantHost?: OctantHostBridge;
+    readonly octantPairedClient?: PairedDesktopBridge;
   }
 }
 

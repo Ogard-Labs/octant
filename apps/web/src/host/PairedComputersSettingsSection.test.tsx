@@ -271,6 +271,46 @@ describe("forgetting a paired computer", () => {
     return built.stack;
   }
 
+  it("keeps pairing available offline and opens the existing session after this computer reconnects", async () => {
+    const stack = await pairedStack();
+    const ready = stack.lifecycle.list();
+    const offline = ready.map((item) => ({
+      ...item,
+      state: "unavailable" as const,
+      actions: { ...item.actions, canReconnect: true },
+    }));
+    const list = vi.spyOn(stack.lifecycle, "list").mockReturnValue(offline);
+    const reconnect = vi.spyOn(stack.lifecycle, "reconnect").mockImplementation(async () => {
+      list.mockReturnValue(ready);
+      return { ok: true, hostId: decodeHostId(HOST_ID) };
+    });
+    const open = vi.fn();
+    const bridge = bridgeWith({ listPairedComputers: async () => [studio] });
+    render(
+      <HostFederationStackContext.Provider value={stack}>
+        <PairedComputersSettingsSection bridge={bridge} onOpenComputer={open} />
+      </HostFederationStackContext.Provider>,
+    );
+    expect(screen.getByLabelText("Pairing code")).toBeEnabled();
+    await userEvent.click(await screen.findByRole("button", { name: "Reconnect to Studio Mac" }));
+    expect(reconnect).toHaveBeenCalledWith(HOST_ID);
+    await userEvent.click(await screen.findByRole("button", { name: "Open Studio Mac" }));
+    expect(open).toHaveBeenCalledWith(HOST_ID);
+    expect(bridge.pairWithPairingCode).not.toHaveBeenCalled();
+  });
+
+  it("sets the next launch to use paired computers only without disconnecting a running host", async () => {
+    const localEnvironment = vi.fn(async (value?: boolean) => value ?? true);
+    const bridge = bridgeWith({ localEnvironment });
+    renderSection(bridge, undefined);
+    const toggle = await screen.findByRole("switch", { name: "Local environment" });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(localEnvironment).toHaveBeenLastCalledWith(false);
+    expect(toggle).not.toBeChecked();
+    expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
+  });
+
   it("asks first, and forgets nothing when the person keeps it", async () => {
     const stack = await pairedStack();
     const bridge = bridgeWith({ listPairedComputers: vi.fn(async () => [studio]) });

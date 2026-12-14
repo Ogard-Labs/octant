@@ -61,6 +61,8 @@ const STANDING_REFRESH_INTERVAL_MS = 10_000;
 
 export interface RemoteShellViewProps {
   readonly bridge: RemoteSessionBridge;
+  /** Uses the desktop's narrow pairing channel and its own device controls. */
+  readonly pairedDesktop?: boolean;
   readonly onReset: (warning?: string) => void;
   readonly onSignedOut?: () => void;
   readonly origin?: string;
@@ -178,6 +180,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
   const remoteProxyClient = useMemo(() => {
     const signWithDeviceKey = props.bridge.signWithDeviceKey;
     if (
+      props.pairedDesktop ||
       !standing.actsAsHostPerson ||
       standing.accessLevel === "read-only" ||
       signWithDeviceKey === undefined
@@ -194,7 +197,13 @@ export function RemoteShellView(props: RemoteShellViewProps) {
       },
       sign: signWithDeviceKey,
     });
-  }, [props.bridge, remoteHostName, standing.actsAsHostPerson, standing.accessLevel]);
+  }, [
+    props.bridge,
+    props.pairedDesktop,
+    remoteHostName,
+    standing.actsAsHostPerson,
+    standing.accessLevel,
+  ]);
   useEffect(() => () => remoteProxyClient?.forget(), [remoteProxyClient]);
   const portForwards = useMemo(() => {
     if (remoteProxyClient === undefined) return undefined;
@@ -384,18 +393,20 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         />
       ) : null}
 
-      <NewDeviceAlerts
-        client={newDeviceAlerts}
-        {...(standing.actsAsHostPerson
-          ? {
-              onRemoveDevice: async (deviceId) => {
-                await pairedDevices.revokeDevice(deviceId);
-              },
-            }
-          : {})}
-      />
+      {props.pairedDesktop ? null : (
+        <NewDeviceAlerts
+          client={newDeviceAlerts}
+          {...(standing.actsAsHostPerson
+            ? {
+                onRemoveDevice: async (deviceId) => {
+                  await pairedDevices.revokeDevice(deviceId);
+                },
+              }
+            : {})}
+        />
+      )}
       {/* The host answers only a device paired at Full; any other shows none. */}
-      {standing.actsAsHostPerson ? (
+      {!props.pairedDesktop && standing.actsAsHostPerson ? (
         <Suspense fallback={null}>
           <LazyRemoteChangeNotices bridge={props.bridge} />
         </Suspense>
@@ -404,7 +415,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
       <ContinuityScreenContext.Provider
         value={{
           hostLabel: hosts[0]?.displayName ?? "Paired computer",
-          screenLabel: "This paired browser",
+          screenLabel: props.pairedDesktop ? "This computer" : "This paired browser",
           origin,
         }}
       >
@@ -437,80 +448,84 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         </QuestionnaireDraftsProvider>
       </ContinuityScreenContext.Provider>
 
-      <RemoteHostSettings
-        agentGrants={agentGrants}
-        codeClient={clients.code}
-        {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
-        diagnosticsClient={diagnosticsClient}
-        extensionClient={extensionClient}
-        folderBrowse={clients.folderBrowse}
-        origin={origin}
-        pairedDevices={pairedDevices}
-        projectClient={clients.project}
-        providerClient={clients.provider}
-        {...(clients.code.providerCloudSessions === undefined
-          ? {}
-          : { providerCloudSessionClient: clients.code.providerCloudSessions })}
-        {...(providerDeviceSignIn === undefined ? {} : { providerDeviceSignIn })}
-        providerKeys={providerKeys}
-        {...(personPort === undefined ? {} : { personPort })}
-        providerOAuth={providerOAuth}
-        reachable={reachableSettings}
-        readOnly={readOnly}
-        {...(replicaMembership === undefined ? {} : { replicaMembership })}
-        syncStatus={clients.syncStatus}
-      />
+      {props.pairedDesktop ? null : (
+        <>
+          <RemoteHostSettings
+            agentGrants={agentGrants}
+            codeClient={clients.code}
+            {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
+            diagnosticsClient={diagnosticsClient}
+            extensionClient={extensionClient}
+            folderBrowse={clients.folderBrowse}
+            origin={origin}
+            pairedDevices={pairedDevices}
+            projectClient={clients.project}
+            providerClient={clients.provider}
+            {...(clients.code.providerCloudSessions === undefined
+              ? {}
+              : { providerCloudSessionClient: clients.code.providerCloudSessions })}
+            {...(providerDeviceSignIn === undefined ? {} : { providerDeviceSignIn })}
+            providerKeys={providerKeys}
+            {...(personPort === undefined ? {} : { personPort })}
+            providerOAuth={providerOAuth}
+            reachable={reachableSettings}
+            readOnly={readOnly}
+            {...(replicaMembership === undefined ? {} : { replicaMembership })}
+            syncStatus={clients.syncStatus}
+          />
 
-      <RemoteDeviceSelfPanel
-        bridge={props.bridge}
-        origin={origin}
-        onRevoked={props.onReset}
-        onSignedOut={() => {
-          if (props.onSignedOut !== undefined) {
-            props.onSignedOut();
-            return;
-          }
-          props.onReset();
-        }}
-        standing={standing}
-      />
+          <RemoteDeviceSelfPanel
+            bridge={props.bridge}
+            origin={origin}
+            onRevoked={props.onReset}
+            onSignedOut={() => {
+              if (props.onSignedOut !== undefined) {
+                props.onSignedOut();
+                return;
+              }
+              props.onReset();
+            }}
+            standing={standing}
+          />
 
-      {canAdministerHost ? null : (
-        <div className="settings-section-stack">
-          <SyncStatusReadOnly client={clients.syncStatus} />
-        </div>
-      )}
+          {canAdministerHost ? null : (
+            <div className="settings-section-stack">
+              <SyncStatusReadOnly client={clients.syncStatus} />
+            </div>
+          )}
 
-      <section
-        aria-label="Only on that computer"
-        className="remote-shell__surface-grid"
-        role="note"
-      >
-        <h2 className="remote-shell__section-title">Only on that computer</h2>
-        <p className="remote-shell__local-only">
-          {standing.actsAsHostPerson
-            ? "Only a window on that computer does these. You paired this browser yourself, so it takes your other requests as it takes a window's."
-            : "These stay with the person at that computer. A paired browser reads threads and sends turns; it cannot bind folders, approve tool use, or manage credentials."}
-        </p>
-        {localHostSurfaces.map((surface) => (
-          <OctantCard
-            aria-disabled="true"
-            className="remote-shell__surface-card remote-shell__surface-card--local-only p-2"
-            key={surface.id}
-            role="article"
+          <section
+            aria-label="Only on that computer"
+            className="remote-shell__surface-grid"
+            role="note"
           >
-            <OctantBadge className="remote-shell__surface-badge" variant="secondary">
-              Unavailable remotely
-            </OctantBadge>
-            <h3 className="remote-shell__surface-title">{surface.label}</h3>
-            <p className="remote-shell__surface-description">{surface.description}</p>
-          </OctantCard>
-        ))}
-      </section>
+            <h2 className="remote-shell__section-title">Only on that computer</h2>
+            <p className="remote-shell__local-only">
+              {standing.actsAsHostPerson
+                ? "Only a window on that computer does these. You paired this browser yourself, so it takes your other requests as it takes a window's."
+                : "These stay with the person at that computer. A paired browser reads threads and sends turns; it cannot bind folders, approve tool use, or manage credentials."}
+            </p>
+            {localHostSurfaces.map((surface) => (
+              <OctantCard
+                aria-disabled="true"
+                className="remote-shell__surface-card remote-shell__surface-card--local-only p-2"
+                key={surface.id}
+                role="article"
+              >
+                <OctantBadge className="remote-shell__surface-badge" variant="secondary">
+                  Unavailable remotely
+                </OctantBadge>
+                <h3 className="remote-shell__surface-title">{surface.label}</h3>
+                <p className="remote-shell__surface-description">{surface.description}</p>
+              </OctantCard>
+            ))}
+          </section>
 
-      <OctantButton onClick={() => props.onReset()} type="button" variant="secondary">
-        End remote session
-      </OctantButton>
+          <OctantButton onClick={() => props.onReset()} type="button" variant="secondary">
+            End remote session
+          </OctantButton>
+        </>
+      )}
     </section>
   );
 }
