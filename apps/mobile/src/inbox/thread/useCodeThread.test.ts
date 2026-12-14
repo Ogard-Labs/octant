@@ -244,6 +244,43 @@ it("grows a running reply from operation frames without reading the conversation
   asked.page = undefined;
 });
 
+it("asks the host for no more than the thread's record, one window and a few frame reads in a minute of an idle running turn", async () => {
+  vi.useFakeTimers();
+  try {
+    guard.select("host:t1");
+    asked.reads.length = 0;
+    asked.follows.length = 0;
+    asked.followAnswers.length = 0;
+    asked.records = 0;
+    asked.page = { turns: [runningTurn(["Hel"])], hasEarlier: false, hasLater: false };
+    // A host with nothing new answers every frame read at once; the follow loop
+    // alone decides how often it asks again.
+    for (let answer = 0; answer < 40; answer += 1) {
+      asked.followAnswers.push({ status: "frames", frames: [], cursor: 0 });
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Harness, { focus: undefined })));
+    await act(async () => refresh?.());
+    asked.records = 0;
+    const windowReadsAtOpen = asked.reads.length;
+
+    for (let second = 0; second < 60; second += 1) {
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    }
+
+    // 750 ms doubling to a 10 s ceiling: reads at about 0, 1.5, 4.5, 10.5 s, then every 10 s.
+    expect(asked.follows.length).toBeLessThanOrEqual(9);
+    expect(asked.follows.length).toBeGreaterThanOrEqual(1);
+    expect(asked.reads.length - windowReadsAtOpen).toBe(0);
+    expect(asked.records).toBe(0);
+    expect(vi.mocked(transport.authenticatedFetch)).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+    asked.page = undefined;
+  }
+});
+
 it("reads the newest window again when the host cannot continue the operation replay", async () => {
   guard.select("host:t1");
   asked.reads.length = 0;
