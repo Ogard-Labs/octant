@@ -894,4 +894,8 @@ On any member window, directly paired computers and authorized hub members are
 read via `GET /api/provider-usage-limits` and `GET /api/providers/bootstrap`,
 deduplicating computers present in both sources by host identifier while
 keeping per-member filtering and honest stale, offline, or usage-sharing-off
-indicators without ever inventing zero for unread members.
+indicators without ever inventing zero for unread members. The phone's Usage page
+reads the same routes for each paired computer and its hub members, and on
+iOS, when the person turns it on, a Home Screen widget shows a copy of that
+page's windows without email addresses
+([Mobile maturity: Usage](mobile-maturity.md#exists-today)).

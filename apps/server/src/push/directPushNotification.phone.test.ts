@@ -285,6 +285,44 @@ describe("phone native direct v2 push parsers", () => {
     },
   );
 
+  it.skipIf(!canRunSwift)(
+    "stores the iOS usage widget snapshot in Library/Caches with isExcludedFromBackup on every write, never writes an email-like account label, and deletes it when turned off",
+    () => {
+      const binary = join(scratch, "usage-widget-snapshot-swift");
+      execFileSync(
+        "swiftc",
+        [
+          join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
+          join(pushModuleRoot, "ios", "UsageWidgetSnapshot.swift"),
+          join(pushModuleRoot, "test", "ios", "usage_widget_main.swift"),
+          "-o",
+          binary,
+        ],
+        { stdio: "pipe" },
+      );
+      const output = JSON.parse(execFileSync(binary, [], { encoding: "utf8" }).trim()) as Record<
+        string,
+        unknown
+      >;
+      expect(output).toEqual({
+        relativePath: "/Library/Caches/octant-usage-widget-snapshot.json",
+        savedFirst: true,
+        excludedAfterFirst: true,
+        savedSecond: true,
+        excludedAfterSecond: true,
+        emailOnDisk: false,
+        labels: ["Work", "(none)", "(none)", "@handle"],
+        otherVersionSaved: false,
+        garbageSaved: false,
+        currentWindows: ["5-hour"],
+        removed: true,
+        existsAfterRemove: false,
+        removedAgain: true,
+        loadedAfterRemove: false,
+      });
+    },
+  );
+
   it.skipIf(!canRunKotlin && !requireKotlin)(
     "parses host LiveStatusV1 payloads in Android Kotlin, marks unfinished rows Out of date at 10 minutes, and drops forgotten hosts",
     () => {

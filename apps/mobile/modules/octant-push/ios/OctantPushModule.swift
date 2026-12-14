@@ -134,6 +134,30 @@ public class OctantPushModule: Module {
       return removed
     }
 
+    // The usage widget: present only when the status App Group exists (a build
+    // made with the widget extension). Writes the backup-excluded snapshot
+    // under App Group Library/Caches, or deletes it when the person turns the
+    // widget off, then reloads that widget's timelines.
+    Function("isUsageWidgetSupported") { () -> Bool in
+      WidgetSnapshotStore.appGroupContainerURL() != nil
+    }
+
+    AsyncFunction("writeUsageWidgetSnapshot") { (snapshotJson: String) async -> Bool in
+      let saved = UsageWidgetSnapshotStore.save(Data(snapshotJson.utf8))
+      #if canImport(WidgetKit)
+        if saved { WidgetCenter.shared.reloadTimelines(ofKind: UsageWidgetSnapshotStore.widgetKind) }
+      #endif
+      return saved
+    }
+
+    AsyncFunction("clearUsageWidgetSnapshot") { () async -> Bool in
+      let removed = UsageWidgetSnapshotStore.remove()
+      #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadTimelines(ofKind: UsageWidgetSnapshotStore.widgetKind)
+      #endif
+      return removed
+    }
+
     // Clears a computer from the forgotten list when notifications are enabled
     // for it again.
     AsyncFunction("allowHost") { (hostId: String) -> Bool in

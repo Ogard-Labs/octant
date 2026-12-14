@@ -41,6 +41,8 @@ describe("mobile deep links", () => {
   it("parses New chat and Inbox quick action links and rejects queries or extra paths", () => {
     expect(parseMobileQuickActionDeepLink("octant://new-chat")).toBe("new-chat");
     expect(parseMobileQuickActionDeepLink("octant://inbox")).toBe("inbox");
+    expect(parseMobileQuickActionDeepLink("octant://usage")).toBe("usage");
+    expect(parseMobileQuickActionDeepLink("octant://usage?refresh=1")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("octant://new-chat?prompt=auto-send")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("octant://inbox/extra")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("https://new-chat")).toBeUndefined();

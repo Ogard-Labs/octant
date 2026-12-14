@@ -34,7 +34,7 @@ export interface MobileComputersDeepLinkTarget {
  * shortcuts.xml). Strictly navigation — never auto-sends or mutates — and
  * always lands behind the normal vault and session gate.
  */
-export type MobileQuickActionTarget = "new-chat" | "inbox";
+export type MobileQuickActionTarget = "new-chat" | "inbox" | "usage";
 
 function octantLinkSegments(
   url: string,
@@ -232,8 +232,8 @@ export function buildMobilePromptDeepLink(input: {
 }
 
 /**
- * Parse `octant://new-chat` or `octant://inbox`, the Home Screen quick-action
- * and widget fallback links. Rejects any extra path segments or query params
+ * Parse `octant://new-chat`, `octant://inbox`, or `octant://usage`, the Home
+ * Screen quick-action and widget links. Rejects any extra path segments or query params
  * so a quick action can never carry prompt text or trigger a mutation.
  */
 export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTarget | undefined {
@@ -249,7 +249,7 @@ export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTa
   const segments = octantLinkSegments(url)?.segments;
   if (segments === undefined || segments.length !== 1) return undefined;
   const target = segments[0];
-  return target === "new-chat" || target === "inbox" ? target : undefined;
+  return target === "new-chat" || target === "inbox" || target === "usage" ? target : undefined;
 }
 
 export const MOBILE_SHARE_DEEP_LINK = "octant://share";

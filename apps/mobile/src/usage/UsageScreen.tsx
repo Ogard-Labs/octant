@@ -1,16 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { Text } from "../ui/Text";
-import {
-  fetchMobileProviderCatalog,
-  mobileUsageAccounts,
-  normalizeMobileProviderDirectory,
-  readMobileHubMembersUsage,
-  readMobileProviderUsageLimits,
-  type MobileRemoteTransport,
-  type MobileUsageAccount,
-  type MobileUsageWindowRow,
-} from "@octant/client-runtime";
+import type { MobileUsageAccount, MobileUsageWindowRow } from "@octant/client-runtime";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -20,45 +11,17 @@ import { ListSection } from "../ui/NativeChrome";
 import { statusInk } from "../ui/statusPresentation";
 import { usageResetLabel, usageShareLabel } from "./usagePresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
-
-type ComputerUsage =
-  | { readonly status: "loading" }
-  | {
-      readonly status: "read";
-      readonly accounts: ReadonlyArray<MobileUsageAccount>;
-      readonly names: ReadonlyMap<string, string>;
-    }
-  | { readonly status: "refused" }
-  | { readonly status: "unavailable"; readonly message: string };
-
-interface HubSpokeUsageEntry {
-  readonly memberId: string;
-  readonly label: string;
-  readonly viaLabel: string;
-  readonly stale: boolean;
-  readonly usage: ComputerUsage;
-}
+import { mobileUsageWidget } from "./mobileUsageWidget";
+import {
+  hubSpokeLabel,
+  readPairedComputerUsage,
+  type ComputerUsage,
+  type HubSpokeUsageEntry,
+  type UsageAccountNames,
+} from "./usageReads";
+import { usageWidgetHostRead, type UsageWidgetHostRead } from "./usageWidget";
 
 const NEUTRAL_ACCOUNT_NAME = "Provider account";
-
-async function readComputerUsage(
-  transport: MobileRemoteTransport,
-  refresh: boolean,
-): Promise<ComputerUsage> {
-  const [usage, directory] = await Promise.all([
-    readMobileProviderUsageLimits(transport, { refresh }),
-    // Names are a nicety: without them an account keeps a neutral label.
-    fetchMobileProviderCatalog(transport)
-      .then(normalizeMobileProviderDirectory)
-      .catch(() => []),
-  ]);
-  if (usage.status !== "read") return usage;
-  return {
-    status: "read",
-    accounts: mobileUsageAccounts(usage.snapshot, Date.now()),
-    names: new Map(directory.map((entry) => [entry.providerInstanceId, entry.displayName])),
-  };
-}
 
 /** Plan usage for each provider account on each paired computer. Read-only. */
 export function UsageScreen() {
@@ -72,64 +35,54 @@ export function UsageScreen() {
   // since replaced (a reconnect, a pairing made again) is dropped, so a slow
   // old answer never overwrites a newer one.
   const generation = useRef(0);
+  const [widget] = useState(mobileUsageWidget);
+  const [widgetOn, setWidgetOn] = useState(false);
+  // What the last complete load read, so turning the widget on writes at once.
+  const lastReads = useRef<
+    | {
+        readonly hostIds: ReadonlyArray<string>;
+        readonly reads: ReadonlyMap<string, UsageWidgetHostRead>;
+      }
+    | undefined
+  >(undefined);
   const load = useCallback(
     async (refresh: boolean) => {
       generation.current += 1;
       const mine = generation.current;
       const directIds = new Set(hosts.map((host) => host.hostId));
       const collectedSpokes = new Map<string, HubSpokeUsageEntry>();
+      const widgetReads = new Map<string, UsageWidgetHostRead>();
       // Each computer answers on its own, so a slow one holds up no other.
       await Promise.all(
         hosts.map(async (host) => {
-          const transport = transportForHost(host.hostId);
-          const [answer, hubRead] =
-            transport === undefined
-              ? [
-                  { status: "unavailable" as const, message: MOBILE_COPY.usageUnreachable },
-                  undefined,
-                ]
-              : await Promise.all([
-                  readComputerUsage(transport, refresh),
-                  readMobileHubMembersUsage(transport).catch(() => undefined),
-                ]);
+          const answer = await readPairedComputerUsage({
+            transport: transportForHost(host.hostId),
+            hostLabel: host.label,
+            refresh,
+            skipMemberIds: directIds,
+          });
           if (generation.current !== mine) return;
-          setUsage((previous) => new Map(previous).set(host.hostId, answer));
-          if (hubRead?.status === "read") {
-            const now = Date.now();
-            for (const member of hubRead.members) {
-              if (directIds.has(member.memberId) || collectedSpokes.has(member.memberId)) continue;
-              const spokeUsage: ComputerUsage =
-                member.freshness === "refused"
-                  ? { status: "refused" }
-                  : member.limits === undefined
-                    ? { status: "unavailable", message: MOBILE_COPY.usageUnreachable }
-                    : {
-                        status: "read",
-                        accounts: mobileUsageAccounts(member.limits, now),
-                        names: new Map(
-                          (member.providers ?? []).map((provider) => [
-                            provider.id,
-                            provider.displayName,
-                          ]),
-                        ),
-                      };
-              collectedSpokes.set(member.memberId, {
-                memberId: member.memberId,
-                label: member.name,
-                viaLabel: host.label,
-                stale: member.freshness === "stale",
-                usage: spokeUsage,
-              });
-            }
-            setHubSpokes([...collectedSpokes.values()]);
+          setUsage((previous) => new Map(previous).set(host.hostId, answer.usage));
+          const ownSpokes: HubSpokeUsageEntry[] = [];
+          for (const spoke of answer.spokes ?? []) {
+            if (collectedSpokes.has(spoke.memberId)) continue;
+            collectedSpokes.set(spoke.memberId, spoke);
+            ownSpokes.push(spoke);
           }
+          widgetReads.set(
+            host.hostId,
+            usageWidgetHostRead(host.label, { usage: answer.usage, spokes: ownSpokes }),
+          );
+          if (answer.spokes !== undefined) setHubSpokes([...collectedSpokes.values()]);
         }),
       );
-      if (generation.current === mine && collectedSpokes.size === 0) {
-        setHubSpokes([]);
-      }
+      if (generation.current !== mine) return;
+      if (collectedSpokes.size === 0) setHubSpokes([]);
+      const read = { hostIds: hosts.map((host) => host.hostId), reads: widgetReads };
+      lastReads.current = read;
+      await widget.publish(read);
     },
-    [hosts, transportForHost],
+    [hosts, transportForHost, widget],
   );
 
   useEffect(() => {
@@ -138,6 +91,28 @@ export function UsageScreen() {
       generation.current += 1;
     };
   }, [load]);
+
+  useEffect(() => {
+    if (!widget.supported) return;
+    let live = true;
+    void widget.isOn().then((on) => {
+      if (live) setWidgetOn(on);
+    });
+    return () => {
+      live = false;
+    };
+  }, [widget]);
+
+  const changeWidget = useCallback(
+    (on: boolean) => {
+      setWidgetOn(on);
+      void (async () => {
+        await widget.setOn(on);
+        if (on && lastReads.current !== undefined) await widget.publish(lastReads.current);
+      })();
+    },
+    [widget],
+  );
 
   const styles = useMemo(
     () =>
@@ -169,6 +144,20 @@ export function UsageScreen() {
           columnGap: mobileSpacing.sm,
         },
         windowName: { color: colors.textPrimary, fontSize: mobileTypography.detail.fontSize },
+        widgetRow: {
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: mobileSpacing.sm,
+          paddingHorizontal: mobileSpacing.md,
+          paddingVertical: mobileSpacing.xs,
+        },
+        widgetLabel: {
+          flex: 1,
+          color: colors.textPrimary,
+          fontSize: mobileTypography.rowLabel.fontSize,
+          fontWeight: mobileTypography.rowLabel.fontWeight,
+        },
         track: {
           height: 6,
           borderRadius: radii.pill,
@@ -232,7 +221,7 @@ export function UsageScreen() {
   const accountBlock = (
     computerId: string,
     account: MobileUsageAccount,
-    names: ReadonlyMap<string, string>,
+    names: UsageAccountNames,
   ) => (
     <View
       key={account.providerInstanceId}
@@ -240,7 +229,7 @@ export function UsageScreen() {
       testID={`mobile-usage-account-${computerId}-${account.providerInstanceId}`}
     >
       <Text accessibilityRole="header" style={styles.accountName}>
-        {names.get(account.providerInstanceId) ?? NEUTRAL_ACCOUNT_NAME}
+        {names.get(account.providerInstanceId)?.displayName ?? NEUTRAL_ACCOUNT_NAME}
       </Text>
       {account.state === "windows" ? (
         account.rows.map((row) => windowRow(computerId, account.providerInstanceId, row))
@@ -307,7 +296,7 @@ export function UsageScreen() {
             <ListSection
               key={`hub-spoke:${spoke.memberId}`}
               testID={`mobile-usage-hub-spoke-${spoke.memberId}`}
-              title={`${spoke.label} · via ${spoke.viaLabel}`}
+              title={hubSpokeLabel(spoke)}
             >
               {spoke.stale ? (
                 <Text style={styles.note} testID={`mobile-usage-hub-spoke-stale-${spoke.memberId}`}>
@@ -330,6 +319,23 @@ export function UsageScreen() {
             </ListSection>
           );
         })}
+        {widget.supported ? (
+          <ListSection
+            footer={MOBILE_COPY.usageWidgetHint}
+            testID="mobile-usage-widget"
+            title={MOBILE_COPY.usageWidgetSection}
+          >
+            <View style={styles.widgetRow}>
+              <Text style={styles.widgetLabel}>{MOBILE_COPY.usageWidgetSwitch}</Text>
+              <Switch
+                accessibilityLabel={MOBILE_COPY.usageWidgetSwitch}
+                onValueChange={changeWidget}
+                testID="mobile-usage-widget-switch"
+                value={widgetOn}
+              />
+            </View>
+          </ListSection>
+        ) : null}
       </ScrollView>
     </ScreenBody>
   );
