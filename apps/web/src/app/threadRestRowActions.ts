@@ -49,6 +49,41 @@ export function latestThreadRestChange(): number {
   return lastRestChange;
 }
 
+/** One thread's change, gathered while the sidebar sends a selection's commands. */
+export interface ThreadRestBatchItem {
+  readonly actions: ThreadRestShellActions;
+  readonly mode: OctantMode;
+  readonly threadId: string;
+  readonly change: ThreadRestChange;
+  readonly before: ThreadRestRow | undefined;
+}
+
+let gathering: Array<ThreadRestBatchItem> | undefined;
+
+/**
+ * Runs `send`, which calls a sidebar row's ordinary handlers once per selected
+ * thread, and reports what the host did with all of them in one notice with
+ * one Undo. Each thread still gets its own command with its own version, so
+ * the host's authority and refusals stay per thread.
+ */
+export function runAsOneThreadRestBatch(send: () => void): void {
+  const items: Array<ThreadRestBatchItem> = [];
+  gathering = items;
+  try {
+    send();
+  } finally {
+    gathering = undefined;
+  }
+  const first = items[0];
+  if (first === undefined) return;
+  lastRestChange += 1;
+  const sequence = lastRestChange;
+  void import("./threadRestRun").then(
+    ({ runThreadRestBatch }) => runThreadRestBatch({ items, sequence }),
+    () => first.actions.setWindowNotice(couldNotLoadNotice("this change to the threads")),
+  );
+}
+
 export type ThreadRestShellActions = Pick<
   ShellActions,
   | "completeChatThread"
@@ -85,6 +120,16 @@ export function threadRestRowActions(
   actions: ThreadRestShellActions,
 ): Record<OctantMode, ThreadRestRowActions> {
   const run = (mode: OctantMode, threadId: string, change: ThreadRestChange): void => {
+    if (gathering !== undefined) {
+      gathering.push({
+        actions,
+        mode,
+        threadId,
+        change,
+        before: actions.threadRestRow(mode, threadId),
+      });
+      return;
+    }
     lastRestChange += 1;
     const sequence = lastRestChange;
     const before = actions.threadRestRow(mode, threadId);

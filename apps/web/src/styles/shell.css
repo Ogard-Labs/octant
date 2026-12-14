@@ -1584,6 +1584,14 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   background: var(--oct-wash-selected);
 }
 
+/* Picked with Cmd/Ctrl- or Shift-click for one action on several threads: the
+   step the picked tab takes, between a plain row and the open one. */
+.sidebar-navigation__thread[data-selected="true"] {
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
+}
+
 /* A press shows on the open row too. Its selected fill has the weight of the
    plain row's pressed step and comes later, so without this the one row a
    person is most likely to press was the only one that gave no answer. */

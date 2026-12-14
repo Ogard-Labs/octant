@@ -1192,10 +1192,34 @@ thread had been pinned (since Settle clears the pin); any refused step stops
 there. Undoing a wake snoozes the
 thread again only while its old wake time is still ahead; otherwise the thread
 stays awake and the notice says so. A newer change replaces the notice.
-Archive has no Undo, because no command takes it back. While the notice shows,
+Settle on a pinned thread clears its pin, so Undo of a Settle puts the pin back
+after the reopen. Archive has no Undo, because no command takes it back. While the notice shows,
 ⌘Z (Ctrl+Z off Apple platforms) runs it, but only with focus outside a text
 field, an editor and a terminal, which keep the chord as their own undo; it is
 not a remappable binding.
+
+**Selecting several threads** (maintainer request, 2026-12-13: clearing dozens
+of finished threads took one menu round trip each). Cmd-click (Ctrl-click off
+Apple platforms) adds a sidebar row to a selection or takes it out, Shift-click
+selects the run of drawn rows from the row the keyboard last reached, and
+Shift+ArrowUp or ArrowDown extends it a row at a time, as thread tabs already
+do. A plain click opens that row and clears the selection, and Escape clears it.
+A selection is per drawn list: it holds the rows the sidebar draws, so a list
+that mixes kinds selects across them, and a row folded away or scrolled out of
+a long list holds no place in it. Each selected row says "selected" to
+assistive technology and takes the picked-tab wash
+([sidebar](workspace-presentation.md#sidebar)); its state word, mark and age do
+not change. A right click on a selected row opens the menu for the selection,
+which offers only what every selected thread allows: Settle or Un-settle (Reopen
+for Done threads), Snooze or Wake, Pin or Unpin, Mark as read or unread,
+Archive, and Move to folder only while sidebar thread folders are on. Each
+thread is sent its own row's ordinary command with its own version, one after
+another, so the host decides per thread and a refusal stays per thread. One
+notice reports the outcome ("Settled 14 · 2 refused", the refused threads listed
+with the host's reasons), and one **Undo** sends the inverse command to the
+threads the host accepted, in the order they were chosen, restoring a pin after
+its thread's reopen. A refused inverse stops that thread's remaining steps, and
+its sentence shows. When the host refuses every thread there is no Undo.
 
 **Settled** is the only name people see for this state, beside the board's
 Done: the sidebar group, the row-menu actions (**Settle**, **Un-settle**), the

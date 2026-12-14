@@ -615,6 +615,12 @@ turns them on, carry their count in meta ink after the label ("Needs you 2"),
 the same face as the feed's folded Earlier count. A row whose pull request's checks pass adds a 12px check in the
 success ink after the PR number.
 
+A sidebar row picked with Cmd/Ctrl- or Shift-click
+([selecting several threads](workspace.md)) takes the selected tab's wash: the
+hover step with a faint inset edge, a step between a plain row and the open one.
+The row's state word, mark and age stay as they are, and the selection is
+announced as selected, not drawn in colour alone.
+
 ## Icon rail and window controls
 
 **Window controls.** Hide sidebar (Show sidebar while it is hidden), Back
