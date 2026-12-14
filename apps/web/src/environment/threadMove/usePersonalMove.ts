@@ -1,23 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
-  MoveProjectChoice,
   PersonalMoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 
 type MoveAction =
   | { readonly kind: "retry" | "inspect" | "cancel" }
-  | {
-      readonly kind: "preview";
-      readonly destination: string;
-      readonly projectChoice?: MoveProjectChoice;
-    }
-  | {
-      readonly kind: "confirm";
-      readonly destination: string;
-      readonly review: string;
-      readonly projectChoice?: MoveProjectChoice;
-    };
+  | Omit<Extract<PersonalMoveCommand, { kind: "preview" }>, "threadId">
+  | Omit<
+      Extract<PersonalMoveCommand, { kind: "confirm" }>,
+      "threadId" | "continueCode" | "continueWork" | "continueChat"
+    >;
 
 interface MoveState {
   readonly threadId: string;
@@ -152,6 +145,7 @@ export function usePersonalMove(
     result,
     run,
     busy: pending !== undefined,
+    ...(pending === "preview" ? { checking: true as const } : {}),
     notice,
     uncertain,
     ...(state.continuation ? { continuation: state.continuation } : {}),

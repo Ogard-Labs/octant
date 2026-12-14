@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 import {
   PERSONAL_MOVE_CONTENT_BYTES as limit,
   type MovedFile,
+  type PersonalMoveRecord,
 } from "@octant/contracts/thread-move-requests";
 import {
   isBootstrapSensitiveIgnoredPath,
@@ -12,6 +14,8 @@ import {
   validateBootstrapRelativePath,
 } from "@octant/domain/repository-bootstrap-policy";
 import { secretGuardRefusal } from "../process/secretGuard";
+import { redactHostSecrets } from "../process/secretRedaction";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { runBoundedGit } from "./boundedGit";
 import { hostGitReadEnvironment, type HostGitResult } from "./hostGitReads";
 
@@ -25,19 +29,27 @@ const plain = (text: string) =>
   Buffer.from(text).toString("utf8") === text &&
   !/^version https:\/\/git-lfs\.github\.com\/spec\/v1/m.test(text);
 
-async function eligible(root: string, path: string, read: ReadGit) {
+function eligiblePath(root: string, path: string) {
   const relative = validateBootstrapRelativePath(path);
-  if (
-    !relative.ok ||
-    !plain(path) ||
-    relative.segments.some(
-      (part) => /^(?:\.git.*|\.lfsconfig|.*[. ])$/i.test(part) || part.includes(":"),
-    ) ||
-    isOsJunkIgnoredFile(path) ||
-    isBootstrapSensitiveIgnoredPath(path) ||
-    secretGuardRefusal(join(root, path))
-  )
-    return false;
+  return (
+    relative.ok &&
+    plain(path) &&
+    path.trim() === path &&
+    !relative.segments.some(
+      (part) =>
+        /^(?:\.git.*|\.lfsconfig|.*[. ])$/i.test(part) ||
+        part.includes(":") ||
+        isBootstrapSensitiveIgnoredPath(part),
+    ) &&
+    !isOsJunkIgnoredFile(path) &&
+    !secretGuardRefusal(join(root, path)) &&
+    redactHostSecrets(path) === path &&
+    redactSecretsAndPrivateKeys(path) === path
+  );
+}
+
+async function eligible(root: string, path: string, read: ReadGit) {
+  if (!eligiblePath(root, path)) return false;
   const ignored = await read("check-ignore", "--no-index", "-q", "--", path);
   if (ignored.exitCode !== 1 || ignored.stderr) return false;
   // A target checkout must not reinterpret a reviewed blob on restore.
@@ -64,11 +76,76 @@ async function eligible(root: string, path: string, read: ReadGit) {
   );
 }
 
-async function readWorkingFile(root: string, path: string, remaining: number) {
+export type NewFileSelection =
+  | { readonly paths: readonly string[] }
+  | { readonly restored: string }
+  | NonNullable<PersonalMoveRecord["newFiles"]>;
+
+function inventoryDigest(paths: readonly string[], eligible: readonly string[]) {
+  return createHash("sha256")
+    .update(JSON.stringify([paths, eligible]))
+    .digest("hex");
+}
+
+export function restoredInventory(files: readonly MovedFile[] | undefined) {
+  const paths = files
+    ?.filter((file) => file.untracked)
+    .map((file) => file.path)
+    .sort();
+  return paths?.length ? inventoryDigest(paths, paths) : undefined;
+}
+
+// Never read the body of an unselected file. A retry resolves positions only
+// against the identical list, even after a restart or a new file appearing.
+export async function selectNewFiles(
+  root: string,
+  paths: readonly string[],
+  choice: NewFileSelection,
+) {
+  const untracked: string[] = [];
+  for (const path of paths) {
+    if (!eligiblePath(root, path)) continue;
+    const name = join(root, path);
+    const info = await lstat(name);
+    if (
+      info.isFile() &&
+      info.nlink === 1 &&
+      !(info.mode & 0o111) &&
+      (await realpath(name)) === name
+    )
+      untracked.push(path);
+  }
+  const excludedUntracked = paths.length - untracked.length;
+  const inventory = inventoryDigest(paths, untracked);
+  let selected: number[];
+  if ("restored" in choice) {
+    if (excludedUntracked || choice.restored !== inventory) return;
+    selected = untracked.map((_, i) => i);
+  } else if ("paths" in choice) {
+    const requested = new Set(choice.paths);
+    selected = untracked.flatMap((path, i) => (requested.has(path) ? [i] : []));
+    if (selected.length !== choice.paths.length || requested.size !== selected.length) return;
+  } else {
+    if (choice.inventory !== inventory) return;
+    selected = [...choice.selected];
+  }
+  const selectedUntracked: string[] = [];
+  for (const i of selected) {
+    const path = untracked[i];
+    if (!path) return;
+    selectedUntracked.push(path);
+  }
+  return {
+    resume: { inventory, selected },
+    review: { untracked, selectedUntracked, ...(excludedUntracked ? { excludedUntracked } : {}) },
+  };
+}
+
+async function readWorkingFile(root: string, path: string, remaining: number, untracked = false) {
   const name = join(root, path);
   if ((await realpath(name)) !== name) return;
   const info = await lstat(name);
-  if (!info.isFile() || info.nlink !== 1) return;
+  if (!info.isFile() || info.nlink !== 1 || (untracked && info.mode & 0o111)) return;
   if (info.size > remaining) return tooLarge;
   const fd = await open(name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
@@ -78,6 +155,7 @@ async function readWorkingFile(root: string, path: string, remaining: number) {
       actual.nlink !== 1 ||
       actual.ino !== info.ino ||
       actual.dev !== info.dev ||
+      actual.mode !== info.mode ||
       actual.size !== info.size ||
       (await realpath(name)) !== name
     )
@@ -91,8 +169,12 @@ async function readWorkingFile(root: string, path: string, remaining: number) {
 }
 
 // Porcelain v2 carries distinct modes and object IDs for HEAD and the index.
-// Inspect only ordinary changes. New paths require an explicit git add.
-export async function readMoveChanges(root: string, changes: readonly string[], read: ReadGit) {
+export async function readMoveChanges(
+  root: string,
+  changes: readonly string[],
+  read: ReadGit,
+  selected: readonly string[],
+) {
   if (!(await unchangedLineEndings(read))) return;
   const files: MovedFile[] = [];
   let remaining = limit;
@@ -152,6 +234,14 @@ export async function readMoveChanges(root: string, changes: readonly string[], 
       ...(unstaged !== undefined ? { unstaged } : {}),
     });
   }
+  for (const path of selected) {
+    if (!(await eligible(root, path, read))) return;
+    const unstaged = await readWorkingFile(root, path, remaining, true);
+    if (unstaged === tooLarge) return "size" as const;
+    if (unstaged === undefined || !plain(unstaged)) return;
+    remaining -= Buffer.byteLength(unstaged);
+    files.push({ path, unstaged, untracked: true });
+  }
   return files;
 }
 
@@ -190,23 +280,26 @@ export async function moveFileModes(root: string, head: string, files: readonly 
   if (!(await unchangedLineEndings(read))) return;
   const tree = await read("ls-tree", "-rz", head);
   if (tree.exitCode !== 0 || tree.stderr) return;
-  const names = new Map<string, string>();
-  const directories = new Set<string>();
+  const names = new Set<string>();
+  const directories = new Map<string, string>();
   const key = (name: string) => name.normalize("NFC").toLowerCase();
-  const parents = (name: string) => {
-    const paths = [];
-    for (let i = name.indexOf("/"); i !== -1; i = name.indexOf("/", i + 1))
-      paths.push(name.slice(0, i));
-    return paths;
+  const addParents = (path: string) => {
+    for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) {
+      const parent = path.slice(0, i);
+      const name = key(parent);
+      const existing = directories.get(name);
+      if (names.has(name) || (existing !== undefined && existing !== parent)) return false;
+      directories.set(name, parent);
+    }
+    return true;
   };
   const modes = new Map<string, string>();
   for (const row of tree.stdout.split("\0")) {
     if (!row) continue;
     const path = row.slice(row.indexOf("\t") + 1);
     const name = key(path);
-    if (names.has(name)) return;
-    names.set(name, path);
-    for (const parent of parents(name)) directories.add(parent);
+    if (names.has(name) || directories.has(name) || !addParents(path)) return;
+    names.add(name);
     modes.set(path, row.slice(0, 6));
   }
   const seen = new Set<string>();
@@ -217,8 +310,12 @@ export async function moveFileModes(root: string, head: string, files: readonly 
     if (
       seen.has(name) ||
       directories.has(name) ||
-      parents(name).some((parent) => names.has(parent)) ||
-      (existing ? !regular(existing) : names.has(name) || typeof staged !== "string") ||
+      !addParents(path) ||
+      (file.untracked
+        ? names.has(name) || staged !== undefined || typeof unstaged !== "string"
+        : existing
+          ? !regular(existing)
+          : names.has(name) || typeof staged !== "string") ||
       (staged === undefined && unstaged === undefined) ||
       (staged === null && unstaged !== undefined) ||
       !plain(staged ?? "") ||
@@ -227,8 +324,7 @@ export async function moveFileModes(root: string, head: string, files: readonly 
     )
       return;
     seen.add(name);
-    names.set(name, path);
-    for (const parent of parents(name)) directories.add(parent);
+    names.add(name);
     if (!existing) modes.set(path, "100644");
   }
   return modes;
@@ -255,7 +351,8 @@ export async function restoredMoveFiles(root: string, files: readonly MovedFile[
       } catch (error) {
         if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) return false;
       }
-    } else if ((await readWorkingFile(root, file.path, limit)) !== expected) return false;
+    } else if ((await readWorkingFile(root, file.path, limit, file.untracked)) !== expected)
+      return false;
   }
   return true;
 }

@@ -15,6 +15,11 @@ runnable thread. All move transitions use an outer transaction with SQLite
 afterward. The private listener sends receipts after durable commit.
 
 1. Preparing blocks source mutations including late journal and queue writes.
+   With untracked files the source records a digest of the ordered local
+   inventory and the selected positions. On retry, resolve positions only
+   after checking that digest. Neither file names nor file bodies enter
+   the journal. An older preparation without a selection cannot pick up
+   newly appearing files.
    The destination records preparation with the staged text. A cancellation
    records intent first, then waits for the destination's durable cancellation
    and removal of staging. Expected versions exclude a delayed prepare reply.
@@ -30,7 +35,9 @@ afterward. The private listener sends receipts after durable commit.
    A retry of the same id returns the existing receipt. Only a matching receipt completes the source record.
 
 For an opted-in Code continuation, the activation transaction also records
-the initial thread version and managed checkout id. Only fresh activation
+the initial thread version and managed checkout id. With selected new files,
+retain a digest of the expected destination inventory locally. Recheck it
+before reading untracked content for the first turn. Only fresh activation
 returns these to the confirming window. A separate, authorized turn records
 `moveContinuation` on its start. This consumes the single submission even
 if the host stops before recording a result. Neither operation replay nor

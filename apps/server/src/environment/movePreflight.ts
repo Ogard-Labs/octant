@@ -65,7 +65,7 @@ export function movePreflightMessage(
         where +
         (destination
           ? "choose a clean checkout. Existing working files won’t be overwritten."
-          : "only ordinary tracked text edits can move. Stage new files or set unsupported working files aside.")
+          : "only ordinary text edits and selected new text files can move. Review your working files and leave unsupported files here.")
       );
     case "nested":
       return (

@@ -29,7 +29,13 @@ import {
   shareableProjectName,
 } from "./movePreflight";
 import { assessWorktreeLocation, cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
-import { moveFileModes, moveFileTrees, restoredMoveFiles } from "../code/moveWorkingChanges";
+import {
+  moveFileModes,
+  moveFileTrees,
+  restoredInventory,
+  restoredMoveFiles,
+  type NewFileSelection,
+} from "../code/moveWorkingChanges";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
@@ -169,7 +175,8 @@ export async function inspectMovedCodeTurn(
     const setup = await preparation.inspect(context);
     if (setup.status !== "available" || setup.view.preparation !== undefined) return;
     // The journal alone cannot see a branch switch or edits made outside Octant.
-    const local = await cleanMoveCheckout(root);
+    const restored = active.restoredInventory;
+    const local = await cleanMoveCheckout(root, undefined, restored ? { restored } : undefined);
     if (
       "reason" in local ||
       local.checkout.branch !== branch ||
@@ -319,7 +326,7 @@ export function personalCodeMoves(options: {
     async authorized(id: string, windowId: WindowId) {
       await service.read(windowId, decodeCodeThreadId(id));
     },
-    async snapshot(id: string, windowId: WindowId) {
+    async snapshot(id: string, windowId: WindowId, selection?: NewFileSelection) {
       const source = thread(id);
       if (
         !source ||
@@ -345,7 +352,7 @@ export function personalCodeMoves(options: {
         } as const;
       const root = await service.moveRoot(windowId, source);
       if (!root) return { error: "Choose a Code thread with its own available checkout." } as const;
-      const local = await cleanMoveCheckout(root);
+      const local = await cleanMoveCheckout(root, undefined, selection);
       if ("reason" in local) return { error: movePreflightMessage(local.reason) } as const;
       const exported = await options.exporter.exportThread(windowId, "local-window", {
         mode: "code",
@@ -386,6 +393,7 @@ export function personalCodeMoves(options: {
         revision: source.version,
         checkout,
         checkoutBytes: local.bytes,
+        ...(local.newFiles ? { newFiles: local.newFiles } : {}),
         upstream: { ahead: local.ahead, behind: local.behind },
         conversation: decodeMovedConversation({
           title: source.title,
@@ -420,7 +428,12 @@ export function personalCodeMoves(options: {
         {
           ...(movedFiles ? { movedFiles } : {}),
           async inspectMovedCheckout(root) {
-            const local = await cleanMoveCheckout(root);
+            const restored = restoredInventory(conversation.files);
+            const local = await cleanMoveCheckout(
+              root,
+              undefined,
+              restored ? { restored } : undefined,
+            );
             if (
               "reason" in local ||
               !authorized() ||

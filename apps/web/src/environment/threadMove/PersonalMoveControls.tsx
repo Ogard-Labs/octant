@@ -91,13 +91,23 @@ export function PersonalMoveControls({
       {result.status === "preview" ? (
         <>
           <strong>Move to {result.name}?</strong>
-          <MoveContentReview result={result} />
+          <MoveContentReview
+            result={result}
+            disabled={busy}
+            onReview={(action) => void run(action)}
+          />
           <span>
             {result.providerName} · {result.model}
           </span>
           <span>This copy becomes read-only. Sign-ins, memory and tool activity stay here.</span>
           <ConfirmMove
-            key={result.review}
+            // File selection refreshes the review. Preserve the person's draft
+            // only while the checkout, Project and provider are unchanged.
+            key={
+              result.code
+                ? JSON.stringify([result.destination, result.provider, result.model, result.code])
+                : result.review
+            }
             preview={result}
             transfer={transfer}
             back={back}
@@ -204,6 +214,7 @@ function ConfirmMove({
       destination,
       review,
       ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
+      ...(preview.selectedUntracked ? { selectedUntracked: preview.selectedUntracked } : {}),
     };
     if (!continuing) return void run(action);
     if (!ready || !instruction || exceedsLimit) return;
@@ -323,7 +334,9 @@ function ConfirmMove({
           onClick={confirm}
         >
           {busy
-            ? "Moving…"
+            ? transfer.checking
+              ? "Checking…"
+              : "Moving…"
             : continuing
               ? "Move and continue"
               : ready

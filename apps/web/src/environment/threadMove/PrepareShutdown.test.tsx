@@ -48,7 +48,7 @@ function open(
         status: "preview",
         projectChoice: command.projectChoice,
         ...(command.destination === studio ? { destination: studio, name: "Studio" } : target),
-        review: review(command.threadId),
+        review: command.selectedUntracked?.length ? "c".repeat(64) : review(command.threadId),
         providerName: "Example",
         provider: destination,
         model: "Local model",
@@ -56,6 +56,9 @@ function open(
         bytes: 80,
         ...(command.threadId === code
           ? {
+              ...(chooseProject
+                ? { untracked: ["draft.md"], selectedUntracked: command.selectedUntracked ?? [] }
+                : {}),
               workingChanges: [
                 { path: "docs/intro.md", staged: false, unstaged: true, deleted: false },
                 { path: "old.md", staged: false, unstaged: true, deleted: true },
@@ -161,14 +164,39 @@ it("waits for a Project choice for an ambiguous shutdown move", async () => {
   await user.click(screen.getByRole("button", { name: "Review moves" }));
   await user.click(await screen.findByRole("combobox", { name: "Project on Devbox" }));
   await user.click(await screen.findByRole("option", { name: /Toolbox/ }));
+  expect(await screen.findByRole("checkbox", { name: "draft.md" })).not.toBeChecked();
   await user.click(await screen.findByRole("button", { name: "Move 1 thread" }));
   expect(calls.at(-1)).toEqual({
     kind: "confirm",
     threadId: code,
     destination,
     projectChoice: { projectId: code, bindingRevisionId: chat },
+    selectedUntracked: [],
     review: review(code),
   });
+});
+
+it("checks new files again for the chosen shutdown Project before confirming", async () => {
+  const { user, calls } = open(
+    () => Response.json({ status: "complete", ...target, destinationThreadId: code }),
+    undefined,
+    true,
+  );
+  await user.click(screen.getByRole("checkbox", { name: "Select Fix" }));
+  await user.click(screen.getByRole("button", { name: "Review moves" }));
+  await user.click(await screen.findByRole("combobox", { name: "Project on Devbox" }));
+  await user.click(await screen.findByRole("option", { name: /Toolbox/ }));
+  await user.click(await screen.findByRole("checkbox", { name: "draft.md" }));
+  const selection = {
+    threadId: code,
+    destination,
+    projectChoice: { projectId: code, bindingRevisionId: chat },
+    selectedUntracked: ["draft.md"],
+  };
+  expect(calls.at(-1)).toEqual({ kind: "preview", ...selection });
+  expect(await screen.findByRole("checkbox", { name: "draft.md" })).toBeChecked();
+  await user.click(await screen.findByRole("button", { name: "Move 1 thread" }));
+  expect(calls.at(-1)).toEqual({ kind: "confirm", ...selection, review: "c".repeat(64) });
 });
 
 it("reviews the new destination again and sends each thread to its own computer", async () => {

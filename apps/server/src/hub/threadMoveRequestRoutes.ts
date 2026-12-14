@@ -6,6 +6,7 @@
 import { type EventActor, type MovedThreadReference, type WindowId } from "@octant/contracts";
 import {
   PERSONAL_MOVE_COMMAND_PATH,
+  PERSONAL_MOVE_MAX_BYTES,
   RECEIVED_MOVES_PATH,
   type ReceivedMoves,
   decodePersonalMoveCommand,
@@ -116,7 +117,8 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         let command;
         try {
           const body = await request.text();
-          if (url.search || Buffer.byteLength(body) > MAX_BODY_BYTES)
+          // A local file selection can exceed the small card-answer envelope.
+          if (url.search || Buffer.byteLength(body) > PERSONAL_MOVE_MAX_BYTES)
             throw new Error("Invalid move.");
           command = decodePersonalMoveCommand(JSON.parse(body));
         } catch {

@@ -157,6 +157,8 @@ const projectReference = {
 const MoveProjectChoice = Schema.Struct(projectReference);
 export type MoveProjectChoice = typeof MoveProjectChoice.Type;
 const choice = { projectChoice: Schema.optional(MoveProjectChoice) };
+const newFilePaths = Schema.Array(bounded(1024));
+const selection = { selectedUntracked: Schema.optional(newFilePaths) };
 const projectMatches = {
   status: Schema.Literal("projects"),
   projects: Schema.Array(Schema.Struct({ ...projectReference, name: bounded(256) })).check(
@@ -167,12 +169,19 @@ const projectMatches = {
 /** Only the owning window can confirm a review or release an outstanding move. */
 export const PersonalMoveCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("inspect"), ...source }),
-  Schema.Struct({ kind: Schema.Literal("preview"), ...source, ...destination, ...choice }),
+  Schema.Struct({
+    kind: Schema.Literal("preview"),
+    ...source,
+    ...destination,
+    ...choice,
+    ...selection,
+  }),
   Schema.Struct({
     kind: Schema.Literal("confirm"),
     ...source,
     ...destination,
     ...choice,
+    ...selection,
     review: moveDigest,
     continueChat: Schema.optional(Schema.Literal(true)),
     continueWork: Schema.optional(Schema.Literal(true)),
@@ -249,6 +258,9 @@ export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("preview"),
     canContinueCode: Schema.optional(Schema.Literal(true)),
+    untracked: Schema.optional(newFilePaths),
+    excludedUntracked: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    ...selection,
     ...choice,
     review: moveDigest,
     name: bounded(256),
@@ -305,7 +317,12 @@ export const PERSONAL_MOVE_CONTENT_BYTES = 64 * 1024 * 1024;
 const fileLayer = Schema.optional(
   Schema.NullOr(Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES))),
 );
-const movedFile = Schema.Struct({ path: bounded(1024), staged: fileLayer, unstaged: fileLayer });
+const movedFile = Schema.Struct({
+  path: bounded(1024),
+  staged: fileLayer,
+  unstaged: fileLayer,
+  untracked: Schema.optional(Schema.Literal(true)),
+});
 export type MovedFile = typeof movedFile.Type;
 export const MovedConversation = Schema.Struct({
   files: Schema.optional(Schema.Array(movedFile).check(Schema.isMinLength(1))),
@@ -348,6 +365,14 @@ const transfer = {
 export const PersonalMove = Schema.Struct(transfer);
 export type PersonalMove = typeof PersonalMove.Type;
 export const PersonalMoveRecord = Schema.Struct({
+  // Outgoing preparation only. No paths or file bodies enter the journal.
+  newFiles: Schema.optional(
+    Schema.Struct({
+      inventory: moveDigest,
+      selected: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ),
+  restoredInventory: Schema.optional(moveDigest),
   codeStart: Schema.optional(Schema.Struct(codeStart)),
   move: PersonalMove,
   phase: Schema.Literals([
@@ -371,6 +396,7 @@ export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("check"),
     withFiles: Schema.optional(Schema.Literal(true)),
+    withUntracked: Schema.optional(Schema.Literal(true)),
     ...choice,
     bytes: Schema.optional(
       Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PERSONAL_MOVE_CONTENT_BYTES })),
@@ -440,6 +466,7 @@ export const PersonalMoveReply = Schema.Union([
   Schema.Struct(projectMatches),
   Schema.Struct({
     status: Schema.Literal("ready"),
+    canReceiveUntracked: Schema.optional(Schema.Literal(true)),
     canContinueCode: Schema.optional(Schema.Literal(true)),
     receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),

@@ -81,4 +81,12 @@ it("keeps transfer commands on an authenticated window and rejects unreviewed ex
     expect.any(Function),
     expect.any(String),
   );
+  const selection = {
+    kind: "preview",
+    destination: randomUUID(),
+    selectedUntracked: Array.from({ length: 200 }, (_, i) => "drafts/new document " + i + ".txt"),
+  };
+  expect((await send("", selection))?.status).toBe(401);
+  expect((await send(capability, selection))?.status).toBe(200);
+  expect(command).toHaveBeenCalledTimes(2);
 });

@@ -15,7 +15,7 @@ session or standing approval travels in the checkout description.
 
 To avoid competing writers or lost context, refuse active work, waiting
 approvals, live terminals, pending saves, missing evidence, attachments,
-artifacts, unsupported edits, untracked files, detached heads, unresolved matches
+artifacts, unsupported edits, detached heads, unresolved matches
 and stale reviews. A Project conversation, coordinator, worker, profile,
 fork, alternate folder or linked checkout also stays here because a new
 checkout cannot recreate those dependencies or restrictions. These checks
@@ -29,8 +29,18 @@ unresolved Git operations, locked or incomplete checkouts, hidden index
 changes, nested untracked repositories, submodules, repository-defined
 filters and Git LFS rules or pointers. These cases can omit work, execute
 a repository program or create an incomplete checkout even with Strict off.
-Ignored files stay on the original computer. To include a new text file,
-stage it explicitly. A clean destination is required.
+Ignored files stay on the original computer. A clean destination is required.
+
+The source lists untracked paths locally with nothing selected. Show the
+number of excluded entries without exposing sensitive names. Enumerating
+the choices reads file metadata only. The person can select ordinary
+non-executable text files. Each change obtains a new review and verifies
+the selected contents. Confirmation repeats the exact selection, even
+when empty. To prevent work being silently omitted, the review binds the
+inventory and selection as well as the content digest. A changed inventory
+or selected file blocks release even with Strict off. Never stage a new
+file on either computer. The destination writes it only to the working
+tree and verifies that it remains untracked at the reviewed path.
 
 Review lists each changed relative path, whether edits or deletions are
 staged or unstaged, and total encoded bytes. Staged and unstaged versions

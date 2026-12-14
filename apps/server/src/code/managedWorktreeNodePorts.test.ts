@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm } from "node:fs/promises";
+import { chmod, link, mkdir, mkdtemp, readFile, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -25,6 +25,7 @@ import { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
 import { ManagedWorktreeReclaimService } from "./managedWorktreeReclaim";
 import { createCleanedUpWorktrees } from "./cleanedUpWorktrees";
 import { ManagedWorktreeService } from "./managedWorktreeService";
+import { moveFileModes, restoredInventory } from "./moveWorkingChanges";
 
 const execFileAsync = promisify(execFile);
 const decodeCheckoutId = Schema.decodeUnknownSync(CodeCheckoutId);
@@ -1435,6 +1436,81 @@ it("matches clean clones by origin and commit and refuses a new untracked file",
   });
   await writeFile(join(repository, "unsaved.txt"), "my changes");
   expect(await cleanMoveCheckout(repository)).toEqual({ reason: "dirty" });
+});
+
+it("keeps new files out of the index and refuses links, conflicting paths and injected staging", async () => {
+  const root = await realpath((await createRepository()).repository);
+  const git = (...args: string[]) => execFileAsync("git", ["-C", root, ...args]);
+  await git("remote", "add", "origin", "https://example.test/owner/project.git");
+  await writeFile(join(root, "staged.md"), "Index version.");
+  await git("add", "staged.md");
+  await writeFile(join(root, "staged.md"), "Work in progress.");
+  await writeFile(join(root, "new.txt"), "New text.");
+  await writeFile(join(root, "original.txt"), "Stays here.");
+  await link(join(root, "original.txt"), join(root, "linked.txt"));
+  const selection = (paths: readonly string[]) => cleanMoveCheckout(root, undefined, { paths });
+  const selected = await selection(["new.txt"]);
+  expect(selected).toMatchObject({
+    newFiles: {
+      review: { untracked: ["new.txt"], selectedUntracked: ["new.txt"], excludedUntracked: 2 },
+    },
+    files: [
+      { path: "staged.md", staged: "Index version.", unstaged: "Work in progress." },
+      { path: "new.txt", unstaged: "New text.", untracked: true },
+    ],
+  });
+  expect((await git("diff", "--cached", "--name-only")).stdout.trim()).toBe("staged.md");
+  expect(await selection(["linked.txt"])).toEqual({ reason: "dirty" });
+  expect(await selection(["new.txt", "new.txt"])).toEqual({ reason: "dirty" });
+  const untracked = { path: "new.txt", unstaged: "New text.", untracked: true } as const;
+  for (const file of [
+    { ...untracked, staged: "Surprise." },
+    { ...untracked, path: "../outside" },
+    { ...untracked, path: "NEW.TXT" },
+    { ...untracked, path: "new.txt/child" },
+  ]) {
+    expect(
+      await moveFileModes(root, "HEAD", "staged" in file ? [file] : [untracked, file]),
+    ).toBeUndefined();
+  }
+  expect(
+    await moveFileModes(root, "HEAD", [
+      { ...untracked, path: "Notes/first.md" },
+      { ...untracked, path: "notes/second.md" },
+    ]),
+  ).toBeUndefined();
+});
+
+it("checks a restored selection before reading new files and refuses an incomplete Git listing", async () => {
+  const root = await realpath((await createRepository()).repository);
+  await execFileAsync("git", [
+    "-C",
+    root,
+    "remote",
+    "add",
+    "origin",
+    "https://example.test/owner/project.git",
+  ]);
+  const hidden = join(root, "notes");
+  await mkdir(hidden);
+  await writeFile(join(hidden, "draft.md"), "Selected.");
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    await chmod(hidden, 0);
+    try {
+      expect(await cleanMoveCheckout(root, undefined, { paths: [] })).toEqual({
+        reason: "checkout",
+      });
+    } finally {
+      await chmod(hidden, 0o700);
+    }
+  }
+  const files = [{ path: "notes/draft.md", unstaged: "Selected.", untracked: true }] as const;
+  const restored = restoredInventory(files);
+  if (!restored) throw new Error("Expected a file inventory.");
+  const inspect = () => cleanMoveCheckout(root, undefined, { restored });
+  expect(await inspect()).toMatchObject({ files });
+  await writeFile(join(root, "unexpected.md"), "Unrelated.");
+  expect(await inspect()).toEqual({ reason: "dirty" });
 });
 
 it("explains unsupported checkout states before attempting to move any working files", async () => {

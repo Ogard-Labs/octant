@@ -2598,7 +2598,7 @@ The local command at `POST /api/thread-move-requests/transfer` checks the
 original window's authority again across network waits.
 
 Up to 4,000,000 encoded bytes travel in a single preparation. Larger
-conversations and tracked text edits use signed, ordered 2 MiB parts on the
+conversations and reviewed text changes use signed, ordered 2 MiB parts on the
 same route. The listener's per-request limit stays unchanged. Each part
 binds the reviewed move, offset and total length. Recheck both grants and
 the sending window while sending. On retry, the receiver can return the
@@ -2636,9 +2636,13 @@ expose it to a different folder.
 A [Work move](thread-lifecycle.md#moving-a-personal-work-conversation)
 binds both Projects and shows the destination Project and access level.
 A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
-also binds the checkout, Project and binding revision. A move with tracked
-changes additionally binds both file versions and the Project and provider
-versions, even for a single match. Hosts that negotiate Code continuation
+also binds the checkout, Project and binding revision. A move with files
+additionally binds all selected file versions and the Project and provider
+versions, even for a single match. Before sending new files the receiver
+must explicitly report support for preserving their untracked state.
+Unselected paths and contents stay on the source. Local transfer commands
+allow a list of selected paths up to the private request size limit.
+Hosts that negotiate Code continuation
 also bind those versions for a clean checkout. When a peer only supports
 paused moves, the sender may retry the read-only readiness check without
 the continuation option. An edited conversation or changed configuration

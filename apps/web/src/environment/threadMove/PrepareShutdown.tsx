@@ -112,6 +112,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         destination,
         review: result.review,
         ...(result.projectChoice ? { projectChoice: result.projectChoice } : {}),
+        ...(result.selectedUntracked ? { selectedUntracked: result.selectedUntracked } : {}),
       });
     } else if (result?.status !== "projects" || result.destination !== destination)
       review.push({ kind: "preview", threadId, destination });
@@ -280,7 +281,8 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                   }}
                 />
               ) : null}
-              {current?.threadId === threadId ? (
+              {current?.threadId === threadId &&
+              !(current.kind === "preview" && result?.status === "preview") ? (
                 <span role="status">{current.kind === "confirm" ? "Moving…" : "Checking…"}</span>
               ) : result?.status === "projects" ? (
                 <MoveProjectPicker
@@ -297,7 +299,12 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                   <span>
                     {result.name} · {result.providerName} · {result.model}
                   </span>
-                  <MoveContentReview result={result} />
+                  <MoveContentReview
+                    result={result}
+                    disabled={busy}
+                    onReview={(action) => void run([{ ...action, threadId }])}
+                  />
+                  {current?.threadId === threadId ? <span role="status">Checking…</span> : null}
                 </>
               ) : result?.status === "complete" ? (
                 <span>Confirmed by {result.name}</span>

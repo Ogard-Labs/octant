@@ -26,6 +26,11 @@ import {
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import type { ChatService } from "../chat/chatService";
+import {
+  restoredInventory,
+  type NewFileSelection,
+  type selectNewFiles,
+} from "../code/moveWorkingChanges";
 import { readChatContent, writeChatContent } from "../persistence/chatProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { moveHead, INCOMING_MOVE, OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
@@ -216,7 +221,7 @@ export class PersonalThreadMoves {
       : chat.idleForMove(threadId) &&
           chat.read(decodeChatThreadId(threadId)).thread.version === revision;
   }
-  async #snapshot(threadId: string, windowId: WindowId | undefined) {
+  async #snapshot(threadId: string, windowId: WindowId | undefined, selection?: NewFileSelection) {
     const { code, work } = this.#options;
     if (this.#pendingWork(threadId))
       return {
@@ -229,11 +234,12 @@ export class PersonalThreadMoves {
           readonly revision: number;
           readonly checkout?: MoveCheckout;
           readonly checkoutBytes?: number;
+          readonly newFiles?: NonNullable<Awaited<ReturnType<typeof selectNewFiles>>>;
           readonly upstream?: { readonly ahead: boolean; readonly behind: boolean };
           readonly work?: MoveWorkSource;
         } =
       code?.owns(threadId) && windowId
-        ? await code.snapshot(threadId, windowId)
+        ? await code.snapshot(threadId, windowId, selection)
         : work?.owns(threadId) && windowId
           ? await work.snapshot(threadId, windowId)
           : this.#chatSnapshot(threadId);
@@ -258,6 +264,7 @@ export class PersonalThreadMoves {
       conversation,
       bytes,
       estimatedDestinationBytes: journalEstimate(bytes) + (input.checkoutBytes ?? 0),
+      newFiles: input.newFiles,
       revision,
       digest: digest(body),
       checkout,
@@ -413,8 +420,15 @@ export class PersonalThreadMoves {
         const chosen = projectChoice ? { projectChoice } : {};
         if (!this.#canSend(destination)) return unavailable;
         const sendVersion = this.#options.permissionVersion(destination);
-        const snapshot = await this.#snapshot(threadId, windowId);
+        const snapshot = await this.#snapshot(threadId, windowId, {
+          paths: command.selectedUntracked ?? [],
+        });
         if ("error" in snapshot) return refuse(snapshot.error);
+        if (command.selectedUntracked && !snapshot.checkout) return unavailable;
+        const { newFiles } = snapshot;
+        if (command.kind === "confirm" && newFiles && !command.selectedUntracked)
+          return refuse("Review the working files and choose which new files to take.");
+        const withUntracked = !!newFiles?.review.selectedUntracked.length;
         if (projectChoice && !snapshot.checkout && !snapshot.work) return unavailable;
         if (!current() || !this.#canSend(destination)) return unavailable;
         const peer = await send(destination, {
@@ -422,6 +436,7 @@ export class PersonalThreadMoves {
           ...chosen,
           bytes: snapshot.bytes,
           ...(snapshot.conversation.files ? { withFiles: true as const } : {}),
+          ...(withUntracked ? { withUntracked: true as const } : {}),
           ...(snapshot.checkout
             ? { checkout: snapshot.checkout, offerCodeContinuation: true as const }
             : {}),
@@ -451,6 +466,10 @@ export class PersonalThreadMoves {
           (snapshot.checkout || peer.reason === "storage")
         )
           return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+        if (withUntracked && (peer?.status !== "ready" || !peer.canReceiveUntracked))
+          return refuse(
+            "The destination could not confirm support for new files. Check its connection and version or review the move without those files.",
+          );
         if (projectChoice) {
           const match = peer?.status === "ready" ? (peer.project ?? peer.workProject) : undefined;
           if (
@@ -496,8 +515,11 @@ export class PersonalThreadMoves {
           provider,
           model,
         };
-        const review = reviewOf(selection);
+        const review = newFiles
+          ? digest(JSON.stringify([reviewOf(selection), newFiles.resume]))
+          : reviewOf(selection);
         const canContinueCode = snapshot.checkout && peer.project?.versions && peer.canContinueCode;
+        const tracked = conversation.files?.filter((file) => !file.untracked);
         if (command.kind === "preview")
           return {
             status: "preview",
@@ -511,10 +533,11 @@ export class PersonalThreadMoves {
             provider,
             model,
             turns: conversation.turns.length,
+            ...newFiles?.review,
             estimatedDestinationBytes: snapshot.estimatedDestinationBytes,
-            ...(conversation.files
+            ...(tracked?.length
               ? {
-                  workingChanges: conversation.files.map((file) => ({
+                  workingChanges: tracked.map((file) => ({
                     path: file.path,
                     staged: file.staged !== undefined,
                     unstaged: file.unstaged !== undefined,
@@ -534,7 +557,14 @@ export class PersonalThreadMoves {
           moveId: randomUUID(),
           ...(command.continueCode ? { continueCode: true as const } : {}),
         };
-        this.#durable(() => this.#record(true, head, { phase: "preparing", move }, actor));
+        this.#durable(() =>
+          this.#record(
+            true,
+            head,
+            { phase: "preparing", move, ...(newFiles ? { newFiles: newFiles.resume } : {}) },
+            actor,
+          ),
+        );
         head = this.#out(threadId);
       }
       if (!head || head.record.phase === "cancelled") return this.#status(head);
@@ -558,7 +588,7 @@ export class PersonalThreadMoves {
       if (head?.record.phase === "preparing") {
         const unchanged = () =>
           allowed() && this.#options.permissionVersion(destination) === move.sendVersion;
-        const before = await this.#snapshot(threadId, windowId);
+        const before = await this.#snapshot(threadId, windowId, head.record.newFiles);
         if (
           "error" in before ||
           before.revision !== move.revision ||
@@ -583,7 +613,7 @@ export class PersonalThreadMoves {
           !unchanged()
         )
           return this.#status(this.#out(threadId));
-        const after = await this.#snapshot(threadId, windowId);
+        const after = await this.#snapshot(threadId, windowId, head.record.newFiles);
         if (
           "error" in after ||
           after.revision !== move.revision ||
@@ -675,6 +705,7 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        if (request.withUntracked && !request.withFiles) return denied;
         if ((request.withFiles || request.offerCodeContinuation) && !request.checkout)
           return denied;
         if (request.projectChoice && !request.work && !request.checkout) return denied;
@@ -708,7 +739,12 @@ export class PersonalThreadMoves {
           return request.projectChoice ? denied : { status: "projects", projects: target.projects };
         if ("reason" in target && target.reason)
           return { status: "refused", reason: target.reason };
-        return { status: "ready", receiveVersion, ...target };
+        return {
+          status: "ready",
+          receiveVersion,
+          ...target,
+          ...(request.withUntracked ? { canReceiveUntracked: true as const } : {}),
+        };
       }
       const { move } = request;
       const { moveId } = move;
@@ -894,10 +930,17 @@ export class PersonalThreadMoves {
             this.#options.permissionVersion(sender) === move.receiveVersion
               ? code?.firstTurn(destinationThreadId)
               : undefined;
+          const restored = codeStart && restoredInventory(conversation.files);
           this.#record(
             false,
             head,
-            { phase: "active", move, destinationThreadId, ...(codeStart ? { codeStart } : {}) },
+            {
+              phase: "active",
+              move,
+              destinationThreadId,
+              ...(codeStart ? { codeStart } : {}),
+              ...(restored ? { restoredInventory: restored } : {}),
+            },
             remoteActor,
           );
         });

@@ -9,7 +9,13 @@ import { availableParallelism, devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runBoundedGit, GIT_MUTATION_TIME_LIMIT_MS, GIT_READ_TIME_LIMIT_MS } from "./boundedGit";
 import { readFolderAgainstCommit } from "./folderAgainstCommit";
-import { readMoveChanges, moveEnvironment } from "./moveWorkingChanges";
+import {
+  readMoveChanges,
+  moveEnvironment,
+  moveFileModes,
+  selectNewFiles,
+  type NewFileSelection,
+} from "./moveWorkingChanges";
 import { checkpointRefNamespace } from "./gitMutationPort";
 import { worktreeAdminDirectory } from "./hostWorktreeDiscovery";
 import {
@@ -914,7 +920,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * The destination ignores Projects whose origin doesn't match before inspecting
  * their content, and reads its own local copy to estimate worktree space.
  */
-export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
+export async function cleanMoveCheckout(
+  root: string,
+  expected?: MoveCheckout,
+  selection?: NewFileSelection,
+) {
   const blocked = (reason: MovePreflightIssue) => ({ reason });
   const signal = AbortSignal.timeout(15_000);
   const env = moveEnvironment();
@@ -1077,19 +1087,39 @@ export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
       "--untracked-files=normal",
       "--ignore-submodules=all",
     );
-    if (state.exitCode !== 0) return blocked("checkout");
+    // Git can exit successfully after warning that it could not list a directory.
+    if (state.exitCode !== 0 || state.stderr) return blocked("checkout");
     const lines = state.stdout.split("\0").filter(Boolean);
+    let newFiles;
     if (lines.some((line) => line.startsWith("? "))) {
       // Without --directory Git lists untracked files individually, but an
       // embedded repository as one directory ending in a slash.
       const extra = await read("ls-files", "--others", "--exclude-standard", "-z");
-      if (extra.exitCode === 0 && extra.stdout.includes("/\0")) return blocked("nested");
+      if (extra.exitCode !== 0 || extra.stderr || !extra.stdout) return blocked("checkout");
+      if (extra.stdout.includes("/\0")) return blocked("nested");
+      if (expected || !selection) return blocked("dirty");
+      newFiles = await selectNewFiles(
+        root,
+        extra.stdout.split("\0").filter(Boolean).sort(),
+        selection,
+      );
+      if (!newFiles) return blocked("dirty");
+    } else if (
+      selection &&
+      !("restored" in selection) &&
+      (!("paths" in selection) || selection.paths.length)
+    ) {
+      return blocked("dirty");
     }
-    const changes = lines.filter((line) => !line.startsWith("# "));
+    const changes = lines.filter((line) => !line.startsWith("# ") && !line.startsWith("? "));
     if (changes.length && expected) return blocked("dirty");
-    const files = changes.length ? await readMoveChanges(root, changes, read) : undefined;
+    const selected = newFiles?.review.selectedUntracked ?? [];
+    const edited = changes.length || selected.length;
+    const files = edited ? await readMoveChanges(root, changes, read, selected) : undefined;
     if (files === "size") return blocked("size");
-    if (changes.length && !files) return blocked("dirty");
+    if (edited && !files) return blocked("dirty");
+    if (selected.length && files && !(await moveFileModes(root, head, files)))
+      return blocked("dirty");
     const name = branch.replace(/^refs\/heads\//, "");
     if (!lines.includes("# branch.oid " + head) || !lines.includes("# branch.head " + name))
       return blocked("checkout");
@@ -1099,6 +1129,7 @@ export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
       ?.match(/^# branch\.ab \+(\d+) -(\d+)$/);
     return {
       checkout: { repository, head, branch: name },
+      ...(newFiles ? { newFiles } : {}),
       ...(files ? { files } : {}),
       bytes,
       ahead: Number(tracking?.[1]) > 0,

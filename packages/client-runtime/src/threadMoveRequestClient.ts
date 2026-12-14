@@ -145,6 +145,13 @@ export async function requestPersonalMove(
   command: PersonalMoveCommand,
   signal: AbortSignal,
 ): Promise<PersonalMoveResult | undefined> {
+  // A failed selection change must retire the previous preview in both
+  // the thread and shutdown reviews. A lost confirmation stays uncertain.
+  const refused = {
+    status: "refused" as const,
+    message: "Couldn’t check the selected files. Review the move again.",
+  };
+  const unavailable = command.kind === "preview" && command.selectedUntracked ? refused : undefined;
   try {
     const response = await options.fetch(new URL(PERSONAL_MOVE_COMMAND_PATH, options.baseUrl), {
       method: "POST",
@@ -156,9 +163,29 @@ export async function requestPersonalMove(
       },
       body: JSON.stringify(command),
     });
-    return response.ok ? decodePersonalMoveResult(await response.json()) : undefined;
+    if (!response.ok) return unavailable;
+    const reply = decodePersonalMoveResult(await response.json());
+    if (command.kind === "preview" && reply.status === "preview") {
+      const requested = command.selectedUntracked ?? [];
+      const selected = reply.selectedUntracked ?? [];
+      const candidates = new Set(reply.untracked);
+      if (
+        ((candidates.size || reply.excludedUntracked) &&
+          (!reply.code || !reply.selectedUntracked)) ||
+        selected.length !== requested.length ||
+        selected.some((path, index) => requested[index] !== path || !candidates.has(path)) ||
+        (command.selectedUntracked &&
+          (command.destination !== reply.destination ||
+            command.projectChoice?.projectId !== reply.code?.project.projectId ||
+            command.projectChoice?.bindingRevisionId !== reply.code?.project.bindingRevisionId ||
+            command.projectChoice?.projectId !== reply.projectChoice?.projectId ||
+            command.projectChoice?.bindingRevisionId !== reply.projectChoice?.bindingRevisionId))
+      )
+        return refused;
+    }
+    return reply;
   } catch {
-    return undefined;
+    return unavailable;
   }
 }
 

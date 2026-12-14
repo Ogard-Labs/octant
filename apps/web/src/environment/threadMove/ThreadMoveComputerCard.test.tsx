@@ -288,6 +288,107 @@ it.each(["chat", "code", "work"] as const)(
   },
 );
 
+it.each(["reviewed", "offline", "changed"] as const)(
+  "only confirms a new file after reviewing that exact selection (%s)",
+  async (outcome) => {
+    const destination = "88888888-8888-4888-8888-888888888888";
+    const projectChoice = { projectId: THREAD.threadId, bindingRevisionId: destination };
+    const file = "drafts/Release notes.md";
+    const selected = Promise.withResolvers<Response>();
+    const preview = {
+      status: "preview",
+      destination,
+      name: "Devbox",
+      projectChoice,
+      review: "a".repeat(64),
+      provider: destination,
+      providerName: "My provider",
+      model: "Local",
+      turns: 2,
+      bytes: 240,
+      code: {
+        checkout: { repository: "c".repeat(64), head: "d".repeat(40), branch: "notes", plan: true },
+        project: { ...projectChoice, name: "Site" },
+      },
+      untracked: [file, "other.md"],
+      selectedUntracked: [],
+      excludedUntracked: 1,
+    };
+    const requests: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body));
+      requests.push(request);
+      if (request.kind === "inspect")
+        return Response.json({
+          status: "available",
+          computers: [{ memberId: destination, name: "Devbox" }],
+        });
+      if (request.kind === "preview")
+        return request.selectedUntracked ? selected.promise : Response.json(preview);
+      return Response.json({ status: "pending", destination, name: "Devbox", canCancel: true });
+    });
+    function Computer() {
+      const transfer = usePersonalMove(
+        THREAD.threadId,
+        "http://127.0.0.1:1234",
+        "local-capability",
+      );
+      return (
+        <ThreadMoveComputerCard
+          hostName="Laptop"
+          isThisComputer
+          thread={THREAD}
+          threadTitle="Notes"
+          transfer={transfer}
+        />
+      );
+    }
+    try {
+      const user = userEvent.setup();
+      render(<Computer />);
+      await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+      const choice = await screen.findByRole("checkbox", { name: file });
+      expect(choice).not.toBeChecked();
+      expect(screen.getByText(/1 other new file stays here/)).toBeVisible();
+      const move = screen.getByRole("button", { name: "Move conversation" });
+      await user.click(choice);
+      expect(move).toBeDisabled();
+      const selection = {
+        threadId: THREAD.threadId,
+        destination,
+        projectChoice,
+        selectedUntracked: [file],
+      };
+      expect(requests.at(-1)).toEqual({ kind: "preview", ...selection });
+      const review = "b".repeat(64);
+      selected.resolve(
+        outcome === "offline"
+          ? new Response(null, { status: 503 })
+          : Response.json({
+              ...preview,
+              selectedUntracked: outcome === "changed" ? ["other.md"] : [file],
+              review,
+              bytes: 460,
+            }),
+      );
+      if (outcome !== "reviewed") {
+        expect(await screen.findByText(/review the move again/i)).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Move conversation" })).toBeNull();
+        expect(requests).toHaveLength(3);
+        return;
+      }
+      expect(await screen.findByText(/460 bytes total/)).toBeVisible();
+      expect(screen.getByRole("checkbox", { name: file })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "other.md" })).not.toBeChecked();
+      expect(screen.queryByText(/Files stay here\. The next message/)).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Move conversation" }));
+      expect(requests.at(-1)).toEqual({ kind: "confirm", ...selection, review });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
 it("rechecks the computer before opening its authenticated Chat link and passes no credentials", async () => {
   const destination = "88888888-8888-4888-8888-888888888888";
   const open = vi.fn();
@@ -537,7 +638,14 @@ it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "o
           model: "example-model",
           turns: 2,
           bytes: 420,
-          review,
+          review: request.selectedUntracked ? "d".repeat(64) : review,
+          ...(outcome === "sent"
+            ? {
+                untracked: ["draft.md"],
+                selectedUntracked: request.selectedUntracked ?? [],
+                projectChoice: request.projectChoice,
+              }
+            : {}),
           ...(outcome === "old" ? {} : { canContinueCode: true }),
           code: {
             checkout: {
@@ -596,8 +704,15 @@ it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "o
       const submit = screen.getByRole("button", { name: "Move and continue" });
       expect(submit).toBeDisabled();
       await user.type(screen.getByRole("textbox", { name: "Next message" }), "Review the draft");
+      if (outcome === "sent") {
+        await user.click(screen.getByRole("checkbox", { name: "draft.md" }));
+        await screen.findByText(/420 bytes total/);
+        expect(screen.getByRole("textbox", { name: "Next message" })).toHaveValue(
+          "Review the draft",
+        );
+      }
       expect(remote.send).not.toHaveBeenCalled();
-      await user.click(submit);
+      await user.click(screen.getByRole("button", { name: "Move and continue" }));
       if (outcome === "pending")
         await user.click(await screen.findByRole("button", { name: "Retry" }));
       expect(
@@ -605,11 +720,17 @@ it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "o
           outcome === "sent" ? /next message was accepted/i : /check the conversation/i,
         ),
       ).toBeVisible();
-      expect(commands[2]).toEqual({
+      expect(commands[outcome === "sent" ? 3 : 2]).toEqual({
         kind: "confirm",
         threadId: THREAD.threadId,
         destination,
-        review,
+        review: outcome === "sent" ? "d".repeat(64) : review,
+        ...(outcome === "sent"
+          ? {
+              projectChoice: { projectId: THREAD.threadId, bindingRevisionId: destination },
+              selectedUntracked: ["draft.md"],
+            }
+          : {}),
         continueCode: true,
       });
       if (outcome === "missing" || outcome === "mixed" || outcome === "pending") {

@@ -1,11 +1,38 @@
-import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
+import type {
+  PersonalMoveCommand,
+  PersonalMoveResult,
+} from "@octant/contracts/thread-move-requests";
+import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { formatBytes } from "../../ui/formatBytes";
 
 type Preview = Extract<PersonalMoveResult, { status: "preview" }>;
+type Review = Omit<Extract<PersonalMoveCommand, { kind: "preview" }>, "threadId">;
 
-export function MoveContentReview({ result }: { readonly result: Preview }) {
+export function MoveContentReview({
+  result,
+  disabled,
+  onReview,
+}: {
+  readonly result: Preview;
+  readonly disabled: boolean;
+  readonly onReview: (review: Review) => void;
+}) {
   const { projectChoice, work, code, turns, bytes } = result;
   const changes = code && result.workingChanges;
+  const selected = new Set(result.selectedUntracked);
+  const excluded = result.excludedUntracked ?? 0;
+  function select(path: string, checked: boolean) {
+    if (!code || !result.untracked) return;
+    const { projectId, bindingRevisionId } = code.project;
+    onReview({
+      kind: "preview",
+      destination: result.destination,
+      projectChoice: { projectId, bindingRevisionId },
+      selectedUntracked: result.untracked.filter((name) =>
+        name === path ? checked : selected.has(name),
+      ),
+    });
+  }
   return (
     <>
       {projectChoice ? <span>Project ID · {projectChoice.projectId.slice(0, 8)}</span> : null}
@@ -20,7 +47,7 @@ export function MoveContentReview({ result }: { readonly result: Preview }) {
           {code.project.name} · {code.checkout.branch} at {code.checkout.head.slice(0, 8)}. A new
           worktree starts there with Strict on and{" "}
           {code.checkout.plan ? "Plan" : "approval required"}.{" "}
-          {changes?.length ? null : "Files stay here. "}
+          {changes?.length || result.selectedUntracked ? null : "Files stay here. "}
           The next message includes up to 12,000 characters of recent history.
         </span>
       ) : null}
@@ -41,11 +68,40 @@ export function MoveContentReview({ result }: { readonly result: Preview }) {
           </ul>
         </>
       ) : null}
+      {code && result.untracked?.length ? (
+        <>
+          <span>
+            Choose new files to copy to {result.name}. They’ll stay untracked. Unchecked and ignored
+            files stay here.
+          </span>
+          <ul className="move-thread__list" aria-label="New files">
+            {result.untracked.map((path) => (
+              <li key={path}>
+                <label className="move-thread__title">
+                  <OctantCheckbox
+                    checked={selected.has(path)}
+                    disabled={disabled}
+                    onChange={(event) => select(path, event.target.checked)}
+                  />
+                  <bdi className="whitespace-pre-wrap">{path}</bdi>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {code && excluded > 0 ? (
+        <span>
+          {excluded} {excluded === 1 ? "other new file stays" : "other new files stay"} here because
+          Octant can’t safely copy {excluded === 1 ? "it" : "them"}.
+        </span>
+      ) : null}
       <span>
         {turns} {turns === 1 ? "turn" : "turns"} ·{" "}
         {bytes >= 1024 * 1024
           ? formatBytes(bytes) + " to transfer"
-          : bytes.toLocaleString() + (changes?.length ? " bytes total" : " bytes of text")}
+          : bytes.toLocaleString() +
+            (changes?.length || selected.size ? " bytes total" : " bytes of text")}
       </span>
       {result.estimatedDestinationBytes !== undefined && (
         <span>
