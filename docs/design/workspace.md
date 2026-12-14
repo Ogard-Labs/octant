@@ -985,8 +985,10 @@ the master switch is on. A new store starts at 7 days
 such field and stays off until the person picks a window. The host decides once,
 not per pass: at start-up it journals `threadSettleRules: {}` into a store that
 holds threads but never saved settings, so the first write of any kind cannot
-store the new default there, and the pass reads only the stored field (maintainer
-decision, 2026-12-13). Pinned threads are exempt, and running work, an open
+store the new default there, and journals the default settings into a store with
+no threads and no saved settings, so threads it makes before any setting is saved
+do not turn the rule off at the next start; the pass reads only the stored field
+(maintainer decision, 2026-12-13). Pinned threads are exempt, and running work, an open
 question and a pending approval hold the thread. It runs once at start and hourly
 while the host runs, so it survives a restart and needs no open window. A pass
 reads activity once per mode in a single grouped query and never reads a
@@ -1000,7 +1002,10 @@ thread already done, snoozed or settled, and, when the keep-open rule is on, a
 Code thread with an open pull request. Reopen and Wake record `unsettledAt`,
 which restarts the window, so a thread the person brought back is not settled
 again at once. Each candidate is re-decided against the mode's record and
-runtime before it settles, as the `system` actor with the cause `inactivity`.
+runtime before it settles, as the `system` actor with the cause `inactivity`;
+that check reads the thread's own activity again, with no wait before the write,
+because a pass yields between batches and a turn can run after it read the mode's
+activity.
 A settle starts the archive window above, and the worktree cleanup rule that
 counts days since settling.
 

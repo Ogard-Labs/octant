@@ -8940,7 +8940,7 @@ describe("completing and snoozing a Code thread", () => {
 
   it("settles a quiet Code thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {
     const quiet = "2026-07-01T00:00:00.000Z";
-    const input = { afterDays: 7, now, lastActivityAt: quiet };
+    const input = { afterDays: 7, now, readLastActivityAt: () => quiet };
     const settled = serviceFixture({ threads: [thread()] });
     expect(settled.service.settleInactiveThread(ids.thread, input)).toEqual({ status: "settled" });
     expect(settled.persistence.journal.append).toHaveBeenLastCalledWith(
@@ -8968,8 +8968,17 @@ describe("completing and snoozing a Code thread", () => {
       status: "skipped",
       reason: "not-due",
     });
+    // A turn that ran after the sweep read the activity keeps the thread open.
+    const ranSince = serviceFixture({ threads: [thread()] });
+    expect(
+      ranSince.service.settleInactiveThread(ids.thread, {
+        ...input,
+        readLastActivityAt: () => now,
+      }),
+    ).toEqual({ status: "skipped", reason: "not-due" });
     expect(never.persistence.journal.append).not.toHaveBeenCalled();
     expect(returned.persistence.journal.append).not.toHaveBeenCalled();
+    expect(ranSince.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("archives a completed thread on the host's timer only once its completion is old enough", () => {

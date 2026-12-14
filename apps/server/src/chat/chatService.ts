@@ -9669,7 +9669,7 @@ export class ChatService {
         snooze: thread.snooze,
         pinned: false,
         autoSettle: thread.autoSettle,
-        lastActivityAt: input.lastActivityAt,
+        lastActivityAt: input.readLastActivityAt(),
         unsettledAt: thread.unsettledAt,
         afterDays: input.afterDays,
         now: input.now,

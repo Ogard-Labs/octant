@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { openNodeSqlite } from "./persistence/sqlitePort.node";
-import { readChatThreadActivityTimes, readCodeThreadActivityTimes } from "./inactiveThreadActivity";
+import {
+  readChatThreadActivityTime,
+  readChatThreadActivityTimes,
+  readCodeThreadActivityTime,
+  readCodeThreadActivityTimes,
+} from "./inactiveThreadActivity";
 
 function database() {
   const connection = openNodeSqlite(":memory:");
@@ -50,5 +55,13 @@ describe("quiet-thread activity reads", () => {
       ]),
     );
     expect(prepared).toHaveLength(1);
+  });
+
+  it("reads one thread's latest activity, and none for a thread that never ran", () => {
+    const connection = database();
+    expect(readCodeThreadActivityTime(connection, "code-b")).toBe("2026-09-09T10:00:00.000Z");
+    expect(readCodeThreadActivityTime(connection, "code-none")).toBeUndefined();
+    expect(readChatThreadActivityTime(connection, "chat-a")).toBe("2026-09-09T10:00:00.000Z");
+    expect(readChatThreadActivityTime(connection, "chat-none")).toBeUndefined();
   });
 });

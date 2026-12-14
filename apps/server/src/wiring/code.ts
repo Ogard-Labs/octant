@@ -101,7 +101,7 @@ import {
 } from "../code/codeService";
 import type { CompletedThreadArchiveInput } from "../completedThreadArchiveSweep";
 import type { InactiveSettleInput } from "../inactiveThreadSettleSweep";
-import { readCodeThreadActivityTimes } from "../inactiveThreadActivity";
+import { readCodeThreadActivityTime, readCodeThreadActivityTimes } from "../inactiveThreadActivity";
 import {
   pullRequestIdentitiesFromHistory,
   touchedIssuesFromHistory,
@@ -1903,6 +1903,8 @@ export function wireCode(deps: CodeDependencies) {
               mode: "code" as const,
               threads: () => persistence.readCodeThreads(),
               lastActivity: () => readCodeThreadActivityTimes(persistence.connection),
+              lastActivityOf: (threadId: string) =>
+                readCodeThreadActivityTime(persistence.connection, threadId),
               settle: (threadId: string, input: InactiveSettleInput) =>
                 codeService.settleInactiveThread(decodeCodeThreadId(threadId), input),
             }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   InactiveThreadSettleSweep,
   type InactiveSettleCandidate,
+  type InactiveSettleInput,
   type InactiveSettleOutcome,
   type InactiveThreadSettleSource,
 } from "./inactiveThreadSettleSweep";
@@ -33,6 +34,7 @@ function fixture(options: {
     mode: "work",
     threads: () => options.threads ?? [],
     lastActivity,
+    lastActivityOf: (threadId) => options.activity?.[threadId],
     held: (threadId) => options.held?.includes(threadId) === true,
     settle,
   };
@@ -52,11 +54,40 @@ describe("inactive thread settle sweep", () => {
       activity: { quiet: longAgo, recent: "2026-09-19T10:00:00.000Z" },
     });
     expect((await sweep.pass()).settled).toEqual([{ mode: "work", threadId: "quiet" }]);
-    expect(settle).toHaveBeenCalledExactlyOnceWith("quiet", {
-      afterDays: 7,
-      now,
-      lastActivityAt: longAgo,
+    expect(settle).toHaveBeenCalledExactlyOnceWith(
+      "quiet",
+      expect.objectContaining({ afterDays: 7, now }),
+    );
+  });
+
+  it("lets the service see a turn that arrived after the pass read the mode's activity", async () => {
+    const recent = "2026-09-20T09:00:00.000Z";
+    const activity = new Map([
+      ["first", longAgo],
+      ["second", longAgo],
+    ]);
+    const seen: Array<string> = [];
+    const settle = vi.fn((threadId: string, input: InactiveSettleInput): InactiveSettleOutcome => {
+      seen.push(input.readLastActivityAt());
+      // While the first thread settles, the second one runs a turn.
+      if (threadId === "first") activity.set("second", recent);
+      return { status: "settled" };
     });
+    const sweep = new InactiveThreadSettleSweep({
+      sources: [
+        {
+          mode: "chat",
+          threads: () => [quiet("first"), quiet("second")],
+          lastActivity: () => new Map(activity),
+          lastActivityOf: (threadId) => activity.get(threadId),
+          settle,
+        },
+      ],
+      afterDays: () => 7,
+      clock: () => nowMs,
+    });
+    await sweep.pass();
+    expect(seen).toEqual([longAgo, recent]);
   });
 
   it("counts a thread that never ran from the day it was created", async () => {
@@ -143,6 +174,7 @@ describe("inactive thread settle sweep", () => {
           mode: "code",
           threads: () => [quiet("busy"), quiet("fails"), quiet("fine")],
           lastActivity: () => new Map(),
+          lastActivityOf: () => undefined,
           settle,
         },
       ],

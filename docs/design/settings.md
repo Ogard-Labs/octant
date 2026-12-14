@@ -128,8 +128,8 @@ that have an open pull request** (off by default), then **Settle after no activi
 setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on an existing
 one (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; at start-up the host journals
 `threadSettleRules: {}` into a store that holds threads but never saved settings, so the choice
-is made once and a later write of any kind keeps it, while a store with no threads keeps the
-7-day default; its help text says a queued follow-up, a wake-up, an automation or an unanswered
+is made once and a later write of any kind keeps it, and journals the default into a store
+with no threads and no saved settings, so it keeps the 7-day default after a restart; its help text says a queued follow-up, a wake-up, an automation or an unanswered
 question waiting on the thread keeps it open and that
 settled threads are archived by the setting after it), then **Archive settled threads**. The rule
 switches are disabled, with their choices kept, while the master switch is off; each saves the

@@ -91,7 +91,7 @@ import {
 } from "../completedThreadArchiveSweep";
 import { quietThreadHeld as createQuietThreadHeld, routineHoldsThread } from "../quietThreadHold";
 import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
-import { readChatThreadActivityTimes } from "../inactiveThreadActivity";
+import { readChatThreadActivityTime, readChatThreadActivityTimes } from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import { createAutomationCodeDispatchPort } from "../automation/automationCodeDispatchPort";
 import { automationCodeOperationId } from "../automation/automationRunIdentity";
@@ -1575,6 +1575,8 @@ export function wireAutomation(deps: AutomationDependencies) {
         mode: "chat" as const,
         threads: () => persistence.readChatThreads(),
         lastActivity: () => readChatThreadActivityTimes(persistence.connection),
+        lastActivityOf: (threadId: string) =>
+          readChatThreadActivityTime(persistence.connection, threadId),
         held: quietThreadHeld("chat"),
         settle: (threadId: string, input: InactiveSettleInput) =>
           chatService.settleInactiveThread(decodeChatThreadId(threadId), input),
@@ -1590,6 +1592,8 @@ export function wireAutomation(deps: AutomationDependencies) {
           }
           return latest;
         },
+        lastActivityOf: (threadId: string) =>
+          workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.updatedAt,
         held: quietThreadHeld("work"),
         settle: (threadId: string, input: InactiveSettleInput) =>
           workThreadService.settleInactiveThread(decodeWorkThreadId(threadId), input),

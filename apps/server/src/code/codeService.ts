@@ -5260,7 +5260,7 @@ export class CodeService {
         snooze: current.snooze,
         pinned: current.pinned === true,
         autoSettle: current.autoSettle,
-        lastActivityAt: input.lastActivityAt,
+        lastActivityAt: input.readLastActivityAt(),
         unsettledAt: current.unsettledAt,
         afterDays: input.afterDays,
         now: input.now,

@@ -2646,7 +2646,7 @@ export function startOctantServer(
       hostSiblingThreadsSlot,
       threadSecretFacts,
     });
-    shellService.recordExistingStoreSettleRules(
+    shellService.recordUnsavedStoreSettleRules(
       persistence.readChatThreads().length > 0 ||
         persistence.readCodeThreads().length > 0 ||
         workThreadProjection.list().length > 0,

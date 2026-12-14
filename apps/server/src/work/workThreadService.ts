@@ -1132,7 +1132,7 @@ export class WorkThreadService {
         snooze: current.snooze,
         pinned: false,
         autoSettle: current.autoSettle,
-        lastActivityAt: input.lastActivityAt,
+        lastActivityAt: input.readLastActivityAt(),
         unsettledAt: current.unsettledAt,
         afterDays: input.afterDays,
         now: input.now,
@@ -1155,10 +1155,26 @@ export class WorkThreadService {
     if (this.#openFollowUps?.(String(current.id)) === true) {
       return { status: "skipped", reason: "follow-ups-open" };
     }
-    // The read above awaited the runtime; a person's change meanwhile wins.
+    // The read above awaited the runtime; a person's change or a turn
+    // meanwhile wins.
     const latest = this.#projection.read(threadId);
     if (latest === undefined || latest.version !== current.version) {
       return { status: "skipped", reason: "busy" };
+    }
+    if (
+      !inactiveSettleDue({
+        lifecycle: latest.lifecycle,
+        completedAt: latest.completedAt,
+        snooze: latest.snooze,
+        pinned: false,
+        autoSettle: latest.autoSettle,
+        lastActivityAt: input.readLastActivityAt(),
+        unsettledAt: latest.unsettledAt,
+        afterDays: input.afterDays,
+        now: input.now,
+      })
+    ) {
+      return { status: "skipped", reason: "not-due" };
     }
     const updatedAt = decodeTimestamp(this.#clock());
     const settled = decodeWorkThread({

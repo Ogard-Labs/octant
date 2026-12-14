@@ -1870,14 +1870,14 @@ describe("ShellService", () => {
     expect(append).toHaveBeenCalledTimes(1);
   });
 
-  it("records no settle-after-inactivity window for a store that already holds threads and never saved settings, and leaves a new store on the default", () => {
+  it("records no settle-after-inactivity window for a store that already holds threads and never saved settings, and records the default for a new store", () => {
     const existing = persistenceStub();
     const service = new ShellService({
       persistence: existing.persistence,
       uuid: uuidSequence(),
       clock: () => now,
     });
-    expect(service.recordExistingStoreSettleRules(true)).toBe(true);
+    expect(service.recordUnsavedStoreSettleRules(true)).toBe(true);
     expect(existing.append).toHaveBeenCalledTimes(1);
     const journaled = existing.append.mock.calls[0]?.[0] as unknown as {
       readonly expectedVersion: number;
@@ -1895,8 +1895,15 @@ describe("ShellService", () => {
       uuid: uuidSequence(),
       clock: () => now,
     });
-    expect(freshService.recordExistingStoreSettleRules(false)).toBe(false);
-    expect(fresh.append).not.toHaveBeenCalled();
+    // Recorded now, so threads the new store makes before any setting is saved
+    // do not turn it into an existing store at the next start.
+    expect(freshService.recordUnsavedStoreSettleRules(false)).toBe(true);
+    const freshJournaled = fresh.append.mock.calls[0]?.[0] as unknown as {
+      readonly events: ReadonlyArray<{
+        readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
+      }>;
+    };
+    expect(freshJournaled.events[0]?.payload.settings).toEqual(defaultShellSettings());
 
     const saved = persistenceStub({
       settings: { settings: defaultShellSettings(), aggregateVersion: 2 as never },
@@ -1906,7 +1913,7 @@ describe("ShellService", () => {
       uuid: uuidSequence(),
       clock: () => now,
     });
-    expect(savedService.recordExistingStoreSettleRules(true)).toBe(false);
+    expect(savedService.recordUnsavedStoreSettleRules(true)).toBe(false);
     expect(saved.append).not.toHaveBeenCalled();
   });
 

@@ -34,8 +34,13 @@ export interface InactiveSettleCandidate {
 export interface InactiveSettleInput {
   readonly afterDays: number;
   readonly now: string;
-  /** The activity the pass read, which the service checks against the record. */
-  readonly lastActivityAt: string;
+  /**
+   * The thread's latest turn or message, read again when called. The service
+   * calls it where it decides, with no wait before its write: the pass yields
+   * between batches and awaits settles, so a turn can run after the pass read
+   * the mode's activity.
+   */
+  readonly readLastActivityAt: () => string;
 }
 
 export type InactiveSettleOutcome =
@@ -50,6 +55,8 @@ export interface InactiveThreadSettleSource {
    * A statement per thread would make the pass cost grow with the thread count.
    */
   readonly lastActivity: () => ReadonlyMap<string, string>;
+  /** One thread's latest turn or message now, for the service's own check. */
+  readonly lastActivityOf: (threadId: string) => string | undefined;
   /**
    * Holds the service cannot see: a queued message, a waiting wake-up, a
    * routine aimed at the thread, an open pull request the person keeps it for.
@@ -177,7 +184,11 @@ export class InactiveThreadSettleSweep {
         }
         let outcome: InactiveSettleOutcome;
         try {
-          outcome = await source.settle(thread.id, { afterDays, now, lastActivityAt });
+          outcome = await source.settle(thread.id, {
+            afterDays,
+            now,
+            readLastActivityAt: () => source.lastActivityOf(thread.id) ?? thread.createdAt,
+          });
         } catch (error) {
           skipped.push({
             mode: source.mode,
