@@ -2638,9 +2638,11 @@ on the source. A change in that warning before release needs a new review.
 No terminal details or process state travel to the destination.
 
 For [Chat with files](thread-lifecycle.md#moving-a-personal-chat),
-the readiness request asks whether the destination accepts text attachments.
+the readiness request checks support for text files and, separately, images.
+A destination that accepts only text cannot receive an image move.
 Names and contents stay local until confirmation. The receiving computer
-checks the verified text and turn references before acknowledging preparation.
+checks text, image type, metadata removal, file sizes and turn references
+before acknowledging preparation.
 Work and Code cannot receive Chat attachments.
 
 Up to 4,000,000 encoded bytes travel in a single preparation. Larger

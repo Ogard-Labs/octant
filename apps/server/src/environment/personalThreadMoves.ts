@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   automationIsFollowUp,
+  isNativeImageAttachment,
   MAX_CHAT_TURN_ATTACHMENTS,
   decodeChatAttachmentId,
   decodeEventActor,
@@ -30,6 +31,7 @@ import {
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 import { isBootstrapSensitiveIgnoredPath } from "@octant/domain/repository-bootstrap-policy";
+import { removeImageMetadata } from "../attachments/imageMetadataRemoval";
 import {
   MAX_CHAT_ATTACHMENT_BYTES,
   sanitizeChatAttachmentDisplayName,
@@ -148,7 +150,28 @@ const reviewOf = ({
     ]),
   );
 
-function transferableAttachment({ name, mediaType, text }: MovedAttachment) {
+function attachmentBytes(file: MovedAttachment) {
+  return "text" in file ? Buffer.from(file.text) : Buffer.from(file.imageBase64, "base64");
+}
+
+function transferableAttachment(file: MovedAttachment) {
+  const { name, mediaType } = file;
+  if (
+    !portableText(name) ||
+    isBootstrapSensitiveIgnoredPath(name) ||
+    sanitizeChatAttachmentDisplayName(name) !== name
+  )
+    return false;
+  if ("imageBase64" in file) {
+    if (file.imageBase64.length > 4 * Math.ceil(MAX_CHAT_ATTACHMENT_BYTES / 3)) return false;
+    const bytes = attachmentBytes(file);
+    if (bytes.length > MAX_CHAT_ATTACHMENT_BYTES || bytes.toString("base64") !== file.imageBase64)
+      return false;
+    // A peer can prepare only a copy that already passed the same metadata policy.
+    const clean = removeImageMetadata(bytes, mediaType, { verifyPng: true });
+    return clean.status === "stripped" && bytes.equals(clean.bytes);
+  }
+  const { text } = file;
   return (
     (mediaType.startsWith("text/") ||
       mediaType === "application/json" ||
@@ -157,8 +180,7 @@ function transferableAttachment({ name, mediaType, text }: MovedAttachment) {
     !text.includes("\0") &&
     Buffer.byteLength(text) <= MAX_CHAT_ATTACHMENT_BYTES &&
     Buffer.from(text).toString("utf8") === text &&
-    !isBootstrapSensitiveIgnoredPath(name) &&
-    sanitizeChatAttachmentDisplayName(name) === name
+    portableText(text)
   );
 }
 
@@ -179,9 +201,7 @@ function portable(value: MovedConversation) {
   }
   return (
     used.size === attachments.length &&
-    attachments.every(
-      (file) => transferableAttachment(file) && safe(file.name) && safe(file.text),
-    ) &&
+    attachments.every(transferableAttachment) &&
     safe(value.title) &&
     (!value.commits ||
       value.commits.every(
@@ -434,12 +454,29 @@ export class PersonalThreadMoves {
             return {
               error: "The attachments exceed the 64 MiB move limit. This Chat stays here.",
             } as const;
-          const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-          const attachment = { name: metadata.displayName, mediaType: metadata.mediaType, text };
-          if (!transferableAttachment(attachment))
-            return {
-              error: "Only ordinary UTF-8 text attachments can move. This Chat stays here.",
-            } as const;
+          const { displayName: name, mediaType } = metadata;
+          let attachment: MovedAttachment;
+          if (isNativeImageAttachment(mediaType)) {
+            const image = removeImageMetadata(bytes, mediaType, { verifyPng: true });
+            if (image.status !== "stripped")
+              return {
+                error:
+                  "An image could not be verified and cleaned of camera metadata. This Chat stays here.",
+              } as const;
+            attachment = {
+              name,
+              mediaType,
+              imageBase64: Buffer.from(image.bytes).toString("base64"),
+            };
+          } else {
+            const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+            attachment = { name, mediaType, text };
+            if (!transferableAttachment(attachment))
+              return {
+                error:
+                  "Only ordinary UTF-8 text and supported images can move. Check for sensitive text and private paths. This Chat stays here.",
+              } as const;
+          }
           selected.push(attachments.length);
           indexes.set(id, attachments.length);
           attachments.push(attachment);
@@ -447,7 +484,7 @@ export class PersonalThreadMoves {
       } catch {
         return {
           error:
-            "An attachment is unavailable or cannot be read as UTF-8 text. This Chat stays here.",
+            "An attachment is unavailable or cannot be read as UTF-8 text or a supported image. This Chat stays here.",
         } as const;
       }
       byTurn.set(turn.id, selected);
@@ -704,13 +741,21 @@ export class PersonalThreadMoves {
             turn.attachmentIndexes?.map((fileIndex) => {
               const file = initial.conversation.attachments?.[fileIndex];
               if (!file) throw Error("Missing reviewed attachment.");
-              return { turn: index + 1, name: file.name, bytes: Buffer.byteLength(file.text) };
+              return {
+                turn: index + 1,
+                name: file.name,
+                ...("text" in file
+                  ? { bytes: Buffer.byteLength(file.text) }
+                  : { bytes: Buffer.byteLength(file.imageBase64, "base64"), image: true as const }),
+              };
             }) ?? [],
         );
+        const withImages = attachmentReview.some((file) => "image" in file);
         const check = (findBase = false) =>
           send(destination, {
             kind: "check",
             ...(attachmentReview.length ? { withAttachments: true as const } : {}),
+            ...(withImages ? { withImages: true as const } : {}),
             ...chosen,
             ...(findBase ? { findBase: true as const } : {}),
             bytes: snapshot.bytes,
@@ -790,6 +835,10 @@ export class PersonalThreadMoves {
           (snapshot.checkout || peer.reason === "storage")
         )
           return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+        if (withImages && (peer?.status !== "ready" || !peer.canReceiveImages))
+          return refuse(
+            "The destination couldn’t confirm support for images. Check its connection and version. This Chat stays here.",
+          );
         if (attachmentReview.length && (peer?.status !== "ready" || !peer.canReceiveAttachments))
           return refuse(
             "The destination couldn’t confirm attachment support. Check its connection and version. This Chat stays here.",
@@ -1129,6 +1178,7 @@ export class PersonalThreadMoves {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
         if (request.withAttachments && (request.work || request.checkout)) return denied;
+        if (request.withImages && !request.withAttachments) return denied;
         if (request.findBase && (!request.checkout || request.checkout.commits)) return denied;
         if (request.withUntracked && !request.withFiles) return denied;
         if ((request.withFiles || request.offerCodeContinuation) && !request.checkout)
@@ -1153,6 +1203,7 @@ export class PersonalThreadMoves {
             receiveVersion,
             ...chat.providerForMove(),
             ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
+            ...(request.withImages ? { canReceiveImages: true as const } : {}),
           };
         const target = request.work
           ? await work?.target(request.work, request.projectChoice)
@@ -1424,11 +1475,11 @@ export class PersonalThreadMoves {
         // A remote attempt is history only. Even if the computers use identical
         // provider IDs, no destination driver can resume a source session.
         const origin = decodeProviderInstanceId(randomUUID());
-        const attachments = conversation.attachments?.map(({ name, mediaType, text }) => ({
+        const attachments = conversation.attachments?.map((file) => ({
           attachmentId: decodeChatAttachmentId(randomUUID()),
-          displayName: name,
-          mediaType,
-          bytes: Buffer.from(text),
+          displayName: file.name,
+          mediaType: file.mediaType,
+          bytes: attachmentBytes(file),
         }));
         const created = await chat.importMovedThread(
           {

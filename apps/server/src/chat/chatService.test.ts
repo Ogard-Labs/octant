@@ -17156,8 +17156,8 @@ it("refuses Chat retry and resume while the host is draining before an update, i
 });
 
 describe("moving a personal conversation", () => {
-  async function pair() {
-    const laptop = openFixture();
+  async function pair(probe = probeFixture()) {
+    const laptop = openFixture({ probe });
     const box = openFixture();
     const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
     const source = "88000000-0000-4000-8000-000000000001";
@@ -17169,6 +17169,7 @@ describe("moving a personal conversation", () => {
       busy: false,
       startWorkOnCheck: false,
       olderPeer: false,
+      textFilesOnly: false,
       concurrentActivation: false,
       missingStorage: false,
       localVersion: 1,
@@ -17199,6 +17200,9 @@ describe("moving a personal conversation", () => {
           expect(id).toBe(destination);
           if (request.kind === "check" && access.olderPeer && request.withAttachments)
             return undefined;
+          if (request.kind === "check" && access.textFilesOnly) {
+            return receiver().receive(source, { kind: "check", withAttachments: true });
+          }
           if (request.kind === "activate" && access.concurrentActivation) {
             const replies = await Promise.all([
               receiver().receive(source, request),
@@ -17348,6 +17352,55 @@ describe("moving a personal conversation", () => {
     const saved = laptop.service.read(arrived).attachments[0];
     if (!saved) throw Error("Missing returned attachment.");
     expect(Buffer.from(await laptop.service.readAttachment(arrived, saved.id))).toEqual(bytes);
+  });
+  it("reviews the image copy, keeps the original here and refuses an older text-only destination", async () => {
+    const models = probeFixture().models.map((model) => ({
+      ...model,
+      inputModalities: [...model.inputModalities, "image" as const],
+    }));
+    const { laptop, box, access, threadId, send, preview, confirm, command } = await pair(
+      probeFixture({ models }),
+    );
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const original = Buffer.concat([png, Buffer.from("private camera data")]);
+    const image = await laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "photo.png",
+      mediaType: "image/png",
+      bytes: original,
+    });
+    await send(image.id);
+    access.textFilesOnly = true;
+    expect(await preview()).toMatchObject({
+      status: "refused",
+      message: expect.stringMatching(/image/i),
+    });
+    access.textFilesOnly = false;
+    const reviewed = await preview();
+    expect(reviewed).toMatchObject({
+      status: "preview",
+      attachmentReview: [{ turn: 2, name: "photo.png", bytes: png.length, image: true }],
+    });
+    expect(JSON.stringify(reviewed)).not.toContain(png.toString("base64"));
+    const actual = await laptop.service.readAttachmentWithMetadata(threadId, image.id);
+    vi.spyOn(laptop.service, "readAttachmentWithMetadata").mockResolvedValueOnce({
+      ...actual,
+      bytes: png.subarray(0, 20),
+    });
+    expect(await preview()).toMatchObject({ status: "refused" });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    const result = await command(await confirm());
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const copy = box.service.read(id).turns[1]?.attachmentIds[0];
+    if (!copy) throw Error("Missing image");
+    expect(Buffer.from(await box.service.readAttachment(id, copy))).toEqual(png);
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, image.id))).toEqual(original);
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
   });
   it("holds the entire move for private attachment text or a changed attachment after review", async () => {
     const { laptop, box, threadId, send, preview, confirm, command } = await pair();

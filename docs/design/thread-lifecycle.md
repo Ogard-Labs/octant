@@ -180,10 +180,13 @@ Material exceeding the
 key-shaped text and detected private paths stay here to prevent incomplete
 delivery or disclosure. These checks apply regardless of Strict.
 
-Review the name, byte count and turn of each sent text attachment. Only
+Review the name, byte count and turn of each sent attachment. Copy
 ordinary UTF-8 text, JSON, XML and YAML within Chat and signed transfer
-limits can travel. Keep exact bytes and ordering, including line endings
-and any byte order mark. A file referenced twice travels once. Rewound
+limits with exact bytes and ordering, including line endings and any byte
+order mark. For PNG, JPEG, WebP and GIF show that the copy excludes camera
+metadata. Apply the host's image metadata filter before calculating the
+size and digest, keep the original on the source and require the same clean
+image at the destination. A file referenced twice travels once. Rewound
 turns and their files stay here. Refuse the move for a missing file, a
 pending upload, an unsent or unsupported file, an admitted external input,
 or a file excluded by a later text-only continuation. This prevents data

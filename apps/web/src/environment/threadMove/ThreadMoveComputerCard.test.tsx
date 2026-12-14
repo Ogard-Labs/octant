@@ -280,6 +280,7 @@ it.each(["chat", "code", "work"] as const)(
             ? {
                 attachmentReview: [
                   { turn: 1, name: "draft.txt", bytes: 140 },
+                  { turn: 2, name: "photo.png", bytes: 68, image: true },
                   { turn: 3, name: "draft.txt", bytes: 380 },
                 ],
               }
@@ -361,6 +362,7 @@ it.each(["chat", "code", "work"] as const)(
         expect(screen.getByText(/copies.*attachments.*Devbox.*originals stay here/i)).toBeVisible();
         const attachments = screen.getByRole("list", { name: "Attachments to copy" });
         expect(attachments).toHaveTextContent("Turn 1 · draft.txt · 140 B");
+        expect(attachments).toHaveTextContent(/Turn 2 · photo.png · 68 B.*metadata/i);
         expect(attachments).toHaveTextContent("Turn 3 · draft.txt · 380 B");
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
       }

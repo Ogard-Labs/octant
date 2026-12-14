@@ -51,15 +51,16 @@ export function MoveContentReview({
       {attachments?.length ? (
         <>
           <span>
-            Octant copies text attachments with their messages to {result.name}. The originals stay
-            here. The conversation pauses there. Octant checks whether the model can use the files
-            when you send your next message.
+            Octant copies attachments with their messages to {result.name}. The originals stay here.
+            The conversation pauses there. Octant checks whether the model can use the files when
+            you send your next message.
           </span>
           <ul aria-label="Attachments to copy" className="move-thread__list">
-            {attachments.map(({ turn, name, bytes }, index) => (
+            {attachments.map(({ turn, name, bytes, image }, index) => (
               <li key={index}>
                 Turn {turn} · <bdi className="whitespace-pre-wrap">{name}</bdi> ·{" "}
                 {formatBytes(bytes)}
+                {image && " · Camera metadata removed"}
               </li>
             ))}
           </ul>

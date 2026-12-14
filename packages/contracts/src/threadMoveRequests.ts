@@ -343,6 +343,7 @@ export const PersonalMoveResult = Schema.Union([
         Schema.Struct({
           turn: Schema.Int.check(Schema.isGreaterThan(0)),
           name: bounded(255),
+          image: Schema.optional(Schema.Literal(true)),
           bytes: Schema.Int.check(Schema.isGreaterThan(0)),
         }),
       ),
@@ -438,11 +439,18 @@ const movedCommit = Schema.Struct({
   files: Schema.Array(movedFile),
 });
 export type MovedCommit = typeof movedCommit.Type;
-const movedAttachment = Schema.Struct({
+const attachmentMetadata = {
   name: bounded(255),
   mediaType: AnyAttachmentMediaType,
-  text: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES)),
-});
+};
+const attachmentBody = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES),
+);
+const movedAttachment = Schema.Union([
+  Schema.Struct({ ...attachmentMetadata, text: attachmentBody }),
+  Schema.Struct({ ...attachmentMetadata, imageBase64: attachmentBody }),
+]);
 export type MovedAttachment = typeof movedAttachment.Type;
 export const MovedConversation = Schema.Struct({
   attachments: Schema.optional(Schema.Array(movedAttachment).check(Schema.isMinLength(1))),
@@ -552,6 +560,7 @@ export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("check"),
     withAttachments: Schema.optional(Schema.Literal(true)),
+    withImages: Schema.optional(Schema.Literal(true)),
     withFiles: Schema.optional(Schema.Literal(true)),
     withUntracked: Schema.optional(Schema.Literal(true)),
     ...choice,
@@ -633,6 +642,7 @@ export const PersonalMoveReply = Schema.Union([
     phoneRequired: Schema.optional(Schema.Literal(true)),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),
     canReceiveAttachments: Schema.optional(Schema.Literal(true)),
+    canReceiveImages: Schema.optional(Schema.Literal(true)),
     canContinueCode: Schema.optional(Schema.Literal(true)),
     receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),
