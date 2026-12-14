@@ -13,6 +13,7 @@ import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
+import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
 
@@ -80,6 +81,7 @@ export function CountedThreadsScreen(props: {
         items={items}
         onOpen={props.onOpenThread}
       />
+      <ThreadUndo />
     </ScreenBody>
   );
 }

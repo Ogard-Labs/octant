@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
-import { setMobileThreadRest, setMobileUsageResume } from "./mobileThreadRestClient";
+import {
+  restoreArchivedMobileThread,
+  setMobileThreadRest,
+  setMobileUsageResume,
+} from "./mobileThreadRestClient";
 
 const threadId = "60000000-0000-4000-8000-000000000001";
 
@@ -82,5 +86,131 @@ describe("changing a thread's place in the list from the phone", () => {
       { kind: "schedule-code-usage-resume", operationId: "op-1", threadId, expectedVersion: 2 },
       { kind: "schedule-work-usage-resume", turnId: "turn-1", threadId, expectedVersion: 4 },
     ]);
+  });
+
+  it("renames, archives, restores and marks done through the commands the desktop sends", async () => {
+    const { transport, sent } = recordingTransport(
+      () => new Response(JSON.stringify({ message: "No." }), { status: 400 }),
+    );
+    const send = (
+      mode: "chat" | "work" | "code",
+      action: Parameters<typeof setMobileThreadRest>[0]["action"],
+    ) => setMobileThreadRest({ transport, row: { mode, threadId, version: 5 }, action });
+    await send("chat", { kind: "rename", title: "New name" });
+    await send("work", { kind: "archive" });
+    await send("code", { kind: "unarchive" });
+    await send("code", { kind: "mark-done" });
+    expect(sent.map((entry) => [entry.path, entry.body])).toEqual([
+      [
+        "/api/chat/commands",
+        { kind: "rename-chat-thread", title: "New name", threadId, expectedVersion: 5 },
+      ],
+      [
+        "/api/work/threads/commands",
+        {
+          kind: "change-work-thread-lifecycle",
+          lifecycle: "archived",
+          threadId,
+          expectedVersion: 5,
+        },
+      ],
+      [
+        "/api/code/commands",
+        { kind: "change-code-thread-lifecycle", lifecycle: "active", threadId, expectedVersion: 5 },
+      ],
+      ["/api/code/commands", { kind: "mark-code-thread-done", threadId, expectedVersion: 5 }],
+    ]);
+  });
+
+  it("refuses Mark done on a Work thread without asking the host, which needs its delivery target", async () => {
+    const { transport, sent } = recordingTransport(() => new Response("{}"));
+    const result = await setMobileThreadRest({
+      transport,
+      row: { mode: "work", threadId, version: 1 },
+      action: { kind: "mark-done" },
+    });
+    expect(sent).toEqual([]);
+    expect(result.status).toBe("refused");
+  });
+
+  it("shows the host's refusal when an archive carries a stale version", async () => {
+    const { transport } = recordingTransport(() => new Response("{}", { status: 409 }));
+    const result = await setMobileThreadRest({
+      transport,
+      row: { mode: "chat", threadId, version: 2 },
+      action: { kind: "archive" },
+    });
+    expect(result).toEqual({
+      status: "refused",
+      message: "The thread changed on the host. Refresh and try again.",
+    });
+  });
+
+  it("restores an archived thread with the version the archive now holds", async () => {
+    const { transport, sent } = recordingTransport(
+      () => new Response(JSON.stringify({ message: "No." }), { status: 400 }),
+    );
+    await restoreArchivedMobileThread({
+      transport,
+      row: { mode: "code", threadId },
+      readArchive: async () => ({
+        rows: [
+          {
+            hostId: "h",
+            mode: "code",
+            threadId,
+            title: "t",
+            status: "active",
+            freshness: "",
+            version: 9,
+          },
+        ],
+      }),
+    });
+    expect(sent.map((entry) => entry.body)).toEqual([
+      { kind: "change-code-thread-lifecycle", lifecycle: "active", threadId, expectedVersion: 9 },
+    ]);
+    const gone = await restoreArchivedMobileThread({
+      transport,
+      row: { mode: "code", threadId },
+      readArchive: async () => ({ rows: [] }),
+    });
+    expect(gone.status).toBe("refused");
+  });
+
+  it("restores an archived thread without reading the computer's list when the archive named the new version", async () => {
+    const { transport, sent } = recordingTransport(
+      () => new Response(JSON.stringify({ message: "No." }), { status: 400 }),
+    );
+    await restoreArchivedMobileThread({
+      transport,
+      row: { mode: "code", threadId, version: 12 },
+      readArchive: async () => {
+        throw new Error("The thread list is not read.");
+      },
+    });
+    expect(sent.map((entry) => entry.body)).toEqual([
+      { kind: "change-code-thread-lifecycle", lifecycle: "active", threadId, expectedVersion: 12 },
+    ]);
+  });
+
+  it("reports the version a Code archive left the thread at", async () => {
+    const { transport } = recordingTransport(
+      () =>
+        new Response(
+          JSON.stringify({
+            kind: "thread-lifecycle-changed",
+            threadId,
+            lifecycle: "archived",
+            version: 9,
+          }),
+        ),
+    );
+    const result = await setMobileThreadRest({
+      transport,
+      row: { mode: "code", threadId, version: 8 },
+      action: { kind: "archive" },
+    });
+    expect(result).toEqual({ status: "done", version: 9 });
   });
 });

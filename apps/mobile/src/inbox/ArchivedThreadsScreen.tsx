@@ -102,16 +102,19 @@ export function ArchivedThreadsScreen(props: {
         reaches.some((reach) => reach.kind === "unanswered") ||
           pages.some((entry) => entry === undefined),
       );
+      // A first page starts the list over; a further page adds to it.
       setRows((current) => {
         const keyOf = (row: MobileInboxRow) => `${row.hostId}:${row.mode}:${row.threadId}`;
-        const seen = new Set(current.map(keyOf));
+        const seen = new Set(from === undefined ? [] : current.map(keyOf));
         const loaded = pages
           .flatMap((entry) => entry?.page.rows ?? [])
           .filter((row) => !seen.has(keyOf(row)));
-        return [...current, ...loaded].sort((a, b) => (a.freshness < b.freshness ? 1 : -1));
+        return [...(from === undefined ? [] : current), ...loaded].sort((a, b) =>
+          a.freshness < b.freshness ? 1 : -1,
+        );
       });
       setCursors((current) => {
-        const next = new Map(current);
+        const next = new Map(from === undefined ? [] : current);
         for (const entry of pages) {
           if (entry === undefined) continue;
           if (entry.page.next === undefined) next.delete(entry.hostId);
@@ -137,6 +140,12 @@ export function ArchivedThreadsScreen(props: {
   const loadMore = useCallback(() => {
     void read(cursors, new AbortController().signal);
   }, [cursors, read]);
+  // A row's action changed what the computer archives (Unarchive took a thread
+  // out, Rename gave one a new title and version), so the archive is read
+  // again from its newest page; the rows shown stay until it answers.
+  const readAgain = useCallback(() => {
+    void read(undefined, new AbortController().signal);
+  }, [read]);
 
   const styles = useMemo(
     () => StyleSheet.create({ content: { paddingTop: space.sm, paddingBottom: space.xl } }),
@@ -163,7 +172,12 @@ export function ArchivedThreadsScreen(props: {
           </>
         ) : null}
         {rows.length > 0 ? (
-          <ThreadGroup onOpen={props.onOpenThread} rows={rows} testID="mobile-archived-list" />
+          <ThreadGroup
+            onChanged={readAgain}
+            onOpen={props.onOpenThread}
+            rows={rows}
+            testID="mobile-archived-list"
+          />
         ) : null}
         {cursors.size > 0 ? (
           <ListRow

@@ -145,6 +145,8 @@ import { ResumeBar, type ResumeOffer } from "./thread/ResumeBar";
 import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { nextThreadNeedingYou } from "./inboxFilters";
+import { NextThreadBar, useJustAnswered } from "./NextThreadBar";
 import { useOutbox } from "../outbox/OutboxContext";
 import { WaitingMessages } from "../outbox/WaitingMessages";
 import { QueuedMessages } from "./thread/QueuedMessages";
@@ -1503,8 +1505,30 @@ export function ThreadScreen(props: ThreadScreenProps) {
     followReturn.current = false;
     void listRef.current?.scrollToEnd({ animated: false });
   }, [livePage]);
+  const nextThread = useMemo(
+    () =>
+      nextThreadNeedingYou(allThreadRows, selected, {
+        reachable: (id) => {
+          const known = health.find((entry) => entry.hostId === id);
+          return known === undefined || known.kind === "ready";
+        },
+      }),
+    [allThreadRows, health, selected],
+  );
+  const justAnswered = useJustAnswered(
+    selected === undefined
+      ? undefined
+      : allThreadRows.find(
+          (row) =>
+            row.hostId === selected.hostId &&
+            row.mode === selected.mode &&
+            row.threadId === selected.threadId,
+        ),
+  );
+  const onOpenThread = props.onOpenThread;
   useThreadKeyboardShortcuts(
     {
+      nextWaitingThread: nextThread === undefined ? undefined : () => onOpenThread(nextThread),
       toggleInspector:
         offlineDemo || transport === undefined || saved.shown !== undefined
           ? undefined
@@ -1516,7 +1540,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // or Command-Return there would send this one's draft.
     props.stageBar?.onCloseBeside === undefined,
   );
-  const hasStageBar = props.stageBar !== undefined;
+  // On the workbench the bar floats over the transcript, which scrolls under
+  // it. The Next bar sits in the page's flow, so while it shows the page makes
+  // room for the floating bar and the transcript starts below the Next bar:
+  // on an iPad the floating bar covered the Next bar and took its taps.
+  const nextShown = nextThread !== undefined && !fullView;
+  const underStageBar = props.stageBar !== undefined && !nextShown;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const styles = useMemo(
     () =>
@@ -1533,8 +1562,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
         content: {
           paddingLeft: mobileSpacing.md,
           paddingRight: mobileSpacing.md,
-          // On the workbench the bar floats over the transcript, which starts below it.
-          paddingTop: !hasStageBar
+          // Under the floating bar the transcript starts below it.
+          paddingTop: !underStageBar
             ? mobileSpacing.sm
             : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           paddingBottom: mobileSpacing.xl,
@@ -1639,7 +1668,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         listEnds: { gap: mobileSpacing.sm },
         floatingView: {
           position: "absolute",
-          top: !hasStageBar
+          top: !underStageBar
             ? mobileSpacing.sm
             : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           right: mobileSpacing.md,
@@ -1673,7 +1702,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           fontWeight: "500",
         },
       }),
-    [colors, hasStageBar, stageBarTopInset],
+    [colors, stageBarTopInset, underStageBar],
   );
 
   const inspectorPanel =
@@ -1976,9 +2005,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
         ) : (
           <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
         )}
-        {props.stageBar !== undefined && fullView ? (
+        {props.stageBar !== undefined && (fullView || nextShown) ? (
           <View style={{ height: (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT }} />
         ) : null}
+        {nextThread === undefined || fullView ? null : (
+          <NextThreadBar
+            answered={justAnswered}
+            next={nextThread}
+            onOpen={() => onOpenThread(nextThread)}
+          />
+        )}
 
         {/* A view replaces the transcript, so while one is open a single chip
           leads back; the views themselves are chosen in the views and panes

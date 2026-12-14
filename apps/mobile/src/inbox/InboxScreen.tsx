@@ -14,7 +14,8 @@ import { FilterChips } from "../ui/FilterChips";
 import { GroupHeading } from "../ui/GroupHeading";
 import { inboxFilterCounts, MOBILE_INBOX_FILTERS, rowsForInboxFilter } from "./inboxFilters";
 import { EmptyPlace } from "../ui/EmptyPlace";
-import { useMobileThreads } from "./MobileThreadsContext";
+import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
+import { threadMatchesQuery } from "./agentsListPresentation";
 import { useFollowThreadList } from "./useFollowThreadList";
 import {
   buildRecentNotificationsSnapshot,
@@ -25,6 +26,7 @@ import {
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
+import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
@@ -41,6 +43,7 @@ export function InboxScreen(props: {
   const { colors } = useTheme();
   const { environment, hosts, transports } = useMobileSession();
   const { rows, loading, refreshIfStale } = useMobileThreads();
+  const { hostLabel, projectName } = useMobileThreadActions();
   useFollowThreadList();
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, filter }, keep] = usePlaceList(livePlaceListState.inbox);
@@ -69,11 +72,10 @@ export function InboxScreen(props: {
 
   const counts = useMemo(() => inboxFilterCounts(rows), [rows]);
   const shown = useMemo(() => {
-    const wanted = query.trim().toLowerCase();
-    return rowsForInboxFilter(rows, filter).filter(
-      (row) => wanted.length === 0 || row.title.toLowerCase().includes(wanted),
+    return rowsForInboxFilter(rows, filter).filter((row) =>
+      threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }),
     );
-  }, [filter, query, rows]);
+  }, [filter, hostLabel, projectName, query, rows]);
 
   const listItems = useMemo(
     () =>
@@ -293,6 +295,7 @@ export function InboxScreen(props: {
         kept={livePlaceListState.inbox}
         selectedKey={props.selectedKey}
       />
+      <ThreadUndo />
     </ScreenBody>
   );
 }

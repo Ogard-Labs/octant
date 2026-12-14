@@ -936,6 +936,12 @@ thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
 
+A heading-wide settle (the phone's **Settle all N** on Ready for review and
+Idle) sends one settle command per thread, one after another, so each thread's
+own refusals and version apply and a running or asking thread is refused in the
+host's words; it has one Undo that re-opens exactly the threads that settled.
+It adds no host command, and the settle rules above are unchanged.
+
 **A thread is not settled before its side tasks and child work are done**
 (maintainer decision, 2026-11-25). The host decides this for every way of
 settling, in Chat, Work and Code: a person's Settle is refused with a sentence

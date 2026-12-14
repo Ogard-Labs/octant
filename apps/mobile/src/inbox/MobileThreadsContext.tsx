@@ -50,6 +50,7 @@ import {
   isUnread,
   listedThreadsByHostMode,
   markRead,
+  markUnread,
   parseReadCursors,
   pruneReadCursors,
   seedRead,
@@ -85,6 +86,16 @@ export interface MobileProjectRecord {
  * counts, Threads and Inbox show the same rows, so a number and the list it
  * opens cannot come from two reads that disagree.
  */
+/**
+ * What one Undo takes back: the threads a settle put away (re-opened) or an
+ * archive removed (restored), said as the notice says it.
+ */
+export interface UndoableChange {
+  readonly verb: "settled" | "archived";
+  readonly text: string;
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+}
+
 export interface MobileThreads extends MobileThreadActions {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly failures: ReadonlyArray<MobileInboxHostFailure>;
@@ -92,8 +103,8 @@ export interface MobileThreads extends MobileThreadActions {
   readonly loading: boolean;
   /** The person has this thread open, or (with none) has left it. */
   readonly reading: (row: MobileInboxRow | undefined) => void;
-  /** The thread Undo would take back. */
-  readonly undoable: MobileInboxRow | undefined;
+  /** The change Undo would take back. */
+  readonly undoable: UndoableChange | undefined;
   readonly clearUndo: () => void;
   /**
    * The transcript and pull request pages last read, sealed on the phone so
@@ -121,8 +132,10 @@ export interface MobileThreadActions {
    * seconds old. The thread just left is marked read either way.
    */
   readonly refreshIfStale: () => Promise<void>;
-  /** A thread was just settled, which the person may still take back. */
-  readonly settled: (row: MobileInboxRow) => void;
+  /** Threads were just settled or archived, which the person may still take back. */
+  readonly offerUndo: (change: UndoableChange) => void;
+  /** Marks a thread read or unread on this phone only; no computer is told. */
+  readonly setRead: (row: MobileInboxRow, read: boolean) => void;
   readonly transportFor: (hostId: string) => MobileRemoteTransport | undefined;
   readonly hostLabel: (hostId: string) => string;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
@@ -475,6 +488,17 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       ];
     open.current = row;
     if (row !== undefined) setCursors((current) => markRead(current, row));
+  }, []);
+  const setRead = useCallback((row: MobileInboxRow, read: boolean) => {
+    if (read) {
+      setCursors((current) => markRead(current, row));
+      return;
+    }
+    // A thread on screen is read again by the next list read, which would undo this.
+    if (open.current !== undefined && rowKey(open.current) === rowKey(row))
+      open.current = undefined;
+    left.current = left.current.filter((entry) => rowKey(entry) !== rowKey(row));
+    setCursors((current) => markUnread(current, row));
   }, []);
   const readThrough = useCallback((result: ReadonlyArray<MobileInboxRow>, final = true) => {
     const seen = new Set(
@@ -1130,8 +1154,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     return shown.current.rows;
   }, [cursors, listed]);
   const [drafts] = useState(() => (keeps ? liveThreadDrafts : createThreadDrafts()));
-  const [undoable, settled] = useState<MobileInboxRow | undefined>();
-  const clearUndo = useCallback(() => settled(undefined), []);
+  const [undoable, offerUndo] = useState<UndoableChange | undefined>();
+  const clearUndo = useCallback(() => offerUndo(undefined), []);
   // Steady, so the thread that notes what was said is not asked again for it.
   const hostsNow = useRef(hosts);
   useEffect(() => {
@@ -1187,7 +1211,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     return {
       refresh,
       refreshIfStale,
-      settled,
+      offerUndo,
+      setRead,
       transportFor: (hostId) => transports.find((entry) => entry.hostId === hostId),
       noteStanding,
       follow,
@@ -1218,6 +1243,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     providers,
     refresh,
     refreshIfStale,
+    setRead,
     standings,
     transports,
   ]);

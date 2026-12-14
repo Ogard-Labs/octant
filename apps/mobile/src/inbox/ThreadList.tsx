@@ -7,6 +7,7 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { ListRow } from "../ui/NativeChrome";
 import { MOBILE_COPY } from "../copy";
 import { ThreadRow } from "./ThreadRow";
+import { useSettleAll, useSettleableRows } from "./useSettleAll";
 import type { ThreadListItem } from "./threadArrangement";
 import {
   useKeptListScroll,
@@ -52,14 +53,26 @@ export function ThreadList(props: {
   const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
+  const settleAll = useSettleAll();
+  const settleable = useSettleableRows();
   const drawn = useRef<ReactElement | undefined>(undefined);
   const renderItem = useCallback(
-    ({ item }: { readonly item: ThreadListItem }) =>
-      item.kind === "heading" ? (
+    ({ item }: { readonly item: ThreadListItem }) => {
+      const settleRows =
+        item.kind === "heading" && item.settleRows !== undefined ? settleable(item.settleRows) : [];
+      return item.kind === "heading" ? (
         <GroupHeading
           folded={item.folded}
           inset={inset}
           label={item.label}
+          action={
+            settleRows.length < 2 || item.folded
+              ? undefined
+              : {
+                  label: `Settle all ${settleRows.length}`,
+                  onPress: () => settleAll(settleRows),
+                }
+          }
           onToggle={
             item.foldable && onToggleGroup !== undefined
               ? () => onToggleGroup(item.groupId)
@@ -83,8 +96,9 @@ export function ThreadList(props: {
           row={item.row}
           selected={selectedKey !== undefined && selectedKey === item.key}
         />
-      ),
-    [inset, onOpen, onShowOlderSettled, onToggleGroup, selectedKey],
+      );
+    },
+    [inset, onOpen, onShowOlderSettled, onToggleGroup, selectedKey, settleAll, settleable],
   );
   if (!focused && drawn.current !== undefined) return drawn.current;
   drawn.current = (

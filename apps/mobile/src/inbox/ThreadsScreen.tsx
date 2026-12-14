@@ -18,7 +18,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListRow, ListSection } from "../ui/NativeChrome";
-import { searchHitsBesideList } from "./agentsListPresentation";
+import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
@@ -31,6 +31,7 @@ import {
   arrangeMobileThreads,
   flattenThreadGroups,
   MOBILE_THREAD_ARRANGEMENTS,
+  offersSettleAll,
   type MobileThreadArrangement,
 } from "./threadArrangement";
 import { threadModeIcon } from "./threadRowPresentation";
@@ -83,7 +84,7 @@ export function ThreadsScreen(props: {
     isScratchProject,
     olderSettled,
   } = useMobileThreads();
-  const { loadOlderSettled } = useMobileThreadActions();
+  const { loadOlderSettled, hostLabel } = useMobileThreadActions();
   useFollowThreadList();
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
@@ -128,13 +129,12 @@ export function ThreadsScreen(props: {
       ? "all"
       : project;
   const shown = useMemo(() => {
-    const wanted = query.trim().toLowerCase();
     return filterThreads(rows, {
       mode: props.mode,
       hostId: inboxHostFilter,
       project: heldProject,
-    }).filter((row) => wanted.length === 0 || row.title.toLowerCase().includes(wanted));
-  }, [heldProject, inboxHostFilter, props.mode, query, rows]);
+    }).filter((row) => threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }));
+  }, [heldProject, hostLabel, inboxHostFilter, projectName, props.mode, query, rows]);
   const groups = useMemo(
     () =>
       arrangeMobileThreads({
@@ -151,9 +151,13 @@ export function ThreadsScreen(props: {
         groups.map((group, index) => ({
           id: group.id,
           // A row's own state says what Status puts first; a Project's or a
-          // day's name is nowhere else.
+          // day's name is nowhere else. A first group that offers Settle all
+          // keeps its heading, which is where the action is drawn.
           label:
-            index === 0 && !SHELVES.has(group.id) && props.arrangement === "status"
+            index === 0 &&
+            !SHELVES.has(group.id) &&
+            props.arrangement === "status" &&
+            !offersSettleAll(group.id, group.rows.length)
               ? undefined
               : formatScreenshotSafeLabel(group.label),
           rows: group.rows,

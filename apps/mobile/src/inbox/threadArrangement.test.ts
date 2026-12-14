@@ -1,6 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
-import { arrangeMobileThreads, flattenThreadGroups } from "./threadArrangement";
+import { arrangeMobileThreads, flattenThreadGroups, offersSettleAll } from "./threadArrangement";
 
 const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
   hostId: "host-1",
@@ -26,16 +26,42 @@ describe("arranging a mode's threads on the phone", () => {
         row("running", { live: "working" }),
         row("asks", { live: "needs-input" }),
         row("pinned-and-asks", { pinned: true, live: "needs-input" }),
-        row("review", { mode: "code", reviewState: "pending" }),
+        row("finished", { unread: true }),
+        row("waits", { mode: "code", waitingSince: "2026-11-14T08:00:00.000Z" }),
       ],
     });
     expect(names(groups)).toEqual([
       ["Pinned", ["pinned-and-asks"]],
-      ["Needs input", ["asks"]],
-      ["Ready for review", ["review"]],
+      ["Needs you", ["asks"]],
+      ["Ready for review", ["finished"]],
+      ["Waiting", ["waits"]],
       ["Idle", ["idle"]],
       ["Working", ["running"]],
     ]);
+  });
+
+  it("lists a finished turn under Ready for review until it is opened, and under Idle after", () => {
+    const status = (unread: boolean) =>
+      names(
+        arrangeMobileThreads({
+          arrangement: "status",
+          projectName: () => undefined,
+          rows: [row("turn", { unread })],
+        }),
+      );
+    expect(status(true)).toEqual([["Ready for review", ["turn"]]]);
+    expect(status(false)).toEqual([["Idle", ["turn"]]]);
+  });
+
+  it("lists a thread waiting on its pull request under Waiting, not Idle", () => {
+    const groups = arrangeMobileThreads({
+      arrangement: "status",
+      projectName: () => undefined,
+      rows: [
+        row("on its pull request", { mode: "code", waitingSince: "2026-11-14T08:00:00.000Z" }),
+      ],
+    });
+    expect(names(groups)).toEqual([["Waiting", ["on its pull request"]]]);
   });
 
   it("keeps running threads at the foot of Status and Activity, and in place under their Project", () => {
@@ -107,7 +133,7 @@ describe("arranging a mode's threads on the phone", () => {
       ],
     });
     expect(names(groups)).toEqual([
-      ["Needs input", ["asleep-but-asks"]],
+      ["Needs you", ["asleep-but-asks"]],
       ["Idle", ["open"]],
       ["Snoozed", ["asleep"]],
       ["Settled", ["done"]],
@@ -196,5 +222,43 @@ describe("flattening grouped threads into one virtualized list", () => {
     expect(flattenThreadGroups([group("a", "A", ["t1"])], undefined, 7).at(-1)).toMatchObject({
       kind: "row",
     });
+  });
+});
+
+describe("settling a whole heading", () => {
+  it("offers Settle all on Ready for review and Idle, with the threads it would settle", () => {
+    const groups = arrangeMobileThreads({
+      arrangement: "status",
+      projectName: () => undefined,
+      rows: [
+        row("finished one", { unread: true }),
+        row("finished two", { unread: true }),
+        row("quiet one"),
+        row("asks", { live: "needs-input" }),
+        row("asks too", { live: "needs-input" }),
+      ],
+    });
+    const items = flattenThreadGroups(
+      groups.map((group) => ({ ...group, folded: false, foldable: true })),
+    );
+    const settleRows = (id: string) =>
+      items.flatMap((item) =>
+        item.kind === "heading" && item.groupId === id
+          ? [item.settleRows?.map((entry) => entry.threadId)]
+          : [],
+      );
+    expect(settleRows("ready-for-review")).toEqual([["finished one", "finished two"]]);
+    // One thread is just a swipe.
+    expect(settleRows("idle")).toEqual([undefined]);
+    expect(settleRows("needs-input")).toEqual([undefined]);
+  });
+});
+
+describe("offering Settle all on the first Status group", () => {
+  it("offers it on Ready for review or Idle, which Status may put first, when there is more than one thread", () => {
+    expect(offersSettleAll("ready-for-review", 2)).toBe(true);
+    expect(offersSettleAll("idle", 5)).toBe(true);
+    expect(offersSettleAll("idle", 1)).toBe(false);
+    expect(offersSettleAll("needs-input", 4)).toBe(false);
   });
 });
