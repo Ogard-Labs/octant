@@ -39,6 +39,10 @@ Core built foundation:
   [pull request access](design/pull-requests.md#sharing-a-pull-request-between-personal-computers)
   separately. Paired browsers support host administration. The iOS and
   Android apps are companion clients.
+- **[Move a thread](design/hub-and-spokes.md#moving-a-personal-conversation)**
+  — take an idle Chat, Work or Code thread to another of your own approved
+  computers. The source stays read-only after release. Prepare several
+  moves before shutting down or send a separate Git handover.
 
 ## Planned tracks (in Linear)
 
