@@ -207,7 +207,7 @@ const ENVIRONMENT_PREFERENCES_TOOL_DEFINITION: ProviderToolDefinition = {
 export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ENVIRONMENT_TOOL_NAME,
   description:
-    "Read this host's identity, linked computers, and environment-wide preferences, update preferences, ask the person to link a computer, or forget one. read is Plan-safe and the rest are refused in Plan; update-preferences and forget ask only under Strict below Full access, and link always asks the person with a card. Call operation help for usage.",
+    "Read host identity, direct links and preferences. Plan allows read and help only. Outside Plan, update-preferences and forget ask only under Strict below Full access. Link always asks the person. Call help for details.",
   inputSchema: {
     type: "object",
     properties: {
