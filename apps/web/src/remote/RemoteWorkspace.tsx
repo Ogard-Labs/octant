@@ -962,6 +962,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly serviceOffers?: RemoteProductClients["serviceOffers"];
     readonly imageResults?: RemoteProductClients["imageResults"];
     readonly folderBrowse?: RemoteProductClients["folderBrowse"];
+    readonly github?: RemoteProductClients["github"];
+    readonly githubClone?: RemoteProductClients["githubClone"];
     readonly browserAutomation?: RemoteProductClients["browserAutomation"];
     /** Absent where the Files panel is not offered (a desktop window's paired computer). */
     readonly codeFileListing?: RemoteProductClients["codeFileListing"];
@@ -1287,6 +1289,12 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
             {...(props.actsAsHostPerson && props.clients.folderBrowse !== undefined
               ? { folderBrowse: props.clients.folderBrowse }
               : {})}
+            {...(props.actsAsHostPerson &&
+            props.clients.github !== undefined &&
+            props.clients.githubClone !== undefined
+              ? { github: { client: props.clients.github, cloneClient: props.clients.githubClone } }
+              : {})}
+            {...(props.hostName === undefined ? {} : { hostName: props.hostName })}
             {...(props.actsAsHostPerson && props.onCloneFromThisComputer !== undefined
               ? { onCloneFromThisComputer: props.onCloneFromThisComputer }
               : {})}

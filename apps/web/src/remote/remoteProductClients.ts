@@ -65,6 +65,11 @@ import {
   createFolderBrowseClient,
   type FolderBrowseClient,
 } from "@octant/client-runtime/folder-browse-client";
+import { createGithubClient, type GithubClient } from "@octant/client-runtime/github-client";
+import {
+  createGithubCloneClient,
+  type GithubCloneClient,
+} from "@octant/client-runtime/github-clone-client";
 import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
 import {
   createProjectBrowserClient,
@@ -312,6 +317,12 @@ export interface RemoteProductClients {
   readonly project: ProjectClient;
   /** The host's folders, for a new Project there; the host admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
+  /**
+   * The host's GitHub accounts and clone queue, for cloning repositories there;
+   * the host admits only its own person and runs the clones itself.
+   */
+  readonly github?: GithubClient;
+  readonly githubClone?: GithubCloneClient;
   readonly provider: ProviderClient;
   readonly workThread: WorkThreadClient;
   readonly workTurn: WorkTurnClient;
@@ -598,6 +609,8 @@ export function createRemoteProductClients(
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),
     folderBrowse: createFolderBrowseClient(port),
+    github: createGithubClient(port),
+    githubClone: createGithubCloneClient(port),
     provider: createProviderClient(port),
     workThread: createWorkThreadClient(port),
     workTurn: createWorkTurnClient(port),

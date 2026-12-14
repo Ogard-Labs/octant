@@ -907,6 +907,13 @@ export const ProjectCommand = Schema.Union([
      * the bind-without-Git behavior.
      */
     initializeGit: Schema.optional(Schema.Boolean),
+    /**
+     * When true and an active Code Project already holds the chosen folder,
+     * nothing is created and the result names that Project. Adding several
+     * folders at once sets it, so a folder added before is not added twice;
+     * one folder chosen on its own still makes a new Project as before.
+     */
+    skipIfAlreadyAProject: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("ensure-default-project"),
@@ -1170,6 +1177,8 @@ export const ProjectCommandResult = Schema.Union([
     project: WorkProject,
   }),
   Schema.Struct({ kind: Schema.Literal("code-project-created"), project: CodeProject }),
+  /** `skipIfAlreadyAProject` found this active Code Project on the folder; nothing changed. */
+  Schema.Struct({ kind: Schema.Literal("code-project-already-added"), project: CodeProject }),
   Schema.Struct({
     kind: Schema.Literal("default-project-ensured"),
     project: BoundProject,

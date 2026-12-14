@@ -42,6 +42,12 @@ import { createProjectClient, type ProjectClient } from "@octant/client-runtime/
 import type { OctantMode } from "@octant/contracts/modes";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
+import {
+  addFoldersInSlots,
+  describeFolderAdds,
+  type FolderAddOutcome,
+  type ReceiptedFolder,
+} from "./addSeveralFolders";
 
 const PROJECT_UNAVAILABLE = "Octant Project service is unavailable.";
 const PROJECT_CHANGED_ELSEWHERE = "The Project changed in another window. Review it and try again.";
@@ -904,6 +910,62 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
+   * Makes each receipted folder its own Code Project, named after the folder.
+   * The host skips a folder an active Code Project already holds and names
+   * that Project instead, so adding a folder twice changes nothing.
+   */
+  async function addCodeFolders(
+    folders: ReadonlyArray<ReceiptedFolder>,
+    hostId: HostId = LOCAL_HOST_ID,
+    initializeGit = false,
+  ): Promise<ReadonlyArray<FolderAddOutcome>> {
+    setErrorMessage(undefined);
+    const outcomes = await addFoldersInSlots(folders, async (folder) => {
+      try {
+        const result = await fallbackClient.executeProject({
+          kind: "create-code-project",
+          projectId: decodeProjectId(crypto.randomUUID()),
+          expectedVersion: 0 as AggregateVersion,
+          name: folder.displayName,
+          hostId,
+          receiptId: decodeBindingReceiptId(folder.receiptId),
+          skipIfAlreadyAProject: true,
+          ...(initializeGit ? { initializeGit: true } : {}),
+        });
+        if (result.kind === "code-project-created") {
+          return {
+            status: "added",
+            displayName: folder.displayName,
+            projectId: result.project.id,
+          } as const;
+        }
+        if (result.kind === "code-project-already-added") {
+          return {
+            status: "already-added",
+            displayName: folder.displayName,
+            projectId: result.project.id,
+            projectName: result.project.name,
+          } as const;
+        }
+        return {
+          status: "failed",
+          displayName: folder.displayName,
+          message: PROJECT_UNAVAILABLE,
+        } as const;
+      } catch (error) {
+        return {
+          status: "failed",
+          displayName: folder.displayName,
+          message: failureMessage(error, PROJECT_UNAVAILABLE),
+        } as const;
+      }
+    });
+    if (outcomes.some((outcome) => outcome.status === "added")) await load("retry");
+    if (mounted.current) announce(describeFolderAdds(outcomes));
+    return outcomes;
+  }
+
+  /**
    * The Project a thread starts in when nobody chose one. The host provisions
    * it under the default folder on first use and hands back the same one after,
    * so the result is the Project to select, created or not.
@@ -1396,6 +1458,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     availabilityByProject,
     client: fallbackClient,
     create,
+    addCodeFolders,
     createScratch,
     ensureDefault,
     promoteScratch,

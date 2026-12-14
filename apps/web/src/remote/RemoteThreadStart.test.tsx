@@ -389,6 +389,147 @@ describe("starting a Code thread from a browser the host's own person paired", (
     expect(browse).toHaveBeenCalledWith(expect.objectContaining({ hostId: "local", mode: "code" }));
   });
 
+  it("adds several folders on that computer as its own Code Projects in one pick", async () => {
+    const commands: Array<ProjectCommand> = [];
+    const browse = vi.fn<FolderBrowseClient["browse"]>(async () =>
+      decodeFolderBrowseResult({
+        candidates: [
+          {
+            candidateId: "80000000-0000-4000-8000-0000000000c1",
+            displayName: "api",
+            isGitRepository: true,
+            isSelectable: true,
+          },
+          {
+            candidateId: "80000000-0000-4000-8000-0000000000c2",
+            displayName: "web",
+            isGitRepository: true,
+            isSelectable: true,
+          },
+        ],
+        breadcrumbs: [],
+        hasMore: false,
+        browsedAt: "2026-11-20T09:00:00.000Z",
+      }),
+    );
+    const select = vi.fn<FolderBrowseClient["select"]>(async (request) =>
+      decodeFolderSelectionResult({
+        receiptId: String(request.candidateId).endsWith("c1")
+          ? "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          : "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+        displayName: String(request.candidateId).endsWith("c1") ? "api" : "web",
+        selectedAt: "2026-11-20T09:00:01.000Z",
+      }),
+    );
+    const projectClient = {
+      bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+      executeProject: vi.fn(async (command: ProjectCommand) => {
+        commands.push(command);
+        return {
+          kind: "code-project-created",
+          project: { ...project, id: command.projectId },
+        };
+      }),
+    } as unknown as ProjectClient;
+    const controller = {
+      bootstrap: { settings },
+      execute: vi.fn(async () => undefined),
+      lastExecuteError: { current: undefined },
+      startThreadTurn: vi.fn(async () => true),
+    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    const user = userEvent.setup();
+    render(
+      <RemoteCodeThreadStart
+        codeClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        }
+        connected
+        controller={controller}
+        folderBrowse={{ browse, select }}
+        onCreated={() => undefined}
+        projectClient={projectClient}
+        providerGroups={[]}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Add several folders on this computer as Projects",
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Choose folders…" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Tick the 2 Git repositories here" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add 2 folders" }));
+
+    expect(await screen.findByText("2 Code Projects added.")).toBeVisible();
+    expect(commands).toHaveLength(2);
+    for (const command of commands) {
+      expect(command).toMatchObject({
+        kind: "create-code-project",
+        hostId: "local",
+        skipIfAlreadyAProject: true,
+        initializeGit: true,
+      });
+    }
+    expect(commands.map((command) => ("name" in command ? command.name : ""))).toEqual([
+      "api",
+      "web",
+    ]);
+  });
+
+  it("clones GitHub repositories on that computer with its own accounts and clone queue", async () => {
+    const readCatalogue = vi.fn(async () => ({
+      kind: "repositories",
+      page: { rows: [], sort: "pushed-desc", hasNextPage: false, freshness: { status: "fresh" } },
+    }));
+    const listOperations = vi.fn(async () => ({ operations: [] }));
+    const github = {
+      client: {
+        authenticationSnapshot: vi.fn(),
+        executeAuthenticationCommand: vi.fn(),
+        readCatalogue,
+        recordRecentRepository: vi.fn(async () => ({ kind: "recent-repositories", rows: [] })),
+      },
+      cloneClient: { execute: vi.fn(), listOperations },
+    } as unknown as NonNullable<Parameters<typeof RemoteCodeThreadStart>[0]["github"]>;
+    const projectClient = {
+      bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+      executeProject: vi.fn(),
+    } as unknown as ProjectClient;
+    const controller = {
+      bootstrap: { settings },
+      execute: vi.fn(async () => undefined),
+      lastExecuteError: { current: undefined },
+      startThreadTurn: vi.fn(async () => true),
+    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    const user = userEvent.setup();
+    render(
+      <RemoteCodeThreadStart
+        codeClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        }
+        connected
+        controller={controller}
+        folderBrowse={{ browse: vi.fn(), select: vi.fn() }}
+        github={github}
+        hostName="devbox"
+        onCreated={() => undefined}
+        projectClient={projectClient}
+        providerGroups={[]}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Clone GitHub repositories onto this computer" }),
+    );
+
+    expect(await screen.findByRole("dialog", { name: "Clone repositories" })).toBeVisible();
+    await waitFor(() => expect(readCatalogue).toHaveBeenCalled());
+    expect(listOperations).toHaveBeenCalled();
+  });
+
   it("shows Clone from this computer only when the window acts as that computer's own person", async () => {
     const projectClient = {
       bootstrap: async () => ({

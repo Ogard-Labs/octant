@@ -1435,6 +1435,7 @@ function LaunchedShell(
     undefined,
   );
   const [projectCreateBulk, setProjectCreateBulk] = useState(false);
+  const [projectCreateSeveralFolders, setProjectCreateSeveralFolders] = useState(false);
   const [projectCreateInitialRepository, setProjectCreateInitialRepository] = useState<
     GithubRepositoryRow | undefined
   >(undefined);
@@ -1444,11 +1445,13 @@ function LaunchedShell(
       readonly source?: "folder" | "github";
       readonly bulk?: boolean;
       readonly initialRepository?: GithubRepositoryRow;
+      readonly severalFolders?: boolean;
     },
   ) {
     setProjectCreateMode(mode);
     setProjectCreateSource(options?.source);
     setProjectCreateBulk(options?.bulk === true);
+    setProjectCreateSeveralFolders(options?.severalFolders === true);
     setProjectCreateInitialRepository(options?.initialRepository);
     setCreateOpen(true);
   }
@@ -11869,6 +11872,11 @@ function LaunchedShell(
       : {
           onCloneRepositories: () => openProjectCreate("code", { source: "github", bulk: true }),
         }),
+    ...(enabledModes(controller.settings ?? { chatEnabled: true, workEnabled: true }).includes(
+      "code",
+    )
+      ? { onAddFolders: () => openProjectCreate("code", { severalFolders: true }) }
+      : {}),
     ...(nextWaiting === undefined ? {} : { onJumpToNextWaiting: jumpToNextWaiting }),
     ...(navigatorAvailable ? { onOpenNavigator: openNavigatorHere } : {}),
     ...(zen.enabled
@@ -12642,6 +12650,7 @@ function LaunchedShell(
               ? {}
               : { createInitialSource: projectCreateSource })}
             {...(projectCreateBulk ? { createInitialGithubMode: "bulk" as const } : {})}
+            {...(projectCreateSeveralFolders ? { createInitialSeveralFolders: true } : {})}
             {...(projectCreateInitialRepository === undefined
               ? {}
               : { createInitialGithubRepository: projectCreateInitialRepository })}
@@ -12660,6 +12669,7 @@ function LaunchedShell(
               setProjectCreateMode(undefined);
               setProjectCreateSource(undefined);
               setProjectCreateBulk(false);
+              setProjectCreateSeveralFolders(false);
               setProjectCreateInitialRepository(undefined);
             }}
             onCreateProject={(mode, name, receiptId, initializeGit) => {
@@ -12679,6 +12689,26 @@ function LaunchedShell(
                 destinationHostId,
                 initializeGit,
               );
+            }}
+            onAddCodeFolders={async (folders, initializeGit) => {
+              let refusal = "This computer cannot add Code Projects here.";
+              const destinationHostId = refuseUnlessCreatableDestination({
+                action: "create-project",
+                requiredCapability: "code",
+                onlyThisHost: true,
+                onRefuse: (reason) => {
+                  refusal = reason;
+                  setDraftError(reason);
+                },
+              });
+              if (destinationHostId === undefined) {
+                return folders.map((folder) => ({
+                  status: "failed" as const,
+                  displayName: folder.displayName,
+                  message: refusal,
+                }));
+              }
+              return projectController.addCodeFolders(folders, destinationHostId, initializeGit);
             }}
             onCreatedProject={(projectId, mode, name, options) => {
               // Bulk cloning adds multiple Code Projects without stealing focus

@@ -1102,6 +1102,7 @@ describe("desktop preload bridge", () => {
       "selectBrowserSurfacePoint",
       "selectLocalPluginFolder",
       "selectProjectRoot",
+      "selectProjectRoots",
       "selectRuntimeBinary",
       "selectSkillFolder",
       "selectWorktreeFolder",
@@ -1450,6 +1451,54 @@ describe("desktop preload bridge", () => {
     }
     invoke.mockResolvedValueOnce({ kind: "selected", receiptId, path: "/private/raw" });
     await expect(bridge.selectProjectRoot("work")).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it("asks for several folders on the same channel and passes on only their names and receipts", async () => {
+    const receiptId = "R".repeat(43);
+    const invoke = vi.fn().mockResolvedValue({
+      kind: "selected-several",
+      folders: [{ receiptId, displayName: "api" }],
+      unavailable: ["locked"],
+    });
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+
+    const selected = await bridge.selectProjectRoots("code");
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.selectProjectRoot, "code", "several");
+    expect(selected).toEqual({
+      kind: "selected-several",
+      folders: [{ receiptId, displayName: "api" }],
+      unavailable: ["locked"],
+    });
+    expect(Object.isFrozen(selected)).toBe(true);
+
+    for (const leaked of [
+      {
+        kind: "selected-several",
+        folders: [{ receiptId, displayName: "/private/api" }],
+        unavailable: [],
+      },
+      { kind: "selected-several", folders: [], unavailable: ["/private/locked"] },
+      {
+        kind: "selected-several",
+        folders: [{ receiptId, displayName: "api", path: "/x" }],
+        unavailable: [],
+      },
+    ]) {
+      invoke.mockResolvedValueOnce(leaked);
+      await expect(bridge.selectProjectRoots("code")).rejects.toBeInstanceOf(TypeError);
+    }
+
+    invoke.mockRejectedValueOnce(
+      new Error(
+        "Error invoking remote method 'octant:project:select-root': Error: Choose at most 64 folders at a time.",
+      ),
+    );
+    await expect(bridge.selectProjectRoots("code")).rejects.toThrow(
+      /^Choose at most 64 folders at a time\.$/,
+    );
   });
 
   it("restores allowlisted picker guidance across the IPC error boundary", async () => {
