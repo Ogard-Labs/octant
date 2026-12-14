@@ -87,7 +87,10 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
   const [listing, setListing] = useState<Listing>({ status: "idle" });
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [importing, setImporting] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<{
+    readonly summary: string;
+    readonly problems: ReadonlyArray<string>;
+  }>();
   const importAbortRef = useRef<AbortController | undefined>(undefined);
   const onBusyChangeRef = useRef(onBusyChange);
   onBusyChangeRef.current = onBusyChange;
@@ -195,7 +198,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
     let imported = 0;
     let skipped = 0;
     let refused = 0;
-    let problem: string | undefined;
+    const problems: string[] = [];
     const done = new Set<string>();
     try {
       for (const project of listing.projects) {
@@ -230,14 +233,17 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
             );
             if (answer.kind === "first-run-sessions-refused") {
               refused += chunk.length;
-              problem = answer.message;
+              problems.push(answer.message);
               continue;
             }
             answer.results.forEach((result, index) => {
               const session = chunk[index];
               if (result.kind === "code-native-session-imported") imported += 1;
               else if (result.kind === "code-native-session-skipped") skipped += 1;
-              else refused += 1;
+              else {
+                refused += 1;
+                problems.push(`${session?.title ?? "Untitled session"} — ${result.message}`);
+              }
               if (session !== undefined && result.kind !== "code-native-session-refused")
                 done.add(keyOf(project.projectId, session));
             });
@@ -247,7 +253,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
     } catch {
       // A stopped import is the person's choice; any other failure is told.
       if (!controller.signal.aborted)
-        problem = "Could not finish bringing in the selected sessions.";
+        problems.push("Could not finish bringing in the selected sessions.");
     } finally {
       importAbortRef.current = undefined;
       setImporting(false);
@@ -267,15 +273,15 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           }
         : previous,
     );
-    setNotice(
-      [
+    setNotice({
+      summary: [
         `Imported ${countLabel(imported, "session")}; skipped ${String(skipped)}; refused ${String(refused)}.`,
         controller.signal.aborted ? "Stopped. Sessions not yet brought in stay listed." : undefined,
-        problem,
       ]
         .filter((part) => part !== undefined)
         .join(" "),
-    );
+      problems,
+    });
   }
 
   const totalListed =
@@ -502,9 +508,16 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         </OctantButton>
       </div>
       {notice === undefined ? null : (
-        <p className="first-run__caveat" role="status">
-          {notice}
-        </p>
+        <div className="first-run__caveat" role="status">
+          <p>{notice.summary}</p>
+          {notice.problems.length > 0 ? (
+            <ul className="grid gap-1 mt-2">
+              {notice.problems.map((reason, index) => (
+                <li key={index}>{reason}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       )}
     </OctantCollapsible>
   );

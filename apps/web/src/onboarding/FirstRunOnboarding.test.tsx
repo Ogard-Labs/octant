@@ -1260,6 +1260,29 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     expect(screen.getByRole("checkbox", { name: "Fix the login" })).toBeChecked();
   });
 
+  it("explains each refusal and keeps those sessions selected for retry", async () => {
+    const user = userEvent.setup();
+    const { client, importSessions } = fakeClient();
+    importSessions.mockResolvedValue({
+      kind: "first-run-sessions-imported",
+      results: [
+        { kind: "code-native-session-refused", message: "Refresh the session list." },
+        { kind: "code-native-session-refused", message: "Choose a model first." },
+      ],
+    });
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
+    await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
+
+    expect(await screen.findByText(/refused 2/)).toBeVisible();
+    expect(screen.getByText(/Fix the login.*Refresh the session list/)).toBeVisible();
+    expect(screen.getByText(/Add billing.*Choose a model first/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import 2 sessions" })).toBeEnabled();
+  });
+
   it("says why an import failed instead of reporting zero imported", async () => {
     const user = userEvent.setup();
     const { client, importSessions } = fakeClient();

@@ -105,7 +105,8 @@ all** on a thread.
 - **Result.** The step says how many sessions were imported, skipped and
   refused, and drops the ones that were brought in. A session a thread came to
   hold after the listing counts as skipped, not refused. A failure or refusal
-  is told beside the counts. Navigation is held while an import runs, and
+  appears beside the counts. For each refused session, show its title and the
+  host’s reason, and keep it selected for retry. Navigation is held while an import runs, and
   **Stop** ends it between requests and aborts the one in flight; sessions not
   yet brought in stay listed and ticked, though the host may finish the request
   already sent.

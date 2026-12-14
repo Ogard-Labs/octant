@@ -31,9 +31,9 @@ import {
   installProviderCli,
   stopProviderCliInstall,
 } from "../providers/providerCliInstallRequests";
-import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
 import { FirstRunSessionImport } from "./FirstRunSessionImport";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
+import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
 import { buildFirstRunSteps, FIRST_RUN_STEP_IDS, type FirstRunStepId } from "./firstRunStepModel";
 import type { FirstRunOnboardingController } from "./useFirstRunOnboardingController";
