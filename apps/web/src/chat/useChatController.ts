@@ -77,7 +77,11 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 
 /** The first wait after a failed catch-up, before the delay starts doubling. */
 const MIN_RECONNECT_BACKOFF_MS = 100;
-/** Coalesce streamed reply delta commits so rapid token bursts paint on a 50 ms beat. */
+/**
+ * Coalesce streamed reply delta commits so rapid token bursts paint on a 50 ms
+ * beat. A reply's first text is the exception: it commits at once
+ * (`startsReply`), so words start to show as soon as they arrive.
+ */
 const STREAM_REPLY_BEAT_MS = 50;
 const CHAT_UNAVAILABLE = "Octant Chat service is unavailable.";
 const MAX_RECENT_CHAT_THREADS = 8;
@@ -97,6 +101,18 @@ function readRecentChatThread(client: ChatClient, threadId: string): CachedChatT
     bucket.set(threadId, entry);
   }
   return entry;
+}
+
+/** Whether `frame` gave its reply the first text `view` now holds for it. */
+function startsReply(view: ChatThreadView, frame: ChatEventFrame): boolean {
+  const event = frame.event;
+  return (
+    event.kind === "attempt-response-appended" &&
+    view.turns
+      .find((turn) => String(turn.id) === String(event.turnId))
+      ?.attempts.find((attempt) => String(attempt.id) === String(event.attemptId))?.responseRefs
+      .length === 1
+  );
 }
 
 function rememberRecentChatThread(
@@ -672,8 +688,12 @@ export function useChatController(options: ChatControllerOptions) {
   );
 
   const scheduleReplyBeat = useCallback(
-    (request: number) => {
+    (request: number, now: boolean) => {
       replyBeatPending.current = true;
+      if (now) {
+        flushReplyBeat(request);
+        return;
+      }
       if (replyBeatTimer.current !== undefined) return;
       replyBeatTimer.current = setTimeout(() => {
         replyBeatTimer.current = undefined;
@@ -979,7 +999,7 @@ export function useChatController(options: ChatControllerOptions) {
                 if (grown !== undefined) {
                   if (grown !== activeViewRef.current) {
                     activeViewRef.current = grown;
-                    scheduleReplyBeat(request);
+                    scheduleReplyBeat(request, startsReply(grown, frame));
                   } else {
                     recordSequence(threadId, frame.sequence);
                   }

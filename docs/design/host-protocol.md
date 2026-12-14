@@ -142,3 +142,19 @@
   A text answer still goes to `/api/chat/commands`. A restored Chat request
   without a live tool can take text only. The attempt records the written
   answer and receipts. The separate file payload never enters replay.
+
+## Operation events
+
+A Code operation's events are read after a cursor
+(`GET /api/code/threads/{threadId}/operations/{operationId}/events?afterCursor=N`).
+The host answers at once with the frames that follow the cursor, at most 100.
+When none follows it yet, the host checks the reader's authority first, exactly
+as for a read that answers at once, and then waits for the operation's next
+frame, for the request to end, or for five seconds, whichever comes first. It
+then answers with what exists, which may be nothing. A frame journaled while a
+read waits is answered within the same event-loop turn, so a reply's first
+words reach a window as they are journaled instead of on the client's next
+timed read. The response shape is unchanged (NDJSON stream frames), and a
+client that reads again after an empty answer needs no change. Five seconds
+stays inside the shortest channel such a read travels: a hub's eight-second
+link to a spoke and a paired computer's thirty-second request channel.

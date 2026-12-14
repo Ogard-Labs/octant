@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +20,7 @@ import {
   type CodeConversationTurn,
   type CodeOperationEvent,
   type CodeOperationId,
+  type WindowId,
 } from "@octant/contracts";
 import {
   CodeOperationEventFrame,
@@ -44,6 +46,7 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { CODE_OPERATION_READ_WAIT_MS, CodeOperationService } from "./codeOperationService";
 import {
   CODE_CONVERSATION_WINDOW_BYTES,
   CODE_OPERATION_EVENT_RECORDED,
@@ -2440,6 +2443,126 @@ describe("what Octant Shield reads from a Code thread", () => {
         },
       ],
     });
+  });
+});
+
+describe("reading an operation's events while it runs", () => {
+  const windowId = "89000000-0000-4000-8000-000000000040" as WindowId;
+  const readingService = (store: CodeOperationEventStore, canAccess = true) => {
+    const canAccessProject = vi.fn(async () => canAccess);
+    const service = new CodeOperationService({
+      authority: {
+        readThread: () => ({ id: threadId, projectId: "89000000-0000-4000-8000-000000000041" }),
+        canAccessProject,
+      },
+      events: store,
+    } as never);
+    return { service, canAccessProject };
+  };
+  // A read's promise is settled when a zero-delay timer that was queued after
+  // the frame's append still finds it settled: one event-loop turn.
+  const settledWithinOneTurn = async <T>(read: Promise<T>) => {
+    let settled = false;
+    void read.then(() => {
+      settled = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return settled;
+  };
+
+  it("a frame journaled while a read waits is answered within one event-loop turn", async () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+    const { service } = readingService(store);
+    const request = new AbortController();
+
+    const read = service.subscribe(windowId, threadId, operationId, 1, 100, request.signal);
+    expect(await settledWithinOneTurn(read)).toBe(false);
+    store.append({ threadId, operationId, expectedCursor: 1, event: stateEvent("completed") });
+
+    expect(await settledWithinOneTurn(read)).toBe(true);
+    await expect(read).resolves.toMatchObject([{ cursor: 2, event: stateEvent("completed") }]);
+    // The answered read leaves nothing behind on the request it waited for.
+    expect(getEventListeners(request.signal, "abort")).toHaveLength(0);
+    fixture.connection.close();
+  });
+
+  it("answers at once with the frames that exist, and without waiting when no request can end it", async () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+    const { service } = readingService(store);
+
+    await expect(
+      service.subscribe(windowId, threadId, operationId, 0, 100, new AbortController().signal),
+    ).resolves.toMatchObject([{ cursor: 1 }]);
+    await expect(service.subscribe(windowId, threadId, operationId, 1, 100)).resolves.toEqual([]);
+    fixture.connection.close();
+  });
+
+  it("refuses a waiting read the window may not see before it waits", async () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const { service, canAccessProject } = readingService(store, false);
+
+    await expect(
+      service.subscribe(windowId, threadId, operationId, 0, 100, new AbortController().signal),
+    ).rejects.toMatchObject({ category: "unauthorized" });
+    expect(canAccessProject).toHaveBeenCalledWith(windowId, "89000000-0000-4000-8000-000000000041");
+    fixture.connection.close();
+  });
+
+  it("ends a waiting read empty when its request is aborted, and at its bound", async () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const { service } = readingService(store);
+    const request = new AbortController();
+
+    const aborted = service.subscribe(windowId, threadId, operationId, 0, 100, request.signal);
+    expect(await settledWithinOneTurn(aborted)).toBe(false);
+    request.abort();
+    expect(await settledWithinOneTurn(aborted)).toBe(true);
+    await expect(aborted).resolves.toEqual([]);
+
+    vi.useFakeTimers();
+    try {
+      const bounded = service.subscribe(
+        windowId,
+        threadId,
+        operationId,
+        0,
+        100,
+        new AbortController().signal,
+      );
+      let settled = false;
+      void bounded.then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(CODE_OPERATION_READ_WAIT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(true);
+      await expect(bounded).resolves.toEqual([]);
+
+      // A read the frame answers leaves no timer running to its bound.
+      const answered = service.subscribe(
+        windowId,
+        threadId,
+        operationId,
+        0,
+        100,
+        new AbortController().signal,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(1);
+      store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+      await expect(answered).resolves.toMatchObject([{ cursor: 1 }]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    fixture.connection.close();
   });
 });
 

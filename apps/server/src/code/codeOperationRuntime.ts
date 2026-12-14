@@ -1476,6 +1476,7 @@ export interface CodeOperationRuntime {
     operationId: CodeOperationId,
     afterCursor: number,
     limit: number,
+    signal?: AbortSignal,
   ): Promise<readonly import("@octant/contracts").CodeOperationEventFrame[]>;
   readRepositoryTestStatus(
     windowId: WindowId,
@@ -3738,8 +3739,8 @@ export function createCodeOperationRuntime(
         importNativeSession(windowId, threadId, nativeSessionId, before, actor),
       firstRun: { list: firstRunListed, import: firstRunImported },
     },
-    subscribe: (windowId, threadId, operationId, afterCursor, limit) =>
-      service.subscribe(windowId, threadId, operationId, afterCursor, limit),
+    subscribe: (windowId, threadId, operationId, afterCursor, limit, signal) =>
+      service.subscribe(windowId, threadId, operationId, afterCursor, limit, signal),
     readRepositoryTestStatus: (windowId, threadId, checkoutId) =>
       service.readRepositoryTestStatus(windowId, threadId, checkoutId),
     createReviewFinding: (windowId, input, admissionCurrent, actor) =>

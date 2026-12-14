@@ -1703,7 +1703,15 @@ describe("startOctantServer", () => {
             ).then(assertResponse),
           );
           expect(replay.status).toBe(200);
-          expect(runtime.subscribe).toHaveBeenCalledWith(windowId, threadId, operationId, 0, 100);
+          // The request's signal ends the read's wait for the next frame.
+          expect(runtime.subscribe).toHaveBeenCalledWith(
+            windowId,
+            threadId,
+            operationId,
+            0,
+            100,
+            expect.any(AbortSignal),
+          );
 
           const evidenceBatch = yield* Effect.promise(() =>
             Promise.resolve(

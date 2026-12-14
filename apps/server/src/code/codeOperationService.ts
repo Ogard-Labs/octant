@@ -426,6 +426,14 @@ export type CodeOperationReplay =
         | "scan-limit";
     };
 
+/**
+ * How long an operation-events read with nothing to answer waits for the next
+ * frame before it answers empty. It stays well inside the shortest channel a
+ * read travels: a hub's 8-second link to a spoke and a paired computer's
+ * 30-second request channel.
+ */
+export const CODE_OPERATION_READ_WAIT_MS = 5_000;
+
 export interface CodeOperationEventPort {
   readonly reviewSource?: (
     threadId: CodeThreadId,
@@ -454,6 +462,12 @@ export interface CodeOperationEventPort {
     readonly afterCursor: number;
     readonly limit: number;
   }) => CodeOperationReplay;
+  /** Resolves on the operation's next frame, on `signal`, or after `withinMs`. */
+  readonly waitForFrame?: (
+    operationId: CodeOperationId,
+    signal: AbortSignal,
+    withinMs: number,
+  ) => Promise<void>;
   /**
    * The operation of the thread's newest turn, read from its newest
    * `conversation-turn-started` row alone, so a thread too long for
@@ -3767,12 +3781,20 @@ export class CodeOperationService {
     return pending;
   }
 
+  /**
+   * The operation's frames after `afterCursor`. With a `signal`, a read that
+   * finds none waits for the next frame, the signal, or
+   * `CODE_OPERATION_READ_WAIT_MS`, and then answers with what exists. The
+   * authority checks run before the wait, so a waiting read is refused exactly
+   * where one that answers at once is.
+   */
   async subscribe(
     windowId: WindowId,
     threadId: CodeThreadId,
     operationId: CodeOperationId,
     afterCursor: number,
     limit: number,
+    signal?: AbortSignal,
   ): Promise<ReadonlyArray<CodeOperationEventFrame>> {
     const thread = this.#options.authority.readThread(threadId);
     if (thread === undefined || thread.id !== threadId)
@@ -3780,6 +3802,14 @@ export class CodeOperationService {
     if (!(await this.#options.authority.canAccessProject(windowId, thread.projectId)))
       throw new CodeOperationServiceError("unauthorized");
     this.#noteTerminalRead(operationId);
+    const frames = this.#replay(threadId, operationId, afterCursor, limit).frames;
+    const events = this.#options.events;
+    if (frames.length > 0 || signal === undefined || events.waitForFrame === undefined) {
+      return frames;
+    }
+    // The replay and the wait start in the same turn, so a frame journaled
+    // between them cannot be missed.
+    await events.waitForFrame(operationId, signal, CODE_OPERATION_READ_WAIT_MS);
     return this.#replay(threadId, operationId, afterCursor, limit).frames;
   }
 

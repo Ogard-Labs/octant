@@ -342,8 +342,10 @@ const POLLED_THREAD_EVENTS_IDLE_MAX_MS = 3_000;
  * beats, not per chunk: every commit re-renders the workspace, and a reply's
  * chunks arrive far faster than a frame paints. The accumulated text stays
  * current in the stream loop, so the beat only decides when the state next
- * sees it. `flush` commits what arrived on an exit, `settle` drops a beat
- * whose truth a reload supersedes.
+ * sees it. A reply's first text commits at once (`schedule(true)`), so the
+ * person sees words start as soon as they arrive; only what follows waits.
+ * `flush` commits what arrived on an exit, `settle` drops a beat whose truth a
+ * reload supersedes.
  */
 const STREAM_REPLY_BEAT_MS = 50;
 
@@ -357,12 +359,17 @@ function createReplyBeat(commit: () => void) {
     }
   };
   return {
-    schedule: () => {
-      if (settled || timer !== undefined) return;
-      timer = setTimeout(() => {
-        timer = undefined;
+    schedule: (now?: boolean) => {
+      if (settled) return;
+      if (now) {
+        clear();
         commit();
-      }, STREAM_REPLY_BEAT_MS);
+      } else if (timer === undefined) {
+        timer = setTimeout(() => {
+          timer = undefined;
+          commit();
+        }, STREAM_REPLY_BEAT_MS);
+      }
     },
     /** Re-arms a flushed beat: a replayed stream commits on beats again. */
     reset: () => {
@@ -2112,7 +2119,7 @@ export function useCodeController(options: CodeControllerOptions) {
                       }
                       if (chunk !== undefined) {
                         assistantText += chunk;
-                        replyBeat.schedule();
+                        replyBeat.schedule(assistantText === chunk);
                       }
                     }
 
@@ -4236,7 +4243,7 @@ export function useCodeController(options: CodeControllerOptions) {
                   ));
                 if (chunk !== undefined) {
                   assistantText += chunk;
-                  replyBeat.schedule();
+                  replyBeat.schedule(assistantText === chunk);
                 }
               }
               if (event.kind === "operation-state") {
