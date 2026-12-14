@@ -73,8 +73,12 @@ function memberFor(peer: ComputerEndpoint): RosterMember {
 
 function incomingGrant(change: ComputerLinkChanged) {
   const access = change.access;
-  if (!access || access.incoming === "off") return undefined;
+  if (!access || (access.incoming === "off" && !access.receiveMoves)) return undefined;
   const member = memberFor(change.peer);
+  if (access.incoming === "off") {
+    const grant: PeerGrant = { memberId: member.memberId, readStatus: false };
+    return { member, grant };
+  }
   const scope = { projects: access.projects, identityKeyFingerprint: change.peer.fingerprint };
   const grant: PeerGrant = {
     memberId: member.memberId,
@@ -124,10 +128,10 @@ async function provesIdentity(peer: ComputerEndpoint, options: DirectLinkOptions
 
 function validAccess(access: ComputerLinkAccess, now: number) {
   return (
-    (access.outgoing || access.incoming !== "off") &&
+    (access.outgoing || access.receiveMoves || access.incoming !== "off") &&
     (access.projects === "all" || access.projects.length > 0) &&
     (!access.sendMoves || access.outgoing) &&
-    (!access.receiveMoves || (access.incoming !== "off" && access.projects === "all")) &&
+    (!access.receiveMoves || access.projects === "all") &&
     (!access.usePullRequests || access.outgoing) &&
     (!access.offerPullRequests ||
       (access.incoming !== "off" &&

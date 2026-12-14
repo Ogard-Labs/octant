@@ -12,6 +12,7 @@ import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pair
 import { decodeHostId } from "@octant/contracts/host";
 import type { MachineConnectionMapInput } from "@octant/domain";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
+import { MoveLinkReview } from "./MoveLinkReview";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
 import { HostFederationStackContext } from "./useHostFederationLifecycle";
 
@@ -142,99 +143,127 @@ describe("MachineConnectionsMap", () => {
     expect(await screen.findByText("Access revoked on this computer.")).toBeVisible();
     expect(writes).toEqual([{ kind: "revoke", id: peer.id, expectedVersion: 7 }]);
   });
-  it("reviews both computers before granting a one-way link and reports a partial refusal", async () => {
-    const user = userEvent.setup();
-    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
-    const deviceKeyStore = createInMemoryDeviceKeyStore();
-    const transports = createHostFederationTransports({ registry, deviceKeyStore });
-    const cache = createHostReadModelCache();
-    const lifecycle = createHostFederationLifecycle({
-      registry,
-      deviceKeyStore,
-      transports,
-      cache,
-    });
-    const id = decodeHostId("22222222-2222-4222-8222-222222222222");
-    const laptop = {
-      name: "Laptop",
-      id: "11111111-1111-4111-8111-111111111111",
-      origin: "https://192.168.0.1:13774",
-      pin: "a".repeat(64),
-      fingerprint: "b".repeat(64),
-    };
-    const studio = {
-      name: "Studio",
-      id,
-      origin: "https://192.168.0.2:13774",
-      pin: "c".repeat(64),
-      fingerprint: "d".repeat(64),
-    };
-    vi.spyOn(lifecycle, "list").mockReturnValue([
-      {
+  it.each(["Settings", "Move"] as const)(
+    "reviews both computers from %s and reports a partial refusal",
+    async (entry) => {
+      const user = userEvent.setup();
+      const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+      const deviceKeyStore = createInMemoryDeviceKeyStore();
+      const transports = createHostFederationTransports({ registry, deviceKeyStore });
+      const cache = createHostReadModelCache();
+      const lifecycle = createHostFederationLifecycle({
+        registry,
+        deviceKeyStore,
+        transports,
+        cache,
+      });
+      const id = decodeHostId("22222222-2222-4222-8222-222222222222");
+      const laptop = {
+        name: "Laptop",
+        id: "11111111-1111-4111-8111-111111111111",
+        origin: "https://192.168.0.1:13774",
+        pin: "a".repeat(64),
+        fingerprint: "b".repeat(64),
+      };
+      const studio = {
+        name: "Studio",
+        id,
+        origin: "https://192.168.0.2:13774",
+        pin: "c".repeat(64),
+        fingerprint: "d".repeat(64),
+      };
+      vi.spyOn(lifecycle, "list").mockReturnValue([
+        {
+          hostId: id,
+          kind: "remote",
+          displayName: "Studio",
+          origin: studio.origin,
+          state: "ready",
+          health: "healthy",
+          actions: { canReconnect: false, canRemove: true, canRevoke: true },
+        },
+      ]);
+      const writes: unknown[] = [];
+      const hub: HubAdministrationBridge = {
+        hubAdministrationRequest: async (operation, body) => {
+          if (operation === "status") return { status: 200, body: {} };
+          expect(operation).toBe("computer-links");
+          if (JSON.stringify(body) === JSON.stringify({ kind: "inspect" }))
+            return { status: 200, body: { endpoint: laptop, links: [], projects: [] } };
+          writes.push(body);
+          return { status: 200, body: { status: "saved", version: 1 } };
+        },
+      };
+      vi.spyOn(transports, "remoteTransportFor").mockReturnValue({
         hostId: id,
-        kind: "remote",
-        displayName: "Studio",
-        origin: studio.origin,
-        state: "ready",
-        health: "healthy",
-        actions: { canReconnect: false, canRemove: true, canRevoke: true },
-      },
-    ]);
-    const writes: unknown[] = [];
-    const hub: HubAdministrationBridge = {
-      hubAdministrationRequest: async (operation, body) => {
-        if (operation === "status") return { status: 200, body: {} };
-        expect(operation).toBe("computer-links");
-        if (JSON.stringify(body) === JSON.stringify({ kind: "inspect" }))
-          return { status: 200, body: { endpoint: laptop, links: [], projects: [] } };
-        writes.push(body);
-        return { status: 200, body: { status: "saved", version: 1 } };
-      },
-    };
-    vi.spyOn(transports, "remoteTransportFor").mockReturnValue({
-      hostId: id,
-      authenticatedFetch: async (input) => {
-        expect(input.path).toBe("/api/remote/devices/computer-links");
-        const body = JSON.parse(String(input.body));
-        if (body.kind === "inspect")
-          return Response.json({ endpoint: studio, links: [], projects: [] });
-        writes.push(body);
-        return Response.json({ status: "refused", message: "Access changed." }, { status: 409 });
-      },
-    });
-    render(
-      <HostFederationStackContext.Provider
-        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
-      >
-        <MachineConnectionsMap hub={hub} />
-      </HostFederationStackContext.Provider>,
-    );
-    await user.click(screen.getByRole("button", { name: "List" }));
-    await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
-    const approve = await screen.findByRole("button", { name: "Approve link" });
-    expect(writes).toEqual([]);
-    await user.click(approve);
-    expect(await screen.findByText(/Access changed/)).toBeVisible();
-    expect(writes).toEqual([
-      expect.objectContaining({
-        peer: studio,
-        access: expect.objectContaining({ incoming: "off", outgoing: true, sendMoves: false }),
-      }),
-      expect.objectContaining({
-        peer: laptop,
-        access: expect.objectContaining({ incoming: "view", outgoing: false, receiveMoves: false }),
-      }),
-    ]);
-    expect(screen.queryByText("Computers linked.")).toBeNull();
-    writes.length = 0;
-    await user.click(await screen.findByLabelText("Allow thread moves to Studio"));
-    await user.click(screen.getByRole("button", { name: "Approve link" }));
-    expect(await screen.findByText(/Access changed/)).toBeVisible();
-    expect(writes).toMatchObject([
-      { access: { incoming: "off", sendMoves: true } },
-      { access: { incoming: "view", receiveMoves: true } },
-    ]);
-  });
+        authenticatedFetch: async (input) => {
+          expect(input.path).toBe("/api/remote/devices/computer-links");
+          const body = JSON.parse(String(input.body));
+          if (body.kind === "inspect")
+            return Response.json({ endpoint: studio, links: [], projects: [] });
+          writes.push(body);
+          return Response.json({ status: "refused", message: "Access changed." }, { status: 409 });
+        },
+      });
+      render(
+        <HostFederationStackContext.Provider
+          value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+        >
+          {entry === "Move" ? (
+            <MoveLinkReview
+              hub={hub}
+              available={[]}
+              onReady={() => {
+                throw new Error("Partial link");
+              }}
+            />
+          ) : (
+            <MachineConnectionsMap hub={hub} />
+          )}
+        </HostFederationStackContext.Provider>,
+      );
+      if (entry === "Move") {
+        await user.click(screen.getByRole("button", { name: "Allow moves to Studio…" }));
+        expect(writes).toEqual([]);
+        await user.click(await screen.findByRole("button", { name: "Approve link" }));
+        expect(await screen.findByText(/Access changed/)).toBeVisible();
+        expect(writes).toMatchObject([
+          { access: { incoming: "off", outgoing: true, sendMoves: true } },
+          { access: { incoming: "off", outgoing: false, receiveMoves: true } },
+        ]);
+        return;
+      }
+      await user.click(screen.getByRole("button", { name: "List" }));
+      await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
+      const approve = await screen.findByRole("button", { name: "Approve link" });
+      expect(writes).toEqual([]);
+      await user.click(approve);
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toEqual([
+        expect.objectContaining({
+          peer: studio,
+          access: expect.objectContaining({ incoming: "off", outgoing: true, sendMoves: false }),
+        }),
+        expect.objectContaining({
+          peer: laptop,
+          access: expect.objectContaining({
+            incoming: "view",
+            outgoing: false,
+            receiveMoves: false,
+          }),
+        }),
+      ]);
+      expect(screen.queryByText("Computers linked.")).toBeNull();
+      writes.length = 0;
+      await user.click(await screen.findByLabelText("Allow thread moves to Studio"));
+      await user.click(screen.getByRole("button", { name: "Approve link" }));
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toMatchObject([
+        { access: { incoming: "off", sendMoves: true } },
+        { access: { incoming: "view", receiveMoves: true } },
+      ]);
+    },
+  );
 
   it("retries only the chosen computer and explains when a new pairing is needed", async () => {
     const user = userEvent.setup();

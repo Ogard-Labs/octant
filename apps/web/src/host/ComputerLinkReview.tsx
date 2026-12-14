@@ -20,9 +20,11 @@ import {
 } from "./ComputerPullRequestSharing";
 import { useHostFederationStack, type HostFederationStack } from "./useHostFederationLifecycle";
 
+type LinkComputer = Pick<MachineConnectionNode, "kind" | "id" | "displayName">;
 interface ReviewProps {
-  readonly from: MachineConnectionNode;
-  readonly to: MachineConnectionNode;
+  readonly onMovesEnabled?: (() => void) | undefined;
+  readonly from: LinkComputer;
+  readonly to: LinkComputer;
   readonly hub?: HubAdministrationBridge | undefined;
   readonly onChanged?: () => void;
 }
@@ -32,7 +34,7 @@ type ReviewedComputer = ComputerLinkInventory & { readonly endpoint: ComputerEnd
 async function request(
   stack: HostFederationStack | undefined,
   hub: HubAdministrationBridge | undefined,
-  node: MachineConnectionNode,
+  node: LinkComputer,
   command: ComputerLinkCommand,
 ) {
   let reply;
@@ -105,7 +107,7 @@ function AccessFields({
           aria-label={"Access from " + peer.name + " to " + computer.endpoint.name}
           value={incoming}
           options={[
-            { id: "off", label: "Off" },
+            { id: "off", label: "Thread reads and actions off" },
             { id: "view", label: "View only" },
             { id: "ask", label: "Work with approval" },
             { id: "full", label: "Full access" },
@@ -115,7 +117,7 @@ function AccessFields({
               onChange({
                 ...access,
                 incoming: value,
-                receiveMoves: value !== "off" && access.receiveMoves,
+                receiveMoves: access.receiveMoves,
               });
           }}
         />
@@ -152,16 +154,16 @@ function AccessFields({
                 {project.name}
               </label>
             ))}
-          {projects === "all" && (
-            <label className="connections-map__node-select">
-              <OctantCheckbox
-                checked={access.receiveMoves}
-                onChange={(event) => onChange({ ...access, receiveMoves: event.target.checked })}
-              />
-              Allow thread moves to {computer.endpoint.name}
-            </label>
-          )}
         </div>
+      )}
+      {projects === "all" && (
+        <label className="connections-map__node-select">
+          <OctantCheckbox
+            checked={access.receiveMoves}
+            onChange={(event) => onChange({ ...access, receiveMoves: event.target.checked })}
+          />
+          Allow thread moves to {computer.endpoint.name}
+        </label>
       )}
       <div className="connections-map__actions">
         <span className="connections-map__node-meta">
@@ -207,7 +209,7 @@ export function SavedComputerLinks({
   revision,
   onChanged,
 }: {
-  readonly node: MachineConnectionNode;
+  readonly node: LinkComputer;
   readonly hub: HubAdministrationBridge;
   readonly revision: number;
   readonly onChanged: () => void;
@@ -255,7 +257,7 @@ export function SavedComputerLinks({
         const { peer, access } = link;
         if (!access) return null;
         const incoming = {
-          off: "No incoming access",
+          off: "Thread reads and actions off",
           view: "View only",
           ask: "Work with approval",
           full: "Full access",
@@ -314,7 +316,8 @@ export function SavedComputerLinks({
   );
 }
 
-export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
+export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }: ReviewProps) {
+  const moves = onMovesEnabled !== undefined;
   const stack = useHostFederationStack();
   const [review, setReview] = useState<{
     left: ReviewedComputer;
@@ -329,7 +332,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
   const [leftId, rightId] = [from.id, to.id];
   useEffect(() => {
     let closed = false;
-    async function inspect(node: MachineConnectionNode) {
+    async function inspect(node: LinkComputer) {
       const inventory = decodeComputerLinkInventory(
         await request(stack, hub, node, { kind: "inspect" }),
       );
@@ -349,11 +352,12 @@ export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
         const existing =
           left.links.some((l) => l.peer.id === right.endpoint.id && l.access) ||
           right.links.some((l) => l.peer.id === left.endpoint.id && l.access);
+        const target = editing(right, left.endpoint, existing || moves ? "off" : "view");
         setReview({
           left,
           right,
           a: editing(left, right.endpoint, "off"),
-          b: editing(right, left.endpoint, existing ? "off" : "view"),
+          b: moves && target.projects === "all" ? { ...target, receiveMoves: true } : target,
         });
       })
       .catch((error) => {
@@ -365,7 +369,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
     return () => {
       closed = true;
     };
-  }, [leftId, rightId, revision, stack, hub]);
+  }, [leftId, rightId, revision, stack, hub, moves]);
   if (!review)
     return (
       <div className="connections-map__actions">
@@ -389,7 +393,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
   const first = left.links.find((link) => link.peer.id === right.endpoint.id);
   const second = right.links.find((link) => link.peer.id === left.endpoint.id);
   const canSave =
-    (a.incoming !== "off" || b.incoming !== "off") &&
+    (a.incoming !== "off" || b.incoming !== "off" || a.receiveMoves || b.receiveMoves) &&
     [a, b].every(
       (item) => item.incoming === "off" || item.projects === "all" || item.projects.length > 0,
     );
@@ -416,13 +420,14 @@ export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
                 expectedVersion,
                 access: {
                   ...own,
-                  outgoing: other.incoming !== "off",
+                  outgoing: other.incoming !== "off" || other.receiveMoves,
                   sendMoves: other.receiveMoves,
                 },
               },
         );
         saved = node.displayName;
       }
+      if (!revoke && b.receiveMoves) onMovesEnabled?.();
       setMessage(revoke ? "Link revoked." : "Computers linked.");
     } catch (error) {
       setMessage(
@@ -437,6 +442,11 @@ export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
   }
   return (
     <div className="connections-map__list-copy">
+      {moves && (
+        <span className="connections-map__node-meta">
+          This approves a link. You will review the thread separately before moving it.
+        </span>
+      )}
       <AccessFields
         computer={right}
         peer={left.endpoint}

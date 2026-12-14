@@ -19,7 +19,10 @@ between neighbors. An existing membership can coexist with these links.
   View only in one direction. The requester and destination both cap work.
   The host runs the worker under its own provider. Even a worker started at
   Full cannot use other links to discover, read, wait on or act on a third
-  computer. Moving threads requires a separate choice at both ends. The
+  computer. Moving threads requires a separate choice at both ends. A link
+  for moves alone allows neither browsing threads nor starting agents.
+  Review the missing permission in the destination picker. Saving a link
+  refreshes the picker and never moves a conversation by itself. The
   general worker grant provides no memory, credential or forge sharing.
 - Each computer checks the version the person reviewed and records its own
   decision. Show partial success by computer and refresh both before retry.

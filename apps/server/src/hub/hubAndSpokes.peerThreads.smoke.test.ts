@@ -297,6 +297,7 @@ describe("standalone computers", () => {
     const held: string[] = [];
     const desk = await startHubTestHost({
       name: "Desk",
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } as PeerThreadsStateSummary }),
       address: "100.64.0.1",
       network,
       cleanups,
@@ -320,7 +321,7 @@ describe("standalone computers", () => {
       peer,
       expectedVersion: 0,
       access: {
-        incoming: "view",
+        incoming: "off",
         outgoing: false,
         projects: "all",
         sendMoves: false,
@@ -333,6 +334,28 @@ describe("standalone computers", () => {
     const restored = desk.reopenLinks();
     expect(restored.senders.canMoveThreads(peer.id, "receive")).toBe(true);
     expect(restored.senders.threadActionsLevel(peer.id, grantedProjectId)).toBeUndefined();
+    const endpoint = desk.direct.endpoint();
+    if (!endpoint) throw new Error("Missing endpoint");
+    expect(
+      await other.direct.change(
+        {
+          kind: "approve",
+          peer: endpoint,
+          expectedVersion: 0,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            sendMoves: true,
+            receiveMoves: false,
+            projects: "all",
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect(desk.direct.inventory().links[0]?.access?.incoming).toBe("off");
+    expect((await other.remoteThreads.list(endpoint.id)).status).toBe("refused");
     time += 60001;
     expect(restored.senders.canMoveThreads(peer.id, "receive")).toBe(false);
     await restored.expire(actor);
