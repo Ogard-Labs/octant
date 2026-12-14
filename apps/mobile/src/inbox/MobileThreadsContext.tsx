@@ -244,7 +244,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     if (keeps) lastStandings = standings;
   }, [keeps, standings]);
   // The computers whose last standing says this phone acts as their person:
-  // only these are read through the bounded thread list and followed.
+  // only these are followed.
   const personHosts = useMemo(
     () =>
       new Set(
@@ -254,10 +254,25 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       ),
     [hosts, standings],
   );
-  const personHostsNow = useRef(personHosts);
+  // The computers read through the bounded thread list: each one that has not
+  // said this phone is narrower. One that has not said yet is asked for its
+  // list, and one that refuses it or lacks it is read through the mode
+  // bootstraps from then on. Waiting for the answer read every mode's
+  // bootstrap at each launch, so Settled held every thread and offered no
+  // Show older settled until something read the list again.
+  const threadListHosts = useMemo(
+    () =>
+      new Set(
+        hosts
+          .filter((host) => standings.get(pairingKey(host))?.actsAsHostPerson !== false)
+          .map((host) => host.hostId),
+      ),
+    [hosts, standings],
+  );
+  const threadListHostsNow = useRef(threadListHosts);
   useEffect(() => {
-    personHostsNow.current = personHosts;
-  }, [personHosts]);
+    threadListHostsNow.current = threadListHosts;
+  }, [threadListHosts]);
   const [failures, setFailures] = useState<ReadonlyArray<MobileInboxHostFailure>>([]);
   const [error, setError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
@@ -269,6 +284,10 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // Settled threads a computer holds back, and the pages read on request. Held
   // in memory only: the sealed list keeps the newest read, never an older page.
   const [older, setOlder] = useState<ReadonlyMap<string, OlderSettled>>(new Map());
+  const olderNow = useRef(older);
+  useEffect(() => {
+    olderNow.current = older;
+  }, [older]);
   const noteOlder = useCallback((answer: MobileHostRead) => {
     // A narrowed read counts only its own modes' settled threads.
     if (answer.modes !== "all") return;
@@ -415,7 +434,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       const startedAt = step.current;
       try {
         const result = await listAllHostsMobileInbox(transports, {
-          threadListHosts: personHostsNow.current,
+          threadListHosts: threadListHostsNow.current,
           // Each computer is listed as soon as it answers, so a slow or
           // sleeping one does not hold back the rest.
           onHost: (answer: MobileHostRead) => {
@@ -486,7 +505,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // the newer, and stays owed until a read that covers it lands.
   const owedByHost = useRef(new Map<string, HostChange>());
   const refreshHost = useCallback(
-    async (hostId: string, asked: HostChange) => {
+    async function readHost(hostId: string, asked: HostChange): Promise<void> {
       const transport = transports.find((entry) => entry.hostId === hostId);
       if (transport === undefined) return;
       const owed = owedByHost.current.get(hostId);
@@ -509,7 +528,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       };
       try {
         const read = await readMobileHostInbox(bounded, {
-          threadList: personHostsNow.current.has(hostId),
+          threadList: threadListHostsNow.current.has(hostId),
           identity: transport,
           ...(change.modes === "all" ? {} : { modes: change.modes }),
         });
@@ -532,6 +551,17 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           ]);
         });
         if (change.projects) setProjectsEpoch((current) => current + 1);
+        // A narrowed read replaces its modes' rows but counts only their
+        // settled threads. One that holds some back where the last whole read
+        // held none is followed by a whole read: without it a thread pushed
+        // past the bound dropped out with no Show older settled to reach it.
+        if (
+          read.modes !== "all" &&
+          read.olderSettled !== undefined &&
+          !olderNow.current.has(hostId)
+        ) {
+          await readHost(hostId, { modes: "all", projects: false });
+        }
       } catch {
         // A read that fails leaves the list as it was; the feed's own drop and
         // the next focus or pull are what report a computer that went away.

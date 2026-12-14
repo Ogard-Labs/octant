@@ -934,9 +934,9 @@ export interface AllHostsMobileInboxOptions {
   /** How long one computer may take to answer its list reads. */
   readonly readTimeoutMs?: number;
   /**
-   * The computers whose last standing says their session acts as the host's
-   * person. Only these are read through the bounded thread list; any other
-   * session is read through the mode bootstraps.
+   * The computers to read through the bounded thread list: those whose session
+   * acts as the host's person, or has not said. Any other is read through the
+   * mode bootstraps, as is one whose host refuses the list or lacks it.
    */
   readonly threadListHosts?: ReadonlySet<string>;
 }

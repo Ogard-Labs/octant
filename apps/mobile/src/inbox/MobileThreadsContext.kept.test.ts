@@ -22,6 +22,8 @@ const phone = vi.hoisted(() => {
     projects: [{ projectId: "travel", name: "Travel" }] as ReadonlyArray<unknown>,
     /** How often the list, each computer's Projects and its server Projects were read. */
     reads: { list: 0, work: 0, code: 0, server: 0, host: [] as string[], older: 0 },
+    /** The computers each read of every computer asked for their bounded list. */
+    listedThrough: [] as Array<ReadonlyArray<string>>,
     /** The change feeds the app holds, one per followed computer. */
     followers: [] as Array<{
       readonly client: { readonly hostId: string };
@@ -48,6 +50,8 @@ const phone = vi.hoisted(() => {
       readonly standing: { readonly actsAsHostPerson: boolean };
     },
     asked: [] as string[],
+    /** The standing is held until this opens, as a computer slow to answer holds it. */
+    standingGate: undefined as Promise<void> | undefined,
     // The shared packages are the same through a restart, and slow to load again.
     runtime: undefined as typeof import("@octant/client-runtime") | undefined,
     contracts: undefined as typeof import("@octant/contracts") | undefined,
@@ -119,9 +123,13 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
     ...actual,
     listAllHostsMobileInbox: async (
       transports: ReadonlyArray<MobileRemoteTransport>,
-      options?: { readonly onHost?: (answer: unknown) => void },
+      options?: {
+        readonly onHost?: (answer: unknown) => void;
+        readonly threadListHosts?: ReadonlySet<string>;
+      },
     ) => {
       phone.reads.list += 1;
+      phone.listedThrough.push([...(options?.threadListHosts ?? [])]);
       const answers = await Promise.all(
         transports.map(async ({ hostId }) => {
           await phone.gates.get(hostId);
@@ -143,7 +151,9 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
                   .map((entry) => ({ ...(entry as MobileInboxRow) }))
                   .filter((entry) => entry.hostId === hostId),
                 modes: "all",
-                ...(phone.older === undefined
+                // Only the bounded list says what a computer holds back; the
+                // mode bootstraps list every thread.
+                ...(phone.older === undefined || options?.threadListHosts?.has(hostId) !== true
                   ? {}
                   : { olderSettled: { count: phone.older.count, before: "cursor-1" } }),
               };
@@ -154,19 +164,11 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
       return {
         rows: answers.flatMap((answer) => answer.rows),
         failures: answers.flatMap((answer) => ("failure" in answer ? [answer.failure] : [])),
-        ...(phone.older === undefined
-          ? {}
-          : {
-              olderSettled: answers.map((answer) => ({
-                hostId: answer.hostId,
-                count: phone.older?.count ?? 0,
-                before: "cursor-1",
-              })),
-            }),
       };
     },
     askRemoteSessionStanding: async (transport: MobileRemoteTransport) => {
       phone.asked.push(transport.hostId);
+      await phone.standingGate;
       return phone.standing;
     },
     createMobileProductFetch: (transport: MobileRemoteTransport) => ({ hostId: transport.hostId }),
@@ -175,7 +177,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
     }),
     readMobileHostInbox: async (
       transport: MobileRemoteTransport,
-      options: { readonly modes?: ReadonlySet<string> },
+      options: { readonly threadList: boolean; readonly modes?: ReadonlySet<string> },
     ) => {
       phone.reads.host.push(transport.hostId);
       return {
@@ -188,7 +190,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
               (options.modes === undefined || options.modes.has(entry.mode)),
           ),
         modes: options.modes ?? "all",
-        ...(phone.older === undefined
+        ...(phone.older === undefined || !options.threadList
           ? {}
           : { olderSettled: { count: phone.older.count, before: "cursor-1" } }),
       };
@@ -320,10 +322,12 @@ beforeAll(async () => {
 
 afterEach(() => {
   phone.reads = { list: 0, work: 0, code: 0, server: 0, host: [], older: 0 };
+  phone.listedThrough = [];
   phone.followers = [];
   phone.older = undefined;
   phone.standing = { answered: false, standing: { actsAsHostPerson: false } };
   phone.asked = [];
+  phone.standingGate = undefined;
   phone.gates.clear();
   phone.secure.clear();
   phone.files.clear();
@@ -785,6 +789,52 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
       expect(phone.reads.list).toBe(lists + 2);
       app.quit();
     });
+  });
+
+  it("asks a computer for its bounded list from the first read after a launch, and stops once it says this phone is narrower", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    phone.older = { count: 4, rows: [] };
+    // The computer answers how it treats the phone only after the first read.
+    let answer: () => void = () => undefined;
+    phone.standingGate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    phone.standing = { answered: true, standing: { actsAsHostPerson: false } };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(4));
+    expect(phone.listedThrough[0]).toEqual([studio]);
+
+    await act(async () => answer());
+    await vi.waitFor(() =>
+      expect(app.threads().lastStanding(studio)).toEqual({ actsAsHostPerson: false }),
+    );
+    await act(async () => app.threads().refresh());
+    expect(phone.listedThrough.at(-1)).toEqual([]);
+    app.quit();
+  });
+
+  it("reads a computer whole when a narrowed read finds settled threads held back that its last whole read did not", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    await act(async () => app.threads().noteStanding(studio, standing));
+    await act(async () => {
+      app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    expect(app.threads().olderSettled).toBe(0);
+
+    // A thread settled on the computer pushed an older one past the bound.
+    phone.older = { count: 1, rows: [] };
+    await act(async () => {
+      feed.onOpen();
+      feed.onChange({ modes: new Set(["code"]), projects: false });
+    });
+    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(1));
+    expect(phone.reads.host).toEqual([studio, studio]);
+    app.quit();
   });
 
   it("loads older settled threads on request and never keeps them", async () => {
