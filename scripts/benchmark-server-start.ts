@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { cp, mkdtemp, rm, stat } from "node:fs/promises";
+import { chmod, cp, mkdtemp, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { arch, cpus, release, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
@@ -65,6 +65,9 @@ try {
     for (let index = 0; index < count; index += 1) {
       const copy = join(root, `seeded-${index}`);
       await cp(seededFolder, copy, { recursive: true });
+      // The copy keeps the seeded folder's mode, usually 0755, and the host
+      // refuses a data folder other users can reach ("unsafe-mode").
+      await chmod(copy, 0o700);
       seeded.push(await start(copy));
       await rm(copy, { recursive: true, force: true });
     }
