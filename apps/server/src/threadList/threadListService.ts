@@ -324,9 +324,13 @@ export class ThreadListService {
       const reports = new Map(work.runtime.map((row) => [String(row.threadId), row] as const));
       const coordinators = new Set((work.coordinatorThreadIds ?? []).map(String));
       return work.threads.flatMap((thread) =>
-        candidate("work", thread, reports.get(String(thread.id)), now, {
-          ...(coordinators.has(String(thread.id)) ? { coordinator: true as const } : {}),
-        }),
+        candidate(
+          "work",
+          thread,
+          reports.get(String(thread.id)),
+          now,
+          coordinators.has(String(thread.id)) ? { coordinator: true as const } : {},
+        ),
       );
     }
     const code = await this.#sources.code.navigation(windowId);

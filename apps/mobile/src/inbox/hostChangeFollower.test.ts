@@ -24,7 +24,7 @@ const { appState, appStateListeners } = vi.hoisted(() => {
 
 function setAppState(next: AppStateStatus): void {
   appState.currentState = next;
-  for (const listener of [...appStateListeners]) listener(next);
+  for (const listener of appStateListeners) listener(next);
 }
 
 vi.mock("react-native", () => ({ AppState: appState }));
