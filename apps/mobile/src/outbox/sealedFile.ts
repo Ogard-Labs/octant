@@ -1,15 +1,20 @@
 import type { SealedFile } from "./sealedText";
 
-/** A browser stand-in keeps the text while it is open, and no longer. */
-export function sealedFile(_name: string, _place: "document" | "cache" = "document"): SealedFile {
-  let held: string | null = null;
+const files = new Map<string, string>();
+
+/**
+ * A browser stand-in keeps the text while it is open, and no longer. As with a
+ * file, every holder of a name and place reads what was last written there.
+ */
+export function sealedFile(name: string, place: "document" | "cache" = "document"): SealedFile {
+  const key = `${place}/${name}`;
   return {
-    read: () => held,
+    read: () => files.get(key) ?? null,
     write: (sealed) => {
-      held = sealed;
+      files.set(key, sealed);
     },
     remove: () => {
-      held = null;
+      files.delete(key);
     },
   };
 }
