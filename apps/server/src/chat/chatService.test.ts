@@ -341,6 +341,7 @@ function searxngResearchProbe(): ProviderProbeResult {
 
 function openFixture(options?: {
   readonly nativeHarness?: ChatServiceOptions["nativeHarness"];
+  readonly runtimeScratch?: ChatServiceOptions["runtimeScratch"];
   readonly toolRequest?: { readonly name: string; readonly inputJson: string };
   readonly responseFragments?: ReadonlyArray<string>;
   readonly verifyModelToolsOnFirstUse?: ChatServiceOptions["verifyModelToolsOnFirstUse"];
@@ -840,6 +841,7 @@ function openFixture(options?: {
       ? {}
       : { onUsageLimitHandedOff: options.onUsageLimitHandedOff }),
     ...(options?.nativeHarness === undefined ? {} : { nativeHarness: options.nativeHarness }),
+    ...(options?.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options?.describeImages === undefined ? {} : { describeImages: options.describeImages }),
     ...(options?.verifyModelToolsOnFirstUse === undefined
       ? {}
@@ -4590,6 +4592,30 @@ describe("ChatService", () => {
     expect(selectionEntries?.[0]?.posture).toBe("compressible");
     expect(selectionEntries?.[0]?.label).toBe("report.pdf");
     expect(fakeDriver.acquireInputs[0]).toMatchObject({ mode: "chat" });
+  });
+
+  it("hands the thread's runtime scratch to the turn's runtime", async () => {
+    const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
+    const forLaunch = vi.fn(async () => scratch);
+    const { service, fakeDriver } = openFixture({ runtimeScratch: { forLaunch } });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Say hello",
+    });
+
+    expect(sent.kind).toBe("turn-created");
+    await vi.waitFor(() => expect(fakeDriver.acquireInputs.length).toBeGreaterThan(0));
+    expect(forLaunch).toHaveBeenCalledWith({ mode: "chat", threadId: String(created.thread.id) });
+    expect(fakeDriver.acquireInputs[0]?.runtimeScratch).toEqual(scratch);
   });
 
   it("attributes explicit canvas selections through the context planner as removable workspace context", async () => {

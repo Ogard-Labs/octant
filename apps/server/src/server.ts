@@ -136,6 +136,11 @@ import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { resolveScratchRoot } from "@octant/host-runtime/paths";
 import {
+  keepsThreadRuntimeScratch,
+  ThreadRuntimeScratch,
+  watchThreadRuntimeScratch,
+} from "./providers/providerRuntimeScratch";
+import {
   agentShellCommandRunning,
   routineTargetsScratchProject,
   ScratchFolderCleanup,
@@ -448,6 +453,20 @@ export function startOctantServer(
       options,
       persistence,
     });
+    // Each thread's durable folder for its runtime's own scratch, removed with
+    // the thread.
+    const threadRuntimeScratch = new ThreadRuntimeScratch({
+      dataDirectory: persistence.dataDirectory,
+      platform: process.platform,
+      uid: process.getuid?.(),
+      home: homedir(),
+      leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
+      onDiagnostic: (message) => Effect.runSync(Effect.logWarning(message)),
+    });
+    const unsubscribeRuntimeScratch = watchThreadRuntimeScratch(
+      persistence.journal,
+      threadRuntimeScratch,
+    );
     const {
       agentRunInteractions,
       cloudMachineServers,
@@ -521,6 +540,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      threadRuntimeScratch,
       hostDrain,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
@@ -836,6 +856,7 @@ export function startOctantServer(
       providerAvailabilityMarks,
     } = yield* wireProviders({
       answeredElsewhere: turnsAnsweredElsewhere.mark,
+      runtimeScratch: threadRuntimeScratch,
       connectorAppReads,
       personDevices,
       hubActScopeSlot,
@@ -1476,6 +1497,7 @@ export function startOctantServer(
       terminalProcessPort,
       codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      threadRuntimeScratch,
       planService,
       playbookService,
       projectHooks,
@@ -1773,6 +1795,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      threadRuntimeScratch,
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
@@ -2052,6 +2075,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      threadRuntimeScratch,
       workThreadActionsSlot,
       codeThreadActionsFor,
       structuredOutputs,
@@ -2444,6 +2468,20 @@ export function startOctantServer(
       workTurnsCutOffByRestart,
       workTurnService,
     });
+    // Threads archived, deleted or marked while the host was down, and any
+    // removal that failed, are caught here.
+    void threadRuntimeScratch
+      .sweep(
+        keepsThreadRuntimeScratch({
+          readThread: {
+            chat: (threadId) => persistence.readChatThread(decodeChatThreadId(threadId)),
+            work: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+            code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+          },
+          leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
+        }),
+      )
+      .catch(() => undefined);
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
         connectorHistory,
@@ -4277,6 +4315,7 @@ export function startOctantServer(
           try {
             unsubscribeMachineChanges();
             unsubscribeThreadArchivals();
+            unsubscribeRuntimeScratch();
             machineChangeFeed.close();
             workTurnService.closeLiveUpdates();
           } catch (error) {

@@ -48,7 +48,11 @@ import {
   effectiveAgentRunExecutionTarget,
 } from "@octant/domain/agent-run-policy";
 import { LEAD_STEER_PREFIX, MAX_STEER_DELIVERED_LENGTH } from "./agentRunDelegation";
-import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
+import type {
+  ProviderConnection,
+  ProviderDriver,
+  ProviderRuntimeScratch,
+} from "@octant/provider-sdk/driver";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Scope, Stream } from "effect";
 import {
   capacityWaitSentence,
@@ -362,6 +366,8 @@ export interface AgentRunSessionRuntimeOptions {
   readonly uuid: () => string;
   /** Filesystem root for Chat children, which own no workspace of their own. */
   readonly scratchRoot?: (run: AgentRun) => string | undefined;
+  /** Where the child's runtime keeps its own scratch: its parent thread's folder. */
+  readonly runtimeScratch?: (run: AgentRun) => Promise<ProviderRuntimeScratch | undefined>;
   /**
    * Observed provider service limits. Supplied when this host has fresher facts
    * than the scheduler already holds; without either, capacity reservation
@@ -1169,6 +1175,7 @@ export function createAgentRunSessionRuntime(
                   ? undefined
                   : [];
             },
+            runtimeScratch: async () => options.runtimeScratch?.(run),
             reservationId,
             ...(spendReservationId === undefined ? {} : { spendReservationId }),
             ...(options.spendCeiling === undefined ? {} : { spendCeiling: options.spendCeiling }),
@@ -1574,6 +1581,8 @@ function reserveCapacity(input: {
 }
 
 interface ManagedSessionInput {
+  /** The child's runtime scratch, asked for as the session is about to start. */
+  readonly runtimeScratch: () => Promise<ProviderRuntimeScratch | undefined>;
   readonly recordWorkingTime: (fact: AgentRunWorkingTime) => void;
   readonly run: AgentRun;
   readonly driver: ProviderDriver;
@@ -1965,12 +1974,14 @@ function runSessionTurn(
         }),
       );
     const sandboxPolicy = sandboxTurn?.selection;
+    const runtimeScratch = yield* Effect.promise(input.runtimeScratch);
     input.onSessionReady();
     const connection = yield* input.driver
       .acquire({
         instanceId: input.providerInstanceId,
         ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }),
         projectRoot: input.projectRoot,
+        ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
         mode: input.run.routingReceipt.mode,
       })
       .pipe(

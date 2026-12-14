@@ -67,6 +67,7 @@ import type {
   ProviderDriver,
   ProviderSessionHandle,
   ProviderWakeupSchedule,
+  ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
 import { Deferred, Effect, Fiber, Scope, Stream } from "effect";
 import { summarizeTurnEnd, type TurnEndSummary } from "../metrics/turnEnd";
@@ -129,6 +130,8 @@ export interface WorkTurnRuntimePort {
     readonly extraFolders?: ReadonlyArray<string>;
     /** The thread's attachments folder, which the session reads and never writes. */
     readonly attachmentsFolder?: string;
+    /** Where the thread's runtime keeps its own scratch. */
+    readonly runtimeScratch?: ProviderRuntimeScratch;
     readonly driver: ProviderDriver;
     readonly signal: AbortSignal;
     /** Host-owned retained admission proof, rechecked after session startup immediately before send. */
@@ -625,6 +628,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
         ...(input.attachmentsFolder === undefined
           ? {}
           : { attachmentsFolder: input.attachmentsFolder }),
+        ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
         mode: "work",
         workRequest: {
           projectId: input.command.authority.projectId,
@@ -651,6 +655,9 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
               sandboxTurn.legacy ?? false,
               input.harnessAutoReviewEnabled === true,
               input.attachmentsFolder ?? "",
+              // A kept runtime holds the folder it started with, so a change
+              // (Leave no trace marked) starts a new one.
+              input.runtimeScratch ?? null,
               String(input.providerSessionId),
             ]),
             acquire,

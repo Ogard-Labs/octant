@@ -595,6 +595,21 @@ describe("createAgentRunSessionRuntime", () => {
     await expect(outcome).resolves.toMatchObject({ kind: "completed" });
   });
 
+  it("runs a helper agent in its parent thread's runtime scratch", async () => {
+    const provider = fakeProvider();
+    const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/parent" } as const;
+    const runtimeScratch = vi.fn(async () => scratch);
+    const runtime = createAgentRunSessionRuntime(runtimeOptions(provider, { runtimeScratch }));
+    const run = agentRun();
+    const outcome = settled(runtime.start(run));
+    await vi.waitFor(() => expect(provider.turns.length).toBe(1));
+    expect(runtimeScratch).toHaveBeenCalledWith(expect.objectContaining({ id: run.id }));
+    expect(provider.acquired[0]?.runtimeScratch).toEqual(scratch);
+    await provider.emit({ kind: "text-delta", sessionId, text: "Done." });
+    await provider.emit({ kind: "completed", sessionId });
+    await expect(outcome).resolves.toMatchObject({ kind: "completed" });
+  });
+
   it("starts a child of a Strict thread under Strict, with approvals that each hold for one call", async () => {
     for (const strict of [() => true, undefined]) {
       const provider = fakeProvider();

@@ -198,7 +198,7 @@
   purge erases a thread's bulk content, derived projections, attachments,
   canvases authored in that thread (including their comments, shares,
   refreshes, actions, and mirrored files), agent-run session and content
-  stores, harness sessions, the Octant Harness transcript (with its
+  stores, the thread's provider runtime scratch folder, harness sessions, the Octant Harness transcript (with its
   compaction summaries), Ollama session history, and Claude resume identity
   of every provider session
   the thread's own Chat attempts, Work turns, or Code operations first
@@ -294,6 +294,20 @@
   its transcript, checkout, and journal in place. A sweep pass looks at 50
   threads at a time and yields to the event loop between batches, so a pass
   over thousands of threads cannot hold up Stop or an approval answer.
+  A named exception to the rule that nothing is deleted implicitly is a
+  thread's [provider runtime scratch](runtime-claude.md#runtime-scratch),
+  which is removed without a purge request (maintainer decision, 2026-12-14).
+  It goes when the thread is archived, deleted, or marked Leave no trace, and a
+  pass at host start removes the folder of a thread that is gone, archived, or
+  marked. The folder holds what the runtime keeps in a temporary folder by
+  design, so unarchiving a thread does not bring it back, and a turn still
+  running when its thread is archived loses it then. A thread the pass cannot
+  read keeps its folder. A runtime still running or kept when its thread is
+  marked Leave no trace names the folder until it exits and can recreate it,
+  so the folder is removed again as each such runtime exits. Removal, the
+  pass, and purge go through the data directory's own `runtime-scratch`
+  folder only: when that folder is a link, nothing is removed through it, and
+  a link in place of a thread's folder is unlinked, never followed.
   A thread the caller
   may already Open can be exported as an `octant.thread-bundle/1` JSON cut
   of the journal — transcript, evidence, and provenance, named with the

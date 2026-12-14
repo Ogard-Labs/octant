@@ -506,8 +506,11 @@ import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  /** Each thread's durable folder for its runtime's own scratch. */
+  readonly threadRuntimeScratch: ThreadRuntimeScratch;
   readonly projectHooks: ProjectHookService;
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
@@ -2206,6 +2209,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         repositoryTestDiscovery: codeTestDiscovery,
         attachments: codeAttachments,
+        runtimeScratch: deps.threadRuntimeScratch,
         persistence: {
           journal: persistence.journal,
           readCodeThread: persistence.readCodeThread,
