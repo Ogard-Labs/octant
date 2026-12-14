@@ -137,4 +137,55 @@ describe("useUsageWidgetSync", () => {
     ]);
     await view.unmount();
   });
+
+  it("reads once after an unlock mounts it in the foreground, when the computers have connected", async () => {
+    // The vault mounts the bridge again after unlock, with the app already active.
+    appState.currentState = "active";
+    const { publisher, calls } = recordingPublisher();
+    const transport: MobileRemoteTransport = {
+      hostId: "h1",
+      authenticatedFetch: async (request) =>
+        request.path === "/api/provider-usage-limits"
+          ? Response.json({ version: 1, refreshedAt: "2026-12-14T12:00:00.000Z", entries: [] })
+          : Response.json({}, { status: 404 }),
+    };
+    const connecting: Props = {
+      enabled: true,
+      hosts: HOSTS,
+      hostsLoaded: true,
+      health: [
+        { hostId: "h1", kind: "connecting" },
+        { hostId: "h2", kind: "connecting" },
+      ],
+      transportForHost: () => undefined,
+      publisher,
+    };
+    const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const view = await mount(connecting);
+    await settle();
+    expect(calls).toEqual([]);
+
+    const connected: Props = {
+      ...connecting,
+      health: [
+        { hostId: "h1", kind: "ready" },
+        { hostId: "h2", kind: "unavailable" },
+      ],
+      transportForHost: (hostId) => (hostId === "h1" ? transport : undefined),
+    };
+    await view.rerender(connected);
+    await vi.waitFor(() => expect(calls).toEqual([{ kind: "publish", hostIds: ["h1", "h2"] }]));
+
+    // Linux Box connecting later in the same unlock reads nothing more.
+    await view.rerender({
+      ...connected,
+      health: [
+        { hostId: "h1", kind: "ready" },
+        { hostId: "h2", kind: "ready" },
+      ],
+    });
+    await settle();
+    expect(calls).toHaveLength(1);
+    await view.unmount();
+  });
 });
