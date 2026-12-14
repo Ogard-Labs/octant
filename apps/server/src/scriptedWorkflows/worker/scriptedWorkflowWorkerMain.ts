@@ -9,7 +9,7 @@
  * this process under is. The context keeps a script deterministic enough to
  * replay: time and randomness throw outside a `w.step` callback.
  *
- * The build bundles this file with its two imports into one standalone file,
+ * The build bundles this file with its imports into one standalone file,
  * which the launcher copies into the activation's scratch folder and runs.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -18,6 +18,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { format } from "node:util";
 import { Script, createContext, runInContext, type Context } from "node:vm";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import {
   ScriptedWorkflowFrameReader,
   SCRIPTED_WORKFLOW_IPC_MESSAGE_BYTES,
@@ -93,11 +94,16 @@ function write(message: unknown): void {
 function sendScriptError(kind: string, message: string): void {
   if (ended) return;
   ended = true;
-  write({ type: "script-error", kind, message: fitText(message, 2048) });
+  write({ type: "script-error", kind, message: fitRedactedText(message, 2048) });
 }
 
-/** Cuts text so its JSON encoding fits `maxBytes`. */
-function fitText(text: string, maxBytes: number): string {
+/**
+ * Redacts secret-shaped text, then cuts it so its JSON encoding fits
+ * `maxBytes`. The host redacts again, but a secret cut here would reach it as
+ * a prefix no rule recognises. The host's own secrets are unknown in here.
+ */
+function fitRedactedText(value: string, maxBytes: number): string {
+  const text = redactSecretsAndPrivateKeys(value);
   const encoded = (value: string) => Buffer.byteLength(JSON.stringify(value));
   if (encoded(text) <= maxBytes) return text;
   let low = 0;
@@ -227,7 +233,7 @@ const GUARD_PRELUDE = `(function (guard) {
 function makeConsole() {
   const write = (...values: ReadonlyArray<unknown>) => {
     if (ended) return;
-    send({ type: "log", line: fitText(format(...values), LOG_LINE_BYTES) });
+    send({ type: "log", line: fitRedactedText(format(...values), LOG_LINE_BYTES) });
   };
   return Object.freeze({
     log: write,
@@ -502,7 +508,7 @@ function runCallback(step: PendingStep): void {
     try {
       result = callback();
     } catch (error) {
-      report({ outcome: "failed", reason: fitText(errorMessage(error), 2048) });
+      report({ outcome: "failed", reason: fitRedactedText(errorMessage(error), 2048) });
       return;
     }
     Promise.resolve(result).then(
@@ -521,7 +527,8 @@ function runCallback(step: PendingStep): void {
         }
         report({ outcome: "done", value: JSON.parse(canonical.text) });
       },
-      (error: unknown) => report({ outcome: "failed", reason: fitText(errorMessage(error), 2048) }),
+      (error: unknown) =>
+        report({ outcome: "failed", reason: fitRedactedText(errorMessage(error), 2048) }),
     );
   });
 }

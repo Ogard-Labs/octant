@@ -81,6 +81,13 @@ import type {
   ScriptedWorkflowOwnership,
   ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
+import {
+  fitRedactedText,
+  redactScriptedWorkflowText,
+  redactScriptedWorkflowValue,
+  scriptedWorkflowJsonHoldsSecret,
+  scriptedWorkflowTextHoldsSecret,
+} from "./scriptedWorkflowRedaction";
 
 // ---------------------------------------------------------------------------
 // Ports
@@ -234,6 +241,7 @@ export type ScriptedWorkflowCommandOutcome =
         | "not-found"
         | "unauthorized"
         | "invalid-command-id"
+        | "secret-in-control-value"
         | "command-id-reused"
         | "pause-changed"
         | "not-admitted"
@@ -249,6 +257,8 @@ export type ScriptedWorkflowStartOutcome =
         | "not-enabled"
         | "invalid-input"
         | "value-too-large"
+        | "secret-in-key"
+        | "secret-in-control-value"
         | "command-id-reused"
         | "unauthorized";
     };
@@ -277,25 +287,6 @@ const RECOVERY_PASSES = 64;
 
 const toRunId = Schema.decodeUnknownSync(ScriptedWorkflowRunId);
 const toProjectId = Schema.decodeUnknownSync(ProjectId);
-
-/**
- * Cuts text so its JSON encoding fits `maxBytes`: every journaled limit
- * counts the encoded value, escapes included.
- */
-function fitJsonText(text: string, maxBytes: number): string {
-  if (scriptedWorkflowJsonBytes(text) <= maxBytes) return text;
-  let low = 0;
-  let high = text.length;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (scriptedWorkflowJsonBytes(text.slice(0, middle)) <= maxBytes) low = middle;
-    else high = middle - 1;
-  }
-  const cut = text.slice(0, low);
-  const last = cut.charCodeAt(cut.length - 1);
-  // Never end on the first half of a surrogate pair.
-  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
-}
 
 const claimKey = (c: ScriptedWorkflowClaimRef) =>
   `${c.runId}:${c.seq}:${c.attempt}:${c.slot}:${c.claim}`;
@@ -440,7 +431,9 @@ export class ScriptedWorkflowRunDriver {
     }
     const canonical = canonicalizeScriptedWorkflowJson(input.input);
     if (canonical.status !== "canonical") return { status: "refused", reason: "invalid-input" };
-    if (scriptedWorkflowJsonBytes(input.input) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+    const redactedInput = redactScriptedWorkflowValue(input.input);
+    if (redactedInput.status === "refused") return { status: "refused", reason: "secret-in-key" };
+    if (scriptedWorkflowJsonBytes(redactedInput.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
       return { status: "refused", reason: "value-too-large" };
     }
     const id = input.origin === "person" ? input.commandId : input.key;
@@ -450,12 +443,19 @@ export class ScriptedWorkflowRunDriver {
     if (input.ownerThreadId !== undefined && !UUID_PATTERN.test(input.ownerThreadId)) {
       return { status: "refused", reason: "invalid-input" };
     }
+    // Before the run's and the receipt's ids are derived from it.
+    if (scriptedWorkflowTextHoldsSecret(id)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
     const runId =
       input.origin === "person"
         ? deterministicUuid(`scripted-workflow-run:person:${projectId}:${input.definitionId}:${id}`)
         : deterministicUuid(
             `scripted-workflow-run:agent:${input.ownerThreadId ?? ""}:${input.definitionId}:${id}`,
           );
+    // Digests are of what was asked, not of what the journal keeps after
+    // redaction: a repeat sends the same input, and two inputs that differ only
+    // in a redacted secret are still two requests.
     const requestDigest = scriptedWorkflowDigest(canonical.text);
     const principal = input.principal ?? { kind: "local-user" as const };
     const receiptId = scriptedWorkflowReceiptId("command", id);
@@ -499,7 +499,7 @@ export class ScriptedWorkflowRunDriver {
               ancestors: [enabled.definitionId],
               origin: input.origin,
               ...(input.origin === "agent" ? { by: { kind: "agent" as const }, key: id } : {}),
-              input: input.input,
+              input: redactedInput.value,
               requestDigest,
             },
           },
@@ -849,7 +849,7 @@ export class ScriptedWorkflowRunDriver {
                   ...(lookup.outputErrors === undefined
                     ? {}
                     : {
-                        outputErrors: fitJsonText(
+                        outputErrors: fitRedactedText(
                           lookup.outputErrors,
                           MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES,
                         ),
@@ -857,7 +857,7 @@ export class ScriptedWorkflowRunDriver {
                   ...(lookup.holdDetail === undefined
                     ? {}
                     : {
-                        holdDetail: fitJsonText(
+                        holdDetail: fitRedactedText(
                           lookup.holdDetail,
                           MAX_SCRIPTED_WORKFLOW_HOLD_DETAIL_BYTES,
                         ),
@@ -1460,7 +1460,7 @@ export class ScriptedWorkflowRunDriver {
             reason,
             ...(message === undefined
               ? {}
-              : { message: fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+              : { message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
           },
         },
       ];
@@ -1489,7 +1489,7 @@ export class ScriptedWorkflowRunDriver {
             message:
               (message === undefined
                 ? undefined
-                : fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES)) ??
+                : fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES)) ??
               `The step's turn was refused (${reason}).`,
             ...(remainingMs === undefined ? {} : { remainingMs }),
           },
@@ -1520,7 +1520,7 @@ export class ScriptedWorkflowRunDriver {
             name: "launch-uncertain",
             payload: {
               ...claimFields(claim),
-              message: fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+              message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
             },
           },
         ];
@@ -1570,12 +1570,13 @@ export class ScriptedWorkflowRunDriver {
       const lookup = await this.#lookup(launchClaim(runId, claim));
       if (lookup.status === "read-failed") return { status: "read-failed" };
       if (lookup.status !== "found" || lookup.reply === undefined) return { status: "read" };
-      const text = fitJsonText(lookup.reply.text, MAX_SCRIPTED_WORKFLOW_REPLY_BYTES);
+      const whole = redactScriptedWorkflowText(lookup.reply.text);
+      const text = fitRedactedText(whole, MAX_SCRIPTED_WORKFLOW_REPLY_BYTES);
       return {
         status: "read",
         reply: {
           text,
-          truncated: lookup.reply.truncated || text.length < lookup.reply.text.length,
+          truncated: lookup.reply.truncated || text.length < whole.length,
         },
       };
     }
@@ -1623,7 +1624,7 @@ export class ScriptedWorkflowRunDriver {
             name: "paused",
             payload: {
               reason,
-              message: fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+              message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
               ...(at.seq === undefined ? {} : { seq: at.seq }),
               ...(at.attempt === undefined ? {} : { attempt: at.attempt }),
               ...(at.slot === undefined ? {} : { slot: at.slot }),
@@ -1741,7 +1742,19 @@ export class ScriptedWorkflowRunDriver {
     this.#appendFresh(runId, (run) =>
       run.cancel !== undefined || run.ended !== undefined
         ? undefined
-        : [{ name: "cancel-requested", payload: { cause: "run-failed", failure } }],
+        : [
+            {
+              name: "cancel-requested",
+              payload: {
+                cause: "run-failed",
+                // A message can quote a name or a path out of the script's own values.
+                failure: {
+                  ...failure,
+                  message: fitRedactedText(failure.message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+                },
+              },
+            },
+          ],
     );
     this.#wake(runId);
   }
@@ -1839,6 +1852,10 @@ export class ScriptedWorkflowRunDriver {
     ) {
       return { status: "refused", reason: "invalid-command-id" };
     }
+    // Before the receipt's id is derived from it.
+    if (scriptedWorkflowTextHoldsSecret(command.commandId)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
     const run = this.#store.readRun(command.runId);
     if (run === undefined) return { status: "refused", reason: "not-found" };
     if (!this.#authorizes(command.principal, String(run.started.projectId))) {
@@ -1885,6 +1902,15 @@ export class ScriptedWorkflowRunDriver {
     }
     const drafts = this.#commandDrafts(run, command, overlay);
     if (drafts === undefined) return { status: "refused", reason: "not-admitted" };
+    // A new approval is what the run may do from here on: it is kept whole or not at all.
+    if (
+      drafts.some(
+        (draft) =>
+          draft.name === "reauthorized" && scriptedWorkflowJsonHoldsSecret(draft.payload.snapshot),
+      )
+    ) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
     let outcomeVersion = 0;
     try {
       this.#store.transaction(() => {
@@ -1973,7 +1999,7 @@ export class ScriptedWorkflowRunDriver {
               commandId: command.commandId,
               ...(command.reason === undefined
                 ? {}
-                : { reason: fitJsonText(command.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+                : { reason: fitRedactedText(command.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
             },
           },
         ];
@@ -2179,7 +2205,7 @@ export class ScriptedWorkflowRunDriver {
     if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
     const read = readScriptedWorkflowLabel(label);
     if (read.status === "refused") {
-      this.#failRun(runId, { kind: "invalid-arguments", message: read.message });
+      this.#failRun(runId, { kind: read.kind, message: read.message });
       return this.#answer(state, { type: "stop" });
     }
     if (state.nextSeq <= run.steps.length) return { type: "ignored" };
@@ -2298,8 +2324,21 @@ export class ScriptedWorkflowRunDriver {
       if (!isScriptedWorkflowRefIssued(run, ref))
         return fail("foreign-ref", "A step names a thread this run never issued.");
     }
+    if (scriptedWorkflowTextHoldsSecret(call.name))
+      return fail("secret-in-control-value", "A step's name holds a secret.");
+    if (call.kind === "agent" && args !== null && typeof args === "object") {
+      const options = args as Readonly<Record<string, unknown>>;
+      if (scriptedWorkflowJsonHoldsSecret(options["model"]))
+        return fail("secret-in-control-value", "w.agent's model holds a secret.");
+      if (scriptedWorkflowJsonHoldsSecret(options["output"]))
+        return fail("secret-in-control-value", "w.agent's output schema holds a secret.");
+    }
+    // The digest above stays that of the raw arguments, which is what a replaying worker sends.
+    const redacted = redactScriptedWorkflowValue(args);
+    if (redacted.status === "refused")
+      return fail("secret-in-key", "A key in a step's arguments holds a secret.");
     const now = this.#store.now();
-    let request: unknown = args;
+    let request: unknown = redacted.value;
     let deadline: UtcTimestamp | undefined;
     switch (call.kind) {
       case "ask":
@@ -2320,7 +2359,7 @@ export class ScriptedWorkflowRunDriver {
         break;
       }
       case "agent": {
-        const normalized = normalizeAgentArgs(args);
+        const normalized = normalizeAgentArgs(redacted.value);
         if (normalized.status !== "read") return fail("invalid-arguments", normalized.message);
         request = normalized.request;
         deadline = addMs(now, normalized.request.timeoutMs);
@@ -2395,7 +2434,16 @@ export class ScriptedWorkflowRunDriver {
         });
         return this.#answer(state, { type: "stop" });
       }
-      if (scriptedWorkflowJsonBytes(value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+      const redacted = redactScriptedWorkflowValue(value);
+      if (redacted.status === "refused") {
+        this.#failRun(runId, {
+          kind: "secret-in-key",
+          message: "A key in a step's value holds a secret.",
+          seq: result.seq,
+        });
+        return this.#answer(state, { type: "stop" });
+      }
+      if (scriptedWorkflowJsonBytes(redacted.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
         this.#failRun(runId, {
           kind: "value-too-large",
           message: "A step's value is over 64 KiB.",
@@ -2403,12 +2451,15 @@ export class ScriptedWorkflowRunDriver {
         });
         return this.#answer(state, { type: "stop" });
       }
-      this.#settle(runId, result.seq, pending.attempt, { outcome: "done", value });
+      this.#settle(runId, result.seq, pending.attempt, {
+        outcome: "done",
+        value: redacted.value,
+      });
     } else {
       this.#settle(runId, result.seq, pending.attempt, {
         outcome: "failed",
         failure: "failed",
-        reason: fitJsonText(
+        reason: fitRedactedText(
           result.reason ?? "The step failed.",
           MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
         ),
@@ -2494,7 +2545,15 @@ export class ScriptedWorkflowRunDriver {
       this.#pause(runId, "diverged", "The script finished before replaying every journaled step.");
       return this.#answer(state, { type: "diverged" });
     }
-    const value = finished.value;
+    const redacted = redactScriptedWorkflowValue(finished.value);
+    if (redacted.status === "refused") {
+      this.#failRun(runId, {
+        kind: "secret-in-key",
+        message: "A key in the run's result holds a secret.",
+      });
+      return this.#answer(state, { type: "stop" });
+    }
+    const value = redacted.value;
     if (
       value !== undefined &&
       scriptedWorkflowJsonBytes(value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES
@@ -2517,7 +2576,9 @@ export class ScriptedWorkflowRunDriver {
                 ...(value === undefined ? {} : { value }),
                 ...(finished.reason === undefined
                   ? {}
-                  : { reason: fitJsonText(finished.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+                  : {
+                      reason: fitRedactedText(finished.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+                    }),
               },
             },
           ],
@@ -2537,10 +2598,7 @@ export class ScriptedWorkflowRunDriver {
   ): ScriptedWorkflowActivationAnswer {
     const state = this.#current(runId, activationId);
     if (state === undefined) return { type: "ignored" };
-    this.#failRun(runId, {
-      kind: error.kind,
-      message: fitJsonText(error.message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
-    });
+    this.#failRun(runId, { kind: error.kind, message: error.message });
     return this.#answer(state, { type: "stop" });
   }
 
@@ -2638,7 +2696,11 @@ type ScriptedWorkflowLabelRead =
         readonly tags?: ReadonlyArray<string>;
       };
     }
-  | { readonly status: "refused"; readonly message: string };
+  | {
+      readonly status: "refused";
+      readonly kind: ScriptedWorkflowRunFailureKind;
+      readonly message: string;
+    };
 
 /** A label's fields within their bounds: a title, an http(s) link and up to 8 tags. */
 function readScriptedWorkflowLabel(label: {
@@ -2647,13 +2709,14 @@ function readScriptedWorkflowLabel(label: {
   readonly tags?: unknown;
 }): ScriptedWorkflowLabelRead {
   const read: { title?: string; subject?: string; tags?: ReadonlyArray<string> } = {};
+  const refused = (message: string) =>
+    ({ status: "refused", kind: "invalid-arguments", message }) as const;
   if (label.title !== undefined) {
-    if (
-      typeof label.title !== "string" ||
-      scriptedWorkflowJsonBytes(label.title) > MAX_SCRIPTED_WORKFLOW_TITLE_BYTES
-    )
-      return { status: "refused", message: "w.title takes text of at most 512 bytes." };
-    read.title = label.title;
+    const title =
+      typeof label.title === "string" ? redactScriptedWorkflowText(label.title) : undefined;
+    if (title === undefined || scriptedWorkflowJsonBytes(title) > MAX_SCRIPTED_WORKFLOW_TITLE_BYTES)
+      return refused("w.title takes text of at most 512 bytes.");
+    read.title = title;
   }
   if (label.subject !== undefined) {
     if (
@@ -2662,21 +2725,26 @@ function readScriptedWorkflowLabel(label: {
       !/^https?:\/\//i.test(label.subject) ||
       !URL.canParse(label.subject)
     )
-      return { status: "refused", message: "w.subject takes an http(s) link of at most 2 KiB." };
+      return refused("w.subject takes an http(s) link of at most 2 KiB.");
+    if (scriptedWorkflowTextHoldsSecret(label.subject))
+      return {
+        status: "refused",
+        kind: "secret-in-control-value",
+        message: "w.subject's link holds a secret.",
+      };
     read.subject = label.subject;
   }
   if (label.tags !== undefined) {
-    const tags = label.tags;
+    const tags =
+      Array.isArray(label.tags) && label.tags.every((tag): tag is string => typeof tag === "string")
+        ? label.tags.map(redactScriptedWorkflowText)
+        : undefined;
     if (
-      !Array.isArray(tags) ||
+      tags === undefined ||
       tags.length > MAX_SCRIPTED_WORKFLOW_TAGS ||
-      !tags.every(
-        (tag): tag is string =>
-          typeof tag === "string" &&
-          scriptedWorkflowJsonBytes(tag) <= MAX_SCRIPTED_WORKFLOW_TAG_BYTES,
-      )
+      !tags.every((tag) => scriptedWorkflowJsonBytes(tag) <= MAX_SCRIPTED_WORKFLOW_TAG_BYTES)
     )
-      return { status: "refused", message: "w.tags takes up to 8 tags of at most 64 bytes." };
+      return refused("w.tags takes up to 8 tags of at most 64 bytes.");
     read.tags = tags;
   }
   return { status: "read", label: read };

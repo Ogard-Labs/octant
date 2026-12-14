@@ -24,6 +24,10 @@ import { deterministicUuid } from "../deterministicUuid";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import type { ScriptedWorkflowProjection } from "./scriptedWorkflowProjection";
+import {
+  redactScriptedWorkflowPayload,
+  requireScriptedWorkflowPayloadWithoutSecrets,
+} from "./scriptedWorkflowRedaction";
 
 export function registerScriptedWorkflowEvents(registry: EventRegistry): EventRegistry {
   let next = registry
@@ -198,6 +202,10 @@ export class ScriptedWorkflowEventStore {
     );
   }
 
+  /**
+   * The one way this module reaches the journal, so no workflow event is
+   * appended with a string that was not redacted.
+   */
   append(
     aggregateType: string,
     aggregateId: string,
@@ -217,7 +225,10 @@ export class ScriptedWorkflowEventStore {
         correlationId: firstId,
         actor,
         occurredAt,
-        payload: event.payload,
+        payload:
+          event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled
+            ? requireScriptedWorkflowPayloadWithoutSecrets(event.payload)
+            : redactScriptedWorkflowPayload(event.payload),
       })),
     });
     return expectedVersion + events.length;

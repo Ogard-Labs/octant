@@ -1,5 +1,6 @@
 import type { ScriptedWorkflowWorkerMessage } from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
+import { redactScriptedWorkflowText } from "./scriptedWorkflowRedaction";
 import type {
   ScriptedWorkflowActivationAnswer,
   ScriptedWorkflowActivationPort,
@@ -379,7 +380,7 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
 
   #keepLog(runId: string, line: string): void {
     const lines = this.#logs.get(runId) ?? [];
-    lines.push(line);
+    lines.push(redactScriptedWorkflowText(line));
     if (lines.length > SCRIPTED_WORKFLOW_LOG_LINES) {
       lines.splice(0, lines.length - SCRIPTED_WORKFLOW_LOG_LINES);
     }

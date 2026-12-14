@@ -333,6 +333,18 @@ workflow({
     });
   });
 
+  it("redacts a secret before it cuts a log line, so no part of the secret reaches the host", async () => {
+    const secret = `ghp_${"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"}`;
+    // A line is cut at 1 KiB, quotes included: the cut would fall inside the secret.
+    const source = `workflow({ run: async () => {
+      console.log("x".repeat(1024 - 2 - 17) + " ${secret} after");
+    } });`;
+    const probe = await runProbe(workers().launcher, source, (lines) => lines.length > 0);
+    channels.push(probe.channel);
+    expect(probe.lines[0]).not.toContain(secret.slice(0, 12));
+    expect(probe.lines[0]).toContain("[redacted]");
+  });
+
   it("refuses non-erasable TypeScript", async () => {
     const options = { launcher: workers().launcher, scriptSeconds: () => 30 };
     const enumSource = `enum Color { Red }\nworkflow({ async run() { return Color.Red; } });`;
