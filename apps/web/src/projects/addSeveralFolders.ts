@@ -1,4 +1,12 @@
-import type { ProjectId } from "@octant/contracts/projects";
+import type { ProjectClient } from "@octant/client-runtime/project-client";
+import type { AggregateVersion } from "@octant/contracts/events";
+import type { HostId } from "@octant/contracts/host";
+import {
+  decodeBindingReceiptId,
+  decodeProjectId,
+  type ProjectId,
+} from "@octant/contracts/projects";
+import { failureMessage } from "../lib/failureMessage";
 
 /**
  * How many folders one pick may add. A host receipt lives a minute, so the
@@ -52,6 +60,54 @@ export async function addFoldersInSlots(
     Array.from({ length: Math.max(1, Math.min(FOLDER_ADD_SLOTS, folders.length)) }, slot),
   );
   return outcomes.filter((outcome): outcome is FolderAddOutcome => outcome !== undefined);
+}
+
+/**
+ * Makes each receipted folder its own Code Project on `hostId`, named after
+ * the folder. The host skips a folder an active Code Project already holds and
+ * names that Project instead, so adding a folder twice changes nothing.
+ */
+export function addFoldersAsCodeProjects(
+  client: Pick<ProjectClient, "executeProject">,
+  folders: ReadonlyArray<ReceiptedFolder>,
+  options: {
+    readonly hostId: HostId;
+    readonly initializeGit: boolean;
+    readonly unavailable: string;
+  },
+): Promise<ReadonlyArray<FolderAddOutcome>> {
+  return addFoldersInSlots(folders, async (folder): Promise<FolderAddOutcome> => {
+    try {
+      const result = await client.executeProject({
+        kind: "create-code-project",
+        projectId: decodeProjectId(crypto.randomUUID()),
+        expectedVersion: 0 as AggregateVersion,
+        name: folder.displayName,
+        hostId: options.hostId,
+        receiptId: decodeBindingReceiptId(folder.receiptId),
+        skipIfAlreadyAProject: true,
+        ...(options.initializeGit ? { initializeGit: true } : {}),
+      });
+      if (result.kind === "code-project-created") {
+        return { status: "added", displayName: folder.displayName, projectId: result.project.id };
+      }
+      if (result.kind === "code-project-already-added") {
+        return {
+          status: "already-added",
+          displayName: folder.displayName,
+          projectId: result.project.id,
+          projectName: result.project.name,
+        };
+      }
+      return { status: "failed", displayName: folder.displayName, message: options.unavailable };
+    } catch (error) {
+      return {
+        status: "failed",
+        displayName: folder.displayName,
+        message: failureMessage(error, options.unavailable),
+      };
+    }
+  });
 }
 
 /** One sentence for the whole pick, for the live region and the dialog's summary. */

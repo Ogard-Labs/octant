@@ -42,12 +42,7 @@ import { createProjectClient, type ProjectClient } from "@octant/client-runtime/
 import type { OctantMode } from "@octant/contracts/modes";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
-import {
-  addFoldersInSlots,
-  describeFolderAdds,
-  type FolderAddOutcome,
-  type ReceiptedFolder,
-} from "./addSeveralFolders";
+import type { FolderAddOutcome, ReceiptedFolder } from "./addSeveralFolders";
 
 const PROJECT_UNAVAILABLE = "Octant Project service is unavailable.";
 const PROJECT_CHANGED_ELSEWHERE = "The Project changed in another window. Review it and try again.";
@@ -920,45 +915,21 @@ export function useProjectController(options: ProjectControllerOptions) {
     initializeGit = false,
   ): Promise<ReadonlyArray<FolderAddOutcome>> {
     setErrorMessage(undefined);
-    const outcomes = await addFoldersInSlots(folders, async (folder) => {
-      try {
-        const result = await fallbackClient.executeProject({
-          kind: "create-code-project",
-          projectId: decodeProjectId(crypto.randomUUID()),
-          expectedVersion: 0 as AggregateVersion,
-          name: folder.displayName,
-          hostId,
-          receiptId: decodeBindingReceiptId(folder.receiptId),
-          skipIfAlreadyAProject: true,
-          ...(initializeGit ? { initializeGit: true } : {}),
-        });
-        if (result.kind === "code-project-created") {
-          return {
-            status: "added",
-            displayName: folder.displayName,
-            projectId: result.project.id,
-          } as const;
-        }
-        if (result.kind === "code-project-already-added") {
-          return {
-            status: "already-added",
-            displayName: folder.displayName,
-            projectId: result.project.id,
-            projectName: result.project.name,
-          } as const;
-        }
-        return {
-          status: "failed",
-          displayName: folder.displayName,
-          message: PROJECT_UNAVAILABLE,
-        } as const;
-      } catch (error) {
-        return {
-          status: "failed",
-          displayName: folder.displayName,
-          message: failureMessage(error, PROJECT_UNAVAILABLE),
-        } as const;
-      }
+    // Loaded on first use: with it in the window's first load, the start-up
+    // bundle grew past its gzip budget (2026-12-14).
+    const several = await import("./addSeveralFolders").catch(() => undefined);
+    if (several === undefined) {
+      return folders.map((folder) => ({
+        status: "failed",
+        displayName: folder.displayName,
+        message: PROJECT_UNAVAILABLE,
+      }));
+    }
+    const { addFoldersAsCodeProjects, describeFolderAdds } = several;
+    const outcomes = await addFoldersAsCodeProjects(fallbackClient, folders, {
+      hostId,
+      initializeGit,
+      unavailable: PROJECT_UNAVAILABLE,
     });
     if (outcomes.some((outcome) => outcome.status === "added")) await load("retry");
     if (mounted.current) announce(describeFolderAdds(outcomes));
