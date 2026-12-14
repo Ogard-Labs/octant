@@ -1030,7 +1030,10 @@
       `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
       `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
-      (the computer answers only its own person's device); `POST /api/folders/browse`,
+      (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,
+      `/user-servers`, `/sign-in` and `/mcp-sign-in/relay`, so Settings can read a
+      connector's state on that computer and connect it there (each answers by
+      the computer's own rules; a view-only session reads the snapshot only); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
       choose a folder on that computer and make it a Code Project there; and,
       only to a member of this host's hub (below), `POST /api/hub/guest`. An

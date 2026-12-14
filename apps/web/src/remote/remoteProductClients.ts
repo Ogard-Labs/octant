@@ -416,10 +416,26 @@ export function remoteProductPort(bridge: RemoteSessionBridge): RemoteProductPor
 export function createRemoteExtensionClient(
   bridge: RemoteSessionBridge,
   session: RemoteSessionStanding,
+  options: {
+    /**
+     * Told when that computer answers 404: its gateway has no such route, so
+     * its Octant is older than this window's.
+     */
+    readonly onMissingRoute?: () => void;
+  } = {},
 ): ExtensionClient {
+  const fetch = createRemoteProductFetch({ bridge });
+  const { onMissingRoute } = options;
   return createExtensionClient({
     baseUrl: REMOTE_CLIENT_BASE_URL,
-    fetch: createRemoteProductFetch({ bridge }),
+    fetch:
+      onMissingRoute === undefined
+        ? fetch
+        : async (input, init) => {
+            const response = await fetch(input, init);
+            if (response.status === 404) onMissingRoute();
+            return response;
+          },
     windowCapability: NO_WINDOW_CAPABILITY,
     session,
   });

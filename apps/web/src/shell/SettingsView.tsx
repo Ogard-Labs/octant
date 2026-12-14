@@ -178,6 +178,7 @@ import { AutomationNotificationSettings } from "../host/AutomationNotificationSe
 import { PhoneNotificationSettings } from "../host/PhoneNotificationSettings";
 import { DesktopNotificationSettings } from "../settings/DesktopNotificationSettings";
 import { FederatedHostsLifecyclePanel } from "../host/FederatedHostsLifecyclePanel";
+import { useHostFederationStack } from "../host/useHostFederationLifecycle";
 import {
   type SettingsNativeCapabilities,
   type SettingsSectionEntry,
@@ -3055,12 +3056,14 @@ function SkillsSection({
 }: SectionProps & { readonly onApplyDeepLink: (link: SettingsDeepLink) => void }) {
   const [skillFolderSaves, setSkillFolderSaves] = useState(0);
   const [skillRoots, setSkillRoots] = useState<ReadonlyArray<SkillRootStatus>>([]);
+  const otherComputers = useHostFederationStack()?.transports;
   return (
     <div className="settings-section-stack" id="settings-skills">
       {props.extensionClient === undefined ? null : (
         <ExtensionsSettingsView
           client={props.extensionClient}
           onSkillRootsChanged={setSkillRoots}
+          {...(otherComputers === undefined ? {} : { otherComputers })}
           marketplaceFetchesEnabled={props.settings.marketplaceFetchesEnabled}
           skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
           showHeading={false}

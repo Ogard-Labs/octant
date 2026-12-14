@@ -1,6 +1,7 @@
 import { BookOpen, ChevronDown, ChevronUp, Puzzle, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type {
   DiscoveredAgentToolingListing,
   ExtensionCatalogEntry,
@@ -447,6 +448,12 @@ export interface ExtensionsSettingsViewProps {
    * known.
    */
   readonly scope?: ExtensionActivationScope;
+  /**
+   * The sessions this window holds to the person's other computers, so a
+   * connector's detail can show and connect it there. Only the computer's own
+   * Settings passes it.
+   */
+  readonly otherComputers?: HostFederationTransports;
   /**
    * Optional desktop/native directory picker. Browser-only Settings omits local
    * import because it cannot mint a native, window-bound filesystem receipt.
@@ -1272,6 +1279,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           installing={installing}
           items={libraryItems}
           localHost={props.client.toolGrantsAvailable}
+          {...(props.otherComputers === undefined ? {} : { otherComputers: props.otherComputers })}
           {...(snapshot.newThreadOffers === undefined
             ? {}
             : { newThreadOffers: snapshot.newThreadOffers.map(String) })}

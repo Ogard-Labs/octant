@@ -1633,11 +1633,40 @@ person's click on Sign in is the acknowledgment: there is no vendor terms
 text for a server they added themselves. A paired device starts, finishes and removes a sign-in as a local window does;
 the grant is still stored only in the host's credential broker (maintainer
 decision, 2026-11-12; built under **Finishing a connector sign-in from a paired
-device** below). A restricted or hub-introduced device can read the last known
-state only without polling the broker, since polling can finish the sign-in and
-store the grant. The release-boundary hold on a connector
+device** below). A restricted or hub-introduced device is refused sign-in
+state altogether: the route's dispatch admits only the host's own person, local
+or paired, so no read of the last known state is offered to it. The release-boundary hold on a connector
 marketplace was lifted by the maintainer on 2026-10-20; the start gates it set
 are met by this section and the rules above.
+
+**Connecting on your other computers** (maintainer decision, 2026-12-14). In
+the local window's Settings, a catalog connector's detail lists each computer
+the window holds a session to under **Your other computers**. Each row reads
+that computer's own state through that computer's session alone: its extension
+snapshot always, and its connection listing only when the session is the
+computer's own person (a device paired at Full). **Connect there** posts the
+catalog entry to that computer's own `/api/extensions/user-servers`, which adds,
+trusts and enables it there in one act under the same person check as a local
+add. A key the person types goes only to that computer's request and its
+credential broker. Sign-in then runs through that computer's own sign-in
+routes, which choose a device code or the one-time relay; the window's paired
+device is the binding, and a pasted callback address goes to the computer that
+began the attempt and to no other. A view-only session (no person standing)
+shows the snapshot's added or not added state and sends nothing else. Standing
+is asked on every read, and a computer that does not answer is shown as not
+reachable rather than as view only. A row says "Update Octant on {name} to
+connect it there." only when the session is incompatible or one of the routes
+the row uses (the snapshot, the listing, Connect, sign-in or the relay) answers
+HTTP 404; refusal text is never matched. A refusal the computer gives inside its
+answer is shown in its words, and a failed request says that it failed. Agent
+access is not set from the row; it stays set on the computer that
+owns the connector. The section appears only in the window's own Settings: not
+in a paired browser's Settings, not in a window that is itself only a client,
+and not when no other computer is linked. No hub offer, Provisioning, copied
+grant, copied key or copied approval is involved, and each computer keeps its
+own sign-in. Rationale: offers through a hub and copying a grant between
+computers were rejected because each would move a credential or a decision off
+the computer that owns it.
 
 **Finishing a connector sign-in from a paired device** (built;
 maintainer request, 2026-11-18). The authorization server redirects to the

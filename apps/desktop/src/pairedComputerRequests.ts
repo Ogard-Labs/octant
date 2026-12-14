@@ -169,7 +169,6 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     "/api/work/threads/bootstrap",
     "/api/work/navigation",
     "/api/reply-detail",
-    "/api/extensions/snapshot",
     "/api/conversation-inputs",
     "/api/work/requests",
     "/api/code/attachments",
@@ -290,6 +289,19 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Listing and answering a thread's MCP tool approvals, which Needs you opens
   // there; the host answers only its own person's device.
   { method: "POST", path: "/api/extensions/tool-approvals" },
+  // Reading a computer's own connector state and connecting a connector on it
+  // from Settings. Each is the extension API's POST; the host adds, trusts and
+  // enables only for its own person's device, and a view-only session reads the
+  // snapshot alone.
+  { method: "POST", path: "/api/extensions/snapshot" },
+  // Which connectors that computer holds a sign-in for; refused below person standing.
+  { method: "POST", path: "/api/extensions/connections" },
+  // Connect: installs, trusts and enables a connector on that computer in one act.
+  { method: "POST", path: "/api/extensions/user-servers" },
+  // Sign-in status, begin, poll and sign-out run on that computer, keyed to this device.
+  { method: "POST", path: "/api/extensions/sign-in" },
+  // Finishing a relay sign-in by pasting the callback to the computer that began it.
+  { method: "POST", path: "/api/extensions/mcp-sign-in/relay" },
   // Listing and answering a thread's secret cards from a paired computer; the
   // host admits only its own person's device and keeps linked stores off it.
   { method: "POST", path: "/api/thread-secrets/paired" },

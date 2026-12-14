@@ -1,5 +1,10 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { googleWorkspaceServiceForResource, PAPER_LOCAL_SETUP } from "@octant/domain";
+import {
+  connectorById,
+  googleWorkspaceServiceForResource,
+  PAPER_LOCAL_SETUP,
+} from "@octant/domain";
+import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
 import type {
@@ -10,6 +15,8 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import { BookOpen, Check, Puzzle, Search, HostTower, X } from "../ui/icons";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useMemo,
@@ -57,6 +64,15 @@ import {
   type LibraryKind,
   type LibrarySteps,
 } from "./libraryModel";
+
+// The section reads other computers over their sessions, and those clients are
+// not part of the window's start: a static import split the start-up bundle
+// into more chunks and grew its gzip by about 5 KB.
+const ConnectorOnOtherComputers = lazy(() =>
+  import("./ConnectorOnOtherComputers").then((module) => ({
+    default: module.ConnectorOnOtherComputers,
+  })),
+);
 
 const KINDS: ReadonlyArray<LibraryKind> = ["connector", "plugin", "skill", "mcp-server"];
 const STATE_FILTERS = [
@@ -121,6 +137,12 @@ export interface LibraryViewProps {
     Partial<Pick<ExtensionClient, "reconnectMcpServer" | "connectorAccess">>;
   /** Whether this host keeps keys and runs sign-ins: the Octant window on it. */
   readonly localHost?: boolean;
+  /**
+   * The sessions this window holds to the person's other computers. A catalog
+   * connector's detail then shows its state on each and connects it there.
+   * Only the computer's own window passes it, never a paired browser.
+   */
+  readonly otherComputers?: HostFederationTransports;
   /** Told after a connector was added, so the installed set is read again. */
   readonly onConnected?: () => void;
   /** Reads what a Marketplace item holds; installing waits for it. */
@@ -508,6 +530,9 @@ export function LibraryView(props: LibraryViewProps) {
             installing={props.installing === true}
             item={open}
             localHost={props.localHost === true}
+            {...(props.otherComputers === undefined
+              ? {}
+              : { otherComputers: props.otherComputers })}
             marketplaceFetchesEnabled={props.marketplaceFetchesEnabled}
             newThreadOffers={props.newThreadOffers}
             key={open.connectorId ?? open.id}
@@ -811,6 +836,7 @@ interface LibraryDetailProps {
   readonly disabled: boolean;
   readonly canConnect: boolean;
   readonly localHost: boolean;
+  readonly otherComputers?: HostFederationTransports;
   readonly connecting: boolean;
   readonly connectClient: LibraryViewProps["connectClient"];
   readonly connectFailure: ExtensionCommandFailure | undefined;
@@ -1084,6 +1110,7 @@ function LibraryDetail(props: LibraryDetailProps) {
   const available = ref === undefined;
   const connector = available && item.kind === "connector" && item.connectorId !== undefined;
   const localSetup = item.localSetupId === "paper";
+  const catalogEntry = item.connectorId === undefined ? undefined : connectorById(item.connectorId);
   const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
   const keyErrorId = `${titleId}-key-error`;
   const reviewable = available && item.marketplaceExtensionId !== undefined;
@@ -1455,6 +1482,17 @@ function LibraryDetail(props: LibraryDetailProps) {
       item.connectorAuth.permissionNotice !== undefined ? (
         <p className="oct-meta">{item.connectorAuth.permissionNotice}</p>
       ) : null}
+      {catalogEntry === undefined ||
+      !props.localHost ||
+      props.otherComputers === undefined ? null : (
+        <Suspense fallback={null}>
+          <ConnectorOnOtherComputers
+            disabled={locked}
+            entry={catalogEntry}
+            transports={props.otherComputers}
+          />
+        </Suspense>
+      )}
       <footer className="library-detail__actions">
         {item.connection?.catalogSetupChanged === true && props.canConnect ? (
           <OctantButton

@@ -659,9 +659,11 @@ export function createExtensionRouteHandler(options: {
     }
     if (url.pathname === "/api/extensions/user-servers") {
       // Adding a server names a command this host will run or an address it
-      // will send a key to, so only a local window may do it, never a paired
-      // device, and the whole add is one local act: the package is written,
-      // installed, trusted and enabled without a second prompt.
+      // will send a key to, so only this host's own person may do it: the
+      // local window, or a device that person paired at Full. A restricted,
+      // hub-introduced or agent session never does. The whole add is one act:
+      // the package is written, installed, trusted and enabled without a
+      // second prompt.
       if (!principalActsAsHostPerson(principalContext.principal)) {
         return response(
           failure("unauthorized", "Adding an MCP server requires the Octant window on this host."),
