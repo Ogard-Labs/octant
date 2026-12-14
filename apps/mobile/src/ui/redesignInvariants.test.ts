@@ -13,6 +13,22 @@ describe("mobile privacy and delivery wiring", () => {
     }
   });
 
+  it("shows the way back from a settle or archive over every thread list that offers them", () => {
+    const lists = readdirSync(resolve(root, "inbox")).filter(
+      (file) =>
+        file.endsWith("Screen.tsx") &&
+        /<ThreadList\s/.test(readFileSync(resolve(root, "inbox", file), "utf8")),
+    );
+    expect(lists).toEqual(
+      expect.arrayContaining(["CountedThreadsScreen.tsx", "InboxScreen.tsx", "ThreadsScreen.tsx"]),
+    );
+    for (const file of lists)
+      expect({
+        file,
+        undo: readFileSync(resolve(root, "inbox", file), "utf8").includes("<ThreadUndo />"),
+      }).toEqual({ file, undo: true });
+  });
+
   it("scrubs host project labels and validates Code delivery fields before decode", () => {
     const newThread = readFileSync(resolve(root, "inbox", "NewThreadContext.tsx"), "utf8");
     const threads = readFileSync(resolve(root, "inbox", "ThreadsScreen.tsx"), "utf8");

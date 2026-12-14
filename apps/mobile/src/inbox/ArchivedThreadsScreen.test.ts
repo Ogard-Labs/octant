@@ -43,8 +43,13 @@ vi.mock("./MobileThreadsContext", () => {
 });
 // A row's own drawing is covered beside it; here each one is its title.
 vi.mock("./ThreadRow", () => ({
-  ThreadRow: (props: { readonly row: MobileInboxRow }) =>
-    createElement("div", { "data-testid": "archived-row" }, props.row.title),
+  // A tap stands for an action from the row's menu that its computer took.
+  ThreadRow: (props: { readonly row: MobileInboxRow; readonly onChanged?: () => void }) =>
+    createElement(
+      "div",
+      { "data-testid": "archived-row", onClick: () => props.onChanged?.() },
+      props.row.title,
+    ),
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
@@ -265,6 +270,26 @@ describe("the Archived screen", () => {
     expect(host.textContent).toContain(MOBILE_COPY.archivedNone);
     expect(shownTitles(host)).toEqual([]);
     expect(loadMoreRow(host)).toBeNull();
+  });
+
+  it("reads the archive again after a row's action, so a thread unarchived from it leaves the list", async () => {
+    const archive: Record<string, ArchivePage> = {
+      "": { titles: ["Studio thread 20", "Studio thread 19"] },
+    };
+    const studioReads = computer(studio, archive);
+    const host = await openArchived();
+    expect(shownTitles(host)).toEqual(["Studio thread 20", "Studio thread 19"]);
+
+    // The person unarchives the older thread from its row.
+    archive[""] = { titles: ["Studio thread 20"] };
+    const unarchived = [...host.querySelectorAll<HTMLElement>('[data-testid="archived-row"]')].at(
+      1,
+    );
+    await act(async () => unarchived?.click());
+    await settle();
+
+    expect(studioReads).toEqual([firstRead, firstRead]);
+    expect(shownTitles(host)).toEqual(["Studio thread 20"]);
   });
 
   it("shows each archived thread once when Load more runs after a computer's archive ended", async () => {

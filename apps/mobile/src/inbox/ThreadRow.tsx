@@ -98,6 +98,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly selected?: boolean | undefined;
   /** Rounded, inset row geometry inside the iPad workbench's sidebar. */
   readonly inset?: boolean | undefined;
+  /**
+   * A menu action took. The shared list is read again either way; a list
+   * that holds rows of its own (Archived) reads them again here.
+   */
+  readonly onChanged?: (() => void) | undefined;
 }) {
   const { row } = props;
   const selected = props.selected === true;
@@ -282,10 +287,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
   // review say theirs on the thread's bar.
   const pullRequestInk =
     pullRequests === undefined ? "" : pullRequestStateInk(pullRequests.state, colors);
+  const changed = () => {
+    void refresh();
+    props.onChanged?.();
+  };
   const { run } = useThreadRowAction({
     row,
     transport,
-    onDone: () => void refresh(),
+    onDone: () => changed(),
     onFailed: (message) => Alert.alert(title, message),
   });
   const offered = threadRowActions(row, now).flatMap((offer) =>
@@ -346,7 +355,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       trailing={trailing}
     >
       <ThreadRowMenu
-        onChanged={() => void refresh()}
+        onChanged={changed}
         onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
         row={row}
         transport={transport}
