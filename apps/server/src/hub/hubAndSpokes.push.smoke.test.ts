@@ -173,7 +173,31 @@ describe("phone notifications via an independent computer", () => {
         return transport(target)(url, init);
       },
     });
-    const sender = await start(network, clock, "Studio", 62);
+    const repeatedClaims: number[] = [];
+    const sender: HubTestHost = await start(network, clock, "Studio", 62, {
+      pushHandoffTransport: (transport) => (target) => async (url, init) => {
+        const reply = await transport(target)(url, init);
+        const path = "/api/computers/push";
+        if (url.endsWith(path) && init?.body && reply.ok) {
+          // A new signed request for the same live offer must still be refused.
+          const signature = signHubLinkRequest({
+            signHostPayload: sender.signHostPayload,
+            senderMemberId: sender.hostId,
+            recipientMemberId: owner.hostId,
+            method: "POST",
+            path,
+            body: init.body,
+            now: clock.now(),
+          });
+          const retry = await transport(target)(url, {
+            ...init,
+            headers: { ...init.headers, [HUB_LINK_HEADER]: signature },
+          });
+          repeatedClaims.push(retry.status);
+        }
+        return reply;
+      },
+    });
     const other = await start(network, clock, "Other", 63);
     const message = sampleAlert(owner.hostId, "Review");
     const deliver = () => owner.pushDelivery.send({ destination, message });
@@ -196,6 +220,7 @@ describe("phone notifications via an independent computer", () => {
     sender.directPush.setEnabled(true, window);
     expect(await deliver()).toEqual({ kind: "delivered" });
     expect(sender.directSent).toEqual([{ platform: "ios", token: destination.token, message }]);
+    expect(repeatedClaims).toEqual([403]);
     expect(offered.length).toBeGreaterThan(0);
     expect(JSON.stringify(offered)).not.toMatch(/fixture-phone-token|Review/);
     expect(JSON.stringify(sender.records)).not.toContain(destination.token);

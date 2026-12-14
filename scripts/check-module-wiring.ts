@@ -746,8 +746,11 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
   ]),
   [
     "/api/computers/wake",
-    "/api/computers/push",
     "Only the signed host client in apps/server/src/hub/directWake.ts calls this private listener route. Remove when this check counts server-to-server callers.",
+  ],
+  [
+    "/api/computers/push",
+    "Only the signed host client in apps/server/src/hub/directPush.ts calls this private listener route. Remove when this check counts server-to-server callers.",
   ],
   [
     "/api/computers/usage",
