@@ -7,15 +7,24 @@ export interface WorkTurnRun {
   readonly hasEarlier: boolean;
 }
 
-/** Whether a re-read turn shows what the held one already shows. */
+/**
+ * Whether a re-read turn shows what the held one already shows. A running
+ * turn's tool-step status, tasks and reasoning time change on the host without
+ * a new `updatedAt`, so everything the row draws is compared by value; the
+ * values are decoded JSON, so their serialized form is a faithful comparison.
+ */
 function sameTurn(held: WorkTurnState, read: WorkTurnState): boolean {
   return (
     String(held.turnId) === String(read.turnId) &&
     held.status === read.status &&
     held.updatedAt === read.updatedAt &&
     held.response === read.response &&
-    (held.toolSteps?.length ?? 0) === (read.toolSteps?.length ?? 0) &&
-    (held.steeredMessages?.length ?? 0) === (read.steeredMessages?.length ?? 0)
+    held.reasoningMs === read.reasoningMs &&
+    held.toolStepsTruncated === read.toolStepsTruncated &&
+    JSON.stringify(held.toolSteps) === JSON.stringify(read.toolSteps) &&
+    JSON.stringify(held.tasks) === JSON.stringify(read.tasks) &&
+    JSON.stringify(held.failure) === JSON.stringify(read.failure) &&
+    JSON.stringify(held.steeredMessages) === JSON.stringify(read.steeredMessages)
   );
 }
 

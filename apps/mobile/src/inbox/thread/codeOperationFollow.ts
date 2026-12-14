@@ -69,6 +69,9 @@ export async function runCodeOperationFollow(input: {
         input.onFollowing(true);
         if (folded.needsRead || folded.ended) input.onNeedsRead();
         if (folded.ended) {
+          // The window read takes over: left true, a failed or lagging read of
+          // the ended turn would leave it showing as running with no reads.
+          input.onFollowing(false);
           input.onEnded();
           return;
         }

@@ -674,8 +674,9 @@ export async function loadMobileCodeConversation(
 
 /**
  * A page of the thread's turns from the window read: the newest, or the one
- * ending with `through`. An anchor the thread no longer holds (409) falls back
- * to the newest page. A host without the window route answers 404; its
+ * ending with `through`. A `through` anchor the thread no longer holds (409)
+ * falls back to the newest page; a `before` anchor it no longer holds is
+ * refused, since the newest page would be put above the turns held. A host without the window route answers 404; its
  * forward read lists turns oldest first, so it is walked to the end and only
  * its tail is kept.
  */
@@ -701,6 +702,9 @@ async function readCodeTurns(
     path: `${path}/window`,
     query: `?limit=${MOBILE_CODE_CONVERSATION_TURNS}${anchored}`,
   });
+  if (before !== undefined && through === undefined && response.status === 409) {
+    throw new MobileInboxFailure("stale", "The earlier turns changed; read the thread again.");
+  }
   if (anchored !== "" && response.status === 409) {
     response = await transport.authenticatedFetch({
       method: "GET",

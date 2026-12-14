@@ -52,10 +52,19 @@ export function useChatThread(
   const hasEarlierRef = useRef(hasEarlier);
   hasEarlierRef.current = hasEarlier;
   const [earlier, setEarlier] = useState<"idle" | "loading" | "failed">("idle");
-  const applyTail = useCallback((tail: MobileChatTail) => {
-    setLoaded(tail.view);
-    setHasEarlier(tail.hasEarlier);
+  // The loop reads the view back through the ref, so a change sets it at once
+  // instead of waiting for the next render.
+  const showView = useCallback((next: ChatThreadView) => {
+    viewRef.current = next;
+    setLoaded(next);
   }, []);
+  const applyTail = useCallback(
+    (tail: MobileChatTail) => {
+      showView(tail.view);
+      setHasEarlier(tail.hasEarlier);
+    },
+    [showView],
+  );
   // The newest window, joined onto the earlier pages already loaded.
   const readTail = useCallback(
     (current: ChatThreadView | undefined) => {
@@ -159,7 +168,7 @@ export function useChatThread(
     void runChatEventLoop({
       transport,
       threadId,
-      view: start,
+      view: () => viewRef.current ?? start,
       reread: async (held) => {
         const tail = await loadMobileChatTail(transport, threadId, {
           view: held,
@@ -170,14 +179,14 @@ export function useChatThread(
       },
       signal: controller.signal,
       onView: (next) => {
-        if (guard.isSelected(identity)) setLoaded(next);
+        if (guard.isSelected(identity)) showView(next);
       },
       onReconnecting: (value) => {
         if (guard.isSelected(identity)) setReconnecting(value);
       },
     });
     return () => controller.abort();
-  }, [enabled, guard, hasView, identity, threadId, transport]);
+  }, [enabled, guard, hasView, identity, showView, threadId, transport]);
 
   const mutateView = (failure: string, run: () => Promise<unknown>) => {
     if (!enabled || transport === undefined || view === undefined || identity === undefined) {
@@ -355,7 +364,7 @@ export function useChatThread(
         setEarlier("idle");
         return;
       }
-      setLoaded(prependChatPage(current, loadedPage.page));
+      showView(prependChatPage(current, loadedPage.page));
       setHasEarlier(loadedPage.hasEarlier);
       setEarlier("idle");
     } catch {

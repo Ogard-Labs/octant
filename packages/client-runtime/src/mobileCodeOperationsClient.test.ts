@@ -593,6 +593,28 @@ describe("mobile Code follow-through", () => {
     expect(conversation).toMatchObject({ hasEarlier: true, hasLater: true });
   });
 
+  it("refuses an earlier page when the host no longer holds the turn it was asked before", async () => {
+    const queries: Array<string | undefined> = [];
+    const base = transport([]);
+    await expect(
+      loadMobileCodeConversation(
+        {
+          hostId: base.hostId,
+          authenticatedFetch: async (input) => {
+            if (input.path.endsWith("/conversation/window")) {
+              queries.push(input.query);
+              return jsonResponse({ category: "stale", message: "Gone." }, 409);
+            }
+            return base.authenticatedFetch(input);
+          },
+        },
+        threadId,
+        { before: operationId },
+      ),
+    ).rejects.toMatchObject({ category: "stale" });
+    expect(queries).toEqual([`?limit=20&before=${operationId}`]);
+  });
+
   it("reads the newest page when the host no longer holds the search hit's turn", async () => {
     const queries: Array<string | undefined> = [];
     const base = transport([]);

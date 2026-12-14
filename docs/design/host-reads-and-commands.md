@@ -62,8 +62,12 @@ frames and the conversation window is read again only when a frame changed
 something the frames do not carry (a tool step, an approval, changed files),
 when the turn ends, when the host answers 409 (the replay cannot continue), and
 on returning to the foreground; a host without the route is read on the window
-cadence as before. A Work turn is read on the window cadence: its stream parks
-on the host, and the phone's request channel does not hold a request open.
+cadence as before. A Work turn is read on the window cadence, newest window
+only, with the turns the phone already shows kept when they read the same
+(everything a row draws is compared, including tool-step status and tasks). The
+phone's request channel can hold a request open, as its Chat events stream
+does, so following the Work stream is possible; it is not done yet, and the
+window cadence stands until it is.
 
 ## Settings reads
 

@@ -29,6 +29,17 @@ describe("the Work turns the phone shows", () => {
     expect(joined.turns[1]).not.toBe(held.turns[1]);
   });
 
+  it("shows a running turn's tool step finishing though its count and update time hold", () => {
+    const running = { toolSteps: [{ id: "step-1", status: "running" }] };
+    const held = { turns: [turn("a", running)], hasEarlier: false };
+    const joined = joinNewestWorkTurns(held, {
+      turns: [turn("a", { toolSteps: [{ id: "step-1", status: "completed" }] })],
+      hasEarlier: false,
+    });
+    expect(joined).not.toBe(held);
+    expect(joined.turns[0]).toMatchObject({ toolSteps: [{ status: "completed" }] });
+  });
+
   it("keeps earlier pages already loaded when the newest window starts inside them", () => {
     const held = { turns: [turn("a"), turn("b"), turn("c")], hasEarlier: false };
     const joined = joinNewestWorkTurns(held, {

@@ -22,7 +22,12 @@ import {
 export async function runChatEventLoop(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
-  readonly view: ChatThreadView;
+  /**
+   * The view the screen holds now. Frames and reads apply to it, not to a copy
+   * the loop kept, so a page the person loaded earlier or a mutation's result
+   * is not overwritten by the next frame.
+   */
+  readonly view: () => ChatThreadView;
   /** Reads the newest window again; the caller joins it onto the earlier pages it holds. */
   readonly reread: (held: ChatThreadView) => Promise<ChatThreadView>;
   readonly signal: AbortSignal;
@@ -30,16 +35,14 @@ export async function runChatEventLoop(input: {
   readonly onReconnecting: (reconnecting: boolean) => void;
 }): Promise<void> {
   const { transport, threadId, signal } = input;
-  let view = input.view;
-  let cursor: number = view.lastSequence;
+  let cursor: number = input.view().lastSequence;
   let needsReload = false;
   let idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
   let consecutiveFailures = 0;
 
   const reload = async (): Promise<boolean> => {
-    const next = await input.reread(view);
+    const next = await input.reread(input.view());
     if (signal.aborted) return false;
-    view = next;
     cursor = next.lastSequence;
     input.onView(next);
     needsReload = false;
@@ -96,16 +99,14 @@ export async function runChatEventLoop(input: {
       })) {
         if (signal.aborted) return;
         receivedFrame = true;
-        const grown = applyChatAttemptFrame(view, frame);
+        const held = input.view();
+        const grown = applyChatAttemptFrame(held, frame);
         if (grown === undefined) {
           // Later frames build on this one, so stop and read the window.
           needsReload = true;
           break;
         }
-        if (grown !== view) {
-          view = grown;
-          input.onView(grown);
-        }
+        if (grown !== held) input.onView(grown);
         cursor = Math.max(cursor, frame.sequence);
       }
       if (signal.aborted) return;
