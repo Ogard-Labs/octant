@@ -213,6 +213,7 @@ it.each(["chat", "code", "work"] as const)(
           ...(mode === "code"
             ? {
                 estimatedDestinationBytes: 227 * 1024 * 1024,
+                sourceSchedules: { routines: 2, followUps: 1, inThread: 1, watching: 1 },
                 workingChanges: [
                   { path: "src/title.ts", staged: true, unstaged: true, deleted: false },
                   { path: "old names.txt", staged: true, unstaged: false, deleted: true },
@@ -269,6 +270,9 @@ it.each(["chat", "code", "work"] as const)(
         expect(screen.getByText(/Site.*feature\/demo at dddddddd/)).toBeVisible();
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
         expect(screen.getByText(/Estimated space on Devbox.*227\.0 MB/)).toBeVisible();
+        expect(screen.getByText(/2 routines.*1 follow-up.*stay here/i)).toBeVisible();
+        expect(screen.getByText(/can’t post to the read-only original/i)).toBeVisible();
+        expect(screen.getByText(/watching the original/i)).toBeVisible();
         const files = screen.getByRole("list", { name: "Tracked changes" });
         expect(files).toHaveTextContent("src/title.ts · Staged edit · Unstaged edit");
         expect(files).toHaveTextContent("old names.txt · Staged deletion");
@@ -325,7 +329,13 @@ it.each(["reviewed", "offline", "changed"] as const)(
         });
       if (request.kind === "preview")
         return request.selectedUntracked ? selected.promise : Response.json(preview);
-      return Response.json({ status: "pending", destination, name: "Devbox", canCancel: true });
+      return Response.json({
+        status: "pending",
+        destination,
+        name: "Devbox",
+        canCancel: true,
+        schedulesChanged: true,
+      });
     });
     function Computer() {
       const transfer = usePersonalMove(
@@ -383,6 +393,9 @@ it.each(["reviewed", "offline", "changed"] as const)(
       expect(screen.queryByText(/Files stay here\. The next message/)).toBeNull();
       await user.click(screen.getByRole("button", { name: "Move conversation" }));
       expect(requests.at(-1)).toEqual({ kind: "confirm", ...selection, review });
+      expect(await screen.findByText(/schedules changed/i)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Cancel move" })).toBeEnabled();
     } finally {
       vi.unstubAllGlobals();
     }

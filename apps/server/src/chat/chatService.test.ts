@@ -1,6 +1,7 @@
 import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { PERSONAL_MOVE_PART_BYTES } from "@octant/contracts/thread-move-requests";
 import { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import { automationDefinitionFixture } from "../automation/automationTestFixtures";
 import { receivedMoves } from "../environment/receivedMoves";
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import {
@@ -18,6 +19,9 @@ import {
   decodeSideTaskReportOwed,
 } from "@octant/contracts";
 import {
+  decodeAutomationId,
+  decodeAutomationThreadId,
+  decodeAutomationFinishWaitRecord,
   decodeImageGenerationScopeId,
   decodeProviderInstance,
   decodeServiceOffersResponse,
@@ -536,6 +540,7 @@ function openFixture(options?: {
     dataDirectory,
     connection,
     journal,
+    automationProjection: runtime.automationProjection,
     projections: runtime.projections,
     readShellSettings: () =>
       options?.chatEnabled === undefined
@@ -17265,6 +17270,66 @@ describe("moving a personal conversation", () => {
       received,
     };
   }
+
+  it("keeps schedules private and requires a fresh review if the source follow-ups change", async () => {
+    const { laptop, box, access, threadId, preview, confirm, command } = await pair();
+    const originThreadId = decodeAutomationThreadId(threadId);
+    const routine = automationDefinitionFixture({
+      originThreadId,
+      displayName: "My private routine",
+    });
+    const followUp = automationDefinitionFixture({
+      id: decodeAutomationId(crypto.randomUUID()),
+      originThreadId,
+      targetPolicy: "same-thread",
+      missedRunPolicy: "run-once",
+    });
+    const watcher = automationDefinitionFixture({ id: decodeAutomationId(crypto.randomUUID()) });
+    const wait = decodeAutomationFinishWaitRecord({
+      waitId: crypto.randomUUID(),
+      targetThreadId: threadId,
+      targetMode: "chat",
+      targetProjectId: routine.projectId,
+      condition: "turn-finished",
+      armedAt: "2026-12-01T12:00:00.000Z",
+      expiresAt: "2026-12-04T12:00:00.000Z",
+      updatedAt: "2026-12-01T12:00:00.000Z",
+      state: "armed",
+    });
+    vi.spyOn(laptop.persistence.automationProjection, "getFinishWait").mockImplementation((id) =>
+      id === watcher.id ? wait : undefined,
+    );
+    const list = vi
+      .spyOn(laptop.persistence.automationProjection, "listDefinitions")
+      .mockReturnValue([
+        routine,
+        followUp,
+        watcher,
+        automationDefinitionFixture({ id: decodeAutomationId(crypto.randomUUID()) }),
+      ]);
+    const review = await preview();
+    expect(review).toMatchObject({
+      sourceSchedules: { routines: 2, followUps: 1, inThread: 1, watching: 1 },
+    });
+    expect(JSON.stringify(review)).not.toContain("My private routine");
+    const previous = await confirm();
+    list.mockReturnValue([routine]);
+    expect(await command(previous)).toMatchObject({ status: "refused" });
+    expect(moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId)).toBeUndefined();
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: true });
+    list.mockReturnValue([routine, followUp]);
+    access.lost = "";
+    expect(await command({ kind: "retry", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: true,
+      schedulesChanged: true,
+    });
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "available" });
+    expect(await command(await confirm())).toMatchObject({ status: "complete" });
+    expect(box.persistence.automationProjection.listDefinitions()).toEqual([]);
+    expect(laptop.persistence.automationProjection.listDefinitions()).toEqual([routine, followUp]);
+  });
 
   it("refuses out-of-order, changed and revoked parts without granting ownership or accepting a late part after cancellation", async () => {
     const { laptop, box, access, source, threadId, command, confirm, receiver } = await pair();

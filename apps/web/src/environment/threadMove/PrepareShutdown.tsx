@@ -151,6 +151,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           name: result.name,
           destination: result.destination,
           canCancel: result.canCancel,
+          ...(result.schedulesChanged ? { schedulesChanged: true } : {}),
         });
       } else if (
         (result?.status === "preview" || result?.status === "projects") &&
@@ -312,12 +313,16 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                 <span>{result.message}</span>
               ) : result?.status === "pending" ? (
                 <>
-                  <span>Waiting for {result.name}.</span>
+                  {result.schedulesChanged ? (
+                    <span>Schedules changed. Cancel the move and review it again.</span>
+                  ) : (
+                    <span>Waiting for {result.name}.</span>
+                  )}
                   <div className="move-thread__title">
                     <OctantButton
                       variant="outline"
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || result.schedulesChanged}
                       onClick={() => void run([{ kind: "retry", threadId }])}
                     >
                       Retry

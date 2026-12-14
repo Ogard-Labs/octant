@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  automationIsFollowUp,
   decodeEventActor,
   decodeChatThreadId,
   decodeContextManifestId,
@@ -44,7 +45,10 @@ import { MoveParts, sendMovePreparation } from "./moveParts";
 interface MoveOptions {
   readonly work?: ReturnType<typeof personalWorkMoves>;
   readonly code?: ReturnType<typeof personalCodeMoves>;
-  readonly persistence: Pick<PersistenceService, "journal" | "connection" | "dataDirectory">;
+  readonly persistence: Pick<
+    PersistenceService,
+    "journal" | "connection" | "dataDirectory" | "automationProjection"
+  >;
   readonly chat: Pick<
     ChatService,
     "idleForMove" | "providerForMove" | "read" | "importMovedThread"
@@ -197,6 +201,33 @@ export class PersonalThreadMoves {
         },
       ],
     });
+  }
+
+  // These definitions stay local. Bind the review to their revisions without
+  // putting their names, prompts or identifiers in a move or its receipt.
+  #sourceSchedules(threadId: string) {
+    const projection = this.#options.persistence.automationProjection;
+    const startedBy = projection.runForThread(threadId)?.automationId;
+    const versions: string[] = [];
+    const counts = { routines: 0, followUps: 0, inThread: 0, watching: 0 };
+    for (const definition of projection.listDefinitions()) {
+      if (definition.lifecycle === "archived" || definition.lifecycle === "exhausted") continue;
+      const wait = projection.getFinishWait(definition.id);
+      const watching =
+        wait?.state === "armed" && !wait.targetMemberId && String(wait.targetThreadId) === threadId;
+      const origin = String(definition.originThreadId) === threadId;
+      if (!watching && !origin && startedBy !== definition.id) continue;
+      if (automationIsFollowUp(definition)) counts.followUps++;
+      else counts.routines++;
+      if (origin && definition.targetPolicy === "same-thread") counts.inThread++;
+      if (watching) counts.watching++;
+      versions.push(
+        JSON.stringify([definition.id, definition.version, watching ? wait.waitId : null]),
+      );
+    }
+    return versions.length
+      ? { counts, digest: digest(JSON.stringify(versions.sort())) }
+      : undefined;
   }
 
   #pendingWork(threadId: string) {
@@ -359,6 +390,10 @@ export class PersonalThreadMoves {
       name,
       destination: move.destination,
       canCancel: phase === "preparing" || phase === "cancelling",
+      ...(phase === "preparing" &&
+      this.#sourceSchedules(move.threadId)?.digest !== head.record.sourceScheduleDigest
+        ? { schedulesChanged: true as const }
+        : {}),
     };
   }
   #name(id: string) {
@@ -515,9 +550,11 @@ export class PersonalThreadMoves {
           provider,
           model,
         };
-        const review = newFiles
-          ? digest(JSON.stringify([reviewOf(selection), newFiles.resume]))
-          : reviewOf(selection);
+        const schedules = this.#sourceSchedules(threadId);
+        const review =
+          newFiles || schedules
+            ? digest(JSON.stringify([reviewOf(selection), newFiles?.resume, schedules?.digest]))
+            : reviewOf(selection);
         const canContinueCode = snapshot.checkout && peer.project?.versions && peer.canContinueCode;
         const tracked = conversation.files?.filter((file) => !file.untracked);
         if (command.kind === "preview")
@@ -534,6 +571,7 @@ export class PersonalThreadMoves {
             model,
             turns: conversation.turns.length,
             ...newFiles?.review,
+            ...(schedules ? { sourceSchedules: schedules.counts } : {}),
             estimatedDestinationBytes: snapshot.estimatedDestinationBytes,
             ...(tracked?.length
               ? {
@@ -561,7 +599,12 @@ export class PersonalThreadMoves {
           this.#record(
             true,
             head,
-            { phase: "preparing", move, ...(newFiles ? { newFiles: newFiles.resume } : {}) },
+            {
+              phase: "preparing",
+              move,
+              ...(newFiles ? { newFiles: newFiles.resume } : {}),
+              ...(schedules ? { sourceScheduleDigest: schedules.digest } : {}),
+            },
             actor,
           ),
         );
@@ -593,6 +636,7 @@ export class PersonalThreadMoves {
           "error" in before ||
           before.revision !== move.revision ||
           before.digest !== move.digest ||
+          this.#sourceSchedules(threadId)?.digest !== head.record.sourceScheduleDigest ||
           !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
           !sameWorkSource(before.work, move.work?.source) ||
@@ -618,6 +662,7 @@ export class PersonalThreadMoves {
           "error" in after ||
           after.revision !== move.revision ||
           after.digest !== move.digest ||
+          this.#sourceSchedules(threadId)?.digest !== head.record.sourceScheduleDigest ||
           !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
           !sameWorkSource(after.work, move.work?.source) ||

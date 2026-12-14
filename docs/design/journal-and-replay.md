@@ -15,6 +15,9 @@ runnable thread. All move transitions use an outer transaction with SQLite
 afterward. The private listener sends receipts after durable commit.
 
 1. Preparing blocks source mutations including late journal and queue writes.
+   Keep only a digest of the related source schedule revisions and armed
+   completion waits. Check it again before release, including after restart.
+   No schedule data is sent to the destination.
    With untracked files the source records a digest of the ordered local
    inventory and the selected positions. On retry, resolve positions only
    after checking that digest. Neither file names nor file bodies enter

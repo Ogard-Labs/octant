@@ -258,6 +258,14 @@ export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("preview"),
     canContinueCode: Schema.optional(Schema.Literal(true)),
+    sourceSchedules: Schema.optional(
+      Schema.Struct({
+        routines: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        followUps: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        inThread: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        watching: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      }),
+    ),
     untracked: Schema.optional(newFilePaths),
     excludedUntracked: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
     ...selection,
@@ -289,6 +297,7 @@ export const PersonalMoveResult = Schema.Union([
     ...destination,
     name: bounded(256),
     canCancel: Schema.Boolean,
+    schedulesChanged: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     ...priorConversation,
@@ -372,6 +381,7 @@ export const PersonalMoveRecord = Schema.Struct({
       selected: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     }),
   ),
+  sourceScheduleDigest: Schema.optional(moveDigest),
   restoredInventory: Schema.optional(moveDigest),
   codeStart: Schema.optional(Schema.Struct(codeStart)),
   move: PersonalMove,

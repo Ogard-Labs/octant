@@ -122,7 +122,13 @@ export function PersonalMoveControls({
       ) : null}
       {result.status === "pending" ? (
         <>
-          <span>Waiting for {result.name}. Keep this computer on until the move is confirmed.</span>
+          {result.schedulesChanged ? (
+            <span>Schedules changed. Cancel the move and review it again.</span>
+          ) : (
+            <span>
+              Waiting for {result.name}. Keep this computer on until the move is confirmed.
+            </span>
+          )}
           <div className="environment-move__actions">
             {result.canCancel ? (
               <OctantButton
@@ -134,7 +140,11 @@ export function PersonalMoveControls({
                 Cancel move
               </OctantButton>
             ) : null}
-            <OctantButton size="sm" disabled={busy} onClick={() => void run({ kind: "retry" })}>
+            <OctantButton
+              size="sm"
+              disabled={busy || result.schedulesChanged}
+              onClick={() => void run({ kind: "retry" })}
+            >
               Retry
             </OctantButton>
           </div>

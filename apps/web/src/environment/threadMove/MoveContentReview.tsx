@@ -17,7 +17,7 @@ export function MoveContentReview({
   readonly disabled: boolean;
   readonly onReview: (review: Review) => void;
 }) {
-  const { projectChoice, work, code, turns, bytes } = result;
+  const { projectChoice, work, code, turns, bytes, sourceSchedules } = result;
   const changes = code && result.workingChanges;
   const selected = new Set(result.selectedUntracked);
   const excluded = result.excludedUntracked ?? 0;
@@ -35,6 +35,7 @@ export function MoveContentReview({
   }
   return (
     <>
+      {sourceSchedules && <SourceSchedules {...sourceSchedules} />}
       {projectChoice ? <span>Project ID · {projectChoice.projectId.slice(0, 8)}</span> : null}
       {work ? (
         <span>
@@ -106,6 +107,37 @@ export function MoveContentReview({
       {result.estimatedDestinationBytes !== undefined && (
         <span>
           Estimated space on {result.name} · {formatBytes(result.estimatedDestinationBytes)}
+        </span>
+      )}
+    </>
+  );
+}
+
+function SourceSchedules({
+  routines,
+  followUps,
+  inThread,
+  watching,
+}: NonNullable<Preview["sourceSchedules"]>) {
+  const labels = [
+    routines && (routines === 1 ? "1 routine" : routines + " routines"),
+    followUps && (followUps === 1 ? "1 follow-up" : followUps + " follow-ups"),
+  ].filter(Boolean);
+  return (
+    <>
+      <span>
+        {labels.join(" and ")} {routines + followUps === 1 ? "stays" : "stay"} here.
+      </span>
+      {inThread > 0 && (
+        <span>
+          {inThread} scheduled {inThread === 1 ? "action" : "actions"} can’t post to the read-only
+          original. Set up any you still need on the other computer.
+        </span>
+      )}
+      {watching > 0 && (
+        <span>
+          {watching} {watching === 1 ? "automation is" : "automations are"} still watching the
+          original for completion.
         </span>
       )}
     </>

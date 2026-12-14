@@ -2597,6 +2597,15 @@ reasons travel back to the sending host.
 The local command at `POST /api/thread-move-requests/transfer` checks the
 original window's authority again across network waits.
 
+Before confirming a single move or preparing to shut down, show how many
+enabled or paused routines and scheduled follow-ups stay on the source.
+Include definitions created from this thread, the routine that started it
+when known, and local waits for this thread to finish. Call out which
+can no longer post to a read-only thread and which still watch the original.
+No move transfers a schedule or redirects an existing wait. If those
+definitions change before release, require a fresh review to prevent
+unnoticed loss of future work. A pending preparation can be cancelled.
+
 Up to 4,000,000 encoded bytes travel in a single preparation. Larger
 conversations and reviewed text changes use signed, ordered 2 MiB parts on the
 same route. The listener's per-request limit stays unchanged. Each part
