@@ -1,6 +1,7 @@
 import {
   chordFromEvent,
   describeChord,
+  eventRunsKeybinding,
   isShadowedKeybinding,
   sameChord,
   type OctantChord,
@@ -193,6 +194,12 @@ export function composerSendHints(
 export function useComposerSendKeys(): {
   readonly sendKey: ComposerSendKey;
   readonly intentOf: (event: ComposerKeyEvent, value: string) => ComposerEnterIntent | undefined;
+  /**
+   * Whether a key press is the send-and-go-next chord. A surface that can
+   * tell whether the host accepted its send asks this before `intentOf`,
+   * because the plain send reads any Enter while Enter sends.
+   */
+  readonly sendsAndGoesNext: (event: ComposerKeyEvent) => boolean;
   readonly hintsFor: (value: string) => ComposerSendHints;
 } {
   const sendKey = useComposerSendKey();
@@ -202,9 +209,16 @@ export function useComposerSendKeys(): {
       composerEnterIntent(event, sendKey, value, isApplePlatform(), keybindings),
     [keybindings, sendKey],
   );
+  const sendsAndGoesNext = useCallback(
+    (event: ComposerKeyEvent) =>
+      event.isComposing !== true &&
+      event.nativeEvent?.isComposing !== true &&
+      eventRunsKeybinding(keybindings, "composer-send-and-next", event, isApplePlatform()),
+    [keybindings],
+  );
   const hintsFor = useCallback(
     (value: string) => composerSendHints(sendKey, value, isApplePlatform(), keybindings),
     [keybindings, sendKey],
   );
-  return { sendKey, intentOf, hintsFor };
+  return { sendKey, intentOf, sendsAndGoesNext, hintsFor };
 }

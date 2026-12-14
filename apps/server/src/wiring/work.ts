@@ -663,6 +663,19 @@ export function wireWork(deps: WorkDependencies) {
           );
       }
     });
+    // Where each Work thread's latest turn event sits in the journal, for the
+    // read position clients compare with. Turns are written from several
+    // places (a person's send, a routine, a usage-limit resume, a fork), so the
+    // committed append is the one place that sees them all.
+    const unsubscribeWorkThreadActivity = persistence.journal.subscribeCommitted((append) => {
+      for (const event of append.events) {
+        if (event.aggregateType !== "work-turn") continue;
+        const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
+        if (typeof threadId === "string") {
+          workTurnProjection.noteActivity(threadId, event.globalSequence);
+        }
+      }
+    });
     // The ceiling a Work thread holds now: its Strict value, and the level its
     // running turn holds, or its own between turns.
     const workThreadCeilingNow = (threadId: string): WorkTerminalCeiling | undefined => {
@@ -724,6 +737,7 @@ export function wireWork(deps: WorkDependencies) {
       Effect.promise(async () => {
         unsubscribeWorkTerminalFolders();
         unsubscribeKeptWorkSessionTerms();
+        unsubscribeWorkThreadActivity();
         // A quit leaves the rows as a crash would; the next start marks them.
         restartCutOffWorkTasks.holdForShutdown();
         await outlivingWorkSessions.close();

@@ -768,3 +768,28 @@ export function layoutSidebarDestinations({
   }
   return { rows, menu, more };
 }
+
+/**
+ * The thread a step from `currentThreadId` opens among the rows the sidebar
+ * draws, in the order it draws them, wrapping at either end. When the open
+ * thread is not among them (folded away, filtered out) a step starts at the
+ * first row going forward and at the last going back.
+ */
+export function adjacentThreadId(
+  drawn: ReadonlyArray<string>,
+  currentThreadId: string | undefined,
+  direction: "next" | "previous",
+): string | undefined {
+  if (drawn.length === 0) return undefined;
+  const at = currentThreadId === undefined ? -1 : drawn.indexOf(currentThreadId);
+  if (at === -1) return direction === "next" ? drawn[0] : drawn.at(-1);
+  return drawn[(at + (direction === "next" ? 1 : -1) + drawn.length) % drawn.length];
+}
+
+/** The thread in the `position`th drawn row, counting from 1; none past the last row. */
+export function threadIdAtPosition(
+  drawn: ReadonlyArray<string>,
+  position: number,
+): string | undefined {
+  return drawn[position - 1];
+}

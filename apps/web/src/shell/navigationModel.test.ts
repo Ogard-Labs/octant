@@ -1,6 +1,8 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import { describe, expect, it } from "vitest";
 import {
+  adjacentThreadId,
+  threadIdAtPosition,
   buildChatThreadNavigation,
   buildSidebarAppMenu,
   buildSidebarNavigation,
@@ -762,5 +764,33 @@ describe("a Chat thread stopped on a usage limit", () => {
       { threadId: "thread-a", title: "Planning", readSequence: 0, limited: {} },
     ]);
     expect(row?.limited).toEqual({});
+  });
+});
+
+describe("moving between the threads the sidebar draws", () => {
+  const drawn = ["review-1", "working-2", "idle-3", "idle-4"];
+
+  it("opens the row below the open one and wraps from the last row to the first", () => {
+    expect(adjacentThreadId(drawn, "working-2", "next")).toBe("idle-3");
+    expect(adjacentThreadId(drawn, "idle-4", "next")).toBe("review-1");
+  });
+
+  it("opens the row above the open one and wraps from the first row to the last", () => {
+    expect(adjacentThreadId(drawn, "idle-3", "previous")).toBe("working-2");
+    expect(adjacentThreadId(drawn, "review-1", "previous")).toBe("idle-4");
+  });
+
+  it("starts at an end when the open thread is not among the rows", () => {
+    expect(adjacentThreadId(drawn, "folded-away", "next")).toBe("review-1");
+    expect(adjacentThreadId(drawn, undefined, "previous")).toBe("idle-4");
+  });
+
+  it("has nowhere to go when no row is drawn", () => {
+    expect(adjacentThreadId([], "a", "next")).toBeUndefined();
+  });
+
+  it("opens the third drawn row for position three and nothing when fewer are drawn", () => {
+    expect(threadIdAtPosition(drawn, 3)).toBe("idle-3");
+    expect(threadIdAtPosition(["only"], 3)).toBeUndefined();
   });
 });

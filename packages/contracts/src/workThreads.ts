@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { AggregateVersion, UtcTimestamp } from "./events";
+import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
@@ -734,8 +734,22 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   runningTerminalCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
   ),
+  /**
+   * The journal position of the thread's latest turn event, which a client
+   * compares with how far it has read the thread. Optional so an older host's
+   * payload still decodes; absent leaves the thread without read state, as it
+   * was before the field.
+   */
+  lastSequence: Schema.optional(GlobalSequence),
 });
 export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Type;
+
+/** How far a Work thread's own turns have advanced, as a journal position. */
+export const WorkThreadActivity = Schema.Struct({
+  threadId: WorkThreadId,
+  lastSequence: GlobalSequence,
+});
+export type WorkThreadActivity = typeof WorkThreadActivity.Type;
 
 export const WorkThreadBootstrap = Schema.Struct({
   threads: Schema.Array(WorkThread),
@@ -753,6 +767,12 @@ export const WorkThreadBootstrap = Schema.Struct({
    * Optional so older hosts and clients decode unchanged.
    */
   coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
+  /**
+   * One entry per listed thread that has journaled turn activity, filtered by
+   * the same access as `threads`. Optional so an older host's payload still
+   * decodes; absent leaves Work threads without read state.
+   */
+  activity: Schema.optional(Schema.Array(WorkThreadActivity)),
 });
 export type WorkThreadBootstrap = typeof WorkThreadBootstrap.Type;
 

@@ -1,3 +1,4 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { SentPrompt } from "../composer/sentPrompts";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
 import {
@@ -425,7 +426,7 @@ export function ChatComposer(props: ChatComposerProps) {
     props.onCaretIndexChange?.(caretIndex);
   }
 
-  function send(opposite = false) {
+  function send(opposite = false, goNext = false) {
     if (sendDisabledReason !== undefined || compacting) return;
     markInteraction("renderer", "send-requested");
     setSendPending(true);
@@ -440,6 +441,9 @@ export function ChatComposer(props: ChatComposerProps) {
         } else {
           markInteraction("renderer", "send-acknowledged");
           markInteractionAfterPaint("send");
+          // Only once the host has accepted the message: a refusal keeps the
+          // person here with the draft and the sentence above.
+          if (goNext) openNextWaitingThread();
         }
       } catch {
         setSendError("Message could not be sent. Your draft is still here; try again.");
@@ -541,7 +545,8 @@ export function ChatComposer(props: ChatComposerProps) {
     if (mention.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (props.onQueueKey?.(event) === true) return;
-    const intent = sendKeys.intentOf(event, props.draft);
+    const goesNext = sendKeys.sendsAndGoesNext(event);
+    const intent = goesNext ? "send" : sendKeys.intentOf(event, props.draft);
     if (extensionResolving) {
       if (intent !== undefined) event.preventDefault();
       return;
@@ -549,7 +554,7 @@ export function ChatComposer(props: ChatComposerProps) {
     if (intent === undefined) return;
     event.preventDefault();
     if (await resolveExtensionReference(props.draft)) return;
-    send(intent === "send-other");
+    send(intent === "send-other", goesNext);
   }
 
   /**

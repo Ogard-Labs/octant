@@ -131,10 +131,10 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const mod = apple ? event.metaKey : event.ctrlKey;
     if (mod && !event.altKey && !event.shiftKey && /^[1-9]$/.test(event.key)) {
-      const row = numbered[Number(event.key) - 1];
-      if (row === undefined) return;
+      // The press is the list's even when no Project holds that number, so
+      // the window's thread jumps do not open a thread behind the list.
       event.preventDefault();
-      pick(row);
+      pick(numbered[Number(event.key) - 1]);
       return;
     }
     if (

@@ -1,5 +1,6 @@
 import type { HostPlatform } from "@octant/contracts/host";
 import { createContext, useContext } from "react";
+import { getInjectedHostBridge } from "./shell/hostBridge";
 
 /**
  * The platform fields this renderer reads, typed structurally rather than taken
@@ -27,6 +28,19 @@ export function isApplePlatform(
   navigatorLike: PlatformNavigator | undefined = globalThis.navigator,
 ): boolean {
   return /^(mac|iphone|ipad|ipod)/i.test(reportedPlatform(navigatorLike));
+}
+
+/**
+ * Whether this renderer runs inside the Octant desktop app, which injects its
+ * host bridge, rather than in a browser. A browser keeps some chords for its
+ * own tabs.
+ */
+export function isDesktopApp(): boolean {
+  try {
+    return getInjectedHostBridge() !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /**

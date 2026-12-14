@@ -602,6 +602,15 @@ A due follow-up is a reminder, not a waiting thread, and is left out. The
 Status arrangement's **Needs you** and **Ready for review** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
+**Send and go to the next thread that needs you** in a thread's composer
+(`composer-send-and-next`, `Mod+Alt+Enter`) uses this same order. It sends
+through the composer's normal send and, once the host accepts the message,
+opens the next entry after the open thread. A send the host refuses keeps the
+person in the thread with the draft and the host's sentence shown, and with
+nothing else waiting the send happens and the thread stays open. Next and
+previous thread, and the numbered jumps, are separate: they follow the sidebar's
+drawn rows ([Reserved keybindings](workspace-presentation.md#reserved-keybindings)).
+
 ### Project conversations
 
 The pane's header names the Code Project and offers Conversation and Overview
@@ -1211,9 +1220,15 @@ check after the last turn where one exists, and the checkout's diff; Chat rows
 show the reply only. A thread whose finished turn asked a decision shows the
 ask and its options (the Needs you row, embedded) above the full reply; its
 number keys pick an option while the row has focus, and the option is sent as
-the thread's next turn. Work navigation projects no unread flag, so Work threads
-never count toward To review and never list here; the page's Work wiring
-(send-back refuses and points at the thread's composer) waits for that flag. Settle, Snooze and send-back go through each
+the thread's next turn. Work threads carry read state like Chat and Code: the
+host reports each Work thread's last turn position on its navigation row and in
+the bootstrap's activity list (filtered by the same access as the threads), and
+the window keeps its own cursors for Work ([Read state](#review-page-read-state)),
+so a finished Work turn reads Ready for review, counts toward To review, lists
+here and joins the jump order. A computer too old to report a position leaves
+Work quiet, as before. Send-back for a Work thread refuses and points at the
+thread's composer. `octant_threads` mark-unread stays refused in Work, because in
+Code it opens a follow-up that Work does not have. Settle, Snooze and send-back go through each
 mode's existing commands and show the host's refusal in one line; mark-seen
 moves the read cursor. Its single-key commands are page-scoped keybindings: they
 may be a bare key because only the focused page dispatches them, and the
@@ -3103,8 +3118,9 @@ failed provider turn. An interrupted, cancelled or completed turn, and a turn a
 fork or branch copied from its source, report no failure; nor does a Chat
 turn an edit replaced, even once the edit was rewound. A snoozed or put-away
 thread raises neither stop. A Chat or Code stop raises only while the thread is
-unread, as the "Turn finished" it replaces does; Work threads carry no read
-state. Every row names its stop: the Chat attempt, or the Work or Code turn.
+unread, as the "Turn finished" it replaces does; a Work thread's finished turn
+counts once the host reports its position, and a host that does not leaves Work
+quiet. Every row names its stop: the Chat attempt, or the Work or Code turn.
 A retry or a later turn that stops again names a new one, so it is announced
 even when no read saw the thread running in between. Each client remembers on
 its own device which stop it last announced, or showed in the thread the

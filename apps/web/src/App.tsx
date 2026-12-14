@@ -447,6 +447,8 @@ import { settleBrowserOffer } from "./browser/browserPageStarts";
 import { useHomeShortcut } from "./shell/useHomeShortcut";
 import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
+import { registerNextWaitingOpener } from "./shell/nextWaitingNavigation";
+import { useThreadSequenceShortcuts } from "./shell/useThreadSequenceShortcuts";
 import { settingsCommandPages } from "./settings/octantSettingsNavigation";
 import {
   useSidePanelToggleShortcut,
@@ -742,6 +744,7 @@ import { useAppleProjects } from "./apple/useAppleProjects";
 import { useThemeController } from "./theme/useThemeController";
 import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
 import { useWorkThreadNavigation } from "./work/useWorkThreadNavigation";
+import { createWorkReadCursorStore } from "./work/workReadCursors";
 import { resolveThreadExportClient } from "./thread/threadExport";
 import type {
   ChatThreadNavigationItem,
@@ -2925,9 +2928,15 @@ function LaunchedShell(
       }),
     [props.launch.serverUrl, props.projectWindowCapability],
   );
+  const workReadCursorStore = useMemo(() => createWorkReadCursorStore(), []);
   const workNavigation = useWorkThreadNavigation(workThreadClient, {
     navigationRefreshMs: 0,
     changeRevision: machineChanges.workNavigation,
+    readCursorStore: workReadCursorStore,
+    watchedThreadId:
+      activeMode === "work" && activeWorkThreadId !== undefined
+        ? String(activeWorkThreadId)
+        : undefined,
   });
   const githubClient = useMemo(() => {
     const synced = withGithubIssuesReadSync(githubTransport, setGithubIssuesReadAvailable);
@@ -3804,16 +3813,51 @@ function LaunchedShell(
   // The jump reads the signals the sidebar and Inbox already render, so it
   // opens exactly the threads they mark as waiting.
   const nextWaiting = nextWaitingThread(attentionSignals, watchedThreadId);
-  const jumpToNextWaiting = (): void => {
-    if (nextWaiting === undefined) return;
+  // True when it moved to another thread: with nothing waiting, or only the
+  // open thread, a send that goes on to the next thread stays where it is.
+  const jumpToNextWaiting = (): boolean => {
+    if (nextWaiting === undefined || nextWaiting.threadId === watchedThreadId) return false;
     openCommandThread({
       threadId: nextWaiting.threadId,
       title: nextWaiting.title,
       mode: nextWaiting.source,
       ...(nextWaiting.projectId === undefined ? {} : { projectId: nextWaiting.projectId }),
     });
+    return true;
   };
-  useJumpToWaitingShortcut(jumpToNextWaiting);
+  useJumpToWaitingShortcut(() => void jumpToNextWaiting());
+  const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
+  latestJumpToNextWaiting.current = jumpToNextWaiting;
+  useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
+  // Next, previous and numbered threads open the rows the sidebar draws, in
+  // the mode it draws.
+  useThreadSequenceShortcuts({
+    currentThreadId: watchedThreadId,
+    open: (threadId) => {
+      const listed: ReadonlyArray<{
+        readonly threadId: string;
+        readonly title: string;
+        readonly projectId?: string;
+      }> =
+        activeMode === "code"
+          ? codeController.navigation.map((thread) => ({
+              threadId: String(thread.threadId),
+              title: thread.title,
+              projectId: String(thread.projectId),
+            }))
+          : activeMode === "work"
+            ? workNavigation.navigation
+            : chatController.navigation;
+      const thread = listed.find((candidate) => String(candidate.threadId) === threadId);
+      if (thread === undefined) return;
+      openCommandThread({
+        threadId,
+        title: thread.title,
+        mode: activeMode,
+        ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+      });
+    },
+  });
 
   // Reply detail: the default and each thread's own level live in this host's
   // shell settings, so every window and paired device draws a thread alike.

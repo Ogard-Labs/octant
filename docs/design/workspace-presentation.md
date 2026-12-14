@@ -2208,6 +2208,32 @@ without competing for them. All are listed under Composer in Settings ›
 Keybindings, after every earlier action, so a chord a person already saved on
 one keeps it ([Thread view](thread-view.md#composer-behavior)).
 
+Moving between threads has its own actions, listed last for the same reason.
+**Open the next thread in the sidebar** and **Open the previous thread in the
+sidebar** (`Mod+Alt+ArrowDown` and `Mod+Alt+ArrowUp` on Apple hardware; **Not
+set** on Windows and Linux, where Control+Alt+Arrow switches workspaces or
+rotates the screen, so the person records a chord there) open the row below or
+above the open thread in the order the sidebar draws, wrapping at either end.
+**Open visible thread 1** to **9** (`Mod+1` to `Mod+9`) open the nth drawn row,
+and do nothing when fewer rows are drawn. The order is read from the rows the
+sidebar already draws: filters apply, a folded group and the Snoozed and Settled
+shelves hold no place in it, and the renderer adds no host read. The numbered
+jumps ship **Not set** in a browser client, where the browser keeps `Mod+digit`
+for its own tabs; the desktop app has no tabs to protect and takes the default
+(an action marked desktop-app-only in the registry). Like the composer pickers,
+none of them answers in the code editor (which adds a cursor on `Mod+Alt+Arrow`),
+a terminal, a Browser page or a dialog. An open scoped list takes `Mod+1` to
+`Mod+9` first: the New thread Project list and the open model picker pick their
+own entries, and a number with no entry does nothing there rather than opening a
+thread behind the list. **Stop the running turn** (`Mod+.`) stops the turn of the
+composer the chord reaches, under the rules of the composer chords above, through
+the same command as the Stop button, so the host's refusal applies unchanged and
+a thread with no turn running leaves the key alone. The code editor keeps
+`Mod+.` for Quick Fix, and Escape is not used because it already closes cards,
+pickers and Find. **Send and go to the next thread that needs you**
+(`Mod+Alt+Enter`, Composer) is a composer chord
+([Thread view](thread-view.md#composer-behavior)).
+
 While Markdown as you type is on, five fixed composer keys format the
 selection: `Mod+B` bold, `Mod+I` italic, `Mod+Shift+S` strike-through and
 `Mod+E` code, and `Mod+Shift+C` checks or clears the task on the caret's line.
@@ -2390,13 +2416,17 @@ as find on `Mod+Shift+F` off Apple hardware, where repository search keeps it
 outside the terminal. A composer's command still yields to a global action
 listed ahead of it. A composer's chords may name Enter with Mod or Alt, because
 the composer decides what each send key does; plain Enter stays reserved
-everywhere. The open model picker's commands compete only with each other.
+everywhere. The open model picker's commands compete only with each other. The thread
+jumps `Mod+1` to `Mod+9` do not compete with the New thread Project list or the
+open model picker, which take the same press first.
 
 An action may have a second default for Windows and Linux, used there in place
 of its Apple default; without one, the Apple default applies everywhere, and a
-chord the person saved wins over either. Every action but the two effort steps
-has a default on every platform; those ship unbound, as in the reference
-product, and Settings shows them as "Not set" until the person records a chord. The terminal's commands need it: on Windows and Linux `Mod` is
+chord the person saved wins over either. Every action but the two effort steps,
+next and previous thread on Windows and Linux, and the numbered thread jumps in
+a browser has a default on every platform; those ship unbound (the effort steps
+as in the reference product), and Settings shows them as "Not set" until the
+person records a chord. The terminal's commands need it: on Windows and Linux `Mod` is
 Control, and Control with a letter is a key the shell reads. No terminal
 default takes such a key: find, the splits, New terminal and Close hold Shift
 there ([Terminal actions](#terminal-actions)), and `Mod+J` is claimed from the

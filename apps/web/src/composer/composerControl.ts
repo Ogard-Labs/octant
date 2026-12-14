@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 
 /**
- * The composer controls a window chord reaches: the five pickers, and the two
- * effort steps. A picker's chord only opens it; the person still picks. The
+ * The composer controls a window chord reaches: the five pickers, the two
+ * effort steps, and Stop. A picker's chord only opens it; the person still picks. The
  * effort steps send the command a pick in the Reasoning row sends. The
  * window listener that sends the chords loads apart from this, in
  * `composerControlShortcuts.ts`.
@@ -14,7 +14,8 @@ export type ComposerControl =
   | "where"
   | "branch"
   | "effort-up"
-  | "effort-down";
+  | "effort-down"
+  | "stop";
 
 /** Answers whether the control acted; a missing, disabled or locked one does not. */
 export type ComposerControlAction = () => boolean;
