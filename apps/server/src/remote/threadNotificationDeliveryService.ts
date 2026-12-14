@@ -505,8 +505,9 @@ export class ThreadNotificationDeliveryService {
       heldSecrets = { status: "unavailable" };
     }
 
-    // Re-check standing after the async secret read before sending.
-    if (this.#current(destination) === undefined) return;
+    // The store replaces the record on any token or preference change. The
+    // payload below was approved for exactly this registration.
+    if (this.#current(destination) !== destination) return;
 
     this.#sequence += 1;
     const message = delivery.buildMessage({
@@ -525,6 +526,11 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
+        current: () =>
+          this.#current(destination) === destination &&
+          (message.type !== "alert" ||
+            message.alert.threadId === undefined ||
+            this.#readThread(message.alert.threadId) !== undefined),
       });
     } catch {
       this.#report("A thread notification failed in the push transport.");
@@ -535,7 +541,7 @@ export class ThreadNotificationDeliveryService {
         this.#receipt(delivery, { outcome: "delivered" });
         return;
       case "destination-gone":
-        this.#clearGone(destination);
+        if (this.#registrations.get(destination) === destination) this.#clearGone(destination);
         this.#receipt(delivery, { outcome: "destination-gone" });
         return;
       case "failed":

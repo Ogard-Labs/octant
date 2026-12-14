@@ -62,6 +62,9 @@ participates in a group. Existing introductions still check for revocation.
 - [Routine reminders](#wake-service) work over an independent direct link.
   Both computers opt in to each direction. Only one computer at a time
   can remind a given routine owner. No thread or Project access is implied.
+- [Phone notifications](#phone-notifications-between-computers) use a
+  separate permission. Each owner can choose one sender. A link alone
+  grants neither delivery nor access to registered phones.
 - Each computer checks the version the person reviewed and records its own
   decision. Show partial success by computer and refresh both before retry.
   Check the current grant at request time and before returning private data.
@@ -4617,6 +4620,29 @@ on|off` and Settings › Hub (loopback window only; desktop bridge allow-lists
 Rationale: keeping definitions on the spoke means a compromised hub can at
 worst wake a computer early or not at all. It can never start work the spoke's
 person did not define.
+
+### Phone notifications between computers
+
+The registration owner requests a sender and the sender agrees to send
+for that owner. Both choices default off. A selected direct sender takes
+precedence over a membership sender. Its own sender setting and platform
+credentials determine readiness. Report available platforms to the phone
+including the owner's own configured platforms.
+
+Use signed requests on the pinned private link at `/api/computers/push`.
+Limit offers and status checks together to 60 per minute per owner.
+An offer reveals a one-use id and the platform. The sender claims the id
+in a signed callback. Before disclosing the phone token and checked v2
+message, the owner checks the link, expiry and current registration and
+consumes the offer once. The sender repeats the secret check, rechecks
+permission and sends directly using its own credentials. It never relays
+the message onward or saves the registration or message.
+
+An unclaimed offer or confirmed platform unavailability permits local
+delivery when available. Once claimed, a missing reply or uncertain
+platform failure is unconfirmed. Do not retry or fall back in that case.
+An accepted send stays accepted even if the phone registration changes
+while the reply travels. This avoids sending a second notification.
 
 ### Push sender on the hub
 

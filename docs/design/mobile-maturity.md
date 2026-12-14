@@ -504,8 +504,12 @@ accepts no other type.
 ### Direct delivery (any host and hub)
 
 Octant runs no hosted push gateway ([decision M1](#maintainer-decisions)). Any
-host sends directly to Apple and Google with the person's own credentials, or
-hands checked v2 messages to its hub:
+host can send directly to Apple and Google with the person's own credentials.
+It can also choose a [linked sender](hub-and-spokes.md#phone-notifications-between-computers)
+with explicit permission on both computers. The sender receives the checked
+message and phone token for one send. The phone stays paired to its original
+host. Existing memberships can still use their hub when no direct sender
+is selected.
 
 - **Any host.** In a local desktop window, open Settings › General › **Phone
   notifications**. Enter your Apple Developer `.p8` key (key ID, team ID, bundle

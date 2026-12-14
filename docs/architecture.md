@@ -621,6 +621,9 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   A computer may choose one directly linked computer to send routine
   reminders and optionally wake it on the LAN. Routine definitions,
   execution and permissions stay with the computer that owns them.
+  A separate two-sided permission lets one linked computer deliver phone
+  notifications using its own Apple or Google credentials. The owner
+  retains the phone registration and checks it for each delivery.
   See [Direct computer links](design/hub-and-spokes.md#direct-computer-links).
 - **One coordinator can use the person's other computers.** A desktop,
   paired browser or phone with authority to send work can direct an existing

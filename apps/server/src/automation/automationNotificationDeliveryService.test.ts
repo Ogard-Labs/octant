@@ -6,6 +6,7 @@ import { Schema } from "effect";
 import {
   AutomationNotificationDeliveryRecorded,
   AutomationNotificationPreferences,
+  decodeUtcTimestamp,
   EventActor,
   RemotePushDeliveryRecordedV1,
   type AutomationRun,
@@ -386,6 +387,79 @@ describe("AutomationNotificationDeliveryService", () => {
       [phone1, String(run.threadId), "completion", "delivered"],
       [phone2, String(run.threadId), "completion", "delivered"],
     ]);
+  });
+
+  it("does not resend an unconfirmed notification when a later phone has a retryable failure", async () => {
+    const { journal } = createJournal();
+    const shared = { journal, uuid: sharedUuid(), actor, clock: () => now };
+    const preferences = new AutomationNotificationPreferencesStore(shared);
+    const settings = {
+      enabled: true,
+      waiting: true,
+      approvalNeeded: true,
+      failure: true,
+      completion: true,
+    };
+    preferences.update({ ...settings, expectedVersion: preferences.current().version });
+    const deliveries = new AutomationNotificationDeliveryStore(shared);
+    const first = "22222222-2222-4222-8222-222222222222";
+    const second = "33333333-3333-4333-8333-333333333333";
+    const tokens = destinationsOf([
+      { hostId, deviceId: first, platform: "ios", token: "tok-1", now },
+      { hostId, deviceId: second, platform: "android", token: "tok-2", now },
+    ]);
+    const admission: Array<boolean | undefined> = [];
+    let retry = true;
+    const transport = createRecordingPushDeliveryTransport({
+      send: async ({ destination, current }) => {
+        if (retry) return { kind: "failed", category: "platform-failed", retryable: true };
+        admission.push(current?.());
+        if (destination.deviceId === first)
+          return { kind: "failed", category: "delivery-unconfirmed", retryable: false };
+        preferences.update({
+          ...settings,
+          completion: false,
+          expectedVersion: preferences.current().version,
+        });
+        admission.push(current?.());
+        return { kind: "failed", category: "platform-failed", retryable: true };
+      },
+    });
+    const service = new AutomationNotificationDeliveryService({
+      ...standing,
+      preferences,
+      deliveries,
+      tokens,
+      transport,
+      clock: () => decodeUtcTimestamp(now),
+    });
+    const run = notifiableRun({ lifecycle: "completed" });
+    vi.useFakeTimers();
+    try {
+      service.observeRunStatusChanged({ run, previousLifecycle: "running" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deliveries.getByDedupeKey(`${run.id}:completion`)).toMatchObject({
+        outcome: "queued",
+        attemptCount: 1,
+      });
+      retry = false;
+      service.observeRunStatusChanged({ run, previousLifecycle: "running" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deliveries.getByDedupeKey(`${run.id}:completion`)).toMatchObject({
+        outcome: "failed",
+        failureCategory: "delivery-unconfirmed",
+        attemptCount: 2,
+      });
+      expect(admission).toEqual([true, true, false]);
+      await vi.runAllTimersAsync();
+      expect(transport.sent).toHaveLength(4);
+      expect(deliveries.getByDedupeKey(`${run.id}:completion`)).toMatchObject({
+        failureCategory: "delivery-unconfirmed",
+        attemptCount: 2,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("skips disabled preferences and duplicates without mutating run lifecycle", async () => {

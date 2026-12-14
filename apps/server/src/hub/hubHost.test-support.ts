@@ -126,6 +126,7 @@ import { SpokeSignInService, type SignInAccountState } from "./spokeSignInServic
 import { SpokeWakeService, type WakeRoutineView } from "./spokeWakeService";
 import { WakeService } from "./wakeService";
 import { createDirectWake, servedWakeAddress } from "./directWake";
+import { createDirectPush } from "./directPush";
 import {
   HUB_ACT_WITHDRAWN_REASON,
   HUB_OWNER_STANDING_ENDED_REASON,
@@ -251,6 +252,7 @@ export interface HubTestHost {
   readonly spokePush: SpokePushService;
   /** This host's own direct push sender service and what it sent to Apple and Google. */
   readonly directPush: PushSenderService;
+  readonly phoneStatus: ReturnType<typeof createDirectPush>["status"];
   readonly directSent: DirectPushSendInput[];
   /** The transport this host's notifications are sent through: the hub's way where the grant ticks Push, else its own direct sender. */
   readonly pushDelivery: PushDeliveryTransport;
@@ -387,6 +389,7 @@ export async function startHubTestHost(input: {
   readonly wakeTransport?: (transport: HubTransport) => HubTransport;
   /** Wraps the transport this host hands sealed notifications to the hub through, so a test can read what is sent. */
   readonly pushHandoffTransport?: (transport: HubTransport) => HubTransport;
+  readonly sendOutcome?: () => "accepted" | "failed";
   /** How many forwards one spoke may ask of this host in a minute; absent, the service's own. */
   readonly pushMaxPerMinute?: number;
   /** The release keys this host trusts for a mirrored update feed; absent, it cannot check one. */
@@ -708,7 +711,7 @@ export async function startHubTestHost(input: {
   const directSender = {
     send: async (sendInput: DirectPushSendInput) => {
       directSent.push(sendInput);
-      return "accepted" as const;
+      return input.sendOutcome?.() ?? ("accepted" as const);
     },
   };
   const push = new PushService({
@@ -740,10 +743,7 @@ export async function startHubTestHost(input: {
       pushSender: directPush,
       sender: directSender,
     }),
-    handoff: () => ({
-      granted: () => spokePush.granted(),
-      hand: (delivery) => spokePush.hand(delivery),
-    }),
+    handoff: () => computerPush.handoff,
   });
   // This host's own services for each kind of offer, as fakes a test reads: what the spoke
   // would install, add, or author is recorded here, and a test can make any of them fail.
@@ -1084,6 +1084,16 @@ export async function startHubTestHost(input: {
       hold: input.peerThreadsHoldMember ?? (async () => {}),
     });
   const direct = reopenLinks();
+  const computerPush = createDirectPush({
+    links: direct,
+    identity: () => identity,
+    transport: input.pushHandoffTransport?.(transport) ?? transport,
+    now: wakeNow,
+    local: directPush,
+    sender: directSender,
+    legacy: spokePush,
+    readHeldSecrets: async () => ({ status: "ready", values: [] }),
+  });
   const makeReminders = () =>
     createDirectWake({
       links: direct,
@@ -1203,6 +1213,7 @@ export async function startHubTestHost(input: {
   const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
     (await hubLinkRoutes(request, facts)) ??
     (await reminders.route(request, facts)) ??
+    (await computerPush.route(request, facts)) ??
     (await sharing.route(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await memoryRoute?.(request, facts)) ??
@@ -1239,7 +1250,7 @@ export async function startHubTestHost(input: {
       hubLink,
       ownerDeviceActsAsPerson: (deviceId) =>
         hub.ownerDeviceActsAsPerson(deviceId) || spoke.ownerDeviceActsAsPerson(deviceId),
-      pushStatus: () => directPush.pushStatusForPhone(spokePush.granted()),
+      pushStatus: computerPush.status,
       relayAddressFor: (deviceId) => spokeRelay.relayAddressFor(deviceId),
       onDeviceRemoved: (deviceId) => {
         pairedDeviceAlerts.dropDevice(deviceId);
@@ -1376,6 +1387,7 @@ export async function startHubTestHost(input: {
     push,
     spokePush,
     directPush,
+    phoneStatus: computerPush.status,
     directSent,
     pushDelivery,
     provision,

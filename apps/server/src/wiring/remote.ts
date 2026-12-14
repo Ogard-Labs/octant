@@ -231,6 +231,7 @@ import { SpokeWakeService } from "../hub/spokeWakeService";
 import { createUdpWakeOnLanPort } from "../hub/wakeOnLan";
 import { WakeService } from "../hub/wakeService";
 import { createDirectWake, servedWakeAddress } from "../hub/directWake";
+import { createDirectPush } from "../hub/directPush";
 import { createPrivateListenerLifecycleController } from "../remote/privateListenerLifecycleController";
 import {
   resolvePrivateListenerHostIdentity,
@@ -857,14 +858,13 @@ export function wireRemote(deps: RemoteDependencies) {
           (async (request, facts) =>
             (await hubLinkRoutes(request, facts)) ??
             (await directWake.route(request, facts)) ??
+            (await computerPush.route(request, facts)) ??
             (await sharedPullRequests.route(request)) ??
             (await peerThreadsRoutes(request)) ??
             (await personMemorySync.route(request, facts)) ??
             (await peerCredentialRoutes(request)) ??
             hubOwnerRoutes(request)),
-        pushStatus:
-          services.pushStatus ??
-          (() => pushSenderService.pushStatusForPhone(spokePushService.granted())),
+        pushStatus: services.pushStatus ?? (() => computerPush.status()),
         onBeforeClearLiveStatus:
           services.onBeforeClearLiveStatus ??
           ((input) => deps.liveStatusNotifications?.endDeviceBestEffort(input)),
@@ -1306,10 +1306,6 @@ export function wireRemote(deps: RemoteDependencies) {
     hubUnreachable: () => failoverService.hubUnreachable(),
     record: recordHubMembership,
     now: Date.now,
-  });
-  hubPushHandoffSlot.bind({
-    granted: () => spokePushService.granted(),
-    hand: (delivery) => spokePushService.hand(delivery),
   });
   // Provisioning is off until the person turns it on in the hub's window, and a spoke
   // holds an offer only if its hub grant ticks Provision. Each kind applies through the
@@ -1969,6 +1965,17 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   const hubMemberSenders = directLinks.senders;
+  const computerPush = createDirectPush({
+    links: directLinks,
+    identity: resolveHubIdentity,
+    transport: hubTransport,
+    now: Date.now,
+    local: pushSenderService,
+    sender: directPushSender,
+    legacy: spokePushService,
+    readHeldSecrets: () => heldSecretValues.read(),
+  });
+  hubPushHandoffSlot.bind(computerPush.handoff);
   const directWake = createDirectWake({
     links: directLinks,
     identity: resolveHubIdentity,

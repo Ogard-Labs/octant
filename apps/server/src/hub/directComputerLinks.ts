@@ -167,7 +167,13 @@ function singleOrigin({ routes: _routes, ...peer }: ComputerEndpoint): ComputerE
 
 function validAccess(access: ComputerLinkAccess, now: number) {
   const independent =
-    access.offerUsage || access.useUsage || access.syncMemory || access.offerWake || access.useWake;
+    access.offerUsage ||
+    access.useUsage ||
+    access.syncMemory ||
+    access.offerWake ||
+    access.useWake ||
+    access.offerPush ||
+    access.usePush;
   return (
     (access.outgoing || access.receiveMoves || access.incoming !== "off" || independent) &&
     (access.projects === "all" ||
@@ -334,6 +340,10 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     for (const id of links.keys()) if (active(id)?.access?.useWake) return id;
   }
 
+  function pushSender() {
+    for (const id of links.keys()) if (active(id)?.access?.usePush) return id;
+  }
+
   async function change(
     command: Extract<ComputerLinkCommand, { kind: "approve" | "revoke" }>,
     actor: EventActor,
@@ -366,6 +376,13 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         if (selected && selected !== id)
           return refuse(
             "Turn off routine reminders from the current computer before choosing another one.",
+          );
+      }
+      if (command.access.usePush) {
+        const selected = pushSender();
+        if (selected && selected !== id)
+          return refuse(
+            "Turn off phone notifications via the current sender before choosing another computer.",
           );
       }
     }
@@ -561,6 +578,20 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
   return {
     senders,
+    pushSender,
+    pushPeer(id: string) {
+      const record = active(id);
+      if (!record || !(record.access?.offerPush || record.access?.usePush)) return;
+      return {
+        peer: record.peer,
+        offer: record.access.offerPush,
+        use: record.access.usePush,
+        current: () => active(id) === record,
+        verify: (request: MemberSignedRequest) =>
+          active(id) === record && signedBy(id, record, request),
+        used: () => used(id, record),
+      };
+    },
     wakeSender,
     wakePeer(id: string) {
       const record = active(id);

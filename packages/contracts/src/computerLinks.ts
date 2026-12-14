@@ -90,6 +90,8 @@ export const ComputerLinkAccess = Schema.Struct({
   syncMemory: Schema.optional(Schema.Boolean),
   offerWake: Schema.optional(ComputerWakeMode),
   useWake: Schema.optional(ComputerWakeMode),
+  offerPush: Schema.optional(Schema.Literal(true)),
+  usePush: Schema.optional(Schema.Literal(true)),
   offerPullRequests: Schema.optional(pullRequestGrant),
   usePullRequests: Schema.optional(pullRequestGrant),
   expiresAt: Schema.optional(UtcTimestamp),

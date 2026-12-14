@@ -21,11 +21,7 @@ import {
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { DirectComputerLinks } from "./directComputerLinks";
-import { listenerPinFromDigest } from "./hubCrypto";
-import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
-import { readBody } from "./hubLinkRoutes";
-import type { HubHostIdentity } from "./hubService";
-import type { HubTransport } from "./pinnedHubTransport";
+import { readDirectMessage, sendDirectMessage, type DirectServiceLink } from "./directServiceLink";
 import type { WakeRoutineView } from "./spokeWakeService";
 import type { WakeOnLanPort } from "./wakeOnLan";
 
@@ -62,45 +58,24 @@ export function servedWakeAddress(
   }
 }
 
-type Delivery = {
-  readonly transport: HubTransport;
-  readonly identity: () => HubHostIdentity;
-  readonly now: () => number;
-};
-
-async function deliver(
-  options: Delivery,
-  peer: { readonly peer: ComputerEndpoint; readonly current: () => boolean },
+const deliver = (
+  options: DirectServiceLink,
+  peer: Pick<Peer, "peer" | "current">,
   message: DirectWakeRequest,
-) {
-  if (!peer.current()) return;
-  const { signing, hostId } = options.identity();
-  const answer = await sendHubLinkRequest({
-    transport: options.transport,
-    target: {
-      origin: peer.peer.origin,
-      pin: listenerPinFromDigest(peer.peer.pin),
-      ...(peer.peer.routes ? { routes: peer.peer.routes } : {}),
-      current: peer.current,
-    },
-    senderMemberId: hostId,
-    recipientMemberId: peer.peer.id,
-    signHostPayload: signing.signHostPayload,
-    method: "POST",
+) =>
+  sendDirectMessage(
+    options,
+    peer,
     path,
-    headers: { [HUB_PEER_KEY_HEADER]: signing.hostPublicKey },
-    body: JSON.stringify(message),
-    now: options.now(),
-    ...(message.kind === "withdraw" ? { timeoutMs: 1200 } : {}),
-    maxResponseBytes: 1024,
-  });
-  if (answer.status === "answered" && peer.current()) return answer.response;
-}
+    message,
+    1024,
+    message.kind === "withdraw" ? 1200 : undefined,
+  );
 
 // A local revocation is already durable. A sleeping sender cannot acknowledge
 // it, so this notice carries only the obsolete grant version and never blocks access changes.
 export async function withdrawReminders(
-  options: Delivery,
+  options: DirectServiceLink,
   peer: ComputerEndpoint,
   ownerVersion: number,
 ) {
@@ -110,7 +85,7 @@ export async function withdrawReminders(
 }
 
 export function createDirectWake(
-  options: Delivery & {
+  options: DirectServiceLink & {
     readonly links: Pick<DirectComputerLinks, "wakePeer" | "wakeSender">;
     readonly connection: SqliteConnection;
     readonly routines: () => ReadonlyArray<WakeRoutineView>;
@@ -305,30 +280,10 @@ export function createDirectWake(
   }
 
   async function route(request: Request, facts?: RemoteRouteFacts) {
-    const url = new URL(request.url);
-    if (url.pathname !== path) return;
-    if (request.method !== "POST" || url.search) return new Response(null, { status: 405 });
-    if (
-      facts?.relayed ||
-      (facts?.sourceClass !== "lan-private" && facts?.sourceClass !== "tailscale")
-    )
-      return new Response(null, { status: 403 });
-    const header = request.headers.get(HUB_LINK_HEADER);
-    const id = header?.split(".", 2)[1];
-    const peer = id && links.wakePeer(id);
-    if (!peer) return new Response(null, { status: 403 });
-    const body = await readBody(request, 32768);
-    if (body === undefined) return new Response(null, { status: 413 });
-    if (
-      !peer.verify({
-        header,
-        publicKey: request.headers.get(HUB_PEER_KEY_HEADER),
-        method: "POST",
-        path,
-        body,
-      })
-    )
-      return new Response(null, { status: 403 });
+    const signed = await readDirectMessage(request, facts, path, 32768, links.wakePeer);
+    if (!signed || signed instanceof Response) return signed;
+    const { peer, body } = signed;
+    if (!peer.current()) return new Response(null, { status: 403 });
     let decoded: DirectWakeRequest;
     try {
       decoded = decodeDirectWakeRequest(JSON.parse(body));

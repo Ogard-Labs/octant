@@ -416,6 +416,33 @@ describe("ordinary-thread notifications", () => {
     ]);
   });
 
+  it("withdraws a pending alert when title sharing ends and keeps a replacement token on a late rejection", async () => {
+    const admission: Array<boolean | undefined> = [];
+    const owner = host({
+      transport: createRecordingPushDeliveryTransport({
+        send: async ({ current }) => {
+          admission.push(current?.());
+          owner.register(phone, allKinds);
+          admission.push(current?.());
+          owner.registrations.register({
+            hostId,
+            deviceId: phone,
+            platform: "ios",
+            token: "replacement",
+            preferences: allKinds,
+            now,
+          });
+          return { kind: "destination-gone" };
+        },
+      }),
+    });
+    owner.register(phone, { ...allKinds, threadTitles: true });
+    owner.service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(owner.receipts()).toHaveLength(1));
+    expect(admission).toEqual([true, false]);
+    expect(owner.registrations.get({ hostId, deviceId: phone })?.token).toBe("replacement");
+  });
+
   it("sends nothing for unreadable threads, devices without standing, or while delivery is unavailable, and clears gone destinations", async () => {
     const unreadable = host({ readThread: () => undefined });
     unreadable.register(phone);

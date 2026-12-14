@@ -4,7 +4,9 @@
 // and sends directly to Apple/Google using its own credentials. Older v1 spoke
 // handoffs are refused with `update-member`.
 
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
+import { decodeEventActor } from "@octant/contracts";
 import { decodeStableHostId, type HubGrant, type UtcTimestamp } from "@octant/contracts";
 import { buildPushAlert } from "@octant/domain/push-notification-policy";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
@@ -120,6 +122,161 @@ async function startPair(
   laptop.spoke.setGrant(pushGrant, window);
   return { network, clock, hub, laptop };
 }
+
+describe("phone notifications via an independent computer", () => {
+  const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+  const destination = { deviceId: "phone", platform: "ios", token: "fixture-phone-token" } as const;
+  async function link(host: HubTestHost, other: HubTestHost, direction: "usePush" | "offerPush") {
+    const peer = other.direct.endpoint();
+    if (!peer) throw Error("Missing test listener.");
+    return host.direct.change(
+      {
+        kind: "approve",
+        peer,
+        expectedVersion: 0,
+        access: {
+          incoming: "off",
+          projects: [],
+          outgoing: false,
+          sendMoves: false,
+          receiveMoves: false,
+          [direction]: true,
+        },
+      },
+      actor,
+      () => true,
+    );
+  }
+  async function enable(host: HubTestHost) {
+    const privateKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+      .privateKey.export({ type: "pkcs8", format: "pem" })
+      .toString();
+    await host.directPush.storeCredential(
+      {
+        platform: "ios",
+        keyId: "ABCDE12345",
+        teamId: "TEAM123456",
+        bundleId: "com.example.octant",
+        privateKey,
+      },
+      window,
+    );
+    host.directPush.setEnabled(true, window);
+  }
+  it("uses one mutually approved sender without thread access, with direct fallback if the sender is offline", async () => {
+    const network = new HubTestNetwork(),
+      clock = makeClock();
+    const offered: string[] = [];
+    const owner = await start(network, clock, "Laptop", 61, {
+      pushHandoffTransport: (transport) => (target) => async (url, init) => {
+        if (url.endsWith("/api/computers/push") && init?.body) offered.push(init.body);
+        return transport(target)(url, init);
+      },
+    });
+    const sender = await start(network, clock, "Studio", 62);
+    const other = await start(network, clock, "Other", 63);
+    const message = sampleAlert(owner.hostId, "Review");
+    const deliver = () => owner.pushDelivery.send({ destination, message });
+    expect((await link(owner, sender, "usePush")).status).toBe("saved");
+    expect((await link(owner, other, "usePush")).status).toBe("refused");
+    expect(owner.direct.senders.listFullMembers()).toEqual([]);
+    await enable(sender);
+    expect(await owner.phoneStatus()).toMatchObject({ status: "unavailable" });
+    expect(await deliver()).toMatchObject({ kind: "failed" });
+    expect(sender.directSent).toHaveLength(0);
+    expect((await link(sender, owner, "offerPush")).status).toBe("saved");
+    expect(await owner.phoneStatus()).toEqual({
+      status: "available",
+      platforms: { ios: true, android: false },
+    });
+    const refreshing = sender.directPush.pushStatusForPhone(false);
+    sender.directPush.setEnabled(false, window);
+    expect(await refreshing).toEqual({ status: "unavailable", reason: "off" });
+    expect(await owner.phoneStatus()).toMatchObject({ status: "unavailable" });
+    sender.directPush.setEnabled(true, window);
+    expect(await deliver()).toEqual({ kind: "delivered" });
+    expect(sender.directSent).toEqual([{ platform: "ios", token: destination.token, message }]);
+    expect(offered.length).toBeGreaterThan(0);
+    expect(JSON.stringify(offered)).not.toMatch(/fixture-phone-token|Review/);
+    expect(JSON.stringify(sender.records)).not.toContain(destination.token);
+    await enable(owner);
+    network.stop(sender.address);
+    expect(await deliver()).toEqual({ kind: "delivered" });
+    expect(owner.directSent).toHaveLength(1);
+    expect(sender.directSent).toHaveLength(1);
+    network.start(sender.address);
+    const peer = owner.direct.endpoint();
+    if (!peer) throw new Error("Missing owner");
+    expect(
+      (
+        await sender.direct.change(
+          { kind: "revoke", id: peer.id, expectedVersion: 1 },
+          actor,
+          () => true,
+        )
+      ).status,
+    ).toBe("saved");
+    expect(await deliver()).toEqual({ kind: "delivered" });
+    expect(owner.directSent).toHaveLength(2);
+    expect(sender.directSent).toHaveLength(1);
+  });
+  it("never repeats a claimed delivery after a lost reply or discloses a phone registration withdrawn during the claim", async () => {
+    const network = new HubTestNetwork(),
+      clock = makeClock();
+    let lose = true,
+      fail = false,
+      standing = true,
+      withdraw = false;
+    const owner = await start(network, clock, "Laptop", 64, {
+      pushHandoffTransport: (transport) => (target) => async (url, init) => {
+        const reply = await transport(target)(url, init);
+        if (url.endsWith("/api/computers/push") && reply.ok) {
+          if (lose) throw new Error("Lost reply after send");
+          if (!fail) standing = false;
+        }
+        return reply;
+      },
+    });
+    const sender = await start(network, clock, "Studio", 65, {
+      sendOutcome: () => (fail ? "failed" : "accepted"),
+      pushHandoffTransport: (transport) => (target) => async (url, init) => {
+        if (url.endsWith("/api/computers/push") && withdraw) standing = false;
+        return transport(target)(url, init);
+      },
+    });
+    await enable(owner);
+    await enable(sender);
+    await link(owner, sender, "usePush");
+    await link(sender, owner, "offerPush");
+    const deliver = () =>
+      owner.pushDelivery.send({
+        destination,
+        message: sampleAlert(owner.hostId),
+        current: () => standing,
+      });
+    expect(await deliver()).toEqual({
+      kind: "failed",
+      category: "delivery-unconfirmed",
+      retryable: false,
+    });
+    expect(sender.directSent).toHaveLength(1);
+    expect(owner.directSent).toHaveLength(0);
+    lose = false;
+    expect(await deliver()).toEqual({ kind: "delivered" });
+    expect(standing).toBe(false);
+    standing = true;
+    fail = true;
+    expect(await deliver()).toMatchObject({
+      kind: "failed",
+      retryable: false,
+      category: "delivery-unconfirmed",
+    });
+    withdraw = true;
+    expect(await deliver()).toMatchObject({ kind: "failed", retryable: false });
+    expect(sender.directSent).toHaveLength(3);
+    expect(owner.directSent).toHaveLength(0);
+  });
+});
 
 describe("v2 hub direct push forwarding", () => {
   it("forwards a spoke's checked v2 message directly through the hub's own sender", async () => {

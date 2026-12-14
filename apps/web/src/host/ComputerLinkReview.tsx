@@ -109,25 +109,31 @@ const inactivityOptions = [
 
 function AccessFields({
   computer,
-  peer,
+  partner,
   access,
   peerAccess,
   onPairChange,
   onChange,
 }: {
   readonly computer: ReviewedComputer;
-  readonly peer: ComputerEndpoint;
+  readonly partner: ReviewedComputer;
   readonly access: ComputerLinkAccess;
   readonly peerAccess: ComputerLinkAccess;
   readonly onPairChange: (offering: ComputerLinkAccess, using: ComputerLinkAccess) => void;
   readonly onChange: (value: ComputerLinkAccess) => void;
 }) {
   const id = useId();
+  const peer = partner.endpoint;
   const { projects, incoming, expiresAt, inactivityDays } = access;
   const saved = computer.links.find((item) => item.peer.id === peer.id);
   const path = peer.name + " → " + computer.endpoint.name;
   const wakeLabel = "Routine reminders from " + computer.endpoint.name + " to " + peer.name;
   const wakeMismatch = access.offerWake !== peerAccess.useWake;
+  const pushLabel = "Phone notifications from " + peer.name + " via " + computer.endpoint.name;
+  const pushMismatch = access.offerPush !== peerAccess.usePush;
+  const otherSender = partner.links.find(
+    (link) => link.peer.id !== computer.endpoint.id && link.access?.usePush,
+  )?.peer;
   return (
     <div className="connections-map__list-copy">
       <div className="connections-map__plan-row">
@@ -240,6 +246,46 @@ function AccessFields({
               LAN hardware address when available.
             </>
           )}
+        </span>
+      ) : null}
+      <label className="connections-map__actions">
+        {pushLabel}
+        <OctantSelectField
+          aria-label={pushLabel}
+          value={pushMismatch ? "different" : access.offerPush ? "send" : "off"}
+          disabled={!!otherSender && !pushMismatch}
+          options={[
+            ...(pushMismatch
+              ? [{ id: "different", label: "Different choices", disabled: true }]
+              : []),
+            { id: "off", label: "Off" },
+            { id: "send", label: "Send via " + computer.endpoint.name, disabled: !!otherSender },
+          ]}
+          onValueChange={(value) => {
+            if (value === "off") {
+              const { offerPush: _offer, ...sender } = access;
+              const { usePush: _use, ...owner } = peerAccess;
+              onPairChange(sender, owner);
+            } else if (value === "send" && !otherSender) {
+              onPairChange({ ...access, offerPush: true }, { ...peerAccess, usePush: true });
+            }
+          }}
+        />
+      </label>
+      {otherSender ? (
+        <span className="connections-map__node-meta">
+          {peer.name} already uses {otherSender.name} for phone notifications. Turn that off first
+          to switch senders.
+        </span>
+      ) : pushMismatch ? (
+        <span className="connections-map__node-meta">
+          Phone notifications need approval on both computers. Choose a setting to update both.
+        </span>
+      ) : access.offerPush ? (
+        <span className="connections-map__node-meta">
+          {peer.name} shares the phone token and checked notification with {computer.endpoint.name}.{" "}
+          {computer.endpoint.name} sends it with its own credentials when Phone notifications is on.{" "}
+          {peer.name} can send it directly only if it knows the message is unsent.
         </span>
       ) : null}
       {projects === "all" && (
@@ -404,6 +450,8 @@ export function SavedComputerLinks({
                       : undefined,
                   access.offerUsage ? "Share plan limits" : undefined,
                   access.useUsage ? "Read plan limits" : undefined,
+                  access.offerPush ? "Send phone notifications for " + peer.name : undefined,
+                  access.usePush ? "Use " + peer.name + " for phone notifications" : undefined,
                   access.offerPullRequests
                     ? "Offer PR " +
                       (access.offerPullRequests.level === "act" ? "read and act" : "read")
@@ -551,6 +599,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       (a.syncMemory && b.syncMemory) ||
       (a.useWake && a.useWake === b.offerWake) ||
       (b.useWake && b.useWake === a.offerWake) ||
+      (a.usePush && b.offerPush) ||
+      (b.usePush && a.offerPush) ||
       (a.offerUsage && b.useUsage) ||
       (b.offerUsage && a.useUsage)) &&
     [a, b].every(
@@ -614,7 +664,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       )}
       <AccessFields
         computer={right}
-        peer={left.endpoint}
+        partner={left}
         access={b}
         peerAccess={a}
         onPairChange={(offering, using) => setReview({ ...review, b: offering, a: using })}
@@ -635,7 +685,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       />
       <AccessFields
         computer={left}
-        peer={right.endpoint}
+        partner={right}
         access={a}
         peerAccess={b}
         onPairChange={(offering, using) => setReview({ ...review, a: offering, b: using })}

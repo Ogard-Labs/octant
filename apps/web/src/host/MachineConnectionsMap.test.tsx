@@ -119,6 +119,8 @@ describe("MachineConnectionsMap", () => {
       inactivityDays: 30,
       offerWake: "nudge",
       useWake: "lan",
+      offerPush: true,
+      usePush: true,
       outgoing: false,
       projects: "all",
       sendMoves: false,
@@ -152,6 +154,12 @@ describe("MachineConnectionsMap", () => {
     expect(await screen.findByText(/Last used/)).toHaveTextContent("30 days without use");
     expect(screen.getByText(/Last used/)).toHaveTextContent("Send routine reminders");
     expect(screen.getByText(/Last used/)).toHaveTextContent("Receive Wake on LAN and reminders");
+    expect(screen.getByText(/Last used/)).toHaveTextContent(
+      "Send phone notifications for Travel computer",
+    );
+    expect(screen.getByText(/Last used/)).toHaveTextContent(
+      "Use Travel computer for phone notifications",
+    );
     expect(writes).toHaveLength(0);
     await user.click(
       await screen.findByRole("button", { name: "Revoke Travel computer on this computer" }),
@@ -161,8 +169,8 @@ describe("MachineConnectionsMap", () => {
     );
     expect(writes).toEqual([{ kind: "revoke", id: peer.id, expectedVersion: 7 }]);
   });
-  it.each(["Settings", "Move"] as const)(
-    "reviews both computers from %s and reports a partial refusal",
+  it.each(["Settings", "Move", "phone notifications"] as const)(
+    "reviews both computers for %s and reports a partial refusal",
     async (entry) => {
       const user = userEvent.setup();
       const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
@@ -212,7 +220,7 @@ describe("MachineConnectionsMap", () => {
           if (body && typeof body === "object" && "kind" in body && body.kind === "inspect")
             return { status: 200, body: { endpoint: laptop, links: localLinks, projects: [] } };
           const command = decodeComputerLinkCommand(body);
-          if (command.kind === "approve" && command.access.useWake) {
+          if (command.kind === "approve" && (command.access.useWake || command.access.usePush)) {
             localLinks.push({ peer: studio, version: 1, access: command.access });
           }
           writes.push(body);
@@ -230,7 +238,29 @@ describe("MachineConnectionsMap", () => {
               const { routes: _routes, ...legacy } = studio;
               return Response.json({ endpoint: legacy, links: [], projects: [] });
             }
-            return Response.json({ endpoint: studio, links: [], projects: [] });
+            const links =
+              entry === "phone notifications"
+                ? [
+                    {
+                      peer: {
+                        ...laptop,
+                        id: "33333333-3333-4333-8333-333333333333",
+                        name: "Office",
+                        fingerprint: "e".repeat(64),
+                      },
+                      version: 2,
+                      access: {
+                        incoming: "off",
+                        outgoing: false,
+                        projects: "all",
+                        sendMoves: false,
+                        receiveMoves: false,
+                        usePush: true,
+                      },
+                    },
+                  ]
+                : [];
+            return Response.json({ endpoint: studio, links, projects: [] });
           }
           writes.push(body);
           return Response.json({ status: "refused", message: "Access changed." }, { status: 409 });
@@ -269,6 +299,47 @@ describe("MachineConnectionsMap", () => {
       await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
       const approve = await screen.findByRole("button", { name: "Approve link" });
       expect(screen.getByText(/100\.64\.0\.2:13774/)).toBeVisible();
+      if (entry === "phone notifications") {
+        const viaStudio = { name: "Phone notifications from Laptop via Studio" };
+        const choice = screen.getByRole("combobox", viaStudio);
+        expect(choice).toHaveTextContent("Off");
+        expect(
+          screen.getByRole("combobox", { name: "Phone notifications from Studio via Laptop" }),
+        ).toBeDisabled();
+        expect(screen.getByText(/Studio already uses Office/)).toBeVisible();
+        await chooseSelectFieldOption(
+          user,
+          screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+          "Thread reads and actions off",
+        );
+        expect(approve).toBeDisabled();
+        await chooseSelectFieldOption(user, choice, "Send via Studio");
+        expect(screen.getByText(/phone token/i)).toHaveTextContent(/Studio.*own credentials/);
+        expect(screen.getByText(/phone token/i)).toHaveTextContent(/only if.*unsent/i);
+        expect(writes).toEqual([]);
+        await user.click(approve);
+        expect(await screen.findByText(/Access changed/)).toBeVisible();
+        expect(writes).toMatchObject([
+          { access: { incoming: "off", outgoing: false, usePush: true } },
+          { access: { incoming: "off", outgoing: false, offerPush: true } },
+        ]);
+        expect(writes[0]).not.toHaveProperty("access.offerPush");
+        expect(writes[1]).not.toHaveProperty("access.usePush");
+        const partial = await screen.findByRole("combobox", viaStudio);
+        expect(partial).toHaveTextContent("Different choices");
+        await chooseSelectFieldOption(user, partial, "Off");
+        await user.click(screen.getByLabelText("Allow memory sync"));
+        writes.length = 0;
+        await user.click(screen.getByRole("button", { name: "Approve link" }));
+        expect(await screen.findByText(/Access changed/)).toBeVisible();
+        expect(writes).toHaveLength(2);
+        for (const write of writes) {
+          expect(write).toHaveProperty("access.syncMemory", true);
+          expect(write).not.toHaveProperty("access.offerPush");
+          expect(write).not.toHaveProperty("access.usePush");
+        }
+        return;
+      }
       await chooseSelectFieldOption(
         user,
         screen.getByRole("combobox", { name: "Inactivity limit on Studio" }),
@@ -304,6 +375,8 @@ describe("MachineConnectionsMap", () => {
         expect(write).not.toHaveProperty("access.useUsage");
         expect(write).not.toHaveProperty("access.offerWake");
         expect(write).not.toHaveProperty("access.useWake");
+        expect(write).not.toHaveProperty("access.offerPush");
+        expect(write).not.toHaveProperty("access.usePush");
       }
       expect(screen.queryByText("Computers linked.")).toBeNull();
       writes.length = 0;

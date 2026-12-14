@@ -268,6 +268,12 @@ the next run times. Wake on LAN additionally shares the owner's active LAN
 hardware address when available. Show differing choices on the two
 computers and require an explicit choice to reconcile them.
 
+**Phone notifications** default to Off for each link direction. Show
+which computer supplies the phone token and checked message, and which
+uses its own platform credentials to send them. Each owner can choose
+one sender. Name an existing selection before allowing a switch. Show
+when the two permissions differ and let the person reconcile them.
+
 **Load balancing** is off by default in each desktop client. For ordinary
 new Code drafts the person may link specific local and remote Projects and
 choose Preferred, Normal, Less often or Manual only per computer. Only
