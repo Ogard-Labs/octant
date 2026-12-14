@@ -81,9 +81,10 @@ describe("thread read cursors", () => {
     vi.runAllTimers();
 
     const afterFlush = createReadCursorStore<string>({ storageKey: "cursors", storage });
-    for (let index = 0; index < 499; index += 1) {
-      afterFlush.mark(`later-${index}`, index + 1);
+    for (let index = 0; index < 4_999; index += 1) {
+      afterFlush.markDeferred(`later-${index}`, index + 1);
     }
+    vi.runAllTimers();
 
     const afterRestart = createReadCursorStore<string>({ storageKey: "cursors", storage });
     expect(afterRestart.getSnapshot().get("thread-a")).toBe(2);
@@ -140,23 +141,18 @@ describe("thread read cursors", () => {
     expect(store.getSnapshot().get("thread-1")).toBe(3);
   });
 
-  it("keeps only the newest 500 threads across read and unread marks before and after restart", () => {
+  it("keeps only the newest 5,000 read threads, and every unread mark, before and after restart", () => {
     vi.useFakeTimers();
     const storage = memoryStorage();
     const before = createReadCursorStore<string>({ storageKey: "cursors", storage });
 
-    for (let index = 0; index <= 500; index += 1) {
-      before.mark(`read-${index}`, index + 1);
-      before.unmark(`unread-${index}`);
-    }
+    for (let index = 0; index <= 5_000; index += 1) before.markDeferred(`read-${index}`, index + 1);
+    for (let index = 0; index < 3; index += 1) before.unmark(`unread-${index}`);
 
-    expect(before.getSnapshot().size + before.getMarkedUnread().size).toBe(500);
+    expect(before.getSnapshot().size).toBe(5_000);
     expect(before.getSnapshot().has("read-0")).toBe(false);
-    expect(before.getSnapshot().get("read-500")).toBe(501);
-    expect(before.getSnapshot().size).toBe(250);
-    expect(before.getMarkedUnread().size).toBe(250);
-    expect(before.getMarkedUnread().has("unread-0")).toBe(false);
-    expect(before.getMarkedUnread().has("unread-500")).toBe(true);
+    expect(before.getSnapshot().get("read-5000")).toBe(5_001);
+    expect(before.getMarkedUnread().size).toBe(3);
 
     vi.runAllTimers();
     const after = createReadCursorStore<string>({ storageKey: "cursors", storage });
@@ -193,6 +189,127 @@ describe("thread read cursors", () => {
     const code = createReadCursorStore<string>({ storageKey: "code", storage });
 
     expect(code.getSnapshot().size).toBe(0);
+  });
+});
+
+describe("thread read cursors per host", () => {
+  it("keeps a thread read after hundreds of other threads are read, until it moves", () => {
+    const store = createReadCursorStore<string>({
+      storageKey: "cursors",
+      storage: memoryStorage(),
+    });
+    store.seedBaseline(100);
+    store.mark("thread-old", 150);
+    for (let index = 0; index < 600; index += 1) store.mark(`other-${index}`, 200 + index);
+
+    expect(store.isUnread("thread-old", 150)).toBe(false);
+    expect(store.isUnread("thread-old", 151)).toBe(true);
+  });
+
+  it("drops the oldest read after the 5,000th thread and keeps every unread mark", () => {
+    vi.useFakeTimers();
+    const store = createReadCursorStore<string>({
+      storageKey: "cursors",
+      storage: memoryStorage(),
+    });
+    store.seedBaseline(1);
+    store.unmark("marked");
+    for (let index = 0; index < 5_100; index += 1) store.markDeferred(`read-${index}`, index + 10);
+
+    expect(store.getSnapshot().size).toBe(5_000);
+    expect(store.getSnapshot().has("read-0")).toBe(false);
+    expect(store.getSnapshot().has("read-5099")).toBe(true);
+    expect(store.isUnread("marked", 2)).toBe(true);
+  });
+
+  it("keeps a thread marked unread unread however many others are read afterwards", () => {
+    const storage = memoryStorage();
+    const store = createReadCursorStore<string>({ storageKey: "cursors", storage });
+    store.mark("thread-1", 5);
+    store.unmark("thread-1");
+    for (let index = 0; index < 600; index += 1) store.mark(`other-${index}`, index + 10);
+
+    const relaunched = createReadCursorStore<string>({ storageKey: "cursors", storage });
+    expect(relaunched.isUnread("thread-1", 5)).toBe(true);
+  });
+
+  it("keeps two hosts' read cursors apart in memory and in storage", () => {
+    const storage = memoryStorage();
+    const first = createReadCursorStore<string>({
+      storageKey: "cursors",
+      hostId: "host-a",
+      storage,
+    });
+    const second = createReadCursorStore<string>({
+      storageKey: "cursors",
+      hostId: "host-b",
+      storage,
+    });
+    first.mark("thread-1", 5);
+    second.mark("thread-2", 9);
+
+    expect(second.getSnapshot().has("thread-1")).toBe(false);
+    expect(second.isUnread("thread-1", 5)).toBe(true);
+    const relaunched = createReadCursorStore<string>({
+      storageKey: "cursors",
+      hostId: "host-a",
+      storage,
+    });
+    expect(relaunched.getSnapshot().get("thread-1")).toBe(5);
+    expect(relaunched.getSnapshot().has("thread-2")).toBe(false);
+  });
+
+  it("loads a store saved by an older build with no thread newly reading as unread", () => {
+    const entries = new Map<string, string>([
+      [
+        "old",
+        JSON.stringify({
+          version: 2,
+          cursors: { a: 10, b: 20 },
+          markedUnread: ["m"],
+          order: ["a", "b", "m"],
+        }),
+      ],
+    ]);
+    const storage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, value),
+      removeItem: (key: string) => void entries.delete(key),
+    };
+    const store = createReadCursorStore<string>({
+      storageKey: "new",
+      legacyStorageKey: "old",
+      storage,
+    });
+
+    expect(store.isUnread("a", 10)).toBe(false);
+    expect(store.isUnread("a", 11)).toBe(true);
+    expect(store.isUnread("b", 20)).toBe(false);
+    expect(store.isUnread("m", 1)).toBe(true);
+    // Absent from the old record: the old answer was unread, and it stays so
+    // above the baseline. Below it the thread reads as read.
+    expect(store.isUnread("evicted-above", 15)).toBe(true);
+    expect(store.isUnread("evicted-below", 8)).toBe(false);
+    expect(entries.has("old")).toBe(false);
+    expect(
+      createReadCursorStore<string>({
+        storageKey: "new",
+        legacyStorageKey: "old",
+        storage,
+      }).isUnread("m", 1),
+    ).toBe(true);
+  });
+
+  it("starts a first look at a host with nothing to review", () => {
+    const store = createReadCursorStore<string>({
+      storageKey: "cursors",
+      storage: memoryStorage(),
+    });
+    store.seedBaseline(80);
+    store.seedBaseline(500);
+
+    expect(store.isUnread("old", 80)).toBe(false);
+    expect(store.isUnread("new", 81)).toBe(true);
   });
 });
 

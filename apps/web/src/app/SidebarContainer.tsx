@@ -108,6 +108,8 @@ export interface SidebarContainerProps {
     | "markCodeFollowUp"
     | "markCodeThreadDone"
     | "markCodeThreadRead"
+    | "markWorkThreadRead"
+    | "markWorkThreadUnread"
     | "moveProject"
     | "openCanvas"
     | "noteHandedOffDocument"
@@ -576,6 +578,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           expectedVersion,
           wake,
         })),
+      onMarkThreadRead: (threadId) => actions.markWorkThreadRead(threadId),
+      onMarkThreadUnread: (threadId) => actions.markWorkThreadUnread(threadId),
       onPinInPane: actions.pinWorkThreadInPane,
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
@@ -832,6 +836,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             waitingSince: item.waitingSince,
             awaitingKind: item.awaitingKind,
             limited: item.limited,
+            failed: item.latestTurnFailed === true,
             shelf: item.shelf,
             updatedAt: item.updatedAt,
           }).state;

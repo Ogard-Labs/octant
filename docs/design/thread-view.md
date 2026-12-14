@@ -1268,7 +1268,14 @@ every value. Whenever ⌘↩ is what sends, the other send moves to ⌘⇧↩
 and Code threads send one message the opposite way to While a turn runs
 (maintainer decisions, 2026-12-07). The other send is **Send the other way** in
 Settings › Keybindings; a chord the person records there is used as recorded
-under every value. Hints that name a chord follow the setting: the Work
+under every value. **Send and go to the next thread that needs you**
+(`Mod+Alt+Enter`, in a Chat, Work or Code thread's composer) sends the message
+as the send key would and, only once the host accepts it, opens the next waiting
+thread, in the order of the Jump to the next waiting thread chord
+([workspace](workspace.md#jump-to-the-next-waiting-thread)). The draft stays
+until the host accepts: a refused send leaves the person in the thread with the
+draft and the refusal shown, and with no other thread waiting the thread stays
+open. Hints that name a chord follow the setting: the Work
 composer's "Enter saves a Markdown artifact" line, and While a turn runs.
 
 **Markdown as you type** (Settings › Keybindings › Composer, on by default, kept

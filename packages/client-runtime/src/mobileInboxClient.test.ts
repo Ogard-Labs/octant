@@ -408,6 +408,32 @@ describe("mobileInboxClient", () => {
     expect(rows.find((row) => row.mode === "code")?.lastSequence).toBe(44);
   });
 
+  it("gives a Work row the position its computer reports, and none from a computer that reports none", async () => {
+    const answers = (work: unknown): Readonly<Record<string, unknown>> => ({
+      "/api/chat/bootstrap": { settings: chatSettings, threads: [] },
+      "/api/work/threads/bootstrap": work,
+      "/api/code/bootstrap": {
+        settings: codeSettings,
+        threads: [],
+        checkouts: [],
+        activity: [],
+      },
+      "/api/code/board": codeBoard,
+    });
+    const listWith = (work: unknown) =>
+      listMobileInbox({
+        hostId,
+        authenticatedFetch: async ({ path }) => Response.json(answers(work)[path]),
+      });
+    const reported = await listWith({
+      threads: [workThread],
+      activity: [{ threadId: workThread.id, lastSequence: 57 }],
+    });
+    expect(reported.find((row) => row.mode === "work")?.lastSequence).toBe(57);
+    const older = await listWith({ threads: [workThread] });
+    expect(older.find((row) => row.mode === "work")?.lastSequence).toBeUndefined();
+  });
+
   it("surfaces an unavailable authoritative Code Board instead of discarding it", async () => {
     const fetch = vi.fn(async ({ path }: { path: string }) => {
       if (path === "/api/chat/bootstrap") {

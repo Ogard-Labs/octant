@@ -481,6 +481,60 @@ describe("ProjectThreadRows", () => {
     expect(screen.getByRole("button", { name: "Show more (37)" })).toBeVisible();
   });
 
+  it("keeps the rows beside the open thread and the ends of a long list drawn", async () => {
+    // Next and previous thread step through drawn rows, so a row far below the
+    // visible window must still have its neighbours drawn.
+    const threads = Array.from({ length: 100 }, (_, index) => ({
+      threadId: `thread-${String(index)}`,
+      title: `Thread ${String(index)}`,
+    }));
+    const container = document.createElement("div");
+    container.style.height = "160px";
+    container.style.overflowY = "auto";
+    Object.defineProperty(container, "clientHeight", { configurable: true, value: 160 });
+    Object.defineProperty(container, "offsetHeight", { configurable: true, value: 160 });
+    Object.defineProperty(container, "getBoundingClientRect", {
+      configurable: true,
+      value: () => new DOMRect(0, 0, 320, 160),
+    });
+    document.body.append(container);
+    const offsetHeightDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    try {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get() {
+          return this.hasAttribute("data-index")
+            ? 32
+            : (offsetHeightDescriptor?.get?.call(this) ?? 0);
+        },
+      });
+      render(
+        <ProjectThreadRows activeThreadId="thread-60" onSelectThread={vi.fn()} threads={threads} />,
+        { container },
+      );
+
+      await waitFor(() => {
+        expect(screen.getAllByRole("button").length).toBeLessThan(threads.length);
+      });
+      for (const index of [0, 59, 60, 61, 99]) {
+        expect(
+          container.querySelector(`[data-thread-id="thread-${String(index)}"]`),
+        ).not.toBeNull();
+      }
+      expect(container.querySelector('[data-thread-id="thread-40"]')).toBeNull();
+    } finally {
+      if (offsetHeightDescriptor === undefined) {
+        Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+      } else {
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDescriptor);
+      }
+      container.remove();
+    }
+  });
+
   it("shows a compact worktree chip only when the host projected one", () => {
     const { rerender } = render(
       <ProjectThreadRows

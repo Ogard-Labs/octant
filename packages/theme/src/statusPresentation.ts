@@ -52,6 +52,7 @@ export const STATUS_GLYPHS = [
   "check",
   "check-circle",
   "cross",
+  "x-circle",
   "dot",
   "pull-request",
   "pull-request-draft",
@@ -82,6 +83,7 @@ export const THREAD_STATUS_PRESENTATION = {
   // approval; `ASK_PRESENTATION` says which when the host does.
   attention: { tone: "held", glyph: "shield", label: "Permission" },
   limited: { tone: "held", glyph: "alert", label: "Limited" },
+  failed: { tone: "negative", glyph: "x-circle", label: "Failed" },
   // Waiting on a watch, not on the person.
   waiting: { tone: "neutral", glyph: "clock-fading", label: "Waiting" },
   woke: { tone: "neutral", glyph: "clock", label: "Snooze ended" },

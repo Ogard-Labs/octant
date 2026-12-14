@@ -1036,7 +1036,7 @@
       "plans": {}
     },
     "work-bootstrap": {
-      "bytes": 642048,
+      "bytes": 714779,
       "statements": 4216,
       "plans": {
         "38491fed147b": {

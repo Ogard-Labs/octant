@@ -241,6 +241,11 @@ export interface WorkThreadServiceDependencies {
   readonly turnProjection: {
     readonly listForThread: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
     readonly latestForThread?: (threadId: WorkThreadId) => WorkTurnState | undefined;
+    /**
+     * The journal position of the thread's latest turn event, which a client
+     * compares with how far it has read; absent when the thread has none.
+     */
+    readonly lastSequenceOf?: (threadId: WorkThreadId) => number | undefined;
     /** Takes a fork's carried turns once they are journaled; absent, a fork is refused. */
     readonly apply?: (event: WorkTurnAccepted | WorkTurnUpdated) => void;
     /** Takes what the person sent into a carried turn while it ran. */
@@ -779,13 +784,16 @@ export class WorkThreadService {
             ...(waitingSince === undefined ? {} : { waitingSince }),
             ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
             ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
+            ...this.#lastSequenceFact(thread.id),
           });
         }
       }
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
+      const activity = this.#visibleActivity(threads);
       return decodeWorkThreadBootstrap({
         threads,
         runtime,
+        ...(activity === undefined ? {} : { activity }),
         settings: this.#currentSettings(),
         ...(coordinatorThreadIds === undefined ? {} : { coordinatorThreadIds }),
       });
@@ -814,6 +822,28 @@ export class WorkThreadService {
       actor,
     );
     this.#projection.apply({ kind: "thread-updated", thread: updated });
+  }
+
+  #lastSequenceFact(threadId: WorkThreadId): { readonly lastSequence?: number } {
+    const lastSequence = this.#turnProjection.lastSequenceOf?.(threadId);
+    return lastSequence === undefined ? {} : { lastSequence };
+  }
+
+  /**
+   * Filtered by the same access as the thread list: a window that cannot see a
+   * thread must not learn that it has run from its position either. Absent
+   * when this host keeps no positions, so an older client reads nothing new.
+   */
+  #visibleActivity(
+    threads: ReadonlyArray<WorkThread>,
+  ): ReadonlyArray<{ readonly threadId: WorkThreadId; readonly lastSequence: number }> | undefined {
+    if (this.#turnProjection.lastSequenceOf === undefined) return undefined;
+    const activity = [];
+    for (const thread of threads) {
+      const lastSequence = this.#turnProjection.lastSequenceOf(thread.id);
+      if (lastSequence !== undefined) activity.push({ threadId: thread.id, lastSequence });
+    }
+    return activity;
   }
 
   #visibleCoordinatorThreadIds(
@@ -1051,6 +1081,7 @@ export class WorkThreadService {
           ...(waitingSince === undefined ? {} : { waitingSince }),
           ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
           ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
+          ...this.#lastSequenceFact(thread.id),
         });
       }
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);

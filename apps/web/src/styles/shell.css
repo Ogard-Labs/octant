@@ -1566,6 +1566,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   background: var(--oct-wash-hover);
 }
 
+/* Picked with Cmd/Ctrl- or Shift-click for one action on several threads: the
+   step the picked tab takes, between a plain row and the open one. It comes
+   before the pressed step and the open row's fill, which share its
+   specificity, so a picked row still answers a press and the open row keeps
+   its fill inside a selection. */
+.sidebar-navigation__thread[data-selected="true"] {
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
+}
+
 .sidebar-navigation__thread:active {
   background: var(--oct-wash-pressed);
 }
@@ -2040,6 +2051,26 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .sidebar-navigation__thread-state-word[data-activity="unread"],
 .sidebar-navigation__thread-word[data-activity="unread"] {
   color: var(--oct-success-fg);
+}
+
+/* A failed turn takes the danger ink the theme gives its negative tone, so it
+   never reads as the muted Waiting or an idle row. */
+.sidebar-navigation__thread-state-word[data-activity="failed"],
+.sidebar-navigation__thread-word[data-activity="failed"] {
+  color: var(--oct-danger-fg);
+}
+
+/* On the open row's fill and under a press, the danger ink alone measured
+   4.36:1 and 3.92:1 in dark, under the 4.5:1 a state word needs. A fifth of
+   the primary ink still measured 4.49:1 under a press; a quarter computes to
+   about 4.66:1 on the same measured fill. It lifts the word in either theme,
+   as the meta ink steps up on lit rows, and the word still reads as the
+   danger tone. */
+.sidebar-navigation__thread:is(:active, [aria-current="page"])
+  .sidebar-navigation__thread-state-word[data-activity="failed"],
+.sidebar-navigation__thread:is(:active, [aria-current="page"])
+  .sidebar-navigation__thread-word[data-activity="failed"] {
+  color: color-mix(in srgb, var(--oct-danger-fg) 75%, var(--octant-text-primary));
 }
 
 .sidebar-navigation__thread-when {

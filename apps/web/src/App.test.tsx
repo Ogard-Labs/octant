@@ -55,6 +55,7 @@ import {
   filesCloseScope,
   registerFilesCloseEntry,
 } from "./code/filesCloseGuard";
+import { createCodeReadCursorStore } from "./code/codeControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";
@@ -7157,6 +7158,8 @@ describe("App", () => {
     const shell = codeShellBootstrap();
     const key = `octant.code.project-destination.${projectId}`;
     localStorage.removeItem(key);
+    // A host seen for the first time reads as read; the thread moved after.
+    createCodeReadCursorStore().seedBaseline(0);
     try {
       render(
         <App

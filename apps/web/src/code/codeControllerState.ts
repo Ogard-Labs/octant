@@ -303,7 +303,8 @@ export function refreshActiveThreadView(
 }
 
 /** Code keeps its own record, so Chat's cursors never read as Code's. */
-const CODE_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v1";
+const CODE_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v2";
+const CODE_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v1";
 
 /**
  * Code's read cursors.
@@ -323,6 +324,7 @@ export function createCodeReadCursorStore(
 ): CodeReadCursorStore {
   return createReadCursorStore<CodeThreadId | `project-reports:${CodeThreadId}`>({
     storageKey: CODE_READ_CURSOR_STORAGE_KEY,
+    legacyStorageKey: CODE_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
   });
 }

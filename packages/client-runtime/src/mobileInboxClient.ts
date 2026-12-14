@@ -291,6 +291,7 @@ function workRow(
   thread: WorkThread,
   live?: MobileThreadLiveState,
   coordinator?: boolean,
+  lastSequence?: number,
 ): MobileInboxRow {
   return {
     hostId,
@@ -303,6 +304,7 @@ function workRow(
     projectId: String(thread.projectId),
     ...restFields(thread),
     ...(live === undefined ? {} : { live }),
+    ...(lastSequence === undefined ? {} : { lastSequence }),
     ...(coordinator === true ? { coordinator: true as const } : {}),
     ...(thread.coordinatorThreadId === undefined
       ? {}
@@ -352,6 +354,7 @@ interface MobileInboxBootstrapRows {
   /** Journal positions by thread id; a thread with none has reported no activity. */
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
+  readonly workActivity?: ReadonlyMap<string, number>;
   readonly failure?: MobileInboxFailure;
 }
 
@@ -379,6 +382,7 @@ export function normalizeMobileInbox(input: {
   readonly chatRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
+  readonly workActivity?: ReadonlyMap<string, number>;
 }): ReadonlyArray<MobileInboxRow> {
   // One map per report list: finding each thread's report with a scan made
   // 6,000 Code threads cost about 18 million comparisons on every refresh.
@@ -420,6 +424,7 @@ export function normalizeMobileInbox(input: {
           thread,
           mobileThreadLiveState(report),
           input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
+          input.workActivity?.get(String(thread.id)),
         ),
         ...runtimeFacts(report),
       };
@@ -531,6 +536,9 @@ async function fetchMobileInboxBootstrapRows(
     chatActivity: new Map(chatNavigation.map((thread) => [String(thread.id), thread.lastSequence])),
     codeActivity: new Map(
       (code?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
+    ),
+    workActivity: new Map(
+      (work?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),
     ...(failures[0] === undefined ? {} : { failure: failures[0] }),
   };

@@ -116,6 +116,13 @@ function frame(sequence: number, thread = threadId): ChatEventFrame {
 
 afterEach(() => vi.restoreAllMocks());
 
+/** A store for a host this client has already seen, so threads past zero read as moved. */
+function seenHostReadCursorStore() {
+  const store = createChatReadCursorStore({ getItem: () => null, setItem: () => undefined });
+  store.seedBaseline(0);
+  return store;
+}
+
 describe("useChatController", () => {
   it("shares read cursors without sharing active views across controllers", async () => {
     const readCursorStore = createChatReadCursorStore();
@@ -177,6 +184,7 @@ describe("useChatController", () => {
   });
 
   it("bootstraps once and exposes unread separately from durable follow-up", async () => {
+    const readCursorStore = seenHostReadCursorStore();
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       navigation: vi.fn(async () =>
@@ -205,6 +213,7 @@ describe("useChatController", () => {
       useChatController({
         activeThreadId: threadId,
         client,
+        readCursorStore,
         serverUrl: "http://127.0.0.1",
         windowCapability: capability,
       }),
@@ -518,6 +527,7 @@ describe("useChatController", () => {
   });
 
   it("keeps the last authoritative navigation facts when a refresh fails", async () => {
+    const readCursorStore = seenHostReadCursorStore();
     const navigation = vi
       .fn()
       .mockResolvedValueOnce(
@@ -546,6 +556,7 @@ describe("useChatController", () => {
     const { result, unmount } = renderHook(() =>
       useChatController({
         client,
+        readCursorStore,
         navigationRefreshMs: 10,
         serverUrl: "http://127.0.0.1",
         windowCapability: capability,
@@ -587,6 +598,73 @@ describe("useChatController", () => {
 
     act(() => result.current.markThreadRead(threadId));
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+  });
+
+  it("starts a first look at a host with nothing to review, and reads only what moves after it as unread", async () => {
+    const readCursorStore = createChatReadCursorStore({
+      getItem: () => null,
+      setItem: () => undefined,
+    });
+    let position = 7;
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation: vi.fn(async () =>
+        decodeChatNavigation({
+          threads: bootstrap().threads.map((thread) => ({
+            id: thread.id,
+            title: thread.title,
+            providerInstanceId: thread.providerInstanceId,
+            updatedAt: thread.updatedAt,
+            lastSequence: position,
+            followUpOpen: false,
+          })),
+        }),
+      ),
+      thread: vi.fn(async () => threadView(0)),
+      subscribe: vi.fn(async function* () {}),
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, readCursorStore, navigationRefreshMs: 10 }),
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+
+    position = 12;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+  });
+
+  it("reads a host's first turn as unread when its first look listed no threads", async () => {
+    const readCursorStore = createChatReadCursorStore({
+      getItem: () => null,
+      setItem: () => undefined,
+    });
+    let listed = false;
+    const navigation = vi.fn(async () =>
+      decodeChatNavigation({
+        threads: listed
+          ? bootstrap().threads.map((thread) => ({
+              id: thread.id,
+              title: thread.title,
+              providerInstanceId: thread.providerInstanceId,
+              updatedAt: thread.updatedAt,
+              lastSequence: 12,
+              followUpOpen: false,
+            }))
+          : [],
+      }),
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation,
+      thread: vi.fn(async () => threadView(0)),
+      subscribe: vi.fn(async function* () {}),
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, readCursorStore, navigationRefreshMs: 10 }),
+    );
+    await waitFor(() => expect(navigation).toHaveBeenCalled());
+
+    listed = true;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
   });
 
   it("cancels inactive-thread refresh scheduling on unmount", async () => {
