@@ -539,6 +539,12 @@ tab in the bar now does by itself (maintainer decision, 2026-12-05).
 
 Computer Use keeps its own activity card over the thread.
 
+**Paired desktop Code threads.** Browser opens the paired computer's shared
+page for a device the person paired at Full. On a listed server, Preview
+opens a local page in that pane and keeps the agent page a separate choice.
+The [server preview rules](remote-server-access.md#local-servers-proxy-sessions-and-port-forwards)
+own where each page runs and when it closes.
+
 **Browser availability.** While no agent drives the page, the thread's pane and
 Project dock show a server-reported availability fact: available (read-only in
 Plan), omitted with its specific tool-transport, task-constraint or host-capability

@@ -49,11 +49,20 @@
   a paired computer that the window follows (the Code start screen for that
   computer) lists the thread's own servers that computer can open (one
   Octant started, in the thread's own worktree; any other row says why it
-  opens only there), and opens one the same way, live in Octant's own window or the default browser,
-  through a grant for that thread's listing (`local-servers` source), so the
-  host re-observes the row and the thread's authority there decides
-  (maintainer decision, 2026-11-20: a remote page stays out of this window's
-  Browser tabs, which belong to threads on this computer).
+  opens only there). **Preview** opens the page beside the thread, rendered
+  on this computer. **Open in default browser** remains available. Both use
+  a grant for that thread's listing (`local-servers` source). The host checks
+  the row again and decides under the thread's authority. Home still opens a
+  separate window.
+- **Two pages in the paired desktop Browser.** The **This computer** tab
+  names the port and runs the dev app locally. The **Agent** tab names the
+  paired computer and shows its shared [Browser page](browser-agent-tool.md#a-paired-device-holds-the-page)
+  when the host admits this device as its person. Selecting a tab never
+  transfers a session, cookies, page content or control between the two.
+  The local page stays loaded while hidden. Opening another preview replaces
+  it. Closing the pane, changing threads or computers, disconnecting or
+  losing the window destroys the view. A late grant never restores a closed
+  view. The host still decides every request and WebSocket upgrade.
 - **Proxy sessions and server grants.** A paired device asks for a grant to
   open one dev server from its own computer, under a proxy session that is
   separate from its product session. The rules in force:
@@ -210,10 +219,12 @@
     a `Location` naming the dev server's own origin moved to the name, a
     loopback `Set-Cookie` `Domain` dropped, and HSTS dropped; anything else
     becomes a failure page in the plan's copy. Octant's browser is a sandboxed
-    window per name in a persistent partition, with every permission refused,
-    kept on the page's origin, and not a Browser tab, so no agent can drive
-    it. Removing a host, revoking this device from it, or forgetting a paired
-    computer closes that computer's page windows, clears every persistent
+    window or child view in the same persistent partition per name. Both
+    deny permissions and stay on the granted origin. The child view has no
+    workspace preload or automation context. Only the opening window can
+    position, hide, navigate through history, reload or close it. Removing a
+    host, revoking this device from it, or forgetting a paired computer
+    closes that computer's page windows and views, clears every persistent
     partition for its recorded page names through `clearRemotePageStorage`, and
     forgets the names; a name that could not be cleared stays for a retry. A page's WebSocket upgrade (live reload) takes the same admission,
     secret, and window signature as any request, signed as a `GET` with an

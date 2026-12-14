@@ -752,6 +752,7 @@ import {
 import type {
   RemoteForwardOutcome,
   RemoteOpenMode,
+  RemoteServerTarget,
   RemoteOpenOutcome,
 } from "./home/runningServices";
 import { buildReviewEntries } from "./review/reviewModel";
@@ -3262,7 +3263,7 @@ function LaunchedShell(
         readonly bridge: RemoteSessionBridge;
       },
       source: RemoteServerGrantSource,
-      mode: RemoteOpenMode,
+      mode: RemoteServerTarget,
     ): Promise<RemoteOpenOutcome> => {
       const credential = (await registry.get(host.hostId))?.credential;
       const connection = host.bridge.connection();
@@ -3506,7 +3507,7 @@ function LaunchedShell(
     pairedComputerOrigin === undefined ||
     pairedComputerName === undefined
       ? undefined
-      : (source: RemoteServerGrantSource, mode: RemoteOpenMode) =>
+      : (source: RemoteServerGrantSource, mode: RemoteServerTarget) =>
           openPairedComputerServer(
             {
               hostId: String(createHostId),
@@ -3599,6 +3600,7 @@ function LaunchedShell(
               <PairedComputerCodeSurface
                 key={String(createHostId)}
                 bridge={pairedComputerCodeBridge}
+                updatePreview={props.hostBridge?.updateRemoteServerPreview}
                 hosts={hosts}
                 selectedHostId={createHostId}
                 onSelectHost={handleSelectCreateHost}

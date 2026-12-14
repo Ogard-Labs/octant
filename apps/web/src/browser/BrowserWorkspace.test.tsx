@@ -3529,7 +3529,8 @@ describe("BrowserWorkspace", () => {
     });
 
     it("opens the paired hold stage when take over returns a paired lease and offers Sign in here under sign-in", async () => {
-      const stream = vi.fn(async () => ({ status: "ended" as const }));
+      const connection = Promise.withResolvers<{ status: "ended" }>();
+      const stream = vi.fn(() => connection.promise);
       const pairedControl = {
         send: vi.fn(),
         sendInput: vi.fn(),
@@ -3583,6 +3584,9 @@ describe("BrowserWorkspace", () => {
       await userEvent.click(signInButton);
       expect(await screen.findByLabelText("Paired remote Browser control")).toBeInTheDocument();
       expect(stream).toHaveBeenCalledTimes(1);
+      await act(async () => connection.resolve({ status: "ended" }));
+      expect(screen.queryByLabelText("Paired remote Browser control")).toBeNull();
+      expect(screen.getByText(/Remote control disconnected/)).toBeInTheDocument();
     });
 
     it("offers no Take over without a page, with a client that cannot, or under the agent's sign-in ask", async () => {
