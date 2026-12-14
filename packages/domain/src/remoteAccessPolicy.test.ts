@@ -337,6 +337,9 @@ describe("remote access policy", () => {
     expect(decide("read-only", "terminal.read")).toBe("allow");
     // Ending an outside agent's grant only takes authority away.
     expect(decide("read-only", "agent-access.revoke")).toBe("allow");
+    // Moving the person's own read position records what they looked at and changes no thread.
+    expect(decide("read-only", "thread.read-position.move")).toBe("allow");
+    expect(decide("approve-and-steer", "thread.read-position.move")).toBe("allow");
     for (const action of [
       "chat.send-turn",
       "extension.tool-call.answer-once",

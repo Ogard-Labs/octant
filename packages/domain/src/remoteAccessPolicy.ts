@@ -117,6 +117,7 @@ export type RemoteActionDecision =
 const REMOTE_APPROVABLE_ACTIONS = new Set([
   "chat.send-turn",
   "chat.interrupt-turn",
+  "thread.read-position.move",
   "work.create-artifact",
   "work.update-document",
   "code.create-thread",
@@ -207,6 +208,12 @@ const REMOTE_READ_ACTIONS = new Set([
  * decision, 2026-11-26).
  */
 const REMOTE_AUTHORITY_REDUCING_ACTIONS = new Set(["agent-access.revoke"]);
+/**
+ * What a device at `read-only` may also do: record what the person looked at.
+ * Moving the read position changes no thread, turn or authority (maintainer
+ * decision, 2026-12-13).
+ */
+const REMOTE_OWN_ATTENTION_ACTIONS = new Set(["thread.read-position.move"]);
 /**
  * What only the host's own person does: at a local window, or on a device they
  * paired. The comments below say "stays on the host" of the sessions this list
@@ -380,7 +387,8 @@ export function authorizePrincipalAction(input: {
   if (
     input.accessLevel === "read-only" &&
     !REMOTE_READ_ACTIONS.has(input.action) &&
-    !REMOTE_AUTHORITY_REDUCING_ACTIONS.has(input.action)
+    !REMOTE_AUTHORITY_REDUCING_ACTIONS.has(input.action) &&
+    !REMOTE_OWN_ATTENTION_ACTIONS.has(input.action)
   ) {
     return { kind: "deny", reason: "access-level" };
   }
