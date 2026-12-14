@@ -323,6 +323,7 @@ import {
 } from "../providers/providerContextFacts";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import type { ReviewedModelManifest } from "../providers/reviewedModelManifest";
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { createDiagnosticsFailureIncidentEvent } from "../diagnosticsExportService";
@@ -2305,6 +2306,8 @@ export class ChatService {
   ): Promise<ChatCommandResult | ThreadWorkCommandResult> {
     try {
       this.#assertChatEnabled();
+      const named = threadIdNamedBy(input);
+      if (named !== undefined) this.#assertNotMoving(named);
       if (this.#isThreadWorkCommand(input)) {
         return await this.#threadWork.execute(input);
       }
@@ -4755,12 +4758,14 @@ export class ChatService {
   /**
    * Opens a thread moved here from another of the person's computers, with
    * the conversation it carried as real turns, the way a branch carries its
-   * source's. The attempts keep the source's provider identifiers, so the next
-   * turn here sees another provider and hands the conversation over in the
-   * ordinary disclosed way; the provider's own session never moves. The
-   * caller holds the thread until the source commits the move.
+   * source's. Historical attempts carry fresh local references so that the next
+   * turn takes the normal cross-provider context handoff. The caller commits
+   * the thread and receipt in the same transaction after source release.
    */
-  async importMovedThread(input: MovedChatThreadImport): Promise<ChatThread> {
+  async importMovedThread(
+    input: MovedChatThreadImport,
+    commit: (write: () => void) => void = (write) => write(),
+  ): Promise<ChatThread> {
     this.#assertReady();
     if (input.projectId !== undefined) this.#assertActiveChatProject(input.projectId);
     const threadId = input.threadId;
@@ -4788,8 +4793,6 @@ export class ChatService {
           turnId,
           threadId,
           providerInstanceId: attempt.providerInstanceId,
-          // The source attempt's real identifiers, kept so the copy points at
-          // what actually happened, as a branch keeps them.
           providerSessionId: attempt.providerSessionId,
           modelId: attempt.modelId,
           contextManifestId: attempt.contextManifestId,
@@ -4866,30 +4869,33 @@ export class ChatService {
       : undefined;
     try {
       await this.#scratchStore.acquire(threadId);
-      this.#journalNewThread(threadId, inheritedMark, () =>
-        this.#persistence.journal.append(
-          {
-            aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
-            expectedVersion: 0,
-            events: [
-              this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
-              ...turns.map((turn) =>
-                this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
-              ),
-              ...attachments.map((attachment) =>
-                this.#pending("chat.attachment-updated@1", {
-                  kind: "attachment-updated",
-                  attachment,
-                }),
-              ),
-              this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
-            ],
-          },
-          {
-            beforeEvents: (connection) => {
-              for (const content of copiedContent) this.#writePreparedContent(connection, content);
+      commit(() =>
+        this.#journalNewThread(threadId, inheritedMark, () =>
+          this.#persistence.journal.append(
+            {
+              aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+              expectedVersion: 0,
+              events: [
+                this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
+                ...turns.map((turn) =>
+                  this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+                ),
+                ...attachments.map((attachment) =>
+                  this.#pending("chat.attachment-updated@1", {
+                    kind: "attachment-updated",
+                    attachment,
+                  }),
+                ),
+                this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+              ],
             },
-          },
+            {
+              beforeEvents: (connection) => {
+                for (const content of copiedContent)
+                  this.#writePreparedContent(connection, content);
+              },
+            },
+          ),
         ),
       );
     } catch (error) {
@@ -9989,6 +9995,35 @@ export class ChatService {
     }
   }
 
+  #assertNotMoving(threadId: string): void {
+    if (threadMoveHeld(this.#persistence.journal, threadId))
+      throw new ChatServiceError({
+        category: "unavailable",
+        message: "This conversation is moving or has moved to another computer.",
+      });
+  }
+
+  idleForMove(threadId: string): boolean {
+    this.#assertChatEnabled();
+    return (
+      !this.#hiddenThreadIds().has(threadId) &&
+      !this.#threadAdmissions.has(threadId) &&
+      !this.#startingTurns.has(threadId)
+    );
+  }
+
+  providerForMove() {
+    this.#assertChatEnabled();
+    const settings = this.#requireChatSettings();
+    const instance = this.#persistence.readProviderInstance(settings.defaultProviderInstanceId);
+    if (!instance?.enabled) throw this.#unavailable();
+    return {
+      provider: settings.defaultProviderInstanceId,
+      providerName: instance.displayName,
+      model: settings.defaultModelId,
+    };
+  }
+
   async #withThreadAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
     const key = String(threadId);
     const previous = this.#threadAdmissions.get(key) ?? Promise.resolve();
@@ -10000,6 +10035,7 @@ export class ChatService {
     this.#threadAdmissions.set(key, queued);
     await previous;
     try {
+      this.#assertNotMoving(key);
       return await work();
     } finally {
       releaseCurrent?.();

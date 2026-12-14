@@ -1,4 +1,8 @@
 import {
+  PERSONAL_MOVE_MAX_BYTES,
+  PERSONAL_MOVE_PATH,
+} from "@octant/contracts/thread-move-requests";
+import {
   PERSON_MEMORY_SYNC_MAX_BYTES,
   PERSON_MEMORY_SYNC_PATH,
 } from "@octant/contracts/person-memory";

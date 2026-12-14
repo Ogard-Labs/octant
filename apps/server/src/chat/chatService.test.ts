@@ -1,3 +1,5 @@
+import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import {
   connectorAppKeeper,
@@ -17139,4 +17141,160 @@ it("refuses Chat retry and resume while the host is draining before an update, i
   expect(enterDrainDuringPrep).toBe(false);
   expect(fixture.fakeDriver.sentTurns).toHaveLength(sendsBefore);
   expect(drain.status()).toEqual({ state: "drained" });
+});
+
+describe("moving a personal conversation", () => {
+  async function pair() {
+    const laptop = openFixture();
+    const box = openFixture();
+    const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
+    const source = "88000000-0000-4000-8000-000000000001";
+    const destination = "88000000-0000-4000-8000-000000000002";
+    const access = { send: true, receive: true, lost: "", busy: false };
+    const receiver = () =>
+      new PersonalThreadMoves({
+        persistence: box.persistence,
+        chat: box.service,
+        self: () => destination,
+        targets: () => [],
+        permitted: (id, direction) => id === source && direction === "receive" && access.receive,
+        send: async () => undefined,
+        childWorkGoing: () => false,
+      });
+    const sender = () =>
+      new PersonalThreadMoves({
+        persistence: laptop.persistence,
+        chat: laptop.service,
+        self: () => source,
+        targets: () => [{ memberId: destination, name: "Devbox" }],
+        permitted: (id, direction) => id === destination && direction === "send" && access.send,
+        send: async (id, request) => {
+          expect(id).toBe(destination);
+          const result = await receiver().receive(source, request);
+          return access.lost === request.kind ? undefined : result;
+        },
+        childWorkGoing: () => access.busy,
+      });
+    const created = await laptop.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Release notes",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    const threadId = created.thread.id;
+    const send = () =>
+      laptop.service.execute(
+        {
+          kind: "send-chat-turn",
+          threadId,
+          expectedVersion: laptop.service.read(threadId).thread.version,
+          prompt: "Summarize our work",
+        },
+        { windowId: decodeWindowId("84000000-0000-4000-8000-0000000000ff") },
+      );
+    await send();
+    const command = (action: Parameters<PersonalThreadMoves["command"]>[0]) =>
+      sender().command(action, actor, () => true);
+    const preview = () => command({ kind: "preview", threadId, destination });
+    const confirm = async () => {
+      const review = await preview();
+      if (review.status !== "preview") throw new Error(JSON.stringify(review));
+      return { kind: "confirm", threadId, destination, review: review.review } as const;
+    };
+    return { laptop, box, access, threadId, command, preview, confirm, send };
+  }
+
+  it("keeps the original read-only across lost activation receipts, with one paused copy on retry", async () => {
+    const { laptop, box, access, threadId, command, confirm, send } = await pair();
+    access.lost = "activate";
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: false });
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
+    access.lost = "";
+    const result = await command({ kind: "retry", threadId });
+    if (result.status !== "complete") throw new Error(JSON.stringify(result));
+    expect(await command({ kind: "retry", threadId })).toEqual(result);
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    const moved = box.service.read(decodeChatThreadId(result.destinationThreadId));
+    const original = laptop.service.read(threadId);
+    const transcript = (view: typeof moved) =>
+      view.turns.map((turn) =>
+        [turn.userMessageRef, ...turn.attempts.flatMap((a) => a.responseRefs)].map(
+          (ref) => view.contents.find((c) => c.contentId === ref.contentId)?.body,
+        ),
+      );
+    expect(transcript(moved)).toEqual(transcript(original));
+    expect(moved.turns[0]?.attempts[0]?.providerSessionId).not.toBe(
+      original.turns[0]?.attempts[0]?.providerSessionId,
+    );
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    await box.service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId: moved.thread.id,
+        expectedVersion: moved.thread.version,
+        prompt: "Continue here",
+      },
+      { windowId: decodeWindowId("84000000-0000-4000-8000-0000000000ff") },
+    );
+    expect(box.fakeDriver.resumeInputs).toHaveLength(0);
+    expect(box.fakeDriver.sentTurns).toHaveLength(1);
+    expect(JSON.stringify(box.fakeDriver.sentTurns[0]?.context)).toContain("Summarize our work");
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+  });
+
+  it("rolls back activation on a receipt write failure and reopens the released journal read-only", async () => {
+    const { laptop, box, threadId, command, confirm } = await pair();
+    const connection = box.persistence.connection;
+    const prior = connection.pragma("synchronous", { simple: true });
+    connection.exec(`CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON event_journal
+      WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
+      BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: false });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(connection.pragma("synchronous", { simple: true })).toBe(prior);
+    const reopened = openSqlite(join(laptop.dataDirectory, "events.sqlite3"));
+    try {
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection: reopened,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      expect(threadMoveHeld(journal, threadId)).toBe(true);
+      expect(moveHead(journal, OUTGOING_MOVE, threadId)?.record.phase).toBe("released");
+    } finally {
+      reopened.close();
+    }
+    connection.exec("DROP TRIGGER fail_receipt");
+    expect(await command({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+  });
+
+  it("holds the source until cancelled staging is acknowledged and refuses revoked or stale reviews", async () => {
+    const { box, access, threadId, command, preview, confirm, send } = await pair();
+    access.send = false;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.send = true;
+    access.busy = true;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.busy = false;
+    const stale = await confirm();
+    await send();
+    expect(await command(stale)).toMatchObject({ status: "refused" });
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: true });
+    access.receive = false;
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "pending" });
+    await expect(send()).rejects.toThrow(/moving/i);
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    access.receive = true;
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "available" });
+    await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
+  });
 });

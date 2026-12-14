@@ -5,13 +5,21 @@
 
 import { type EventActor, type MovedThreadReference, type WindowId } from "@octant/contracts";
 import {
+  PERSONAL_MOVE_COMMAND_PATH,
+  decodePersonalMoveCommand,
   decodeMovedThreadReference,
   decodeThreadMoveRequestCommand,
   type ThreadMoveRequestOutcome,
   type ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { authenticateRoutePrincipal, boundPrincipalIsAgent } from "../principalRouteContext";
+import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import {
+  authenticateRoutePrincipal,
+  boundPrincipalIsAgent,
+  boundPrincipalIsThePerson,
+  retainRouteAdmissionCurrent,
+} from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ComputerLinkRequests } from "../environment/computerLinkRequests";
@@ -24,6 +32,7 @@ export const THREAD_MOVE_REQUEST_ROUTES = {
 const MAX_BODY_BYTES = 4_096;
 
 export interface ThreadMoveRequestRouteOptions {
+  readonly transfer?: Pick<PersonalThreadMoves, "command">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** The agent's request that the person link a computer. */
   readonly links?: Pick<ComputerLinkRequests, "shown" | "answer">;
@@ -39,7 +48,9 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const read = url.pathname === THREAD_MOVE_REQUEST_ROUTES.read;
-    if (!read && url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands) return undefined;
+    const transfer = url.pathname === PERSONAL_MOVE_COMMAND_PATH;
+    if (!transfer && !read && url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands)
+      return undefined;
     const origin = request.headers.get("origin");
     if (
       !isLoopbackHostname(url.hostname) ||
@@ -67,6 +78,42 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         store: options.windowAuthorityStore,
         now: (options.now ?? Date.now)(),
       });
+      if (transfer) {
+        if (
+          !options.transfer ||
+          context.principal.kind !== "local-window" ||
+          !boundPrincipalIsThePerson(request)
+        )
+          return respond(
+            { error: "A local window is required to move a conversation." },
+            403,
+            origin,
+          );
+        const current = retainRouteAdmissionCurrent({
+          request,
+          context,
+          store: options.windowAuthorityStore,
+          now: options.now ?? Date.now,
+        });
+        let command;
+        try {
+          const body = await request.text();
+          if (url.search || Buffer.byteLength(body) > MAX_BODY_BYTES)
+            throw new Error("Invalid move.");
+          command = decodePersonalMoveCommand(JSON.parse(body));
+        } catch {
+          return respond({ error: "Invalid move." }, 400, origin);
+        }
+        return respond(
+          await options.transfer.command(
+            command,
+            eventActorForPrincipal(context.principal),
+            current,
+          ),
+          200,
+          origin,
+        );
+      }
       windowId = context.scopeId;
       actor = eventActorForPrincipal(context.principal);
     } catch (error) {

@@ -147,6 +147,26 @@ show and which tools a thread starts with, never in what a thread may do:
   rather than in the composer. Every such default is presentation: a person
   reaches the same capability in Work with the same or fewer steps.
 
+## Moving a personal Chat
+
+An active, idle Chat without a Project may move to another approved computer.
+A hidden thread, outstanding child, queued message, unfinished attempt,
+completion, snooze or usage recovery blocks the move to prevent competing
+writers or an unintended restart. The transfer carries the title and
+active user and assistant text. A Project, attachment, research reference,
+citation, to-do or follow-up blocks the move to prevent losing required
+context. Material exceeding the private listener envelope, known secrets,
+key-shaped text and detected private paths stay here to prevent incomplete
+delivery or disclosure. These checks apply regardless of Strict.
+
+The destination journals new Chat turns with fresh local identifiers, marks
+the history as outside content and uses its own settings. No source account,
+session, approval, tool execution, ambient memory or process state moves.
+The next user message takes the normal bounded conversation handoff path.
+The source keeps its original history read-only. Before release, confirmed
+cancellation can restore writes. After release, retry can only reconcile
+that same move. See [moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation).
+
 ## Work, Code, and Chat authority
 
 SSH to the person's own machines goes through the thread's shell, in Work

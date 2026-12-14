@@ -2,6 +2,29 @@
 
 [Architecture](../architecture.md#persistence) states the system boundary.
 
+## Personal thread ownership
+
+The latest `thread.personal-move@1` record projects ownership directly from
+the journal. Outgoing records use the source thread id on
+`personal-thread-move-out`. Incoming records use the unique move id on
+`personal-thread-move-in`. These streams are separate from historical moves.
+Only metadata and a digest enter the journal. Verified text waits under a
+new local content id in the receiving host's Chat content store, with no
+runnable thread. All move transitions use an outer transaction with SQLite
+`synchronous=FULL` or stronger, verified before the write and restored
+afterward. The private listener sends receipts after durable commit.
+
+1. Preparing blocks source mutations including late journal and queue writes.
+   The destination records preparation with the staged text. A cancellation
+   records intent first, then waits for the destination's durable cancellation
+   and removal of staging. Expected versions exclude a delayed prepare reply.
+2. The source records release before asking the destination to activate.
+   From release onwards the source stays read-only even on timeout, restart
+   or revocation. A pending move must never be treated as safe to shut down.
+3. Activation commits the new thread, its outside-content mark, the receipt
+   and staging removal together. A retry of the same id returns the existing
+   receipt. Only a matching receipt completes the source record.
+
 ## Persistence
 
 The latest `remote.computer-link-changed@1` event in each

@@ -2573,6 +2573,25 @@ the wait `unavailable` ("cannot be checked") and starts nothing. An older member
 refusing `/api/computers/threads/state` with 404/405 fails arming with `"That
 computer does not answer this yet."`.
 
+### Moving a personal conversation
+
+A local window can move an idle text conversation from **Environment →
+Computer**. The picker lists the person's computers with an explicit direct
+send grant. The private listener verifies the signed, addressed request at
+`POST /api/hub/peer/threads/move` and a separate receive grant. A roster,
+visitor link, read permission or agent grant cannot substitute for either
+grant. A peer without support or permission receives no conversation.
+The local command at `POST /api/thread-move-requests/transfer` checks the
+original window's authority again across network waits.
+
+A review names the recipient and its enabled Chat provider and model, counts
+the active turns and bytes, and describes what stays here. Confirmation binds
+both computers, the thread id and revision, the conversation digest and the
+target provider and model. An edited conversation or changed configuration
+requires a new review. The receiving host cannot start work as a side effect.
+See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
+[durable ownership](journal-and-replay.md#personal-thread-ownership).
+
 ### Moving a thread to another member
 
 **Scope update (2026-12-11):** Cross-member thread moving is **retired** under

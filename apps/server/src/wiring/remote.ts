@@ -159,6 +159,8 @@ import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
 import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
+import { personalMoveTransport } from "../hub/personalMoveTransport";
+import { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRoutes";
 import {
   ACTING_FOR_ANOTHER_COMPUTER,
@@ -2103,6 +2105,17 @@ export function wireRemote(deps: RemoteDependencies) {
     liveThreadActionLevel: hubMemberSenders.threadActionsLevel,
     holdMemberThreads: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
   });
+  const movesTransport = personalMoveTransport({
+    senders: hubMemberSenders,
+    identity: resolveHubIdentity,
+    transport: hubTransport,
+  });
+  const personalMoves = new PersonalThreadMoves({
+    ...movesTransport,
+    persistence,
+    chat: deps.chatService,
+    childWorkGoing,
+  });
   const peerThreadsRoutes = createPeerThreadsRouteHandler({ peerThreads: peerThreadsService });
   const remoteThreadsClient = createRemoteThreadsClient({
     senders: hubMemberSenders,
@@ -2340,6 +2353,7 @@ export function wireRemote(deps: RemoteDependencies) {
     );
   };
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
+    transfer: personalMoves,
     windowAuthorityStore,
     links: computerLinks,
     authorizeThread: ({ thread, windowId }) =>

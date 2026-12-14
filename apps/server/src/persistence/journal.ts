@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "./threadMoveOwnership";
 import {
   AppendEventsRequest,
   EventActor,
@@ -488,6 +489,15 @@ export class Journal {
     let committed: CommittedAppend;
     try {
       committed = this.#connection.transaction(() => {
+        // Fence writes here too: background work can arrive after UI admission.
+        if (
+          ["chat-thread", "thread-work-list", "thread-follow-up"].includes(
+            request.aggregate.aggregateType,
+          ) &&
+          threadMoveHeld(this, request.aggregate.aggregateId)
+        ) {
+          throw new JournalInputInvalid({ operation: "append" });
+        }
         const head = this.#selectHead.get(
           request.aggregate.aggregateType,
           request.aggregate.aggregateId,
