@@ -5845,6 +5845,15 @@ html[data-octant-reduced-motion="true"] .callout {
 .thread-info__panel > .guardrail-level {
   margin: 0;
 }
+/* A switch row and the alert or status line that reports on it are not
+   buttons, so they carry the button rows' padding and 1px clear edge
+   themselves. Without it their text sat 9px left of the menu row above. */
+.thread-info__panel > .thread-info__setting {
+  padding: calc(var(--oct-space-1) + 1px) calc(var(--oct-space-2) + 1px);
+}
+.thread-info__panel > .thread-info__report {
+  margin: var(--oct-space-1) calc(var(--oct-space-2) + 1px);
+}
 /* an attachment, a mentioned file, a scoped folder */
 .chip {
   display: inline-flex;

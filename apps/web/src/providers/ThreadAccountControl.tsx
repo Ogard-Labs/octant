@@ -163,7 +163,7 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
         value={chosen === undefined ? WAIT : String(chosen)}
       />
       {chosen === undefined ? null : (
-        <div className="flex items-center justify-between gap-3 text-xs">
+        <div className="thread-info__setting flex items-center justify-between gap-3 text-xs">
           <span id="thread-continue-there">
             And continue there
             <span className="block text-muted-foreground">
@@ -182,9 +182,13 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
           />
         </div>
       )}
-      {refusal === undefined ? null : <OctantAlert tone="warning">{refusal}</OctantAlert>}
+      {refusal === undefined ? null : (
+        <OctantAlert className="thread-info__report" tone="warning">
+          {refusal}
+        </OctantAlert>
+      )}
       {lastLine === undefined ? null : (
-        <p className="text-xs text-muted-foreground" role="status">
+        <p className="thread-info__report text-xs text-muted-foreground" role="status">
           {lastLine}
         </p>
       )}
