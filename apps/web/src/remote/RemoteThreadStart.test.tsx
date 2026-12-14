@@ -11,7 +11,7 @@ import {
 import type { CodeCommand } from "@octant/contracts/code";
 import { decodeProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkThread } from "@octant/contracts/work-threads";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
@@ -421,8 +421,24 @@ describe("starting a Code thread from a browser the host's own person paired", (
         selectedAt: "2026-11-20T09:00:01.000Z",
       }),
     );
+    // The computer has no Project until the first folder is added, so the
+    // start screen changes shape under the open dialog.
     const projectClient = {
-      bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+      bootstrap: async () =>
+        commands.length === 0
+          ? { active: [], archived: [], availability: [], memory: [] }
+          : {
+              active: [project],
+              archived: [],
+              availability: [
+                {
+                  projectId: project.id,
+                  status: "available",
+                  observedAt: "2026-11-20T09:00:02.000Z",
+                },
+              ],
+              memory: [],
+            },
       executeProject: vi.fn(async (command: ProjectCommand) => {
         commands.push(command);
         return {
@@ -464,6 +480,15 @@ describe("starting a Code thread from a browser the host's own person paired", (
     await user.click(screen.getByRole("button", { name: "Add 2 folders" }));
 
     expect(await screen.findByText("2 Code Projects added.")).toBeVisible();
+    // The Projects now listed do not reset the dialog: each folder's outcome
+    // stays. The start form behind the modal dialog is hidden from roles.
+    expect(
+      await screen.findByRole("button", { name: "Start thread", hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 Code Projects added.")).toBeVisible();
+    expect(
+      within(screen.getByRole("list", { name: "Folders added" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
     expect(commands).toHaveLength(2);
     for (const command of commands) {
       expect(command).toMatchObject({
