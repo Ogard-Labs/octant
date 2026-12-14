@@ -11,8 +11,9 @@ coordinator's agent drives, so an agent turn sits between its steps. A Workflow
 needs no agent turn between steps, because the host reads the journal and decides
 the next one. Playbooks do not change.
 
-Status: the engine's state machine, the worker that runs scripts, and Work agent
-steps through the real Work runtime are built and tested. A host attaches the
+Status: the engine's state machine, the worker that runs scripts, Work agent
+steps through the real Work runtime, redaction before append, and the purge's
+quiescence and erasure of workflow records are built and tested. A host attaches the
 engine through `StartOctantServerOptions.scriptedWorkflows`, and no production
 host passes it yet: only the real-runtime tests do. The commands, definitions and
 Enable, the page and its Settings switch are not built yet, so no one can start a
@@ -85,8 +86,8 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   `ask`, `wait` and `start` steps are not built yet.
 - **The journal holds the full request.** The host canonicalizes a new call's
   arguments (keys sorted, UTF-8), computes `argsDigest`, redacts the request and
-  journals `step-requested` with the whole redacted request (redaction is not
-  built yet; the request is journaled as sent). Every launch uses
+  journals `step-requested` with the whole redacted request (see
+  [Redaction](#redaction)). Every launch uses
   that journaled request, never live arguments, so recovery needs no worker.
 - **Event identity comes from aggregate and version.** An event's id is derived
   from its aggregate type, aggregate id and the version it lands at. Every legal
@@ -154,8 +155,9 @@ own UTF-8 bytes because callers choose them. An event is at most 192 KiB.
 Before every agent turn, the driver runs one journal transaction that:
 
 1. reads the run again, and refuses if the run or any ancestor has ended or has
-   `cancel-requested`, if the run is paused, Revoked or Suspended, or if its
-   Project is under an erasure barrier;
+   `cancel-requested`, if the run is paused, Revoked or Suspended, or if an
+   erasure barrier covers its Project, its run tree's owner thread or the
+   attempt's thread;
 2. checks admission from current records: the Workflows policy (switch on,
    platform supported, the run's epoch current, the approved snapshot's live
    facts), the agent-turn count of the run tree, the thread rules for a continued
@@ -195,7 +197,7 @@ The conditions, and the cause named for the first one that fails, in this order:
 | `expired`                 | the attempt's deadline has not passed                                                   |
 | `revoked`                 | the definition is active and the run's authorization epoch current                      |
 | `suspended`               | Workflows is on and the platform is supported                                           |
-| `erasing`                 | the run's Project is not under an erasure barrier                                       |
+| `erasing`                 | no erasure barrier covers the run's Project, its tree's owner or the attempt's thread   |
 | `ingestion`               | for a run marked as holding outside content, the thread's ingestion receipt is recorded |
 | `plan-mode`               | the thread is not in Plan                                                               |
 | `thread-changed`          | the thread's level, provider instance, model and policy match                           |
@@ -254,9 +256,12 @@ answer or journal.
   guessing "uncertain" would ask the person to repeat a launch that may have run.
 - **`thread-missing`** is read against what is known. With no link and no Work
   record, a crash came before creation: the claim is unsent, and the next claim
-  creates the thread. If the thread's purge is recorded, the step settles
+  creates the thread. If the thread's purge is recorded and the thread is gone,
+  a claim with nothing accepted is recorded unsent and the step settles
   `failed { thread-purged }`. If the thread is known to have existed and is
   missing with no purge, that contradicts the claim, and the launch is uncertain.
+  An accepted claim whose end was never recorded is uncertain either way: a purge
+  quiets an attempt before it erases the thread, so a missing end is not proof.
 - **`launch-accepted@1`** records the receipt (the Work turn id) and `acceptedAt`.
   **`launch-unsent@1`** records the proof (`answer` or `absent`) and a reason from
   the refusal map; only an absence with nothing journaled on the run or at the
@@ -463,8 +468,10 @@ none of them, and a run that somehow holds one is left to its cancel.
   for a turn a purge released on a surviving thread, otherwise `not-owned`. It
   holds across a second crash, and needs no engine running, so a host with no
   engine attached still leaves an owned turn alone. For Work, every continuation
-  path asks it (see [Work agent steps](#work-agent-steps)). A `released` turn is
-  treated as `not-owned` until purge is built.
+  path asks it (see [Work agent steps](#work-agent-steps)). A `released` turn
+  is the person's, with every automatic action off: restart continuation records
+  its cut-off and continues nothing, and the usage-limit defaults arm nothing for
+  its stop. The thread's own Resume stays the person's to press.
 - **The predecessor rule** for a continuation. Call the stopped turn A and the
   continuation's own turn B. Before the receiver accepts B, A is still the thread's
   latest turn. After it accepted B, the turns after A are exactly B. Throughout,
@@ -674,10 +681,100 @@ are not built yet.
   run until Reauthorize.
 - **Project archive** fails the live facts, so the fence refuses and the run
   pauses as `authority-changed`. Unarchiving and Continue resumes it.
-- **Erasure** holds a barrier over the Project while it cancels and drains, so no
-  claim lands meanwhile. It waits until every drain obligation of the Project's
-  runs is gone. The purge itself (removing runs, links, receipts and released
-  turns) is not built yet.
+- **Erasure** is the purge's cancel, under a barrier, so no claim lands
+  meanwhile (see [Purge and erasure](#purge-and-erasure)).
+
+## Redaction
+
+Every string of every workflow event, keys included, passes both redaction
+policies (the host's own secrets, then secret-shaped text) before it is sized or
+cut and before it is appended. The other order would leave the first part of a
+secret that a cut runs through, too short for any rule to recognise. The event
+store redacts every payload it appends; the driver redacts a value before it
+sizes it, so the size check counts what is stored.
+
+- **Keys are refused, never rewritten.** A key that redaction would change, or
+  two keys that redact to one, refuse the whole value as `secret-in-key`: a
+  script's call fails the run, and a start is refused. Rewriting a key could
+  change what the value means.
+- **Control values are refused as `secret-in-control-value`**, never rewritten:
+  step names, model keys, every string inside a JSON Schema, a label's subject
+  URL, a command id, an agent's start key and an approval snapshot. A command or
+  start is refused before any id is derived from its id. A definition whose
+  source, declaration or snapshot holds a secret is not appended; the source
+  would no longer match its digest. Enable, when built, names that refusal.
+- **Data values are redacted in place**: input, step values, briefs, agent
+  output, replies, failure messages, label titles and tags. The worker is
+  answered from the journal, so first execution and replay see the same
+  redacted values.
+- **Digests are taken before redaction.** `argsDigest`, a receipt's value digest
+  and a request digest cover the value the caller sent, so a repeat and a replay
+  still match.
+- **The worker cuts later than the host, and never through a word.** The
+  worker redacts secret-shaped text, then sends a log line of at most 4 KiB and
+  a message of at most 8 KiB; a cut that runs through a word drops the whole
+  word. The host redacts again with its own secrets and shapes, which the
+  worker cannot know, and only then cuts to 1 KiB and 2 KiB. A secret the
+  worker's cut ran through is never sent in part, so the host's redaction,
+  which can shorten the text before it, cannot pull a prefix into what it
+  keeps.
+
+## Purge and erasure
+
+A purge of a thread or an erasure of a Project quiets the workflow runs it
+touches before it removes anything. The retention service runs the step for a
+thread inside the thread's own removal step (`beforeRemoval`), and once for a
+Project before its thread loop. The engine's `quiesce(scope)` lives on the run
+driver, because it drives the cancel and the drain; the barrier it raises lives
+on ownership, beside the fence that reads it.
+
+- **Scope.** A thread scope is every run tree whose `ownerThreadId` is the
+  thread, and every other run's attempt on the thread. A Project scope is every
+  run of the Project, whichever threads the retention selection picks.
+- **Barrier.** Held in memory, counted, until the purge ends it or stops. While
+  it is up, the scope refuses a start (`erasing`), a claim, and every worker
+  message (`stop`), and the fence answers `erasing`. A crash lifts it. Enable
+  joins the barrier when Enable is built.
+- **Cancel.** One transaction appends `cancel-requested { cause: "erasure" }` to
+  every run in scope not already ending: the durable part. A crash from here on
+  leaves the cancel to finish at the next start, without the barrier.
+- **Interrupt and wait** until every run in scope has ended, with no drain
+  obligation, no send or creation in flight and no worker running, and every
+  other run's claims on a purged thread have their evidence. A Work thread whose
+  creation commits after the cancel is empty and linked; the fence then refuses
+  its send, and the purge accounts for it as a surviving step thread.
+- **Released turns.** Once quiet, each surviving step thread of a run in scope
+  gets a `scripted-workflow-released-turn` record (aggregate id: the thread id)
+  holding every turn identity the runs claimed there. It is idempotent and runs
+  on every pass, a retry for runs that already ended included, before anything
+  is removed. Holding every claimed identity, not only the latest, keeps an
+  earlier turn released when a rewind exposes it again. The engine's projection
+  loads these records at startup with the rest of the workflow journal, so
+  `ownsTurn` answers `released` before recovery runs.
+- **Bound.** Past 10 seconds the barrier lifts and the purge stops with nothing
+  erased: "A workflow run is still stopping. Try again in a moment." A retry
+  starts again with a fresh selection and a fresh barrier.
+- **Erasure.** A thread purge removes the runs the thread owns, with their child
+  runs, thread links and receipts, and the thread's own links and released
+  turns. It does not follow a released-turn record to its owner's runs. A
+  Project erasure removes every definition, run, link and receipt whose
+  `projectId` is the Project, also when the selection holds no thread; released
+  turns stay with their surviving threads. The live projection then forgets
+  every erased aggregate.
+- **Partial progress.** If a later thread's step stops a Project purge after
+  earlier threads were removed, the purge says how many threads it erased and
+  that the Project's own records are not erased yet; a retry finishes.
+- **A purged step thread** of a run outside the scope: its attempt is
+  interrupted and held (`erasure`) while the barrier is up. The step settles
+  `failed { thread-purged }` only once the thread is gone and its purge
+  recorded, so the outcome commits with the erasure; the attempt's thread is
+  read from the run's own steps, so a crash after the erasure settles the same
+  way. A claim the barrier refused is made again if the purge stopped and the
+  thread is still there.
+- **After erasure** a removed run has no head: no claim, command or worker
+  message for it succeeds, before or after a restart. A surviving step thread is
+  an ordinary thread whose released turns get no automatic action (see
+  Ownership, under [Recovery](#recovery)).
 
 ## The worker
 
@@ -787,9 +884,10 @@ and so does the host, so an idle report names how many answers the worker read.
   A label read while journaled steps are still ahead of the script is replay
   and journals nothing; past the journal, a valid label appends `labelled` with
   the fields that changed.
-- **Log.** `console` lines go to the host as `log`, each cut to 1 KiB. The host
+- **Log.** `console` lines go to the host as `log`, each kept at 1 KiB. The host
   keeps the last 200 lines per run, for the 128 runs that logged last, in memory
-  and not in the journal, so a restart loses them. Redacting labels and log lines is not built yet.
+  and not in the journal, so a restart loses them. Labels and log lines are
+  redacted before they are kept (see [Redaction](#redaction)).
 - **Orphans.** The process port records each worker's owned-process receipt
   when it has a receipt folder, like other owned processes. Stopping, at host
   start, the workers a crashed host left is not built yet. Until then, a worker
