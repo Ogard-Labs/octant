@@ -408,6 +408,28 @@ export function chatTurnMessageWithSteered(
 }
 
 /**
+ * The turn of the conversation that holds the attempt now running. Regenerate
+ * can run an older turn again while newer ones stay active, so a message the
+ * runtime takes mid-turn belongs to that turn and not to the newest one. With
+ * no attempt running, the newest active turn.
+ */
+export function chatTurnRunning<
+  T extends ChatTranscriptTurn & { readonly attempts: ReadonlyArray<{ readonly outcome: string }> },
+>(turns: ReadonlyArray<T>): T | undefined {
+  const active = activeChatTurns(turns);
+  return (
+    active.findLast((turn) =>
+      turn.attempts.some(
+        (attempt) =>
+          attempt.outcome === "queued" ||
+          attempt.outcome === "streaming" ||
+          attempt.outcome === "waiting",
+      ),
+    ) ?? active.at(-1)
+  );
+}
+
+/**
  * The attempt whose answer a turn carries onward to every reader after the
  * transcript — the context planner, mentions, subagents, exports of the
  * conversation as it now stands: the latest completed attempt.

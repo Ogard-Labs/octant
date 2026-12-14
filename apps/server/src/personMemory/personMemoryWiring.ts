@@ -288,11 +288,10 @@ export function chatPersonMessages(
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
   return activeChatTurns(view.turns)
     .filter((turn) => turn.delivery === undefined)
-    .filter((turn) => counts({ turnId: String(turn.id), began: turn.createdAt ?? "" }))
     .flatMap((turn) => {
       const text = bodies.get(String(turn.userMessageRef.contentId));
       return [
-        ...(text === undefined
+        ...(text === undefined || !counts({ turnId: String(turn.id), began: turn.createdAt ?? "" })
           ? []
           : [
               {

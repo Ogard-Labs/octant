@@ -1,6 +1,6 @@
 /**
- * The journaled record of a message the person sent while a Work or Code
- * turn ran, which the runtime took into that turn. A queued message becomes a
+ * The journaled record of a message the person sent while a Chat, Work or
+ * Code turn ran, which the runtime took into that turn. A queued message becomes a
  * turn of its own and that turn carries its prompt; a steered one entered a
  * turn that was already running, so without this record the transcript would
  * never show what the person said.

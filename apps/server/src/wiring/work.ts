@@ -199,6 +199,7 @@ import {
   projectExtraFolderRoots,
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
+  chatTurnRunning,
   permissionModeOfWorkAccess,
   readsAsWorkCoordinator,
   workProjectNewThreadAccess,
@@ -3495,7 +3496,7 @@ export function wireWork(deps: WorkDependencies) {
     });
     /**
      * Journals a message on the thread's running turn, as the transcript shows
-     * a steered one: the turn that took it is the thread's newest, or the Code
+     * a steered one: the turn that took it is the one running, or the Code
      * turn named. A decline reason the runtime took with its denial is shown
      * the same way, as its answerer's message, and is never marked as typed.
      */
@@ -3510,8 +3511,10 @@ export function wireWork(deps: WorkDependencies) {
       const turnKey =
         input.turnKey ??
         (input.mode === "chat"
-          ? // The newest Chat turn, as steered results are keyed.
-            persistence.readChatThreadView(decodeChatThreadId(input.threadId))?.turns.at(-1)?.id
+          ? // The turn holding the running attempt: Regenerate can run an older one.
+            chatTurnRunning(
+              persistence.readChatThreadView(decodeChatThreadId(input.threadId))?.turns ?? [],
+            )?.id
           : input.mode === "work"
             ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
             : persistence.journal.latestThreadEvents({
@@ -3604,8 +3607,7 @@ export function wireWork(deps: WorkDependencies) {
         liveTurn: (threadId) => liveTurns.answeringConnection(threadId),
         isPersonWindow: (windowId) =>
           !isPairedDeviceScope(windowId) && !isRoutineHostScope(windowId),
-        // The turn that took the message is the thread's newest: it was
-        // running when the runtime accepted it.
+        // The turn that took the message was running when the runtime accepted it.
         recordSteered: ({ scope, messageId, body, typedByPerson }) => {
           const threadId = String(scope.threadId);
           const recorded = recordMessageInTurn({

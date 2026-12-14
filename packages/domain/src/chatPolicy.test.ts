@@ -32,6 +32,7 @@ import {
   changeChatResearch,
   chatTurnsRemovedByRewind,
   chatTurnMessageWithSteered,
+  chatTurnRunning,
   chatTurnsThrough,
   createChatThread,
   requestChatThreadDeletion,
@@ -824,5 +825,28 @@ describe("chatTurnMessageWithSteered", () => {
     expect(chatTurnMessageWithSteered("first", steered)).toBe("first\n\nsecond\n\nthird");
     expect(chatTurnMessageWithSteered("first", [])).toBe("first");
     expect(chatTurnMessageWithSteered("first", undefined)).toBe("first");
+  });
+});
+
+describe("chatTurnRunning", () => {
+  const turn = (id: string, outcomes: ReadonlyArray<string>, supersedes?: string) => ({
+    id,
+    ...(supersedes === undefined ? {} : { supersedes }),
+    attempts: outcomes.map((outcome) => ({ outcome })),
+  });
+
+  it("finds the older turn whose retry is running, not the newest turn", () => {
+    const turns = [
+      turn("a", ["completed"]),
+      turn("b", ["completed", "streaming"]),
+      turn("c", ["completed"]),
+    ];
+    expect(chatTurnRunning(turns)?.id).toBe("b");
+  });
+
+  it("falls back to the newest active turn when no attempt is running", () => {
+    const turns = [turn("a", ["completed"]), turn("b", ["failed"]), turn("c", ["completed"], "b")];
+    expect(chatTurnRunning(turns)?.id).toBe("c");
+    expect(chatTurnRunning([])).toBeUndefined();
   });
 });
