@@ -14,6 +14,13 @@ import { readSharedExtensionSnapshot } from "../shell/firstPartyPluginsEffective
 export const SERVER_THREAD_UNAVAILABLE_REASON = "runs on this computer, so not on a server";
 
 /**
+ * The same, as the `@` list's line for such a row. The list's rows are one
+ * line, and at the narrowest composer the longer reason was cut off before it
+ * said why.
+ */
+export const SERVER_THREAD_UNAVAILABLE_ROW = "Runs only on this computer";
+
+/**
  * The MCP servers a thread in a Project on a server may use: those the host
  * reaches over an address. Anything else runs a program on this computer.
  */

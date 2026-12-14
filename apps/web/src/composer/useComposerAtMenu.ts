@@ -30,7 +30,7 @@ import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupCont
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import type { ComposerInputElement } from "./ComposerInput";
 import {
-  SERVER_THREAD_UNAVAILABLE_REASON,
+  SERVER_THREAD_UNAVAILABLE_ROW,
   type ServerConnectorReach,
 } from "../chat/useServerConnectorReach";
 // The picker and chip load the first time a prompt shows one, so the start
@@ -393,7 +393,7 @@ export function useComposerAtMenu(input: {
           rows.push({
             id: command.id,
             title: command.title,
-            meta: `${command.detail ?? command.group} · ${SERVER_THREAD_UNAVAILABLE_REASON}`,
+            meta: SERVER_THREAD_UNAVAILABLE_ROW,
             icon,
             unavailable: true,
             choose: () => undefined,

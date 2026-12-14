@@ -205,8 +205,8 @@ describe("composer @ menu", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "@");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "ReviewSkill · runs on this computer, so not on a server",
-      "Docs searchMCP server · Docs · runs on this computer, so not on a server",
+      "ReviewRuns only on this computer",
+      "Docs searchRuns only on this computer",
       "NotesConnector",
     ]);
     expect(screen.getByRole("option", { name: /Docs search/ })).toBeDisabled();
