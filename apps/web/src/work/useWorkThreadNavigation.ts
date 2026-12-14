@@ -7,11 +7,14 @@ import type {
   WorkThreadNavigation,
 } from "@octant/contracts";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import { readThrough } from "../threads/readCursorStore";
+import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
+import type { WorkReadCursorStore } from "./workReadCursors";
 
 export type WorkThreadNavigationStatus = "loading" | "ready" | "unavailable";
 
@@ -31,8 +34,15 @@ export function buildWorkThreadNavigation(
     readonly waitingSince?: string | undefined;
     readonly runningSubagentCount?: number | undefined;
     readonly runningTerminalCount?: number | undefined;
+    readonly lastSequence?: number | undefined;
   }> = [],
   coordinatorThreadIds: ReadonlyArray<WorkThread["id"]> = [],
+  /**
+   * Whether this device has read the thread through that position. A row the
+   * host gave no position (an older host) is never asked, so it never reads
+   * unread.
+   */
+  unreadAt?: (threadId: string, lastSequence: number) => boolean,
 ): ReadonlyArray<ChatThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
   const coordinatorSet = new Set(coordinatorThreadIds.map(String));
@@ -57,6 +67,9 @@ export function buildWorkThreadNavigation(
             : {}),
         threadId: String(thread.id),
         title: thread.title,
+        ...(unreadAt === undefined || live?.lastSequence === undefined
+          ? {}
+          : { unread: unreadAt(String(thread.id), live.lastSequence) }),
         ...(live?.awaitingKind === undefined ? {} : { awaitingKind: live.awaitingKind }),
         ...(live?.followUpDue === undefined ? {} : { followUpDue: live.followUpDue }),
         ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
@@ -95,7 +108,17 @@ export function buildWorkThreadNavigation(
 export interface UseWorkThreadNavigationOptions {
   readonly navigationRefreshMs?: number;
   readonly changeRevision?: number;
+  /** Where this device records what it has read; absent leaves Work without read state. */
+  readonly readCursorStore?: WorkReadCursorStore;
+  /** Where the host's read state is observed; absent, this device's own cursors decide. */
+  readonly readSync?: ThreadReadSync;
+  /** The Work thread in view, which counts as read as its position moves. */
+  readonly watchedThreadId?: string | undefined;
 }
+
+const NO_CURSORS: ReadonlyMap<string, number> = new Map();
+const NO_MARKED: ReadonlySet<string> = new Set();
+const subscribeNothing = () => () => undefined;
 
 export function useWorkThreadNavigation(
   client: Pick<WorkThreadClient, "bootstrap" | "navigation">,
@@ -233,14 +256,113 @@ export function useWorkThreadNavigation(
     };
   }, [options.changeRevision]);
 
+  const readStore = options.readCursorStore;
+  const readCursors = useSyncExternalStore(
+    readStore?.subscribe ?? subscribeNothing,
+    readStore?.getSnapshot ?? (() => NO_CURSORS),
+    readStore?.getSnapshot ?? (() => NO_CURSORS),
+  );
+  const readBaseline = useSyncExternalStore(
+    readStore?.subscribe ?? subscribeNothing,
+    readStore?.getBaseline ?? (() => 0),
+    readStore?.getBaseline ?? (() => 0),
+  );
+  const markedUnread = useSyncExternalStore(
+    readStore?.subscribe ?? subscribeNothing,
+    readStore?.getMarkedUnread ?? (() => NO_MARKED),
+    readStore?.getMarkedUnread ?? (() => NO_MARKED),
+  );
+  // Each thread's last turn position as the host reports it. A navigation
+  // read carries it on the runtime rows; the first bootstrap also lists it.
+  const positions = useMemo(() => {
+    const byThread = new Map<string, number>();
+    const activity = bootstrap !== undefined && "activity" in bootstrap ? bootstrap.activity : [];
+    for (const entry of activity ?? []) byThread.set(String(entry.threadId), entry.lastSequence);
+    for (const row of bootstrap?.runtime ?? []) {
+      if (row.lastSequence !== undefined) byThread.set(String(row.threadId), row.lastSequence);
+    }
+    return byThread;
+  }, [bootstrap]);
+  // How far the host says its person has read each thread, from the activity
+  // entries and the runtime rows, which carry it.
+  const hostRead = useMemo(() => {
+    const rows = [
+      ...(bootstrap !== undefined && "activity" in bootstrap ? (bootstrap.activity ?? []) : []),
+      ...(bootstrap?.runtime ?? []),
+    ];
+    return hostReadStates(
+      rows.map((row) => ({
+        threadId: String(row.threadId),
+        readThrough: row.readThrough,
+        markedUnread: row.markedUnread,
+      })),
+    );
+  }, [bootstrap]);
+  const readSync = options.readSync;
+  useEffect(() => {
+    if (readSync === undefined || positions.size === 0) return;
+    readSync.observe(hostRead.size > 0);
+  }, [hostRead, positions, readSync]);
+  // A Mark unread on the host, from this person's other windows or devices,
+  // is cleared by the next read of the thread here, even when this window had
+  // already sent that position: reopening the thread posts it again.
+  useEffect(() => {
+    if (readStore === undefined) return;
+    for (const [threadId, state] of hostRead) {
+      if (state.markedUnread) readStore.hostMarkedUnread(threadId);
+    }
+  }, [hostRead, readStore]);
+  // A first look at this host starts with nothing to review, not its whole
+  // past. The store ignores this once the host has a baseline. A host that
+  // listed its activity and had none starts at zero, so its first turn after
+  // this look reads as unread instead of becoming the baseline.
+  const listedActivity =
+    bootstrap !== undefined && "activity" in bootstrap && bootstrap.activity !== undefined;
+  useEffect(() => {
+    if (readStore === undefined) return;
+    if (positions.size > 0) readStore.seedBaseline(Math.max(...positions.values()));
+    else if (listedActivity) readStore.seedBaseline(0);
+  }, [listedActivity, positions, readStore]);
+  const watchedThreadId = options.watchedThreadId;
+  const watchedPosition =
+    watchedThreadId === undefined ? undefined : positions.get(watchedThreadId);
+  // The thread in view is read as its turns land, as in Chat and Code.
+  useEffect(() => {
+    if (readStore === undefined || watchedThreadId === undefined || watchedPosition === undefined) {
+      return;
+    }
+    readStore.markDeferred(watchedThreadId, watchedPosition);
+  }, [readStore, watchedPosition, watchedThreadId]);
+  const unreadAt = useMemo(
+    () =>
+      readStore === undefined
+        ? undefined
+        : (id: string, lastSequence: number) => {
+            const state = readStateOf({
+              threadId: id,
+              localReadThrough: readThrough(readBaseline, readCursors, id),
+              localMarkedUnread: markedUnread.has(id),
+              host: hostRead,
+              pendingMarkedUnread: readSync?.pendingMarkedUnread("work", id) === true,
+              readSinceHostMark: readSync?.readSinceHostMark("work", id) === true,
+            });
+            return state.markedUnread || lastSequence > state.readSequence;
+          },
+    [hostRead, markedUnread, readBaseline, readCursors, readStore, readSync],
+  );
   const navigation = useMemo(
     () =>
       buildWorkThreadNavigation(
         bootstrap?.threads ?? [],
-        bootstrap?.runtime ?? [],
+        (bootstrap?.runtime ?? []).map((row) => {
+          // A bootstrap may list a position only in its activity.
+          const position = row.lastSequence ?? positions.get(String(row.threadId));
+          return position === undefined ? row : { ...row, lastSequence: position };
+        }),
         bootstrap?.coordinatorThreadIds ?? [],
+        unreadAt,
       ),
-    [bootstrap],
+    [bootstrap, positions, unreadAt],
   );
 
   const applyThread = useCallback((thread: WorkThread) => {
@@ -254,6 +376,30 @@ export function useWorkThreadNavigation(
     });
   }, []);
 
+  // The row menu's and the Review page's Mark as read: the user's own gesture,
+  // so the freshest position this window holds is what they declare seen.
+  const markThreadRead = useCallback(
+    (threadId: string) => {
+      readStore?.mark(threadId, positions.get(threadId) ?? 0);
+    },
+    [positions, readStore],
+  );
+  const markThreadUnread = useCallback(
+    (threadId: string) => {
+      readStore?.unmark(threadId);
+    },
+    [readStore],
+  );
+
   // One identity while nothing in it moved; see useRetainedRecord.
-  return useRetainedRecord({ applyThread, bootstrap, errorMessage, navigation, refresh, status });
+  return useRetainedRecord({
+    applyThread,
+    bootstrap,
+    errorMessage,
+    markThreadRead,
+    markThreadUnread,
+    navigation,
+    refresh,
+    status,
+  });
 }

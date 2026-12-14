@@ -1,7 +1,18 @@
 import { decodeWorkThread, decodeWorkThreadBootstrap, decodeWorkThreadId } from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { buildReviewEntries } from "../review/reviewModel";
+import { createThreadReadSync } from "../threads/threadReadSync";
 import { buildWorkThreadNavigation, useWorkThreadNavigation } from "./useWorkThreadNavigation";
+import { createWorkReadCursorStore } from "./workReadCursors";
+
+function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
+  const entries = new Map<string, string>();
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+  };
+}
 
 const threadId = decodeWorkThreadId("10000000-0000-4000-8000-000000000101");
 
@@ -392,5 +403,188 @@ describe("a Work thread stopped on a usage limit", () => {
     expect(row?.waitingSince).toBe(waitingSince);
     if (row === undefined) throw new Error("Expected a Work navigation row.");
     expect(resolveSidebarThreadStatus(threadRowStatusInput(row))).toBe("waiting");
+  });
+});
+
+describe("Work threads' read state", () => {
+  const otherId = decodeWorkThreadId("10000000-0000-4000-8000-000000000102");
+  const reading = (position: number | undefined) => ({
+    threads: [workThread()],
+    runtime: [
+      { threadId, executing: false, ...(position === undefined ? {} : { lastSequence: position }) },
+    ],
+  });
+
+  it("reads a Work thread whose turn finished while the person was in another thread as ready for review, and lists it on the Review page", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    store.seedBaseline(4);
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap(reading(9)));
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation(
+        { bootstrap, navigation: bootstrap },
+        { navigationRefreshMs: 0, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    expect(
+      buildReviewEntries({
+        threads: result.current.navigation.map((thread) => ({ mode: "work" as const, thread })),
+        projectNames: new Map(),
+        unfiledLabel: "No Project",
+      }),
+    ).toHaveLength(1);
+    unmount();
+  });
+
+  it("clears ready for review on this device once the thread is opened, and again for the next turn only", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    store.seedBaseline(4);
+    let position = 9;
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap(reading(position)));
+    const { result, rerender, unmount } = renderHook(
+      (props: { readonly watched: string }) =>
+        useWorkThreadNavigation(
+          { bootstrap, navigation: bootstrap },
+          { navigationRefreshMs: 10, readCursorStore: store, watchedThreadId: props.watched },
+        ),
+      { initialProps: { watched: String(otherId) } },
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+
+    rerender({ watched: String(threadId) });
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+
+    rerender({ watched: String(otherId) });
+    position = 12;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
+  it("never reads a Work row unread when an older host reports no position", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    store.seedBaseline(0);
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap(reading(undefined)));
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation(
+        { bootstrap, navigation: bootstrap },
+        { navigationRefreshMs: 0, readCursorStore: store },
+      ),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation[0]).not.toHaveProperty("unread");
+    unmount();
+  });
+
+  it("starts a first look at a host with nothing to review", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap(reading(30)));
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation(
+        { bootstrap, navigation: bootstrap },
+        { navigationRefreshMs: 0, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+    unmount();
+  });
+  it("reads a host's first turn as unread when its first look listed no activity", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    const bootstrap = vi.fn(async () =>
+      decodeWorkThreadBootstrap({ ...reading(undefined), activity: [] }),
+    );
+    let position: number | undefined;
+    const navigation = vi.fn(async () => decodeWorkThreadBootstrap(reading(position)));
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation(
+        { bootstrap, navigation },
+        { navigationRefreshMs: 10, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    position = 7;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
+  it("posts a read again when a thread is reopened after another device marked it unread", async () => {
+    const sent: Array<unknown> = [];
+    const readSync = createThreadReadSync({
+      send: async (request) => {
+        sent.push(request);
+        return { kind: "recorded" };
+      },
+    });
+    const store = createWorkReadCursorStore(memoryStorage(), readSync);
+    store.seedBaseline(4);
+    let markedElsewhere = false;
+    const bootstrap = vi.fn(async () =>
+      decodeWorkThreadBootstrap({
+        threads: [workThread()],
+        runtime: [
+          {
+            threadId,
+            executing: false,
+            lastSequence: 9,
+            readThrough: 9,
+            ...(markedElsewhere ? { markedUnread: true } : {}),
+          },
+        ],
+      }),
+    );
+    const { result, rerender, unmount } = renderHook(
+      (props: { readonly watched: string }) =>
+        useWorkThreadNavigation(
+          { bootstrap, navigation: bootstrap },
+          {
+            navigationRefreshMs: 10,
+            readCursorStore: store,
+            readSync,
+            watchedThreadId: props.watched,
+          },
+        ),
+      { initialProps: { watched: String(threadId) } },
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await readSync.flush();
+    const readsBefore = sent.length;
+    expect(readsBefore).toBe(1);
+
+    rerender({ watched: String(otherId) });
+    markedElsewhere = true;
+    const reads = bootstrap.mock.calls.length;
+    await waitFor(() => expect(bootstrap.mock.calls.length).toBeGreaterThan(reads + 1));
+
+    rerender({ watched: String(threadId) });
+    await act(async () => readSync.flush());
+    expect(sent).toHaveLength(readsBefore + 1);
+    expect(sent.at(-1)).toEqual({
+      kind: "read-through",
+      positions: [{ mode: "work", threadId: String(threadId), sequence: 9 }],
+    });
+    unmount();
+  });
+
+  it("reads a finished Work thread as read once Mark as read runs, and as unread again after Mark as unread", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    store.seedBaseline(4);
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap(reading(9)));
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation(
+        { bootstrap, navigation: bootstrap },
+        { navigationRefreshMs: 0, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+
+    act(() => result.current.markThreadRead(String(threadId)));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+
+    act(() => result.current.markThreadUnread(String(threadId)));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
   });
 });

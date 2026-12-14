@@ -1,4 +1,8 @@
 import {
+  createThreadReadPositionClient,
+  type ThreadReadPositionClient,
+} from "@octant/client-runtime/thread-read-position-client";
+import {
   createDesktopPaneClient,
   type DesktopPaneClient,
 } from "@octant/client-runtime/desktop-pane-client";
@@ -283,6 +287,8 @@ export interface RemoteProductClients {
   readonly imageResults?: ThreadImageResults;
   readonly videoResults?: ThreadVideoResults;
   readonly chat: ChatClient;
+  /** Carries this browser's reads to the host that keeps them for its person. */
+  readonly threadReadPositionClient?: ThreadReadPositionClient;
   readonly canvas: CanvasClient;
   readonly desktop?: DesktopPaneClient;
   readonly code: CodeClient;
@@ -571,6 +577,7 @@ export function createRemoteProductClients(
     imageResults: createThreadImageResults(port),
     videoResults: createThreadVideoResults(port),
     chat: createChatClient(port),
+    threadReadPositionClient: createThreadReadPositionClient(port),
     // Reading a Canvas never grants a paired browser the host's export,
     // credential, editing or share-management authority.
     canvas: {

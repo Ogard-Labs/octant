@@ -58,6 +58,7 @@ import { WorkProjectStatusReader } from "../work/workProjectStatusReader";
 import { createShellRouteHandler } from "../shellRoutes";
 import { createShellSettingsRouteHandler } from "../shellSettingsRoutes";
 import { createReplyDetailRouteHandler } from "../replyDetailRoutes";
+import { createThreadReadPositionRouteHandler } from "../threadReads/threadReadPositionRoutes";
 import { createThreadFolderRouteHandler } from "../threadFolders/threadFolderRoutes";
 import {
   ThreadFolderService,
@@ -86,6 +87,7 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
     | "machineChangeFeed"
+    | "threadReadPositionService"
     | "onThreadArchived"
     | "onWaitingAsk"
     | "onWindowRevoked"
@@ -123,6 +125,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     isPairedDeviceScope,
     isRestrictedDeviceScope,
     machineChangeFeed,
+    threadReadPositionService,
     offeredDesktopProviders,
     onThreadArchived,
     onWaitingAsk,
@@ -291,6 +294,11 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       now: Date.now,
       ...(allowedRendererHttpOrigin === undefined ? {} : { allowedRendererHttpOrigin }),
     });
+    const threadReadPositionRoutes = createThreadReadPositionRouteHandler({
+      service: threadReadPositionService,
+      windowAuthorityStore,
+      now: Date.now,
+    });
     // Goals persist through the journal, so they survive a restart and
     // rebuild by replay. The in-memory view advances only after the append
     // commits, so a failed write leaves both the journal and the served
@@ -398,6 +406,8 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     playbookService.start();
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
+        // Journals the read moves still held, so a graceful stop loses none.
+        threadReadPositionService.close();
         stopListeningForOutputs();
         playbookService.stop();
       }),
@@ -616,6 +626,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       themeRoutes,
       themeService,
       threadFolderRoutes,
+      threadReadPositionRoutes,
       threadFolderService,
       workProjectStatusFiles,
       workProjectStatusReader,

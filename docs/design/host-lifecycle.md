@@ -79,13 +79,17 @@ It starts the prototype host, a second process of its own executable with no
 network route and no resolver, where running Canvas prototypes are drawn
 (see [Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes)).
 
-**The window's size.** The desktop app remembers each window's size and place and
-restores them, moved back onto a display when the saved place is off every one.
-A window with nothing saved, and a window whose size is reset, opens centred on
-the first display over 80% of its work area's width and 85% of its height, never
-under 1440 by 900 where the display holds that. _Why a share._ At 1440 by 900 alone the first window covered a sixth of
-a 3840 by 2160 display at 1x, and the first thing a person did was drag it larger
-(maintainer, 2026-12-03).
+**The window's size.** On first launch, or when the saved window state is
+unreadable, Octant opens a resizable window filling the primary display's work
+area. The window uses those bounds from its first frame, leaving room for system
+controls without entering full screen or requesting maximization. On later
+launches Octant restores the saved size, position and maximized state on the
+display that best matches the saved bounds.
+
+Resetting the window bounds or recovering a window that is off every display
+centres it on the first display at 80% of the work area's width and 85% of its
+height, at least 1440 by 900 where space permits. Additional Project windows
+start from that same size and cascade from the active window.
 
 ## Desktop-owned process lifetime
 

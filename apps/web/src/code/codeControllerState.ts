@@ -1,4 +1,5 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { ThreadReadSync } from "../threads/threadReadSync";
 import type {
   CodeBootstrap,
   CodeCommand,
@@ -303,7 +304,8 @@ export function refreshActiveThreadView(
 }
 
 /** Code keeps its own record, so Chat's cursors never read as Code's. */
-const CODE_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v1";
+const CODE_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v2";
+const CODE_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v1";
 
 /**
  * Code's read cursors.
@@ -320,10 +322,13 @@ export type CodeReadCursorStore = ReadCursorStore<CodeThreadId | `project-report
 
 export function createCodeReadCursorStore(
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined,
+  readSync?: ThreadReadSync,
 ): CodeReadCursorStore {
   return createReadCursorStore<CodeThreadId | `project-reports:${CodeThreadId}`>({
     storageKey: CODE_READ_CURSOR_STORAGE_KEY,
+    legacyStorageKey: CODE_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
+    ...(readSync === undefined ? {} : { sync: readSync.forMode("code") }),
   });
 }
 

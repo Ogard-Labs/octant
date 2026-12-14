@@ -91,6 +91,7 @@ import { threadWorkingDirectoryCurrent } from "./threadWorkingDirectoryAuthority
 import { createProjectHookJournal } from "./projectHooks/projectHookJournal";
 import { codeSessionKey } from "./code/codeOperationRuntime";
 import { isRoutineHostScope } from "./routineHostScope";
+import { platformToolOfferedUnderScope, turnScopeCurrent } from "./turnScope";
 import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
 import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
 import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
@@ -416,6 +417,7 @@ export function startOctantServer(
       isAuthenticatedPairedDeviceSessionCurrent,
       liveTurns,
       machineChangeFeed,
+      threadReadPositionService,
       onAgentRunExecutionAccepted,
       onThreadArchived,
       onWaitingAsk,
@@ -748,10 +750,12 @@ export function startOctantServer(
       themeRoutes,
       themeService,
       threadFolderRoutes,
+      threadReadPositionRoutes,
       threadFolderService,
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
+      threadReadPositionService,
       agentRunPersistence,
       structuredOutputs,
       imageGenerationOffers,
@@ -1713,6 +1717,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      threadReadPositionService,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       proposeFindingLesson: async (windowId, finding, note, current, signal) => {
         const lesson = await repoLessons.propose(
@@ -1799,6 +1804,7 @@ export function startOctantServer(
       workspacePresetRoutes,
     } = yield* wireChat({
       threadRuntimeScratch,
+      threadReadPositionService,
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
@@ -2766,6 +2772,7 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      threadReadPositionService,
       threadSecrets,
       hubActScopeSlot,
       agentRunInteractions,
@@ -2987,9 +2994,11 @@ export function startOctantServer(
           fullAccess: () => input.readPosture?.() === "full-access",
           ...(input.readStrict === undefined ? {} : { strict: input.readStrict }),
           allowed: () =>
-            windowAuthorityStore
-              .listWindowIds()
-              .some((id) => String(id) === String(input.windowId)),
+            turnScopeCurrent(input.windowId, {
+              registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+              isPairedDeviceScope,
+              isRestrictedDeviceScope,
+            }),
         },
         ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
         ...(structuredOutput === undefined ? {} : { structuredOutput }),
@@ -3155,7 +3164,9 @@ export function startOctantServer(
       };
       const set = composeBuiltinPlatformToolSet({
         port,
-        allowTool: (toolName) => isToolAllowedByAllowlist(allowlist, toolName),
+        allowTool: (toolName) =>
+          isToolAllowedByAllowlist(allowlist, toolName) &&
+          platformToolOfferedUnderScope(toolName, input.windowId),
       });
       const rawTools = {
         definitions: set.definitions,
@@ -3682,6 +3693,7 @@ export function startOctantServer(
       windowAuthorityStore,
       themeRoutes,
       threadFolderRoutes,
+      threadReadPositionRoutes,
       threadCheckpointRoutes,
       threadExportRoutes,
       threadHandOffRoutes,

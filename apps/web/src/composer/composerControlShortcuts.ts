@@ -29,6 +29,7 @@ const CONTROL_OF: Partial<Record<OctantKeybindingActionId, ComposerControl>> = {
   "composer-branch-picker": "branch",
   "composer-effort-up": "effort-up",
   "composer-effort-down": "effort-down",
+  "thread-stop": "stop",
 };
 
 interface ComposerEntry {

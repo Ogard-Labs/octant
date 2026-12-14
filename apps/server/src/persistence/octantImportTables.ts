@@ -32,6 +32,10 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   "provider-cloud-session",
   "thread-move",
   "thread-moved-history",
+  // A read position is a journal sequence of the host that kept it; the
+  // merged store renumbers sequences, so a copied position would mark the
+  // wrong events read.
+  "thread-read-position",
   // Public share links, records as well as secrets, so the two hosts never
   // both control one link. The person's Public links setting still comes over.
   "canvas-public-share",

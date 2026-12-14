@@ -13,6 +13,7 @@ import {
   askRemoteSessionStanding,
   createMachineChangeClient,
   createMobileProductFetch,
+  createThreadReadOutbox,
   fetchMobileCodeProjects,
   fetchMobileProviderCatalog,
   fetchMobileServerProjects,
@@ -27,12 +28,14 @@ import {
   readMobileUntracedThreads,
   readMobileGoneThreads,
   type MobileUntracedThreadsRead,
+  postMobileThreadReadPositions,
   sortMobileInboxRows,
   type MobileHostRead,
   type MobileInboxHostFailure,
   type MobileInboxRow,
   type MobileRemoteTransport,
   type MobileProviderDirectoryEntry,
+  type ThreadReadOutbox,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type { ProjectAction, ProjectOrigin } from "@octant/contracts";
@@ -421,11 +424,20 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     });
   }, []);
 
+  // One read-position outbox per computer, filled further down.
+  const transportsByHost = useRef(new Map<string, (typeof transports)[number]>());
+  transportsByHost.current = new Map(transports.map((transport) => [transport.hostId, transport]));
+  const outboxes = useRef(new Map<string, ThreadReadOutbox>()).current;
+
   const [cursors, setCursors] = useState(() => parseReadCursors(keeps ? loadReadCursors() : null));
   useEffect(() => {
     if (keeps) keepReadCursors(JSON.stringify(cursors));
   }, [cursors, keeps]);
   useEffect(() => {
+    if (hostsLoaded && hostsError === undefined) {
+      const kept = new Set(hosts.map((host) => host.hostId));
+      for (const hostId of [...outboxes.keys()]) if (!kept.has(hostId)) outboxes.delete(hostId);
+    }
     if (keeps && hostsLoaded && hostsError === undefined)
       setCursors((current) => forgetHosts(current, new Set(hosts.map((host) => host.hostId))));
     if (!hostsLoaded || hostsError !== undefined) return;
@@ -473,47 +485,107 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     const written = hosts.map((host) => `${host.hostKeyFingerprint}:${host.hostId}:`);
     if (keeps)
       liveThreadDrafts.keepOnly((thread) => written.some((prefix) => thread.startsWith(prefix)));
-  }, [health, hosts, hostsError, hostsLoaded, keeps, readUnder, setRows]);
+  }, [health, hosts, hostsError, hostsLoaded, keeps, outboxes, readUnder, setRows]);
   // The thread on screen. What it did while it was read is read as well, which
   // the first list after it is left still has to know. Threads left while the
   // list was not read again wait together for the read that comes.
   const open = useRef<MobileInboxRow | undefined>(undefined);
   const left = useRef<ReadonlyArray<MobileInboxRow>>([]);
-  const reading = useCallback((row: MobileInboxRow | undefined) => {
-    const leaving = open.current;
-    if (row === undefined && leaving !== undefined)
-      left.current = [
-        ...left.current.filter((entry) => rowKey(entry) !== rowKey(leaving)),
-        leaving,
-      ];
-    open.current = row;
-    if (row !== undefined) setCursors((current) => markRead(current, row));
-  }, []);
-  const setRead = useCallback((row: MobileInboxRow, read: boolean) => {
-    if (read) {
-      setCursors((current) => markRead(current, row));
-      return;
-    }
-    // A thread on screen is read again by the next list read, which would undo this.
-    if (open.current !== undefined && rowKey(open.current) === rowKey(row))
-      open.current = undefined;
-    left.current = left.current.filter((entry) => rowKey(entry) !== rowKey(row));
-    setCursors((current) => markUnread(current, row));
-  }, []);
-  const readThrough = useCallback((result: ReadonlyArray<MobileInboxRow>, final = true) => {
-    const seen = new Set(
-      [open.current, ...left.current].flatMap((entry) =>
-        entry === undefined ? [] : [rowKey(entry)],
-      ),
-    );
-    // One computer's answer settles only the threads it listed; the rest wait
-    // for their own computer.
-    const listed = new Set(result.map(rowKey));
-    left.current = final ? [] : left.current.filter((entry) => !listed.has(rowKey(entry)));
-    setCursors((current) =>
-      result.filter((row) => seen.has(rowKey(row))).reduce(markRead, seedRead(current, result)),
-    );
-  }, []);
+  // How far this phone's person has read each thread goes to the computer that
+  // keeps it, one outbox per computer. An outbox sends nothing until that
+  // computer's rows show it shares read state.
+  const outboxFor = useCallback(
+    (hostId: string): ThreadReadOutbox => {
+      const existing = outboxes.get(hostId);
+      if (existing !== undefined) return existing;
+      const created = createThreadReadOutbox({
+        send: async (request) => {
+          const transport = transportsByHost.current.get(hostId);
+          return transport === undefined
+            ? { kind: "failed" }
+            : postMobileThreadReadPositions(transport, request);
+        },
+      });
+      outboxes.set(hostId, created);
+      return created;
+    },
+    [outboxes],
+  );
+  const [readAnswered, setReadAnswered] = useState(0);
+  const postRead = useCallback(
+    (row: MobileInboxRow) => {
+      // Only a thread the computer still shows as unread needs its person's read sent.
+      if (row.hostReadThrough === undefined || row.lastSequence === undefined) return;
+      if (row.hostMarkedUnread !== true && row.lastSequence <= row.hostReadThrough) return;
+      outboxFor(row.hostId).moved(row.mode, row.threadId, row.lastSequence);
+      // The row still carries the computer's mark until the read lands; render
+      // again so the thread just read stops showing unread.
+      if (row.hostMarkedUnread === true) setReadAnswered((count) => count + 1);
+    },
+    [outboxFor],
+  );
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      for (const outbox of outboxes.values()) void outbox.flush();
+    });
+    return () => subscription.remove();
+  }, [outboxes]);
+  const reading = useCallback(
+    (row: MobileInboxRow | undefined) => {
+      const leaving = open.current;
+      if (row === undefined && leaving !== undefined)
+        left.current = [
+          ...left.current.filter((entry) => rowKey(entry) !== rowKey(leaving)),
+          leaving,
+        ];
+      open.current = row;
+      if (row !== undefined) {
+        setCursors((current) => markRead(current, row));
+        postRead(row);
+      }
+    },
+    [postRead],
+  );
+  const setRead = useCallback(
+    (row: MobileInboxRow, read: boolean) => {
+      if (read) {
+        setCursors((current) => markRead(current, row));
+        postRead(row);
+        return;
+      }
+      // A thread on screen is read again by the next list read, which would undo this.
+      if (open.current !== undefined && rowKey(open.current) === rowKey(row))
+        open.current = undefined;
+      left.current = left.current.filter((entry) => rowKey(entry) !== rowKey(row));
+      setCursors((current) => markUnread(current, row));
+    },
+    [postRead],
+  );
+  const readThrough = useCallback(
+    (result: ReadonlyArray<MobileInboxRow>, final = true) => {
+      const seen = new Set(
+        [open.current, ...left.current].flatMap((entry) =>
+          entry === undefined ? [] : [rowKey(entry)],
+        ),
+      );
+      // One computer's answer settles only the threads it listed; the rest wait
+      // for their own computer.
+      const listed = new Set(result.map(rowKey));
+      left.current = final ? [] : left.current.filter((entry) => !listed.has(rowKey(entry)));
+      // A computer shares read state when its rows carry the position; one that
+      // answered without it (older, or this phone is a guest) is left alone.
+      for (const hostId of new Set(result.map((row) => row.hostId))) {
+        outboxFor(hostId).setShared(
+          result.some((row) => row.hostId === hostId && row.hostReadThrough !== undefined),
+        );
+      }
+      const readNow = result.filter((row) => seen.has(rowKey(row)));
+      for (const row of readNow) postRead(row);
+      setCursors((current) => readNow.reduce(markRead, seedRead(current, result)));
+    },
+    [outboxFor, postRead],
+  );
 
   // When the last list read succeeded: a return to a list soon after finds
   // nothing new that a read would not bring when it comes.
@@ -1126,13 +1198,18 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       ),
     [older],
   );
+  // readAnswered stands for the outboxes' own state, which React cannot see.
   const rows = useMemo(() => {
     const before = shown.current;
     const by = new Map<string, MobileInboxRow>();
     const marks = new Map<string, { readonly from: MobileInboxRow; readonly unread: boolean }>();
     const next = listed.map((row) => {
       const key = rowKey(row);
-      const unread = isUnread(cursors, row);
+      const unread = isUnread(
+        cursors,
+        row,
+        outboxes.get(row.hostId)?.readSinceHostMark(row.mode, row.threadId),
+      );
       const earlier = before.marks.get(key);
       const kept = before.by.get(key);
       const shownRow =
@@ -1152,7 +1229,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       next.length === before.rows.length && next.every((row, i) => row === before.rows[i]);
     shown.current = { rows: same ? before.rows : next, by, marks };
     return shown.current.rows;
-  }, [cursors, listed]);
+  }, [cursors, listed, outboxes, readAnswered]);
   const [drafts] = useState(() => (keeps ? liveThreadDrafts : createThreadDrafts()));
   const [undoable, offerUndo] = useState<UndoableChange | undefined>();
   const clearUndo = useCallback(() => offerUndo(undefined), []);

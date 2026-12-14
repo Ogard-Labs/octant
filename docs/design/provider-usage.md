@@ -904,7 +904,11 @@ The existing desktop and Full paired-device aggregate reads include these
 direct links without a hub. Existing memberships still use `GET /api/hub/usage`
 only on the acting hub for members that granted Usage. A direct decision
 supersedes the same computer's earlier membership permission even after
-expiry or revocation. A standby never exercises the former hub's grant.
+expiry or revocation. A standby never exercises the former hub's grant. The
+phone's Usage page reads the same routes for each paired computer and the
+computers shared with it, and on iOS, when the person turns it on, a Home
+Screen widget shows a copy of that page's windows without email addresses
+([Mobile maturity: Usage](mobile-maturity.md#exists-today)).
 
 Keep only the last verified reading for each computer and authority. A changed
 key, changed approval, failed listener verification, removal or refusal discards it. Recheck access before

@@ -248,6 +248,16 @@ describe("a saved view that reads thread status", () => {
     ).toEqual([woken]);
   });
 
+  it("keeps the threads whose latest turn failed when the view asked for Failed", () => {
+    const failed = { projectId: alpha.id, status: { failed: true } };
+    expect(
+      filterProjectViewThreads([working, failed, quiet], {
+        ...DEFAULT_PROJECT_VIEW_FILTERS,
+        statuses: ["failed"],
+      }),
+    ).toEqual([failed]);
+  });
+
   it("shows every thread when the view named no status", () => {
     expect(
       filterProjectViewThreads([working, waiting, quiet], {
@@ -308,6 +318,19 @@ describe("a saved view that reads thread status", () => {
         statuses: ["unread", "onfire"],
       }).statuses,
     ).toEqual(["unread"]);
+  });
+
+  it("reads a view that asked only for Failed as no constraint where the word is unknown", () => {
+    // What an older build does with the word: it drops it, and a view left with
+    // no words constrains nothing.
+    expect(
+      normalizeProjectViewFilters({ ...DEFAULT_PROJECT_VIEW_FILTERS, statuses: ["failed"] })
+        .statuses,
+    ).toEqual(["failed"]);
+    expect(
+      normalizeProjectViewFilters({ ...DEFAULT_PROJECT_VIEW_FILTERS, statuses: ["onfire"] })
+        .statuses,
+    ).toBeUndefined();
   });
 
   it("treats a saved view with no status field as asking for every status", () => {

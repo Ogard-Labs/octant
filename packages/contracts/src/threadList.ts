@@ -3,6 +3,7 @@ import { CodeThreadLinkedPullRequest, CodeThreadReviewState } from "./codeOperat
 import { UtcTimestamp, GlobalSequence } from "./events";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
+import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadLimitedFields, ThreadRestFields, ThreadTurnFailedFields } from "./threadRest";
 
 export const THREAD_LIST_PATH = "/api/thread-list";
@@ -51,6 +52,12 @@ export const ThreadListRow = Schema.Struct({
   waitingSince: Schema.optional(UtcTimestamp),
   ...ThreadLimitedFields,
   ...ThreadTurnFailedFields,
+  /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
   /** Code threads of the current shelf only. */
   reviewState: Schema.optional(CodeThreadReviewState.fields.state),
   branch: Schema.optional(Schema.String),

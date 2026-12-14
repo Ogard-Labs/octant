@@ -590,17 +590,30 @@ The `next-waiting-thread` keybinding (Mod+Shift+J by default) and the palette
 command **Jump to the next thread that needs you** open the next thread waiting
 on the person. The renderer reads the attention signals the sidebar and Inbox
 already render and adds no host read. Each thread counts once, at its strongest
-reason, in this order: approval, question, finished turn not yet looked at;
-within a reason, in the order the signals are listed. The jump goes to the entry
+reason, in this order: approval, question, failed turn, finished turn not yet
+looked at; within a reason, in the order the signals are listed. The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
-the command is absent from the palette. A failed turn is not in the order: the
-thread listing reports a failed latest turn, which raises a notification (see
-[Desktop notifications](#desktop-notifications)) but is not in the jump order,
-and a status is never inferred from silence.
+the command is absent from the palette. A failed turn is in the order after
+the threads that ask a question (maintainer decision, 2026-12-13): a thread
+whose row reads Failed ([Sidebar thread status](#sidebar-thread-status)) is
+visited from the host's report that its latest turn failed, until a later turn
+replaces it or the thread rests, and a status is never inferred from silence.
+A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
 Status arrangement's **Needs you** and **Ready for review** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
+
+**Send and go to the next thread that needs you** in a thread's composer
+(`composer-send-and-next`, `Mod+Alt+Enter`) uses this same order. It sends
+through the composer's normal send and, once the host accepts the message,
+opens the next entry after the open thread. A send the host refuses keeps the
+person in the thread with the draft and the host's sentence shown, and with
+nothing else waiting the send happens and the thread stays open. Next and
+previous thread, and the numbered jumps, are separate: they follow the sidebar's
+drawn rows and open each in its own mode, so a Chat row in the shared Chat and
+Work list opens in Chat
+([Reserved keybindings](workspace-presentation.md#reserved-keybindings)).
 
 ### Project conversations
 
@@ -820,17 +833,17 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs attention),
-`limited` (Limited), `woke` (Snooze ended), `unread` (Ready for review), and
-`waiting` (Waiting). A row draws each as a word and its mark at the end of its
+`limited` (Limited), `failed` (Turn failed), `woke` (Snooze ended), `unread`
+(Ready for review), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
 first line, in the state's colour, with the time after it, and says it nowhere
 else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
 with a spinner, Permission or Input for Needs you (a shield, or a question
 mark; a wait on the person is not a failure, so the alert mark is kept for
-Limited), Limited, Ready with a check mark for Ready for review, Waiting and
-Snooze ended. The time after the word is the age since the turn started,
-since the thread last moved, or until a limit resets, and for Ready the plain
-age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
+Limited), Limited, Failed with a crossed circle, Ready with a check mark for
+Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
+since the thread last moved, or until a limit resets, and for Ready and Failed
+the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
 says Ready for review and, for a wait on the person, Permission or Input.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
@@ -873,14 +886,26 @@ cannot rank the same facts differently.
   waiting on the person unless a request or a child also waits, so it raises no
   Needs you row, Inbox entry or early wake, as in Chat and Code. A side task's
   receipt still reads such a child as needing the person.
+- **Failed** says the host reported that the thread's latest turn failed and no
+  retry or later turn has replaced it (maintainer decision, 2026-12-13: rows
+  read Failed until a later turn replaces it, not only while unread). The row
+  draws a crossed circle in the danger tone with the word "Failed", its tooltip
+  and accessible name "Turn failed". It ranks after Limited, which already
+  takes precedence over a failure in the stop notice, and above Snooze ended
+  and Ready for review. A running turn reads Working and a question reads Needs
+  you, so a failure behind them shows again when they end. A snoozed or settled
+  thread says where it rests instead, as Limited does. The renderer reads only
+  the host's `latestTurnFailed` and never infers a failure from text. A
+  server-evaluated folder rule does not offer Failed, because the host's rule
+  facts do not carry it.
 - Nothing to report is the absence of a status (`undefined`), not a word: no
   "Idle" mark, filter value, or sort rank exists. The Status arrangement's
   **Idle** heading only gathers the threads no heading above it holds; it is
   not one of the words, and its headings are phrased as what the person does next rather
   than as the status labels.
-- Only facts the sidebar already carries are statuses. A failed run or blocked
-  check is not inferred from silence; adding a status is a wire change that
-  requires the sidebar to carry the fact first. This vocabulary answers what is
+- Only facts the sidebar already carries are statuses. A blocked check is not
+  inferred from silence; adding a status is a wire change that requires the
+  sidebar to carry the fact first. This vocabulary answers what is
   happening now and is narrower than the board's delivery states.
 - A folded Project reports its strongest status and how many threads reached
   it, each thread counted once at its own strongest status. The report is the
@@ -888,7 +913,7 @@ cannot rank the same facts differently.
   width to the row's hover controls rather than widening the row, and obeys
   the Status row property.
 - A saved view's status filter keeps a thread whose strongest status is
-  selected, from the same five words, Limited included. An empty or absent list means every status; a saved word this build
+  selected, from the same words, Limited and Failed included. An empty or absent list means every status; a saved word this build
   does not know is dropped rather than refusing the view, and dropping every
   word means no constraint.
 - Ordering by status puts the Project with the strongest status first, then
@@ -1183,10 +1208,34 @@ thread had been pinned (since Settle clears the pin); any refused step stops
 there. Undoing a wake snoozes the
 thread again only while its old wake time is still ahead; otherwise the thread
 stays awake and the notice says so. A newer change replaces the notice.
-Archive has no Undo, because no command takes it back. While the notice shows,
+Settle on a pinned thread clears its pin, so Undo of a Settle puts the pin back
+after the reopen. Archive has no Undo, because no command takes it back. While the notice shows,
 ⌘Z (Ctrl+Z off Apple platforms) runs it, but only with focus outside a text
 field, an editor and a terminal, which keep the chord as their own undo; it is
 not a remappable binding.
+
+**Selecting several threads** lets a person clear dozens of finished threads
+at once instead of one menu round trip each. Cmd-click (Ctrl-click off
+Apple platforms) adds a sidebar row to a selection or takes it out, Shift-click
+selects the run of drawn rows from the row the keyboard last reached, and
+Shift+ArrowUp or ArrowDown extends it a row at a time, as thread tabs already
+do. A plain click opens that row and clears the selection, and Escape clears it.
+A selection is per drawn list: it holds the rows the sidebar draws, so a list
+that mixes kinds selects across them, and a row folded away or scrolled out of
+a long list holds no place in it. Each selected row says "selected" to
+assistive technology and takes the picked-tab wash
+([sidebar](workspace-presentation.md#sidebar)); its state word, mark and age do
+not change. A right click on a selected row opens the menu for the selection,
+which offers only what every selected thread allows: Settle or Un-settle (Reopen
+for Done threads), Snooze or Wake, Pin or Unpin, Mark as read or unread,
+Archive, and Move to folder only while sidebar thread folders are on. Each
+thread is sent its own row's ordinary command with its own version, one after
+another, so the host decides per thread and a refusal stays per thread. One
+notice reports the outcome ("Settled 14 · 2 refused", the refused threads listed
+with the host's reasons), and one **Undo** sends the inverse command to the
+threads the host accepted, in the order the sidebar draws them, restoring a pin after
+its thread's reopen. A refused inverse stops that thread's remaining steps, and
+its sentence shows. When the host refuses every thread there is no Undo.
 
 **Settled** is the only name people see for this state, beside the board's
 Done: the sidebar group, the row-menu actions (**Settle**, **Un-settle**), the
@@ -1211,9 +1260,15 @@ check after the last turn where one exists, and the checkout's diff; Chat rows
 show the reply only. A thread whose finished turn asked a decision shows the
 ask and its options (the Needs you row, embedded) above the full reply; its
 number keys pick an option while the row has focus, and the option is sent as
-the thread's next turn. Work navigation projects no unread flag, so Work threads
-never count toward To review and never list here; the page's Work wiring
-(send-back refuses and points at the thread's composer) waits for that flag. Settle, Snooze and send-back go through each
+the thread's next turn. Work threads carry read state like Chat and Code: the
+host reports each Work thread's last turn position on its navigation row and in
+the bootstrap's activity list (filtered by the same access as the threads), and
+the window keeps its own cursors for Work ([Read state](#review-page-read-state)),
+so a finished Work turn reads Ready for review, counts toward To review, lists
+here and joins the jump order. A computer too old to report a position leaves
+Work quiet, as before. Send-back for a Work thread refuses and points at the
+thread's composer. `octant_threads` mark-unread stays refused in Work, because in
+Code it opens a follow-up that Work does not have. Settle, Snooze and send-back go through each
 mode's existing commands and show the host's refusal in one line; mark-seen
 moves the read cursor. Its single-key commands are page-scoped keybindings: they
 may be a bare key because only the focused page dispatches them, and the
@@ -1222,6 +1277,45 @@ the page; when the control holding focus leaves with its thread, the page takes
 focus back so its keys keep working. The page holds no pull-request action
 and no destructive one. Code's **Review N changes** tile and the command
 palette open it.
+
+**Read state** is kept on each device as a cache and as the whole answer for a
+host that shares none ([Read state follows the person](#read-state-follows-the-person)).
+A client keeps it per host and per mode, because journal positions
+are each host's: a **baseline**, where the host's threads stood when this client
+first saw it (all of that is read, so a fresh client does not mark every old
+thread unread), and how far it has read each thread past the baseline. A thread
+reads unread when its last position is past both, or when the person marked it
+unread. Marked-unread entries are kept apart and never dropped; the read
+entries are capped at 5,000 per host and mode, the longest-standing dropped
+first. A client that held the earlier unscoped record takes its smallest
+cursor as the baseline: no thread it showed as read turns unread, and one the
+record had dropped reads as it did (unread) above the baseline, read below it.
+Chat's navigation read carries each thread's journal position, so a Chat
+client with no earlier record takes its baseline from the first such read. A
+first read that lists no activity sets the baseline at zero, so the first turn
+after it reads as unread instead of becoming the baseline.
+
+**Read state follows the person** (maintainer decision, 2026-12-13). Each host
+keeps how far its own person has read each thread, journaled forward-only as
+`thread.read-through@1`, and a Mark unread as `thread.marked-unread@1`. A later
+read from any of the person's windows or devices clears the mark. The host
+returns both on the list rows it already serves (`readThrough`, `markedUnread`):
+the mode navigation and bootstrap reads and the bounded thread list
+(`GET /api/thread-list`) the phone reads a computer through, and
+only to its local windows and the devices its person paired at any access level.
+A hub guest, a hub-introduced device and an agent grant get neither and keep
+their own state on the device. A thread reads unread when it is marked unread on
+the host, or when its lastSequence is past both the host's position and this
+device's own read cursor and baseline. A position is per host, because each
+host's journal numbers its own positions. A window posts a read when it opens a
+thread, from Mark as read and the Review page's mark-seen, and while a thread on
+screen moves. Opening a thread the host reports marked unread posts its read
+even when this window had already sent that position. It sends its moves to the
+host at most every 2 s, and the host journals at most one event per thread every
+5 s. A read that fails to reach the host is sent again, unless the person marked
+the thread unread meanwhile: sent after that mark, it would clear it. With a host that sends no
+`readThrough`, the device's own store decides, as before. A Code coordinator's
+project-report cursor stays per device.
 
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives
@@ -2940,7 +3034,8 @@ archived, a few long transcripts and 28 live runs). For each read the phone or
 a window makes (the three navigation reads, the first archived Code and Work
 pages, a Code thread's record, window and operation events, a Work thread and
 its newest-turns window, a Chat thread and its window, and the Chat and Work
-inbox bootstraps the phone's list loads)
+inbox bootstraps the phone's list loads, and the bounded thread list a phone
+that acts as the person reads instead)
 the budget names response bytes, SQLite statements and the query plan of every
 statement. Wall time is reported only, by the scheduled `scale-evidence`
 workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
@@ -2948,6 +3043,27 @@ maintainer raises a budget; a change that exceeds one fails until the
 maintainer approves the new value (maintainer decision, 2026-12-13). The first
 values were recorded from a measured run, and the maintainer approved them
 (maintainer decision, 2026-12-14).
+Budgets raised since then are set to exactly their measured value (maintainer
+decision, 2026-12-14: raised to the measured cost of Work read positions and
+read-state sync):
+
+| Read            | Measure    | Old     | New       | Why                                                          |
+| --------------- | ---------- | ------- | --------- | ------------------------------------------------------------ |
+| work-bootstrap  | bytes      | 642,048 | 714,779   | each Work thread's latest turn position in its activity list |
+| work-bootstrap  | bytes      | 714,779 | 759,579   | the person's read state on each runtime and activity row     |
+| work-bootstrap  | statements | 4,216   | 4,217     | the read-position lookup                                     |
+| code-bootstrap  | statements | 11,234  | 11,235    | the read-position lookup                                     |
+| code-navigation | statements | 9,829   | 9,830     | the read-position lookup                                     |
+| work-navigation | statements | 4,224   | 4,225     | the read-position lookup                                     |
+| chat-navigation | statements | 10      | 11        | the read-position lookup                                     |
+| thread-list     | bytes      | none    | 1,445,309 | first budget, with the person's read state on each row       |
+| thread-list     | statements | none    | 41,272    | first budget, including the read-position lookup per mode    |
+
+Each of these reads also records the plan of the read-position lookup
+(`SELECT thread_id, read_through, marked_unread FROM
+thread_read_position_projection WHERE mode = ?`), a search of
+`thread_read_position_projection_mode_idx` with and without planner statistics.
+
 They record the current cost, including the per-thread statements the Code and
 Work navigation reads still run; a change that lowers a measure may lower the
 budget in the same change.
@@ -3089,8 +3205,9 @@ failed provider turn. An interrupted, cancelled or completed turn, and a turn a
 fork or branch copied from its source, report no failure; nor does a Chat
 turn an edit replaced, even once the edit was rewound. A snoozed or put-away
 thread raises neither stop. A Chat or Code stop raises only while the thread is
-unread, as the "Turn finished" it replaces does; Work threads carry no read
-state. Every row names its stop: the Chat attempt, or the Work or Code turn.
+unread, as the "Turn finished" it replaces does; a Work thread's finished turn
+counts once the host reports its position, and a host that does not leaves Work
+quiet. Every row names its stop: the Chat attempt, or the Work or Code turn.
 A retry or a later turn that stops again names a new one, so it is announced
 even when no read saw the thread running in between. Each client remembers on
 its own device which stop it last announced, or showed in the thread the

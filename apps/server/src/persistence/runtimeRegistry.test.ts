@@ -426,6 +426,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "spend-ceilings",
       "thread-message-queue",
       "thread-folders",
+      "thread-read-positions",
       "replica-membership",
       "replica-artifacts",
     ]);
@@ -476,6 +477,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "spend-ceilings",
       "thread-message-queue",
       "thread-folders",
+      "thread-read-positions",
       "replica-membership",
       "replica-artifacts",
     ]);

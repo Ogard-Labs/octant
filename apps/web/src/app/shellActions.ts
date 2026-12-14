@@ -170,6 +170,8 @@ export type ShellActions = {
   readonly markChatThreadRead: ChatController["markThreadRead"];
   readonly markCodeFollowUp: CodeController["markFollowUp"];
   readonly markCodeThreadRead: CodeController["markThreadRead"];
+  readonly markWorkThreadRead: (threadId: string) => void;
+  readonly markWorkThreadUnread: (threadId: string) => void;
   readonly mergeProjectPullRequest: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,

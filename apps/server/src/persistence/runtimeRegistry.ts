@@ -51,6 +51,10 @@ import {
   ThreadMessageQueueProjection,
 } from "../messageQueue/threadMessageQueuePersistence";
 import { registerThreadFolderEvents, ThreadFolderProjection } from "./threadFolderProjection";
+import {
+  registerThreadReadPositionEvents,
+  ThreadReadPositionProjection,
+} from "./threadReadPositionProjection";
 import { registerProviderCloudSessionEvents } from "../cloud/providerCloudSessionStore";
 import {
   CONTEXT_COMPACTION_EVENT_NAMES,
@@ -1246,6 +1250,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerPullRequestReviewEvents(events);
   registerPullRequestGuideEvents(events);
   registerThreadFolderEvents(events);
+  registerThreadReadPositionEvents(events);
 
   const hostIdentityMigrations = createRuntimeHostIdentityMigrationRegistry(events);
   const agentRunProjection = new AgentRunProjection();
@@ -1319,6 +1324,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new SpendCeilingProjection())
       .register(new ThreadMessageQueueProjection())
       .register(new ThreadFolderProjection())
+      .register(new ThreadReadPositionProjection())
       .register(replicaMembershipProjection)
       .register(replicaArtifactProjection),
   };

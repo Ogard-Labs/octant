@@ -2,7 +2,7 @@ import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import { decodeProviderUsageLimitsSnapshot } from "@octant/contracts";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OutsideContentProvider } from "./OutsideContentNotice";
@@ -758,6 +758,44 @@ describe("ThreadComposer", () => {
     );
     expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Stop response" })).not.toBeInTheDocument();
+  });
+
+  it("stops the running turn on Mod+Period through the Stop button's own handler, and not in the code editor or while stopping is refused", () => {
+    const stop = { ariaLabel: "Stop response", onStop: vi.fn() };
+    const send = { ariaLabel: "Send message", onSend: vi.fn() };
+    const rendered = (sending: boolean, disabledReason?: string) => (
+      <ThreadComposer
+        input={<textarea aria-label="Message" className="composer-input" />}
+        row={{
+          actions: {
+            kind: "send-or-stop",
+            cellClassName: "surface__actions",
+            sending,
+            send,
+            stop: { ...stop, ...(disabledReason === undefined ? {} : { disabledReason }) },
+          },
+        }}
+      />
+    );
+    const { rerender } = render(rendered(true));
+    const message = screen.getByRole("textbox", { name: "Message" });
+    message.focus();
+
+    expect(fireEvent.keyDown(message, { key: ".", metaKey: true })).toBe(false);
+    expect(stop.onStop).toHaveBeenCalledTimes(1);
+
+    const editor = document.body.appendChild(document.createElement("div"));
+    editor.className = "monaco-editor";
+    const editorInput = editor.appendChild(document.createElement("textarea"));
+    fireEvent.keyDown(editorInput, { key: ".", metaKey: true });
+    editor.remove();
+    expect(stop.onStop).toHaveBeenCalledTimes(1);
+
+    rerender(rendered(true, "Stopping is unavailable for this response."));
+    expect(fireEvent.keyDown(message, { key: ".", metaKey: true })).toBe(true);
+    rerender(rendered(false));
+    expect(fireEvent.keyDown(message, { key: ".", metaKey: true })).toBe(true);
+    expect(stop.onStop).toHaveBeenCalledTimes(1);
   });
 
   it("submits the surrounding form when the surface owns submission", async () => {

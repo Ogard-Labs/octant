@@ -33,7 +33,11 @@ import {
 } from "../transcript/TranscriptHandoff";
 import "./composer-plan-usage.css";
 import { ComposerMenuActionProvider } from "./ComposerMenuActions";
-import { ComposerControlProvider, useComposerControlRegistry } from "./composerControlShortcuts";
+import {
+  ComposerControlProvider,
+  useComposerControl,
+  useComposerControlRegistry,
+} from "./composerControlShortcuts";
 import { sideWithRoom } from "../ui/base/popupSide";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ComposerStashControls } from "./ComposerStashControls";
@@ -616,6 +620,17 @@ function ComposerSendCell(props: {
   readonly saveDraft?: ReactNode;
 }) {
   const refused = sendRefused(props.actions.send, props.compactingNoteId);
+  // The window's Stop chord reaches the turn this composer is stopping, through
+  // the same handler as the button: the host's refusal applies unchanged.
+  const stopping = props.actions.kind === "send-or-stop" && props.actions.sending;
+  const stopAction = props.actions.kind === "send-or-stop" ? props.actions.stop : undefined;
+  useComposerControl("stop", () => {
+    if (!stopping || stopAction === undefined || stopAction.disabledReason !== undefined) {
+      return false;
+    }
+    stopAction.onStop();
+    return true;
+  });
   if (props.actions.kind === "send") {
     const { send } = props.actions;
     return (

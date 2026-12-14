@@ -176,6 +176,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "agentRunPersistence"
     | "codeSessionAuthority"
     | "windowAuthorityStore"
+    | "threadReadPositionService"
     | "onWindowRevoked"
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
@@ -1301,6 +1302,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
+      readPositions: (mode) => deps.threadReadPositionService.positions(mode),
       answeredElsewhere: deps.answeredElsewhere,
       ...(deps.proposeFindingLesson === undefined
         ? {}

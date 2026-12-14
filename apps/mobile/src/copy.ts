@@ -237,6 +237,10 @@ export const MOBILE_COPY = {
   usageNoAccounts: "No provider accounts are set up on this computer.",
   usageLimitReached: "Limit reached",
   usageOld: "From the last successful read",
+  usageWidgetSection: "Home Screen widget",
+  usageWidgetSwitch: "Show usage in the Home Screen widget",
+  usageWidgetHint:
+    "The widget shows each account's provider and the name you gave it, never an email address. It updates when you open Octant.",
   todosNew: "Add a to-do",
   todosOpen: "Open",
   todosDone: "Done",

@@ -11,7 +11,7 @@ import {
   type OctantKeybindingActionId,
 } from "@octant/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isApplePlatform } from "../platform";
+import { isApplePlatform, isDesktopApp } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -139,7 +139,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                 const chord = controller.keybindings.bindings.get(action.id);
                 const bound = chord === undefined ? "Not set" : describeChord(chord, apple);
                 const custom =
-                  chord !== undefined && formatChord(chord) !== defaultChordFor(action, apple);
+                  chord !== undefined &&
+                  formatChord(chord) !== defaultChordFor(action, apple, isDesktopApp());
                 const shadowed = isShadowedKeybinding(controller.keybindings, action.id);
                 const conflict = shadowed ? conflictingLabel(action) : undefined;
                 return (

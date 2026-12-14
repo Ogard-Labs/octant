@@ -351,6 +351,7 @@ import {
 } from "./inbox/loadAssignedLinearIssues";
 import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
 import {
+  collectFailedThreads,
   collectThreadAttentionSignals,
   collectThreadStops,
 } from "./notifications/collectThreadAttention";
@@ -447,6 +448,8 @@ import { settleBrowserOffer } from "./browser/browserPageStarts";
 import { useHomeShortcut } from "./shell/useHomeShortcut";
 import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
+import { registerNextWaitingOpener } from "./shell/nextWaitingNavigation";
+import { useThreadSequenceShortcuts } from "./shell/useThreadSequenceShortcuts";
 import { settingsCommandPages } from "./settings/octantSettingsNavigation";
 import {
   useSidePanelToggleShortcut,
@@ -716,6 +719,7 @@ import {
 import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
+import { createThreadReadSync } from "./threads/threadReadSync";
 import { coordinatorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
 import { readCoordinatorFilter, writeCoordinatorFilter } from "./shell/coordinatorFilter";
 import {
@@ -742,11 +746,13 @@ import { useAppleProjects } from "./apple/useAppleProjects";
 import { useThemeController } from "./theme/useThemeController";
 import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
 import { useWorkThreadNavigation } from "./work/useWorkThreadNavigation";
+import { createWorkReadCursorStore } from "./work/workReadCursors";
 import { resolveThreadExportClient } from "./thread/threadExport";
-import type {
-  ChatThreadNavigationItem,
-  SidebarNavigationDescriptorId,
-  ThreadProviderIdentity,
+import {
+  drawnThreadToOpen,
+  type ChatThreadNavigationItem,
+  type SidebarNavigationDescriptorId,
+  type ThreadProviderIdentity,
 } from "./shell/navigationModel";
 import {
   disconnectedRunningServicesClient,
@@ -2572,6 +2578,7 @@ function LaunchedShell(
     workThreadClient,
     workTurnClient,
     finishedReceiptClient,
+    threadReadPositionClient,
   } = launchedClients;
   const machineChanges = useMachineChangeFeed(machineChangeClient);
   // Which bundled plugins (GitHub, the board) the person has switched on,
@@ -2681,7 +2688,18 @@ function LaunchedShell(
       zen.exitZen();
     }
   }, [controller.settingsOpen, settingsAsSheet, zen.active, zen.exitZen]);
-  const chatReadCursorStore = useMemo(() => createChatReadCursorStore(), []);
+  // This window's reads go to the host that keeps them for its person, so a
+  // thread read here stops reading Ready for review in their other windows and
+  // on their phone. The stores below stay the cache and the whole answer for a
+  // host that sends no read state.
+  const threadReadSync = useMemo(
+    () => createThreadReadSync({ send: (request) => threadReadPositionClient.send(request) }),
+    [threadReadPositionClient],
+  );
+  const chatReadCursorStore = useMemo(
+    () => createChatReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   // The Chat bootstrap lists only active threads because it feeds the sidebar,
   // so the Thread Search overlay's Archived group is filled from the host's own
   // lifecycle-spanning Chat thread search instead.
@@ -2727,6 +2745,7 @@ function LaunchedShell(
     navigationRefreshMs: 0,
     changeRevision: machineChanges.chatNavigation,
     readCursorStore: chatReadCursorStore,
+    readSync: threadReadSync,
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
   });
@@ -2925,9 +2944,19 @@ function LaunchedShell(
       }),
     [props.launch.serverUrl, props.projectWindowCapability],
   );
+  const workReadCursorStore = useMemo(
+    () => createWorkReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   const workNavigation = useWorkThreadNavigation(workThreadClient, {
     navigationRefreshMs: 0,
     changeRevision: machineChanges.workNavigation,
+    readCursorStore: workReadCursorStore,
+    readSync: threadReadSync,
+    watchedThreadId:
+      activeMode === "work" && activeWorkThreadId !== undefined
+        ? String(activeWorkThreadId)
+        : undefined,
   });
   const githubClient = useMemo(() => {
     const synced = withGithubIssuesReadSync(githubTransport, setGithubIssuesReadAvailable);
@@ -3687,7 +3716,10 @@ function LaunchedShell(
   }
   // Read cursors are the window's, not a thread's: the sidebar's unread marks
   // have to agree no matter which thread's controller cleared them.
-  const codeReadCursorStore = useMemo(() => createCodeReadCursorStore(), []);
+  const codeReadCursorStore = useMemo(
+    () => createCodeReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   const codeThreadControllers = useMemo(() => createCodeThreadControllers(), []);
   // The window's own Code reader: the thread list, settings, and the commands
   // that create a thread. It deliberately binds to no thread, so no thread's
@@ -3697,6 +3729,7 @@ function LaunchedShell(
     navigationRefreshMs: 0,
     changeRevision: machineChanges.codeNavigation,
     readCursorStore: codeReadCursorStore,
+    readSync: threadReadSync,
   });
   const listedCodeThreads = useMemo(
     () => codeController.navigation.filter((thread) => thread.projectConversation !== true),
@@ -3803,17 +3836,53 @@ function LaunchedShell(
   );
   // The jump reads the signals the sidebar and Inbox already render, so it
   // opens exactly the threads they mark as waiting.
-  const nextWaiting = nextWaitingThread(attentionSignals, watchedThreadId);
-  const jumpToNextWaiting = (): void => {
-    if (nextWaiting === undefined) return;
+  const failedThreads = useMemo(
+    () =>
+      collectFailedThreads({
+        chatThreads: chatController.navigation,
+        workThreads: workNavigation.navigation,
+        codeThreads: codeController.navigation,
+      }),
+    [chatController.navigation, workNavigation.navigation, codeController.navigation],
+  );
+  const nextWaiting = nextWaitingThread(attentionSignals, watchedThreadId, failedThreads);
+  // True when it moved to another thread: with nothing waiting, or only the
+  // open thread, a send that goes on to the next thread stays where it is.
+  const jumpToNextWaiting = (): boolean => {
+    if (nextWaiting === undefined || nextWaiting.threadId === watchedThreadId) return false;
     openCommandThread({
       threadId: nextWaiting.threadId,
       title: nextWaiting.title,
       mode: nextWaiting.source,
       ...(nextWaiting.projectId === undefined ? {} : { projectId: nextWaiting.projectId }),
     });
+    return true;
   };
-  useJumpToWaitingShortcut(jumpToNextWaiting);
+  useJumpToWaitingShortcut(() => void jumpToNextWaiting());
+  const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
+  latestJumpToNextWaiting.current = jumpToNextWaiting;
+  useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
+  // Next, previous and numbered threads open the rows the sidebar draws, each
+  // in its own mode: Chat and Work share one list of both kinds.
+  useThreadSequenceShortcuts({
+    currentThreadId: watchedThreadId,
+    open: (threadId) => {
+      const thread = drawnThreadToOpen(
+        {
+          activeMode,
+          chat: chatController.navigation,
+          work: workNavigation.navigation,
+          code: codeController.navigation.map((candidate) => ({
+            threadId: String(candidate.threadId),
+            title: candidate.title,
+            projectId: String(candidate.projectId),
+          })),
+        },
+        threadId,
+      );
+      if (thread !== undefined) openCommandThread(thread);
+    },
+  });
 
   // Reply detail: the default and each thread's own level live in this host's
   // shell settings, so every window and paired device draws a thread alike.
@@ -7919,6 +7988,8 @@ function LaunchedShell(
       markChatThreadRead: chatController.markThreadRead,
       markCodeFollowUp: codeController.markFollowUp,
       markCodeThreadRead: codeController.markThreadRead,
+      markWorkThreadRead: workNavigation.markThreadRead,
+      markWorkThreadUnread: workNavigation.markThreadUnread,
       mergeProjectPullRequest,
       moveCodeThread: (threadId, projectId, options) => {
         // A follow-up started through the thread's own slot is scoped in

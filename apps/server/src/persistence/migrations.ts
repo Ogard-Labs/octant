@@ -3194,6 +3194,21 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 131,
+    name: "create_thread_read_position_projection",
+    sql: `
+      CREATE TABLE thread_read_position_projection (
+        thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0),
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        read_through INTEGER NOT NULL CHECK(read_through >= 0),
+        marked_unread INTEGER NOT NULL CHECK(marked_unread IN (0, 1)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version >= 1)
+      ) STRICT;
+      CREATE INDEX thread_read_position_projection_mode_idx
+        ON thread_read_position_projection (mode);
+    `,
+  },
+  {
+    version: 132,
     name: "create_agent_access_oauth_connection_store",
     // Apps signed in to an agent grant with OAuth, beside the direct keys'
     // hashes. A store, not a projection: the token hashes are in no event.

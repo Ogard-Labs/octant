@@ -4,6 +4,7 @@ import { decodeCodeThreadId } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import { couldNotDo } from "../shell/windowNotice";
 import type {
+  ThreadRestBatchItem,
   ThreadRestChange,
   ThreadRestRow,
   ThreadRestShellActions,
@@ -45,7 +46,7 @@ export function inverseThreadRestChange(
     case "unpin":
       return [{ kind: "pin" }];
     case "settle":
-      return [{ kind: "reopen" }];
+      return before?.pinned === true ? [{ kind: "reopen" }, { kind: "pin" }] : [{ kind: "reopen" }];
     case "mark-done":
       if (before?.completedAt === undefined) return [{ kind: "reopen" }];
       return before.pinned === true
@@ -202,5 +203,63 @@ export function runThreadRestChange(input: {
           .then(noteRefusal);
       },
     });
+  });
+}
+
+/**
+ * Sends one change to each selected thread, one after another, each through its
+ * own mode's command, and reports once: what was done, and which threads the
+ * host refused with its reason. One Undo then sends the inverse to the threads
+ * the host accepted, in the order they were chosen, so pins return in order.
+ */
+export async function runThreadRestBatch(input: {
+  readonly items: ReadonlyArray<ThreadRestBatchItem>;
+  readonly sequence: number;
+}): Promise<void> {
+  const accepted: Array<ThreadRestBatchItem> = [];
+  const refused: Array<{ readonly title: string; readonly message: string }> = [];
+  for (const item of input.items) {
+    const outcome = await senders(item.actions)[item.mode](item.threadId, item.change);
+    if (outcome.status === "ok") accepted.push(item);
+    else refused.push({ title: item.before?.title ?? "A thread", message: outcome.message });
+  }
+  const first = input.items[0];
+  if (first === undefined) return;
+  const notes = refused.map((entry) => `${entry.title}: ${entry.message}`);
+  if (accepted.length === 0) {
+    first.actions.setWindowNotice(couldNotDo(notes.join(" ")));
+    return;
+  }
+  const change = first.change;
+  const sendInverse = (item: ThreadRestBatchItem): Promise<RestOutcome> => {
+    const inverse = inverseThreadRestChange(item.change, item.before, new Date());
+    if ("kind" in inverse) return Promise.resolve({ status: "ok" });
+    return inverse.reduce<Promise<RestOutcome>>(
+      (previous, step) =>
+        previous.then((outcome) =>
+          outcome.status === "ok" ? senders(item.actions)[item.mode](item.threadId, step) : outcome,
+        ),
+      Promise.resolve({ status: "ok" }),
+    );
+  };
+  threadRestUndoStore.offer({
+    sequence: input.sequence,
+    title: `${DONE_TITLES[change.kind]} ${String(accepted.length)}${
+      refused.length === 0 ? "" : ` · ${String(refused.length)} refused`
+    }`,
+    detail: notes.length === 0 ? `${String(accepted.length)} threads` : notes.join(" "),
+    undo: () => {
+      void (async () => {
+        const undoRefused: Array<string> = [];
+        for (const item of accepted) {
+          const outcome = await sendInverse(item);
+          if (outcome.status === "refused") {
+            undoRefused.push(`${item.before?.title ?? "A thread"}: ${outcome.message}`);
+          }
+        }
+        if (undoRefused.length > 0)
+          first.actions.setWindowNotice(couldNotDo(undoRefused.join(" ")));
+      })();
+    },
   });
 }

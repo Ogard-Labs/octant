@@ -4509,6 +4509,21 @@ describe("useCodeController", () => {
     expect(closed.result.current.navigation[0]?.threadId).toBe(ids.thread);
   });
 
+  it("reads a host's first turn as unread when its first look listed no activity", async () => {
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    let activitySequence = 0;
+    const bootstrapRead = vi.fn(async () => bootstrap(1, activitySequence));
+    const client = fakeClient({ bootstrap: bootstrapRead });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ client, navigationRefreshMs: 10, readCursorStore }),
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.threadId).toBe(ids.thread));
+
+    activitySequence = 9;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
   it("keeps an unread worker report separate from the Project conversation’s own unread reply", async () => {
     const snapshot = bootstrap(1, 8);
     const activity = snapshot.activity[0];
@@ -4520,7 +4535,9 @@ describe("useCodeController", () => {
         activity: [{ ...activity, projectReportSequence: activity.lastSequence }],
       }),
     });
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    // A host seen for the first time reads as read; these threads moved after.
+    readCursorStore.seedBaseline(0);
     const { result } = renderHook(() => useCodeController({ client, readCursorStore }));
     await waitFor(() =>
       expect(result.current.navigation[0]).toMatchObject({
@@ -4544,7 +4561,9 @@ describe("useCodeController", () => {
     // one on screen whose snapshot has not arrived yet. A read cursor only
     // moves forward, so marking there spends the unread mark on a turn the
     // transcript never showed.
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    // A host seen for the first time reads as read; these threads moved after.
+    readCursorStore.seedBaseline(0);
     const snapshot = deferred<CodeThreadView>();
     const bootstrapRead = vi.fn(async () => bootstrap(1, 9));
     const client = fakeClient({
@@ -4622,7 +4641,9 @@ describe("useCodeController", () => {
     // A turn answered from a phone carries on under the same operation. The
     // transcript still holds the copy this view read, so the reply has not
     // been on screen and the row must keep saying Ready for review.
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    // A host seen for the first time reads as read; these threads moved after.
+    readCursorStore.seedBaseline(0);
     let activitySequence = 4;
     const turn = conversationTurn(
       "70000000-0000-4000-8000-000000000072",
@@ -6393,3 +6414,13 @@ describe("useCodeController moveThread choices", () => {
     expect(result.current.pendingDraft).toBe("keep my draft");
   });
 });
+
+function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
+  const entries = new Map<string, string>();
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => {
+      entries.set(key, value);
+    },
+  };
+}

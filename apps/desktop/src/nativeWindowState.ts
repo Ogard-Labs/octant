@@ -3,13 +3,7 @@ import { join } from "node:path";
 export const NATIVE_WINDOW_STATE_FILENAME = "octant-window-state.json";
 export const MINIMUM_WINDOW_SIZE = { width: 900, height: 600 } as const;
 export const DEFAULT_WINDOW_SIZE = { width: 1440, height: 900 } as const;
-/**
- * How much of a display's work area a window with no saved size takes. The
- * default size alone covered a sixth of a 3840 by 2160 display at 1x, and the
- * first thing a person did was drag it larger (maintainer, 2026-12-03). The
- * default size stays the floor, so a laptop's display is filled as before.
- */
-export const FIRST_WINDOW_SHARE = { width: 0.8, height: 0.85 } as const;
+const CENTERED_WINDOW_SHARE = { width: 0.8, height: 0.85 } as const;
 
 export interface WindowBounds {
   readonly x: number;
@@ -61,6 +55,7 @@ export async function flushNativeWindowState(
 interface CreateNativeWindowStateStoreOptions {
   readonly directory: string;
   readonly displays: readonly WindowBounds[];
+  readonly primaryWorkArea: WindowBounds;
   readonly files: NativeWindowStateFilePort;
   readonly uuid: () => string;
 }
@@ -86,7 +81,12 @@ export function createNativeWindowStateStore(
     load: async () => {
       const decoded = await readState(options.files, path);
       if (decoded === undefined) {
-        const generated = centeredNativeWindowState(options.displays, options.uuid());
+        const generated: NativeWindowState = {
+          schemaVersion: 1,
+          windowId: options.uuid(),
+          bounds: options.primaryWorkArea,
+          maximized: false,
+        };
         await save(generated);
         return generated;
       }
@@ -158,11 +158,11 @@ export function centeredNativeWindowState(
   const display = displays[0] ?? { x: 0, y: 0, width: 1440, height: 900 };
   const width = Math.min(
     display.width,
-    Math.max(DEFAULT_WINDOW_SIZE.width, Math.round(display.width * FIRST_WINDOW_SHARE.width)),
+    Math.max(DEFAULT_WINDOW_SIZE.width, Math.round(display.width * CENTERED_WINDOW_SHARE.width)),
   );
   const height = Math.min(
     display.height,
-    Math.max(DEFAULT_WINDOW_SIZE.height, Math.round(display.height * FIRST_WINDOW_SHARE.height)),
+    Math.max(DEFAULT_WINDOW_SIZE.height, Math.round(display.height * CENTERED_WINDOW_SHARE.height)),
   );
   return {
     schemaVersion: 1,

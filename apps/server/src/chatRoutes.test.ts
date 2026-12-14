@@ -100,6 +100,25 @@ describe("Chat routes", () => {
     expect(navigation).toHaveBeenCalledOnce();
   });
 
+  it("adds the host person's read position to the navigation rows of their own window", async () => {
+    const row = {
+      id: threadId,
+      title: "Replay",
+      providerInstanceId: threadFixture.providerInstanceId,
+      updatedAt: now,
+      lastSequence: 7,
+      followUpOpen: true,
+    };
+    const readPositions = () => new Map([[threadId, { readThrough: 5, markedUnread: true }]]);
+    const route = routeFixture({ navigation: vi.fn(() => ({ threads: [row] })) }, undefined, {
+      readPositions,
+    });
+    const own = await route(request("/api/chat/navigation"));
+    await expect(own?.json()).resolves.toEqual({
+      threads: [{ ...row, readThrough: 5, markedUnread: true }],
+    });
+  });
+
   it("rejects navigation queries instead of widening the read surface", async () => {
     const navigation = vi.fn(() => ({ threads: [] }));
     const route = routeFixture({ navigation });

@@ -1,16 +1,33 @@
 import type { ThreadAttentionSignal } from "./threadAttention";
 
 /**
- * Approvals and questions stop an agent cold, so they come before a finished
- * turn nobody has looked at. A failed or usage-limited turn is not here: the
- * host's thread listing reports it and it raises a notification, but it is a
- * stop, not a signal, so it is not in the jump order. A due follow-up is a
- * reminder, not a thread that is waiting.
+ * A thread whose row reads Failed, which the jump visits after the threads that
+ * ask the person something. It is a standing state read from the row, not a
+ * one-shot signal, so it never counts toward the badge or the Inbox.
  */
-const WAITING_PRIORITY: Partial<Record<ThreadAttentionSignal["reason"], number>> = {
+export type FailedWaitingThread = Pick<
+  ThreadAttentionSignal,
+  "threadId" | "title" | "source" | "projectId"
+>;
+
+/** What the jump opens: a signal, or a thread whose latest turn failed. */
+export type WaitingThreadTarget =
+  | ThreadAttentionSignal
+  | (FailedWaitingThread & { readonly reason: "turn-failed" });
+
+/**
+ * Approvals and questions stop an agent cold, so they come first, then a turn
+ * that failed (maintainer decision, 2026-12-13: Mod+Shift+J visits failed
+ * threads after the threads with questions), then a finished turn nobody has
+ * looked at. A usage-limited turn is not here: it is a wait for a reset, not
+ * something the person can act on now. A due follow-up is a reminder, not a
+ * thread that is waiting.
+ */
+const WAITING_PRIORITY: Partial<Record<WaitingThreadTarget["reason"], number>> = {
   "approval-required": 0,
   "question-asked": 1,
-  "turn-finished": 2,
+  "turn-failed": 2,
+  "turn-finished": 3,
 };
 
 /**
@@ -22,16 +39,19 @@ const WAITING_PRIORITY: Partial<Record<ThreadAttentionSignal["reason"], number>>
 export function nextWaitingThread(
   signals: ReadonlyArray<ThreadAttentionSignal>,
   currentThreadId: string | undefined,
-): ThreadAttentionSignal | undefined {
-  const strongest = new Map<string, ThreadAttentionSignal>();
-  for (const signal of signals) {
-    const rank = WAITING_PRIORITY[signal.reason];
-    if (rank === undefined) continue;
-    const held = strongest.get(signal.threadId);
+  failed: ReadonlyArray<FailedWaitingThread> = [],
+): WaitingThreadTarget | undefined {
+  const strongest = new Map<string, WaitingThreadTarget>();
+  const consider = (target: WaitingThreadTarget): void => {
+    const rank = WAITING_PRIORITY[target.reason];
+    if (rank === undefined) return;
+    const held = strongest.get(target.threadId);
     if (held === undefined || rank < (WAITING_PRIORITY[held.reason] ?? Infinity)) {
-      strongest.set(signal.threadId, signal);
+      strongest.set(target.threadId, target);
     }
-  }
+  };
+  for (const signal of signals) consider(signal);
+  for (const thread of failed) consider({ ...thread, reason: "turn-failed" });
   const ordered = [...strongest.values()].toSorted(
     (left, right) =>
       (WAITING_PRIORITY[left.reason] ?? Infinity) - (WAITING_PRIORITY[right.reason] ?? Infinity),
