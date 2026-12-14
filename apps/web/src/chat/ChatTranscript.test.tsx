@@ -2,7 +2,7 @@ import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { decodeProviderInstance } from "@octant/contracts";
+import { decodeProviderInstance, decodeUtcTimestamp } from "@octant/contracts";
 import { decodeChatThreadView } from "@octant/contracts/chat";
 import { decodeThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import type { PickerGroup } from "@octant/domain";
@@ -258,6 +258,34 @@ describe("ChatTranscript", () => {
       // Exceptional outcomes stay visible; successful replies speak for themselves.
       /Please summarize this\.\s*diagram\.png[\s\S]*Interrupted[\s\S]*Context handoff[\s\S]*model-a[\s\S]*model-b[\s\S]*Here is the summary\./,
     );
+  });
+
+  it("shows a steered message inside its turn after the reply, headed Sent while the turn ran", () => {
+    const view = viewFixture();
+    render(
+      <ChatTranscript
+        view={{
+          ...view,
+          turns: view.turns.map((turn) => ({
+            ...turn,
+            steeredMessages: [
+              {
+                messageId: "00000000-0000-4000-8000-000000000901",
+                body: "Keep it short.",
+                steeredAt: decodeUtcTimestamp(now),
+              },
+            ],
+          })),
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText("Your message, sent while the turn ran")).toHaveTextContent(
+      "Sent while the turn ran",
+    );
+    expect(screen.getByText("Keep it short.")).toBeVisible();
+    const content = screen.getByRole("list", { name: "Chat transcript" });
+    expect(content.textContent).toMatch(/Here is the summary\.[\s\S]*Keep it short\./);
   });
 
   it("closes a completed turn with how long it took", () => {

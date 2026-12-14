@@ -3150,6 +3150,37 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 128,
+    name: "keep_push_failure_category_in_recent_deliveries",
+    // The receipt already carried why a notification failed; the projection
+    // dropped it. Rows made before this are rebuilt from the journal.
+    sql: `
+      ALTER TABLE push_delivery_recent ADD COLUMN failure_category TEXT
+        CHECK(failure_category IS NULL OR length(trim(failure_category)) > 0);
+      DELETE FROM projection_checkpoints WHERE projection_name = 'push-delivery-recent';
+    `,
+  },
+  {
+    version: 129,
+    name: "keep_last_push_delivery_without_a_thread",
+    // A test notification and the held-back summary name no thread, so the
+    // phone's Inbox never lists them, but they are a device's last result on
+    // the desktop: without them a phone tested after registering read "No
+    // notification sent yet". One row per device; rebuilt from the journal.
+    sql: `
+      CREATE TABLE push_delivery_last_without_thread (
+        host_id TEXT NOT NULL CHECK(length(trim(host_id)) > 0),
+        device_id TEXT NOT NULL CHECK(length(trim(device_id)) > 0),
+        outcome TEXT NOT NULL CHECK(outcome IN ('delivered', 'failed', 'rate-limited')),
+        failure_category TEXT CHECK(failure_category IS NULL OR length(trim(failure_category)) > 0),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0),
+        PRIMARY KEY (host_id, device_id)
+      ) STRICT;
+      DELETE FROM projection_checkpoints WHERE projection_name = 'push-delivery-recent';
+    `,
+  },
+  {
+    version: 130,
     name: "keep_direct_wake_reports",
     sql: `
       CREATE TABLE direct_wake_report (

@@ -26,12 +26,12 @@ export function createDirectPushDeliveryTransport(
       if (!options.pushSender.enabled()) {
         return { kind: "failed", retryable: false, category: "provider-unavailable" };
       }
-      const outcome = await options.sender.send({
+      const result = await options.sender.sendDetailed({
         platform: destination.platform,
         token: destination.token,
         message,
       });
-      switch (outcome) {
+      switch (result.outcome) {
         case "accepted":
           return { kind: "delivered" };
         case "destination-gone":
@@ -39,7 +39,7 @@ export function createDirectPushDeliveryTransport(
         case "unavailable":
           return { kind: "failed", retryable: false, category: "provider-unavailable" };
         case "failed":
-          return { kind: "failed", retryable: true, category: "platform-failed" };
+          return { kind: "failed", retryable: true, category: result.reason };
       }
     },
   };

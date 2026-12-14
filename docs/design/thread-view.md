@@ -1876,8 +1876,9 @@ completion, or authority from the subagent group.
 ## Message queue and Stop
 
 While a turn runs, its composer keeps a send action that says what it will do
-(**Queue message** in Chat; in Work and Code **Send into the running turn** or
-**Queue for the next turn**, by this client's **While a turn runs** setting)
+(**Send into the running turn** or **Queue for the next turn** in Chat, Work
+and Code, by this client's **While a turn runs** setting; maintainer decision,
+2026-12-13 for Chat)
 and shows a
 **Stop turn** control beside it; that control stays disabled until the host has
 admitted the turn. The idle action
@@ -1891,7 +1892,7 @@ its last line). Each waiting message is drawn where it will be sent: a
 person's bubble at the trailing edge, at the sent bubble's measure and type,
 with a dashed edge and no fill while it waits, and always shown. Under each
 bubble, at its trailing edge, one quiet row says what the message waits on
-and holds its controls. Work and Code offer **Send now** with the send arrow
+and holds its controls. Chat, Work and Code offer **Send now** with the send arrow
 when the queue is free. Edit, Move up, Move down and Remove are icon buttons
 with labels and tooltips. For multiple messages the move controls appear on
 hover and keyboard focus, and stay visible on touch. Edit turns the bubble
@@ -1920,6 +1921,8 @@ on the computer and on the phone, each through its own Deny; the first whose
 runtime takes a reason gets the message as its reason, and a message the
 runtime took that way is not sent again, though it still closes the waiting
 secret card, as a reason the runtime took from the card's own field does.
+A Chat message sent now declines no approval card; it closes only the waiting
+secret card, as before (maintainer decision, 2026-12-13).
 Otherwise the message follows the
 declines once. A message with files or added context passes no reason. If a
 denial is refused, a new approval arrives meanwhile, or the draft changed,
@@ -1929,10 +1932,10 @@ queued message the queue sends later, a routine and a host service decline
 nothing.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
-only, what a Work or Code message sent during a turn does: **Steer** (the
+only, what a Chat, Work or Code message sent during a turn does: **Steer** (the
 default) offers it to the running turn where its runtime steers, **Queue**
 keeps it for the next turn (maintainer decision D1, 2026-11-26). The other
-send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends) does the other for one message. In a Work
+send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends) does the other for one message. In a Chat, Work
 or Code thread's composer, **Send the first queued message now**
 (`Mod+Shift+Enter` by default) sends the first message **Send now** could send,
 through the same command; with none, the chord is the other send. **Edit the
@@ -1943,15 +1946,14 @@ Keybindings. The host never learns the setting; each
 message it holds says only whether it waits ("Waits for the next turn" in the
 queue). A message sent to steer while an earlier one waits goes into the
 running turn ahead of it; the waiting ones keep their order for the next turn.
-Each waiting Work or Code message has **Send now**, which moves it to the
+Each waiting Chat, Work or Code message has **Send now**, which moves it to the
 front of the messages that can still move, but never ahead of one already on
 its way or offered to the running turn, and lets it steer the running turn
 under the same checks as any message; a message its runtime refused before is
 asked again. A host from before Send now rejects the command, and the client
 shows that as a refusal asking to update the computer's Octant, never as a
 lost request that blocks the composer. On a paused or held queue the host refuses Send now with the
-pause or hold reason, so the person resumes first; Chat, which never steers,
-does not offer it. A host from before this choice refuses the unknown field,
+pause or hold reason, so the person resumes first. A host from before this choice refuses the unknown field,
 and the client then sends the message once more without it, so it may steer,
 and says so. The send button names Steer or Queue only while a turn runs; with
 no turn running and messages still queued, or the queue paused or held, it
@@ -1959,19 +1961,21 @@ reads **Queue message**, and the message is queued without the setting, so it
 may steer the first turn after Resume. A browser that blocks storage reads the
 setting as Steer, and a choice made there lasts for the window only.
 
-In Work and Code a message sent while the turn runs is steered into that
-turn where its runtime steers (maintainer decision, 2026-11-21;
+In Chat, Work and Code a message sent while the turn runs is steered into that
+turn where its runtime steers (maintainer decision, 2026-11-21; Chat:
+maintainer decision, 2026-12-13;
 [Architecture](../architecture.md#persistence)): it passes through the queue,
 leaves it once the runtime takes it, and shows inside the running turn, after
 its reply, as the person's message headed "Sent while the turn ran", with its
-time. The phone's Work and Code transcripts show it the same way, in the
+time. The phone's Chat, Work and Code transcripts show it the same way, in the
 person's message bubble under the same heading. The queue shows no separate
 steered state, since its read lists only messages still waiting. While the
 runtime has not yet taken it, that one message shows "Sending into the
 running turn" and cannot be edited, removed or
 moved; the rest of the queue stays usable. A transcript read afresh shows it
 at once, and so does an open desktop transcript, without losing the reply
-streamed so far: a Work transcript reads the running turn again, and a Code
+streamed so far: a Work transcript reads the running turn again, a Chat transcript reads the
+thread again when the message leaves the queue, and a Code
 transcript takes in the message alone when it leaves the queue. An open Code
 view that loaded the thread settled picks up a turn started elsewhere once the
 thread list's activity for the thread moves, a turn that already finished

@@ -74,6 +74,20 @@ answer reports the turn `running`; a bare `interrupted` still counts as
 answered. Home's Needs you, the command palette, and the open Code thread
 all read Code answers this way.
 
+## Thread list for paired devices
+
+`GET /api/thread-list` is the person's own read of one computer's threads across
+Chat, Work and Code, for a person-paired device (maintainer decision,
+2026-12-13). With no query it returns every active and snoozed thread, a settled
+thread that runs or waits on the person included, by the same `threadShelf`
+policy. It adds the newest 300 settled threads plus every thread settled in the
+last 48 hours, and `olderSettled` (the count left and a cursor).
+`shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time,
+newest first. `modes=` narrows to some modes. Runtime, review and pull request
+facts are filled for the current shelf only. More than 20,000 current rows
+answers the newest with `truncated`. The read composes the modes' own listing
+reads on the host, so it saves bytes and round trips, not host time.
+
 ## Stopping a Code turn
 
 Every Code Stop, including the terminal client's, uses a fresh operation ID.

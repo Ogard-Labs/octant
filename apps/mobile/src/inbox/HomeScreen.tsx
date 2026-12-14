@@ -17,6 +17,7 @@ import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { useFollowThreadList } from "./useFollowThreadList";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
@@ -48,6 +49,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const { colors } = useTheme();
   const { hosts, hostsLoaded, health } = useMobileSession();
   const { rows, loading, refreshIfStale } = useMobileThreads();
+  useFollowThreadList();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });
   useFocusEffect(
     useCallback(() => {

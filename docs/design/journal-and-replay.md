@@ -876,8 +876,7 @@ ls-remote` against the thread's remote and the GitHub reads they already
   as recovery. Hidden windows stop recovery timers. In-memory approval
   services publish both creation and settlement, including expiry and
   cancellation; the notice carries no approval body or authority. A notice
-  arriving during a read earns one trailing read. Consumers without the
-  Machine feed retain their bounded polling fallback. A running turn's start time and latest step (a tool name and one
+  arriving during a read earns one trailing read. Consumers without the Machine feed retain their bounded polling fallback. A device the host says acts as its own person (a phone or browser it paired at Full) may follow the same feed over the remote listener (maintainer decision, 2026-12-13). The frames stay metadata only (topics, sequence and epoch, never a thread, Project or body), so they say nothing its own list reads would not. The stream ends with the device session (a revoke, expiry or lock) and when the client leaves the foreground. A host holds at most eight remote followers and answers a ninth busy (503), so local windows keep their slots. Every other device session and every agent grant is refused (403) and keeps its bounded polling. A paired device re-reads a list at most once per five seconds per computer while notices keep coming; the first notice is read at once. No answer is compressed. A running turn's start time and latest step (a tool name and one
   redacted, truncated argument, or a wait on approval or an answer) ride on the
   same Chat, Work, and Code navigation rows as `executing`, optional and absent
   together outside a live turn. They are held in memory by one process-local

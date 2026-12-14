@@ -17,10 +17,20 @@ else {
 let forgotten = Set(raw["forgottenHosts"] as? [String] ?? [])
 let parsed = DirectNotificationParser.parse(
   octant: octant, title: title, body: body, forgottenHosts: forgotten)
+// An alert about the thread already on screen: the app lists it without a banner.
+if let link = raw["isAbout"] as? [String: String],
+  let deepLink = link["deepLink"], let hostId = link["hostId"], let threadId = link["threadId"]
+{
+  let about = DirectNotificationParser.isAbout(
+    deepLink: deepLink, hostId: hostId, threadId: threadId)
+  FileHandle.standardOutput.write(Data("{\"about\":\(about)}\n".utf8))
+  exit(0)
+}
 let output: [String: String] =
   parsed.map {
     [
       "status": "parsed",
+      "category": $0.category ?? "",
       "hostId": $0.hostId,
       "kind": $0.kind,
       "title": $0.title,

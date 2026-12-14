@@ -1883,7 +1883,7 @@ fonts into a frame. Bytes are
 sniffed as PNG, JPEG, GIF, or WebP; SVG is refused because an SVG file is
 markup a sniff cannot tell from other text, and inline SVG already serves
 vector art. Each image is capped at 3 MiB and a design at 5 MiB, which keeps
-the base64 response inside the remote gateway's 8 MiB. The renderer replaces
+the base64 response inside the remote gateway's 32 MiB answer limit (maintainer decision, 2026-12-13). The renderer replaces
 each literal reference with a `data:` image before writing the page, so the
 frame still loads nothing; an image that is loading, missing, refused, too
 large, not an image, or changed since this version draws a labelled
@@ -2043,7 +2043,7 @@ reference); an image past that draws the labelled placeholder, the file says how
 many were left out, and so does the result (`imagesLeftOut`). The whole file is
 at most 7 MiB (`CANVAS_HTML_FILE_MAX_BYTES`) measured as the JSON string the
 answer carries it in, where a newline, quote, backslash, or control character
-takes two to six bytes, so the answer fits the 8 MiB a paired device is served;
+takes two to six bytes, so the answer fits the 32 MiB a paired device is served;
 past that it is refused as `too-large`.
 The surface's status line says what happened, and when the file holds design
 markup, that the markup is included as written. An image block that names a
@@ -2188,7 +2188,7 @@ Declared
 images are resolved under the version's provenance and written in as `data:`
 images: every image once, and a repeated reference only while the page's
 images stay within the design's 5 MiB as base64, after which it draws a
-placeholder, so the page fits the remote gateway's 8 MiB rather than arriving
+placeholder, so the page fits the remote gateway's 32 MiB rather than arriving
 cut short. The remote gateway forwards that one path as a pre-auth route,
 because a frame's load carries neither the session proof nor Octant's
 headers and the ticket is its whole authority, and serves the page under the

@@ -10,6 +10,7 @@ import {
 } from "@octant/contracts";
 import {
   listMobileInbox,
+  readMobileHostInbox,
   loadMobileChatThread,
   normalizeMobileInbox,
   changeMobileChatProvider,
@@ -337,6 +338,37 @@ describe("mobileInboxClient", () => {
     expect(fetch).toHaveBeenCalledTimes(6);
     // This computer answers no Chat run states, and still lists its Chats.
     expect(rows.find((row) => row.mode === "chat")?.lastSequence).toBeUndefined();
+  });
+
+  it("lists the asks of only the modes a narrowed thread list read covers", async () => {
+    const ask = (mode: string, threadId: string) => ({
+      mode,
+      threadId,
+      threadTitle: `${mode} thread`,
+      text: "Approve?",
+      requestedAt: now,
+    });
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async ({ path }: { path: string }) => {
+        if (path === "/api/thread-list")
+          return Response.json({ version: 1, shelf: "current", rows: [] });
+        if (path === "/api/pending-requests") {
+          return Response.json({
+            requests: [],
+            asks: [ask("chat", "chat-1"), ask("code", "code-1")],
+          });
+        }
+        return new Response("missing", { status: 404 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const narrowed = await readMobileHostInbox(transport, {
+      threadList: true,
+      modes: new Set(["code"]),
+    });
+    expect(narrowed.rows.map((row) => `${row.mode}:${row.threadId}`)).toEqual(["code:code-1"]);
+    const everything = await readMobileHostInbox(transport, { threadList: true });
+    expect(everything.rows).toHaveLength(2);
   });
 
   it("gives a Chat and a Code row the position and run state its computer reports", async () => {

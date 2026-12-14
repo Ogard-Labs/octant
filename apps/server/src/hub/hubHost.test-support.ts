@@ -718,6 +718,10 @@ export async function startHubTestHost(input: {
       directSent.push(sendInput);
       return input.sendOutcome?.() ?? ("accepted" as const);
     },
+    sendDetailed: async (sendInput: DirectPushSendInput) => {
+      directSent.push(sendInput);
+      return { outcome: "accepted" as const };
+    },
   };
   const push = new PushService({
     state,

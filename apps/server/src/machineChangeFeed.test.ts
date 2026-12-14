@@ -578,6 +578,25 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
+  it("a message steered into a Chat turn refreshes the Chat thread list, not the Work one", async () => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+    feed.publishCommitted({
+      events: [
+        {
+          aggregateType: "thread-message-steering",
+          eventName: "thread.message-steered@1",
+          payload: { kind: "thread-message-steered", mode: "chat" },
+        },
+      ],
+    });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { kind: "changed", topics: ["chat-navigation"] },
+    });
+    controller.abort();
+  });
+
   it("refreshes work lists when a subagent's usage-limit auto-resume is scheduled, cancelled, or settled", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
@@ -641,6 +660,29 @@ describe("MachineChangeFeed", () => {
         ],
       },
     });
+    controller.abort();
+  });
+
+  it("holds at most eight remote followers and frees a slot when one lets go", () => {
+    const feed = new MachineChangeFeed();
+    const releases = Array.from({ length: 8 }, () => feed.reserveRemoteFollower());
+    expect(releases.every((release) => release !== undefined)).toBe(true);
+    expect(feed.reserveRemoteFollower()).toBeUndefined();
+    releases[0]?.();
+    // Letting go twice never frees a second slot.
+    releases[0]?.();
+    expect(feed.reserveRemoteFollower()).toBeDefined();
+    expect(feed.reserveRemoteFollower()).toBeUndefined();
+  });
+
+  it("keeps local windows able to subscribe while eight remote followers hold the feed", async () => {
+    const feed = new MachineChangeFeed();
+    for (let i = 0; i < 8; i += 1) feed.reserveRemoteFollower();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+    const next = stream.next();
+    feed.publish(["code-navigation"]);
+    expect((await next).value).toMatchObject({ kind: "changed", topics: ["code-navigation"] });
     controller.abort();
   });
 

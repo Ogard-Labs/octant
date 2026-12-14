@@ -133,6 +133,9 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
+import { useKeptThreadPage } from "./thread/useKeptThreadPage";
+import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
+import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
 import { JumpToLatest } from "./thread/JumpToLatest";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { liveReadingPositions, type ReadingPosition } from "./thread/readingPositions";
@@ -142,6 +145,8 @@ import { ResumeBar, type ResumeOffer } from "./thread/ResumeBar";
 import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { nextThreadNeedingYou } from "./inboxFilters";
+import { NextThreadBar, useJustAnswered } from "./NextThreadBar";
 import { useOutbox } from "../outbox/OutboxContext";
 import { WaitingMessages } from "../outbox/WaitingMessages";
 import { QueuedMessages } from "./thread/QueuedMessages";
@@ -156,6 +161,9 @@ import { useThreadTurnActions } from "./thread/useThreadTurnActions";
 import { useWorkThread } from "./thread/useWorkThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useMobileShare } from "../share/ShareContext";
+import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
+import { useForegroundThread } from "../notifications/useForegroundThread";
+import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
   MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
@@ -194,6 +202,11 @@ export interface ThreadScreenProps {
   readonly inspectorHost?: ThreadInspectorHost | undefined;
   /** When at the root of the iPad/tablet workbench stage, draws the quiet stage header bar. */
   readonly stageBar?: StageBarControls | undefined;
+  /**
+   * False while a page pushed over the thread (Settings, a pull request) keeps
+   * it mounted but out of sight. Defaults to true.
+   */
+  readonly onScreen?: boolean | undefined;
 }
 
 export function ThreadScreen(props: ThreadScreenProps) {
@@ -227,6 +240,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const {
     drafts,
     isScratchProject,
+    keptPages,
     lastStanding: standingKept,
     noteStanding,
     projectFor,
@@ -290,6 +304,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
             return current;
           });
         }
+      }),
+    [draftKey, drafts],
+  );
+  // The kept drafts are read after the app starts, which a thread opened from a
+  // notification can beat: the words arrive later, and only into an empty composer.
+  const promptNow = useRef(prompt);
+  promptNow.current = prompt;
+  useEffect(
+    () =>
+      drafts.onChange(() => {
+        const kept = drafts.read(draftKey);
+        if (kept === "" || promptNow.current !== "") return;
+        promptNow.current = kept;
+        setPrompt(kept);
+        setSelectedFileMentions(pruneFileMentionPaths(kept, drafts.readFileMentions(draftKey)));
       }),
     [draftKey, drafts],
   );
@@ -1275,6 +1304,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
     projectId: workCitedProjectId,
     checkoutId: codeCitedCheckoutId,
   });
+  // Saved while read, and drawn from the saved page while the computer is out of reach.
+  const livePage = useMemo(() => {
+    if (selected === undefined) return undefined;
+    if (selected.mode === "chat")
+      return chat.view === undefined ? undefined : ({ mode: "chat", view: chat.view } as const);
+    if (selected.mode === "work")
+      return work.turns === undefined ? undefined : ({ mode: "work", turns: work.turns } as const);
+    return code.conversation === undefined
+      ? undefined
+      : ({ mode: "code", conversation: code.conversation } as const);
+  }, [chat.view, code.conversation, selected, work.turns]);
+  const unreachable = transport === undefined || hostHealthIsStale(selected?.hostId ?? "", health);
+  const saved = useKeptThreadPage({
+    selected,
+    keptPages: offlineDemo ? undefined : keptPages,
+    live: livePage,
+    unreachable,
+  });
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
@@ -1292,18 +1339,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(offlineDemo || transport === undefined || !standing.actsAsHostPerson || watchingOnly
       ? {}
       : { toolRecordsTransport: transport }),
-    allowProductMutations: staleGate.allowProductMutations,
-    chat,
-    codeConversation: code.conversation,
+    // A saved page is read: nothing on it can be acted on.
+    allowProductMutations: saved.shown === undefined && staleGate.allowProductMutations,
+    chat: saved.shown?.mode === "chat" ? { ...chat, view: saved.shown.view } : chat,
+    codeConversation: saved.shown?.mode === "code" ? saved.shown.conversation : code.conversation,
     modelOptions: models.options,
     providerDirectory: models.providerDirectory,
-    ...(offlineDemo || transport === undefined || selected?.mode !== "code"
+    ...(offlineDemo ||
+    transport === undefined ||
+    selected?.mode !== "code" ||
+    saved.shown !== undefined
       ? {}
       : { onOpenReview: () => openPanes("review") }),
-    ...(citedFilesReady ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) } : {}),
+    ...(citedFilesReady && saved.shown === undefined
+      ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) }
+      : {}),
     replyDetail,
-    turnActionsFor: turnActions.actionsFor,
-    workTurns: work.turns,
+    turnActionsFor: saved.shown === undefined ? turnActions.actionsFor : () => [],
+    workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
   });
   // A search hit lands on its turn once that turn has been read.
   const focusIndex = transcriptRows.findIndex((row) => row.focused);
@@ -1355,6 +1408,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setViewFloating(false);
     setSurface("chat");
   }, [props.focusNonce, props.focusTurnId]);
+  // The thread on screen is named to the push module, so a completion about it
+  // is listed without a banner; an approval about it still shows one.
+  const openThreadId = selected?.threadId;
+  useForegroundThread(mobileNotificationPort, hostId, openThreadId, props.onScreen !== false);
+  // Review and Reply on a notification only move attention: Review shows the
+  // end of the thread, where the cards above the composer stand untouched, and
+  // Reply puts the cursor in the composer. Nothing is answered or sent.
+  const [composerFocusRequest, setComposerFocusRequest] = useState(0);
+  useEffect(() => {
+    if (hostId === undefined || openThreadId === undefined) return;
+    return threadEntryFocus.subscribe({ hostId, threadId: openThreadId }, (focus) => {
+      if (focus === "composer") setComposerFocusRequest((count) => count + 1);
+      else void listRef.current?.scrollToEnd({ animated: true });
+    });
+  }, [hostId, openThreadId]);
   useEffect(() => {
     if (focusIndex < 0 || focusToken === undefined) return;
     if (landed.current === focusToken) return;
@@ -1440,10 +1508,54 @@ export function ThreadScreen(props: ThreadScreenProps) {
       void turnControl.stop();
     }
   };
+  // A thread with no page of its own is read again when its computer returns.
+  // Another thread or transport changes `refresh`, which reads above.
+  const lastReach = useRef({ refresh, unreachable });
+  // The live page replaces every row, and the list loses its end doing so while
+  // a message waits below (seen on a Work thread), so a reader there is put back.
+  const followReturn = useRef(false);
+  useEffect(() => {
+    const before = lastReach.current;
+    lastReach.current = { refresh, unreachable };
+    if (before.refresh !== refresh) followReturn.current = false;
+    else if (before.unreachable && !unreachable && livePage === undefined) {
+      followReturn.current = !awayFromEnd;
+      void refresh();
+    }
+  }, [awayFromEnd, livePage, refresh, unreachable]);
+  useEffect(() => {
+    if (!followReturn.current || livePage === undefined) return;
+    followReturn.current = false;
+    void listRef.current?.scrollToEnd({ animated: false });
+  }, [livePage]);
+  const nextThread = useMemo(
+    () =>
+      nextThreadNeedingYou(allThreadRows, selected, {
+        reachable: (id) => {
+          const known = health.find((entry) => entry.hostId === id);
+          return known === undefined || known.kind === "ready";
+        },
+      }),
+    [allThreadRows, health, selected],
+  );
+  const justAnswered = useJustAnswered(
+    selected === undefined
+      ? undefined
+      : allThreadRows.find(
+          (row) =>
+            row.hostId === selected.hostId &&
+            row.mode === selected.mode &&
+            row.threadId === selected.threadId,
+        ),
+  );
+  const onOpenThread = props.onOpenThread;
   useThreadKeyboardShortcuts(
     {
+      nextWaitingThread: nextThread === undefined ? undefined : () => onOpenThread(nextThread),
       toggleInspector:
-        offlineDemo || transport === undefined ? undefined : () => setPanesOpen(!panesOpen),
+        offlineDemo || transport === undefined || saved.shown !== undefined
+          ? undefined
+          : () => setPanesOpen(!panesOpen),
       stopTurn: triggerStop,
       send: triggerSubmit,
     },
@@ -1451,7 +1563,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // or Command-Return there would send this one's draft.
     props.stageBar?.onCloseBeside === undefined,
   );
-  const hasStageBar = props.stageBar !== undefined;
+  // On the workbench the bar floats over the transcript, which scrolls under
+  // it. The Next bar sits in the page's flow, so while it shows the page makes
+  // room for the floating bar and the transcript starts below the Next bar:
+  // on an iPad the floating bar covered the Next bar and took its taps.
+  const nextShown = nextThread !== undefined && !fullView;
+  const underStageBar = props.stageBar !== undefined && !nextShown;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const styles = useMemo(
     () =>
@@ -1468,8 +1585,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
         content: {
           paddingLeft: mobileSpacing.md,
           paddingRight: mobileSpacing.md,
-          // On the workbench the bar floats over the transcript, which starts below it.
-          paddingTop: !hasStageBar
+          // Under the floating bar the transcript starts below it.
+          paddingTop: !underStageBar
             ? mobileSpacing.sm
             : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           paddingBottom: mobileSpacing.xl,
@@ -1574,7 +1691,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         listEnds: { gap: mobileSpacing.sm },
         floatingView: {
           position: "absolute",
-          top: !hasStageBar
+          top: !underStageBar
             ? mobileSpacing.sm
             : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           right: mobileSpacing.md,
@@ -1608,7 +1725,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           fontWeight: "500",
         },
       }),
-    [colors, hasStageBar, stageBarTopInset],
+    [colors, stageBarTopInset, underStageBar],
   );
 
   const inspectorPanel =
@@ -1759,7 +1876,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
-  const headerActions: ReadonlyArray<ScreenHeaderAction> =
+  const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
     offlineDemo || transport === undefined
       ? []
       : [
@@ -1885,6 +2002,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
             testID: "mobile-thread-details-open",
           },
         ];
+  // A saved page offers no view that needs its computer. The linked pull
+  // request has a saved page of its own, where the link names it whole.
+  const headerActions = everyHeaderAction.filter(
+    (action) =>
+      saved.shown === undefined ||
+      (action.testID === "mobile-thread-pull-request-open" &&
+        props.onOpenPullRequest !== undefined &&
+        selected.pullRequests?.projectId !== undefined &&
+        selected.pullRequests.repositoryOwner !== undefined &&
+        selected.pullRequests.repositoryName !== undefined),
+  );
 
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
@@ -1900,9 +2028,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
         ) : (
           <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
         )}
-        {props.stageBar !== undefined && fullView ? (
+        {props.stageBar !== undefined && (fullView || nextShown) ? (
           <View style={{ height: (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT }} />
         ) : null}
+        {nextThread === undefined || fullView ? null : (
+          <NextThreadBar
+            answered={justAnswered}
+            next={nextThread}
+            onOpen={() => onOpenThread(nextThread)}
+          />
+        )}
 
         {/* A view replaces the transcript, so while one is open a single chip
           leads back; the views themselves are chosen in the views and panes
@@ -2384,6 +2519,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {/* Everything at the foot rides on the keyboard together. */}
         <KeyboardRoom leaves={insets.bottom}>
           <View style={styles.composerColumn}>
+            {/* Outside the transcript, which opens at its newest turn. */}
+            {saved.shown !== undefined && saved.savedAt !== undefined ? (
+              <Text
+                style={[styles.connectionStatus, { marginHorizontal: mobileSpacing.md }]}
+                testID="mobile-thread-saved-page"
+              >
+                {MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
+              </Text>
+            ) : null}
             {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting ? (
               <Text
                 accessibilityLiveRegion="polite"
@@ -2683,6 +2827,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     !busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined
                   }
                   editable={composerEditable}
+                  focusRequest={composerFocusRequest}
                   footerHint={unreached ? undefined : composerAccess.reason}
                   modelDriverKind={selectedModel?.driverKind}
                   modelLabel={modelLabel}
@@ -2738,6 +2883,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   !busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined
                 }
                 editable={composerEditable}
+                focusRequest={composerFocusRequest}
                 footerHint={unreached ? undefined : composerAccess.reason}
                 {...(levelLabel === undefined
                   ? {}

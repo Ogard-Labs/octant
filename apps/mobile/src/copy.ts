@@ -342,6 +342,12 @@ export const MOBILE_COPY = {
   attachFromLibrary: "Choose photo",
   attachFromFiles: "Choose file",
   needsAttention: "Needs you",
+  showOlderSettled: (count: number) => `Show older settled (${count.toLocaleString("en-US")})`,
+  archivedThreads: "Archived",
+  archivedNone: "Nothing archived here. The archive is read on the computer.",
+  archivedMore: "Load more",
+  archivedUnread: "The archive could not be read from a computer.",
+  archivedTryAgain: "Try again",
   toReview: "To review",
   placementHint: "New threads go to the computer marked “New threads go here”.",
   createModeChat: "Chat",
@@ -569,6 +575,10 @@ export const MOBILE_COPY = {
   pullRequestsRefreshing: "Refreshing pull requests…",
   pullRequestsStale: "GitHub was not reached on the last read. Pull down to try again.",
   pullRequestsHostStale: "This computer is out of reach. Showing its last pull requests read-only.",
+  pullRequestsHostSaved:
+    "This computer is out of reach. Showing pull requests saved on this phone, read-only.",
+  /** Over a thread or pull request drawn from the page last read, while its computer is out of reach. */
+  savedPage: (when: string) => `Saved ${when}. Read-only until this computer answers.`,
   pullRequestsOutOfReach: (count: number): string =>
     count === 1
       ? "1 computer out of reach · showing its last pull requests"

@@ -16,7 +16,12 @@ const LazyRemoteActiveWork = lazy(async () => ({
 const LazyRemoteArtifactLibraryDialog = lazy(async () => ({
   default: (await import("./RemoteArtifactLibraryDialog")).RemoteArtifactLibraryDialog,
 }));
-import type { RemoteSessionBridge } from "@octant/client-runtime";
+import {
+  createMachineChangeClient,
+  createRemoteProductFetch,
+  PAIRED_DEVICE_CHANGE_COALESCE_MS,
+  type RemoteSessionBridge,
+} from "@octant/client-runtime";
 import { createRemoteServerProxyClient } from "@octant/client-runtime/remote-server-proxy-client";
 import { createConnectionSupervisor, type ConnectionStatus } from "@octant/client-runtime";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
@@ -55,6 +60,8 @@ import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import { RemoteWorkspace } from "./RemoteWorkspace";
 import { usePairedComposerStashScope } from "./usePairedComposerStashScope";
 import { useRemoteSession } from "./useRemoteSession";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 
 const STANDING_REFRESH_INTERVAL_MS = 10_000;
@@ -134,6 +141,29 @@ export function RemoteShellView(props: RemoteShellViewProps) {
     (standingRead.sessionId === sessionId || state.kind === "stale")
       ? standingRead.standing
       : RESTRICTED_REMOTE_SESSION;
+  // One feed stream for the whole shell, held only for a session the host
+  // says acts as its person; any other session keeps its bounded polling
+  // (maintainer decision, 2026-12-13).
+  const changesClient = useMemo(
+    () =>
+      standing.actsAsHostPerson
+        ? createMachineChangeClient({
+            baseUrl: "http://127.0.0.1",
+            fetch: createRemoteProductFetch({ bridge: props.bridge }),
+            windowCapability: "",
+          })
+        : undefined,
+    [props.bridge, standing.actsAsHostPerson],
+  );
+  const machineChanges = useMachineChangeFeed(changesClient, {
+    coalesceMs: PAIRED_DEVICE_CHANGE_COALESCE_MS,
+  });
+  // A session without the feed re-reads the open panel on a visible tick.
+  const [activeWorkTick, setActiveWorkTick] = useState(0);
+  useEffect(() => {
+    if (!activeWorkOpen || standing.actsAsHostPerson) return;
+    return scheduleVisibleInterval(() => setActiveWorkTick((tick) => tick + 1), 5_000);
+  }, [activeWorkOpen, standing.actsAsHostPerson]);
   const stashScope = usePairedComposerStashScope(
     props.bridge,
     hosts[0]?.hostId ?? "paired-browser",
@@ -373,6 +403,13 @@ export function RemoteShellView(props: RemoteShellViewProps) {
               reach={activeWorkReach(state.kind)}
               hostId={hosts[0]?.hostId ?? "paired-browser"}
               hostName={hosts[0]?.displayName ?? "Paired computer"}
+              revision={
+                standing.actsAsHostPerson
+                  ? machineChanges.chatNavigation +
+                    machineChanges.workNavigation +
+                    machineChanges.codeNavigation
+                  : activeWorkTick
+              }
               onOpen={(thread) => {
                 setActiveWorkOpen(false);
                 setActiveMode(thread.mode);
@@ -408,7 +445,10 @@ export function RemoteShellView(props: RemoteShellViewProps) {
       {/* The host answers only a device paired at Full; any other shows none. */}
       {!props.pairedDesktop && standing.actsAsHostPerson ? (
         <Suspense fallback={null}>
-          <LazyRemoteChangeNotices bridge={props.bridge} />
+          <LazyRemoteChangeNotices
+            bridge={props.bridge}
+            changeRevision={machineChanges.changeNotices}
+          />
         </Suspense>
       ) : null}
 
@@ -440,6 +480,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
               : { initialThread: openedThread.thread, initialThreadRequest: openedThread.count })}
             mode={activeMode}
             hostName={remoteHostName}
+            {...(standing.actsAsHostPerson ? { machineChanges } : {})}
             {...(portForwards === undefined ? {} : { portForwards })}
             {...(personPort === undefined ? {} : { worktreePort: personPort })}
             readOnly={standing.accessLevel === "read-only"}

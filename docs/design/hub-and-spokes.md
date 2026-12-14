@@ -4233,7 +4233,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   takes up to 2.5 MiB (`WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES`), which comfortably
   fits 64 endpoints carrying up to 16 v2 sealed copies each (~2.11 MiB worst
   case, ~412 KiB for a spoke's 64 endpoints × 3 copies) while staying well
-  under the private listener's 8 MiB ceiling. The
+  under the private listener's 32 MiB ceiling. The
   `Stripe-Signature` header holds `t=<unix seconds>` and one or more
   `v1=<hex HMAC-SHA256 of "<t>.<raw body>">` keyed with the whole secret; a
   delivery passes if any `v1` matches, compared in constant time, and `v0`

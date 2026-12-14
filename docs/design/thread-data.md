@@ -478,8 +478,9 @@
   discovery only, so a queue still waiting on a slow admission never stops a
   later pass from advancing the others. Per-thread ordering
   and current-authority checks still precede admission.
-  A Work or Code message sent while the thread's turn runs steers that turn
-  where its runtime steers (maintainer decision, 2026-11-21). The dispatcher,
+  A Chat, Work or Code message sent while the thread's turn runs steers that
+  turn where its runtime steers (maintainer decision, 2026-11-21; Chat since
+  maintainer decision, 2026-12-13, which replaced the earlier rule that Chat takes no steering). The dispatcher,
   once its next message has passed every dispatch check and found the thread
   busy, offers it to the running turn's provider connection (`steer`, as the
   person's note, `source: "person"`), only when the turn runs on the thread's
@@ -488,7 +489,10 @@
   person's own window at this host. A paired device's message keeps the
   limits of a turn the device sends itself, which a turn a window admitted
   does not carry, and the host's own scope speaks for no one, so neither is
-  steered; Chat is never steered. A decline reason is not a queue message: it
+  steered. A Chat message is steered under these same checks; a Chat turn that
+  a multi-model pool routed to a provider instance other than the thread's is
+  not steered, and the message waits for the next turn (maintainer decision,
+  2026-12-13). A decline reason is not a queue message: it
   travels with the denial of a provider runtime's tool-call ask, so the host
   hands it to the agent from anyone who may answer that ask, a paired device
   included. Where the runtime takes it with the denial, the host journals it
@@ -496,14 +500,31 @@
   typed. Where the runtime takes no reason, the answering client sends it as
   its next queue message, which keeps the queue's rules above. A message the runtime takes settles in the
   queue as `steered` and is journaled as `thread.message-steered@1` on its
-  own aggregate (the mode, the thread, the running turn's key: a Work request
+  own aggregate (the mode, the thread, the running turn's key: a Chat turn id, a Work request
   id or a Code operation id, the queue message id and the text), which the
-  Work turn projection and the Code conversation read attach to that turn as
-  `steeredMessages`, once per message, so replay and a rebuild show it
-  where it was. The transcript shows it as the person's message labelled
+  Chat thread read (`ChatTurn.steeredMessages`), the Work turn projection and
+  the Code conversation read attach to that turn, once per message, so replay
+  and a rebuild show it where it was. A message steered into a Chat turn is
+  part of what the person said in that turn (maintainer decision, 2026-12-13).
+  Retry sends the turn's message followed by each steered message as its own
+  paragraph; a turn whose message opens with `/` is retried with its message
+  alone, so a command is never extended. Resume continues the attempt's own
+  session and replays nothing. The history the host rebuilds for a later turn,
+  a compaction, a provider handoff, a branch (which journals the messages
+  again as records of its own turns, in the same transaction as the branch,
+  as a Work fork does), the export, a `#thread` mention, host search and
+  person memory read them after the turn's message. An open desktop Chat
+  transcript reads the thread's newest turns again when a message leaves its
+  queue while a reply runs. A read that answers after a newer reply frame is
+  on screen only adds the steered messages to what is shown, so nothing
+  streamed is rolled back.
+  Rationale: a per-attempt record (`chat.attempt-message-steered@1`) was
+  considered and rejected. Chat already keys steered child results and helper
+  questions by turn id, and Retry replays the turn's steered messages either
+  way, so a second record kind would only duplicate every reader. The transcript shows it as the person's message labelled
   "Sent while the turn ran", on the desktop and the phone alike. Its journal
-  append invalidates the turn's mode on the change feed (`work-navigation` or
-  `code-navigation`), as any turn change does, so readers of the thread list
+  append invalidates the turn's mode on the change feed (`chat-navigation`,
+  `work-navigation` or `code-navigation`), as any turn change does, so readers of the thread list
   and of a transcript read afresh see it at once. An open desktop Work
   transcript follows its turn's stream, which carries no steered message, so
   the host also sends that stream `snapshot-required`: the view reads the
@@ -566,10 +587,7 @@
   a slower read of the conversation cannot take a shown message away. Reading
   on every `code-navigation` notice was rejected because most of those say
   nothing about the open thread; a new operation event or frame was rejected
-  because an older client cannot decode it. A paired browser's Code surface
-  subscribes to no change feed, so it takes the messages in on the running
-  turn's own poll (within about two seconds) and on its five-second list
-  refresh. Each such read costs the host the two turns' fold, the thread's
+  because an older client cannot decode it. A browser the host says acts as its person follows the change feed and re-reads Code navigation and the steered messages on their notices, with a thirty-second recovery read while visible (maintainer decision, 2026-12-13). Any other paired browser subscribes to no change feed, so it takes the messages in on the running turn's own poll (within about two seconds) and on its five-second list refresh, which stops while the tab is hidden. Each such read costs the host the two turns' fold, the thread's
   steered-message records and, on a thread with earlier turns, one usage row
   per earlier turn, so one queue change costs a window one read per open Code
   thread whose running turn it follows; a turn found through a read is polled

@@ -1,6 +1,10 @@
 import {
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
+  REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES,
+  REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES,
   decodeRemotePushDeliveryRecordedV1,
+  decodeRemotePushSummaryDeliveryRecordedV1,
+  decodeRemotePushTestDeliveryRecordedV1,
   type EventEnvelope,
   type RemotePushDeliveryItemV1,
   type UtcTimestamp,
@@ -18,27 +22,56 @@ const DAY_MS = 86_400_000;
  * indexed by `{host_id, device_id}` so each paired phone's Inbox can read its
  * own recent notifications without scanning the journal. Excludes
  * `destination-gone` receipts and carries a `thread_id` column so purging a
- * thread automatically removes its delivery records too.
+ * thread automatically removes its delivery records too. A test notification
+ * and the held-back summary name no thread, so they stay out of that table;
+ * each device's newest one is kept apart for the desktop's last result.
  */
 export class PushDeliveryRecentProjection implements Projection {
   readonly name = "push-delivery-recent";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
 
   reset(connection: SqliteConnection): void {
-    connection.exec(`DELETE FROM push_delivery_recent;`);
+    connection.exec(
+      `DELETE FROM push_delivery_recent; DELETE FROM push_delivery_last_without_thread;`,
+    );
   }
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
-    if (event.eventVersion !== 1 || event.eventName !== REMOTE_PUSH_DELIVERY_EVENT_NAMES.recorded) {
+    if (event.eventVersion !== 1) return;
+    if (
+      event.eventName === REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES.recorded ||
+      event.eventName === REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES.recorded
+    ) {
+      const recorded =
+        event.eventName === REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES.recorded
+          ? decodeRemotePushTestDeliveryRecordedV1(event.payload)
+          : decodeRemotePushSummaryDeliveryRecordedV1(event.payload);
+      if (recorded.outcome === "destination-gone") return;
+      connection
+        .prepare(
+          `INSERT OR REPLACE INTO push_delivery_last_without_thread (
+             host_id, device_id, outcome, failure_category, recorded_at, last_sequence
+           ) VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          String(recorded.hostId),
+          String(recorded.deviceId),
+          recorded.outcome,
+          recorded.failureCategory ?? null,
+          String(recorded.recordedAt),
+          event.globalSequence,
+        );
       return;
     }
+    if (event.eventName !== REMOTE_PUSH_DELIVERY_EVENT_NAMES.recorded) return;
     const recorded = decodeRemotePushDeliveryRecordedV1(event.payload);
     if (recorded.outcome === "destination-gone") return;
     connection
       .prepare(
         `INSERT OR REPLACE INTO push_delivery_recent (
-           event_id, host_id, device_id, thread_id, kind, outcome, recorded_at, last_sequence
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           event_id, host_id, device_id, thread_id, kind, outcome, failure_category,
+           recorded_at, last_sequence
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         String(event.eventId),
@@ -47,6 +80,7 @@ export class PushDeliveryRecentProjection implements Projection {
         recorded.threadId,
         recorded.kind,
         recorded.outcome,
+        recorded.failureCategory ?? null,
         String(recorded.recordedAt),
         event.globalSequence,
       );
@@ -93,5 +127,55 @@ export function readRecentPushDeliveries(
     kind: row.kind,
     outcome: row.outcome,
     recordedAt: row.recorded_at as UtcTimestamp,
+  }));
+}
+
+export interface LastPushDeliveryOfDevice {
+  readonly deviceId: string;
+  readonly outcome: RemotePushDeliveryItemV1["outcome"];
+  readonly failureCategory?: string;
+  readonly recordedAt: string;
+}
+
+/**
+ * Each device's newest receipt on this host, for the desktop's list of
+ * receiving devices, counting a test notification and the held-back summary.
+ * Only a local window may read it: unlike the phone's own read, it spans every
+ * device.
+ */
+export function readLastPushDeliveryPerDevice(
+  connection: SqliteConnection,
+  input: { readonly hostId: string },
+): ReadonlyArray<LastPushDeliveryOfDevice> {
+  const rows = connection
+    .prepare(
+      `WITH receipts AS (
+         SELECT device_id, outcome, failure_category, recorded_at, last_sequence
+         FROM push_delivery_recent WHERE host_id = ?
+         UNION ALL
+         SELECT device_id, outcome, failure_category, recorded_at, last_sequence
+         FROM push_delivery_last_without_thread WHERE host_id = ?
+       )
+       SELECT device_id, outcome, failure_category, recorded_at
+       FROM receipts AS recent
+       WHERE NOT EXISTS (
+         SELECT 1 FROM receipts AS newer
+         WHERE newer.device_id = recent.device_id
+           AND (newer.recorded_at > recent.recorded_at
+             OR (newer.recorded_at = recent.recorded_at AND newer.last_sequence > recent.last_sequence))
+       )
+       ORDER BY device_id`,
+    )
+    .all(input.hostId, input.hostId) as ReadonlyArray<{
+    readonly device_id: string;
+    readonly outcome: RemotePushDeliveryItemV1["outcome"];
+    readonly failure_category: string | null;
+    readonly recorded_at: string;
+  }>;
+  return rows.map((row) => ({
+    deviceId: row.device_id,
+    outcome: row.outcome,
+    ...(row.failure_category === null ? {} : { failureCategory: row.failure_category }),
+    recordedAt: row.recorded_at,
   }));
 }

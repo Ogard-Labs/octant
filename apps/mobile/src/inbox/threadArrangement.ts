@@ -38,9 +38,12 @@ function newestFirst(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileI
 }
 
 /**
- * Status: Pinned, Needs input (an approval or answer waits, or review asked for
- * changes), Ready for review (a Code review waits or is approved and unmerged), and
- * Idle. A thread appears once, under the first heading that holds it.
+ * Status, with the desktop's meaning for each heading: Pinned, Needs you (an
+ * approval or answer waits, or review asked for changes), Ready for review (a
+ * finished turn nobody has opened), Waiting (the host says the thread waits on
+ * something it started, such as its pull request), and Idle. A review waiting
+ * on the person shows in the row's own word and its pull request place, not a
+ * heading. A thread appears once, under the first heading that holds it.
  */
 function byStatus(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileThreadGroup> {
   const headings: ReadonlyArray<{
@@ -51,15 +54,16 @@ function byStatus(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileThre
     { id: "pinned", label: "Pinned", holds: (row) => row.pinned === true },
     {
       id: "needs-input",
-      label: "Needs input",
+      label: "Needs you",
       holds: (row) => row.live === "needs-input" || row.reviewState === "changes-requested",
     },
     {
       id: "ready-for-review",
       label: "Ready for review",
-      // Pending and approved both wait on the person, as the Inbox's In review count says.
-      holds: (row) => row.reviewState === "pending" || row.reviewState === "approved",
+      // A running thread is not finished: the host lists it under Working.
+      holds: (row) => row.unread === true && row.live !== "working",
     },
+    { id: "waiting", label: "Waiting", holds: (row) => row.waitingSince !== undefined },
     { id: "idle", label: "Idle", holds: () => true },
   ];
   const placed = new Set<MobileInboxRow>();
@@ -211,6 +215,8 @@ export type ThreadListItem =
       readonly label: string;
       readonly folded: boolean;
       readonly foldable: boolean;
+      /** The threads a heading-wide settle would put away; absent where the heading offers none. */
+      readonly settleRows?: ReadonlyArray<MobileInboxRow>;
     }
   | {
       readonly kind: "row";
@@ -218,7 +224,24 @@ export type ThreadListItem =
       readonly row: MobileInboxRow;
       /** The last of its group, or just above the selected row, which draws its own edge. */
       readonly last: boolean;
+    }
+  | {
+      /** Ends an unfolded Settled shelf: loads the next older page from each computer that has one. */
+      readonly kind: "older-settled";
+      readonly key: "older-settled";
+      readonly count: number;
     };
+
+/** The Status headings that offer Settle all: what is finished and unopened, and what is quiet. */
+const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idle"]);
+
+/**
+ * Whether a group's heading offers Settle all: the Status groups of finished
+ * or quiet threads, and only where there is more than one (one is a swipe). The
+ * heading must be drawn for it, even where the group is first in the list.
+ */
+export const offersSettleAll = (groupId: string, count: number): boolean =>
+  SETTLE_ALL_GROUPS.has(groupId) && count > 1;
 
 export const threadRowKey = (row: MobileInboxRow): string =>
   `${row.hostId}:${row.mode}:${row.threadId}`;
@@ -231,6 +254,8 @@ export const threadRowKey = (row: MobileInboxRow): string =>
 export function flattenThreadGroups(
   groups: ReadonlyArray<ThreadListGroup>,
   selectedKey?: string | undefined,
+  /** How many settled threads the computers hold back; the Settled shelf offers them. */
+  olderSettled = 0,
 ): ReadonlyArray<ThreadListItem> {
   const items: ThreadListItem[] = [];
   for (const group of groups) {
@@ -243,6 +268,7 @@ export function flattenThreadGroups(
         label: group.folded ? `${label} (${group.rows.length})` : label,
         folded: group.folded,
         foldable: group.foldable,
+        ...(offersSettleAll(group.id, group.rows.length) ? { settleRows: group.rows } : {}),
       });
     }
     if (group.folded) continue;
@@ -256,6 +282,9 @@ export function flattenThreadGroups(
           next === undefined || (selectedKey !== undefined && threadRowKey(next) === selectedKey),
       });
     });
+    if (group.id === "settled" && olderSettled > 0) {
+      items.push({ kind: "older-settled", key: "older-settled", count: olderSettled });
+    }
   }
   return items;
 }

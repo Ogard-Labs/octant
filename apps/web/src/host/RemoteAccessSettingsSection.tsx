@@ -1,3 +1,4 @@
+import { PhoneNotificationDevices } from "./PhoneNotificationSettings";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
 import { NewDeviceAlerts } from "./NewDeviceAlerts";
 import { AccessActivityList } from "./AccessActivityList";
@@ -1211,6 +1212,7 @@ export function RemoteAccessSettingsSection({
           <SettingsState kind="error">{inventoryMessage}</SettingsState>
         )}
       </SettingsSection>
+      <PhoneNotificationDevices hub={hub} />
       {hub === undefined && pairedComputers === undefined ? null : (
         <MachineConnectionsMap
           hub={hub}

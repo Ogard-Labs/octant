@@ -17,6 +17,8 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushTokenRecord } from "../remote/pushNotificationTokenStore";
 import {
   AUTOMATION_NOTIFICATION_PREFERENCES_UPDATED,
@@ -460,6 +462,71 @@ describe("AutomationNotificationDeliveryService", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("spends the same per-device window that thread alerts spend", async () => {
+    const { connection, journal } = createJournal();
+    const uuid = sharedUuid();
+    const preferences = new AutomationNotificationPreferencesStore({
+      journal,
+      uuid,
+      actor,
+      clock: () => now,
+    });
+    preferences.update({
+      enabled: true,
+      waiting: true,
+      approvalNeeded: true,
+      failure: true,
+      completion: true,
+      expectedVersion: 0 as never,
+    });
+    const deliveries = new AutomationNotificationDeliveryStore({
+      journal,
+      uuid,
+      actor,
+      clock: () => now,
+    });
+    const phone1 = "22222222-2222-4222-8222-222222222222";
+    const tokens = destinationsOf([
+      { hostId, deviceId: phone1, platform: "ios", token: "tok-1", now },
+    ]);
+    const rateWindows = new RemotePushRateWindows();
+    // Thread alerts already spent this device's whole normal budget.
+    for (let index = 0; index < REMOTE_PUSH_RATE_LIMITS.normal.maximum; index += 1) {
+      rateWindows.admit(`${hostId}\0${phone1}`, "completion", Date.parse(now));
+    }
+    const transport = createRecordingPushDeliveryTransport();
+    const service = new AutomationNotificationDeliveryService({
+      ...standing,
+      preferences,
+      deliveries,
+      tokens,
+      transport,
+      journal,
+      uuid,
+      rateWindows,
+      hostActorId: AUTOMATION_TEST_IDS.actor,
+      clock: () => now as never,
+    });
+
+    service.observeRunStatusChanged({
+      run: notifiableRun({ lifecycle: "completed" }),
+      previousLifecycle: "running",
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        (
+          connection
+            .prepare(
+              "SELECT payload_json FROM event_journal WHERE event_name = 'remote.push-delivery-recorded@1'",
+            )
+            .all() as ReadonlyArray<{ readonly payload_json: string }>
+        ).map((row) => (JSON.parse(row.payload_json) as { readonly outcome: string }).outcome),
+      ).toEqual(["rate-limited"]),
+    );
+    expect(transport.sent).toHaveLength(0);
   });
 
   it("skips disabled preferences and duplicates without mutating run lifecycle", async () => {

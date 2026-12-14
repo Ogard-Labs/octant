@@ -1,0 +1,78 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet } from "react-native";
+import type { MobileInboxRow } from "@octant/client-runtime";
+import { space, typography, useTheme } from "../../design-system";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { Icon } from "../ui/Icon";
+import { Text } from "../ui/Text";
+
+/**
+ * Whether the thread's ask was just answered: its computer reported a wait a
+ * moment ago and now reports none. Read from the row, so it stands apart from
+ * the cards above the composer, which this never touches.
+ */
+export function useJustAnswered(row: MobileInboxRow | undefined): boolean {
+  const key = row === undefined ? "" : `${row.hostId}:${row.mode}:${row.threadId}`;
+  const waited = useRef<{ readonly key: string; readonly waiting: boolean }>({
+    key,
+    waiting: false,
+  });
+  const [answered, setAnswered] = useState(false);
+  const waiting = row?.waitingAsk !== undefined;
+  useEffect(() => {
+    if (waited.current.key !== key) {
+      waited.current = { key, waiting };
+      setAnswered(false);
+      return;
+    }
+    if (waited.current.waiting && !waiting) setAnswered(true);
+    waited.current = { key, waiting };
+  }, [key, waiting]);
+  return answered;
+}
+
+/** The next thread that needs the person, in the thread's own bar, never in a card. */
+export function NextThreadBar(props: {
+  readonly next: MobileInboxRow;
+  readonly answered: boolean;
+  readonly onOpen: () => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        bar: {
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.sm,
+          paddingHorizontal: space.md,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
+        },
+        text: {
+          flex: 1,
+          color: colors.textPrimary,
+          fontSize: typography.detail.fontSize,
+          fontWeight: "500",
+        },
+      }),
+    [colors],
+  );
+  const title = formatScreenshotSafeLabel(props.next.title);
+  const label = `${props.answered ? "Answered. " : ""}Next: ${title}`;
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={props.onOpen}
+      style={styles.bar}
+      testID="mobile-thread-next"
+    >
+      <Text numberOfLines={1} style={styles.text}>
+        {label}
+      </Text>
+      <Icon color={colors.accent} name="arrow-forward" size={16} />
+    </Pressable>
+  );
+}

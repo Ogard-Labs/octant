@@ -2633,6 +2633,8 @@ export function startOctantServer(
       pushComputerLabel,
       pushDeliveryTransport,
       pushNotificationTokenStore,
+      pushRateWindows,
+      pushReceivingDevicesSlot,
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
@@ -2731,6 +2733,8 @@ export function startOctantServer(
         pushComputerLabel,
         pushDeliveryTransport,
         pushNotificationTokenStore,
+        pushRateWindows,
+        pushReceivingDevicesSlot,
         workThreadProjection,
       });
     waitingAskAnnouncement.notify = notifyWaitingAsk;
@@ -2745,6 +2749,7 @@ export function startOctantServer(
       workOverviewRoutes,
       workPromotionRoutes,
       workRequestRoutes,
+      threadListRoutes,
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
@@ -3682,6 +3687,7 @@ export function startOctantServer(
       workRequestRoutes,
       workResearchRoutes,
       workspacePresetRoutes,
+      threadListRoutes,
       threadSearchRoutes,
       workThreadRoutes,
       workTurnRoutes,

@@ -113,6 +113,11 @@ const mockSession = {
   transports: [hostTransport],
   transportForHost: () => hostTransport,
 };
+// The sheet's actions go to the list, which this test does not mount.
+vi.mock("./useThreadRowAction", () => ({
+  useThreadRowAction: () => ({ busy: false, run: () => undefined }),
+  useRowWatchOnly: () => false,
+}));
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => mockSession,
 }));

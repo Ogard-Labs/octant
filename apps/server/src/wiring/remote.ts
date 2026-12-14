@@ -448,7 +448,10 @@ export type RemoteDependencies = {
     readonly managedWorktreeReceipts: ManagedWorktreeReceiptStore;
     readonly managedWorktreeSetReceipts?: ManagedWorktreeSetReceiptStore;
     /** Tells phones through the phone notification path that a new device joined or paired. */
-    readonly threadNotifications: Pick<ThreadNotificationDeliveryService, "notifyDeviceJoined">;
+    readonly threadNotifications: Pick<
+      ThreadNotificationDeliveryService,
+      "notifyDeviceJoined" | "sendTest"
+    >;
     readonly liveStatusNotifications?: Pick<
       LiveStatusDeliveryService,
       "endDeviceBestEffort" | "refreshDevice"
@@ -880,6 +883,10 @@ export function wireRemote(deps: RemoteDependencies) {
             (await peerCredentialRoutes(request)) ??
             hubOwnerRoutes(request)),
         pushStatus: services.pushStatus ?? (() => computerPush.status()),
+        sendPushTest:
+          services.sendPushTest ??
+          (({ hostId, deviceId }) =>
+            deps.threadNotifications.sendTest({ hostId: String(hostId), deviceId })),
         onBeforeClearLiveStatus:
           services.onBeforeClearLiveStatus ??
           ((input) => deps.liveStatusNotifications?.endDeviceBestEffort(input)),
