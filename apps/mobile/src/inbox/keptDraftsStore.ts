@@ -28,6 +28,8 @@ export function createKeptDraftsStore(ports: {
   /** The computers paired now, which also starts the first read. */
   readonly setPairings: (pairings: ReadonlyArray<KeptPairing> | undefined) => void;
   readonly flush: () => Promise<void>;
+  /** Settles once the kept drafts are back in memory. */
+  readonly restored: Promise<void>;
 } {
   const { sealed, drafts } = ports;
   const now = ports.now ?? Date.now;
@@ -35,6 +37,8 @@ export function createKeptDraftsStore(ports: {
   let pairings: ReadonlyArray<KeptPairing> | undefined;
   let loaded = false;
   let loading = false;
+  let markRestored: () => void = () => undefined;
+  const restored = new Promise<void>((resolve) => (markRestored = resolve));
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastWritten: string | undefined | null = null;
   const untracedAnswers = new Map<string, { sets: ReadonlySet<string>; at: number }>();
@@ -96,6 +100,7 @@ export function createKeptDraftsStore(ports: {
         if (current === undefined) return;
         drafts.restore(restoreKeptDrafts(text, current, now()));
         loaded = true;
+        markRestored();
         // What was dropped on the way in (old, or of a computer gone) leaves the file too.
         schedule();
       },
@@ -113,5 +118,5 @@ export function createKeptDraftsStore(ports: {
     if (!loaded && !loading) read();
     else schedule();
   };
-  return { setPairings, flush: write };
+  return { setPairings, flush: write, restored };
 }

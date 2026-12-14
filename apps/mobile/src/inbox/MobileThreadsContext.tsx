@@ -25,6 +25,7 @@ import {
   readMobileHostInbox,
   readMobileThreadPage,
   readMobileUntracedThreads,
+  readMobileGoneThreads,
   type MobileUntracedThreadsRead,
   sortMobileInboxRows,
   type MobileHostRead,
@@ -216,6 +217,44 @@ const liveKeptPages = () =>
     untraced: readUntraced,
     now: Date.now,
   }));
+const GONE_ASKED_AGAIN_MS = 60_000;
+const goneAskedAt = new Map<string, number>();
+/**
+ * Drops the drafts of threads deleted or purged elsewhere. The list is bounded,
+ * so a thread that left it may only be older: its computer is asked.
+ */
+async function forgetGoneDrafts(
+  transport: MobileRemoteTransport,
+  rows: ReadonlyArray<MobileInboxRow>,
+  covers: (mode: string) => boolean = () => true,
+): Promise<void> {
+  await liveKeptDrafts().restored;
+  const listed = new Set(
+    rows
+      .filter((row) => row.hostId === transport.hostId)
+      .map((row) => `${row.mode}:${row.threadId}`),
+  );
+  const marker = `:${transport.hostId}:`;
+  const asked = liveThreadDrafts.entries().flatMap(({ thread }) => {
+    const at = thread.indexOf(marker);
+    // The New thread page's key names no mode and no thread.
+    const [mode, threadId] = at < 0 ? [] : thread.slice(at + marker.length).split(":");
+    if (mode !== "chat" && mode !== "work" && mode !== "code") return [];
+    if (threadId === undefined || !covers(mode) || listed.has(`${mode}:${threadId}`)) return [];
+    if (Date.now() - (goneAskedAt.get(thread) ?? -GONE_ASKED_AGAIN_MS) < GONE_ASKED_AGAIN_MS)
+      return [];
+    goneAskedAt.set(thread, Date.now());
+    return [{ thread, mode, threadId } as const];
+  });
+  if (asked.length === 0) return;
+  const gone = await readMobileGoneThreads(transport, asked);
+  const dropped = new Set(
+    asked
+      .filter((entry) => gone.has(`${entry.mode}:${entry.threadId}`))
+      .map((entry) => entry.thread),
+  );
+  if (dropped.size > 0) liveThreadDrafts.keepOnly((thread) => !dropped.has(thread));
+}
 const UNTRACED_ASKED_AGAIN_MS = 60_000;
 const untracedAskedAt = new Map<string, number>();
 // What the sealed list was last read or written as, this run: undefined while
@@ -580,6 +619,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
               for (const threadId of listed.get(`${hostId}:${mode}`) ?? [])
                 threads.add(`${mode}:${threadId}`);
             void pages.forgetThreadsNotListed(hostId, threads);
+            const transport = transports.find((entry) => entry.hostId === hostId);
+            if (transport !== undefined) void forgetGoneDrafts(transport, result.rows);
           }
           for (const hostId of answered) {
             const transport = transports.find((entry) => entry.hostId === hostId);
@@ -647,6 +688,13 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         if (read.failure === undefined) readFrom.current.set(hostId, startedAt);
         noteOlder(read);
         readThrough(read.rows, false);
+        // A followed computer tells of a deletion here, not through a whole load.
+        if (keeps && read.failure === undefined)
+          void forgetGoneDrafts(
+            transport,
+            read.rows,
+            (mode) => read.modes === "all" || [...read.modes].some((covered) => covered === mode),
+          );
         // Only the modes this read covers are replaced: a narrowed read of
         // Code leaves the computer's Chat and Work rows as they were.
         const covers = (row: MobileInboxRow) => read.modes === "all" || read.modes.has(row.mode);
@@ -677,7 +725,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         clearTimeout(timer);
       }
     },
-    [hostGuard, noteOlder, readThrough, setRows, transports],
+    [hostGuard, keeps, noteOlder, readThrough, setRows, transports],
   );
   const refreshIfStale = useCallback(async () => {
     const at = lastRead.current;

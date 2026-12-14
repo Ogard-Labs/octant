@@ -1157,6 +1157,79 @@ describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
     app.quit();
   });
 
+  it("drops a draft only when its computer says the thread was deleted or purged", async () => {
+    pairedWith("key-1");
+    const id = (end: string) => `00000000-0000-4000-8000-0000000000${end}`;
+    const [olderWork, purgedWork] = [id("01"), id("02")];
+    let answers = false;
+    const host: MobileRemoteTransport = {
+      hostId: studio,
+      authenticatedFetch: async ({ path }) => {
+        if (!answers) throw new Error("The computer cannot be reached.");
+        if (path === "/api/chat/threads/purged-chat/window")
+          return Response.json(
+            { category: "invalid", message: "Chat thread was not found." },
+            { status: 400 },
+          );
+        if (path === "/api/work/threads/bootstrap")
+          return Response.json({
+            threads: [
+              {
+                id: olderWork,
+                projectId: id("10"),
+                title: "Settled long ago",
+                lifecycle: "active",
+                providerInstanceId: id("20"),
+                modelId: "model-a",
+                version: 1,
+                createdAt: row.freshness,
+                updatedAt: row.freshness,
+              },
+            ],
+          });
+        if (path === "/api/projects/bootstrap") return Response.json({ archived: [] });
+        return Response.json({});
+      },
+    };
+    phone.session = { ...(phone.session as object), transports: [host] };
+    // None of the drafted threads is on the computer's bounded list.
+    phone.inbox = { rows: [], reachable: true, offline: [] };
+    const app = await launch();
+    const key = (thread: string) => `key-1:${studio}:${thread}`;
+    const drafted = [
+      `work:${olderWork}`,
+      `work:${purgedWork}`,
+      "chat:older-chat",
+      "chat:purged-chat",
+      "new",
+    ];
+    await act(async () => {
+      for (const thread of drafted) app.threads().drafts.keep(key(thread), DRAFT_WORDS);
+    });
+    const held = (from: typeof app) =>
+      drafted.filter((thread) => from.threads().drafts.read(key(thread)) !== "");
+    await act(async () => app.threads().refresh());
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+    expect(held(app)).toEqual(drafted);
+
+    answers = true;
+    // The same threads are not asked about again within a minute.
+    const later = Date.now() + 61_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+    await act(async () => app.threads().refresh());
+    const stays = [`work:${olderWork}`, "chat:older-chat", "new"];
+    await settled(() => expect(held(app)).toEqual(stays));
+    clock.mockRestore();
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 1_600)));
+    app.quit();
+
+    const again = await launch();
+    await settled(() => expect(held(again)).toEqual(stays));
+    // The restart writes once more; the next test starts with no file.
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 1_600)));
+    again.quit();
+  });
+
   it("keeps no drafts or pages for the demo", async () => {
     pairedWith("key-1");
     phone.session = { ...(phone.session as object), environment: { kind: "mock" } };
