@@ -49,6 +49,7 @@ import {
 } from "@octant/domain/guardrail-policy";
 import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
 import { applyProtectedFilesChoice, configureSecretGuardLocations } from "../process/secretGuard";
+import { endJustBeforeTimeout } from "../process/unreapedExit.test-support";
 import { acpProviderProfiles, type AcpProviderProfile } from "./acpProfiles";
 import { addedAcpAgentProfile } from "./addedAcpAgent";
 
@@ -888,6 +889,28 @@ describe("ACP process lifecycle", () => {
         }),
       ),
     ).resolves.toEqual({ binaryPath: target.binaryPath, version: "7.4.11" });
+  });
+
+  it("times out a version probe cleanly when it ended on its own and is not reaped yet", async () => {
+    const target = fixture(kimi);
+    const pidPath = join(target.root, "probe.pid");
+    writeFileSync(target.binaryPath, `#!/bin/sh\necho $$ > '${pidPath}'\nexec /bin/sleep 30\n`);
+    const timeoutMs = 3_000;
+    const started = Date.now();
+    const probing = failureOf(
+      probeAcp(kimi, target.binaryPath, { timeoutMs, shutdownTimeoutMs: 50 }),
+    );
+    await vi.waitFor(() => expect(readFileSync(pidPath, "utf8").trim()).toMatch(/^\d+$/), {
+      timeout: 2_500,
+    });
+    const pid = Number(readFileSync(pidPath, "utf8").trim());
+    // The probe ends just before its timeout fires, before this process has
+    // reaped it.
+    await endJustBeforeTimeout({ pids: [pid], started, ready: Date.now(), timeoutMs });
+    expect(await probing).toMatchObject({
+      category: "unavailable",
+      message: `${kimi.displayName} version probe timed out.`,
+    });
   });
 
   it("refuses to spawn when the requested authority cannot be confined", async () => {

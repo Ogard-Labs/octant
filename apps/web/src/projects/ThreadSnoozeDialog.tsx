@@ -1,8 +1,9 @@
-import { snoozeClockOptions, threadSnoozeChoices } from "@octant/domain/thread-completion-policy";
+import { snoozeClockOptions } from "@octant/domain/thread-completion-policy";
 import { useId, useRef, useState, type RefObject } from "react";
 import { localInputFromUtcInstant, utcInstantFromLocalInput } from "../lib/localDateTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { useSnoozeChoices } from "./useSnoozeChoices";
 import type { SnoozeRequest } from "./ThreadSnooze";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ArrowLeft, Calendar, Clock, X } from "../ui/icons";
@@ -11,23 +12,23 @@ import { timestampFormatHour12 } from "../theme/timestampFormat";
 import "../styles/thread-snooze.css";
 
 export function SnoozeChoices(props: {
-  readonly now: Date;
   readonly firstChoiceRef?: RefObject<HTMLButtonElement | null>;
   readonly focusCustom?: boolean;
   readonly onSnooze: (until: string) => void;
   readonly onCustom: () => void;
 }) {
-  const hour12 = timestampFormatHour12(useTimestampFormat());
+  const choices = useSnoozeChoices(props.onSnooze);
   return (
     <div className="thread-snooze__choices" role="group" aria-label="Snooze until">
-      {threadSnoozeChoices(props.now, hour12).map((preset, index) => (
+      {choices.map((preset, index) => (
         <OctantButton
           ref={index === 0 ? props.firstChoiceRef : undefined}
           className="thread-snooze__choice"
           type="button"
           variant="ghost"
           key={preset.id}
-          onClick={() => props.onSnooze(preset.until)}
+          onFocus={preset.onFocus}
+          onClick={preset.onClick}
         >
           <span>{preset.label}</span>
           {preset.whenLabel !== undefined && (
@@ -109,7 +110,6 @@ export function SnoozeDialog({
       </p>
       {choosing ? (
         <SnoozeChoices
-          now={new Date()}
           firstChoiceRef={firstChoice}
           focusCustom={step === "back"}
           onSnooze={submit}
@@ -206,6 +206,7 @@ function CustomSnoozeTime(props: {
         data-invalid={value.error !== undefined}
         id={hint}
       >
+        {value.until !== undefined && <Clock aria-hidden="true" size={16} />}
         {summary}
       </p>
       <div className="octant-dialog__actions">

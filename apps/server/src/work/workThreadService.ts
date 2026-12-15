@@ -121,6 +121,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import { snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
@@ -2321,6 +2322,7 @@ export class WorkThreadService {
                             ? command.until
                             : this.#usageResetUntil(command),
                         at: updatedAt,
+                        ...snoozeActivity(this.#latestTurn(current.id)?.updatedAt),
                         // A limit-owned snooze is what lets the resume service
                         // lift it when it dispatches without touching a snooze
                         // the person set. For a person's own snooze, a turn

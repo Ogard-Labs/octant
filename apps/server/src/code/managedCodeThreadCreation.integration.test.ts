@@ -255,6 +255,7 @@ function harness(
       (options.threads ?? []).filter((thread) => thread.lifecycle !== "archived"),
     readArchivedCodeThreads: () => [],
     readCodeThreadActivity: () => [],
+    readCodeThreadActivityTime: () => undefined,
     readCodeRuntimeWorks: (id) =>
       options.runningThreads?.includes(String(id)) === true ? [runningTurn(id)] : [],
     readCodeRuntimeWorksForThreads: (ids) =>

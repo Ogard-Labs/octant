@@ -1,5 +1,5 @@
 import "../styles/thread-snooze.css";
-import { threadSnoozeChoices } from "@octant/domain/thread-completion-policy";
+import { useSnoozeChoices } from "./useSnoozeChoices";
 import {
   OctantContextMenuItem,
   OctantContextMenuSeparator,
@@ -8,8 +8,6 @@ import {
   OctantContextMenuSubTrigger,
 } from "../ui/base/OctantContextMenu";
 import { Clock } from "../ui/icons";
-import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
-import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { useSnoozeDialog, type SnoozeTarget } from "./ThreadSnooze";
 
 export function ThreadSnoozeSubmenu(props: SnoozeTarget) {
@@ -31,15 +29,16 @@ export function ThreadSnoozeSubmenu(props: SnoozeTarget) {
 // The parent can stay mounted for hours. Resolve the labels on submenu open.
 function SnoozeMenuItems(props: SnoozeTarget) {
   const open = useSnoozeDialog();
-  const hour12 = timestampFormatHour12(useTimestampFormat());
+  const choices = useSnoozeChoices(props.onSnooze);
   return (
     <>
-      {threadSnoozeChoices(new Date(), hour12).map((preset) => (
+      {choices.map((preset) => (
         <OctantContextMenuItem
           className="thread-snooze__choice"
           key={preset.id}
           label={preset.label}
-          onClick={() => props.onSnooze(preset.until)}
+          onFocus={preset.onFocus}
+          onClick={preset.onClick}
         >
           <span>{preset.label}</span>
           {preset.whenLabel !== undefined && (

@@ -8,6 +8,7 @@ import { threadRowRestState } from "./threadRowRest";
 import {
   Archive,
   Ban,
+  BellRing,
   Check,
   CircleCheck,
   Copy,
@@ -283,7 +284,7 @@ export function ThreadRowMenu(props: {
                   label="Wake"
                   onClick={() => props.actions.onWakeThread?.(threadId)}
                 >
-                  <MenuContent icon={RotateCcw}>Wake</MenuContent>
+                  <MenuContent icon={BellRing}>Wake</MenuContent>
                 </OctantContextMenuItem>
               )
             ) : props.actions.onSnoozeThread === undefined ? null : (

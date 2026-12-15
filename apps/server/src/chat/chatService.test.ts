@@ -7490,7 +7490,12 @@ describe("ChatService", () => {
     expect(snoozed).toMatchObject({
       kind: "thread-updated",
       thread: {
-        snooze: { until: "2099-01-02T09:00:00.000Z", at: now, origin: "usage-limit" },
+        snooze: {
+          until: "2099-01-02T09:00:00.000Z",
+          at: now,
+          origin: "usage-limit",
+          lastActivityAt: now,
+        },
       },
     });
     // Hiding the row is the whole action — nothing asked the provider for
@@ -13135,18 +13140,32 @@ describe("completing and snoozing a Chat thread", () => {
   });
 
   it("keeps an indefinite snooze across a restart until the person wakes the thread", async () => {
-    const fixture = openFixture();
+    let clock = now;
+    const fixture = openFixture({ clock: () => clock });
     const thread = await createThread(fixture.service);
+    await fixture.service.execute({
+      kind: "send-chat-turn",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+      prompt: "Summarize the changes.",
+    });
+    await finishParkedTurn(fixture.service, thread.id);
+    clock = "2026-07-19T22:22:00.000Z";
     await fixture.service.execute({
       kind: "snooze-chat-thread",
       threadId: thread.id,
-      expectedVersion: thread.version,
+      expectedVersion: fixture.service.read(thread.id).thread.version,
       until: INDEFINITE_SNOOZE_UNTIL,
     });
     fixture.persistence.connection.close();
     const { service, persistence } = openFixture({ reopenDirectory: fixture.dataDirectory });
     const restored = service.read(thread.id).thread;
-    expect(restored.snooze).toEqual({ until: INDEFINITE_SNOOZE_UNTIL, at: now });
+    expect(restored.updatedAt).toBe(clock);
+    expect(restored.snooze).toEqual({
+      until: INDEFINITE_SNOOZE_UNTIL,
+      at: clock,
+      lastActivityAt: now,
+    });
     expect(
       readChatNavigation(persistence.connection).find((row) => row.id === thread.id)?.snooze,
     ).toEqual(restored.snooze);

@@ -972,6 +972,13 @@ thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
 
+For both a manual snooze and a usage-limit snooze, record the last conversation
+activity as `snooze.lastActivityAt` using the same activity time as the inactivity
+check. This lets the sidebar distinguish the last turn from the act of
+snoozing. Leave the field absent for a thread without activity. Older snoozes
+remain valid without it. The snapshot affects only the card, leaving the
+thread's update time, ordering and wake rules unchanged.
+
 **Choosing a snooze.** On desktop and web the row and selection menus share
 one **Snooze** submenu. The compact ⋯ menu puts **Snooze…** in one row and
 keeps Archive last, apart. The compact chooser and Review's **Z** offer
@@ -981,7 +988,11 @@ choice. Use 32px rows with a pointer and 44px targets on touchscreens,
 including in narrow windows. Show times in local chronological order with a single
 clock at the entry point. Align times on the right, include the weekday
 when a relative choice crosses midnight, and show just one choice per
-minute. The relative choice wins over **This evening**. Use the preferred
+minute. The relative choice wins over **This evening**. An open submenu,
+chooser or Review popover updates at each minute boundary and when the
+window returns. Keep focus on the same choice or an adjacent choice if it
+disappears. Count a relative snooze from the press, including the seconds.
+Use the preferred
 clock or the locale default for menu and palette times, the custom preview
 and wake tooltips. Pad the hour on a 24-hour clock (09:00). Let the locale
 supply the day period on a 12-hour clock.
@@ -996,6 +1007,10 @@ own rules.
 After a divider, **Custom…** opens a local date and time for the named thread
 or the captured selection. Start at 09:00 tomorrow, preview the local zone
 and reject past or nonexistent local times, including a skipped hour.
+Align the two fields side by side where space allows. Put a small clock
+beside a valid preview and replace the preview with the error for an
+invalid time. On touchscreens, give both inputs and actions at least 44px
+of height and split the action row evenly between Cancel and Snooze.
 The date field takes focus. **Back** returns to the choices for the same
 target and focuses **Custom…**, even when opened directly. Keep both fields
 until the dialog closes. Check again on submit and send the resulting UTC
@@ -1208,7 +1223,10 @@ does not look again for it.
 A settled thread shows "Settled 19m ago" with an **Un-settle** button above its
 composer in Chat, Work and Code; a Work task marked Done shows its Done banner
 instead. A row's hover slot offers **Settle**, or **Un-settle** once the row
-has settled, in place of Archive, which stays in the row menu.
+has settled, in place of Archive, which stays in the row menu. On the
+**Snoozed** shelf, **Wake** is the leading action on hover or keyboard
+focus. It returns the thread to the list without opening it and offers
+the same Undo as the menu.
 
 **Dragging a row within the sidebar** (maintainer decision, 2026-11-26) uses the
 same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Code

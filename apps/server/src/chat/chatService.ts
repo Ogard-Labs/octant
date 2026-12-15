@@ -222,6 +222,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
@@ -3433,6 +3434,7 @@ export class ChatService {
         snooze: {
           until: command.until,
           at: timestamp,
+          ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, current.id)),
           // An answer running now is what "something happened" means later:
           // its end wakes the thread early.
           ...(executing ? { duringTurn: true } : {}),
@@ -5531,7 +5533,12 @@ export class ChatService {
     // lifts it when it dispatches and nothing else may touch it.
     const updatedThread = {
       ...withoutThreadRest(thread),
-      snooze: { until: resetsAt, at: timestamp, origin: "usage-limit" as const },
+      snooze: {
+        until: resetsAt,
+        at: timestamp,
+        ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, thread.id)),
+        origin: "usage-limit" as const,
+      },
       version: (command.expectedVersion + 1) as AggregateVersion,
       updatedAt: timestamp,
     };

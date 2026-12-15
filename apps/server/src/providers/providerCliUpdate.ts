@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import type { ProviderFailure } from "@octant/contracts";
 import { makeBoundedProviderStderr } from "./providerProcessDiagnostic";
 import { childProcessEnvironment } from "../childProcessEnvironment";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 
 export { providerCliUpdateArgs } from "@octant/domain";
 
@@ -262,7 +263,7 @@ function defaultProcessGroupExists(pid: number): boolean {
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return false;
+    if (nothingLeftToSignal(error, pid)) return false;
     if (code === "EPERM") return true;
     throw error;
   }
@@ -280,7 +281,7 @@ function defaultKillProcessGroup(child: ChildProcess, pid: number, signal: NodeJ
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error, pid)) throw error;
     child.kill(signal);
   }
 }

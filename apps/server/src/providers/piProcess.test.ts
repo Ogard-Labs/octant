@@ -513,6 +513,58 @@ describe("Pi process boundary", () => {
     expect(Object.keys(prepared[1] ?? {}).filter((name) => name.endsWith("_API_KEY"))).toEqual([]);
   });
 
+  it("closes cleanly when Pi ended on its own and is not reaped yet", async () => {
+    const f = fixture();
+    const binary = join(f.base, "fake-pi");
+    writeFileSync(
+      binary,
+      '#!/bin/sh\n[ "$1" = "--version" ] && echo 0.85.1 && exit 0\nexec cat\n',
+      {
+        mode: 0o700,
+      },
+    );
+    const port = makePiProcessLive({
+      confinement: {
+        prepare: (input) =>
+          Effect.succeed({
+            command: input.binaryPath,
+            args: [],
+            cwd: f.root,
+            environment: input.environment,
+          }),
+      },
+      versionProbeConfinement: passthroughVersionProbeConfinement,
+      inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+      shutdownTimeoutMs: 100,
+    });
+    const closing = Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* port.start({
+            binaryPath: binary,
+            root: f.root,
+            piHome: f.home,
+            sessionDirectory: join(f.home, "sessions"),
+            sessionId: "session-1",
+            mode: "code",
+            executionPolicy: "approval-gated",
+          });
+          // Pi ends just before the scope closes, and this process has not
+          // reaped it yet: on macOS its process group then answers EPERM, not
+          // ESRCH, until it is reaped.
+          yield* Effect.sync(() => {
+            process.kill(connection.pid, "SIGKILL");
+            const until = Date.now() + 200;
+            while (Date.now() < until) {
+              // Hold the event loop, which is what reaps the ended Pi.
+            }
+          });
+        }),
+      ),
+    );
+    await expect(closing).resolves.toBeUndefined();
+  });
+
   it.skipIf(process.platform === "win32")(
     "runs a Pi from its own installer through its release's entry point, reading that release",
     async () => {

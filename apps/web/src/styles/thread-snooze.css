@@ -61,8 +61,9 @@
 }
 .thread-snooze__fields {
   display: flex;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
   flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
 }
 .thread-snooze__fields label {
   display: grid;
@@ -80,17 +81,28 @@
   min-height: var(--oct-control-height-sm);
 }
 .thread-snooze__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
   margin: var(--oct-space-3) 0 0;
   font-size: var(--oct-text-sm);
   color: var(--octant-text-secondary);
   font-variant-numeric: tabular-nums;
 }
+.thread-snooze__summary svg {
+  flex: none;
+}
 .thread-snooze__summary[data-invalid="true"] {
   color: var(--oct-danger-fg);
 }
 @media (pointer: coarse) {
-  .thread-snooze__choices .thread-snooze__choice {
+  .thread-snooze__choices .thread-snooze__choice,
+  .thread-snooze__fields input,
+  .thread-snooze .octant-dialog__actions button {
     min-height: var(--oct-menu-row-two-h);
+  }
+  .thread-snooze .octant-dialog__actions button {
+    flex: 1;
   }
   .thread-snooze .octant-dialog__head {
     --oct-rail-button-h: var(--oct-menu-row-two-h);

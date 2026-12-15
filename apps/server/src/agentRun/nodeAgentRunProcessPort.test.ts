@@ -28,6 +28,31 @@ describe("createNodeAgentRunProcessPort", () => {
     expect(exited).toBe(true);
   });
 
+  it("terminates cleanly when the child ended on its own and is not reaped yet", async () => {
+    const port = createNodeAgentRunProcessPort({
+      command: () => ({
+        command: process.execPath,
+        args: ["-e", "setInterval(()=>{},1000)"],
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
+      }),
+      shutdownTimeoutMs: 1_000,
+    });
+    const handle = port.spawn({
+      id: decodeAgentRunId("11111111-1111-4111-8111-111111111111"),
+    } as never);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    // The child ends just before termination is asked for, and this process
+    // has not reaped it yet: on macOS its process group then answers EPERM,
+    // not ESRCH, until it is reaped.
+    process.kill(handle.pid, "SIGKILL");
+    const until = Date.now() + 200;
+    while (Date.now() < until) {
+      // Hold the event loop, which is what reaps the ended child.
+    }
+    await expect(handle.terminate()).resolves.toBeUndefined();
+  });
+
   it("persists and clears a durable ownership receipt", async () => {
     const receiptDirectory = await mkdtemp(join(tmpdir(), "octant-agent-run-receipts-"));
     try {

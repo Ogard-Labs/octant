@@ -636,6 +636,29 @@ describe("ClaudeProcessPort spawn", () => {
     for (const pid of processIds) await expectMissing(pid);
   });
 
+  it("stops cleanly when the runtime ended on its own and is not reaped yet", async () => {
+    const target = fixture();
+    const { process: child } = spawnTarget(target, { shutdownTimeoutMs: 100 });
+    const pid = (await waitForPids(target.root, 1))[0];
+    if (pid === undefined) throw new Error("Expected the owned Claude process ID.");
+    const errors: unknown[] = [];
+    child.on("error", (error) => errors.push(error));
+    const exited = waitForExit(child);
+
+    // The runtime ends just before the stop, and this process has not reaped
+    // it yet: on macOS its process group then answers EPERM, not ESRCH, until
+    // it is reaped.
+    process.kill(pid, "SIGKILL");
+    const until = Date.now() + 200;
+    while (Date.now() < until) {
+      // Hold the event loop, which is what reaps the ended runtime.
+    }
+    child.kill("SIGTERM");
+    await exited;
+
+    expect(errors).toEqual([]);
+  });
+
   it("terminates a runtime when ownership receipt tracking fails", async () => {
     const target = fixture();
     const { process: child } = spawnTarget(target, {
