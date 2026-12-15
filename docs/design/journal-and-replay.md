@@ -325,7 +325,8 @@ flowchart LR
   the journal, because the journal stays authoritative and replay restores the
   positions. The write load is bounded by the 5 s coalescing.
 - **Authoritative projections and derived views.** Every projection applies
-  inside the append's transaction. A projection is authoritative unless it
+  inside the append's transaction, except the batched derived views below. A
+  projection is authoritative unless it
   declares `derived`: a failure in an authoritative projection rolls the
   whole append back (`ProjectionApplicationFailed`), because a command,
   authority check, or invariant reads its rows. A derived view is one nothing
@@ -336,7 +337,10 @@ flowchart LR
   turn's own events. A storage failure still fails the append. Startup
   catch-up holds a failing derived view the same way instead of refusing to
   start, and readiness (`state`) is judged by authoritative projections
-  alone: `db:status` lists a held view under `heldDerivedViews`, `db:verify`
+  alone: `db:status` lists a held view under `heldDerivedViews` (and a
+  batched view a crash left behind, with no quarantine row, under
+  `pendingDerivedViews`, which the next start's catch-up applies without a
+  rebuild), `db:verify`
   still reports the store invalid, and `db:rebuild` replays it (authoritative
   projections first as one unit, then each derived view on its own, reporting
   any that still fail as `held` with exit code 1). An authoritative
@@ -351,6 +355,39 @@ flowchart LR
   journal projections. On the runtime registry (40 projections), a one-event
   append measured p50 0.67–0.71 ms and p95 1.21–1.40 ms before the split and
   p50 0.64–0.74 ms and p95 1.13–1.31 ms after, within run-to-run noise.
+- **Batched derived views** (maintainer decision, 2026-12-15). The two search
+  views, `thread-search` and `code-transcript-search`, declare `batched` and
+  apply just after the append commits instead of inside it. Only a derived
+  view without in-memory state may be batched, and no inline projection may
+  depend on one. The `Journal` keeps the decoded committed events they
+  apply (a rolled-back unit queues nothing) and applies them in one
+  transaction on the host connection: each live view in its own savepoint,
+  then their checkpoints move to the last committed sequence. While events
+  wait, an append leaves the batched views' checkpoints where they are. When
+  the queue no longer matches the journal (its 10,000-event cap, or events
+  an outer transaction rolled back), the flush reads from the views'
+  checkpoints, as catch-up does. A flush runs 100 ms after the first pending
+  event, right after any commit that finds the oldest pending event 200 ms
+  old, on the tick after a turn ends in any mode, before every read of a
+  batched table (thread and Code search, Code project reports, a hub
+  visitor's Code read), before a purge, a fresh status and a verified backup,
+  and before the store closes. The read fence is what bounds lag at 250 ms:
+  no read answers from derived state older than the journal it has seen, and
+  an event-loop stall that delays the timer delays every read with it. A view
+  that throws in a flush is quarantined and held as an inline derived view
+  is, keeping its checkpoint, and the others commit. A storage failure rolls
+  the flush back, keeps the queue and retries after 100 ms, 0.5 s, 2 s, 10 s,
+  then every 30 s; a read whose flush fails refuses instead of returning
+  stale rows. A view whose flush keeps failing (five attempts over at least
+  60 s) is held, so the other views carry on and its readers get what it
+  has. A crash before a flush leaves both a view's rows and its checkpoint
+  at the last flush, and startup catch-up applies the rest. Rationale: the
+  full-text index flush put 4–8 ms in `RELEASE` on about 13% of streamed
+  appends (a 5.2–8.5 ms transaction-body p95), and nothing decides from
+  search. Batching all five derived views was rejected: every list read and
+  the diagnostics export's read of its own receipt would then need a flush,
+  for views not measured as slow. Indexing a reply only once its turn
+  settles was rejected because a search must find text right after a burst.
 - **Startup hydration reads a store's own rows.** Every in-memory store and
   projection rebuilds at start from its own aggregate types, read in journal
   order through the (type, sequence) index, so no store reads, decodes, or
@@ -483,7 +520,10 @@ flowchart LR
   split into database, projection, collection and unattributed time, the journal database's size
   (its main file, not the write-ahead log),
   and each host latency measurement's count, p50, p95 and maximum over the
-  minute, plus the process start, which marks restarts. Samples are numbers
+  minute, plus the process start, which marks restarts, and how far the
+  batched derived views lag: pending events, the oldest one's age, failed
+  flushes in a row, and the last flush's time (an hour keeps the worst and
+  the newest). Samples are numbers
   only: no route, SQL, thread, or Project. They live in `host-health.sqlite3`
   beside the journal, not in it, because they are host diagnostics rather
   than product state: they are kept 14 days, pruned hourly, never synced,

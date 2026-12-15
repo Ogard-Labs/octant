@@ -149,8 +149,9 @@ backup first, only when a migration is pending), checks and catches up its
 journal, and only then starts its store worker, before it listens. Nothing
 after that start restores, rebuilds or imports into the open store: those run
 during startup, before the worker, or in maintenance commands, which refuse a
-store a host has open. Stopping the host closes the host connection at once,
-then tells the worker to close and waits up to 2 s for its thread to exit,
+store a host has open. Stopping the host flushes the batched derived views
+([journal](journal-and-replay.md#code-cache-journal-writes-and-projections)),
+closes the host connection at once, then tells the worker to close and waits up to 2 s for its thread to exit,
 ending it after that. A worker inside a statement then ends only once that
 statement returns (a backup's `VACUUM INTO` took 2.3–3.1 s on a 206 MB
 store); the desktop's 5 s grace before it ends the host bounds the whole stop.
