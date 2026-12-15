@@ -6,6 +6,7 @@ import { threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { SnoozeTarget } from "../projects/ThreadSnooze";
 import { threadSnoozeChoices } from "@octant/domain";
+import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { nextReplyDetailLevel } from "@octant/domain/reply-detail-policy";
 import {
   REPLY_DETAIL_DESCRIPTIONS,
@@ -615,7 +616,7 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
   if (snoozed) {
     if (onWakeThread !== undefined) offer("wake", "Wake", () => onWakeThread(threadId));
   } else if (onSnoozeThread !== undefined) {
-    for (const preset of threadSnoozeChoices(new Date())) {
+    for (const preset of threadSnoozeChoices(new Date(), timestampFormatHour12())) {
       offer(
         `snooze:${preset.id}`,
         `Snooze · ${preset.label}`,

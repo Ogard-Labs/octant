@@ -1,4 +1,5 @@
 import type { CoordinatorFilter } from "../shell/coordinatorFilter";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import {
   NO_THREAD_ROW_STATE,
@@ -1020,6 +1021,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
 
   const rowPropertyView: SidebarRowPropertyView = activityView ? "activity" : "projects";
   const serverProjects = useServerCodeProjects();
+  const clockFormat = useTimestampFormat();
   const customizerPreviewThreads = useMemo<ReadonlyArray<SidebarRowPreviewThread>>(() => {
     if (rowCustomizerView === undefined) return [];
     const source = threads ?? listedThreads ?? [];
@@ -1034,7 +1036,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       const counts = threadRowCounts(thread);
       const pullRequest = thread.pullRequests?.items[0];
       const morePullRequests = morePullRequestsThanTheFirst(thread.pullRequests);
-      const age = threadRowAgeFact(thread, true, now);
+      const age = threadRowAgeFact(thread, true, now, clockFormat);
       const rowState = threadRowState({
         activity: threadRowActivity(thread),
         unread: thread.unread === true,
@@ -1085,6 +1087,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       };
     });
   }, [
+    clockFormat,
     listedThreads,
     minute,
     projectNameForThread,
@@ -2429,7 +2432,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   // As in the Project tree, a rested row keeps its wake time even when Last
   // updated is hidden.
   const now = useMinuteClock();
-  const age = threadRowAgeFact(props.thread, showsTimeAndStatus, now);
+  const age = threadRowAgeFact(props.thread, showsTimeAndStatus, now, useTimestampFormat());
   const rowState = showsStatus
     ? threadRowState({
         activity: props.thread.activity,
@@ -2495,7 +2498,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
         ...spokenLine,
-        ...(age === undefined ? {} : { age: age.label }),
+        age: age?.wakes ? (age.title ?? age.label) : age?.label,
+        wakes: age?.wakes,
       })}
       className="sidebar-navigation__thread activity-nav__thread justify-start"
       data-attention={props.thread.attention}

@@ -482,52 +482,71 @@ describe("SidebarThreadRowContent default layout", () => {
     }
   });
 
-  it("moves the status only when the title and age need the space and restores it on resize", () => {
-    let resize = () => {};
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: () => void) {
-          resize = callback;
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    try {
-      const { container } = defaultRow({ state: working });
-      const copy = container.querySelector(".sidebar-navigation__thread-copy");
-      const top = container.querySelector<HTMLElement>('[data-line="top"]');
-      const state = container.querySelector<HTMLElement>(".sidebar-navigation__thread-state");
-      if (!state || !top) throw new Error("Missing the labelled title line");
-      top.style.columnGap = "8px";
-      state.style.columnGap = "4px";
-      let width = 200;
-      Object.defineProperty(top, "clientWidth", { get: () => width });
-      Object.defineProperty(top.querySelector(".sidebar-navigation__thread-title"), "scrollWidth", {
-        value: 135,
-      });
-      Object.defineProperty(
-        state.querySelector(".sidebar-navigation__thread-state-word"),
-        "offsetWidth",
-        { value: 70 },
+  it.each([false, true])(
+    "fits the status beside the title and restores it on resize (wake time %s)",
+    (wakes) => {
+      let resize = () => {};
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: () => void) {
+            resize = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
       );
-      Object.defineProperty(
-        state.querySelector(".sidebar-navigation__thread-state-time"),
-        "offsetWidth",
-        { value: 20 },
-      );
-      resize();
-      expect(copy).toHaveAttribute("data-status-below");
-      expect(top.querySelector(".sidebar-navigation__thread-state-time")).toHaveTextContent("3h");
-      expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
-      width = 300;
-      resize();
-      expect(copy).not.toHaveAttribute("data-status-below");
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+      try {
+        const { container } = defaultRow({
+          state: working,
+          ...(wakes
+            ? {
+                layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.projects,
+                age: { label: "3h", title: "Wakes at noon", wakes: true },
+              }
+            : {}),
+        });
+        const copy = container.querySelector(".sidebar-navigation__thread-copy");
+        const top = container.querySelector<HTMLElement>('[data-line="top"]');
+        const state = container.querySelector<HTMLElement>(".sidebar-navigation__thread-state");
+        if (!state || !top) throw new Error("Missing the labelled title line");
+        top.style.columnGap = "8px";
+        state.style.columnGap = "4px";
+        let width = wakes ? 240 : 200;
+        Object.defineProperty(top, "clientWidth", { get: () => width });
+        Object.defineProperty(
+          top.querySelector(".sidebar-navigation__thread-title"),
+          "scrollWidth",
+          {
+            value: 135,
+          },
+        );
+        Object.defineProperty(
+          state.querySelector(".sidebar-navigation__thread-state-word"),
+          "offsetWidth",
+          { value: 70 },
+        );
+        Object.defineProperty(
+          wakes
+            ? top.querySelector("[data-wake]")
+            : state.querySelector(".sidebar-navigation__thread-state-time"),
+          "offsetWidth",
+          { value: wakes ? 50 : 20 },
+        );
+        resize();
+        expect(copy).toHaveAttribute("data-status-below");
+        expect(
+          top.querySelector(wakes ? "[data-wake]" : ".sidebar-navigation__thread-state-time"),
+        ).toHaveTextContent("3h");
+        if (!wakes) expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
+        width = 300;
+        resize();
+        expect(copy).not.toHaveAttribute("data-status-below");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it("shows the age alone on the first line of a row with no state", () => {
     const { container } = defaultRow({});
@@ -789,6 +808,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(screen.queryByText("Ready 3h")).toBeNull();
     expect(screen.getByText("Ready")).toBeInTheDocument();
     expect(screen.getByText("3h")).toHaveAttribute("title", "Wakes at noon");
+    expect(screen.getByText("3h").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("keeps the state's word and a snooze's wake time visible when live-step and time-and-status are hidden", () => {

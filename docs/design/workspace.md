@@ -981,7 +981,10 @@ choice. Use 32px rows with a pointer and 44px targets on touchscreens,
 including in narrow windows. Show times in local chronological order with a single
 clock at the entry point. Align times on the right, include the weekday
 when a relative choice crosses midnight, and show just one choice per
-minute. The relative choice wins over **This evening**.
+minute. The relative choice wins over **This evening**. Use the preferred
+clock or the locale default for menu and palette times, the custom preview
+and wake tooltips. Pad the hour on a 24-hour clock (09:00). Let the locale
+supply the day period on a 12-hour clock.
 
 **Indefinitely** has no timed wake. It keeps all the early wakes above,
 **Wake** and Undo. The last four-digit UTC instant,
@@ -993,8 +996,11 @@ own rules.
 After a divider, **Custom…** opens a local date and time for the named thread
 or the captured selection. Start at 09:00 tomorrow, preview the local zone
 and reject past or nonexistent local times, including a skipped hour.
-Check again on submit and send the resulting UTC instant through each
-thread's usual command. Cancel or Escape sends nothing.
+The date field takes focus. **Back** returns to the choices for the same
+target and focuses **Custom…**, even when opened directly. Keep both fields
+until the dialog closes. Check again on submit and send the resulting UTC
+instant through each thread's usual command. Back, Cancel and Escape send
+nothing.
 
 A heading-wide settle (the phone's **Settle all N** on Ready for review and
 Idle) sends one settle command per thread, one after another, so each thread's

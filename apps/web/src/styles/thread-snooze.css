@@ -1,8 +1,15 @@
-.thread-snooze--choosing {
+.thread-snooze {
   --octant-dialog-width: 320px;
 }
-.thread-snooze--choosing .octant-dialog__head {
+.thread-snooze .octant-dialog__head {
   align-items: center;
+}
+.thread-snooze:not(.thread-snooze--choosing) .octant-dialog__head {
+  justify-content: flex-start;
+  gap: var(--oct-space-1);
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+}
+.thread-snooze--choosing .octant-dialog__head {
   margin-inline-end: calc(-1 * var(--oct-space-1));
 }
 .thread-snooze .octant-dialog__title {
@@ -85,7 +92,7 @@
   .thread-snooze__choices .thread-snooze__choice {
     min-height: var(--oct-menu-row-two-h);
   }
-  .thread-snooze--choosing .octant-dialog__head {
+  .thread-snooze .octant-dialog__head {
     --oct-rail-button-h: var(--oct-menu-row-two-h);
   }
 }

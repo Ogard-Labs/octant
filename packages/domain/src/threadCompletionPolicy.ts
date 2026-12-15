@@ -460,15 +460,14 @@ export interface SnoozePreset {
 const EVENING_HOUR = 18;
 const MORNING_HOUR = 9;
 
-function timeOfDayLabel(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-}
-
-function relativeWakeLabel(now: Date, wake: Date): string {
-  const time = timeOfDayLabel(wake);
-  return wake.toDateString() === now.toDateString()
-    ? time
-    : `${wake.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+export function snoozeClockOptions(hour12?: boolean): Intl.DateTimeFormatOptions {
+  const shortHour =
+    hour12 ?? new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12;
+  return {
+    hour: shortHour ? "numeric" : "2-digit",
+    minute: "2-digit",
+    ...(hour12 === undefined ? {} : { hour12 }),
+  };
 }
 
 function atHour(base: Date, hour: number): Date {
@@ -490,20 +489,27 @@ function addDays(base: Date, days: number): Date {
  * "This evening" appears only while it is more than an hour away; "Next week"
  * is dropped when it would be the same morning as "Tomorrow".
  */
-export function resolveSnoozePresets(now: Date): ReadonlyArray<SnoozePreset> {
+export function resolveSnoozePresets(now: Date, hour12?: boolean): ReadonlyArray<SnoozePreset> {
+  const timeOfDayLabel = new Intl.DateTimeFormat(undefined, snoozeClockOptions(hour12)).format;
+  function relativeWakeLabel(wake: Date): string {
+    const time = timeOfDayLabel(wake);
+    return wake.toDateString() === now.toDateString()
+      ? time
+      : `${wake.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+  }
   const inAnHour = new Date(now.getTime() + MS_PER_HOUR);
   const inThreeHours = new Date(now.getTime() + 3 * MS_PER_HOUR);
   const presets: SnoozePreset[] = [
     {
       id: "hour",
       label: "In 1 hour",
-      whenLabel: relativeWakeLabel(now, inAnHour),
+      whenLabel: relativeWakeLabel(inAnHour),
       until: inAnHour.toISOString(),
     },
     {
       id: "three-hours",
       label: "In 3 hours",
-      whenLabel: relativeWakeLabel(now, inThreeHours),
+      whenLabel: relativeWakeLabel(inThreeHours),
       until: inThreeHours.toISOString(),
     },
   ];
@@ -541,8 +547,8 @@ export function resolveSnoozePresets(now: Date): ReadonlyArray<SnoozePreset> {
  * here only: a deferred request or a native menu resolving an earlier press
  * by id still needs "evening" at 15:00, even seconds into the minute.
  */
-export function threadSnoozeChoices(now: Date) {
-  const presets = resolveSnoozePresets(now);
+export function threadSnoozeChoices(now: Date, hour12?: boolean) {
+  const presets = resolveSnoozePresets(now, hour12);
   const minute = (preset: SnoozePreset) => Math.floor(Date.parse(preset.until) / MS_PER_MINUTE);
   return [
     ...presets.filter(

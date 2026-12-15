@@ -198,6 +198,23 @@ describe("completedThreadArchiveDue", () => {
 });
 
 describe("resolveSnoozePresets", () => {
+  it("pads 24-hour times through midnight and keeps the local 12-hour clock", () => {
+    const now = new Date(2026, 11, 14, 23, 36);
+    const choices = threadSnoozeChoices(now, false);
+    const tomorrow = choices.find((p) => p.id === "tomorrow");
+    expect(choices[0]?.whenLabel).toContain("00:36");
+    expect(tomorrow?.whenLabel).toBe("09:00");
+    const morning = threadSnoozeChoices(now, true).find((p) => p.id === "tomorrow");
+    expect(morning?.whenLabel).toBe(
+      new Intl.DateTimeFormat(undefined, {
+        hour12: true,
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(new Date(2026, 11, 15, 9)),
+    );
+    expect(morning?.until).toBe(tomorrow?.until);
+  });
+
   it("sorts by wake time and shows each local minute once, including the seconds after three", () => {
     expect(threadSnoozeChoices(new Date(2026, 8, 9, 15, 0, 37)).map((p) => p.id)).toEqual([
       "hour",

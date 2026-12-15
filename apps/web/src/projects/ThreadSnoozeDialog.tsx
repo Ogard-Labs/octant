@@ -1,22 +1,26 @@
-import { threadSnoozeChoices } from "@octant/domain/thread-completion-policy";
+import { snoozeClockOptions, threadSnoozeChoices } from "@octant/domain/thread-completion-policy";
 import { useId, useRef, useState, type RefObject } from "react";
 import { localInputFromUtcInstant, utcInstantFromLocalInput } from "../lib/localDateTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { SnoozeRequest } from "./ThreadSnooze";
 import { OctantInput } from "../ui/base/OctantInput";
-import { Calendar, Clock, X } from "../ui/icons";
+import { ArrowLeft, Calendar, Clock, X } from "../ui/icons";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { timestampFormatHour12 } from "../theme/timestampFormat";
 import "../styles/thread-snooze.css";
 
 export function SnoozeChoices(props: {
   readonly now: Date;
   readonly firstChoiceRef?: RefObject<HTMLButtonElement | null>;
+  readonly focusCustom?: boolean;
   readonly onSnooze: (until: string) => void;
   readonly onCustom: () => void;
 }) {
+  const hour12 = timestampFormatHour12(useTimestampFormat());
   return (
     <div className="thread-snooze__choices" role="group" aria-label="Snooze until">
-      {threadSnoozeChoices(props.now).map((preset, index) => (
+      {threadSnoozeChoices(props.now, hour12).map((preset, index) => (
         <OctantButton
           ref={index === 0 ? props.firstChoiceRef : undefined}
           className="thread-snooze__choice"
@@ -36,6 +40,7 @@ export function SnoozeChoices(props: {
         className="thread-snooze__choice"
         variant="ghost"
         type="button"
+        autoFocus={props.focusCustom}
         onClick={props.onCustom}
       >
         Custom…
@@ -52,7 +57,15 @@ export function SnoozeDialog({
   readonly request: SnoozeRequest;
   readonly onClose: () => void;
 }) {
-  const [choosing, setChoosing] = useState(request.choosePreset === true);
+  const [step, setStep] = useState<"choices" | "custom" | "back">(
+    request.choosePreset ? "choices" : "custom",
+  );
+  const choosing = step !== "custom";
+  const [draft, setDraft] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    return { date: localInputFromUtcInstant(date.toISOString()).slice(0, 10), time: "09:00" };
+  });
   const firstChoice = useRef<HTMLButtonElement>(null);
   const label = choosing ? "Snooze" : "Snooze until";
   const heading = useId();
@@ -72,8 +85,17 @@ export function SnoozeDialog({
       onClose={onClose}
     >
       <div className="octant-dialog__head">
+        {!choosing && (
+          <OctantIconButton
+            label="Back to snooze choices"
+            type="button"
+            onClick={() => setStep("back")}
+          >
+            <ArrowLeft aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
         <h2 className="octant-dialog__title" id={heading}>
-          <Clock aria-hidden="true" size={16} />
+          {choosing && <Clock aria-hidden="true" size={16} />}
           {label}
         </h2>
         {choosing && (
@@ -89,11 +111,12 @@ export function SnoozeDialog({
         <SnoozeChoices
           now={new Date()}
           firstChoiceRef={firstChoice}
+          focusCustom={step === "back"}
           onSnooze={submit}
-          onCustom={() => setChoosing(false)}
+          onCustom={() => setStep("custom")}
         />
       ) : (
-        <CustomSnoozeTime onClose={onClose} onSubmit={submit} />
+        <CustomSnoozeTime draft={draft} onChange={setDraft} onClose={onClose} onSubmit={submit} />
       )}
     </OctantDialog>
   );
@@ -109,17 +132,16 @@ function customTime(local: string, now: number) {
   return { until };
 }
 
+type SnoozeDraft = { readonly date: string; readonly time: string };
+
 function CustomSnoozeTime(props: {
+  readonly draft: SnoozeDraft;
+  readonly onChange: (draft: SnoozeDraft) => void;
   readonly onClose: () => void;
   readonly onSubmit: (until: string) => void;
 }) {
-  const [date, setDate] = useState(() => {
-    const date = new Date();
-    date.setDate(date.getDate() + 1);
-    date.setHours(9, 0, 0, 0);
-    return localInputFromUtcInstant(date.toISOString()).slice(0, 10);
-  });
-  const [time, setTime] = useState("09:00");
+  const { date, time } = props.draft;
+  const hour12 = timestampFormatHour12(useTimestampFormat());
   const [now, setNow] = useState(Date.now);
   const hint = useId();
   const local = date + "T" + time;
@@ -132,8 +154,7 @@ function CustomSnoozeTime(props: {
           day: "numeric",
           month: "short",
           year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
+          ...snoozeClockOptions(hour12),
           timeZoneName: "short",
         });
   return (
@@ -161,7 +182,7 @@ function CustomSnoozeTime(props: {
             value={date}
             aria-describedby={hint}
             onChange={(e) => {
-              setDate(e.target.value);
+              props.onChange({ date: e.target.value, time });
               setNow(Date.now());
             }}
           />
@@ -173,7 +194,7 @@ function CustomSnoozeTime(props: {
             value={time}
             aria-describedby={hint}
             onChange={(e) => {
-              setTime(e.target.value);
+              props.onChange({ date, time: e.target.value });
               setNow(Date.now());
             }}
           />
