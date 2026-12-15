@@ -2208,6 +2208,77 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("holds a read of a running turn for its next frame, and answers at once after the turn and for one never started", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const settled = vi.fn(() => Promise.resolve());
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      onProjectHookTurnSettled: settled,
+    });
+    const request = new AbortController();
+    // A read waits at most five seconds, so a one-second bound tells an
+    // answer at once from a wait that ran to its end.
+    const settlesWithin = (read: Promise<unknown>, ms: number) =>
+      Promise.race([
+        read.then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
+      ]);
+    try {
+      const start = operationId(4_310);
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: start,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const launched = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
+      const waiting = fixture.runtime.subscribe(
+        windowId,
+        threadId,
+        start,
+        launched.at(-1)?.cursor ?? 0,
+        100,
+        request.signal,
+      );
+      expect(await settlesWithin(waiting, 100)).toBe(false);
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "text-delta", text: "First words" })),
+      );
+      expect(await waiting).not.toHaveLength(0);
+
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+      const ended = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
+      expect(
+        await settlesWithin(
+          fixture.runtime.subscribe(
+            windowId,
+            threadId,
+            start,
+            ended.at(-1)?.cursor ?? 0,
+            100,
+            request.signal,
+          ),
+          1_000,
+        ),
+      ).toBe(true);
+      expect(
+        await settlesWithin(
+          fixture.runtime.subscribe(windowId, threadId, operationId(4_311), 0, 100, request.signal),
+          1_000,
+        ),
+      ).toBe(true);
+    } finally {
+      request.abort();
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("keeps feedback images pending through refused credentials and sends them once on retry", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

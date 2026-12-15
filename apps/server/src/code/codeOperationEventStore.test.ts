@@ -2448,14 +2448,22 @@ describe("what Octant Shield reads from a Code thread", () => {
 
 describe("reading an operation's events while it runs", () => {
   const windowId = "89000000-0000-4000-8000-000000000040" as WindowId;
-  const readingService = (store: CodeOperationEventStore, canAccess = true) => {
-    const canAccessProject = vi.fn(async () => canAccess);
+  // `held` names the operations a turn runs under; a read waits only on those.
+  const readingService = (
+    store: CodeOperationEventStore,
+    options: { readonly canAccess?: boolean; readonly held?: ReadonlyArray<CodeOperationId> } = {},
+  ) => {
+    const canAccessProject = vi.fn(async () => options.canAccess ?? true);
+    const held = options.held ?? [operationId];
     const service = new CodeOperationService({
       authority: {
         readThread: () => ({ id: threadId, projectId: "89000000-0000-4000-8000-000000000041" }),
         canAccessProject,
       },
       events: store,
+      turns: {
+        holdsOperation: (id: CodeOperationId) => held.some((each) => String(each) === String(id)),
+      },
     } as never);
     return { service, canAccessProject };
   };
@@ -2501,10 +2509,35 @@ describe("reading an operation's events while it runs", () => {
     fixture.connection.close();
   });
 
+  it("answers at once for an operation no turn runs under, ended or never started", async () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+    store.append({ threadId, operationId, expectedCursor: 1, event: stateEvent("completed") });
+    const { service } = readingService(store, { held: [] });
+    const request = new AbortController();
+
+    const ended = service.subscribe(windowId, threadId, operationId, 2, 100, request.signal);
+    expect(await settledWithinOneTurn(ended)).toBe(true);
+    await expect(ended).resolves.toEqual([]);
+    const neverStarted = service.subscribe(
+      windowId,
+      threadId,
+      turnOperation(7),
+      0,
+      100,
+      request.signal,
+    );
+    expect(await settledWithinOneTurn(neverStarted)).toBe(true);
+    await expect(neverStarted).resolves.toEqual([]);
+    request.abort();
+    fixture.connection.close();
+  });
+
   it("refuses a waiting read the window may not see before it waits", async () => {
     const fixture = openJournal();
     const store = createStore(fixture.journal);
-    const { service, canAccessProject } = readingService(store, false);
+    const { service, canAccessProject } = readingService(store, { canAccess: false });
 
     await expect(
       service.subscribe(windowId, threadId, operationId, 0, 100, new AbortController().signal),

@@ -1945,9 +1945,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const afterCursor = decodeOperationReplayCursor(answersRead.url);
           const frames: CodeOperationEventFrame[] = [];
           let cursor = afterCursor;
-          // A read with no frame yet waits on the host for the next one until
-          // the request ends, so a reply's first words reach the window as
-          // they are journaled; `CODE_OPERATION_READ_WAIT_MS` bounds it.
+          // A read of a running turn with no frame yet waits on the host for
+          // the next one until the request ends, so a reply's first words
+          // reach the window as they are journaled;
+          // `CODE_OPERATION_READ_WAIT_MS` bounds it.
           for await (const value of dependencies.service.subscribeOperation(
             authenticatedWindowId,
             threadId,

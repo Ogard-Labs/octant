@@ -57,8 +57,8 @@ cannot be applied (a settled attempt, an attempt or turn the view does not
 hold, a missing body), when the stream fails, and on returning to the
 foreground. A Code turn is followed through its operation events, read after a
 cursor on the live cadence: the host answers at once with at most 100 frames and
-the provider text inline, or, when no frame follows the cursor yet, waits for
-the next one (at most five seconds, see
+the provider text inline, or, when no frame follows the cursor yet and the turn
+still runs, waits for the next one (at most five seconds, see
 [Host protocol](host-protocol.md#operation-events)), so the reply grows from the
 frames and the conversation window is read again only when a frame changed
 something the frames do not carry (a tool step, an approval, changed files),

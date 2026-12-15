@@ -4931,6 +4931,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     return false;
   }
 
+  /** Whether a turn under this operation was noted, runs, or waits on the person. */
+  holdsOperation(operationId: CodeOperationId): boolean {
+    return this.#pending.has(String(operationId)) || this.runsOperation(operationId);
+  }
+
   launch(threadId: CodeThreadId): void {
     const active = this.#active.get(String(threadId));
     const launch = active?.launch;
