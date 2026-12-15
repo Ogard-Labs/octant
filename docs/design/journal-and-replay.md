@@ -203,16 +203,19 @@ flowchart LR
 - **Startup check.** Startup decodes journal rows to prove the journal is
   readable, then records a disposable watermark: the sequence it verified
   through plus a fingerprint of the exact server build (a hash of every chunk of
-  the bundled server plus the `effect` version beside it, the only external
-  dependency that runs the journal's schemas), the registry's event names and
-  versions, and the schema head. A source run (no bundle) or an unreadable build
-  has no identity: it neither reads nor writes a watermark and scans
-  everything. A start that migrated scans everything too, and records the
+  the bundled server, which inlines `effect`, the only dependency that runs
+  the journal's schemas; when an `effect` also resolves beside the bundle, as
+  in a repository checkout, its version is added), the registry's event names
+  and versions, and the schema head. A source run (no bundle) or an unreadable
+  build has no identity: it neither reads nor writes a watermark and scans
+  everything. Packaged builds from 2026-11-22, when `effect` was first
+  bundled, until 2026-12-15 required an `effect` beside the bundle, found none,
+  and so had no identity: every packaged start scanned the whole journal. A start that migrated scans everything too, and records the
   watermark once that scan has proved the journal, under a fingerprint taken
   after its migrations (maintainer decision, 2026-12-13): the start after an
   update that migrated used to pay a second full scan. The first start of
-  every new build therefore runs one full scan; hashing the bundle costs about
-  10 ms. A full-scan start checks SQLite with `quick_check` (maintainer
+  every new build therefore runs one full scan; hashing the packaged bundle
+  (38 chunks, 32 MiB) took 13–18 ms on a Mac mini. A full-scan start checks SQLite with `quick_check` (maintainer
   decision, 2026-12-13), which walks pages and records but does not compare
   indexes with their tables; diagnostics with `fresh`, `db:verify`, and
   `db:rebuild` run the full `integrity_check`. The next start of the same build
