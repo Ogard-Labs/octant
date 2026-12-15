@@ -1213,6 +1213,9 @@ rather than being presented as proof that nothing changed.
   relative folder before enabling automatic use. Each new managed worktree
   records the reviewed recipe separately from its Git readiness. The first
   agent task waits for preparation; child runs use their admitted task access.
+  A multi-repository worktree set is prepared once, in the primary
+  repository's linked worktree where its turns are bound, and only while every
+  member is ready; the other members are not prepared.
   Plan and tasks without shell/write authority cannot execute setup. A child’s admitted network ceiling remains enforced. Enabling a recipe does not grant wider access.
   The shared confined process runner owns the recipe's shell, bounded output,
   ten minute timeout, cancellation and descendant cleanup; an existing task startup ceiling may end automatic child preparation earlier. Its environment is
