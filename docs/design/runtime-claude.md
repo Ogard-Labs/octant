@@ -31,10 +31,10 @@ dropped when the file changes, when a turn fails as signed out, when a runtime
 exits before it initializes, when the runtime reports another version at
 initialize (the turn fails with "Claude Code changed version while this turn
 started. Send the message again."), and when the account is checked in
-Settings, including the check after a sign-in. After a sign-out outside Octant,
-a person sees one failed turn; the failure also clears the account's reading,
-so the next send checks the account first and is refused before anything
-starts.
+Settings, including the check after a sign-in; a check still running when they
+are dropped keeps nothing. After a sign-out outside Octant, a person sees one
+failed turn; the failure also clears the account's reading, so the next send
+checks the account first and is refused before anything starts.
 
 Claude Code's result `total_cost_usd` is cumulative for the session, including
 cost restored on resume (observed with 2.1.301). Before each prompt, the adapter

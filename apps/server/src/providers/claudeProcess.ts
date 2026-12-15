@@ -1866,16 +1866,16 @@ export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): Claud
           if (identity === undefined) return check();
           const key = signInKey(account, identity, environment);
           if (signIns.holds(key)) return Effect.succeed("authenticated" as const);
+          const settle = signIns.checkStarted(key);
           return check().pipe(
             Effect.tap((status) =>
               Effect.sync(() =>
-                signIns.record(
-                  key,
+                settle(
                   status === "authenticated" && nativeRuntimeIdentity(binaryPath) === identity,
                 ),
               ),
             ),
-            Effect.tapError(() => Effect.sync(() => signIns.record(key, false))),
+            Effect.tapError(() => Effect.sync(() => settle(false))),
           );
         });
       }

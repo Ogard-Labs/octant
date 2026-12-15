@@ -23,6 +23,7 @@ export const SIGNED_IN_HOLD_MS = 5 * 60_000;
 export class SignedInHold<K extends string> {
   readonly #now: () => number;
   readonly #until = new Map<K, number>();
+  #forgets = 0;
 
   constructor(now: () => number = Date.now) {
     this.#now = now;
@@ -43,8 +44,19 @@ export class SignedInHold<K extends string> {
     else this.#until.delete(key);
   }
 
-  /** Drops every held answer whose key `matches`. */
+  /**
+   * Starts a check of `key` and returns how to record its answer. Its "signed
+   * in" is held only if nothing was forgotten while it ran: a turn that failed
+   * as signed out meanwhile means the credentials it read may be gone.
+   */
+  checkStarted(key: K): (signedIn: boolean) => void {
+    const forgets = this.#forgets;
+    return (signedIn) => this.record(key, signedIn && forgets === this.#forgets);
+  }
+
+  /** Drops every held answer whose key `matches`, and voids the checks still running. */
   forget(matches: (key: K) => boolean): void {
+    this.#forgets += 1;
     for (const key of this.#until.keys()) if (matches(key)) this.#until.delete(key);
   }
 }

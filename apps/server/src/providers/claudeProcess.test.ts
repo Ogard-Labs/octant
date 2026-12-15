@@ -523,6 +523,24 @@ describe("ClaudeProcessPort remembered probe answers", () => {
     ]);
   });
 
+  it("a sign-in check still running when its account is forgotten is not remembered", async () => {
+    const target = nativeFixture("auth-delayed-authenticated");
+    const port = makePort(target, { confinement: target.confinement });
+    const check = () =>
+      Effect.runPromise(
+        port.probeSubscription(target.nativePath, target.environment, undefined, account),
+      );
+    const running = check();
+    // The check answers after about a second; a turn on another thread fails
+    // as signed out while it runs.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    port.forget(target.nativePath, account);
+    await expect(running).resolves.toBe("authenticated");
+    target.setMode("ready");
+    await expect(check()).resolves.toBe("authenticated");
+    expect(invocations(target.root)).toEqual(["auth status --json", "auth status --json"]);
+  });
+
   it("a signed-out answer is never remembered", async () => {
     const target = nativeFixture("auth-unauthenticated");
     const port = makePort(target, { confinement: target.confinement });
