@@ -1745,6 +1745,37 @@ describe("remote route policy", () => {
     }
   });
 
+  it("caps each workflow answer at 2 MiB through an exact entry, so a prefix never drops the cap", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const headers = { origin, "sec-fetch-site": "same-origin" };
+    for (const path of [
+      "/api/workflows/definitions?projectId=p",
+      "/api/workflows/definition?projectId=p&name=triage",
+      "/api/workflows/runs?projectId=p&limit=100",
+      "/api/workflows/run?runId=r",
+      "/api/workflows/step?runId=r&seq=1",
+      "/api/workflows/revision?runId=r",
+    ]) {
+      expect(routePolicy.inspect(request(path, { headers })), path).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+        maxResponseBytes: 2 * 1_048_576,
+      });
+    }
+    expect(
+      routePolicy.inspect(
+        request("/api/workflows/commands", {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+        }),
+      ),
+    ).toMatchObject({ kind: "allow", maxResponseBytes: 2 * 1_048_576 });
+    // Not a prefix: a path the table does not list is not forwarded.
+    expect(routePolicy.inspect(request("/api/workflows/elsewhere", { headers }))).not.toMatchObject(
+      { kind: "allow" },
+    );
+  });
+
   it("forwards the thread list with its query", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
     expect(

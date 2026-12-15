@@ -19,9 +19,10 @@ host passes it yet: only the real-runtime tests do. The definitions service
 (discovery, review, validate, Enable and Disable, see
 [Definitions and Enable](#definitions-and-enable)) is built and tested. The
 workflow service (`scriptedWorkflowService.ts`, see
-[Authority](#authority)) is built and tested, with the reads that back the routes.
-The routes, the page and its Settings switch are not built yet, so no one can
-start a run. This document owns the engine and grows as those parts land. A rule marked
+[Authority](#authority)) is built and tested, with the reads that back the routes,
+and the [routes](#routes) are built over it. The host attaches no engine yet, so
+every route answers `workflows-unavailable`; the page and its Settings switch are
+not built either, so no one can start a run. This document owns the engine and grows as those parts land. A rule marked
 "not built yet" is the design for that part.
 
 ## Principles
@@ -888,6 +889,58 @@ fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
   2 MiB route bound. Transport integrity: one run answer fits the route bound
   with room for its header. A start is refused `workflows-off` while the switch
   is off.
+
+## Routes
+
+`scriptedWorkflowRoutes.ts` serves `/api/workflows/*`, registered in
+`wiring/routes.ts` as `{ segments: ["workflows"], handle }` and answering through
+`ScriptedWorkflowService` only. Its request and answer schemas are
+`@octant/contracts/scripted-workflow-routes`. The route applies the loopback
+check and the shared principal context, refuses every principal that is not the
+host's person (`not-the-person`, 403) and leaves the authority table to the
+service. That includes Validate: it is a read in the service and a POST here,
+which the remote gate treats as a write, so a device below Full, a hub-introduced
+device and an agent grant are refused it at the route, and the service refuses
+them again.
+
+- `GET definitions?projectId&cursor`: 50 names to a page.
+- `GET definition?projectId&name&choices`: the redacted file text and its
+  digest, what it declares (`described`, `invalid`, or `not-described` with the
+  reason, because a file never described in this process while Workflows is off
+  has no declaration of its own to show), the facts now with their `factsDigest`,
+  the enabled revision with its declaration and its snapshot (level and models),
+  and the file against that revision as one changed region (`diff`: the lines
+  between their common head and tail, with the first changed line). `choices` is
+  the sheet's level and models as JSON; without it the facts are read for the
+  enabled revision's own choices, and `choices-needed` when none is enabled.
+- `GET runs?projectId&workflow&status&cursor&limit` (limit at most 100),
+  `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
+  as the [reads](#authority) do, whole or as `item-too-large`.
+- `POST commands` with `kind`: `enable`, `disable`, `validate`, `start`,
+  `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize` and
+  `cancel`. Every one but `validate` carries a `commandId`; a command that
+  answers a pause, except `cancel`, carries `pausedAt`; `enable` and
+  `reauthorize` carry the `factsDigest` the person reviewed. Decoding is strict,
+  so an unknown field is `malformed`. `answer`, `withdraw` and `signal` are the
+  questions-and-signals slice's: they answer `not-built` (501) until it lands.
+- With Workflows off, `enable` and `validate` are refused `workflows-off`, as is
+  describing a file on the definition route. Reads, `disable`, `cancel` and
+  the pause commands are accepted.
+- **Statuses.** A refusal is `{ status: "refused", reason }` plus what the reason
+  adds (`facts` and `factsDigest` for `facts-changed`). 403 is a principal or
+  Project that may not (`not-the-person`, `not-held`, `unauthorized`), 404 is
+  `not-found`, 400 is a request sent badly (`malformed`, `bad-cursor`, `invalid*`,
+  `too-large`, a secret), 413 a body over 256 KiB, 503 `workflows-unavailable`
+  and every other refusal is 409: the request met a state that has moved on
+  (`workflows-off`, `pause-changed`, `changed-since-review`, `facts-changed`,
+  `command-id-reused`, `revision-changed`).
+- **Size.** Every answer is at most 2 MiB. The service pages its lists inside
+  that bound; the route checks the encoded answer and replaces one past it with
+  a 500 `answer-too-large`, so nothing past it reaches a device. The remote
+  policy lists each route as an exact entry with the same cap, because a prefix
+  entry would drop it.
+- **Remote.** Each GET is catalogued as `project.overview.read` and the POST as
+  `automation.manage`; only the host's person is admitted by the route.
 
 ## Redaction
 

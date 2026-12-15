@@ -2080,6 +2080,36 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 64 * 1_024,
   },
+  // Workflows: a Project's workflow files and runs, one run's steps and
+  // revision, and the commands that enable, start and steer them, read and
+  // sent by a device the host's own person paired at Full; the service
+  // refuses every other session. Each route is its own exact entry, because a
+  // prefix entry drops the response cap, and answers at most 2 MiB.
+  ...(
+    [
+      "/api/workflows/definitions",
+      "/api/workflows/definition",
+      "/api/workflows/runs",
+      "/api/workflows/run",
+      "/api/workflows/step",
+      "/api/workflows/revision",
+    ] as const
+  ).map((path) => ({
+    kind: "exact" as const,
+    path,
+    methods: ["GET"] as const,
+    allowQuery: true,
+    maxResponseBytes: 2 * 1_048_576,
+  })),
+  {
+    kind: "exact" as const,
+    path: "/api/workflows/commands",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 256 * 1_024,
+    maxResponseBytes: 2 * 1_048_576,
+  },
   // Safe networks and the Network limits switch, read and changed by a device
   // the host's own person paired; the route refuses a change from every other
   // device session and journals the device as the actor.

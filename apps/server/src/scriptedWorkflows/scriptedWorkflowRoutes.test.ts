@@ -1,0 +1,593 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WindowId } from "@octant/contracts";
+import {
+  decodeScriptedWorkflowRouteAnswer as decodeAnswer,
+  SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
+} from "@octant/contracts/scripted-workflow-routes";
+import { AGENT_ACCESS_ORIGIN, type ClientPrincipal } from "../clientPrincipal";
+import { bindPrincipalRouteContext, readPrincipalRouteContext } from "../principalRouteContext";
+import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
+import { createScriptedWorkflowRouteHandler } from "./scriptedWorkflowRoutes";
+import { ScriptedWorkflowService } from "./scriptedWorkflowService";
+
+/*
+ * The workflow routes on the layer A test host: the real service, the real
+ * definitions service over a temporary Project folder, and a describe port in
+ * place of a worker. Each request carries the principal the host would bind.
+ */
+
+const WINDOW_ID = "00000000-0000-4000-8000-0000000000f0" as WindowId;
+const CAPABILITY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const DEVICE_ID = "55000000-0000-4000-8000-000000000001";
+const SOURCE = [
+  "export default workflow({",
+  '  description: "Triage",',
+  '  run: async (w) => { await w.agent("look"); },',
+  "});",
+  "",
+].join("\n");
+const CHOICES = {
+  level: "auto",
+  defaultModel: { providerInstanceId: "provider-test", model: "model-test" },
+  models: {},
+} as const;
+const UNKNOWN_RUN = "7d000000-0000-4000-8000-0000000000aa";
+
+class Fixture {
+  readonly harness = new ScriptedTestHarness();
+  readonly root = mkdtempSync(join(tmpdir(), "octant-workflow-routes-"));
+  readonly windows = new WindowAuthorityStore();
+  readonly service: ScriptedWorkflowService;
+  readonly route: ReturnType<typeof createScriptedWorkflowRouteHandler>;
+
+  constructor() {
+    mkdirSync(join(this.root, ".octant", "workflows"), { recursive: true });
+    writeFileSync(join(this.root, ".octant", "workflows", "triage.ts"), SOURCE);
+    this.windows.register({ windowId: WINDOW_ID, capability: CAPABILITY, now: 0 });
+    const facts = {
+      hostId: () => "host-1",
+      readProject: () => undefined,
+      readProviderInstance: () => ({ enabled: true }),
+      offeredModelIds: () => ["model-test"],
+      readThread: () => undefined,
+      device: {
+        registrationCurrent: () => true,
+        pairedByPerson: () => true,
+        accessLevel: () => "full",
+        ownerDeviceActsAsPerson: () => false,
+      },
+    };
+    const definitions = new ScriptedWorkflowDefinitions({
+      store: this.harness.store,
+      ownership: this.harness.host.ownership,
+      projectRoot: () => this.root,
+      describe: async () => ({ status: "described", declaration: { concurrency: 1 } }),
+      switchedOn: () => this.harness.policy.on,
+      platformSupported: () => true,
+      facts,
+      providerRefusesUnattended: () => false,
+      uuid: () => crypto.randomUUID(),
+    });
+    this.service = new ScriptedWorkflowService({
+      store: this.harness.store,
+      driver: this.harness.driver,
+      definitions,
+      facts,
+      windowHoldsProject: (windowId, projectId) =>
+        windowId === String(WINDOW_ID) && projectId === PROJECT_ID,
+      switchedOn: () => this.harness.policy.on,
+    });
+    this.route = createScriptedWorkflowRouteHandler({
+      windowAuthorityStore: this.windows,
+      service: () => this.service,
+      now: () => 1,
+    });
+  }
+
+  close(): void {
+    this.harness.close();
+    rmSync(this.root, { recursive: true, force: true });
+  }
+}
+
+const fixtures: Fixture[] = [];
+afterEach(() => {
+  for (const f of fixtures.splice(0)) f.close();
+});
+
+function newFixture(): Fixture {
+  const f = new Fixture();
+  fixtures.push(f);
+  return f;
+}
+
+function windowRequest(path: string, body?: unknown): Request {
+  return new Request(`http://127.0.0.1/api/workflows/${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "content-type": "application/json", "x-octant-window-capability": CAPABILITY },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+type Admission = "host-person" | "hub-roster" | "agent-grant";
+
+function deviceRequest(
+  admission: Admission,
+  path: string,
+  body?: unknown,
+  accessLevel?: "approve-and-steer" | "read-only",
+): Request {
+  const request = new Request(`http://127.0.0.1/api/workflows/${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const principal: ClientPrincipal = {
+    kind: "remote-device",
+    hostId: "11111111-1111-4111-8111-111111111111" as never,
+    deviceId: DEVICE_ID as never,
+    credentialGeneration: 1,
+    origin: admission === "agent-grant" ? AGENT_ACCESS_ORIGIN : "https://remote.example",
+    protocolVersion: 1,
+    capabilityDigest: "a".repeat(64),
+    sessionId: "55000000-0000-4000-8000-0000000000aa" as never,
+    ...(admission === "host-person" ? { admittedBy: "host-person" as const } : {}),
+    ...(admission === "hub-roster" ? { admittedBy: "hub-roster" as const } : {}),
+    ...(accessLevel === undefined ? {} : { accessLevel }),
+  };
+  bindPrincipalRouteContext(request, { principal, scopeId: DEVICE_ID as never });
+  return request;
+}
+
+async function answerOf(response: Response | undefined): Promise<unknown> {
+  if (response === undefined) throw new Error("the route did not answer");
+  return response.json();
+}
+
+async function pausedRun(f: Fixture): Promise<string> {
+  const definitionId = f.harness.enable("triage");
+  const runId = await f.harness.start(definitionId, "start-1");
+  f.harness.receiver.plan({ refuse: { answer: "other-refusal", message: "The service said no." } });
+  f.harness.script(runId).agent("triage", { brief: "Triage it." });
+  await f.harness.settle(runId);
+  return runId;
+}
+
+/** Enables the file the way the sheet does: read it, then send what the page showed. */
+async function enableThroughRoute(f: Fixture): Promise<unknown> {
+  const sheet = decodeAnswer.definition(
+    await answerOf(
+      await f.route(
+        windowRequest(
+          `definition?projectId=${PROJECT_ID}&name=triage&choices=${encodeURIComponent(JSON.stringify(CHOICES))}`,
+        ),
+      ),
+    ),
+  );
+  if (sheet.status !== "found" || sheet.declaration.status !== "described") {
+    throw new Error("the sheet did not describe the file");
+  }
+  if (sheet.facts.status !== "read") throw new Error("the sheet did not read the facts");
+  return answerOf(
+    await f.route(
+      windowRequest("commands", {
+        kind: "enable",
+        projectId: PROJECT_ID,
+        name: "triage",
+        commandId: "enable-1",
+        sourceDigest: sheet.file.digest,
+        declarationDigest: sheet.declaration.digest,
+        factsDigest: sheet.facts.factsDigest,
+        choices: CHOICES,
+      }),
+    ),
+  );
+}
+
+describe("workflow routes", () => {
+  it("answers only /api/workflows paths, refuses a request off loopback and answers a preflight", async () => {
+    const f = newFixture();
+
+    expect(await f.route(new Request("http://127.0.0.1/api/playbooks"))).toBeUndefined();
+    const offLoopback = await f.route(
+      new Request(`https://octant.example/api/workflows/runs?projectId=${PROJECT_ID}`, {
+        headers: { "x-octant-window-capability": CAPABILITY },
+      }),
+    );
+    expect(offLoopback?.status).toBe(400);
+    expect(decodeAnswer.refusal(await answerOf(offLoopback))).toMatchObject({
+      reason: "not-loopback",
+    });
+    const preflight = await f.route(
+      new Request("http://127.0.0.1/api/workflows/commands", { method: "OPTIONS" }),
+    );
+    expect(preflight?.status).toBe(204);
+    const unknown = await f.route(windowRequest("nowhere"));
+    expect(unknown?.status).toBe(404);
+  });
+
+  it("reads definitions, one definition's sheet, runs, one run, a step and a run's revision", async () => {
+    const f = newFixture();
+    expect(await enableThroughRoute(f)).toMatchObject({ status: "enabled" });
+    const started = decodeAnswer.command(
+      await answerOf(
+        await f.route(
+          windowRequest("commands", {
+            kind: "start",
+            projectId: PROJECT_ID,
+            name: "triage",
+            commandId: "start-route-1",
+            input: { ticket: 1 },
+          }),
+        ),
+      ),
+    );
+    if (started.status !== "started") throw new Error("the start was refused");
+    const runId = started.runId;
+    await f.harness.driver.idle();
+    f.harness.script(runId).step("fetch", { note: "x" }, "done");
+    await f.harness.settle(runId);
+
+    const definitions = decodeAnswer.definitions(
+      await answerOf(await f.route(windowRequest(`definitions?projectId=${PROJECT_ID}`))),
+    );
+    expect(definitions).toMatchObject({
+      status: "page",
+      items: [{ name: "triage", file: { status: "present" }, enabled: { active: true } }],
+    });
+
+    const sheet = decodeAnswer.definition(
+      await answerOf(
+        await f.route(windowRequest(`definition?projectId=${PROJECT_ID}&name=triage`)),
+      ),
+    );
+    expect(sheet).toMatchObject({
+      status: "found",
+      name: "triage",
+      declaration: { status: "described" },
+      facts: { status: "read" },
+      enabled: { snapshot: { level: "auto" } },
+      diff: { status: "same" },
+    });
+
+    const runs = decodeAnswer.runs(
+      await answerOf(
+        await f.route(
+          windowRequest(`runs?projectId=${PROJECT_ID}&workflow=triage&status=running&limit=100`),
+        ),
+      ),
+    );
+    expect(runs.status === "page" && runs.items.map((item) => item.runId)).toEqual([runId]);
+
+    const run = decodeAnswer.run(
+      await answerOf(await f.route(windowRequest(`run?runId=${runId}`))),
+    );
+    expect(run).toMatchObject({ status: "found", run: { runId }, waits: [] });
+
+    const step = decodeAnswer.step(
+      await answerOf(await f.route(windowRequest(`step?runId=${runId}&seq=1`))),
+    );
+    expect(step).toMatchObject({ status: "found" });
+
+    const revision = decodeAnswer.revision(
+      await answerOf(await f.route(windowRequest(`revision?runId=${runId}`))),
+    );
+    expect(revision).toMatchObject({
+      status: "found",
+      name: "triage",
+      current: { status: "read" },
+      definitionActive: true,
+    });
+  });
+
+  it("shows a changed file against the enabled revision, and a file never described says so", async () => {
+    const f = newFixture();
+    expect(await enableThroughRoute(f)).toMatchObject({ status: "enabled" });
+    writeFileSync(
+      join(f.root, ".octant", "workflows", "triage.ts"),
+      SOURCE.replace("Triage", "Triage everything"),
+    );
+
+    const changed = decodeAnswer.definition(
+      await answerOf(
+        await f.route(windowRequest(`definition?projectId=${PROJECT_ID}&name=triage`)),
+      ),
+    );
+    expect(changed).toMatchObject({
+      status: "found",
+      diff: { status: "changed", firstLine: 2 },
+    });
+
+    // A second file, never described, with Workflows off: no declaration is shown for it.
+    writeFileSync(join(f.root, ".octant", "workflows", "fresh.ts"), `${SOURCE}// fresh\n`);
+    f.harness.policy.on = false;
+    const fresh = decodeAnswer.definition(
+      await answerOf(await f.route(windowRequest(`definition?projectId=${PROJECT_ID}&name=fresh`))),
+    );
+    expect(fresh).toMatchObject({
+      status: "found",
+      declaration: { status: "not-described", reason: "workflows-off" },
+      diff: { status: "not-enabled" },
+    });
+  });
+
+  it("sends each command kind to the service with what the sheet carried", async () => {
+    const f = newFixture();
+    const runId = await pausedRun(f);
+    const pausedAt = f.harness.run(runId).pause?.version ?? 0;
+    const command = vi.spyOn(f.service, "command");
+    const send = async (body: unknown) => {
+      const response = await f.route(windowRequest("commands", body));
+      return { status: response?.status, body: await answerOf(response) };
+    };
+
+    for (const kind of ["continue-at-reset", "retry", "run-again"] as const) {
+      const answered = await send({ kind, runId, commandId: `${kind}-1`, pausedAt });
+      // Whatever the engine decides, the answer is a typed one and the command reached it.
+      expect(answered.body).toMatchObject({ status: expect.stringMatching(/^(done|refused)$/) });
+    }
+    const reauthorized = await send({
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-1",
+      pausedAt,
+      revisionId: "7d000000-0000-4000-8000-0000000000bb",
+      factsDigest: `sha256:${"1".repeat(64)}`,
+    });
+    expect(reauthorized.body).toMatchObject({ status: "refused" });
+    expect(command.mock.calls.map(([, sent]) => sent.kind)).toEqual([
+      "continue-at-reset",
+      "retry",
+      "run-again",
+      "reauthorize",
+    ]);
+    expect(command.mock.calls[3]?.[1]).toMatchObject({
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-1",
+      pausedAt,
+      revisionId: "7d000000-0000-4000-8000-0000000000bb",
+      factsDigest: `sha256:${"1".repeat(64)}`,
+    });
+  });
+
+  it("continues a pause once, refuses a stale pause and answers a cancel and its repeat", async () => {
+    const f = newFixture();
+    const runId = await pausedRun(f);
+    const pausedAt = f.harness.run(runId).pause?.version ?? 0;
+    const send = async (body: unknown) => {
+      const response = await f.route(windowRequest("commands", body));
+      return { status: response?.status, body: await answerOf(response) };
+    };
+
+    const stale = await send({ kind: "continue", runId, commandId: "continue-2", pausedAt: 999 });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ status: "refused", reason: "pause-changed" });
+    const continued = await send({ kind: "continue", runId, commandId: "continue-1", pausedAt });
+    expect(continued.status).toBe(200);
+    expect(decodeAnswer.command(continued.body)).toMatchObject({ status: "done" });
+    const cancelled = await send({ kind: "cancel", runId, commandId: "cancel-1", reason: "no" });
+    expect(cancelled.status).toBe(200);
+    expect(decodeAnswer.command(cancelled.body)).toMatchObject({ status: "done" });
+    const repeated = await send({ kind: "cancel", runId, commandId: "cancel-1", reason: "no" });
+    expect(decodeAnswer.command(repeated.body)).toMatchObject({ status: "done", repeated: true });
+  });
+
+  it("disables a workflow and validates a file through the route", async () => {
+    const f = newFixture();
+    expect(await enableThroughRoute(f)).toMatchObject({ status: "enabled" });
+
+    const valid = await f.route(
+      windowRequest("commands", {
+        kind: "validate",
+        projectId: PROJECT_ID,
+        name: "triage",
+        choices: CHOICES,
+      }),
+    );
+    expect(valid?.status).toBe(200);
+    expect(decodeAnswer.command(await answerOf(valid))).toMatchObject({ status: "valid" });
+    const disabled = await f.route(
+      windowRequest("commands", {
+        kind: "disable",
+        projectId: PROJECT_ID,
+        name: "triage",
+        commandId: "disable-1",
+      }),
+    );
+    expect(disabled?.status).toBe(200);
+    expect(decodeAnswer.command(await answerOf(disabled))).toMatchObject({ status: "disabled" });
+  });
+
+  it("refuses every route to a device that is not the host's person, and a window that does not hold the Project", async () => {
+    const f = newFixture();
+    const runId = await pausedRun(f);
+    const cancel = { kind: "cancel", runId, commandId: "cancel-1" };
+    const validate = { kind: "validate", projectId: PROJECT_ID, name: "triage", choices: CHOICES };
+    const principals: ReadonlyArray<readonly [string, (path: string, body?: unknown) => Request]> =
+      [
+        [
+          "approve and steer",
+          (path, body) => deviceRequest("host-person", path, body, "approve-and-steer"),
+        ],
+        ["read only", (path, body) => deviceRequest("host-person", path, body, "read-only")],
+        ["agent grant", (path, body) => deviceRequest("agent-grant", path, body)],
+        ["hub-introduced", (path, body) => deviceRequest("hub-roster", path, body)],
+      ];
+
+    for (const [label, request] of principals) {
+      for (const [path, body] of [
+        [`runs?projectId=${PROJECT_ID}`, undefined],
+        [`run?runId=${runId}`, undefined],
+        ["commands", cancel],
+        // A read in the service, a write to the remote gate: refused to a non-person here too.
+        ["commands", validate],
+      ] as const) {
+        const response = await f.route(request(path, body));
+        expect(response?.status, `${label} ${path}`).toBe(403);
+        expect(decodeAnswer.refusal(await answerOf(response))).toMatchObject({
+          reason: "not-the-person",
+        });
+      }
+    }
+    expect(f.harness.run(runId).ended).toBeUndefined();
+
+    // The service refuses the same principals on its own, so another door cannot let one in.
+    const hub = deviceRequest("hub-roster", "runs");
+    const hubPrincipal = readPrincipalRouteContext(hub)?.principal;
+    if (hubPrincipal === undefined) throw new Error("no bound principal");
+    expect(
+      await f.service.validate(
+        { kind: "person", principal: hubPrincipal },
+        { projectId: PROJECT_ID, name: "triage", choices: CHOICES },
+      ),
+    ).toEqual({ status: "refused", reason: "not-the-person" });
+
+    // A window whose workspace does not hold the Project is refused by the service.
+    const otherProject = await f.route(
+      windowRequest("runs?projectId=6a0c2f1e-3b4d-4e5f-8a6b-7c8d9e0f1a2c"),
+    );
+    expect(otherProject?.status).toBe(403);
+    expect(decodeAnswer.refusal(await answerOf(otherProject))).toMatchObject({
+      reason: "not-held",
+    });
+  });
+
+  it("answers a device the host's person paired at Full as that person", async () => {
+    const f = newFixture();
+    await pausedRun(f);
+
+    const response = await f.route(deviceRequest("host-person", `runs?projectId=${PROJECT_ID}`));
+
+    expect(response?.status).toBe(200);
+    expect(decodeAnswer.runs(await answerOf(response))).toMatchObject({ status: "page" });
+  });
+
+  it("refuses enable and validate while Workflows is off, and still reads, cancels, disables and answers a pause", async () => {
+    const f = newFixture();
+    const runId = await pausedRun(f);
+    const pausedAt = f.harness.run(runId).pause?.version ?? 0;
+    writeFileSync(join(f.root, ".octant", "workflows", "fresh.ts"), SOURCE);
+    f.harness.policy.on = false;
+    const send = async (body: unknown) => {
+      const response = await f.route(windowRequest("commands", body));
+      return { status: response?.status, body: await answerOf(response) };
+    };
+
+    const enable = await send({
+      kind: "enable",
+      projectId: PROJECT_ID,
+      name: "fresh",
+      commandId: "enable-off",
+      sourceDigest: `sha256:${"2".repeat(64)}`,
+      declarationDigest: `sha256:${"3".repeat(64)}`,
+      factsDigest: `sha256:${"4".repeat(64)}`,
+      choices: CHOICES,
+    });
+    expect(enable).toMatchObject({ status: 409, body: { reason: "workflows-off" } });
+    const validate = await send({
+      kind: "validate",
+      projectId: PROJECT_ID,
+      name: "fresh",
+      choices: CHOICES,
+    });
+    expect(validate).toMatchObject({ status: 409, body: { reason: "workflows-off" } });
+
+    expect((await f.route(windowRequest(`runs?projectId=${PROJECT_ID}`)))?.status).toBe(200);
+    expect((await f.route(windowRequest(`definitions?projectId=${PROJECT_ID}`)))?.status).toBe(200);
+    const continued = await send({ kind: "continue", runId, commandId: "continue-off", pausedAt });
+    expect(continued).toMatchObject({ status: 200, body: { status: "done" } });
+    const disabled = await send({
+      kind: "disable",
+      projectId: PROJECT_ID,
+      name: "triage",
+      commandId: "disable-off",
+    });
+    expect(disabled).toMatchObject({ status: 200, body: { status: "disabled" } });
+    const cancelled = await send({ kind: "cancel", runId, commandId: "cancel-off" });
+    expect(cancelled).toMatchObject({ status: 200, body: { status: "done" } });
+  });
+
+  it("refuses a malformed request, an unknown field, a body too large, and answers a later slice's command as not built", async () => {
+    const f = newFixture();
+    const post = async (body: unknown, extra: Partial<RequestInit> = {}) =>
+      f.route(
+        new Request("http://127.0.0.1/api/workflows/commands", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-octant-window-capability": CAPABILITY },
+          body: typeof body === "string" ? body : JSON.stringify(body),
+          ...extra,
+        }),
+      );
+
+    expect((await post("{not json"))?.status).toBe(400);
+    expect((await post({ kind: "nope" }))?.status).toBe(400);
+    expect(
+      (
+        await post({
+          kind: "cancel",
+          runId: UNKNOWN_RUN,
+          commandId: "c",
+          principal: { kind: "local-user" },
+        })
+      )?.status,
+    ).toBe(400);
+    expect((await post({ kind: "cancel", runId: UNKNOWN_RUN }))?.status).toBe(400);
+    expect((await post("x".repeat(300 * 1_024)))?.status).toBe(413);
+    for (const kind of ["answer", "withdraw", "signal"]) {
+      const response = await post({ kind });
+      expect(response?.status, kind).toBe(501);
+      expect(decodeAnswer.refusal(await answerOf(response))).toMatchObject({
+        reason: "not-built",
+      });
+    }
+    expect((await f.route(windowRequest("runs")))?.status).toBe(400);
+    expect((await f.route(windowRequest(`runs?projectId=${PROJECT_ID}&limit=101`)))?.status).toBe(
+      400,
+    );
+    expect((await f.route(windowRequest(`runs?projectId=${PROJECT_ID}&extra=1`)))?.status).toBe(
+      400,
+    );
+    expect((await f.route(windowRequest(`run?runId=${UNKNOWN_RUN}`)))?.status).toBe(404);
+    expect(
+      (await f.route(windowRequest(`runs?projectId=${PROJECT_ID}&cursor=not-a-cursor`)))?.status,
+    ).toBe(400);
+  });
+
+  it("answers workflows-unavailable until the engine is attached", async () => {
+    const f = newFixture();
+    const detached = createScriptedWorkflowRouteHandler({
+      windowAuthorityStore: f.windows,
+      service: () => undefined,
+      now: () => 1,
+    });
+
+    const response = await detached(windowRequest(`runs?projectId=${PROJECT_ID}`));
+
+    expect(response?.status).toBe(503);
+    expect(decodeAnswer.refusal(await answerOf(response))).toMatchObject({
+      reason: "workflows-unavailable",
+    });
+  });
+
+  it("never sends an answer past the route bound", async () => {
+    const f = newFixture();
+    vi.spyOn(f.service, "runs").mockReturnValue({
+      status: "page",
+      items: [],
+      next: "x".repeat(SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES),
+    });
+
+    const response = await f.route(windowRequest(`runs?projectId=${PROJECT_ID}`));
+
+    expect(response?.status).toBe(500);
+    expect(decodeAnswer.refusal(await answerOf(response))).toMatchObject({
+      reason: "answer-too-large",
+    });
+  });
+});

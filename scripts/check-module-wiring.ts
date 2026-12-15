@@ -133,7 +133,7 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   ],
   [
     "apps/server/src/scriptedWorkflows/scriptedWorkflowService.ts",
-    "The Workflows service that enforces the authority table, which the routes and the octant_workflows tool will call; none is built yet (docs/design/workflows.md, Authority). Remove once the host wiring constructs it.",
+    "The Workflows service that enforces the authority table, which the Workflows routes name only as a type and the octant_workflows tool will call; the host constructs none yet (docs/design/workflows.md, Authority). Remove once the host wiring constructs it.",
   ],
   // ── Reached only through another island, so an island with it ──
   [
@@ -724,6 +724,18 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "/api/code/language/read",
     "Language services' diagnostics and definition reads, served by the host since 2026-10-26 ahead of the editor that calls them (docs/design/language-services.md, delivery plan slice 3). Remove once the Code editor shows diagnostics and jumps to definitions.",
   ],
+  ...[
+    "/api/workflows/definitions",
+    "/api/workflows/definition",
+    "/api/workflows/runs",
+    "/api/workflows/run",
+    "/api/workflows/step",
+    "/api/workflows/revision",
+    "/api/workflows/commands",
+  ].map((endpoint): [string, string] => [
+    endpoint,
+    "The Workflows routes, served since the workflow service and routes landed and answering `workflows-unavailable` until the host attaches the engine, ahead of the Workflows page that calls them (docs/design/workflows.md, Routes). Remove once the page's client calls them.",
+  ]),
   ...[
     "/api/hub/join",
     "/api/hub/leave",

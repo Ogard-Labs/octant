@@ -221,6 +221,19 @@ describe("authenticated product route dispatch", () => {
         }),
       ),
     ).toBeUndefined();
+    expect(
+      classifyProductAction(new Request("https://octant.example/api/workflows/runs?projectId=p")),
+    ).toBe("project.overview.read");
+    expect(
+      classifyProductAction(
+        new Request("https://octant.example/api/workflows/commands", { method: "POST" }),
+      ),
+    ).toBe("automation.manage");
+    expect(
+      classifyProductAction(
+        new Request("https://octant.example/api/workflows/runs", { method: "POST" }),
+      ),
+    ).toBeUndefined();
     // Diagnostics have no action: a device the host's own person paired takes
     // them as a window does and every other device session is denied.
     for (const [path, method] of [

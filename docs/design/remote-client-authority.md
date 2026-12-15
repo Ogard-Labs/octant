@@ -342,7 +342,12 @@
     runs and its Project's playbooks, answers, withdraws and stops them,
     deletes a playbook and changes the three playbook limits, journaled as the
     device (`/api/playbooks`; reported to the maintainer for veto, 2026-12-09;
-    [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)); opens its own Project terminal
+    [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)); reads a
+    Project's workflow files and runs and enables, disables, validates, starts,
+    continues, retries, reauthorizes and cancels them, each journaled as the
+    device (`/api/workflows`, exact entries answering at most 2 MiB; a device
+    below Full, a hub-introduced device and an agent grant are refused every
+    one, Validate included; [Workflows: Routes](workflows.md#routes)); opens its own Project terminal
     and a Private Project browser page; makes, changes, and revokes agent
     grants, issues their connection codes and confirms their keys
     (`/api/agent-grants/commands`); imports an HTML page into a new Canvas in

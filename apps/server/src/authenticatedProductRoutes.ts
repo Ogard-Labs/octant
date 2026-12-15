@@ -445,6 +445,12 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "POST" && path === "/api/automations/commands") return "automation.manage";
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
+  if (path.startsWith("/api/workflows/")) {
+    // The route and the workflow service still refuse every device that is
+    // not the host's person; this names what a request would be.
+    if (method === "POST" && path === "/api/workflows/commands") return "automation.manage";
+    return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
+  }
   if (path.startsWith("/api/automation-notifications")) {
     // Honest delivery status and preference reads are non-secret. Preference
     // mutation stays local-window and is refused by the route for remote.

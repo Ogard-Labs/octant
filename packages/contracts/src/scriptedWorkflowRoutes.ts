@@ -1,0 +1,434 @@
+import { Schema } from "effect";
+import { ProjectId } from "./projects";
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import {
+  MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+  ScriptedWorkflowApprovalSnapshot,
+  ScriptedWorkflowDigest,
+  ScriptedWorkflowKey,
+  ScriptedWorkflowLevel,
+  ScriptedWorkflowName,
+  ScriptedWorkflowRevisionId,
+  ScriptedWorkflowRunId,
+  scriptedWorkflowJsonBytes,
+} from "./scriptedWorkflows";
+
+/**
+ * The `/api/workflows/*` routes: what a window or a device the host's person
+ * paired sends and reads. The rules live in `docs/design/workflows.md`
+ * ("Routes"). A command's fields carry what the person's sheet showed, so the
+ * host can refuse one that is stale. Schema-only: the host answers from
+ * `ScriptedWorkflowService`.
+ */
+
+export const SCRIPTED_WORKFLOW_RUN_STATUSES = [
+  "queued",
+  "running",
+  "paused",
+  "cancelling",
+  "ended",
+] as const;
+export const ScriptedWorkflowRouteRunStatus = Schema.Literals(SCRIPTED_WORKFLOW_RUN_STATUSES);
+
+/** A route answer is at most this many encoded bytes: the remote route policy's cap. */
+export const SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES = 2 * 1_048_576;
+/** A command with a start input at its longest, JSON-escaped, with room to spare. */
+export const SCRIPTED_WORKFLOW_ROUTE_BODY_BYTES = 256 * 1_024;
+
+/** The commands a later slice builds: answered `not-built` until then. */
+export const SCRIPTED_WORKFLOW_UNBUILT_COMMAND_KINDS = ["answer", "withdraw", "signal"] as const;
+
+const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Cursor = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(2_048));
+const Reason = Schema.String.check(
+  Schema.makeFilter(
+    (value: string) => scriptedWorkflowJsonBytes(value) <= MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+    { message: `A reason is at most ${MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES} bytes of JSON.` },
+  ),
+);
+
+// ---------------------------------------------------------------------------
+// Commands
+
+const ModelChoice = ScriptedWorkflowApprovalSnapshot.fields.defaultModel;
+/** What the person chose on the sheet. */
+export const ScriptedWorkflowRouteChoices = Schema.Struct({
+  level: ScriptedWorkflowLevel,
+  defaultModel: ModelChoice,
+  models: Schema.Record(Schema.String, ModelChoice),
+});
+export type ScriptedWorkflowRouteChoices = typeof ScriptedWorkflowRouteChoices.Type;
+export const decodeScriptedWorkflowRouteChoices = Schema.decodeUnknownSync(
+  ScriptedWorkflowRouteChoices,
+  STRICT_DECODE_OPTIONS,
+);
+
+const projectAndName = { projectId: ProjectId, name: ScriptedWorkflowName } as const;
+
+/** One command of the person's, strictly decoded: an unknown field is refused. */
+export const ScriptedWorkflowRouteCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("enable"),
+    ...projectAndName,
+    commandId: ScriptedWorkflowKey,
+    /** The file, the declaration and the facts the person reviewed. */
+    sourceDigest: ScriptedWorkflowDigest,
+    declarationDigest: ScriptedWorkflowDigest,
+    factsDigest: ScriptedWorkflowDigest,
+    choices: ScriptedWorkflowRouteChoices,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("disable"),
+    ...projectAndName,
+    commandId: ScriptedWorkflowKey,
+  }),
+  /** Measures what Enable would journal. A read, and the only command with no command id. */
+  Schema.Struct({
+    kind: Schema.Literal("validate"),
+    ...projectAndName,
+    choices: ScriptedWorkflowRouteChoices,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("start"),
+    ...projectAndName,
+    commandId: ScriptedWorkflowKey,
+    input: Schema.Unknown,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["continue", "continue-at-reset", "retry", "run-again"]),
+    runId: ScriptedWorkflowRunId,
+    commandId: ScriptedWorkflowKey,
+    /** The pause the person answers, as the page showed it. */
+    pausedAt: NonNegativeInt,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("reauthorize"),
+    runId: ScriptedWorkflowRunId,
+    commandId: ScriptedWorkflowKey,
+    pausedAt: Schema.optional(NonNegativeInt),
+    revisionId: ScriptedWorkflowRevisionId,
+    factsDigest: ScriptedWorkflowDigest,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("cancel"),
+    runId: ScriptedWorkflowRunId,
+    commandId: ScriptedWorkflowKey,
+    reason: Schema.optional(Reason),
+  }),
+]);
+export type ScriptedWorkflowRouteCommand = typeof ScriptedWorkflowRouteCommand.Type;
+export const decodeScriptedWorkflowRouteCommand = Schema.decodeUnknownSync(
+  ScriptedWorkflowRouteCommand,
+  STRICT_DECODE_OPTIONS,
+);
+
+const ScriptedWorkflowRouteQueries = {
+  definitions: Schema.Struct({ projectId: ProjectId, cursor: Schema.optional(Cursor) }),
+  /** `choices` is the sheet's choices as JSON; without it the enabled revision's own are read. */
+  definition: Schema.Struct({
+    ...projectAndName,
+    choices: Schema.optional(Schema.String.check(Schema.isMaxLength(16 * 1_024))),
+  }),
+  runs: Schema.Struct({
+    projectId: ProjectId,
+    workflow: Schema.optional(ScriptedWorkflowName),
+    status: Schema.optional(ScriptedWorkflowRouteRunStatus),
+    cursor: Schema.optional(Cursor),
+    limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
+  }),
+  run: Schema.Struct({ runId: ScriptedWorkflowRunId, cursor: Schema.optional(Cursor) }),
+  step: Schema.Struct({
+    runId: ScriptedWorkflowRunId,
+    seq: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  }),
+  revision: Schema.Struct({ runId: ScriptedWorkflowRunId }),
+} as const;
+
+/** The reads' query strings, strictly decoded: a missing or unknown key is refused. */
+export const decodeScriptedWorkflowRouteQuery = {
+  definitions: Schema.decodeUnknownSync(
+    ScriptedWorkflowRouteQueries.definitions,
+    STRICT_DECODE_OPTIONS,
+  ),
+  definition: Schema.decodeUnknownSync(
+    ScriptedWorkflowRouteQueries.definition,
+    STRICT_DECODE_OPTIONS,
+  ),
+  runs: Schema.decodeUnknownSync(ScriptedWorkflowRouteQueries.runs, STRICT_DECODE_OPTIONS),
+  run: Schema.decodeUnknownSync(ScriptedWorkflowRouteQueries.run, STRICT_DECODE_OPTIONS),
+  step: Schema.decodeUnknownSync(ScriptedWorkflowRouteQueries.step, STRICT_DECODE_OPTIONS),
+  revision: Schema.decodeUnknownSync(ScriptedWorkflowRouteQueries.revision, STRICT_DECODE_OPTIONS),
+} as const;
+
+// ---------------------------------------------------------------------------
+// Answers
+
+/** Any refusal: the reason is the service's, and the optional fields are what one reason adds. */
+export const ScriptedWorkflowRouteRefusal = Schema.Struct({
+  status: Schema.Literal("refused"),
+  reason: Schema.String,
+  message: Schema.optional(Schema.String),
+  /** `facts-changed`: the facts now, so the sheet shows them. */
+  facts: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  factsDigest: Schema.optional(ScriptedWorkflowDigest),
+  changed: Schema.optional(Schema.Literals(["source", "declaration"])),
+  part: Schema.optional(Schema.String),
+});
+
+/** An item that cannot fit an answer by itself; `skip` is the cursor that goes on after it. */
+export const ScriptedWorkflowRouteItemTooLarge = Schema.Struct({
+  status: Schema.Literal("item-too-large"),
+  item: Schema.String,
+  bytes: NonNegativeInt,
+  skip: Schema.optional(Cursor),
+});
+
+const FileStatus = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("present"),
+    digest: ScriptedWorkflowDigest,
+    bytes: NonNegativeInt,
+  }),
+  Schema.Struct({ status: Schema.Literals(["missing", "link", "too-large", "unreadable"]) }),
+]);
+
+export const ScriptedWorkflowRouteDefinitionSummary = Schema.Struct({
+  name: Schema.String,
+  file: FileStatus,
+  state: Schema.optional(Schema.String),
+  enabled: Schema.optional(
+    Schema.Struct({
+      definitionId: Schema.String,
+      revisionId: Schema.String,
+      level: ScriptedWorkflowLevel,
+      epoch: NonNegativeInt,
+      active: Schema.Boolean,
+    }),
+  ),
+});
+
+export const ScriptedWorkflowRouteDefinitionsAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("page"),
+    items: Schema.Array(ScriptedWorkflowRouteDefinitionSummary),
+    next: Schema.optional(Cursor),
+  }),
+  /** The Project's folder says why no file is listed. */
+  Schema.Struct({
+    status: Schema.Literals([
+      "project-unavailable",
+      "no-folder",
+      "folder-link",
+      "folder-unreadable",
+    ]),
+  }),
+  ScriptedWorkflowRouteItemTooLarge,
+]);
+
+/** What the page of one file shows: its source, what it declares, the facts now, and the enabled revision. */
+export const ScriptedWorkflowRouteDefinitionAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("found"),
+    name: Schema.String,
+    file: Schema.Struct({ digest: ScriptedWorkflowDigest, bytes: NonNegativeInt }),
+    /** Redacted by the narrow rule. */
+    source: Schema.String,
+    redactionChanged: Schema.Boolean,
+    callSites: Schema.Unknown,
+    state: Schema.String,
+    /** A file never described has no declaration of its own: it says why instead. */
+    declaration: Schema.Union([
+      Schema.Struct({
+        status: Schema.Literal("described"),
+        declaration: Schema.Unknown,
+        digest: ScriptedWorkflowDigest,
+      }),
+      Schema.Struct({ status: Schema.Literal("invalid"), message: Schema.String }),
+      Schema.Struct({
+        status: Schema.Literal("not-described"),
+        reason: Schema.Literals(["workflows-off", "unsupported-platform", "runtime-unavailable"]),
+      }),
+    ]),
+    facts: Schema.Union([
+      Schema.Struct({
+        status: Schema.Literal("read"),
+        facts: Schema.Record(Schema.String, Schema.Unknown),
+        factsDigest: ScriptedWorkflowDigest,
+      }),
+      Schema.Struct({ status: Schema.Literal("unreadable"), source: Schema.String }),
+      Schema.Struct({ status: Schema.Literal("choices-needed") }),
+    ]),
+    enabled: Schema.optional(
+      Schema.Struct({
+        definitionId: Schema.String,
+        revisionId: Schema.String,
+        sourceDigest: ScriptedWorkflowDigest,
+        declarationDigest: ScriptedWorkflowDigest,
+        epoch: NonNegativeInt,
+        active: Schema.Boolean,
+        source: Schema.String,
+        declaration: Schema.Unknown,
+        /** The level, the models and the facts the person approved. */
+        snapshot: ScriptedWorkflowApprovalSnapshot,
+      }),
+    ),
+    /** The file against the enabled revision, as one changed region. */
+    diff: Schema.Union([
+      Schema.Struct({ status: Schema.Literals(["same", "not-enabled"]) }),
+      Schema.Struct({
+        status: Schema.Literal("changed"),
+        /** The first changed line, 1-based, in both. */
+        firstLine: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+        removed: Schema.Array(Schema.String),
+        added: Schema.Array(Schema.String),
+      }),
+    ]),
+  }),
+  /** The file cannot be shown: missing, a link, too large or unreadable. */
+  Schema.Struct({
+    status: Schema.Literals([
+      "project-unavailable",
+      "no-folder",
+      "folder-link",
+      "folder-unreadable",
+      "file-missing",
+      "file-link",
+      "file-too-large",
+      "file-unreadable",
+    ]),
+  }),
+]);
+
+export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
+  runId: Schema.String,
+  workflow: Schema.String,
+  definitionId: Schema.String,
+  revisionId: Schema.String,
+  status: ScriptedWorkflowRouteRunStatus,
+  overlay: Schema.String,
+  level: ScriptedWorkflowLevel,
+  origin: Schema.String,
+  by: Schema.optional(Schema.Struct({ kind: Schema.Literal("agent") })),
+  startedAt: Schema.String,
+  steps: NonNegativeInt,
+  pause: Schema.optional(Schema.Struct({ reason: Schema.String, version: NonNegativeInt })),
+  outcome: Schema.optional(Schema.String),
+  label: Schema.Unknown,
+});
+
+export const ScriptedWorkflowRouteRunsAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("page"),
+    items: Schema.Array(ScriptedWorkflowRouteRunSummary),
+    next: Schema.optional(Cursor),
+  }),
+  ScriptedWorkflowRouteItemTooLarge,
+]);
+
+export const ScriptedWorkflowRouteRunAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("found"),
+    run: ScriptedWorkflowRouteRunSummary,
+    steps: Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({
+          seq: Schema.Int,
+          kind: Schema.String,
+          form: Schema.String,
+          name: Schema.String,
+          attempts: NonNegativeInt,
+          outcome: Schema.optional(Schema.String),
+        }),
+      ),
+      next: Schema.optional(Cursor),
+    }),
+    /** Open waits with their `waitId`: none until questions and signals exist. */
+    waits: Schema.Array(Schema.Unknown),
+    log: Schema.Array(Schema.String),
+  }),
+  ScriptedWorkflowRouteItemTooLarge,
+]);
+
+export const ScriptedWorkflowRouteStepAnswer = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("found"), step: Schema.Unknown }),
+  ScriptedWorkflowRouteItemTooLarge,
+]);
+
+export const ScriptedWorkflowRouteRevisionAnswer = Schema.Struct({
+  status: Schema.Literal("found"),
+  revisionId: Schema.String,
+  name: Schema.String,
+  source: Schema.String,
+  declaration: Schema.Unknown,
+  approved: Schema.Struct({
+    snapshot: ScriptedWorkflowApprovalSnapshot,
+    principal: Schema.optional(Schema.Unknown),
+  }),
+  /** The facts as they are now, with the digest a Reauthorize carries. */
+  current: Schema.Union([
+    Schema.Struct({
+      status: Schema.Literal("read"),
+      facts: Schema.Record(Schema.String, Schema.Unknown),
+      factsDigest: ScriptedWorkflowDigest,
+    }),
+    Schema.Struct({ status: Schema.Literal("unreadable"), source: Schema.String }),
+  ]),
+  /** The definition's current revision when it is not the run's own. */
+  currentRevision: Schema.optional(
+    Schema.Struct({
+      revisionId: Schema.String,
+      source: Schema.String,
+      declaration: Schema.Unknown,
+      snapshot: ScriptedWorkflowApprovalSnapshot,
+    }),
+  ),
+  definitionActive: Schema.Boolean,
+});
+
+/** What a command that succeeded answers: the first four are Enable, Disable, start and the rest. */
+export const ScriptedWorkflowRouteCommandAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("enabled"),
+    definitionId: Schema.String,
+    revisionId: Schema.String,
+    version: NonNegativeInt,
+    repeated: Schema.Boolean,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("disabled"),
+    epoch: NonNegativeInt,
+    repeated: Schema.Boolean,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("started"),
+    runId: Schema.String,
+    repeated: Schema.Boolean,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("done"),
+    repeated: Schema.Boolean,
+    outcome: Schema.Struct({
+      aggregateType: Schema.String,
+      aggregateId: Schema.String,
+      aggregateVersion: NonNegativeInt,
+    }),
+  }),
+  Schema.Struct({ status: Schema.Literal("valid"), eventBytes: NonNegativeInt }),
+]);
+
+export const decodeScriptedWorkflowRouteAnswer = {
+  refusal: Schema.decodeUnknownSync(ScriptedWorkflowRouteRefusal, STRICT_DECODE_OPTIONS),
+  definitions: Schema.decodeUnknownSync(
+    ScriptedWorkflowRouteDefinitionsAnswer,
+    STRICT_DECODE_OPTIONS,
+  ),
+  definition: Schema.decodeUnknownSync(
+    ScriptedWorkflowRouteDefinitionAnswer,
+    STRICT_DECODE_OPTIONS,
+  ),
+  runs: Schema.decodeUnknownSync(ScriptedWorkflowRouteRunsAnswer, STRICT_DECODE_OPTIONS),
+  run: Schema.decodeUnknownSync(ScriptedWorkflowRouteRunAnswer, STRICT_DECODE_OPTIONS),
+  step: Schema.decodeUnknownSync(ScriptedWorkflowRouteStepAnswer, STRICT_DECODE_OPTIONS),
+  revision: Schema.decodeUnknownSync(ScriptedWorkflowRouteRevisionAnswer, STRICT_DECODE_OPTIONS),
+  command: Schema.decodeUnknownSync(ScriptedWorkflowRouteCommandAnswer, STRICT_DECODE_OPTIONS),
+} as const;

@@ -153,6 +153,18 @@ facts are filled for the current shelf only. More than 20,000 current rows
 answers the newest with `truncated`. The read composes the modes' own listing
 reads on the host, so it saves bytes and round trips, not host time.
 
+## Workflows reads and commands
+
+The `/api/workflows` reads answer in pages the service sizes before it
+encodes them: a list holds at most 50 definitions, 100 runs or 50 step
+summaries, stops before its encoded size would pass 2 MiB, and continues from an
+opaque cursor that names the last item seen. An item that cannot fit by itself
+is named as `item-too-large` with a cursor that goes on after it, never cut. A
+command carries a `commandId` the host keeps as a receipt, so a lost answer is
+repeated safely, and a command on a paused run carries `pausedAt`, so the host
+refuses one that answers a pause that has moved on. See
+[Workflows: Routes](workflows.md#routes).
+
 ## Stopping a Code turn
 
 Every Code Stop, including the terminal client's, uses a fresh operation ID.
