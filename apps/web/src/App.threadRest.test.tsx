@@ -117,7 +117,11 @@ describe("thread rest from the sidebar", () => {
       within(row.closest("div")!).getByRole("button", { name: "Thread actions" }),
     );
     await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
-    await userEvent.click(await screen.findByRole("button", { name: /In 1 hour/ }));
+    // The choices open in a dialog after the menu closes; on a loaded CI runner
+    // on 2026-12-15 they took longer than the default second to appear.
+    await userEvent.click(
+      await screen.findByRole("button", { name: /In 1 hour/ }, { timeout: 5_000 }),
+    );
 
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
