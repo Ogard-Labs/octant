@@ -11,6 +11,7 @@ import {
 } from "../ui/base/OctantContextMenu";
 import {
   Archive,
+  BellRing,
   Check,
   FolderInput,
   Mail,
@@ -174,7 +175,7 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
           ) : null}
           {offers.wake ? (
             <Item
-              icon={RotateCcw}
+              icon={BellRing}
               label="Wake"
               onClick={eachRest((e) => e.actions.onWakeThread?.(commandId(e)))}
             />

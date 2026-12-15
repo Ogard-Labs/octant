@@ -206,6 +206,7 @@ function CustomSnoozeTime(props: {
         data-invalid={value.error !== undefined}
         id={hint}
       >
+        {value.until !== undefined && <Clock aria-hidden="true" size={16} />}
         {summary}
       </p>
       <div className="octant-dialog__actions">

@@ -1987,8 +1987,12 @@ describe("completing and snoozing from a thread row", () => {
             ...thread,
             shelf: "snoozed",
             unread: true,
-            updatedAt: new Date(Date.now() - 120_000).toISOString(),
-            snooze: { until: "2026-09-08T09:00:00.000Z", at: "2026-09-07T10:00:00.000Z" },
+            updatedAt: new Date().toISOString(),
+            snooze: {
+              until: "2099-09-08T09:00:00.000Z",
+              at: new Date().toISOString(),
+              lastActivityAt: new Date(Date.now() - 120_000).toISOString(),
+            },
             wakeLabel: "23h",
           },
         ]}
@@ -2007,6 +2011,7 @@ describe("completing and snoozing from a thread row", () => {
     expect(within(details).getByText("Last active 2m ago")).toBeVisible();
     expect(within(details).getByText("Ready for review")).toBeVisible();
     await userEvent.unhover(row);
+    expect(screen.getByRole("button", { name: "Wake thread" })).toBeVisible();
     await userEvent.pointer({ target: row, keys: "[MouseRight]" });
     expect(screen.queryByRole("menuitem", { name: "Snooze" })).toBeNull();
     await userEvent.click(await screen.findByRole("menuitem", { name: "Wake" }));
@@ -2014,9 +2019,46 @@ describe("completing and snoozing from a thread row", () => {
     expect(onSnoozeThread).not.toHaveBeenCalled();
   });
 
+  it("wakes just the focused thread without opening it and keeps Pin in its menu", async () => {
+    const user = userEvent.setup();
+    const onWakeThread = vi.fn();
+    const onSelectThread = vi.fn();
+    const now = new Date().toISOString();
+    render(
+      <ProjectThreadRows
+        actions={{ onPinThread: vi.fn(), onWakeThread, onCompleteThread: vi.fn() }}
+        onSelectThread={onSelectThread}
+        threads={[
+          {
+            ...thread,
+            navigationId: "code:thread-one",
+            shelf: "snoozed",
+            updatedAt: now,
+            snooze: { until: INDEFINITE_SNOOZE_UNTIL, at: now },
+          },
+        ]}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    expect(screen.queryByRole("button", { name: "Pin thread" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Settle thread" })).toBeVisible();
+    await user.hover(row);
+    expect(within(await findThreadDetails()).queryByText(/^Last active/)).toBeNull();
+    await user.unhover(row);
+    row.focus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Wake thread" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onWakeThread).toHaveBeenCalledExactlyOnceWith("code:thread-one");
+    expect(onSelectThread).not.toHaveBeenCalled();
+    await user.pointer({ target: row, keys: "[MouseRight]" });
+    expect(await screen.findByRole("menuitem", { name: "Pin" })).toBeVisible();
+  });
+
   it("marks a row whose snooze ended and names it in its tooltip", () => {
     render(
       <ProjectThreadRows
+        actions={{ onWakeThread: vi.fn(), onPinThread: vi.fn() }}
         onSelectThread={vi.fn()}
         threads={[
           {
@@ -2028,6 +2070,8 @@ describe("completing and snoozing from a thread row", () => {
       />,
     );
     const woke = screen.getByTitle("Snooze ended");
+    expect(screen.queryByRole("button", { name: "Wake thread" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pin thread" })).toBeVisible();
     expect(screen.getByRole("button", { name: /Controller foundation/ })).toContainElement(woke);
   });
 
