@@ -17,7 +17,7 @@
     "@octant/contracts": "workspace:*",
     "@octant/domain": "workspace:*",
     "@octant/host-runtime": "workspace:*",
-    "@trycua/cua-driver": "0.62.1",
+    "@trycua/cua-driver": "0.76.2",
     "effect": "catalog:",
     "electron-webauthn": "1.3.1",
     "tldts": "7.4.8"
@@ -31,7 +31,7 @@
     "vitest": "catalog:"
   },
   "optionalDependencies": {
-    "@trycua/cua-driver-darwin-arm64": "0.62.1"
+    "@trycua/cua-driver-darwin-arm64": "0.76.2"
   },
   "bundleId": "app.octant.desktop",
   "productName": "Octant"
