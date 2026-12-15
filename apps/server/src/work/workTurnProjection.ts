@@ -1,4 +1,5 @@
 import {
+  decodeAggregateVersion,
   decodeWorkThreadRewound,
   decodeWorkTurnAccepted,
   decodeWorkTurnLoopNoticed,
@@ -55,6 +56,14 @@ function snapshotExternalInput(turn: WorkTurnState): WorkTurnState {
       };
 }
 
+type WorkTurnEvent =
+  | WorkTurnAccepted
+  | WorkTurnUpdated
+  | WorkTurnLoopNoticed
+  | WorkTurnLoopStopped
+  | WorkTurnStallNoticed
+  | WorkThreadRewound;
+
 /**
  * Rebuildable in-memory Work turn projection. Journaled turn-accepted and
  * turn-updated events rebuild durable transcript state after reconnect or
@@ -77,6 +86,14 @@ export class WorkTurnProjection {
    * number a read cursor can be compared with. Rebuilt with the rest.
    */
   readonly #lastSequence = new Map<string, number>();
+  /** Turns `applyJournaled` changed that `verifyJournaled` has not checked yet. */
+  readonly #unverified = new Set<WorkTurnRequestId>();
+  /**
+   * Set once a live event that the journal already holds failed to apply, so
+   * memory may now lack it. Such a projection is never saved as a snapshot: a
+   * later start would read the gap as the journal's state.
+   */
+  #diverged = false;
 
   /** Notes a committed turn event of `threadId` at `sequence`; positions only move forward. */
   noteActivity(threadId: string, sequence: number): void {
@@ -94,22 +111,143 @@ export class WorkTurnProjection {
     this.#byThread.clear();
     this.#rewinds.clear();
     this.#rewoundSinceLatest.clear();
+    this.#unverified.clear();
   }
 
-  apply(
-    event:
-      | WorkTurnAccepted
-      | WorkTurnUpdated
-      | WorkTurnLoopNoticed
-      | WorkTurnLoopStopped
-      | WorkTurnStallNoticed
-      | WorkThreadRewound,
-    options?: { readonly aggregateVersion?: number | undefined },
-  ): void {
-    const aggregateVersion = options?.aggregateVersion;
+  /** Whether memory still holds every live event applied to it; see `#diverged`. */
+  get diverged(): boolean {
+    return this.#diverged;
+  }
+
+  apply(event: WorkTurnEvent, options?: { readonly aggregateVersion?: number | undefined }): void {
+    this.#live(() => this.#apply(event, options?.aggregateVersion, false));
+  }
+
+  #live(change: () => void): void {
+    try {
+      change();
+    } catch (error) {
+      this.#diverged = true;
+      throw error;
+    }
+  }
+
+  /**
+   * The whole projection as plain data for the Work turn snapshot. Each turn
+   * is the checked turn memory holds; nothing here is copied deeply, so the
+   * caller serializes it before memory moves on.
+   */
+  snapshotState(): WorkTurnProjectionState {
+    return {
+      turns: [...this.#byRequest.values()],
+      threads: [...this.#byThread].map(([threadId, requestIds]) => [threadId, [...requestIds]]),
+      rewinds: [...this.#rewinds.values()],
+      rewoundSinceLatest: [...this.#rewoundSinceLatest],
+      lastSequences: [...this.#lastSequence],
+    };
+  }
+
+  /**
+   * Replaces the projection with a snapshot's state. Each turn and rewind is
+   * decoded once, as `verifyJournaled` decodes each rebuilt turn, so a
+   * restored turn is held to the same schema as a rebuilt one. Throws, leaving
+   * the projection empty, when the state is not one `snapshotState` wrote.
+   */
+  restore(state: unknown): void {
+    this.clear();
+    try {
+      const snapshot = readProjectionState(state);
+      for (const turn of snapshot.turns) {
+        const decoded = decodeWorkTurnState(turn);
+        this.#byRequest.set(decoded.requestId, decoded);
+      }
+      for (const [threadId, requestIds] of snapshot.threads) {
+        this.#byThread.set(
+          threadId,
+          requestIds.map((requestId) => decodeWorkTurnRequestId(requestId)),
+        );
+      }
+      for (const rewind of snapshot.rewinds) {
+        const decoded = decodeWorkThreadRewound(rewind);
+        this.#rewinds.set(String(decoded.rewindId), decoded);
+      }
+      for (const threadId of snapshot.rewoundSinceLatest) this.#rewoundSinceLatest.add(threadId);
+      for (const [threadId, sequence] of snapshot.lastSequences) {
+        this.#lastSequence.set(threadId, sequence);
+      }
+    } catch (error) {
+      this.clear();
+      throw error;
+    }
+  }
+
+  /**
+   * A full rebuild folds steered records into turns only after every turn
+   * event, so a turn a rewind took out of its thread's order carries none of
+   * them. A snapshot followed by a replay can hold one shown before the rewind
+   * was journaled; this drops it so both paths read the same.
+   */
+  dropSteeredFromRewoundTurns(): void {
+    const ordered = new Set<string>();
+    for (const requestIds of this.#byThread.values()) {
+      for (const requestId of requestIds) ordered.add(String(requestId));
+    }
+    for (const [requestId, turn] of this.#byRequest) {
+      if (ordered.has(String(requestId))) continue;
+      if (
+        turn.steeredResults === undefined &&
+        turn.steeredQuestions === undefined &&
+        turn.steeredMessages === undefined
+      )
+        continue;
+      const {
+        steeredResults: _results,
+        steeredQuestions: _questions,
+        steeredMessages: _messages,
+        ...kept
+      } = turn;
+      this.#byRequest.set(requestId, kept);
+    }
+  }
+
+  /**
+   * Applies an event that start-up replay read from the journal. The journal
+   * has already decoded it with the schema registered for its name, so it is
+   * not decoded again, and the turn is not checked after every event: call
+   * `verifyJournaled` when the replay ends. With 6,000 threads, decoding each
+   * event twice and checking the turn after each one was about a quarter of
+   * the start-up work that grows with the store.
+   */
+  applyJournaled(event: WorkTurnEvent, aggregateVersion: number | undefined): void {
+    this.#apply(event, aggregateVersion, true);
+  }
+
+  /**
+   * Checks every turn rebuilt by `applyJournaled` against the turn schema and
+   * keeps the checked copy, so the projection holds the same turns `apply`
+   * would have built. Throws on the first turn the schema refuses, as `apply`
+   * does.
+   */
+  verifyJournaled(): void {
+    for (const requestId of this.#unverified) {
+      const turn = this.#byRequest.get(requestId);
+      if (turn !== undefined) this.#byRequest.set(requestId, decodeWorkTurnState(turn));
+    }
+    this.#unverified.clear();
+  }
+
+  #apply(event: WorkTurnEvent, aggregateVersion: number | undefined, journaled: boolean): void {
+    // A live event's turn is checked as it is built; a replayed one once the replay ends.
+    const checked: (turn: WorkTurnState) => WorkTurnState = journaled
+      ? (turn) => {
+          this.#unverified.add(turn.requestId);
+          return turn;
+        }
+      : decodeWorkTurnState;
     if (event.kind === "turn-loop-noticed" || event.kind === "turn-loop-stopped") {
-      const recorded =
-        event.kind === "turn-loop-noticed"
+      const recorded = journaled
+        ? event
+        : event.kind === "turn-loop-noticed"
           ? decodeWorkTurnLoopNoticed(event)
           : decodeWorkTurnLoopStopped(event);
       const current = this.#byRequest.get(recorded.requestId);
@@ -132,7 +270,7 @@ export class WorkTurnProjection {
       }
       this.#byRequest.set(
         recorded.requestId,
-        decodeWorkTurnState({
+        checked({
           ...current,
           loopNotice: {
             kind: recorded.kind,
@@ -140,14 +278,14 @@ export class WorkTurnProjection {
             count: recorded.count,
             occurredAt: recorded.occurredAt,
           },
-          version: aggregateVersion ?? current.version + 1,
+          version: decodeAggregateVersion(aggregateVersion ?? current.version + 1),
           updatedAt: recorded.occurredAt,
         }),
       );
       return;
     }
     if (event.kind === "turn-stall-noticed") {
-      const recorded = decodeWorkTurnStallNoticed(event);
+      const recorded = journaled ? event : decodeWorkTurnStallNoticed(event);
       const current = this.#byRequest.get(recorded.requestId);
       if (current === undefined) return;
       if (
@@ -166,21 +304,21 @@ export class WorkTurnProjection {
       }
       this.#byRequest.set(
         recorded.requestId,
-        decodeWorkTurnState({
+        checked({
           ...current,
           stallNotice: {
             kind: "turn-stall-noticed",
             idleMs: recorded.idleMs,
             occurredAt: recorded.occurredAt,
           },
-          version: aggregateVersion ?? current.version + 1,
+          version: decodeAggregateVersion(aggregateVersion ?? current.version + 1),
           updatedAt: recorded.occurredAt,
         }),
       );
       return;
     }
     if (event.kind === "thread-rewound") {
-      const rewound = decodeWorkThreadRewound(event);
+      const rewound = journaled ? event : decodeWorkThreadRewound(event);
       if (this.#rewinds.has(String(rewound.rewindId))) return;
       this.#rewinds.set(String(rewound.rewindId), rewound);
       const threadKey = String(rewound.threadId);
@@ -197,11 +335,11 @@ export class WorkTurnProjection {
       return;
     }
     if (event.kind === "turn-accepted") {
-      const accepted = decodeWorkTurnAccepted(event);
+      const accepted = journaled ? event : decodeWorkTurnAccepted(event);
       const existing = this.#byRequest.get(accepted.requestId);
       const acceptedVersion = aggregateVersion ?? 1;
       if (existing !== undefined && existing.version >= acceptedVersion) return;
-      const turn = decodeWorkTurnState({
+      const turn = checked({
         ...(accepted.toolCatalogHandoff === undefined
           ? {}
           : { toolCatalogHandoff: accepted.toolCatalogHandoff }),
@@ -240,7 +378,7 @@ export class WorkTurnProjection {
           : { extensionSelections: accepted.extensionSelections }),
         capabilities: accepted.capabilities,
         ...(accepted.delivery === undefined ? {} : { delivery: accepted.delivery }),
-        version: acceptedVersion,
+        version: decodeAggregateVersion(acceptedVersion),
         acceptedAt: accepted.acceptedAt,
         updatedAt: accepted.acceptedAt,
       });
@@ -254,7 +392,7 @@ export class WorkTurnProjection {
       return;
     }
 
-    const updated = decodeWorkTurnUpdated(event);
+    const updated = journaled ? event : decodeWorkTurnUpdated(event);
     const current = this.#byRequest.get(updated.requestId);
     if (current === undefined) return;
     if (
@@ -278,7 +416,7 @@ export class WorkTurnProjection {
               },
             ]),
       ] as WorkTurnState["transcript"]);
-    const next = decodeWorkTurnState({
+    const next = checked({
       ...current,
       ...(updated.resumeCursor === undefined ? {} : { resumeCursor: updated.resumeCursor }),
       status: updated.status,
@@ -299,7 +437,7 @@ export class WorkTurnProjection {
         ? {}
         : { childObservations: updated.childObservations }),
       ...(updated.failure === undefined ? { failure: undefined } : { failure: updated.failure }),
-      version: aggregateVersion ?? current.version + 1,
+      version: decodeAggregateVersion(aggregateVersion ?? current.version + 1),
       updatedAt: updated.updatedAt,
     });
     this.#byRequest.set(updated.requestId, next);
@@ -312,26 +450,30 @@ export class WorkTurnProjection {
    * for a turn of another thread, or one already shown, changes nothing.
    */
   applySteered(record: AgentResultSteered): void {
-    const requestId = this.#byThread
-      .get(String(record.threadId))
-      ?.find((candidate) => String(candidate) === record.turnKey);
-    const current = requestId === undefined ? undefined : this.#byRequest.get(requestId);
-    if (current === undefined) return;
-    const steeredResults = withAgentResultSteered(current.steeredResults, record);
-    if (steeredResults === current.steeredResults) return;
-    this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredResults }));
+    this.#live(() => {
+      const requestId = this.#byThread
+        .get(String(record.threadId))
+        ?.find((candidate) => String(candidate) === record.turnKey);
+      const current = requestId === undefined ? undefined : this.#byRequest.get(requestId);
+      if (current === undefined) return;
+      const steeredResults = withAgentResultSteered(current.steeredResults, record);
+      if (steeredResults === current.steeredResults) return;
+      this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredResults }));
+    });
   }
 
   /** A helper's question steered into one of this thread's turns; see `applySteered`. */
   applySteeredQuestion(record: HelperQuestionSteered): void {
-    const requestId = this.#byThread
-      .get(String(record.threadId))
-      ?.find((candidate) => String(candidate) === record.turnKey);
-    const current = requestId === undefined ? undefined : this.#byRequest.get(requestId);
-    if (current === undefined) return;
-    const steeredQuestions = withHelperQuestionSteered(current.steeredQuestions, record);
-    if (steeredQuestions === current.steeredQuestions) return;
-    this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredQuestions }));
+    this.#live(() => {
+      const requestId = this.#byThread
+        .get(String(record.threadId))
+        ?.find((candidate) => String(candidate) === record.turnKey);
+      const current = requestId === undefined ? undefined : this.#byRequest.get(requestId);
+      if (current === undefined) return;
+      const steeredQuestions = withHelperQuestionSteered(current.steeredQuestions, record);
+      if (steeredQuestions === current.steeredQuestions) return;
+      this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredQuestions }));
+    });
   }
 
   /**
@@ -340,14 +482,16 @@ export class WorkTurnProjection {
    * alone, and a record already shown changes nothing.
    */
   applySteeredMessage(record: ThreadMessageSteered): void {
-    const requestId = this.#byThread
-      .get(String(record.threadId))
-      ?.find((candidate) => String(candidate) === record.turnKey);
-    const current = requestId === undefined ? undefined : this.#byRequest.get(requestId);
-    if (current === undefined) return;
-    const steeredMessages = withThreadMessageSteered(current.steeredMessages, record);
-    if (steeredMessages === current.steeredMessages) return;
-    this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredMessages }));
+    this.#live(() => {
+      const requestId = this.#byThread
+        .get(String(record.threadId))
+        ?.find((candidate) => String(candidate) === record.turnKey);
+      const current = requestId === undefined ? undefined : this.#byRequest.get(requestId);
+      if (current === undefined) return;
+      const steeredMessages = withThreadMessageSteered(current.steeredMessages, record);
+      if (steeredMessages === current.steeredMessages) return;
+      this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredMessages }));
+    });
   }
 
   lookup(requestId: WorkTurnRequestId): WorkTurnState | undefined {
@@ -460,6 +604,59 @@ export class WorkTurnProjection {
   }
 }
 
+/** The Work turn projection's whole state, as `snapshotState` gives it. */
+export interface WorkTurnProjectionState {
+  readonly turns: ReadonlyArray<WorkTurnState>;
+  readonly threads: ReadonlyArray<readonly [string, ReadonlyArray<WorkTurnRequestId>]>;
+  readonly rewinds: ReadonlyArray<WorkThreadRewound>;
+  readonly rewoundSinceLatest: ReadonlyArray<string>;
+  readonly lastSequences: ReadonlyArray<readonly [string, number]>;
+}
+
+/**
+ * The shape of a saved state, checked by hand: the turns and rewinds in it are
+ * decoded by their own schemas in `restore`, and the rest is ids and numbers.
+ */
+function readProjectionState(state: unknown): {
+  readonly turns: ReadonlyArray<unknown>;
+  readonly threads: ReadonlyArray<readonly [string, ReadonlyArray<string>]>;
+  readonly rewinds: ReadonlyArray<unknown>;
+  readonly rewoundSinceLatest: ReadonlyArray<string>;
+  readonly lastSequences: ReadonlyArray<readonly [string, number]>;
+} {
+  const refused = () => new Error("The Work turn snapshot does not hold a projection state.");
+  if (typeof state !== "object" || state === null) throw refused();
+  const record = state as Readonly<Record<string, unknown>>;
+  const { turns, threads, rewinds, rewoundSinceLatest, lastSequences } = record;
+  const isString = (value: unknown): value is string => typeof value === "string";
+  if (
+    !Array.isArray(turns) ||
+    !Array.isArray(rewinds) ||
+    !Array.isArray(rewoundSinceLatest) ||
+    !rewoundSinceLatest.every(isString) ||
+    !Array.isArray(threads) ||
+    !Array.isArray(lastSequences)
+  )
+    throw refused();
+  const threadOrders: Array<readonly [string, ReadonlyArray<string>]> = [];
+  for (const entry of threads as ReadonlyArray<unknown>) {
+    if (!Array.isArray(entry) || entry.length !== 2) throw refused();
+    const [threadId, requestIds] = entry as ReadonlyArray<unknown>;
+    if (!isString(threadId) || !Array.isArray(requestIds) || !requestIds.every(isString))
+      throw refused();
+    threadOrders.push([threadId, requestIds]);
+  }
+  const sequences: Array<readonly [string, number]> = [];
+  for (const entry of lastSequences as ReadonlyArray<unknown>) {
+    if (!Array.isArray(entry) || entry.length !== 2) throw refused();
+    const [threadId, sequence] = entry as ReadonlyArray<unknown>;
+    if (!isString(threadId) || typeof sequence !== "number" || !Number.isSafeInteger(sequence))
+      throw refused();
+    sequences.push([threadId, sequence]);
+  }
+  return { turns, threads: threadOrders, rewinds, rewoundSinceLatest, lastSequences: sequences };
+}
+
 /**
  * A Work turn the previous host was running when it stopped. `reachedRuntime`
  * is false for a turn still only accepted: its provider was never started, so
@@ -481,7 +678,7 @@ export interface WorkTurnCutOffByRestart {
  */
 export function settleWorkTurnsCutOffByRestart(input: {
   readonly projection: WorkTurnProjection;
-  readonly journal: { readonly append: (request: unknown) => unknown };
+  readonly journal: { readonly append: (request: unknown) => { readonly lastSequence: number } };
   readonly settledAt: string;
   readonly uuid: () => string;
   readonly actorId: string;
@@ -490,7 +687,7 @@ export function settleWorkTurnsCutOffByRestart(input: {
   const settled: WorkTurnCutOffByRestart[] = [];
   for (const turn of candidates) {
     try {
-      input.journal.append({
+      const committed = input.journal.append({
         aggregate: { aggregateType: "work-turn", aggregateId: String(turn.requestId) },
         expectedVersion: turn.journaledVersion,
         events: [
@@ -506,6 +703,11 @@ export function settleWorkTurnsCutOffByRestart(input: {
         ],
       });
       input.projection.apply(turn.settlement, { aggregateVersion: turn.journaledVersion + 1 });
+      // The listener that notes later turn events subscribes after this start
+      // settles, so the settlement notes its own position, as a rebuild would.
+      // Left at the turn's earlier row, a snapshot saved after it kept that
+      // stale position at every later start.
+      input.projection.noteActivity(String(turn.threadId), committed.lastSequence);
       settled.push(turn);
     } catch {
       // Left unjournaled, memory stays at the journaled state so the stream
@@ -552,6 +754,16 @@ export function journalWorkTurnRestartSettlements(
 const RESTART_INTERRUPTED_MESSAGE =
   "Octant restarted while this turn was running, so it did not finish. Send a new message to continue.";
 
+/**
+ * Rebuilds the projection from the journal. `replay` returns the journal's
+ * own rows, whose payloads the journal has decoded with the schema
+ * registered for each event name, so the turn events are applied without
+ * decoding them again and each rebuilt turn is checked once at the end.
+ *
+ * Given a snapshot the caller found valid for this journal, the projection
+ * starts from its state and replays only the rows after its sequence. A state
+ * that does not restore is set aside and the whole journal is replayed.
+ */
 export function hydrateWorkTurnProjectionFromJournal(input: {
   readonly replay: (cursor: {
     afterSequence: number;
@@ -567,13 +779,26 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
   }>;
   readonly projection: WorkTurnProjection;
   readonly maxScan?: number;
+  readonly snapshot?: { readonly throughSequence: number; readonly state: unknown };
 }): "ok" | "snapshot-required" {
   input.projection.clear();
+  let afterSequence = 0;
+  let restored = false;
+  if (input.snapshot !== undefined) {
+    try {
+      input.projection.restore(input.snapshot.state);
+      afterSequence = input.snapshot.throughSequence;
+      restored = true;
+    } catch {
+      // `restore` leaves the projection empty, so the journal rebuilds it whole.
+    }
+  }
   try {
     const turns = hydrateJournalProjection({
       replay: input.replay,
       aggregateType: "work-turn",
       ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      afterSequence,
       apply: (event) => {
         if (
           (event.aggregateType !== undefined && event.aggregateType !== "work-turn") ||
@@ -589,19 +814,18 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
         if (typeof threadId === "string") {
           input.projection.noteActivity(threadId, event.globalSequence);
         }
-        const applyOptions = aggregateVersion === undefined ? undefined : { aggregateVersion };
         if (event.eventName === "work.turn-accepted@1") {
-          input.projection.apply(event.payload as WorkTurnAccepted, applyOptions);
+          input.projection.applyJournaled(event.payload as WorkTurnAccepted, aggregateVersion);
         } else if (event.eventName === "work.turn-updated@1") {
-          input.projection.apply(event.payload as WorkTurnUpdated, applyOptions);
+          input.projection.applyJournaled(event.payload as WorkTurnUpdated, aggregateVersion);
         } else if (event.eventName === "work.turn-loop-noticed@1") {
-          input.projection.apply(event.payload as WorkTurnLoopNoticed, applyOptions);
+          input.projection.applyJournaled(event.payload as WorkTurnLoopNoticed, aggregateVersion);
         } else if (event.eventName === "work.turn-loop-stopped@1") {
-          input.projection.apply(event.payload as WorkTurnLoopStopped, applyOptions);
+          input.projection.applyJournaled(event.payload as WorkTurnLoopStopped, aggregateVersion);
         } else if (event.eventName === "work.turn-stall-noticed@1") {
-          input.projection.apply(event.payload as WorkTurnStallNoticed, applyOptions);
+          input.projection.applyJournaled(event.payload as WorkTurnStallNoticed, aggregateVersion);
         } else if (event.eventName === "work.thread-rewound@1") {
-          input.projection.apply(event.payload as WorkThreadRewound, applyOptions);
+          input.projection.applyJournaled(event.payload as WorkThreadRewound, aggregateVersion);
         }
       },
     });
@@ -609,11 +833,13 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
       input.projection.clear();
       return turns;
     }
+    input.projection.verifyJournaled();
     // Steered messages and results name turns the first pass already rebuilt.
     const messages = hydrateJournalProjection({
       replay: input.replay,
       aggregateType: THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
       ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      afterSequence,
       apply: (event) => {
         if (
           (event.aggregateType !== undefined &&
@@ -635,6 +861,7 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
       replay: input.replay,
       aggregateType: AGENT_RESULT_STEERING_AGGREGATE_TYPE,
       ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      afterSequence,
       apply: (event) => {
         if (
           (event.aggregateType !== undefined &&
@@ -656,6 +883,7 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
       replay: input.replay,
       aggregateType: HELPER_QUESTION_STEERING_AGGREGATE_TYPE,
       ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      afterSequence,
       apply: (event) => {
         if (
           event.aggregateType !== undefined &&
@@ -670,6 +898,7 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
       input.projection.clear();
       return steeredQuestions;
     }
+    if (restored) input.projection.dropSteeredFromRewoundTurns();
     return "ok";
   } catch (error) {
     input.projection.clear();

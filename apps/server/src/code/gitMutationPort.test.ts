@@ -12,10 +12,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
-import type { ProcessConfinementPort } from "../process/seatbeltProfile";
+import {
+  gitLinkedWorktreeMetadataRules,
+  prepareGitSeatbeltLaunch,
+} from "../process/gitSeatbeltLaunch";
+import type {
+  ProcessConfinementPort,
+  ProcessConfinementPrepareInput,
+} from "../process/seatbeltProfile";
 import { GitMutationPort, type GitMutationDependencies } from "./gitMutationPort";
 
 const directories: string[] = [];
@@ -25,6 +32,18 @@ afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
+
+/** The launches one checkpoint makes, in order, by Git subcommand or file tool. */
+const CHECKPOINT_LAUNCHES = [
+  "rev-parse",
+  "cp",
+  "write-tree",
+  "add",
+  "write-tree",
+  "rev-parse",
+  "update-ref",
+  "rm",
+];
 
 /** A checkout id shaped the way the host mints them: a UUID. */
 const checkoutId = "1e4d8b52-0c37-4a91-9f26-8b3d5c7e0a14";
@@ -356,8 +375,8 @@ describe("GitMutationPort", () => {
     git(repository, "branch", "feature");
     const port = new GitMutationPort(
       {
-        execFile: async (file, args, environment, signal) => {
-          const result = await liveExecFile(file, args, environment, signal);
+        execFile: async (file, args, environment, signal, stdin) => {
+          const result = await liveExecFile(file, args, environment, signal, stdin);
           if (args.includes("fetch")) git(repository, "switch", "--quiet", "feature");
           return result;
         },
@@ -392,14 +411,14 @@ describe("GitMutationPort", () => {
     // transport error and no per-ref status, so the remote may hold the push.
     const port = new GitMutationPort(
       {
-        execFile: (file, args, environment, signal) =>
+        execFile: (file, args, environment, signal, stdin) =>
           args.includes("push")
             ? Promise.resolve({
                 exitCode: 128,
                 stdout: "",
                 stderr: "fatal: the remote end hung up unexpectedly",
               })
-            : liveExecFile(file, args, environment, signal),
+            : liveExecFile(file, args, environment, signal, stdin),
         pathExists: async (path) => existsSync(path),
       },
       {
@@ -496,7 +515,7 @@ describe("GitMutationPort", () => {
     directories.push(fake.root);
     const port = new GitMutationPort(
       {
-        execFile: (file, args, environment, signal) =>
+        execFile: (file, args, environment, signal, stdin) =>
           args.includes("push")
             ? Promise.resolve({
                 exitCode: 128,
@@ -504,7 +523,7 @@ describe("GitMutationPort", () => {
                 stderr:
                   "fatal: unable to access 'https://person:ghp_secret@github.com/octant/octant.git/': Could not resolve host: github.com",
               })
-            : liveExecFile(file, args, environment, signal),
+            : liveExecFile(file, args, environment, signal, stdin),
         pathExists: async (path) => existsSync(path),
       },
       {
@@ -1400,9 +1419,9 @@ describe("GitMutationPort", () => {
       const prepare = vi.spyOn(fake.confinement, "prepare");
       const port = new GitMutationPort(
         {
-          execFile: (file, args, environment, signal) => {
+          execFile: (file, args, environment, signal, stdin) => {
             launches.push({ file, args });
-            return liveExecFile(file, args, environment, signal);
+            return liveExecFile(file, args, environment, signal, stdin);
           },
           pathExists: async (path) => existsSync(path),
         },
@@ -1460,6 +1479,191 @@ describe("GitMutationPort", () => {
       ).toEqual([]);
     },
   );
+
+  // The port picks each grant by platform, so a test pinned to the machine it
+  // runs on checks only one of them: this one passed on macOS and failed on
+  // Linux CI, where a file tool binds the scratch index's directory instead.
+  it.each(["darwin", "linux"] as const)(
+    "each of the checkpoint's launches gets the profile today's builder makes for it on %s",
+    async (platform) => {
+      const root = temporaryDirectory();
+      const repository = createRepository(root);
+      const linked = join(root, "linked");
+      git(repository, "worktree", "add", "--detach", linked);
+      const gitdir = readFileSync(join(linked, ".git"), "utf8")
+        .replace(/^gitdir:\s*/, "")
+        .trim();
+      writeFileSync(join(linked, "edited.txt"), "edited\n");
+      const fake = createFakeSandboxConfinement();
+      directories.push(fake.root);
+      const prepared: ProcessConfinementPrepareInput[] = [];
+      const port = new GitMutationPort(
+        { execFile: liveExecFile, pathExists: async (path) => existsSync(path) },
+        {
+          confinement: {
+            prepare: (input) => {
+              prepared.push(input);
+              return fake.confinement.prepare(input);
+            },
+          },
+          platform,
+          temporaryDirectory: fake.temporaryDirectory,
+          gitExecutable: "/usr/bin/git",
+        },
+      );
+
+      await expect(
+        port.snapshotWorkingTree({ checkoutRoot: linked, checkoutId }),
+      ).resolves.toMatchObject({ status: "captured" });
+
+      // What today's builders hand the sandbox for one command, built afresh.
+      const gitProfile = (args: ReadonlyArray<string>) => {
+        let built: ProcessConfinementPrepareInput | undefined;
+        prepareGitSeatbeltLaunch({
+          confinement: {
+            prepare: (input) => {
+              built = input;
+              return { command: input.executable, args: input.args };
+            },
+          },
+          platform,
+          gitExecutable: "/usr/bin/git",
+          checkoutRoot: linked,
+          args,
+          temporaryDirectory: fake.temporaryDirectory,
+          networkEgress: "allow",
+          writable: true,
+        });
+        return built;
+      };
+      // A file tool reaches the linked worktree's scratch index through rules
+      // on macOS and through a bound directory on Linux.
+      const fileToolProfile = (input: ProcessConfinementPrepareInput) => {
+        const extraRules =
+          platform === "linux" ? [] : gitLinkedWorktreeMetadataRules(linked, { writable: true });
+        const indexRoots = platform === "linux" ? [gitdir] : [];
+        return {
+          executable: input.executable,
+          args: input.args,
+          boundRoot: linked,
+          temporaryDirectory: fake.temporaryDirectory,
+          networkEgress: "none",
+          allowFileReadStar: true,
+          allowProcessExec: false,
+          allowProcessFork: false,
+          readRoots: [linked, dirname(input.executable), ...indexRoots],
+          ...(indexRoots.length === 0 ? {} : { additionalWriteRoots: indexRoots }),
+          ...(extraRules.length === 0 ? {} : { extraRules }),
+        };
+      };
+      const isGit = (input: ProcessConfinementPrepareInput) => input.executable === "/usr/bin/git";
+      // Each launch is prepared on its own; none shares another's profile.
+      expect(
+        prepared.map((input) => (isGit(input) ? input.args[2] : basename(input.executable))),
+      ).toEqual(CHECKPOINT_LAUNCHES);
+      for (const input of prepared)
+        expect(input).toEqual(isGit(input) ? gitProfile(input.args) : fileToolProfile(input));
+    },
+  );
+
+  it("a checkpoint anchors both trees in one transaction, or neither", async () => {
+    const repository = createRepository(temporaryDirectory());
+    const fake = createFakeSandboxConfinement();
+    directories.push(fake.root);
+    const refExists = (name: string) => {
+      try {
+        git(repository, "show-ref", "--verify", "--quiet", name);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const transactions: string[] = [];
+    let takeIndexName = false;
+    let worktreeAnchorWritten: boolean | undefined;
+    const port = new GitMutationPort(
+      {
+        execFile: async (file, args, environment, signal, stdin) => {
+          const transaction = args.includes("update-ref") && args.includes("--stdin");
+          const [worktreeName, indexName] = (stdin ?? "")
+            .trim()
+            .split("\n")
+            .map((line) => line.split(" ")[1] ?? "");
+          if (transaction) {
+            transactions.push(stdin ?? "");
+            // Something else already holds the index anchor's name.
+            if (takeIndexName && indexName !== undefined)
+              git(repository, "update-ref", indexName, "HEAD");
+          }
+          const result = await liveExecFile(file, args, environment, signal, stdin);
+          if (transaction && takeIndexName && worktreeName !== undefined)
+            worktreeAnchorWritten = refExists(worktreeName);
+          return result;
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      {
+        confinement: fake.confinement,
+        temporaryDirectory: fake.temporaryDirectory,
+        gitExecutable: "/usr/bin/git",
+      },
+    );
+
+    await expect(
+      port.snapshotWorkingTree({ checkoutRoot: repository, checkoutId }),
+    ).resolves.toMatchObject({ status: "captured" });
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]).toMatch(
+      /^create refs\/octant\/checkpoints\/\S+\/worktree [0-9a-f]{40,64}\ncreate refs\/octant\/checkpoints\/\S+\/index [0-9a-f]{40,64}\n$/,
+    );
+    expect(checkpointRefs(repository, checkoutId)).toHaveLength(2);
+
+    takeIndexName = true;
+    await expect(
+      port.snapshotWorkingTree({ checkoutRoot: repository, checkoutId }),
+    ).resolves.toEqual({ status: "failed" });
+    // The transaction refused as a whole: the worktree anchor was never written.
+    expect(worktreeAnchorWritten).toBe(false);
+    expect(checkpointRefs(repository, checkoutId)).toHaveLength(2);
+  });
+
+  it("answers a capture before its scratch index is removed, and removes it after", async () => {
+    const repository = createRepository(temporaryDirectory());
+    const fake = createFakeSandboxConfinement();
+    directories.push(fake.root);
+    let releaseRemoval: (() => void) | undefined;
+    const removalHeld = new Promise<void>((resolve) => {
+      releaseRemoval = resolve;
+    });
+    let scratch: string | undefined;
+    const port = new GitMutationPort(
+      {
+        execFile: async (file, args, environment, signal, stdin) => {
+          const removal = args.indexOf("-f");
+          if (removal !== -1) {
+            scratch = args[removal + 1];
+            await removalHeld;
+          }
+          return liveExecFile(file, args, environment, signal, stdin);
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      {
+        confinement: fake.confinement,
+        temporaryDirectory: fake.temporaryDirectory,
+        gitExecutable: "/usr/bin/git",
+      },
+    );
+
+    const capture = await port.captureWorkingTree({ checkoutRoot: repository, checkoutId });
+    expect(capture.result).toMatchObject({ status: "captured" });
+    expect(checkpointRefs(repository, checkoutId)).toHaveLength(2);
+    await vi.waitFor(() => expect(scratch).toBeDefined());
+    expect(existsSync(scratch ?? "")).toBe(true);
+    releaseRemoval?.();
+    await capture.removed;
+    expect(existsSync(scratch ?? "")).toBe(false);
+  });
 
   it("refuses to capture against a checkout id it cannot name a ref from", async () => {
     const repository = createRepository(temporaryDirectory());
@@ -1870,9 +2074,15 @@ function gitOutput(root: string, ...args: string[]): string {
 }
 
 /** The production execFile shape, so recorded launches still really run. */
-const liveExecFile: GitMutationDependencies["execFile"] = (file, args, environment, signal) =>
+const liveExecFile: GitMutationDependencies["execFile"] = (
+  file,
+  args,
+  environment,
+  signal,
+  stdin,
+) =>
   new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       file,
       [...args],
       { encoding: "utf8", env: environment, shell: false, signal, maxBuffer: 1024 * 1024 },
@@ -1884,4 +2094,9 @@ const liveExecFile: GitMutationDependencies["execFile"] = (file, args, environme
         });
       },
     );
+    // As production does: a launch given input reads it and then its end.
+    if (stdin !== undefined) {
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(stdin);
+    }
   });

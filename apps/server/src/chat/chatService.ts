@@ -313,6 +313,7 @@ import {
   CHAT_SETTINGS_AGGREGATE_ID,
   readAggregateVersion,
   readChatAttempt,
+  readChatThreadIdsWithRunningAttempts,
   readThreadWorkState,
   purgeThreadContent,
   writeChatContent,
@@ -2839,7 +2840,8 @@ export class ChatService {
     let reaped = 0;
     let resumable = 0;
     const cutOff: ChatAttemptCutOffByRestart[] = [];
-    for (const thread of this.#persistence.readChatThreads()) {
+    for (const threadId of readChatThreadIdsWithRunningAttempts(this.#persistence.connection)) {
+      const thread = { id: threadId };
       let view: ChatThreadView | undefined;
       try {
         view = this.#persistence.readChatThreadView(thread.id);

@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { chmod, cp, mkdtemp, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
-import { arch, cpus, release, tmpdir, totalmem } from "node:os";
+import { arch, cpus, loadavg, release, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -14,12 +14,18 @@ import { setTimeout as delay } from "node:timers/promises";
 // instead (a start migrates and rewrites the store, so a shared copy would
 // measure the second start of everything), so a boot cost that grows with the
 // database shows. Cold and cached then both mean "first start of this copy".
+// Adding `--primed` copies the store once, starts it twice to prime it, and
+// then times every later start of that same copy: the second and later starts
+// a person sees after the first start of a new build.
 const flagIndex = process.argv.indexOf("--data-folder");
 const seededFolder = flagIndex === -1 ? undefined : process.argv[flagIndex + 1];
+const primed = process.argv.includes("--primed");
 const positional = process.argv
   .slice(2)
   .filter(
-    (_, index) => flagIndex === -1 || (index + 2 !== flagIndex && index + 2 !== flagIndex + 1),
+    (argument, index) =>
+      argument !== "--primed" &&
+      (flagIndex === -1 || (index + 2 !== flagIndex && index + 2 !== flagIndex + 1)),
   );
 const count = Number(positional[0] ?? "15");
 const dist = resolve(positional[1] ?? "apps/server/dist");
@@ -27,9 +33,15 @@ const dist = resolve(positional[1] ?? "apps/server/dist");
 const node = execFileSync(positional[2] ?? "node", ["-p", "process.execPath"], {
   encoding: "utf8",
 }).trim();
-if (!Number.isInteger(count) || count < 1 || count > 30 || (flagIndex !== -1 && !seededFolder)) {
+if (
+  !Number.isInteger(count) ||
+  count < 1 ||
+  count > 30 ||
+  (flagIndex !== -1 && !seededFolder) ||
+  (primed && seededFolder === undefined)
+) {
   throw new Error(
-    "Usage: bun scripts/benchmark-server-start.ts [count 1-30] [dist] [node] [--data-folder folder]",
+    "Usage: bun scripts/benchmark-server-start.ts [count 1-30] [dist] [node] [--data-folder folder [--primed]]",
   );
 }
 if (seededFolder !== undefined) {
@@ -60,7 +72,21 @@ try {
       dist,
     }),
   );
-  if (seededFolder !== undefined) {
+  if (seededFolder !== undefined && primed) {
+    const copy = join(root, "seeded-primed");
+    await cp(seededFolder, copy, { recursive: true });
+    await chmod(copy, 0o700);
+    await start(copy);
+    await start(copy);
+    const later: Sample[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const loadAverage = loadavg()[0];
+      const sample = await start(copy);
+      later.push(sample);
+      console.log(JSON.stringify({ index: index + 1, loadAverage, ...sample }));
+    }
+    console.log(JSON.stringify({ summary: { seededLaterStart: summarize(later) } }));
+  } else if (seededFolder !== undefined) {
     const seeded: Sample[] = [];
     for (let index = 0; index < count; index += 1) {
       const copy = join(root, `seeded-${index}`);

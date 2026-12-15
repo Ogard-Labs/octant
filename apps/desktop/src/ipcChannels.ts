@@ -83,6 +83,7 @@ export const DESKTOP_IPC_CHANNELS = {
   codeDeepLink: "octant:code:deep-link",
   close: "octant:window:close",
   projectWindowCapability: "octant:window:project-capability",
+  windowStartup: "octant:window:startup",
   maximizeOrRestore: "octant:window:maximize-or-restore",
   minimize: "octant:window:minimize",
   openCodeExternalEditor: "octant:code:open-external-editor",

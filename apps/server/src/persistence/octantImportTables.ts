@@ -225,6 +225,7 @@ export const EXCLUDED_TABLES = [
   "coordinator_host_turn_store",
   "thread_message_queue_content",
   "journal_verification_watermark",
+  "work_turn_projection_snapshot",
   "pending_session_sweep",
   "usage_audit_log",
 ] as const;

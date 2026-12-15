@@ -63,13 +63,15 @@ describe("bundled build identity", () => {
     ).toBeUndefined();
   });
 
-  it("is absent when the bundle's effect cannot be resolved", () => {
+  it("names a packaged bundle that ships no effect beside it by its chunks alone", () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-bundle-"));
     try {
-      writeFileSync(join(directory, "main.mjs"), "export {};");
-      expect(
-        bundledBuildIdentity(pathToFileURL(join(directory, "main.mjs")).href)(),
-      ).toBeUndefined();
+      const file = join(directory, "main.mjs");
+      writeFileSync(file, "export const a = 1;");
+      const first = bundledBuildIdentity(pathToFileURL(file).href)();
+      writeFileSync(file, "export const a = 2;");
+      expect(first).toMatch(/^[0-9a-f]{64}$/);
+      expect(bundledBuildIdentity(pathToFileURL(file).href)()).not.toBe(first);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

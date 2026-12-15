@@ -23,6 +23,12 @@ const settingsWorkRow = "AXButton | Work |  | ";
 const appWorkRow = "AXButton |  | Work | ";
 const appWorkRowElectron45 = "AXButton | Work | Work | ";
 
+// The macOS job builds several Swift helpers at once, and on 2026-12-15 a cold
+// typecheck of this controller ran past 30 s there while they compiled.
+const SWIFT_COMPILE_TIMEOUT_MS = 120_000;
+// Typecheck, compile, and run, each at its own limit.
+const SWIFT_HARNESS_TEST_TIMEOUT_MS = 2 * SWIFT_COMPILE_TIMEOUT_MS + 30_000;
+
 // Compiles the Swift controller's pure helpers, everything above its entry
 // point, with a harness body that prints "ok" when its expectations hold.
 const runSwiftHelperHarness = async (body: string): Promise<string> => {
@@ -32,7 +38,7 @@ const runSwiftHelperHarness = async (body: string): Promise<string> => {
     // Verify the unmodified production Swift controller still typechecks cleanly.
     execFileSync("/usr/bin/xcrun", ["swiftc", "-typecheck", swiftSource], {
       stdio: "pipe",
-      timeout: 30_000,
+      timeout: SWIFT_COMPILE_TIMEOUT_MS,
     });
     const fullSource = await readFile(swiftSource, "utf8");
     const entryOffset = fullSource.indexOf("// Owned-runner native UI QA.");
@@ -53,7 +59,7 @@ func expect(_ condition: Bool, _ message: String) {
     );
     execFileSync("/usr/bin/xcrun", ["swiftc", harnessPath, "-o", binaryPath], {
       stdio: "pipe",
-      timeout: 30_000,
+      timeout: SWIFT_COMPILE_TIMEOUT_MS,
     });
     return execFileSync(binaryPath, [], { encoding: "utf8", timeout: 10_000 }).trim();
   } finally {
@@ -299,7 +305,7 @@ expect(controlName(title: "Continue", description: "Close") == nil, "two differe
 `),
       ).toBe("ok");
     },
-    60_000,
+    SWIFT_HARNESS_TEST_TIMEOUT_MS,
   );
 
   it("accepts a post-Return folder receipt that completed after transient invalid-element reads", () => {
@@ -469,6 +475,6 @@ do {
 `),
       ).toBe("ok");
     },
-    60_000,
+    SWIFT_HARNESS_TEST_TIMEOUT_MS,
   );
 });

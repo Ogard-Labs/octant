@@ -142,3 +142,28 @@
   A text answer still goes to `/api/chat/commands`. A restored Chat request
   without a live tool can take text only. The attempt records the written
   answer and receipts. The separate file payload never enters replay.
+
+## Operation events
+
+A Code operation's events are read after a cursor
+(`GET /api/code/threads/{threadId}/operations/{operationId}/events?afterCursor=N`).
+The host answers at once with the frames that follow the cursor, at most 100.
+When none follows it yet and a turn still runs under the operation (it is
+starting or running, an open question or approval included, and has not been
+journaled as ended), the host checks the reader's authority first, exactly as
+for a read that answers at once, and then waits for the operation's next frame,
+for the request to end, or for five seconds, whichever comes first. It then
+answers with what exists, which may be nothing. Journaling a frame ends every
+wait on its operation at once, so a reply's first words reach a window as they
+are journaled instead of on the client's next timed read. A read of an operation
+whose turn is journaled as ended (completed, failed, interrupted, or waiting for
+a reply, which starts a new turn), even while its provider session is still
+stopping, or of one that never started, answers at once: no reply would end its
+wait early, and a client that follows a thread's newest turn would hear of the
+next one five seconds late. The response shape is unchanged (NDJSON stream
+frames), and a client that reads again after an empty answer needs no change.
+Five seconds stays inside the shortest channel such a read travels: a hub's
+eight-second link to a spoke and a paired computer's thirty-second request
+channel. A waiting read holds one of the window's connections to the host, as a
+Chat thread's event stream does for up to eight seconds when idle; it bypasses
+the window's request queue like every other long-lived read.

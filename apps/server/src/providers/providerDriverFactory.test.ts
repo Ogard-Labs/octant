@@ -930,6 +930,7 @@ function factoryFixture(): {
     codexProcess: { start: codexStart } as CodexProcessPort,
     claudeProcess: {
       probeVersion: claudeProbeVersion,
+      forget: () => undefined,
     } as unknown as ClaudeProcessPort,
     acpProcess: { start: acpStart } as unknown as AcpProcessPort,
     acpHome: (kind: string, id: typeof instanceId) => `/managed/${kind}/${id}`,

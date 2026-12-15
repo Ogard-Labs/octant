@@ -67,7 +67,11 @@ under the desktop bridge secret and gives the renderer only a single-use
 receipt bound to its window, so a renderer can act on a path only the person
 picked. It attaches to the canonical host at
 `http://127.0.0.1:13773`, or starts that independently runnable host when it is
-absent, then probes storage readiness before showing a window. It passes
+absent, then probes storage readiness. The launch window loads and shows while
+the host starts; it is held, with every renderer request refused or waiting,
+until its window authority is registered with the ready host (see
+[Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets)).
+It passes
 native broker coordinates and the desktop bridge secret that native-only
 operations require. A packaged launch also passes the app's version in
 `OCTANT_ARTIFACT_VERSION`; a development launch does not. It also runs loopback-only

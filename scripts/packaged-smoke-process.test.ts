@@ -14,6 +14,7 @@ import {
   collectHostInteractionMarks,
   formatColdLaunchPhases,
   packagedServerEnvironment,
+  rendererLaunchPhases,
   runBoundedCommand,
   sanitizedPackagedEnvironment,
   stagePackagedAppBundle,
@@ -108,6 +109,32 @@ describe("coldLaunchPhases", () => {
       { phase: "Chat bootstrap answered", sinceLaunchMs: undefined },
     ]);
     expect(formatColdLaunchPhases(phases)).toContain("Chat bootstrap answered: not observed");
+  });
+});
+
+describe("rendererLaunchPhases", () => {
+  it("a traced launch reports when the first thread rows are painted", () => {
+    const stderr = new PassThrough();
+    const marks = collectHostInteractionMarks(stderr);
+    const line = (layer: "renderer" | "native-window", name: string, at: number) =>
+      `${formatHostInteractionMark({ layer, name, at })}\n`;
+    stderr.write(line("native-window", "ready-to-show", 1_400));
+    stderr.write(line("renderer", "entry-evaluated", 1_650));
+    stderr.write(line("renderer", "thread-rows-painted", 3_100));
+    // A later list that paints again says nothing about launch.
+    stderr.write(line("renderer", "thread-rows-painted", 9_000));
+
+    expect(rendererLaunchPhases({ launchedAt: 1_000, marks: marks() })).toEqual([
+      { phase: "renderer entry evaluated", sinceLaunchMs: 650 },
+      { phase: "thread rows painted", sinceLaunchMs: 2_100 },
+    ]);
+  });
+
+  it("names a launch whose list never painted rows as not observed", () => {
+    expect(rendererLaunchPhases({ launchedAt: 1_000, marks: [] })).toEqual([
+      { phase: "renderer entry evaluated", sinceLaunchMs: undefined },
+      { phase: "thread rows painted", sinceLaunchMs: undefined },
+    ]);
   });
 });
 

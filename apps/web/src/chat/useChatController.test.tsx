@@ -2673,6 +2673,150 @@ describe("useChatController streaming", () => {
     unmount();
   });
 
+  it("the first text of a reply reaches the transcript without waiting for the batch", async () => {
+    try {
+      const turnId = "00000000-0000-4000-8000-000000000961";
+      const attemptId = "00000000-0000-4000-8000-000000000963";
+      const content = (index: number, text: string) => ({
+        contentId: `00000000-0000-4000-8000-${String(970 + index).padStart(12, "0")}`,
+        role: "assistant" as const,
+        body: text,
+        digest: "b".repeat(64),
+        byteLength: text.length,
+      });
+      const reference = (item: ReturnType<typeof content>) => ({
+        contentId: item.contentId,
+        digest: item.digest,
+        byteLength: item.byteLength,
+      });
+      const prompt = {
+        contentId: "00000000-0000-4000-8000-000000000962",
+        role: "user" as const,
+        body: "?",
+        digest: "a".repeat(64),
+        byteLength: 1,
+      };
+      const snapshot = decodeChatThreadView({
+        ...threadView(1),
+        turns: [
+          {
+            id: turnId,
+            threadId,
+            sequence: 1,
+            userMessageRef: {
+              contentId: prompt.contentId,
+              digest: prompt.digest,
+              byteLength: prompt.byteLength,
+            },
+            attachmentIds: [],
+            attempts: [
+              {
+                id: attemptId,
+                turnId,
+                threadId,
+                providerInstanceId: "10000000-0000-4000-8000-000000000001",
+                providerSessionId: "00000000-0000-4000-8000-000000000964",
+                modelId: "model-a",
+                contextManifestId: "00000000-0000-4000-8000-000000000965",
+                outcome: "streaming",
+                responseRefs: [],
+                citationIds: [],
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+            createdAt: now,
+          },
+        ],
+        contents: [prompt],
+      });
+      const appended = (index: number, text: string) => {
+        const delta = content(index, text);
+        return decodeChatEventFrame({
+          threadId,
+          sequence: index + 1,
+          event: {
+            kind: "attempt-response-appended",
+            threadId,
+            turnId,
+            attemptId,
+            responseRef: reference(delta),
+            updatedAt: now,
+          },
+          contents: [delta],
+        });
+      };
+      const streamReady = deferred<void>();
+      const sendFirst = deferred<void>();
+      const firstSent = deferred<void>();
+      const sendRest = deferred<void>();
+      const restSent = deferred<void>();
+      const holdOpen = deferred<void>();
+      const subscribe = vi.fn(async function* (_threadId, _cursor, signal: AbortSignal) {
+        signal.addEventListener(
+          "abort",
+          () => {
+            sendFirst.resolve();
+            sendRest.resolve();
+            holdOpen.resolve();
+          },
+          { once: true },
+        );
+        streamReady.resolve();
+        await sendFirst.promise;
+        yield appended(1, "First words");
+        firstSent.resolve();
+        await sendRest.promise;
+        yield appended(2, " and");
+        yield appended(3, " more");
+        restSent.resolve();
+        await holdOpen.promise;
+      });
+      const client = createMockClient({
+        bootstrap: vi.fn(async () => bootstrap()),
+        thread: vi.fn(async () => snapshot),
+        subscribe,
+      });
+      const { result, unmount } = renderHook(() =>
+        useChatController({
+          activeThreadId: threadId,
+          client,
+          navigationRefreshMs: 0,
+          reconnectDelayMs: 5_000,
+          serverUrl: "http://127.0.0.1",
+          windowCapability: capability,
+        }),
+      );
+      const responseRefs = () => result.current.activeView?.turns[0]?.attempts[0]?.responseRefs;
+
+      await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(1));
+      await streamReady.promise;
+      vi.useFakeTimers();
+
+      await act(async () => {
+        sendFirst.resolve();
+        await firstSent.promise;
+        for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+      });
+      // No timer has run: the reply's first text did not wait for the beat.
+      expect(responseRefs()).toHaveLength(1);
+      expect(result.current.activeView?.lastSequence).toBe(2);
+
+      await act(async () => {
+        sendRest.resolve();
+        await restSent.promise;
+        for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+      });
+      // What follows the first text still waits for the beat.
+      expect(responseRefs()).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTimeAsync(50));
+      expect(responseRefs()).toHaveLength(3);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("batches streamed response deltas on a 50 ms beat and flushes pending deltas on stream exit", async () => {
     try {
       const turnId = "00000000-0000-4000-8000-000000000921";

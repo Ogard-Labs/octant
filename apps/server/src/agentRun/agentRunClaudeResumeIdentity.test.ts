@@ -377,6 +377,7 @@ async function driverFixture(port: ReturnType<typeof createAgentRunClaudeResumeI
     process: {
       probeVersion: () => Effect.succeed("2.1.211"),
       probeSubscription: () => Effect.succeed("authenticated"),
+      forget: () => undefined,
       spawn: () => {
         throw new Error("This deterministic fixture must never spawn a process");
       },

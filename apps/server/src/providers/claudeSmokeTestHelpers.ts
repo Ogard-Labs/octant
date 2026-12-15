@@ -143,10 +143,11 @@ export async function createClaudeSmokeHarness(
   });
   const processPort: ClaudeProcessPort = {
     probeVersion: liveProcess.probeVersion,
-    probeSubscription: (path, environment, confinement) => {
+    probeSubscription: (path, environment, confinement, account) => {
       subscriptionProbeCalls += 1;
-      return liveProcess.probeSubscription(path, environment, confinement);
+      return liveProcess.probeSubscription(path, environment, confinement, account);
     },
+    forget: liveProcess.forget,
     spawn: (confinement) => (input) => {
       runtimeStarts += 1;
       if (authentication === "api-key") {

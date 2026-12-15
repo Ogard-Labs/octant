@@ -639,7 +639,10 @@ to the buffer. Answers of at least sixteen thousand text units step at most ever
 hundred milliseconds instead of every thirty-two, to bound the cost of parsing.
 The first content, a replacement or shrunk text, and text already present when a
 running thread opens appear immediately; only text that arrives afterwards is
-paced. The finished answer drains its remaining text within one hundred
+paced. Chat, Work and Code also commit a reply's streamed text to the view in
+batches of about 50 milliseconds, because chunks arrive faster than a frame
+paints; the first text of a reply is not batched, so it reaches the transcript
+as soon as the client reads it. The finished answer drains its remaining text within one hundred
 milliseconds. With reduced motion requested, text shows as it arrives. Pacing
 happens before parsing the whole answer, so Markdown references and code fences
 keep their document-wide meaning, and only the streaming message updates; it

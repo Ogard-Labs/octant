@@ -91,6 +91,8 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   codeDeepLink: "local",
   close: "local",
   projectWindowCapability: "local",
+  // A Nightly window opens only after its lease names a registered capability.
+  windowStartup: "local",
   maximizeOrRestore: "local",
   minimize: "local",
   openCodeExternalEditor: "local",

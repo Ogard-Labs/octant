@@ -188,6 +188,7 @@ import {
   readThreadProviderMentions,
   withVerifiedProjectModel,
 } from "../providers/threadProviderMentions";
+import { readCodeThreadsWithOwnWorkingDirectory } from "../persistence/codeProjection";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { createDiscoveryRouteHandler } from "../providers/discoveryRoutes";
 import { createProviderFromDiscoveryCandidate } from "../providers/discoveryProviderCreate";
@@ -1185,7 +1186,10 @@ export function wireProviders(deps: ProvidersDependencies) {
               ];
         }),
       readThreads: () => [
-        ...persistence.readCodeThreads().map((thread) => ({ ...thread, mode: "code" as const })),
+        ...readCodeThreadsWithOwnWorkingDirectory(persistence.connection).map((thread) => ({
+          ...thread,
+          mode: "code" as const,
+        })),
         ...workThreadProjection.list().map((thread) => ({ ...thread, mode: "work" as const })),
       ],
       resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,

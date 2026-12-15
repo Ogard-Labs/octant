@@ -853,7 +853,10 @@
   locked store or failed process reports unknown instead of guessing signed
   out. A Claude check immediately before a confined turn still attests that
   turn's own profile, so a successful standalone status does not promise
-  that a particular turn can reach its sign-in.
+  that a particular turn can reach its sign-in. A turn outside Plan reuses a
+  "signed in" from the standalone status check for up to 5 minutes
+  ([Claude Code runtime](runtime-claude.md)); Plan still checks inside its own
+  sandbox every turn.
   OpenCode 2 runs `git rev-parse` at startup to resolve its project, and the
   Chat, Plan, and Work jail denies fork and exec outright. Rather than widen
   the jail to a real Git binary, a macOS 2.x launch gets a private stand-in: a

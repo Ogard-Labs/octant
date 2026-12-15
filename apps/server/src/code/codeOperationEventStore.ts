@@ -473,6 +473,8 @@ export class CodeOperationEventStore {
   readonly #requests = new Map<string, { readonly actor: typeof EventActor.Type }>();
   /** Who started an operation, as its first journaled event names them. */
   readonly #starters = new Map<string, typeof EventActor.Type>();
+  /** Reads waiting for each operation's next frame; each removes itself when it ends. */
+  readonly #frameWaiters = new Map<string, Set<() => void>>();
   readonly #histories: RememberedHistories;
   readonly #summaries: RememberedHistories;
   /** Compact metadata for a few open turn comparisons, never their streamed text. */
@@ -622,7 +624,38 @@ export class CodeOperationEventStore {
       );
     }
     if (input.expectedCursor === 0) this.#rememberStarter(String(input.operationId), actor);
+    const waiters = this.#frameWaiters.get(String(input.operationId));
+    // Each wake removes itself, which a Set's iteration allows.
+    if (waiters !== undefined) for (const wake of waiters) wake();
     return frame;
+  }
+
+  /**
+   * Resolves when this operation journals its next frame, when `signal`
+   * aborts, or after `withinMs`, whichever comes first. A read waits here
+   * instead of having its client read again on a timer, which put about 60 ms
+   * between a reply's first text being journaled and a window seeing it.
+   */
+  waitForFrame(operationId: CodeOperationId, signal: AbortSignal, withinMs: number): Promise<void> {
+    if (signal.aborted) return Promise.resolve();
+    const key = String(operationId);
+    return new Promise<void>((resolve) => {
+      const waiters = this.#frameWaiters.get(key) ?? new Set<() => void>();
+      this.#frameWaiters.set(key, waiters);
+      // Every way out goes through here, so no waiter outlives its read.
+      const end = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", end);
+        waiters.delete(end);
+        if (waiters.size === 0 && this.#frameWaiters.get(key) === waiters) {
+          this.#frameWaiters.delete(key);
+        }
+        resolve();
+      };
+      const timer = setTimeout(end, withinMs);
+      waiters.add(end);
+      signal.addEventListener("abort", end, { once: true });
+    });
   }
 
   replay(input: ReplayCodeOperationEventsInput): CodeOperationEventReplay {

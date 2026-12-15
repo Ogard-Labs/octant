@@ -56,6 +56,7 @@ import {
   settleWorkTurnsCutOffByRestart,
   WorkTurnProjection,
 } from "../work/workTurnProjection";
+import { keepWorkTurnSnapshots, readWorkTurnSnapshot } from "../work/workTurnProjectionSnapshot";
 import type { ServerStart } from "./serverShape";
 import {
   createHostStrictResolver,
@@ -109,6 +110,13 @@ export function wireFoundations(deps: FoundationsDependencies) {
     "Work coordinator",
   );
   const workTurnProjection = new WorkTurnProjection();
+  // A snapshot an earlier start or stop saved spares replaying every Work row;
+  // any doubt about it means the full rebuild below, as without one.
+  const workTurnSnapshot = readWorkTurnSnapshot(
+    persistence.connection,
+    persistence.journalFingerprint,
+    persistence.journal.headSequence(),
+  );
   requireJournalHydration(
     hydrateWorkTurnProjectionFromJournal({
       replay: (cursor) =>
@@ -120,6 +128,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
           aggregateType: cursor.aggregateType ?? "work-turn",
         }),
       projection: workTurnProjection,
+      ...(workTurnSnapshot === undefined ? {} : { snapshot: workTurnSnapshot }),
     }),
     "Work turn",
   );
@@ -132,6 +141,14 @@ export function wireFoundations(deps: FoundationsDependencies) {
     settledAt,
     uuid: randomUUID,
     actorId: OCTANT_LOCAL_ACTOR_ID,
+  });
+  // Saved after the settlements, on a timer, so readiness never waits on it.
+  const workTurnSnapshots = keepWorkTurnSnapshots({
+    connection: persistence.connection,
+    journal: persistence.journal,
+    projection: workTurnProjection,
+    fingerprint: persistence.journalFingerprint,
+    clock: () => new Date().toISOString(),
   });
   const workArtifactProjection = new WorkArtifactProjection();
   requireJournalHydration(
@@ -377,6 +394,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     workCoordinatorProjection,
     workThreadProjection,
     workTurnProjection,
+    workTurnSnapshots,
     workTurnsCutOffByRestart,
   };
 }

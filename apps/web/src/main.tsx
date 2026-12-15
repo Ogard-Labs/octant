@@ -5,6 +5,7 @@ import { IconDefaults } from "./ui/IconDefaults";
 import { OctantEmpty } from "./ui/base/OctantEmpty";
 import { App } from "./App";
 import { followInputModality } from "./lib/inputModality";
+import { markInteraction, traceFirstThreadRows } from "./polling/interactionTrace";
 import { getInjectedHostBridge } from "./shell/hostBridge";
 import { applyRememberedThemeMode } from "./theme/firstPaintTheme";
 import { followSystemIncreasedContrast } from "./theme/increasedContrastAttribute";
@@ -37,6 +38,11 @@ class AppErrorBoundary extends Component<
   }
 }
 
+// Every module the entry imports has evaluated by now; the opt-in launch
+// benchmark reads the gap between this and the window opening.
+markInteraction("renderer", "entry-evaluated");
+traceFirstThreadRows();
+
 const root = document.getElementById("root");
 if (!root) throw new Error("Octant root element is missing");
 const hostBridge = getInjectedHostBridge();
@@ -48,21 +54,36 @@ followSystemIncreasedContrast();
 applyRememberedThemeMode();
 followInputModality();
 
-createRoot(root).render(
-  <StrictMode>
-    <IconDefaults>
-      <AppErrorBoundary>
-        {pairedClient === undefined ? (
-          <App
-            settings={DEFAULT_PRODUCT_SURFACE_SETTINGS}
-            {...(hostBridge === undefined ? {} : { hostBridge })}
-          />
-        ) : (
-          <Suspense fallback={<OctantEmpty state="loading" title="Opening computers" />}>
-            <PairedDesktop bridge={pairedClient} />
-          </Suspense>
-        )}
-      </AppErrorBoundary>
-    </IconDefaults>
-  </StrictMode>,
-);
+const reactRoot = createRoot(root);
+const show = (view: ReactNode) =>
+  reactRoot.render(
+    <StrictMode>
+      <IconDefaults>
+        <AppErrorBoundary>{view}</AppErrorBoundary>
+      </IconDefaults>
+    </StrictMode>,
+  );
+const app =
+  pairedClient === undefined ? (
+    <App
+      settings={DEFAULT_PRODUCT_SURFACE_SETTINGS}
+      {...(hostBridge === undefined ? {} : { hostBridge })}
+    />
+  ) : (
+    <Suspense fallback={<OctantEmpty state="loading" title="Opening computers" />}>
+      <PairedDesktop bridge={pairedClient} />
+    </Suspense>
+  );
+// The desktop opens this window while its host still starts. Until the window
+// is registered the page has no host address, so it shows that it is opening
+// (its first paint, which shows the window) and draws the app only then.
+const started = hostBridge?.windowStarted?.();
+const boundary = (view: ReactNode) => show(<main className="shell-boundary">{view}</main>);
+if (started === undefined) show(app);
+else {
+  boundary(<OctantEmpty state="loading" title="Opening Octant" />);
+  started.then(
+    () => show(app),
+    () => boundary(<OctantEmpty layout="page" state="warning" title="Octant could not start" />),
+  );
+}

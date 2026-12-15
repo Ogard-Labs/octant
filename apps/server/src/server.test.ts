@@ -831,7 +831,7 @@ describe("startOctantServer", () => {
     const driver = makeConfiguredProviderDriver(instance, {
       openCodeProcess: { start: () => Effect.die("must not start OpenCode") },
       codexProcess: { start: () => Effect.die("must not start Codex") },
-      claudeProcess: { probeVersion } as unknown as ClaudeProcessPort,
+      claudeProcess: { probeVersion, forget: () => undefined } as unknown as ClaudeProcessPort,
       claudeSdk: {} as ClaudeAgentSdkPort,
       claudeResumeIdentityPort: {
         lookup: async () => undefined,
@@ -1703,7 +1703,15 @@ describe("startOctantServer", () => {
             ).then(assertResponse),
           );
           expect(replay.status).toBe(200);
-          expect(runtime.subscribe).toHaveBeenCalledWith(windowId, threadId, operationId, 0, 100);
+          // The request's signal ends the read's wait for the next frame.
+          expect(runtime.subscribe).toHaveBeenCalledWith(
+            windowId,
+            threadId,
+            operationId,
+            0,
+            100,
+            expect.any(AbortSignal),
+          );
 
           const evidenceBatch = yield* Effect.promise(() =>
             Promise.resolve(
@@ -3576,7 +3584,10 @@ describe("startOctantServer", () => {
             hostname: "127.0.0.1",
             port: 0,
             desktopBridgeSecret: "desktop-secret",
-            claudeProcess: { probeVersion } as unknown as ClaudeProcessPort,
+            claudeProcess: {
+              probeVersion,
+              forget: () => undefined,
+            } as unknown as ClaudeProcessPort,
             claudeSdk: {} as ClaudeAgentSdkPort,
             claudeResumeIdentityStore: resumeStore,
             isProjectConfinedPath: () => false,
