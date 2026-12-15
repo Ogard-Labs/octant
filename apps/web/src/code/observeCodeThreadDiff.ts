@@ -15,6 +15,8 @@ export interface CodeDiffScope {
 export interface CodeDiffReadOptions {
   /** Ask Git to leave whitespace-only changes out of the diff text. */
   readonly ignoreWhitespace?: boolean;
+  /** A file chosen in uncommitted changes must never resolve to a prior run. */
+  readonly workingTreeOnly?: boolean;
 }
 
 /**
@@ -49,7 +51,7 @@ export async function observeCodeThreadDiff(
         message: "Git status could not be read.",
       };
     }
-    if (checkout.changedPaths.length > 0) {
+    if (options.workingTreeOnly || checkout.changedPaths.length > 0) {
       return { state: "available", observation: checkout, ...scope };
     }
     const run = await readRunReview(client, nextUuid, scope, options);

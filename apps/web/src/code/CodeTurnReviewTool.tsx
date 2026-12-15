@@ -20,7 +20,7 @@ import {
   type CodeLineNotesSendResult,
 } from "./CodeLineNotes";
 import { CodeLocalReview, readLocalReview, type CodeReviewLineSelection } from "./CodeLocalReview";
-import type { CodeReviewFileRequest } from "./codeReviewNavigation";
+import type { CodeReceiptFileRequest } from "./codeReviewNavigation";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { useCodeDiffIgnoreWhitespace } from "./codeDiffWhitespacePreference";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -29,7 +29,7 @@ interface Props {
   readonly client: CodeClient;
   readonly view: CodeThreadView;
   readonly threadId: CodeThreadId;
-  readonly request: CodeReviewFileRequest;
+  readonly request: CodeReceiptFileRequest;
   readonly capture: CodeTurnReviewCapture;
   readonly defaultDiffLayout?: CodeDiffLayout;
   readonly createUuid?: () => string;

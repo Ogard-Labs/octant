@@ -2,7 +2,9 @@ import {
   createAccessActivityClient,
   type AccessActivityPort,
 } from "@octant/client-runtime/access-activity-client";
+import type { DesktopContinuation } from "@octant/contracts/continue-on-desktop";
 import { useMemo } from "react";
+import { DesktopContinuationNotice } from "./DesktopContinuationNotice";
 import { OctantToast } from "../ui/base/OctantToast";
 import { describeNotice, useChangeNotices } from "./changeNoticeState";
 import type { RestartNoticeThread } from "./hostRestartNotice";
@@ -27,6 +29,7 @@ export function HostNoticeToasts(props: {
   readonly restartThreads: ReadonlyArray<RestartNoticeThread>;
   readonly onOpenThread: (thread: RestartNoticeThread) => void;
   readonly onOpenHost: () => void;
+  readonly onContinueFromPhone?: ((location: DesktopContinuation) => void) | undefined;
 }) {
   const client = useMemo(() => createAccessActivityClient(props.port), [props.port]);
   const { notices, act } = useChangeNotices(client, props.changeRevision);
@@ -53,6 +56,13 @@ export function HostNoticeToasts(props: {
   const restartThread = restart?.open;
   return (
     <>
+      {props.onContinueFromPhone === undefined ? null : (
+        <DesktopContinuationNotice
+          port={props.port}
+          revision={props.changeRevision}
+          onOpen={props.onContinueFromPhone}
+        />
+      )}
       {newest === undefined ? null : (
         <OctantToast
           action={{ label: "Review", onSelect: props.onReview }}

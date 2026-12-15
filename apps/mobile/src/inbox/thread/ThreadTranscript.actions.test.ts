@@ -10,6 +10,8 @@ import { transcriptListBasics } from "./transcriptListShape";
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true }));
 vi.mock("react-native", () => vi.importActual("react-native-web"));
+// The web accessibility shim reports a screen reader after the first mount.
+vi.mock("../../ui/useScreenReader", () => ({ useScreenReaderRunning: () => false }));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
@@ -40,7 +42,10 @@ const turn = (index: number): MobileCodeConversationTurn => ({
   updatedAt: "2026-11-25T08:01:00.000Z",
 });
 
-function render(turns: ReadonlyArray<MobileCodeConversationTurn>) {
+function render(
+  turns: ReadonlyArray<MobileCodeConversationTurn>,
+  onContinueOnDesktop?: (turnId: string) => void,
+) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -55,6 +60,7 @@ function render(turns: ReadonlyArray<MobileCodeConversationTurn>) {
           chat: { view: undefined } as never,
           codeConversation: { turns, hasEarlier: false, hasLater: false } as never,
           replyDetail: "low",
+          onContinueOnDesktop,
           turnActionsFor: () => [
             {
               id: "fork",
@@ -72,6 +78,14 @@ function render(turns: ReadonlyArray<MobileCodeConversationTurn>) {
 }
 
 describe("message actions in a long thread", () => {
+  it("offers the displayed reply’s operation on desktop without using a fork or rewind target", async () => {
+    const request = vi.fn();
+    const host = render([turn(1), turn(2)], request);
+    const button = host.querySelector<HTMLElement>('[aria-label="Continue on desktop"]');
+    expect(button).not.toBeNull();
+    await act(async () => button?.click());
+    expect(request).toHaveBeenCalledWith("op2");
+  });
   it("shows one action row, under the newest reply, for a thread of ten turns", () => {
     const host = render(Array.from({ length: 10 }, (_, index) => turn(index)));
     const rows = [...host.querySelectorAll('[data-testid$="-actions"]')].map((row) =>

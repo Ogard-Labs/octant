@@ -97,10 +97,11 @@ import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
 import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
-import { readChatAttempt } from "./persistence/chatProjection";
+import { readActiveChatTurnIds, readChatAttempt } from "./persistence/chatProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
+import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import {
   CANVAS_DESIGN_FRAME_MAX_HEIGHT,
@@ -3587,7 +3588,49 @@ export function startOctantServer(
             };
       },
     });
+    const continueOnDesktopRoutes = createContinueOnDesktopRoutes({
+      windowAuthorityStore,
+      changed: () => machineChangeFeed.publish(["change-notices"]),
+      resolve: async (scope, target) => {
+        const { mode, threadId, turnId, diff } = target;
+        if (mode === "chat") {
+          const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
+          if (
+            turnId !== undefined &&
+            !readActiveChatTurnIds(persistence.connection, threadId).includes(turnId)
+          )
+            return undefined;
+          return {
+            title: thread.title,
+            ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+          };
+        }
+        if (mode === "work") {
+          const thread = await workThreadService.read(scope, decodeWorkThreadId(threadId));
+          if (
+            !thread ||
+            (turnId !== undefined &&
+              !workTurnProjection
+                .listForThread(thread.id)
+                .some((turn) => String(turn.turnId) === turnId))
+          )
+            return undefined;
+          return { title: thread.title, projectId: thread.projectId };
+        }
+        const { thread } = await routeCodeService.read(scope, decodeCodeThreadId(threadId));
+        if (diff && String(thread.checkoutId) !== String(diff.checkoutId)) return undefined;
+        if (turnId !== undefined) {
+          const read = await routeCodeService.conversationWindow?.(scope, thread.id, {
+            through: decodeCodeOperationId(turnId),
+            limit: 1,
+          });
+          if (read?.status !== "ok") return undefined;
+        }
+        return { title: thread.title, projectId: thread.projectId };
+      },
+    });
     const { authenticatedProductDispatch, dispatchMeasuredProductRoutes } = wireRoutes({
+      continueOnDesktopRoutes,
       projectHookRoutes,
       agentGrantRoutes: agentGrantRouteSlot.routes,
       pairedDeviceRoutes: pairedDeviceRouteSlot.routes,

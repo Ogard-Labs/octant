@@ -67,6 +67,11 @@ export interface ThreadPanesContentProps {
   readonly visible: boolean;
   /** The pane it opens on; the last one shown otherwise. */
   readonly initialPane?: MobileThreadPaneId | undefined;
+  readonly onContinueOnDesktop?:
+    | ((location: {
+        readonly diff: { readonly checkoutId: string; readonly path: string };
+      }) => void)
+    | undefined;
   /** Optional controlled pane selection, preserved across sheet/inspector transitions. */
   readonly activePane?: MobileThreadPaneId | undefined;
   readonly onSelectPane?: ((pane: MobileThreadPaneId) => void) | undefined;
@@ -216,7 +221,12 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
       {props.visible && active === "review" && scope !== undefined ? (
         // The Review pane brings its own scrolling: its open diff is a
         // virtualized list, which a vertical ScrollView around it would defeat.
-        <ReviewPane scope={scope} transport={props.transport} />
+        <ReviewPane
+          key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}`}
+          scope={scope}
+          transport={props.transport}
+          onContinueOnDesktop={props.onContinueOnDesktop}
+        />
       ) : props.visible ? (
         <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
           {active === "environment" ? (
@@ -729,6 +739,7 @@ function EnvironmentPane(props: {
 }
 
 function ReviewPane(props: {
+  readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
 }) {
@@ -794,6 +805,19 @@ function ReviewPane(props: {
             testID="mobile-pane-review-back"
             accessory="none"
           />
+          {props.onContinueOnDesktop === undefined ? null : (
+            <ListRow
+              label="Continue on desktop"
+              icon="desktop-outline"
+              onPress={() =>
+                props.onContinueOnDesktop?.({
+                  diff: { checkoutId: props.scope.checkoutId, path: opened.path },
+                })
+              }
+              testID="mobile-pane-review-continue-on-desktop"
+              accessory="none"
+            />
+          )}
           <ListRow
             accessibilityLabel={MOBILE_COPY.filePreviewOpen}
             icon="open-outline"

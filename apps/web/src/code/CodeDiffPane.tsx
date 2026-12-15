@@ -743,8 +743,9 @@ function AvailableDiff(
       props.requestedCodeReviewFile !== undefined &&
       !files.some((file) => file.path === props.requestedCodeReviewFile?.path) ? (
         <OctantAlert layout="row" tone="warning">
-          The receipt’s file is not in this current comparison. Its original per-turn diff was not
-          retained here; no line has been moved to match.
+          {props.requestedCodeReviewFile.receiptOperationId === undefined
+            ? "The file you selected on your phone is missing from this comparison."
+            : "The receipt’s file is not in this current comparison. Its original per-turn diff was not retained here; no line has been moved to match."}
         </OctantAlert>
       ) : null}
       {content.kind === "ready" && files.length === 0 ? (

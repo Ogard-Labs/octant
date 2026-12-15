@@ -59,6 +59,7 @@ export interface ThreadTranscriptProps {
   readonly workTurns: ReadonlyArray<WorkTurnState> | undefined;
   readonly codeConversation: MobileCodeConversation | undefined;
   readonly chat: ChatThread;
+  readonly onContinueOnDesktop?: ((turnId: string) => void) | undefined;
   /** Opens a Code thread's changes; absent where they cannot be read. */
   readonly onOpenReview?: (() => void) | undefined;
   /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
@@ -338,7 +339,7 @@ export function useThreadTranscriptRows(
       : view.turns
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString();
-  const { allowProductMutations, replyDetail, turnActionsFor } = props;
+  const { allowProductMutations, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
   const { pendingPrompt, pendingFailure, activeAttempt, retryableAttempt } = chat;
   return useMemo(() => {
     const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
@@ -387,6 +388,22 @@ export function useThreadTranscriptRows(
       appTransport === undefined || appOrigin === undefined
         ? undefined
         : { transport: appTransport, origin: appOrigin, mode, threadId, turnId };
+    const messageActions = (
+      turnId: string | undefined,
+      targets?: MobileTurnTargets,
+    ): ReadonlyArray<MessageActionItem> => {
+      const actions = turnActionsFor(targets);
+      if (turnId === undefined || onContinueOnDesktop === undefined) return actions;
+      return [
+        {
+          id: "continue-on-desktop",
+          label: "Continue on desktop",
+          icon: "desktop-outline",
+          onPress: () => onContinueOnDesktop(turnId),
+        },
+        ...actions,
+      ];
+    };
     const stableOpenReview = hasOpenReview ? () => onOpenReviewRef.current?.() : undefined;
     const stableOpenCitedFile = hasOpenCitedFile
       ? (path: string) => onOpenCitedFileRef.current?.(path)
@@ -443,7 +460,10 @@ export function useThreadTranscriptRows(
               body={turn.prompt}
               role="user"
               testID={`mobile-work-prompt-${String(turn.turnId)}`}
-              turnActions={turnActionsFor(mobileWorkTurnTargets(workTurns, index, "user"))}
+              turnActions={messageActions(
+                String(turn.turnId),
+                mobileWorkTurnTargets(workTurns, index, "user"),
+              )}
             />
             {sentWithTurn(turn.attachments)}
             <TurnActivityView
@@ -474,7 +494,8 @@ export function useThreadTranscriptRows(
                 body={turn.response}
                 role="assistant"
                 testID={`mobile-work-reply-${String(turn.turnId)}`}
-                turnActions={turnActionsFor(
+                turnActions={messageActions(
+                  String(turn.turnId),
                   turn.status === "completed"
                     ? mobileWorkTurnTargets(workTurns, index, "assistant")
                     : undefined,
@@ -544,7 +565,10 @@ export function useThreadTranscriptRows(
                 body={turn.prompt}
                 role="user"
                 testID={`mobile-code-prompt-${turn.operationId}`}
-                turnActions={turnActionsFor(mobileCodeTurnTargets(codeTurns, turnIndex, "user"))}
+                turnActions={messageActions(
+                  turn.operationId,
+                  mobileCodeTurnTargets(codeTurns, turnIndex, "user"),
+                )}
               />
             )}
             {sentWithTurn(turn.attachments)}
@@ -569,13 +593,16 @@ export function useThreadTranscriptRows(
                   : { onOpenCitedFile: stableOpenCitedFile })}
                 role="assistant"
                 testID={`mobile-code-reply-${turn.operationId}-${index}`}
+                turnActions={messageActions(
+                  turn.operationId,
+                  index === turn.assistant.length - 1
+                    ? mobileCodeTurnTargets(codeTurns, turnIndex, "assistant")
+                    : undefined,
+                )}
                 {...(index === turn.assistant.length - 1
                   ? {
                       actionRow: turnIndex === codeTurns.length - 1,
                       ...(turn.status === "completed" ? { at: turn.updatedAt } : {}),
-                      turnActions: turnActionsFor(
-                        mobileCodeTurnTargets(codeTurns, turnIndex, "assistant"),
-                      ),
                     }
                   : {})}
               />
@@ -679,7 +706,17 @@ export function useThreadTranscriptRows(
       // A Chat turn may have many message rows, but its outcome belongs to
       // the last reply alone, or to the prompt if it never got a reply.
       const outcomeByContentId = new Map<string, ChatAttempt["outcome"]>();
+      const turnByContentId = new Map<string, string>();
       for (const turn of view.turns) {
+        if (onContinueOnDesktop !== undefined) {
+          turnByContentId.set(String(turn.userMessageRef.contentId), String(turn.id));
+          for (const attempt of turn.attempts) {
+            for (const ref of attempt.responseRefs)
+              turnByContentId.set(String(ref.contentId), String(turn.id));
+            if (attempt.researchRef)
+              turnByContentId.set(String(attempt.researchRef.contentId), String(turn.id));
+          }
+        }
         const latestAttempt = turn.attempts.at(-1);
         if (latestAttempt !== undefined) {
           const last = latestAttempt.responseRefs.at(-1) ?? turn.userMessageRef;
@@ -795,7 +832,7 @@ export function useThreadTranscriptRows(
                 ? { onOpenCitedFile: stableOpenCitedFile }
                 : {})}
               testID={`mobile-message-${content.contentId}`}
-              turnActions={turnActionsFor(targets)}
+              turnActions={messageActions(turnByContentId.get(String(content.contentId)), targets)}
               {...(content.parts === undefined ? {} : { parts: content.parts })}
               {...(content.role === "user"
                 ? {
@@ -921,6 +958,7 @@ export function useThreadTranscriptRows(
     styles,
     toolRecordsTransport,
     turnActionsFor,
+    onContinueOnDesktop,
     view,
     workHandoffs,
     workTurns,

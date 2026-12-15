@@ -33,6 +33,7 @@ import type { BenchmarksWiring } from "./benchmarks";
 import type { WorkRequestsWiring } from "./workRequests";
 
 export type RoutesDependencies = {
+  readonly continueOnDesktopRoutes: (request: Request) => Promise<Response | undefined>;
   readonly projectHookRoutes: (request: Request) => Promise<Response | undefined>;
   /** Agent grant reads and revoke; answers nothing until the remote wiring binds it. */
   readonly agentGrantRoutes: (request: Request) => Promise<Response | undefined>;
@@ -491,6 +492,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["threads"], handle: threadExportRoutes },
     { segments: ["threads"], handle: threadHandOffRoutes },
     { segments: ["threads"], handle: threadReadPositionRoutes },
+    { segments: ["threads"], handle: deps.continueOnDesktopRoutes },
     { segments: ["computer-use"], handle: computerUseRoutes },
     { segments: ["extensions"], handle: extensionRoutes },
     {

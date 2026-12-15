@@ -1,3 +1,4 @@
+import { CONTINUE_ON_DESKTOP_PATH } from "@octant/contracts/continue-on-desktop";
 import {
   MOVE_PHONE_PATH,
   PERSONAL_MOVE_MAX_BYTES,
@@ -1618,6 +1619,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     }),
   ),
+  // A Full device may offer a location. Only a local window can take or open it.
+  {
+    kind: "exact" as const,
+    path: CONTINUE_ON_DESKTOP_PATH,
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16_384,
+  },
   // The bounded thread list: the route parses its own query (`shelf`,
   // `before`, `modes`) and answers a device the person paired at Full only;
   // the restricted catalogue has no action for it.

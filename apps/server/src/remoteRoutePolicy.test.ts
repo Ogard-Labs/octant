@@ -1387,11 +1387,15 @@ describe("remote route policy", () => {
         }),
       );
     const forwarded = { kind: "allow", surface: "authenticated-product" };
+    expect(inspect("/api/threads/continue-on-desktop/window", "POST")).toMatchObject({
+      kind: "reject",
+    });
     for (const [path, method] of [
       ["/api/pending-requests", "GET"],
       ["/api/pending-requests/defer", "POST"],
       ["/api/fleet-activity", "GET"],
       ["/api/thread-list", "GET"],
+      ["/api/threads/continue-on-desktop", "POST"],
       ["/api/provider-usage-limits", "GET"],
       ["/api/provider-usage-limits/refresh", "POST"],
       ["/api/protected-files", "GET"],

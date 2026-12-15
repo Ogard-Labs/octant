@@ -54,6 +54,7 @@ import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
 import { IconButton } from "../ui/IconButton";
+import { requestDesktopContinuation } from "@octant/client-runtime/continue-on-desktop";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
 import { parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
@@ -1389,7 +1390,57 @@ export function ThreadScreen(props: ThreadScreenProps) {
           : mode === "code" && code.conversation?.hasEarlier === true
             ? { state: code.earlier, onLoad: code.loadEarlier }
             : undefined;
+  const canContinue =
+    !offlineDemo &&
+    !watchingOnly &&
+    !unreachable &&
+    saved.shown === undefined &&
+    standing.actsAsHostPerson &&
+    (standing.accessLevel === undefined || standing.accessLevel === "full") &&
+    staleGate.allowProductMutations;
+  const continueOnDesktop = useMemo(() => {
+    if (
+      !canContinue ||
+      transport === undefined ||
+      hostId === undefined ||
+      threadId === undefined ||
+      mode === undefined ||
+      identity === undefined
+    )
+      return undefined;
+    return async (
+      location: {
+        readonly turnId?: string;
+        readonly diff?: { readonly checkoutId: string; readonly path: string };
+      } = {},
+    ) => {
+      if (!guard.isSelected(identity)) return;
+      const result = await guard.guarded(identity, () =>
+        requestDesktopContinuation(transport, hostId, { mode, threadId, ...location }),
+      );
+      if (result.status === "stale") return;
+      const computer = hostLabel ?? "your computer";
+      if (result.status === "done" && result.value === "offered") {
+        Alert.alert("Ready on desktop", `Choose Open in Octant on ${computer} to continue there.`);
+      } else {
+        Alert.alert(
+          "Couldn’t continue on desktop",
+          result.status === "done" && result.value === "no-window"
+            ? `Open an Octant window on ${computer} and try again.`
+            : `Check the connection to ${computer} and that this location is still available in the latest Octant.`,
+        );
+      }
+    };
+  }, [canContinue, guard, hostId, hostLabel, identity, mode, threadId, transport]);
+  const continueTurn = useMemo(
+    () =>
+      continueOnDesktop === undefined
+        ? undefined
+        : (turnId: string) => void continueOnDesktop({ turnId }),
+    [continueOnDesktop],
+  );
   const transcriptRows = useThreadTranscriptRows({
+    onContinueOnDesktop: continueTurn,
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
     ...(transport === undefined || mode === undefined || threadId === undefined
@@ -1836,6 +1887,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         </View>
         <ThreadPanesContent
+          onContinueOnDesktop={continueOnDesktop}
           activePane={activePane}
           codeThread={selected.mode === "code" ? code.thread : undefined}
           initialPane={initialPane}
@@ -1886,6 +1938,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     activePane,
     code.thread,
     colors,
+    continueOnDesktop,
     initialPane,
     inspectorHost,
     offlineDemo,
@@ -2024,6 +2077,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   onPress: () => openPanes("files"),
                   testID: "mobile-thread-files-open",
                   bar: true,
+                },
+              ]),
+          ...(continueOnDesktop === undefined
+            ? []
+            : [
+                {
+                  label: "Continue on desktop",
+                  icon: "desktop-outline" as const,
+                  testID: "mobile-continue-on-desktop",
+                  onPress: () => void continueOnDesktop(),
                 },
               ]),
           ...(standing.actsAsHostPerson &&
@@ -3439,6 +3502,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
           <ThreadPanesSheet
+            onContinueOnDesktop={continueOnDesktop}
             activePane={activePane}
             codeThread={selected.mode === "code" ? code.thread : undefined}
             initialPane={initialPane}
