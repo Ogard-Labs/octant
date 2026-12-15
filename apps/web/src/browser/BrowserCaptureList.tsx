@@ -253,6 +253,7 @@ const RECORDING_TRUNCATION: Readonly<
   "taken-over": "stopped when you took the page over",
   "turn-ended": "stopped when the agent's turn ended",
   "encoder-failed": "stopped when the video encoder failed",
+  "unapproved-page": "stopped when the page went to a site this thread hasn't approved",
 };
 
 /** The system's or Octant's own reduced-motion choice, read when a recording opens. */

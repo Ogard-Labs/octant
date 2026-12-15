@@ -714,7 +714,18 @@ attached the same way.
   too. The rule is the same on the desktop and the headless Browser
   (`browserRecordingFrameKept`), and a left-out frame is handled as a
   credential frame is: the frame before it stays on screen, and a recording
-  whose every frame was left out keeps nothing.
+  whose every frame was left out keeps nothing. On the desktop, when the
+  recorded tab's main page starts to load, or is redirected to, a page the
+  approval does not cover (another origin, or one with no web origin), the
+  recording ends there and keeps the frames before it (`unapproved-page`),
+  even if the view comes back to an approved page before the call ends. A
+  load like that which was already in flight when the recording started, or
+  that starts while the recording is still starting, ends it as soon as it is
+  running, keeping no frame from after that load started; so does a page like
+  that being committed or already shown. A
+  change within the page, a load in a frame inside it, and a load from one
+  approved origin to another leave it running (maintainer decision,
+  2026-12-14).
 - Rationale (under Strict): leaving out the frame, rather than the whole recording, is what
   the screenshot rule says for each picture, and a flow that passes through a
   page mid-load (every navigation does) would otherwise never be kept. The
@@ -724,10 +735,10 @@ attached the same way.
   refuses still paints an error page. The approval is the thread's whole
   authority to look at a page, so a recording must hold no picture of a page
   it did not cover, and a page whose origin cannot be told cannot be shown to
-  be covered. Each frame is checked within milliseconds of being painted (the
-  page sends the next frame only once the last is acknowledged), so the
-  remaining window is a page that left an approved origin and came back
-  between one paint and its check.
+  be covered. A frame that reaches its check after the view came back cannot
+  be told apart from a frame of the approved page, so leaving frames out
+  could not be complete; nothing of a page is painted before its load starts,
+  so ending the recording at that start is.
 - **When it ends early.** The page closing, or the context stopping or
   expiring, drops the recording. A server restart closes the desktop app's
   Browser broker, which closes every page it held (`closeAll`), so a desktop
