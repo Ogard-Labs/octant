@@ -1358,15 +1358,20 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
     await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
 
-    expect(await screen.findByText("0 imported · 0 skipped · 2 refused")).toBeVisible();
-    const login = screen.getByRole("checkbox", { name: "Fix the login" });
-    const billing = screen.getByRole("checkbox", { name: "Add billing" });
+    const result = await screen.findByText("0 imported · 0 skipped · 2 refused");
+    expect(result).toBeVisible();
+    expect(result).toAppearBefore(screen.getByRole("button", { name: "Retry 2 sessions" }));
+    const sessions = within(screen.getByRole("group", { name: "Session import" }));
+    expect(sessions.getByRole("status")).toContainElement(result);
+    expect(result).toAppearBefore(sessions.getByRole("button", { name: "Refresh list" }));
+    const login = sessions.getByRole("checkbox", { name: "Fix the login" });
+    const billing = sessions.getByRole("checkbox", { name: "Add billing" });
     expect(login).toHaveAccessibleDescription("Refresh the session list.");
     expect(billing).toHaveAccessibleDescription("Choose a model first.");
     expect(login).toBeChecked();
     expect(billing).toBeChecked();
     await user.click(billing);
-    await user.click(screen.getByRole("button", { name: "Retry 1 session" }));
+    await user.click(sessions.getByRole("button", { name: "Retry 1 session" }));
     expect(await screen.findByText("1 imported · 0 skipped · 0 refused")).toBeVisible();
     expect(importSessions.mock.calls[1]?.[0].nativeSessionIds).toEqual(["session-a"]);
     expect(billing).toHaveAccessibleDescription("Choose a model first.");

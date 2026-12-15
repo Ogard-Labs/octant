@@ -97,7 +97,8 @@ all** on a thread.
   and import is disabled. A successful refresh keeps only selections still
   listed for the same Project and account. The Project name, session count and
   bulk actions head the list. Each row pairs its title with quieter metadata
-  and the whole row toggles its checkbox. An action that would leave every
+  and the whole row toggles its checkbox. The check beside the title marks
+  selection without filling each row. An action that would leave every
   checkbox unchanged is disabled.
   A listing is capped at 200 sessions per Project and says when
   more match. An account with no Code model for its provider is named as
@@ -118,6 +119,9 @@ all** on a thread.
   stays selected. **Retry** submits only the checked sessions and preserves
   other rows’ reasons. A selection that also includes a new session uses
   **Import**. **Refresh list** checks the same range and accounts again.
+  The totals precede the actions inside the session list’s frame. **Retry**
+  and **Refresh list** sit together and wrap below the totals in a narrow
+  window. They scroll with the sessions, separate from the fixed setup footer.
   A connection failure or a stopped import is explained with the totals.
   Navigation is held while an import runs, and
   **Stop** ends it between requests and aborts the one in flight; sessions not
