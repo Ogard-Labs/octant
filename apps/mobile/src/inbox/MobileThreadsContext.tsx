@@ -70,6 +70,7 @@ import {
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { reuseRows } from "./threadRowReuse";
+import { useAwayRecap, type RecapItem } from "./useAwayRecap";
 
 export interface MobileProjectRecord {
   readonly hostId: string;
@@ -101,6 +102,8 @@ export interface UndoableChange {
 
 export interface MobileThreads extends MobileThreadActions {
   readonly rows: ReadonlyArray<MobileInboxRow>;
+  readonly recap: ReadonlyArray<RecapItem>;
+  readonly dismissRecap: () => void;
   readonly failures: ReadonlyArray<MobileInboxHostFailure>;
   readonly error: string | undefined;
   readonly loading: boolean;
@@ -325,6 +328,7 @@ export function useMobileThreads(): MobileThreads {
 
 export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const { transports, hosts, hostsLoaded, hostsError, health, environment } = useMobileSession();
+  const { items: recap, dismiss: dismissRecap, note: noteRecap, beginVisit } = useAwayRecap();
   // Sample threads are read and forgotten with the demo.
   const keeps = environment.kind === "live";
   useEffect(() => {
@@ -634,6 +638,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     async (readProjects: boolean) => {
       // A slower, older fetch must not overwrite what a newer one already showed.
       const request = requestGuard.begin();
+      const received = new Set<string>();
       const turns = new Map(
         transports.map((transport) => [transport.hostId, hostGuard(transport.hostId).begin()]),
       );
@@ -662,6 +667,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           // sleeping one does not hold back the rest.
           onHost: (answer: MobileHostRead) => {
             if (!requestGuard.isCurrent(request) || !newest(answer.hostId)) return;
+            received.add(answer.hostId);
+            noteRecap(answer);
             const answered = answeredBy(answer.failure);
             if (answered) answeredHosts.current.add(answer.hostId);
             if (answer.failure === undefined) {
@@ -683,6 +690,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           },
         });
         if (!requestGuard.isCurrent(request)) return;
+        // A timeout or a refused list can fail without calling onHost.
+        for (const failure of result.failures)
+          if (!received.has(failure.hostId) && newest(failure.hostId)) noteRecap(failure);
         // A computer read again since this began keeps what that newer read showed.
         const fresh = result.rows.filter((row) => newest(row.hostId));
         const answered = new Set(
@@ -738,6 +748,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         if (readProjects) setProjectsEpoch((current) => current + 1);
       } catch (cause) {
         if (!requestGuard.isCurrent(request)) return;
+        const category = cause instanceof MobileInboxFailure ? cause.category : "unavailable";
+        for (const { hostId } of transports) if (newest(hostId)) noteRecap({ hostId, category });
         setFailures([]);
         setError(
           cause instanceof MobileInboxFailure
@@ -749,8 +761,21 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         reads.current -= 1;
       }
     },
-    [hostGuard, keeps, noteOlder, readThrough, requestGuard, setRows, transports],
+    [hostGuard, keeps, noteOlder, noteRecap, readThrough, requestGuard, setRows, transports],
   );
+  // The vault normally remounts this provider. A session that stayed mounted
+  // (including the demo) needs a new comparison and a fresh list on return.
+  useEffect(() => {
+    let away = AppState.currentState === "background";
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") away = true;
+      if (state !== "active" || !away) return;
+      away = false;
+      beginVisit();
+      void load(false);
+    });
+    return () => subscription.remove();
+  }, [beginVisit, load]);
   const refresh = useCallback(() => load(true), [load]);
   // One computer read on its own, for the modes its change notices named. It
   // takes its turn with the whole reads of that computer, and one computer's
@@ -780,6 +805,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           ...(change.modes === "all" ? {} : { modes: change.modes }),
         });
         if (!guard.isCurrent(request)) return;
+        noteRecap(read);
         owedByHost.current.delete(hostId);
         const answered = answeredBy(read.failure);
         if (answered) answeredHosts.current.add(hostId);
@@ -816,14 +842,19 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         ) {
           await readHost(hostId, { modes: "all", projects: false });
         }
-      } catch {
+      } catch (cause) {
+        if (guard.isCurrent(request))
+          noteRecap({
+            hostId,
+            category: cause instanceof MobileInboxFailure ? cause.category : "unavailable",
+          });
         // A read that fails leaves the list as it was; the feed's own drop and
         // the next focus or pull are what report a computer that went away.
       } finally {
         clearTimeout(timer);
       }
     },
-    [hostGuard, keeps, noteOlder, readThrough, setRows, transports],
+    [hostGuard, keeps, noteOlder, noteRecap, readThrough, setRows, transports],
   );
   const refreshIfStale = useCallback(async () => {
     const at = lastRead.current;
@@ -1328,6 +1359,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     () => ({
       ...actions,
       rows,
+      recap,
+      dismissRecap,
       failures,
       error,
       loading,
@@ -1342,6 +1375,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     [
       actions,
       clearUndo,
+      dismissRecap,
       drafts,
       error,
       failures,
@@ -1350,6 +1384,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       olderSettled,
       pickerProjects,
       reading,
+      recap,
       rows,
       undoable,
     ],

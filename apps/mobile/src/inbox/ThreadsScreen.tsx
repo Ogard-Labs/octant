@@ -27,6 +27,7 @@ import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext
 import { useFollowThreadList } from "./useFollowThreadList";
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
+import { AwayRecap } from "./AwayRecap";
 import { ThreadUndo } from "./ThreadUndo";
 import { ThreadList } from "./ThreadList";
 import { filterThreads, type MobileThreadFilter } from "./threadFilters";
@@ -397,6 +398,7 @@ export function ThreadsScreen(props: {
                 />
               ) : null}
             </ScrollView>
+            <AwayRecap onOpenThread={props.onOpenThread} />
             {canRunSelectedProjectActions && selectedProject !== undefined ? (
               <ListSection
                 testID="mobile-project-view-actions"
