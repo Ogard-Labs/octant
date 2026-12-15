@@ -31,6 +31,7 @@ const harness = vi.hoisted(() => {
     requestMove: undefined as undefined | (() => void),
     onOpenBrowserView: undefined as undefined | (() => void),
     latestComposerValue: "",
+    onComposerKeyboard: undefined as undefined | ((open: boolean) => void),
     latestComposerOnChange: undefined as undefined | ((value: string) => void),
     latestComposerOnChooseFileMention: undefined as undefined | ((path: string) => void),
     latestComposerOnSubmit: undefined as undefined | (() => void),
@@ -351,10 +352,12 @@ vi.mock("./thread/ThreadTranscript", () => ({
 vi.mock("../ui/FloatingComposer", () => ({
   FloatingComposer: (props: {
     readonly value?: string;
+    readonly onKeyboardChange?: (open: boolean) => void;
     readonly onChangeText?: (value: string) => void;
     readonly onChooseFileMention?: (path: string) => void;
     readonly onSubmit?: () => void;
   }) => {
+    harness.onComposerKeyboard = props.onKeyboardChange;
     harness.latestComposerValue = props.value ?? "";
     harness.latestComposerOnChange = props.onChangeText;
     harness.latestComposerOnChooseFileMention = props.onChooseFileMention;
@@ -580,6 +583,11 @@ it.each([true, false])(
     );
     const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     const heading = () => container.querySelector('[role="heading"]')?.textContent;
+    expect(heading()).toBe(ROWS.chat.title);
+    await act(async () => harness.onComposerKeyboard?.(true));
+    expect(heading()).toBeUndefined();
+    expect(control("mobile-sidebar-toggle")).not.toBeNull();
+    await act(async () => harness.onComposerKeyboard?.(false));
     expect(heading()).toBe(ROWS.chat.title);
     await act(async () => {
       control("mock-legend-list")?.dispatchEvent(new Event("scroll"));

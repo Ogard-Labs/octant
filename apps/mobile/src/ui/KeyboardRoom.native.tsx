@@ -1,10 +1,16 @@
 import { useMemo } from "react";
 import {
   KeyboardStickyView,
+  useKeyboardState,
   useReanimatedKeyboardAnimation,
 } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import type { KeyboardRoomProps } from "./KeyboardRoom";
+
+/** Size changing content once per keyboard transition. Sticky views still follow each frame. */
+export function useKeyboardHeight(): number {
+  return useKeyboardState((state) => state.height);
+}
 
 /**
  * What stands at the foot of the screen rides on top of the keyboard, moved

@@ -14,6 +14,7 @@ import { hapticSelect } from "./haptics";
 import { Icon } from "./Icon";
 
 export interface FileMentionSuggestionsProps {
+  readonly maxHeight: number;
   readonly draft: string;
   readonly selectionEnd?: number | undefined;
   readonly transport: MobileRemoteTransport | undefined;
@@ -66,7 +67,7 @@ export function FileMentionSuggestions(props: FileMentionSuggestionsProps) {
       StyleSheet.create({
         list: {
           marginBottom: space.xs,
-          maxHeight: 220,
+          flexGrow: 0,
           borderRadius: radii.md,
           overflow: "hidden",
           backgroundColor: colors.glassFillThin,
@@ -97,7 +98,7 @@ export function FileMentionSuggestions(props: FileMentionSuggestionsProps) {
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      style={styles.list}
+      style={[styles.list, { maxHeight: props.maxHeight }]}
       testID="mobile-file-mention-suggestions"
     >
       {candidates.map((candidate) => {

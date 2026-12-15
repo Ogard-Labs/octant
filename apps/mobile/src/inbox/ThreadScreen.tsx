@@ -94,7 +94,7 @@ import {
   conversationComposerAccess,
   listMobileThreadSurfaces,
 } from "../surfaces/threadSurfacePresentation";
-import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileModelLabel, mobileThreadHint } from "../copy";
+import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileThreadHint } from "../copy";
 import { PullRequestReviewPanel } from "../review/PullRequestReviewPanel";
 import { CoordinatorProposalsPanel } from "../review/CoordinatorProposalsPanel";
 import { CoordinatorWorkerAsksBar } from "../review/CoordinatorWorkerAsksBar";
@@ -112,6 +112,7 @@ import { useWhileHere } from "../ui/useWhileHere";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { AttachSourceSheet } from "../ui/AttachSourceSheet";
 import { pruneFileMentionPaths, recordFileMentionPath } from "../ui/fileMentions";
+import { providerMeta } from "../ui/transcriptHandoffPresentation";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { usageLimitWait } from "../ui/turnTime";
 import { SubagentsPill, SubagentsSheet } from "../agents/SubagentsSheet";
@@ -700,19 +701,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
   // What this thread may be sent, judged against the model its next turn runs
   // on: the host's own capability record, never a guess from the file.
+  const threadChoice =
+    mode === "chat" ? chat.view?.thread : mode === "work" ? work.thread : code.threadModel;
   const attachmentModel =
-    mode === "chat"
-      ? (selectedModel ??
-        (chat.view === undefined
-          ? undefined
-          : modelOptionForThread(models.options, chat.view.thread)))
-      : mode === "work"
-        ? work.thread === undefined
-          ? undefined
-          : modelOptionForThread(models.options, work.thread)
-        : code.threadModel === undefined
-          ? undefined
-          : modelOptionForThread(models.options, code.threadModel);
+    (mode === "chat" ? selectedModel : undefined) ??
+    (threadChoice === undefined ? undefined : modelOptionForThread(models.options, threadChoice));
   const attachmentOffer = mobileAttachmentOffer(mode ?? "chat", attachmentModel);
   const threadAttachments = mode === "work" ? work : mode === "code" ? code : chat;
   const pendingAttachments = threadAttachments.pendingAttachments;
@@ -1623,7 +1616,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
   // The floating title and Next share one layer. Reserve their expanded
   // height inside the list so folding them never moves the turn being read.
-  const reading = props.stageBar !== undefined && awayFromEnd && !fullView;
+  const [typing, setTyping] = useState(false);
+  const reading = props.stageBar !== undefined && (awayFromEnd || typing) && !fullView;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const transcriptTop =
     props.stageBar === undefined
@@ -1686,8 +1680,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
           lineHeight: 16,
         },
         pendingWrap: {
-          flexDirection: "row",
-          flexWrap: "wrap",
           gap: mobileSpacing.xs,
           paddingHorizontal: mobileSpacing.md,
           paddingBottom: mobileSpacing.xs,
@@ -1703,7 +1695,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.border,
           backgroundColor: colors.surfaceSolid,
-          maxWidth: "100%",
+          maxWidth: 230,
         },
         pendingChip: {
           color: colors.textPrimary,
@@ -1910,11 +1902,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const projectLabel = projectName(selected);
   const project = projectLabel === undefined ? undefined : formatScreenshotSafeLabel(projectLabel);
   const effortLabel = chosenReasoningLabel(selectedModel?.settings, chat.modelOptionValues);
+  const currentModel =
+    threadChoice === undefined
+      ? undefined
+      : providerMeta(models.options, models.providerDirectory, threadChoice);
   const modelLabel =
     selectedModel === undefined
-      ? chat.view !== undefined
-        ? mobileModelLabel(models.options, String(chat.view.thread.modelId))
-        : MOBILE_COPY.modelHostOnly
+      ? (currentModel?.modelLabel ?? MOBILE_COPY.modelHostOnly)
       : effortLabel === undefined
         ? selectedModel.label
         : `${selectedModel.label} · ${effortLabel}`;
@@ -2107,6 +2101,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
         selected.pullRequests.repositoryName !== undefined),
   );
 
+  const agents =
+    threadAgents.liveTasks.length || threadAgents.subagents.length ? (
+      <SubagentsPill
+        liveTasks={threadAgents.liveTasks}
+        onPress={() => setAgentsOpen(true)}
+        subagents={threadAgents.subagents}
+      />
+    ) : null;
+  const queue = turnControl.queue;
+  const queueSummary =
+    queue === undefined || queue.items.length === 0
+      ? undefined
+      : queue.paused || queue.holdReason !== undefined
+        ? `Queue held · ${queue.items.length}`
+        : `Queue · ${queue.items.length}`;
   const next =
     nextThread === undefined || fullView ? null : (
       <NextThreadBar
@@ -2656,7 +2665,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
               </Text>
             ) : null}
             {pendingAttachments.length > 0 ? (
-              <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                style={{ flexGrow: 0 }}
+                contentContainerStyle={styles.pendingWrap}
+                testID="mobile-thread-pending-attachments"
+              >
                 {pendingAttachments.map((attachment) => (
                   <View key={attachment.id} style={styles.pendingChipRow}>
                     <Text numberOfLines={1} style={styles.pendingChip}>
@@ -2674,7 +2689,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     </Pressable>
                   </View>
                 ))}
-              </View>
+              </ScrollView>
             ) : null}
             {selected.mode === "code" && cleanedUpWorktree !== undefined ? (
               <ResumeBar
@@ -2735,6 +2750,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ) : null}
             {turnControl.queue === undefined ? null : (
               <QueuedMessages
+                collapsed={typing}
                 actions={threadQueueActions(
                   {
                     offlineDemo,
@@ -2910,11 +2926,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 turnLive={turnLive}
               />
             ) : null}
-            <SubagentsPill
-              liveTasks={threadAgents.liveTasks}
-              onPress={() => setAgentsOpen(true)}
-              subagents={threadAgents.subagents}
-            />
             {selected.mode === "chat" ? (
               <>
                 <FloatingComposer
@@ -2938,8 +2949,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   }
                   editable={composerEditable}
                   focusRequest={composerFocusRequest}
+                  agents={agents}
+                  queueSummary={queueSummary}
+                  onKeyboardChange={setTyping}
                   footerHint={unreached ? undefined : composerAccess.reason}
-                  modelDriverKind={selectedModel?.driverKind}
+                  modelDriverKind={
+                    selectedModel === undefined
+                      ? currentModel?.driverKind
+                      : selectedModel.driverKind
+                  }
                   modelLabel={modelLabel}
                   onChangeText={setPrompt}
                   onPressModel={() => setModelOpen(true)}
@@ -2994,7 +3012,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }
                 editable={composerEditable}
                 focusRequest={composerFocusRequest}
+                agents={agents}
+                queueSummary={queueSummary}
+                onKeyboardChange={setTyping}
                 footerHint={unreached ? undefined : composerAccess.reason}
+                threadModel={currentModel}
                 {...(levelLabel === undefined
                   ? {}
                   : {

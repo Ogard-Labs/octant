@@ -120,9 +120,9 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
         // A pill's glass casts past the strip, which would cut it off.
         deliveryRow: { flexGrow: 0, overflow: "visible" },
         delivery: { gap: space.sm },
-        files: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+        files: { gap: space.sm },
         file: {
-          maxWidth: "100%",
+          maxWidth: 230,
           minHeight: 30,
           flexDirection: "row",
           alignItems: "center",
@@ -357,7 +357,13 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
               </View>
             ) : null}
             {page.attachments.held.length === 0 ? null : (
-              <View style={styles.files} testID="mobile-new-thread-attachments">
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                style={{ flexGrow: 0 }}
+                contentContainerStyle={styles.files}
+                testID="mobile-new-thread-attachments"
+              >
                 {page.attachments.held.map((file) => (
                   <View key={file.id} style={styles.file}>
                     <Icon color={colors.textTertiary} name="document-attach-outline" size={15} />
@@ -375,7 +381,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     </Pressable>
                   </View>
                 ))}
-              </View>
+              </ScrollView>
             )}
             {page.linkedBranch === undefined ? null : (
               <View style={styles.source} testID="mobile-new-thread-linked-branch">

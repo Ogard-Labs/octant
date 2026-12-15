@@ -1,6 +1,6 @@
 import type { ProviderSlashCommand } from "@octant/contracts";
 import { useMemo } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { hapticSelect } from "./haptics";
@@ -8,6 +8,7 @@ import { matchingSlashCommands, slashCommandQuery } from "./slashCommands";
 
 export interface SlashCommandSuggestionsProps {
   /** What the draft says so far. */
+  readonly maxHeight: number;
   readonly draft: string;
   /** The commands the chosen model's provider account lists; none offers nothing. */
   readonly commands: ReadonlyArray<ProviderSlashCommand> | undefined;
@@ -28,6 +29,7 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
     () =>
       StyleSheet.create({
         list: {
+          flexGrow: 0,
           marginBottom: space.xs,
           borderRadius: radii.md,
           overflow: "hidden",
@@ -49,7 +51,11 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
   if (matches.length === 0) return null;
 
   return (
-    <View style={styles.list} testID="mobile-slash-suggestions">
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      style={[styles.list, { maxHeight: props.maxHeight }]}
+      testID="mobile-slash-suggestions"
+    >
       {matches.map((command) => {
         const owner = props.providerLabel.length === 0 ? undefined : `${props.providerLabel}'s own`;
         const detail = [owner, command.argumentHint, command.description]
@@ -74,6 +80,6 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }

@@ -83,7 +83,7 @@ function monogram(displayName: string): string {
   return `${first}${second}`.toUpperCase();
 }
 
-function providerMeta(
+export function providerMeta(
   options: ReadonlyArray<MobileModelOption>,
   directory: ReadonlyArray<MobileProviderDirectoryEntry>,
   selection: MobileProviderSelection,

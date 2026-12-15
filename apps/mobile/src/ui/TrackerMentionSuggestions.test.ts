@@ -62,6 +62,7 @@ describe("mobile # tracker mention suggestions", () => {
         createElement(ThemeProvider, {
           preference: "light",
           children: createElement(TrackerMentionSuggestions, {
+            maxHeight: 160,
             draft: "Please check #42",
             onChoose,
             scope: { projectId: "22222222-2222-4222-8222-222222222222" },
