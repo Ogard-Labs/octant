@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { stopWindowsProcessTree, windowsSystemProgram } from "./windowsProcessTree";
+import { nothingLeftToSignal } from "./processGroupRunningMember";
 import { execFile } from "node:child_process";
 import { chmod, mkdir, open, readdir, readFile, rename, stat, unlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -429,7 +430,7 @@ function signalProcessGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error)) throw error;
   }
 }
 

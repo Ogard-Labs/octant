@@ -890,6 +890,37 @@ describe("ACP process lifecycle", () => {
     ).resolves.toEqual({ binaryPath: target.binaryPath, version: "7.4.11" });
   });
 
+  it("times out a version probe cleanly when it ended on its own and is not reaped yet", async () => {
+    const target = fixture(kimi);
+    const pidPath = join(target.root, "probe.pid");
+    writeFileSync(target.binaryPath, `#!/bin/sh\necho $$ > '${pidPath}'\nexec /bin/sleep 30\n`);
+    const started = Date.now();
+    const probing = failureOf(
+      probeAcp(kimi, target.binaryPath, { timeoutMs: 1_000, shutdownTimeoutMs: 50 }),
+    );
+    await vi.waitFor(() => expect(readFileSync(pidPath, "utf8").trim()).toMatch(/^\d+$/), {
+      timeout: 1_000,
+    });
+    const pid = Number(readFileSync(pidPath, "utf8").trim());
+    // The probe ends just before its timeout fires, and this process has not
+    // reaped it yet: on macOS its process group then answers EPERM, not ESRCH,
+    // until it is reaped. Held from the check phase, the event loop's next
+    // turn runs the due timeout before it reads the ended probe's exit.
+    await new Promise<void>((resolve) =>
+      setImmediate(() => {
+        process.kill(pid, "SIGKILL");
+        while (Date.now() < started + 1_500) {
+          // Hold the event loop past the timeout.
+        }
+        resolve();
+      }),
+    );
+    expect(await probing).toMatchObject({
+      category: "unavailable",
+      message: `${kimi.displayName} version probe timed out.`,
+    });
+  });
+
   it("refuses to spawn when the requested authority cannot be confined", async () => {
     const target = fixture(kimi);
     const confinement: AcpConfinementPort = {

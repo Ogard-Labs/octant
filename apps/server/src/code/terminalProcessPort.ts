@@ -31,6 +31,7 @@ import {
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
 import type { OsNetworkEgress } from "../process/threadEgressPolicy";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
   createRunningProgramWatch,
@@ -1280,7 +1281,7 @@ function signalProcessGroupIfPresent(
     killProcessGroup(pid, signal);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    if (nothingLeftToSignal(error)) return false;
     throw error;
   }
 }

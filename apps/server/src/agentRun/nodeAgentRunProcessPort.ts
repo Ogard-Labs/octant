@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { stopWindowsProcessTree } from "../process/windowsProcessTree";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import type { AgentRun } from "@octant/contracts/agent-run";
 import type { AgentRunProcessHandle, AgentRunProcessPort } from "./agentRunProcessSupervisor";
 import {
@@ -216,7 +217,7 @@ function signalProcess(
     else if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error)) throw error;
   }
 }
 
@@ -226,7 +227,7 @@ function defaultProcessGroupExists(pid: number): boolean {
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return false;
+    if (nothingLeftToSignal(error)) return false;
     if (code === "EPERM") return true;
     throw error;
   }

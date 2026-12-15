@@ -10,6 +10,7 @@ import { checkOhMyPiVersion, ohMyPiTools, ohMyPiLaunch, type OhMyPiLaunch } from
 import { ohMyPiRpc } from "./ohMyPiRpc";
 import { readPiSessionHeader, samePiProject, ohMyPiAgentDirectory } from "./piNativeSessions";
 import { stopWindowsProcessTree } from "../process/windowsProcessTree";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import { awsProfileReadPaths, providerHostEnvironment } from "./providerHostEnvironment";
 import { spawn, type ChildProcess } from "node:child_process";
 import {
@@ -1570,7 +1571,7 @@ function processGroupExists(child: ChildProcess): boolean {
     process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return !nothingLeftToSignal(error);
   }
 }
 
@@ -1582,7 +1583,7 @@ function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
     if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error)) throw error;
   }
 }
 

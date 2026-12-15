@@ -3,6 +3,7 @@ import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { spawn, type ChildProcess } from "node:child_process";
 import { stopWindowsProcessTree } from "../process/windowsProcessTree";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import {
   accessSync,
   chmodSync,
@@ -1123,7 +1124,7 @@ function processGroupExists(child: ChildProcess): boolean {
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return false;
+    if (nothingLeftToSignal(error)) return false;
     if (code === "EPERM" && (child.exitCode !== null || child.signalCode !== null)) return false;
     return true;
   }
@@ -1137,7 +1138,7 @@ function signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
     if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error)) throw error;
   }
 }
 
