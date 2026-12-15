@@ -29,6 +29,8 @@ export interface OpenCodeRetainedPostureInput {
   readonly platform: NodeJS.Platform;
   readonly threadDecidesPersistence: boolean;
   readonly toolsCatalogKey: string;
+  /** The Background compaction switch the process started with, which it never rereads. */
+  readonly backgroundCompaction: boolean;
 }
 
 export function openCodeRetainedPostureKey(input: OpenCodeRetainedPostureInput): string {
@@ -50,6 +52,7 @@ export function openCodeRetainedPostureKey(input: OpenCodeRetainedPostureInput):
     platform: input.platform,
     threadDecidesPersistence: input.threadDecidesPersistence,
     toolsCatalogKey: input.toolsCatalogKey,
+    backgroundCompaction: input.backgroundCompaction,
   });
 }
 

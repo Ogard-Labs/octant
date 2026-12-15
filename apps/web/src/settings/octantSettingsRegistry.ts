@@ -150,6 +150,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "compact compaction auto-compact automatic usage limit rate limit quota 5-hour weekly handover hand over switch provider model summary",
         },
         {
+          id: settingId("background-compaction"),
+          label: "Background compaction",
+          scope: "host",
+          keywords:
+            "compact compaction background ahead prepare precompute summary wait waiting held tokens spend claude code codex opencode",
+        },
+        {
           id: settingId("app-update-automatic-checks"),
           label: "Automatic update checks",
           scope: "app",

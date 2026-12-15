@@ -541,6 +541,15 @@ export const THREAD_TITLE_REQUEST_SHAPE = "thread-title";
 export const THREAD_TITLE_USAGE_AGGREGATE_TYPE = "thread-title-usage";
 
 /**
+ * A compaction summary a runtime's driver prepared ahead of time on a second
+ * process (Pi's Background compaction). It is the thread's spend but has no
+ * context plan, so it is recorded under the thread like a thread title, where
+ * the thread's and its Project's spend ceilings count it.
+ */
+export const BACKGROUND_SUMMARY_REQUEST_SHAPE = "background-summary";
+export const BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE = "background-summary-usage";
+
+/**
  * One second-model pull request review turn. Like a Shield review or second
  * opinion it has no context plan, and it is recorded under the reviewed Code
  * thread so the thread's and its Project's spend ceilings count it.
@@ -595,6 +604,7 @@ export const UsageReconciliation = Schema.Struct({
       reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
       reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
+      reconciliation.requestShape === BACKGROUND_SUMMARY_REQUEST_SHAPE ||
       reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE ||
       // A video job has no context plan and counts no images.

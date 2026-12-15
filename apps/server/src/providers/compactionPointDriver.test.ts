@@ -4,7 +4,11 @@ import { Effect, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import { decodeContextUsageWindow } from "./claudeAgentSdkDecoder";
 import { claudeAutoCompactWindow } from "./claudeDriver";
-import { compactionPointFor, withCompactionPoint } from "./compactionPointDriver";
+import {
+  compactionPointFor,
+  withBackgroundCompaction,
+  withCompactionPoint,
+} from "./compactionPointDriver";
 
 function recordingDriver() {
   const started: Array<unknown> = [];
@@ -114,5 +118,35 @@ describe("handing a session the person's compaction point", () => {
     );
     expect(decodeContextUsageWindow({ maxTokens: "big" })).toBeUndefined();
     expect(decodeContextUsageWindow(undefined)).toBeUndefined();
+  });
+});
+
+describe("handing a session the person's Background compaction switch", () => {
+  it("states the switch as it stands on every start and resume, but not on a one-request session", async () => {
+    const { driver, started, resumed } = recordingDriver();
+    let switchedOn = false;
+    const carried = withBackgroundCompaction(driver, () => switchedOn);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* carried.acquire({} as never);
+          yield* connection.start({ sessionId: "a", executionPolicy: "approval-gated" } as never);
+          switchedOn = true;
+          yield* connection.start({
+            sessionId: "b",
+            executionPolicy: "approval-gated",
+            singleUse: true,
+          } as never);
+          yield* connection.resume({
+            sessionId: "a",
+            resumeCursor: { driverKind: "codex", value: "x" },
+            executionPolicy: "approval-gated",
+          } as never);
+        }),
+      ),
+    );
+    expect(started[0]).toMatchObject({ backgroundCompaction: false });
+    expect(started[1]).not.toHaveProperty("backgroundCompaction");
+    expect(resumed[0]).toMatchObject({ backgroundCompaction: true });
   });
 });

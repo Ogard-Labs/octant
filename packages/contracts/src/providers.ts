@@ -2104,6 +2104,14 @@ export const ProviderCapabilities = Schema.Struct({
    * unsupported: only the host's between-turn rule applies.
    */
   compactionPoint: Schema.optional(ProviderCapabilitySupport),
+  /**
+   * Whether the runtime takes the person's Background compaction switch for a
+   * session it opens: on, it may prepare a compaction's summary before the
+   * compaction is due; off, Octant keeps that preparation off where the
+   * runtime lets it. `unavailable` when this install is too old for the
+   * setting. Absent or unsupported: the runtime does what it does by itself.
+   */
+  backgroundCompaction: Schema.optional(ProviderCapabilitySupport),
   citations: ProviderCapabilitySupport,
   harnessAutoReview: ProviderCapabilitySupport,
   /**

@@ -56,6 +56,7 @@ import type {
   ProviderAcquireInput,
   ProviderConnection,
   ProviderSessionHandle,
+  ProviderBackgroundSummarySpend,
   ProviderWakeupSchedule,
 } from "@octant/provider-sdk/driver";
 import { summarizeTurnEnd, type TurnEndSummary } from "../metrics/turnEnd";
@@ -340,6 +341,8 @@ export interface CodeTurnRunnerInput {
   readonly prediction?: NativePromptPrediction | undefined;
   /** The host's schedule for this thread's wake-ups; absent offers the runtime none. */
   readonly wakeups?: ProviderWakeupSchedule;
+  /** The thread's spend ceiling for a summary the runtime prepares ahead of time. */
+  readonly backgroundSummarySpend?: ProviderBackgroundSummarySpend;
   /**
    * The runtime started this turn by itself in the thread's kept session
    * (a background task ended or a watch reported). The turn attaches to what
@@ -648,6 +651,9 @@ export class CodeTurnRunner {
         ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
         ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
         ...(input.wakeups === undefined ? {} : { wakeups: input.wakeups }),
+        ...(input.backgroundSummarySpend === undefined
+          ? {}
+          : { backgroundSummarySpend: input.backgroundSummarySpend }),
         // The host answers the runtime's own asks to plan or to leave Plan.
         levelChanges: true,
         // The driver still offers its artifact tool only where it would name

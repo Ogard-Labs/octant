@@ -87,6 +87,51 @@ before its compaction starts. A message the person sends while one runs
 waits in the queue, as
 [Compacting a session by a rule](#compacting-a-session-by-a-rule) says.
 
+## Background compaction
+
+Settings → General → Compaction → **Background compaction** (setting
+`backgroundCompaction`, off by default; an older record without it reads off)
+lets a runtime prepare a compaction's summary before the compaction is due, so
+the thread is not held while it compacts. A summary prepared for a thread that
+never compacts still spends tokens, which is why it is off. The host hands the
+switch to every session start and resume (`withBackgroundCompaction`, beside
+the compaction point; a one-request session gets none), and a runtime acts on
+it only where its driver reports `backgroundCompaction`. Nothing is written to
+the person's own runtime files.
+
+- **Codex** (0.177.4 and later; `unavailable` before): on, the thread config
+  carries `features.async_compaction = true` and
+  `suppress_unstable_features_warning = true` on start and every resume. Off,
+  nothing is sent, and the feature keeps Codex's default, off. Codex prepares
+  only where its backend offers remote compaction; elsewhere the flag changes
+  nothing.
+- **OpenCode** (2.3.1 and later, which prepare by default; `unavailable`
+  before): off, Octant starts its own server with `compaction.background:
+false`; on, OpenCode's own setting stands. An external server is never
+  changed and reports `unsupported`. A compaction that uses a background
+  summary is journaled as an automatic runtime compaction, and its cost is
+  counted once ([OpenCode](provider-runtimes.md#opencode)).
+- **Pi** (1.6.0 only; `unsupported` on any other release and on Oh My Pi):
+  on, after a settled turn whose context reached about 65% of Pi's own
+  compaction point, the driver reserves the summary against the spend
+  ceiling as a rule-started compaction does and has a second Pi process fork
+  the session (Pi's own `--fork`) and compact the fork, once per crossing; a
+  refusal prepares nothing. The fork's reported usage is journaled under the
+  thread (request shape `background-summary`), where its spend ceilings and
+  the usage page count it, whether or not Pi later uses the summary. At Pi's
+  own compaction point Octant's bridge
+  hands Pi that summary through `session_before_compact` when the part it
+  summarizes is unchanged, and otherwise Pi compacts as before. Off, the
+  bridge registers no hook and nothing is prepared
+  ([Pi](provider-runtimes.md#pi)).
+- **Claude Code** prepares its own summary in the background whatever the
+  switch says (its own `precomputeCompactionEnabled`, on by default except on
+  an Enterprise plan); Octant leaves it alone and reports no capability. Its
+  notes say a window set "below the billing boundary" compacts without a
+  background summary. The 2.1.346 binary names no figure for that boundary
+  (its compaction logic is compiled), so the window Octant hands
+  (`claudeAutoCompactWindow`) is not yet held above it.
+
 ## 1. Requirements
 
 ### Sources
@@ -553,6 +598,7 @@ rule; files that cannot be read show the runtimes' defaults.
 | Manual Compact session live: Claude runtime and Codex Chat (API keys, 2026-11-08)               | Both completed: Claude 18,840 → 4,895 tokens; Codex 11,955 → pending the next report                                                                                                                                                                                                                                                                                                         | Pass   | —           |
 | FR-3 live, Codex (GPT Luna, API key, 2026-11-08)                                                | Codex's own log: a 60% share gave `model_auto_compact_token_limit` 155,040 of a 258,400 window                                                                                                                                                                                                                                                                                               | Pass   | —           |
 | FR-2 live on an Anthropic-compatible Octant Harness endpoint (window override 6,000 and 12,000) | The rule fired with cause `window-fill` (65% of a 50% share), as journaled; every summary then ended `summary-failed`, as the manual Compact session did. Reproduced 2026-11-09: a host summary picked to the full safe budget of a nearly full small window is larger, as the endpoint measures it, than the window. Fixed by giving the summary request 85% of the budget; not re-run live | Open   | This change |
+| Background compaction: Pi spend                                                                 | `piDriver.test.ts` "hands Pi a prepared summary at its own compaction point…" (settles with the reported usage); `spendCeilingService.test.ts` "counts a summary a driver prepared ahead of time against the thread's ceiling once it settles"                                                                                                                                               | Pass   | This change |
 
 ## 10. Codebase deltas and change log
 
@@ -615,6 +661,9 @@ rule; files that cannot be read show the runtimes' defaults.
   no thread purge reached it. Each request now removes it when it ends.
 - 2026-11-08: Slice 4 (runtime compaction point, harness in-turn compaction,
   runtimes' own settings in Settings) built.
+- 2026-12-15: Review found that a summary Pi prepared on its fork only
+  released its spend reservation, so no ceiling or usage page counted it. Its
+  usage is now journaled under the thread.
 - 2026-11-08: Review of the Code handover: a conversation read that failed
   (the event store's scan bound on a long thread) threw out the whole limit
   compaction, a thread past 4,000 turns read its oldest part, identical texts

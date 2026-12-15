@@ -413,6 +413,15 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactLimitPercent: 90 });
   });
 
+  it("leaves background compaction off by default and saves it when switched on", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings();
+    const background = screen.getByRole("switch", { name: "Background compaction" });
+    expect(background).not.toBeChecked();
+    await user.click(background);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ backgroundCompaction: true });
+  });
+
   it("presents one section at a time, defaulting to General", () => {
     renderSettings();
 

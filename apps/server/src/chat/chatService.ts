@@ -877,6 +877,7 @@ export interface ChatServiceOptions {
   readonly spendCeiling?: {
     readonly admit: import("../spendCeilingService").SpendCeilingService["admit"];
     readonly settle: import("../spendCeilingService").SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: import("../context/backgroundSummarySpend").RecordBackgroundSummaryUsage;
   };
   /** The notes connector apps left for the model, sent with each turn. */
   readonly connectorAppNotes?: ChatTurnRunnerOptions["connectorAppNotes"];

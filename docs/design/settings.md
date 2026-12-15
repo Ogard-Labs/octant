@@ -65,9 +65,10 @@ person brings to Settings, and a group lists its pages in this order:
 | Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage       | What this computer stores and the other computers it talks to                                         |
 
 A page holds the settings of one question. No page holds more than thirty
-settings (General holds thirty-one until its Compaction rows are regrouped:
-the maintainer placed **Claude threads after the cache expires** there on
-2026-12-14, with the regrouping to follow), and a page of one to three is
+settings (General holds thirty-two until its Compaction rows are regrouped:
+the maintainer placed **Claude threads after the cache expires** and
+**Background compaction** there on 2026-12-14, with the regrouping to
+follow), and a page of one to three is
 folded into the page that asks the same question (maintainer decisions, 2026-11-25 and 2026-11-26: Permissions
 had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
