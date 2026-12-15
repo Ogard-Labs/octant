@@ -4,7 +4,8 @@ import type { ContextEntryId } from "@octant/contracts/context";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { CodeProviderLimit } from "@octant/contracts/code-operations";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { compactionStartedByRule, type CompactionNames } from "./sessionCompactionPresentation";
+import { compactionStartedByRule } from "./compactionCause";
+import type { CompactionNames } from "./sessionCompactionPresentation";
 import type { ContextControllerStatus } from "./useContextController";
 import type { SessionCompactionController } from "./useSessionCompaction";
 

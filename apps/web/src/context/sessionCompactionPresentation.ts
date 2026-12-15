@@ -10,6 +10,7 @@ import type { ContextCompactionState } from "@octant/contracts/context-rpc";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { providerLimitWindowLabel } from "@octant/client-runtime";
 import { driverLabel, isModelEndpointDriverKind } from "../providers/providerSettingsPresentation";
+import { compactionStartedByRule } from "./compactionCause";
 import { compactTokenCount } from "./contextInspectorModel";
 
 /**
@@ -141,16 +142,6 @@ export function executorDestination(
   const model =
     names.model(executor.providerInstanceId, executor.modelId) ?? String(executor.modelId);
   return `${provider} · ${model}`;
-}
-
-/**
- * Whether a rule the person set started this compaction. One they chose when
- * they returned is theirs, not a rule's.
- */
-export function compactionStartedByRule(record: ContextCompactionRecord): boolean {
-  return (
-    record.status !== "completed" && record.cause !== undefined && record.cause.kind !== "returned"
-  );
 }
 
 /** The line that says how the latest compaction went, or that one is running. */
