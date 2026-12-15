@@ -45,15 +45,37 @@ data class WidgetThread(val host: ParsedLiveStatus, val row: LiveStatusRow) {
   }
 }
 
+data class WidgetFilter(
+  val id: String,
+  val name: String?,
+  val host: ParsedLiveStatus,
+  val number: Int,
+) {
+  val label = if (name == null) "${host.computerName} · View $number" else "$name · ${host.computerName}"
+}
+
+data class WidgetView(val label: String?, val updatedAt: String, val rows: List<WidgetThread>)
+
 data class WidgetSnapshot(
   val updatedAt: String,
   val staleAt: String,
   val arrangement: String,
   val hosts: List<ParsedLiveStatus>,
-  val rows: List<WidgetThread>,
+  val filters: List<WidgetFilter>,
 ) {
+  val rows = LiveStatusNotificationParser.widgetRows(hosts, arrangement)
+
+  // Only an explicit choice of All threads may show rows from other filters.
+  fun view(filterId: String?): WidgetView? {
+    if (filterId == null) return WidgetView(null, updatedAt, rows)
+    val filter = filters.singleOrNull { it.id == filterId } ?: return null
+    val selected = LiveStatusNotificationParser.widgetRows(listOf(filter.host), arrangement)
+    return WidgetView(filter.label, filter.host.occurredAt, selected)
+  }
+
   fun nextRedrawMs(nowMs: Long): Long? =
-    hosts.mapNotNull { LiveStatusNotificationParser.nextStaleRedrawEpochMs(it, nowMs) }.minOrNull()
+    (hosts.asSequence() + filters.asSequence().map { it.host })
+      .mapNotNull { LiveStatusNotificationParser.nextStaleRedrawEpochMs(it, nowMs) }.minOrNull()
 }
 
 object LiveStatusNotificationParser {
@@ -89,6 +111,8 @@ object LiveStatusNotificationParser {
     payloadJson: String,
     forgottenHosts: Set<String> = emptySet(),
   ): ParsedLiveStatus? {
+    // This limit is for one push. A local snapshot can include many saved views.
+    if (payloadJson.length > 65_536) return null
     val root = MinimalJson.parse(payloadJson) as? Map<*, *> ?: return null
     val version = (root["version"] as? Number)?.toInt() ?: (root["v"] as? Number)?.toInt()
     if (version != 1) return null
@@ -118,9 +142,31 @@ object LiveStatusNotificationParser {
       if (hostId in forgottenHosts || updatedMs <= (removedThrough[hostId] ?: Long.MIN_VALUE)) continue
       hosts.add(parseHost(host, forgottenHosts, widget = true) ?: return null)
     }
+    val computers = hosts.associate { it.hostId to it.computerName }
+    val filters = mutableListOf<WidgetFilter>()
+    val ids = mutableSetOf<String>()
+    val numbers = mutableMapOf<String, Int>()
+    for (item in root["filters"] as? List<*> ?: emptyList<Any>()) {
+      val filter = item as? Map<*, *> ?: continue
+      val id = (filter["id"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+      val rawHost = filter["host"] as? Map<*, *> ?: continue
+      val host = parseHost(rawHost, forgottenHosts, widget = true) ?: continue
+      // Use the surviving computers, including the cutoff for queued writes.
+      if (computers[host.hostId] != host.computerName) continue
+      if (!ids.add(id)) return null
+      val name = (filter["name"] as? String)?.let(DirectNotificationParser::displayText)
+        ?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= MAX_TITLE_BYTES }
+      val number = (numbers[host.hostId] ?: 0) + 1
+      numbers[host.hostId] = number
+      filters.add(WidgetFilter(id, name, host, number))
+    }
+    return WidgetSnapshot(updatedAt, staleAt, arrangement, hosts, filters)
+  }
+
+  internal fun widgetRows(hosts: List<ParsedLiveStatus>, arrangement: String): List<WidgetThread> {
     // The three attention states stay pinned even when the person groups by
     // Project or asks for recent activity across all their computers.
-    val rows = hosts.flatMap { host -> host.rows.map { WidgetThread(host, it) } }
+    return hosts.flatMap { host -> host.rows.map { WidgetThread(host, it) } }
       .sortedWith(
         compareBy<WidgetThread> {
           val priority = statusPriority.getValue(it.row.status)
@@ -131,7 +177,6 @@ object LiveStatusNotificationParser {
           } else ""
         }.thenByDescending { it.row.updatedAt }
       )
-    return WidgetSnapshot(updatedAt, staleAt, arrangement, hosts, rows)
   }
 
   private fun parseHost(
@@ -328,7 +373,6 @@ private class MinimalJson(private val input: String) {
 
   companion object {
     fun parse(text: String): Any? {
-      if (text.length > 65_536) return null
       val parser = MinimalJson(text)
       return try {
         val value = parser.readValue()

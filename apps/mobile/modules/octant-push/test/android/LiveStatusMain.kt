@@ -78,4 +78,29 @@ private fun checkWidgetSnapshot() {
   check(parser.parseWidgetSnapshot(snapshot().replace("\"work\"", "\"/work\"")) == null)
   check(parser.parseWidgetSnapshot(snapshot().replaceFirst("\"hostId\":\"Laptop\"", "\"hostId\":\"Other\"")) == null)
   check(parser.parseWidgetSnapshot(snapshot().replace("\"version\":1", "\"version\":2")) == null)
+
+  // A saved view can contain an unfinished row outside the all-threads limit.
+  val outside = host("Laptop", 0, row("Laptop", "outside", "working", 40))
+    .replace(stale, "2026-11-28T12:08:00.000Z")
+  val views = """{"id":"first","name":"Builds","host":$outside},{"id":"second","host":${host("Laptop", 0)}}"""
+  fun withViews(filters: String) = snapshot().dropLast(1) + ""","filters":[$filters]}"""
+  val json = withViews(views)
+  val filtered = checkNotNull(parser.parseWidgetSnapshot(json))
+  check(filtered.nextRedrawMs(deadline - 180_000) == deadline - 120_000)
+  val first = checkNotNull(filtered.view("first"))
+  check(first.label == "Builds · Laptop")
+  check(first.rows.single().deepLink == "octant://hosts/Laptop/threads/code/outside")
+  check(first.rows.single().text(deadline - 120_000) == ("Out of date" to "Laptop"))
+  val second = checkNotNull(filtered.view("second"))
+  check(second.label == "Laptop · View 2" && second.rows.isEmpty())
+  check(filtered.view(null)?.rows == parsed.rows)
+  check(filtered.view("deleted") == null && parsed.view("first") == null)
+  check(parser.parseWidgetSnapshot(json, setOf("Laptop")) == removed)
+  check(parser.parseWidgetSnapshot(json, removedThrough = mapOf("Laptop" to deadline)) == removed)
+  check(parser.parseWidgetSnapshot(json.replace("outside", "/bad"))?.filters?.single()?.id == "second")
+  check(parser.parseWidgetSnapshot(json.replace("second", "first")) == null)
+  val many = withViews((1..100).joinToString { """{"id":"$it","host":$laptop}""" })
+  check(many.length > 65_536 && parser.parseWidgetSnapshot(many)?.filters?.size == 100)
+  val push = laptop.dropLast(1) + ""","version":1,"occurredAt":"$now"}"""
+  check(parser.parseJson(push) != null && parser.parseJson(push.padEnd(65_537)) == null)
 }

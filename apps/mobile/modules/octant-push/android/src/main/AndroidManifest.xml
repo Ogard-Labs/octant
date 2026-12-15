@@ -2,6 +2,13 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
   <application>
+    <activity
+      android:name="sh.octant.push.OctantWidgetFilterActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@style/OctantWidgetPicker" />
     <service
       android:name="sh.octant.push.OctantMessagingService"
       android:exported="false">

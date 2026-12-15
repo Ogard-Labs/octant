@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.text.format.DateFormat
 import android.util.AtomicFile
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.io.File
@@ -35,6 +36,12 @@ class OctantStatusWidget : AppWidgetProvider() {
     update(context)
   }
 
+  override fun onDeleted(context: Context, ids: IntArray) {
+    val edit = selections(context).edit()
+    for (id in ids) edit.remove(id.toString())
+    edit.apply()
+  }
+
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action == REDRAW) update(context) else super.onReceive(context, intent)
   }
@@ -47,11 +54,47 @@ class OctantStatusWidget : AppWidgetProvider() {
     private val removedThrough = mutableMapOf<String, Long>()
     private var latestWrite = Long.MIN_VALUE
 
+    // Cache eviction must never turn a filtered widget into All threads.
+    // Keep just the opaque selection per instance, never a name or row.
+    private fun selections(context: Context) =
+      context.getSharedPreferences("octant_widget_filters", Context.MODE_PRIVATE)
+
+    internal fun selected(context: Context, id: Int): String? =
+      selections(context).getString(id.toString(), null)
+
+    private fun installed(context: Context, id: Int): Boolean =
+      context.getSystemService(AppWidgetManager::class.java)
+        ?.getAppWidgetInfo(id)?.provider == ComponentName(context, OctantStatusWidget::class.java)
+
+    @Synchronized
+    internal fun select(context: Context, id: Int, filterId: String?) {
+      if (!installed(context, id)) return
+      selections(context).edit().putString(id.toString(), filterId).apply()
+      update(context)
+    }
+
+    private fun cache(context: Context) = AtomicFile(File(context.cacheDir, "octant-widget-snapshot.json"))
+
+    private fun read(cache: AtomicFile): String? = try {
+      cache.readFully().toString(Charsets.UTF_8)
+    } catch (_: IOException) {
+      null
+    }
+
+    @Synchronized
+    internal fun choices(context: Context, id: Int): List<WidgetFilter>? {
+      if (!installed(context, id)) return null
+      val json = read(cache(context)) ?: return emptyList()
+      return LiveStatusNotificationParser.parseWidgetSnapshot(
+        json, OctantForgottenHosts.read(context), removedThrough,
+      )?.filters.orEmpty()
+    }
+
     @Synchronized
     fun update(context: Context, snapshotJson: String? = null, removeHost: String? = null): Boolean {
       val now = System.currentTimeMillis()
       if (removeHost != null) removedThrough[removeHost] = now
-      val cache = AtomicFile(File(context.cacheDir, "octant-widget-snapshot.json"))
+      val cache = cache(context)
       val manager = context.getSystemService(AppWidgetManager::class.java)
       val ids = manager?.getAppWidgetIds(ComponentName(context, OctantStatusWidget::class.java))
       if (manager == null || ids == null || ids.isEmpty()) {
@@ -60,11 +103,7 @@ class OctantStatusWidget : AppWidgetProvider() {
         return snapshotJson == null
       }
 
-      val json = snapshotJson ?: try {
-        cache.readFully().toString(Charsets.UTF_8)
-      } catch (_: IOException) {
-        null
-      }
+      val json = snapshotJson ?: read(cache)
       val forgotten = OctantForgottenHosts.read(context)
       val snapshot = json?.let {
         LiveStatusNotificationParser.parseWidgetSnapshot(it, forgotten + listOfNotNull(removeHost), removedThrough)
@@ -86,7 +125,11 @@ class OctantStatusWidget : AppWidgetProvider() {
         if (!saved) cache.delete()
       }
       for (id in ids) {
-        manager.updateAppWidget(id, layout(context, snapshot, now, manager.getAppWidgetOptions(id)))
+        val filterId = selected(context, id)
+        val view = snapshot?.view(filterId)
+        val unavailable = filterId != null && view == null
+        val layout = layout(context, id, view, unavailable, now, manager.getAppWidgetOptions(id))
+        manager.updateAppWidget(id, layout)
       }
       schedule(context, snapshot?.nextRedrawMs(now))
       return saved && (snapshotJson == null || snapshot != null)
@@ -101,11 +144,19 @@ class OctantStatusWidget : AppWidgetProvider() {
       if (deadline == null) alarms.cancel(pending) else alarms.set(AlarmManager.RTC, deadline, pending)
     }
 
-    private fun layout(context: Context, snapshot: WidgetSnapshot?, now: Long, options: Bundle): RemoteViews {
+    private fun layout(
+      context: Context, id: Int, view: WidgetView?, unavailable: Boolean, now: Long, options: Bundle,
+    ): RemoteViews {
+      val picker = PendingIntent.getActivity(
+        context, id, Intent(context, OctantWidgetFilterActivity::class.java)
+          .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+      )
       val rowHeight = maxOf(48f, 38f * context.resources.configuration.fontScale)
       fun sized(width: Float, height: Float): RemoteViews {
         val limit = ((height - 40) / rowHeight).toInt().coerceIn(1, 5)
-        return views(context, snapshot, now, limit, width >= 180)
+        return views(context, picker, view, unavailable, now, limit, width >= 180)
       }
       // Newer launchers give actual sizes for each orientation. The two
       // minimum dimensions can otherwise describe different orientations.
@@ -121,24 +172,38 @@ class OctantStatusWidget : AppWidgetProvider() {
     }
 
     private fun views(
-      context: Context, snapshot: WidgetSnapshot?, now: Long, limit: Int, showTime: Boolean,
+      context: Context, picker: PendingIntent, view: WidgetView?, unavailable: Boolean,
+      now: Long, limit: Int, showTime: Boolean,
     ): RemoteViews {
       val views = RemoteViews(context.packageName, R.layout.octant_status_widget)
       views.setImageViewResource(R.id.octant_widget_icon, context.applicationInfo.icon)
+      views.setViewVisibility(R.id.octant_widget_icon, if (showTime) View.VISIBLE else View.GONE)
+      views.setTextViewTextSize(R.id.octant_widget_filter, TypedValue.COMPLEX_UNIT_SP, if (showTime) 14f else 12f)
       views.setOnClickPendingIntent(R.id.octant_widget, open(context, "octant://inbox"))
-      val updated = snapshot?.let { LiveStatusNotificationParser.parseStaleEpochMs(it.updatedAt) }
+      val label = view?.label ?: context.getString(
+        if (unavailable) R.string.octant_widget_choose else R.string.octant_widget_all,
+      )
+      views.setOnClickPendingIntent(R.id.octant_widget_picker, picker)
+      views.setTextViewText(R.id.octant_widget_filter, label)
+      views.setContentDescription(R.id.octant_widget_picker, context.getString(R.string.octant_widget_change, label))
+      val updated = view?.let { LiveStatusNotificationParser.parseStaleEpochMs(it.updatedAt) }
       val time = if (showTime && updated != null) DateFormat.getTimeFormat(context).format(Date(updated)) else ""
       views.setTextViewText(R.id.octant_widget_time, time)
       // A launcher may reapply actions to the previous view after a removal.
       views.removeAllViews(R.id.octant_widget_rows)
-      if (snapshot == null || snapshot.rows.isEmpty()) {
-        val prompt = if (snapshot == null) R.string.octant_widget_refresh else R.string.octant_widget_empty
+      if (view == null || view.rows.isEmpty()) {
+        val prompt = when {
+          unavailable -> R.string.octant_widget_unavailable
+          view == null -> R.string.octant_widget_refresh
+          view.label != null -> R.string.octant_widget_no_matches
+          else -> R.string.octant_widget_empty
+        }
         views.setViewVisibility(R.id.octant_widget_empty, View.VISIBLE)
         views.setTextViewText(R.id.octant_widget_empty, context.getString(prompt))
         return views
       }
       views.setViewVisibility(R.id.octant_widget_empty, View.GONE)
-      for (thread in snapshot.rows.take(limit)) {
+      for (thread in view.rows.take(limit)) {
         val row = RemoteViews(context.packageName, R.layout.octant_status_row)
         val (title, detail) = thread.text(now)
         row.setTextViewText(R.id.octant_widget_title, title)
@@ -160,24 +225,26 @@ class OctantStatusWidget : AppWidgetProvider() {
     // Rebuild V1 from checked fields only. Never persist the raw bridge
     // argument, which can contain forgotten computers or unknown fields.
     private fun save(cache: AtomicFile, snapshot: WidgetSnapshot): Boolean {
+      fun hostFields(host: ParsedLiveStatus) = mapOf(
+        "hostId" to host.hostId, "computerName" to host.computerName,
+        "updatedAt" to host.occurredAt, "staleAt" to host.staleAt,
+        "counts" to with(host.counts) {
+          mapOf("needsYou" to needsYou, "failed" to failed, "working" to working, "done" to done)
+        },
+        "rows" to host.rows.map { row ->
+          mapOf(
+            "hostId" to host.hostId, "computerName" to host.computerName,
+            "threadId" to row.threadId, "mode" to row.mode, "status" to row.status,
+            "title" to row.title, "projectName" to row.projectName, "updatedAt" to row.updatedAt,
+          )
+        },
+      )
       val json = JSONObject(mapOf(
         "version" to 1, "updatedAt" to snapshot.updatedAt, "staleAt" to snapshot.staleAt,
         "arrangement" to snapshot.arrangement,
-        "hosts" to snapshot.hosts.map { host ->
-          mapOf(
-            "hostId" to host.hostId, "computerName" to host.computerName,
-            "updatedAt" to host.occurredAt, "staleAt" to host.staleAt,
-            "counts" to with(host.counts) {
-              mapOf("needsYou" to needsYou, "failed" to failed, "working" to working, "done" to done)
-            },
-            "rows" to host.rows.map { row ->
-              mapOf(
-                "hostId" to host.hostId, "computerName" to host.computerName,
-                "threadId" to row.threadId, "mode" to row.mode, "status" to row.status,
-                "title" to row.title, "projectName" to row.projectName, "updatedAt" to row.updatedAt,
-              )
-            },
-          )
+        "hosts" to snapshot.hosts.map(::hostFields),
+        "filters" to snapshot.filters.map {
+          mapOf("id" to it.id, "name" to it.name, "host" to hostFields(it.host))
         },
       ))
       val output = try { cache.startWrite() } catch (_: IOException) { return false }
