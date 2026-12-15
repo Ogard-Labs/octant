@@ -175,6 +175,14 @@ with matching Projects and edits preserve the other sidebar's membership.
 All-Projects and coordinator filters stay on mobile. Renaming a shared view
 preserves its identity. Confirm deletion across devices and refuse stale edits.
 
+In both sidebars the Project view editor puts **Projects** before the optional
+icon and color under **Appearance**, which starts closed and previews the
+chosen icon in its color. Long Project names wrap. The fields scroll, keeping
+validation and both actions visible. While the owning computer confirms a
+save or deletion, the editor accepts no edits, repeat submissions or dismissal.
+If the request fails, the editor keeps every choice for retry. Delete
+confirmation opens with focus on **Cancel**.
+
 The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
 empty Projects line says "Your Projects are in Code." with a Switch to Code
