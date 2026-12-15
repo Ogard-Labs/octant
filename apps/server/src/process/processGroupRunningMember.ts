@@ -1,6 +1,21 @@
 import { readdir, readFile } from "node:fs/promises";
 
 /**
+ * Whether a refused signal to a process group means nothing in it is left to
+ * stop. macOS answers EPERM, not ESRCH, for a group whose members have all
+ * exited but are not reaped yet, to a probe and to a signal alike: its kernel
+ * skips exited members and reports that it could signal none. OpenCode's
+ * cleanup took that answer for a member it could not stop, and a loaded full
+ * server run on 2026-12-15 failed with "OpenCode process cleanup failed." after
+ * 160 ms. Linux still signals a process that has exited, so there EPERM means a
+ * member runs that this process may not signal, and the group stays.
+ */
+export function nothingLeftToSignal(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ESRCH" || (code === "EPERM" && process.platform === "darwin");
+}
+
+/**
  * What the group check reads from the host. Paths are absolute `/proc` paths.
  * A test supplies its own to present process and thread states, and the
  * moments between reads, that the kernel cannot be made to produce on demand.
