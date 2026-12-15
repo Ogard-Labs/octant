@@ -860,6 +860,14 @@ export class ScriptedTestScript {
     return this.call({ kind: "sleep", name, args: { duration } });
   }
 
+  ask(
+    name: string,
+    options: Record<string, unknown> = { title: "Ship it?", choices: ["Open", "Hold"] },
+    form: ScriptedWorkflowCallForm = "call",
+  ) {
+    return this.call({ kind: "ask", name, args: options, form });
+  }
+
   idle(answered = this.answered): ScriptedWorkflowActivationAnswer {
     return this.#record(this.driver.idleReport(this.runId, this.activationId, { answered }));
   }

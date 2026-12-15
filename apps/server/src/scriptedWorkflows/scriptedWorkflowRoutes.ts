@@ -72,6 +72,7 @@ const MALFORMED = new Set([
   "invalid-key",
   "invalid-input",
   "invalid-choices",
+  "invalid-answer",
   "secret-in-control-value",
   "secret-in-key",
   "source-contains-secret",
@@ -423,8 +424,8 @@ async function commands(
   }
   const kind =
     typeof body === "object" && body !== null && "kind" in body ? body["kind"] : undefined;
-  // Answer, withdraw and signal need questions and signals, which come later:
-  // a clear refusal, so a client built ahead of them learns that, not a 404.
+  // A signal needs waits, which come later: a clear refusal, so a client
+  // built ahead of them learns that, not a 404.
   if (SCRIPTED_WORKFLOW_UNBUILT_COMMAND_KINDS.some((unbuilt) => unbuilt === kind)) {
     return refused(
       refusal({ reason: "not-built", message: `The ${String(kind)} command is not built yet.` }),
@@ -514,6 +515,30 @@ async function commands(
           runId: String(command.runId),
           commandId: command.commandId,
           ...(command.reason === undefined ? {} : { reason: command.reason }),
+        }),
+        origin,
+      );
+    case "answer":
+      return answered(
+        service.command(principal, {
+          kind: "answer",
+          runId: String(command.runId),
+          requestId: command.requestId,
+          attempt: command.attempt,
+          choice: command.choice,
+          commandId: command.commandId,
+          ...(command.reason === undefined ? {} : { reason: command.reason }),
+        }),
+        origin,
+      );
+    case "withdraw":
+      return answered(
+        service.command(principal, {
+          kind: "withdraw",
+          runId: String(command.runId),
+          requestId: command.requestId,
+          attempt: command.attempt,
+          commandId: command.commandId,
         }),
         origin,
       );

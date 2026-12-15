@@ -17,6 +17,11 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const RETRY_DELAY = 30 * SECOND;
 const BRIEF = { brief: "Do the thing." };
+const QUESTION = {
+  title: "Open a pull request?",
+  choices: ["Open", "Hold"],
+  timeout: "10 minutes",
+};
 
 const harnesses: ScriptedTestHarness[] = [];
 afterEach(() => {
@@ -453,6 +458,95 @@ const ROWS: ReadonlyArray<RestartRow> = [
         waiting: ["timer"],
         wakeAt: stamp(5 * MINUTE),
       });
+    },
+  },
+  {
+    state: "has an open question that is not due",
+    action: "listing it again with a timer just past its deadline",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", QUESTION);
+      await h.driver.idle();
+      return { runId, names: h.names(runId) };
+    },
+    expectRecovered: async (h, ctx) => {
+      expect(h.names(ctx.runId)).toEqual(ctx.names);
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({
+        waiting: ["timer"],
+        wakeAt: stamp(10 * MINUTE + 1),
+      });
+    },
+  },
+  {
+    state: "has an open question with no deadline",
+    action: "leaving it for the person's answer",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", { title: "Ship it?", choices: ["Open"] });
+      await h.driver.idle();
+      return { runId, names: h.names(runId) };
+    },
+    expectRecovered: async (h, ctx) => {
+      expect(h.names(ctx.runId)).toEqual(ctx.names);
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({ waiting: ["answer"] });
+    },
+  },
+  {
+    state: "has an open question past its deadline",
+    action: "settling it timed out by the deadline and starting an activation",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", QUESTION);
+      await h.driver.idle();
+      return { runId };
+    },
+    recover: async (h) => {
+      h.restart();
+      h.clock.advance(10 * MINUTE + 1);
+      await h.driver.recoverAll();
+      await h.driver.idle();
+    },
+    expectRecovered: (h, ctx) => {
+      expect(h.names(ctx.runId).at(-1)).toBe("step-settled");
+      expect(eventsNamed(h, ctx.runId, "step-settled")).toHaveLength(1);
+      expect(eventsNamed(h, ctx.runId, "step-settled")[0]?.payload).toMatchObject({
+        outcome: "timed-out",
+        closedBy: "deadline",
+      });
+      expect(h.run(ctx.runId).pause).toBeUndefined();
+      expect(h.host.activations.current(ctx.runId)).toBeDefined();
+    },
+  },
+  {
+    state: "has a question answered at its deadline",
+    action: "continuing from the answer, as the first recovery did",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", QUESTION);
+      await h.driver.idle();
+      h.clock.advance(10 * MINUTE);
+      const requestId = `scripted-workflow-question:${runId}:1:1`;
+      expect(
+        h.driver.command({
+          kind: "answer",
+          runId,
+          requestId,
+          attempt: 1,
+          choice: "Open",
+          commandId: "answer-1",
+          principal: { kind: "local-user" },
+        }).status,
+      ).toBe("done");
+      await h.driver.idle();
+      return { runId };
+    },
+    expectRecovered: (h, ctx) => {
+      expect(eventsNamed(h, ctx.runId, "step-settled")).toHaveLength(1);
+      expect(eventsNamed(h, ctx.runId, "step-settled")[0]?.payload).toMatchObject({
+        outcome: "done",
+        closedBy: "answer",
+      });
+      expect(h.host.activations.current(ctx.runId)).toBeDefined();
     },
   },
   {

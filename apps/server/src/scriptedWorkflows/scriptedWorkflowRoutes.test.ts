@@ -12,8 +12,10 @@ import { bindPrincipalRouteContext, readPrincipalRouteContext } from "../princip
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
+import { scriptedWorkflowReceiptId } from "./scriptedWorkflowEventStore";
 import { createScriptedWorkflowRouteHandler } from "./scriptedWorkflowRoutes";
 import { ScriptedWorkflowService } from "./scriptedWorkflowService";
+import { scriptedWorkflowQuestionRequestId } from "./scriptedWorkflowWait";
 
 /*
  * The workflow routes on the layer A test host: the real service, the real
@@ -580,7 +582,7 @@ describe("workflow routes", () => {
     ).toBe(400);
     expect((await post({ kind: "cancel", runId: UNKNOWN_RUN }))?.status).toBe(400);
     expect((await post("x".repeat(300 * 1_024)))?.status).toBe(413);
-    for (const kind of ["answer", "withdraw", "signal"]) {
+    for (const kind of ["signal"]) {
       const response = await post({ kind });
       expect(response?.status, kind).toBe(501);
       expect(decodeAnswer.refusal(await answerOf(response))).toMatchObject({
@@ -598,6 +600,185 @@ describe("workflow routes", () => {
     expect(
       (await f.route(windowRequest(`runs?projectId=${PROJECT_ID}&cursor=not-a-cursor`)))?.status,
     ).toBe(400);
+  });
+
+  describe("a question", () => {
+    const QUESTION = {
+      title: "Open a pull request?",
+      choices: ["Open", { value: "Hold", requireReason: true }],
+      timeout: "10 minutes",
+    };
+
+    async function askingRun(
+      f: Fixture,
+      name = "triage",
+    ): Promise<{
+      readonly runId: string;
+      readonly requestId: string;
+    }> {
+      const runId = await f.harness.start(f.harness.enable(name), `start-${name}`);
+      f.harness.script(runId).ask("ship", QUESTION);
+      await f.harness.settle(runId);
+      return { runId, requestId: scriptedWorkflowQuestionRequestId(runId, 1, 1) };
+    }
+
+    const send = async (f: Fixture, body: unknown) => {
+      const response = await f.route(windowRequest("commands", body));
+      return { status: response?.status, body: await answerOf(response) };
+    };
+
+    it("is answered and withdrawn through the commands route, and a repeat answers its first outcome", async () => {
+      const f = newFixture();
+      const answered = await askingRun(f, "answered");
+      const withdrawn = await askingRun(f, "withdrawn");
+      const command = vi.spyOn(f.service, "command");
+
+      const answer = {
+        kind: "answer",
+        runId: answered.runId,
+        requestId: answered.requestId,
+        attempt: 1,
+        choice: "Open",
+        commandId: "answer-1",
+      };
+      const first = await send(f, answer);
+      expect(first.status).toBe(200);
+      expect(decodeAnswer.command(first.body)).toMatchObject({ status: "done", repeated: false });
+      expect(command.mock.calls[0]?.[1]).toMatchObject({
+        kind: "answer",
+        requestId: answered.requestId,
+        attempt: 1,
+        choice: "Open",
+      });
+      expect(decodeAnswer.command((await send(f, answer)).body)).toMatchObject({
+        status: "done",
+        repeated: true,
+      });
+      const closed = await send(f, {
+        kind: "withdraw",
+        runId: withdrawn.runId,
+        requestId: withdrawn.requestId,
+        attempt: 1,
+        commandId: "withdraw-1",
+      });
+      expect(closed.status).toBe(200);
+      expect(decodeAnswer.command(closed.body)).toMatchObject({ status: "done" });
+      expect(f.harness.names(withdrawn.runId).at(-1)).toBe("step-settled");
+    });
+
+    it("refuses an invalid answer as 400 and a question that is no longer open as 409, each with no receipt", async () => {
+      const f = newFixture();
+      const asked = await askingRun(f);
+      const answer = (commandId: string, choice: string, reason?: string) => ({
+        kind: "answer",
+        runId: asked.runId,
+        requestId: asked.requestId,
+        attempt: 1,
+        choice,
+        commandId,
+        ...(reason === undefined ? {} : { reason }),
+      });
+
+      expect(await send(f, answer("unknown-choice", "Maybe"))).toMatchObject({
+        status: 400,
+        body: { status: "refused", reason: "invalid-answer" },
+      });
+      expect(await send(f, answer("no-reason", "Hold"))).toMatchObject({
+        status: 400,
+        body: { reason: "invalid-answer" },
+      });
+      f.harness.clock.advance(10 * 60_000 + 1);
+      expect(await send(f, answer("too-late", "Open"))).toMatchObject({
+        status: 409,
+        body: { reason: "not-open" },
+      });
+      for (const id of ["unknown-choice", "no-reason", "too-late"]) {
+        expect(
+          f.harness.store.projection.receipt(scriptedWorkflowReceiptId("command", id)),
+          id,
+        ).toBeUndefined();
+      }
+    });
+
+    it("refuses a malformed answer or withdrawal and a field it does not know", async () => {
+      const f = newFixture();
+      const asked = await askingRun(f);
+
+      for (const body of [
+        { kind: "answer", runId: asked.runId, commandId: "a" },
+        {
+          kind: "answer",
+          runId: asked.runId,
+          requestId: asked.requestId,
+          attempt: 0,
+          choice: "Open",
+          commandId: "a",
+        },
+        {
+          kind: "answer",
+          runId: asked.runId,
+          requestId: asked.requestId,
+          attempt: 1,
+          choice: "",
+          commandId: "a",
+        },
+        { kind: "withdraw", runId: asked.runId, requestId: asked.requestId, attempt: 1 },
+        {
+          kind: "withdraw",
+          runId: asked.runId,
+          requestId: asked.requestId,
+          attempt: 1,
+          commandId: "w",
+          pausedAt: 1,
+        },
+      ]) {
+        expect((await send(f, body)).status).toBe(400);
+      }
+    });
+
+    it("refuses every principal but the host's person, also for a question that is open", async () => {
+      const f = newFixture();
+      const asked = await askingRun(f);
+      const body = {
+        kind: "answer",
+        runId: asked.runId,
+        requestId: asked.requestId,
+        attempt: 1,
+        choice: "Open",
+        commandId: "answer-1",
+      };
+
+      for (const [label, request] of [
+        ["approve and steer", deviceRequest("host-person", "commands", body, "approve-and-steer")],
+        ["read only", deviceRequest("host-person", "commands", body, "read-only")],
+        ["agent grant", deviceRequest("agent-grant", "commands", body)],
+        ["hub-introduced", deviceRequest("hub-roster", "commands", body)],
+      ] as const) {
+        const response = await f.route(request);
+        expect(response?.status, label).toBe(403);
+      }
+      expect(f.harness.run(asked.runId).steps[0]?.attempts[0]?.settled).toBeUndefined();
+      const full = await f.route(deviceRequest("host-person", "commands", body));
+      expect(full?.status).toBe(200);
+    });
+
+    it("journals an answer while Workflows is off", async () => {
+      const f = newFixture();
+      const asked = await askingRun(f);
+      f.harness.policy.on = false;
+
+      const response = await send(f, {
+        kind: "answer",
+        runId: asked.runId,
+        requestId: asked.requestId,
+        attempt: 1,
+        choice: "Open",
+        commandId: "answer-off",
+      });
+
+      expect(response).toMatchObject({ status: 200, body: { status: "done" } });
+      expect(f.harness.names(asked.runId).at(-1)).toBe("step-settled");
+    });
   });
 
   it("answers workflows-unavailable until the engine is attached", async () => {

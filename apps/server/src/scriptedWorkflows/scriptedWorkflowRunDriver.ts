@@ -92,6 +92,11 @@ import type {
   ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
 import {
+  isValidScriptedWorkflowAnswer,
+  normalizeScriptedWorkflowAsk,
+  openScriptedWorkflowQuestion,
+} from "./scriptedWorkflowWait";
+import {
   fitRedactedText,
   redactScriptedWorkflowText,
   redactScriptedWorkflowValue,
@@ -266,7 +271,7 @@ const QUIESCE_POLL_MS = 25;
 export interface ScriptedWorkflowRecovery {
   readonly status: ScriptedWorkflowRunStatus | "missing";
   readonly overlay: ScriptedWorkflowOverlay;
-  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`. */
+  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`, `answer`. */
   readonly waiting: ReadonlyArray<string>;
   readonly wakeAt?: string;
 }
@@ -297,6 +302,26 @@ export type ScriptedWorkflowCommand =
       readonly commandId: string;
       readonly principal: ScriptedWorkflowPrincipal;
       readonly reason?: string;
+    }
+  | {
+      /** A question's answer: the exact question and attempt, and a choice it offers. */
+      readonly kind: "answer";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly principal: ScriptedWorkflowPrincipal;
+      readonly requestId: string;
+      readonly attempt: number;
+      readonly choice: string;
+      readonly reason?: string;
+    }
+  | {
+      /** Settles a question unanswered; the script reads null, as for a timeout. */
+      readonly kind: "withdraw";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly principal: ScriptedWorkflowPrincipal;
+      readonly requestId: string;
+      readonly attempt: number;
     };
 
 export type ScriptedWorkflowCommandOutcome =
@@ -319,6 +344,8 @@ export type ScriptedWorkflowCommandOutcome =
         | "command-id-reused"
         | "pause-changed"
         | "not-admitted"
+        | "not-open"
+        | "invalid-answer"
         | "wrong-revision"
         | ScriptedWorkflowReauthorizeRefusal
         | "ended"
@@ -1081,10 +1108,30 @@ export class ScriptedWorkflowRunDriver {
         }
         this.#settle(runId, step.seq, attempt.attempt, { outcome: "done", value: null });
         return "again";
-      case "ask":
+      case "ask": {
+        // Only a person's answer or withdrawal settles a question before its
+        // deadline, and neither needs a worker. A deadline that passed while
+        // the run was Suspended or Revoked settles when it can run again.
+        if (overlay !== "none") return result();
+        const deadline = attempt.deadline;
+        if (deadline === undefined) {
+          waits.push({ wait: "answer" });
+          return result();
+        }
+        if (!hasScriptedWorkflowDeadlinePassed(now, deadline)) {
+          // An answer at the deadline itself is in time, so the timer fires just after it.
+          waits.push({ wait: "timer", wakeAt: addMs(deadline, 1) });
+          return result();
+        }
+        this.#settle(runId, step.seq, attempt.attempt, {
+          outcome: "timed-out",
+          closedBy: "deadline",
+        });
+        return "again";
+      }
       case "wait":
       case "start":
-        // Layer A journals no such step; a host that does not run them leaves them to the run's cancel.
+        // Built in later changes; a run that holds one is left to its cancel.
         return result();
       case "agent": {
         if (openAttemptWaits > 0) return result();
@@ -2279,9 +2326,18 @@ export class ScriptedWorkflowRunDriver {
     }
     const receiptId = scriptedWorkflowReceiptId("command", command.commandId);
     const valueDigest = scriptedWorkflowDigest(
-      `${command.kind}:${command.runId}:${"pausedAt" in command ? String(command.pausedAt ?? "") : ""}:${
-        command.kind === "cancel" ? (command.reason ?? "") : ""
-      }${command.kind === "reauthorize" ? `:${command.revisionId}:${command.factsDigest}` : ""}`,
+      command.kind === "answer" || command.kind === "withdraw"
+        ? JSON.stringify([
+            command.kind,
+            command.runId,
+            command.requestId,
+            command.attempt,
+            command.kind === "answer" ? command.choice : "",
+            command.kind === "answer" ? (command.reason ?? "") : "",
+          ])
+        : `${command.kind}:${command.runId}:${"pausedAt" in command ? String(command.pausedAt ?? "") : ""}:${
+            command.kind === "cancel" ? (command.reason ?? "") : ""
+          }${command.kind === "reauthorize" ? `:${command.revisionId}:${command.factsDigest}` : ""}`,
     );
     const answerFromReceipt = (): ScriptedWorkflowCommandOutcome | undefined => {
       const receipt = this.#store.projection.receipt(receiptId);
@@ -2302,6 +2358,13 @@ export class ScriptedWorkflowRunDriver {
     const repeated = answerFromReceipt();
     if (repeated !== undefined) return repeated;
 
+    if (command.kind === "answer" || command.kind === "withdraw") {
+      // The question's own rules, not the pause's: an answer journals on a
+      // Suspended or Revoked run, and nothing it causes runs until it can.
+      const decided = this.#questionDrafts(run, command);
+      if ("status" in decided) return decided;
+      return this.#commit(run, command, receiptId, valueDigest, decided, answerFromReceipt);
+    }
     if (run.ended !== undefined) return { status: "refused", reason: "ended" };
     const overlay = this.overlay(run);
     const answersPause =
@@ -2346,6 +2409,72 @@ export class ScriptedWorkflowRunDriver {
     ) {
       return { status: "refused", reason: "secret-in-control-value" };
     }
+    return this.#commit(run, command, receiptId, valueDigest, drafts, answerFromReceipt);
+  }
+
+  /**
+   * The settlement an answer or a withdrawal journals, or why it is refused.
+   * The question must be this exact one and still open: a later answer is
+   * refused at the door and leaves no receipt.
+   */
+  #questionDrafts(
+    run: ScriptedWorkflowFoldedRun,
+    command: Extract<ScriptedWorkflowCommand, { readonly kind: "answer" | "withdraw" }>,
+  ):
+    | ReadonlyArray<ScriptedWorkflowRunEventDraft>
+    | Extract<ScriptedWorkflowCommandOutcome, { readonly status: "refused" }> {
+    const now = this.#store.now();
+    const question = openScriptedWorkflowQuestion(run, now);
+    if (
+      question === undefined ||
+      question.requestId !== command.requestId ||
+      question.attempt.attempt !== command.attempt
+    ) {
+      return { status: "refused", reason: "not-open" };
+    }
+    const { seq } = question.step;
+    const attempt = question.attempt.attempt;
+    if (command.kind === "withdraw") {
+      return [
+        { name: "step-settled", payload: { seq, attempt, outcome: "done", closedBy: "withdraw" } },
+      ];
+    }
+    const reason =
+      command.reason === undefined
+        ? undefined
+        : fitRedactedText(command.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES);
+    if (!isValidScriptedWorkflowAnswer(question.request, { choice: command.choice, reason })) {
+      return { status: "refused", reason: "invalid-answer" };
+    }
+    return [
+      {
+        name: "step-settled",
+        payload: {
+          seq,
+          attempt,
+          outcome: "done",
+          closedBy: "answer",
+          answer: {
+            requestId: command.requestId,
+            choice: command.choice,
+            ...(reason === undefined ? {} : { reason }),
+            answeredAt: now as UtcTimestamp,
+            by: command.principal,
+          },
+        },
+      },
+    ];
+  }
+
+  /** Journals a command's drafts and its receipt in one transaction; a lost race answers from the winner's receipt. */
+  #commit(
+    run: ScriptedWorkflowFoldedRun,
+    command: ScriptedWorkflowCommand,
+    receiptId: string,
+    valueDigest: string,
+    drafts: ReadonlyArray<ScriptedWorkflowRunEventDraft>,
+    answerFromReceipt: () => ScriptedWorkflowCommandOutcome | undefined,
+  ): ScriptedWorkflowCommandOutcome {
     let outcomeVersion = 0;
     try {
       this.#store.transaction(() => {
@@ -2466,6 +2595,10 @@ export class ScriptedWorkflowRunDriver {
     const open = openScriptedWorkflowStep(run);
     const remaining = pause?.payload.remainingMs;
     switch (command.kind) {
+      case "answer":
+      case "withdraw":
+        // Settled by `#questionDrafts`: a question has no pause to answer.
+        return undefined;
       case "cancel":
         if (run.cancel !== undefined) return [];
         return [
@@ -2834,7 +2967,21 @@ export class ScriptedWorkflowRunDriver {
     let request: unknown = redacted.value;
     let deadline: UtcTimestamp | undefined;
     switch (call.kind) {
-      case "ask":
+      case "ask": {
+        if (call.form === "try") {
+          return fail(
+            "invalid-arguments",
+            "w.ask has no try form: a question nobody answers returns null.",
+          );
+        }
+        const normalized = normalizeScriptedWorkflowAsk(redacted.value);
+        if (normalized.status !== "read") return fail("invalid-arguments", normalized.message);
+        request = normalized.request;
+        if (normalized.request.timeoutMs !== undefined) {
+          deadline = addMs(now, normalized.request.timeoutMs);
+        }
+        break;
+      }
       case "wait":
       case "start":
         return fail("invalid-arguments", `This host does not run ${call.kind} steps yet.`);
@@ -3301,7 +3448,9 @@ function settleDrafts(
       },
     });
   } else if (
-    (settled.outcome === "failed" || settled.outcome === "timed-out") &&
+    (settled.outcome === "failed" ||
+      // A question or wait that ran out of time is an ordinary answer, not a failure.
+      (settled.outcome === "timed-out" && step.kind !== "ask" && step.kind !== "wait")) &&
     step.form === "call"
   ) {
     drafts.push({

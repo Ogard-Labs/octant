@@ -1,4 +1,5 @@
 import type { PlatformToolConfirmOutcome } from "@octant/plugin-api/platform-tools";
+import type { UtcTimestamp, WorkflowQuestionPendingRequest } from "@octant/contracts";
 import {
   MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
   type ScriptedWorkflowApprovalSnapshot,
@@ -40,6 +41,7 @@ import {
   type ScriptedWorkflowEventStore,
 } from "./scriptedWorkflowEventStore";
 import { scriptedWorkflowTextHoldsSecret } from "./scriptedWorkflowRedaction";
+import { openScriptedWorkflowQuestion } from "./scriptedWorkflowWait";
 import {
   scriptedWorkflowAgentRunId,
   scriptedWorkflowDigest,
@@ -224,7 +226,7 @@ export interface ScriptedWorkflowAgentCaller {
 }
 
 export interface ScriptedWorkflowServiceOptions {
-  readonly store: Pick<ScriptedWorkflowEventStore, "projection" | "readRun">;
+  readonly store: Pick<ScriptedWorkflowEventStore, "projection" | "readRun" | "now">;
   readonly driver: Pick<
     ScriptedWorkflowRunDriver,
     "startRun" | "command" | "agentCancel" | "overlay"
@@ -303,6 +305,22 @@ export type ScriptedWorkflowPersonCommand =
       readonly runId: string;
       readonly commandId: string;
       readonly reason?: string;
+    }
+  | {
+      readonly kind: "answer";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly requestId: string;
+      readonly attempt: number;
+      readonly choice: string;
+      readonly reason?: string;
+    }
+  | {
+      readonly kind: "withdraw";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly requestId: string;
+      readonly attempt: number;
     };
 
 export type ScriptedWorkflowCommandResult =
@@ -651,7 +669,7 @@ export class ScriptedWorkflowService {
     });
   }
 
-  /** Retry, Continue, Continue at reset, Reauthorize, Run again and Cancel. */
+  /** Retry, Continue, Continue at reset, Reauthorize, Run again, Cancel, and a question's answer or withdrawal. */
   command(
     principal: ClientPrincipal,
     command: ScriptedWorkflowPersonCommand,
@@ -825,6 +843,66 @@ export class ScriptedWorkflowService {
 
   // -------------------------------------------------------------------------
   // Reads
+
+  /**
+   * The questions open on runs of Projects this reader may answer for, for the
+   * pending-request list. Only the host's person is listed one, so a reader
+   * with no person behind it gets none. A question on a Suspended or Revoked
+   * run is listed: its answer journals either way.
+   */
+  questions(reader: {
+    readonly scopeId: string;
+    readonly principal?: ClientPrincipal;
+  }): ReadonlyArray<WorkflowQuestionPendingRequest> {
+    const { projection } = this.#options.store;
+    const now = this.#options.store.now();
+    const rows: WorkflowQuestionPendingRequest[] = [];
+    const reads = new Map<string, boolean>();
+    const mayAnswer = (projectId: string): boolean => {
+      const known = reads.get(projectId);
+      if (known !== undefined) return known;
+      const principal = reader.principal;
+      const person =
+        principal === undefined
+          ? this.#options.windowHoldsProject(reader.scopeId, projectId)
+          : !("refusal" in this.#person(principal, projectId)) &&
+            this.#personIsLive(principal, projectId);
+      reads.set(projectId, person);
+      return person;
+    };
+    for (const runId of projection.runIds()) {
+      const run = this.#options.store.readRun(runId);
+      if (run === undefined) continue;
+      const question = openScriptedWorkflowQuestion(run, now);
+      if (question === undefined) continue;
+      const projectId = String(run.started.projectId);
+      const project = this.#options.facts.readProject(projectId);
+      if (project === undefined || !mayAnswer(projectId)) continue;
+      const requestedAt = projection
+        .runEvents(runId)
+        .find((event) => event.version === question.step.requestedVersion)?.occurredAt;
+      if (requestedAt === undefined) continue;
+      rows.push({
+        kind: "workflow-question",
+        requestId: question.requestId,
+        runId: run.started.runId,
+        attempt: question.attempt.attempt,
+        workflow: run.started.workflow,
+        projectId: run.started.projectId,
+        mode: project.type,
+        step: question.step.name,
+        title: question.request.title,
+        ...(question.request.detail === undefined ? {} : { detail: question.request.detail }),
+        choices: question.request.choices,
+        ...(question.request.links === undefined ? {} : { links: question.request.links }),
+        requestedAt,
+        ...(question.attempt.deadline === undefined
+          ? {}
+          : { deadline: question.attempt.deadline as UtcTimestamp }),
+      });
+    }
+    return rows;
+  }
 
   /** One definition's sheet: the file as reviewed, the facts, and the enabled revision beside it. */
   async definition(

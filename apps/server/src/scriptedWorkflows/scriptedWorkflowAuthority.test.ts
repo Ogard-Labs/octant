@@ -24,6 +24,7 @@ import {
   scriptedWorkflowThreadLinkId,
 } from "./scriptedWorkflowEventStore";
 import { scriptedWorkflowAgentRunId } from "./scriptedWorkflowRunDriver";
+import { scriptedWorkflowQuestionRequestId } from "./scriptedWorkflowWait";
 import type { ScriptedWorkflowAgentCaller } from "./scriptedWorkflowService";
 import {
   createScriptedWorkflowLiveFacts,
@@ -1157,6 +1158,201 @@ describe("the workflow service's authority table", () => {
       expect(
         await fx.service.agentStart(caller, { name: "triage", input: {}, key: "after-end" }),
       ).toMatchObject({ status: "started" });
+    });
+  });
+
+  describe("a question", () => {
+    const QUESTION = { title: "Open a pull request?", choices: ["Open", "Hold"] };
+
+    /** Enables a workflow of its own, starts it and leaves one question open. */
+    async function asking(
+      host: RealWorkflowHost,
+      fx: RealWorkflowService,
+      name: string,
+    ): Promise<{ readonly runId: string; readonly requestId: string }> {
+      await fx.write(name, SOURCE);
+      const definitionId = await enabled(fx, name);
+      const runId = await host.startRun(definitionId);
+      host.script(runId).ask("ship", QUESTION);
+      await host.settle(runId);
+      return { runId, requestId: scriptedWorkflowQuestionRequestId(runId, 1, 1) };
+    }
+
+    const answerOf = (
+      fx: RealWorkflowService,
+      principal: ClientPrincipal,
+      asked: { readonly runId: string; readonly requestId: string },
+      commandId: string,
+    ) =>
+      fx.service.command(principal, {
+        kind: "answer",
+        runId: asked.runId,
+        requestId: asked.requestId,
+        attempt: 1,
+        choice: "Open",
+        commandId,
+      });
+
+    const withdrawOf = (
+      fx: RealWorkflowService,
+      principal: ClientPrincipal,
+      asked: { readonly runId: string; readonly requestId: string },
+      commandId: string,
+    ) =>
+      fx.service.command(principal, {
+        kind: "withdraw",
+        runId: asked.runId,
+        requestId: asked.requestId,
+        attempt: 1,
+        commandId,
+      });
+
+    it("is answered or withdrawn by a window, a device paired at Full and an owner device, and by no other principal", async () => {
+      const { host, fx } = await serviceHost();
+      const [full, steer, readOnly, hub, grant, owner] = [1, 2, 3, 4, 5, 6].map(() => randomUUID());
+      for (const id of [full, steer, readOnly, hub, grant, owner]) {
+        if (id !== undefined) pairDevice(host, id);
+      }
+      if (steer !== undefined) setDeviceLevel(host, steer, "approve-and-steer");
+      if (readOnly !== undefined) setDeviceLevel(host, readOnly, "read-only");
+      if (owner !== undefined) {
+        setDeviceLevel(host, owner, "read-only");
+        host.ownerDevices.add(owner);
+      }
+      const refused: ReadonlyArray<readonly [string, ClientPrincipal]> = [
+        ["approve-and-steer", devicePrincipal(String(steer), { accessLevel: "approve-and-steer" })],
+        ["read-only", devicePrincipal(String(readOnly), { accessLevel: "read-only" })],
+        ["hub-introduced", devicePrincipal(String(hub), { admittedBy: "hub-roster" })],
+        ["agent-grant", devicePrincipal(String(grant), { origin: "octant-agent-access" })],
+      ];
+      const open = await asking(host, fx, "refused-all");
+      for (const [label, principal] of refused) {
+        expect(await answerOf(fx, principal, open, `answer-${label}`), label).toEqual({
+          status: "refused",
+          reason: "not-the-person",
+        });
+        expect(withdrawOf(fx, principal, open, `withdraw-${label}`), label).toEqual({
+          status: "refused",
+          reason: "not-the-person",
+        });
+        expect(receiptOf(host, `answer-${label}`)).toBeUndefined();
+      }
+      expect(runOf(host, open.runId).steps[0]?.attempts[0]?.settled).toBeUndefined();
+
+      const byWindow = await asking(host, fx, "by-window");
+      const byDevice = await asking(host, fx, "by-device");
+      const byOwner = await asking(host, fx, "by-owner");
+      expect(withdrawOf(fx, fx.window, byWindow, "window-withdraw").status).toBe("done");
+      expect(
+        await answerOf(fx, devicePrincipal(String(full)), byDevice, "full-answer"),
+      ).toMatchObject({ status: "done" });
+      expect(
+        await answerOf(fx, devicePrincipal(String(owner)), byOwner, "owner-answer"),
+      ).toMatchObject({ status: "done" });
+      expect(actorOf(host, byWindow.runId, "step-settled")?.kind).toBe("local-user");
+      expect(actorOf(host, byDevice.runId, "step-settled")).toMatchObject({
+        kind: "remote-device",
+        deviceId: full,
+      });
+    });
+
+    it("refuses a window that does not hold the Project, and a device narrowed since its request was authenticated", async () => {
+      const { host, fx } = await serviceHost();
+      const asked = await asking(host, fx, "narrowed");
+      const device = randomUUID();
+      pairDevice(host, device);
+      const principal = devicePrincipal(device);
+
+      setDeviceLevel(host, device, "approve-and-steer");
+      expect(await answerOf(fx, principal, asked, "after-narrowing")).toEqual({
+        status: "refused",
+        reason: "not-the-person",
+      });
+      setDeviceLevel(host, device, "full");
+      fx.held.delete(host.projectId);
+      expect(await answerOf(fx, fx.window, asked, "not-held")).toEqual({
+        status: "refused",
+        reason: "not-held",
+      });
+      expect(runOf(host, asked.runId).steps[0]?.attempts[0]?.settled).toBeUndefined();
+      expect(receiptOf(host, "after-narrowing")).toBeUndefined();
+      expect(receiptOf(host, "not-held")).toBeUndefined();
+    });
+
+    it("answers a repeat with its first outcome only after authority is checked again", async () => {
+      const { host, fx } = await serviceHost();
+      const asked = await asking(host, fx, "repeated");
+      const device = randomUUID();
+      pairDevice(host, device);
+      const principal = devicePrincipal(device);
+      const first = await answerOf(fx, principal, asked, "answer-once");
+      if (first.status !== "done") throw new Error("the answer was refused");
+
+      expect(await answerOf(fx, principal, asked, "answer-once")).toEqual({
+        ...first,
+        repeated: true,
+      });
+      // Another principal, or the same id for another question, is not a repeat.
+      expect(await answerOf(fx, fx.window, asked, "answer-once")).toEqual({
+        status: "refused",
+        reason: "command-id-reused",
+      });
+      expect(await withdrawOf(fx, principal, asked, "answer-once")).toEqual({
+        status: "refused",
+        reason: "command-id-reused",
+      });
+      setDeviceLevel(host, device, "read-only");
+      expect(await answerOf(fx, principal, asked, "answer-once")).toEqual({
+        status: "refused",
+        reason: "not-the-person",
+      });
+      expect(
+        host.engine.store.projection
+          .runEvents(asked.runId)
+          .filter((e) => e.name === "step-settled"),
+      ).toHaveLength(1);
+    });
+
+    it("is listed only to the host's person, for the Projects the reader holds", async () => {
+      const { host, fx } = await serviceHost();
+      const asked = await asking(host, fx, "listed");
+      const full = randomUUID();
+      const narrowed = randomUUID();
+      pairDevice(host, full);
+      pairDevice(host, narrowed);
+      setDeviceLevel(host, narrowed, "approve-and-steer");
+      const scopeId = String(host.windowId);
+
+      const listed = fx.service.questions({ scopeId, principal: fx.window });
+      expect(listed).toHaveLength(1);
+      expect(listed[0]).toMatchObject({
+        kind: "workflow-question",
+        requestId: asked.requestId,
+        runId: asked.runId,
+        attempt: 1,
+        workflow: "listed",
+        projectId: host.projectId,
+        mode: "work",
+        step: "ship",
+        title: QUESTION.title,
+        choices: [{ value: "Open" }, { value: "Hold" }],
+      });
+      expect(listed[0]?.deadline).toBeUndefined();
+      expect(fx.service.questions({ scopeId, principal: devicePrincipal(full) })).toHaveLength(1);
+      expect(
+        fx.service.questions({
+          scopeId,
+          principal: devicePrincipal(narrowed, { accessLevel: "approve-and-steer" }),
+        }),
+      ).toEqual([]);
+      expect(
+        fx.service.questions({
+          scopeId,
+          principal: devicePrincipal(randomUUID(), { origin: "octant-agent-access" }),
+        }),
+      ).toEqual([]);
+      fx.held.delete(host.projectId);
+      expect(fx.service.questions({ scopeId, principal: fx.window })).toEqual([]);
     });
   });
 

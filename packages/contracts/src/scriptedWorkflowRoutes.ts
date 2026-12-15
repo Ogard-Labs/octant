@@ -3,8 +3,10 @@ import { ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import {
   MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+  ScriptedWorkflowAnswer,
   ScriptedWorkflowApprovalSnapshot,
   ScriptedWorkflowDigest,
+  ScriptedWorkflowIdText,
   ScriptedWorkflowKey,
   ScriptedWorkflowLevel,
   ScriptedWorkflowName,
@@ -36,9 +38,10 @@ export const SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES = 2 * 1_048_576;
 export const SCRIPTED_WORKFLOW_ROUTE_BODY_BYTES = 256 * 1_024;
 
 /** The commands a later slice builds: answered `not-built` until then. */
-export const SCRIPTED_WORKFLOW_UNBUILT_COMMAND_KINDS = ["answer", "withdraw", "signal"] as const;
+export const SCRIPTED_WORKFLOW_UNBUILT_COMMAND_KINDS = ["signal"] as const;
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 const Cursor = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(2_048));
 const Reason = Schema.String.check(
   Schema.makeFilter(
@@ -114,6 +117,24 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
     runId: ScriptedWorkflowRunId,
     commandId: ScriptedWorkflowKey,
     reason: Schema.optional(Reason),
+  }),
+  /** Answers one question of one attempt; the host checks the choice and its reason. */
+  Schema.Struct({
+    kind: Schema.Literal("answer"),
+    runId: ScriptedWorkflowRunId,
+    requestId: ScriptedWorkflowIdText,
+    attempt: PositiveInt,
+    choice: ScriptedWorkflowAnswer.fields.choice,
+    reason: Schema.optional(ScriptedWorkflowAnswer.fields.reason),
+    commandId: ScriptedWorkflowKey,
+  }),
+  /** Settles the question unanswered. */
+  Schema.Struct({
+    kind: Schema.Literal("withdraw"),
+    runId: ScriptedWorkflowRunId,
+    requestId: ScriptedWorkflowIdText,
+    attempt: PositiveInt,
+    commandId: ScriptedWorkflowKey,
   }),
 ]);
 export type ScriptedWorkflowRouteCommand = typeof ScriptedWorkflowRouteCommand.Type;

@@ -2849,6 +2849,8 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      scriptedWorkflowQuestions: (reader) =>
+        scriptedWorkflowEngine?.service.questions(reader) ?? [],
       threadReadPositionService,
       threadSecrets,
       hubActScopeSlot,

@@ -3,7 +3,7 @@
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
 A Workflow is a script that the host drives step by step: agent turns, plain
-steps and sleeps (questions, waits and child Workflows are designed, not built).
+steps, sleeps and questions (waits and child Workflows are designed, not built).
 Every step is journaled, so a restart continues where the run stopped, and a run
 spends model tokens only in agent steps. A Workflow differs from a
 [Playbook](coordinator-threads.md#playbooks): a Playbook is a saved plan that a
@@ -88,7 +88,9 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   `launch-uncertain`; `launch-refused` when the fence or the spend ceiling refused
   the claim; `output-accepted` when output arrives, which may come before
   `launch-accepted`; `turn-ended` per accepted claim; and `step-settled`.
-  `ask`, `wait` and `start` steps are not built yet.
+  An `ask` journals `step-requested` with its deadline, when it has a `timeout`,
+  and then `step-settled` ([Questions](#questions)). `wait` and `start` steps are
+  not built yet.
 - **The journal holds the full request.** The host canonicalizes a new call's
   arguments (keys sorted, UTF-8), computes `argsDigest`, redacts the request and
   journals `step-requested` with the whole redacted request (see
@@ -142,8 +144,8 @@ reason }`), never copied from the step's settlement.
   effect: Enable, Disable, and a person's Start, Continue, Continue at reset,
   Reauthorize, Retry, Run again, Cancel, answer, withdraw and signal. A read writes
   none, and a refused command writes none. Of these, the engine builds Enable,
-  Disable, Continue, Continue at reset, Reauthorize, Retry, Run again, Cancel and
-  the person's Start; the rest are not built yet.
+  Disable, Continue, Continue at reset, Reauthorize, Retry, Run again, Cancel,
+  answer, withdraw and the person's Start; signal is not built yet.
 - A person's `commandId` is scoped to the host. A `signalId` is scoped to its run.
   An agent's start `key` is scoped to its thread and definition, and its run id is
   its receipt.
@@ -478,7 +480,42 @@ Deadlines are absolute timestamps in `step-requested`, `attempt-authorized` and
   let a slow restart turn a finished step into a timeout.
 - Late input is refused at the door (output as `expired`), before anything is
   journaled, also while the run is Suspended or Revoked and the step is not yet
-  settled. Answers and signals follow the same rule when they are built.
+  settled. An answer or a withdrawal follows it today (see
+  [Questions](#questions)); a signal will when it is built.
+
+## Questions
+
+`w.ask(name, { title, choices, detail?, links?, timeout? })` journals
+`step-requested` with the normalized request: plain-string choices expand to
+`{ value }`, `timeout` becomes `timeoutMs`, and choice values stay unique. With
+no `timeout` the question has no deadline. A question has no `.try` form: one
+that goes unanswered returns `null` already, so `w.ask.try` fails the run as
+`invalid-arguments`.
+
+- **Identity.** A question is listed and answered under the request id
+  `scripted-workflow-question:<runId>:<seq>:<attempt>`. The pending-request list
+  carries it as a `workflow-question` row to the host's person only, for
+  readers that send `reads=workflow-questions` (see
+  [Approvals](approvals.md)). It lists a question while the run is Suspended or
+  Revoked too, and not once its deadline has passed.
+- **Answer and withdraw** are commands of the host's person (see
+  [Authority](#authority)). Both are refused as `not-open` unless that exact
+  question and attempt is open and its deadline has not passed (an answer at the
+  deadline itself is accepted), also while the run is Suspended or Revoked, and
+  also with Workflows off: they journal, and nothing they cause runs until
+  switch-on. An unknown choice, or a missing reason where the choice requires
+  one, is refused as `invalid-answer`. A refused command writes no receipt.
+- **Settlement.** An answer settles the step `done` with `closedBy: "answer"`
+  and the `answer` (choice, reason, `answeredAt`, the person's principal); the
+  script reads `{ choice, reason?, answeredAt }`. A withdrawal settles it `done`
+  with `closedBy: "withdraw"` and no answer. A deadline settles it `timed-out`
+  with `closedBy: "deadline"`. The script reads `null` for both of the latter,
+  and neither pauses the run: `closedBy` tells them apart.
+- **A repeat.** A receipt binds the question, attempt, choice and reason. The
+  same command id from the same person answers its first outcome, also after a
+  restart, once the person's authority is checked again; the same id for
+  anything else is `command-id-reused`. Another id against a question that has
+  settled is `not-open`.
 
 ## Recovery
 
@@ -501,6 +538,8 @@ evidence appends nothing unless it finds proof.
 | Admitted, no open step | none                                                                  | Start an activation.                                                                                                                        |
 | Open `step`            | none                                                                  | Start an activation; answer the replayed call with `run-callback`.                                                                          |
 | Open `sleep`           | none                                                                  | Settle `done` with `null` if due; otherwise arm its timer.                                                                                  |
+| Open `ask`             | Deadline not passed, or none                                          | List the question again, with its timer just past the deadline when it has one.                                                             |
+| Open `ask`             | Deadline passed                                                       | Settle `timed-out` with `closedBy: "deadline"`, also at switch-on, before any later record.                                                 |
 | Open `agent`           | No claim in the current slot                                          | Claim the slot, with the next claim number.                                                                                                 |
 | Open `agent`           | A claim, send in flight here                                          | Wait for its answer.                                                                                                                        |
 | Open `agent`           | A claim with no evidence, no send in flight                           | Look up the evidence.                                                                                                                       |
@@ -516,8 +555,8 @@ evidence appends nothing unless it finds proof.
 | Any state              | A drain obligation of an earlier attempt or a settled step            | Observe it, interrupt by identity, record its evidence and end. The settled step does not change.                                           |
 | Scheduled continue     | Due                                                                   | Append `continued` with cause `usage-reset`, if the pause is still current and the continuation is not superseded.                          |
 
-Open `ask`, `wait` and `start` steps have no recovery rows yet. This host journals
-none of them, and a run that somehow holds one is left to its cancel.
+Open `wait` and `start` steps have no recovery rows yet. This host journals
+neither, and a run that somehow holds one is left to its cancel.
 
 - **Holds are re-taken at start.** The output store is process-local. At host
   start, before any submission is admitted, the driver holds again the expectation
@@ -739,7 +778,8 @@ Cancel works in six steps:
 4. Wait for in-flight sends and creations to answer, record their evidence, and
    interrupt any turn they report accepted. Repeat until nothing changes.
 5. Settle open steps `cancelled`: a callback's step, an agent step once its turns
-   have ended, a sleep.
+   have ended, a question, a sleep. A wait or a `start` step is settled the same
+   way once those steps are built.
 6. Append `ended@1`: `cancelled`, or for `run-failed`, `failed` with the recorded
    failure. A crash between steps 1 and 6 still ends the run Failed.
 
@@ -864,6 +904,7 @@ nothing.
 | Start                                                      | Yes           | Enabled workflows of its own Project at or below the thread's live level, with a `key`; not in Plan; asks under Strict below Full access | Refused                                                 |
 | Retry, Continue, Continue at reset, Reauthorize, Run again | Yes           | Refused                                                                                                                                  | Refused                                                 |
 | Cancel                                                     | Yes           | Runs its thread owns; not in Plan; no ask                                                                                                | Refused                                                 |
+| Answer or withdraw a question                              | Yes           | Refused                                                                                                                                  | Refused                                                 |
 | Signal a wait                                              | Not built yet | Not built yet (the seam is `agentWriteGate`)                                                                                             | Refused                                                 |
 
 - **The host's person** is exactly `principalActsAsHostPerson`: a window whose
@@ -950,12 +991,14 @@ them again.
   `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
   as the [reads](#authority) do, whole or as `item-too-large`.
 - `POST commands` with `kind`: `enable`, `disable`, `validate`, `start`,
-  `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize` and
-  `cancel`. Every one but `validate` carries a `commandId`; a command that
-  answers a pause, except `cancel`, carries `pausedAt`; `enable` and
-  `reauthorize` carry the `factsDigest` the person reviewed. Decoding is strict,
-  so an unknown field is `malformed`. `answer`, `withdraw` and `signal` are the
-  questions-and-signals slice's: they answer `not-built` (501) until it lands.
+  `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize`,
+  `cancel`, `answer` and `withdraw`. Every one but `validate` carries a
+  `commandId`; a command that answers a pause, except `cancel`, carries
+  `pausedAt`; `enable` and `reauthorize` carry the `factsDigest` the person
+  reviewed; `answer` and `withdraw` carry the `runId`, `requestId` and `attempt`
+  of the question they answer, and `answer` its `choice` and an optional
+  `reason`. Decoding is strict, so an unknown field is `malformed`. `signal` is
+  the waits slice's: it answers `not-built` (501) until it lands.
 - With Workflows off, `enable` and `validate` are refused `workflows-off`, as is
   describing a file on the definition route. Reads, `disable`, `cancel` and
   the pause commands are accepted.
