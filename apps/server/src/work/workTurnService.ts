@@ -383,6 +383,13 @@ export interface WorkTurnStartOptions {
    */
   readonly recordSpendRefusal?: () => void;
   /**
+   * Called synchronously when a selected extension is no longer installed,
+   * trusted and enabled at admission, before Work answers the refusal. Only a
+   * caller that claimed this turn sets it, so an ordinary turn is admitted as
+   * before. Host-only: the wire command cannot carry it.
+   */
+  readonly recordAuthorityRefusal?: () => void;
+  /**
    * Set by the routine dispatcher for the turn it starts for a run, and only
    * there: the turn may report that run's result. Host-only: the wire command
    * cannot carry it.
@@ -2298,6 +2305,7 @@ export class WorkTurnService {
       thread === undefined ? [] : (this.#pinnedExtensionIds?.(String(thread.projectId)) ?? []);
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
+    let extensionsStillEffective: (() => boolean) | undefined;
     // A thread on a server is offered only connectors reached over an
     // address; the resolver refuses a named selection of anything else and
     // skips such a pin. Their calls run from this computer, as the Harness does.
@@ -2329,6 +2337,7 @@ export class WorkTurnService {
       }
       skillContext = resolved.context;
       extensionTools = resolved.tools;
+      extensionsStillEffective = resolved.stillEffective;
     }
     // Windows Strict phase 1 withholds Octant-operated host tools before
     // continuation checks so follow-up turns compare the actual admitted empty
@@ -3013,6 +3022,16 @@ export class WorkTurnService {
           throw this.#failure("invalid", WORK_THREAD_MARKED_DONE_TURN_REFUSAL);
         }
         throw this.#failure("unauthorized", "Work turn admission is no longer current.");
+      }
+      // The extensions were resolved while the turn was prepared, and the person may have
+      // changed their trust or enablement since. A claimed turn is refused here, beside
+      // the caller's own check with nothing awaited between, rather than sent on stale material.
+      if (options?.recordAuthorityRefusal !== undefined && extensionsStillEffective?.() === false) {
+        options.recordAuthorityRefusal();
+        throw this.#failure(
+          "unauthorized",
+          "A selected extension is no longer installed, trusted and enabled.",
+        );
       }
 
       // From this check through spend admission and journal append there is

@@ -3,6 +3,7 @@ import {
   MAX_SCRIPTED_WORKFLOW_DURATION_MS,
   SCRIPTED_WORKFLOW_FENCE_CAUSES,
   SCRIPTED_WORKFLOW_LEVELS,
+  type ScriptedWorkflowApprovalSnapshot,
   type ScriptedWorkflowCall,
   type ScriptedWorkflowCancelRequested,
   type ScriptedWorkflowFenceCause,
@@ -11,6 +12,7 @@ import {
   type ScriptedWorkflowLaunchReceipt,
   type ScriptedWorkflowLevel,
   type ScriptedWorkflowPauseReason,
+  type ScriptedWorkflowPrincipal,
   type ScriptedWorkflowRefusalPhase,
   type ScriptedWorkflowRefusalReason,
   type ScriptedWorkflowRefusedCause,
@@ -242,6 +244,17 @@ export interface ScriptedWorkflowFoldedRun {
   readonly admitted: boolean;
   readonly authorizationEpoch: number;
   readonly approvalDigest: string;
+  /**
+   * What the run is approved with: its own revision, and the snapshot and
+   * principal of the latest reauthorization. `run-started` records neither,
+   * so before a reauthorization the snapshot is the one its revision was
+   * enabled with, which the host reads from that revision.
+   */
+  readonly approved: {
+    readonly revisionId: string;
+    readonly snapshot?: ScriptedWorkflowApprovalSnapshot;
+    readonly principal?: ScriptedWorkflowPrincipal;
+  };
   readonly steps: ReadonlyArray<ScriptedWorkflowFoldedStep>;
   readonly pause?: ScriptedWorkflowFoldedPause;
   /** The latest version at which a pause was answered or authority renewed. */
@@ -299,6 +312,7 @@ export function foldScriptedWorkflowRun(
     admitted: false,
     authorizationEpoch: first.payload.authorizationEpoch,
     approvalDigest: first.payload.approvalDigest,
+    approved: { revisionId: String(first.payload.revisionId) },
     steps: [],
     lastResumeVersion: 0,
     outsideContent: first.payload.outsideContent !== undefined,
@@ -555,6 +569,11 @@ export function foldScriptedWorkflowRun(
         answerPause("pausedAt" in p.answers ? p.answers.pausedAt : undefined, event.version);
         run.authorizationEpoch = p.authorizationEpoch;
         run.approvalDigest = p.approvalDigest;
+        run.approved = {
+          revisionId: String(p.revisionId),
+          snapshot: p.snapshot,
+          principal: p.principal,
+        };
         const attempt = openAttempt();
         if (attempt !== undefined && p.deadline !== undefined) attempt.deadline = p.deadline;
         break;
@@ -727,6 +746,19 @@ export function scriptedWorkflowTurnEndOutcome(
 
 // ---------------------------------------------------------------------------
 // The fence and the refusal map
+
+/**
+ * Revoked by age: the definition is gone, or the run's epoch is older than
+ * the definition's. Disable raises the epoch and Enable keeps it, so a run
+ * stays Revoked across a re-Enable until its Reauthorize takes the current
+ * epoch, and a disabled definition's run that was reauthorized is not revoked.
+ */
+export function isScriptedWorkflowRevoked(
+  runEpoch: number,
+  definitionEpoch: number | undefined,
+): boolean {
+  return definitionEpoch === undefined || runEpoch < definitionEpoch;
+}
 
 export interface ScriptedWorkflowFenceFacts {
   /** The run or an ancestor has ended or has `cancel-requested`. */
@@ -1096,6 +1128,17 @@ export function scriptedWorkflowPauseButtons(
   }
 }
 
+/**
+ * Which limit a `limit` pause stopped at. The agent-turn limit pauses an
+ * agent claim, so its pause names the claim's slot; the step limit pauses a
+ * call before any step exists and names none.
+ */
+export function scriptedWorkflowLimitOfPause(
+  pause: Pick<ScriptedWorkflowRunPaused, "slot">,
+): "steps" | "agent-turns" {
+  return pause.slot === undefined ? "steps" : "agent-turns";
+}
+
 export function isScriptedWorkflowContinuationPause(reason: ScriptedWorkflowPauseReason): boolean {
   return reason === "cut-off" || reason === "usage-limited";
 }
@@ -1104,9 +1147,11 @@ export type ScriptedWorkflowOverlay = "none" | "revoked" | "suspended";
 
 /**
  * The commands a run admits. Revoked and Suspended are states over the run,
- * not pauses: a pause underneath keeps its reason and its frozen time, and
- * its buttons return when the state lifts. Cancel is admitted on every run
- * that has not ended; Reauthorize lifts a revocation.
+ * not pauses: a pause underneath keeps its reason and its frozen time. A
+ * Revoked run admits Reauthorize and Cancel. A Suspended run, with Workflows
+ * off, admits Cancel and the commands that answer its pause: answering one
+ * only journals, and the run starts nothing until the switch is on. Cancel is
+ * admitted on every run that has not ended.
  */
 export function scriptedWorkflowCommandsAdmitted(
   run: ScriptedWorkflowFoldedRun,
@@ -1117,7 +1162,7 @@ export function scriptedWorkflowCommandsAdmitted(
   // A cancel in progress or a damaged history admits nothing that could start work again.
   if (run.cancel !== undefined || run.conflict !== undefined) return ["cancel"];
   if (overlay === "revoked") return ["reauthorize", "cancel"];
-  if (overlay === "suspended" || run.pause === undefined) return ["cancel"];
+  if (run.pause === undefined) return ["cancel"];
   const buttons = scriptedWorkflowPauseButtons(run.pause.payload.reason, context);
   return buttons.includes("cancel") ? buttons : [...buttons, "cancel"];
 }

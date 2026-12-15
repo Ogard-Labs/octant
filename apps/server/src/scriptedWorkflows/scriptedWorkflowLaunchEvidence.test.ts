@@ -1,11 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeProjectId } from "@octant/contracts";
+import { decodeProjectId, type UtcTimestamp } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
+import { changeProjectLifecycle } from "@octant/domain/project-policy";
 import { WorkThreadProjection } from "../work/workThreadProjection";
 import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
-import { Gate } from "./scriptedTestScript.test-support";
+import { Gate, type ScriptedTestScript } from "./scriptedTestScript.test-support";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
-import { RealWorkflowHost, heldReply } from "./scriptedWorkflowRealHost.test-support";
+import {
+  RealWorkflowHost,
+  heldReply,
+  type RealWorkflowService,
+} from "./scriptedWorkflowRealHost.test-support";
 import { redactScriptedWorkflowValue } from "./scriptedWorkflowRedaction";
 
 /*
@@ -186,10 +192,62 @@ function countTurnReads(host: RealWorkflowHost, requestId: string) {
   return counted;
 }
 
-type Column = "cancel" | "disable" | "switch-off";
+type Column = "cancel" | "disable" | "switch-off" | "archive" | "erasure";
 
-function commit(host: RealWorkflowHost, definitionId: string, runId: string, column: Column): void {
+/** What an erasure column started, so the row's test can wait for it. */
+const erasures = new WeakMap<RealWorkflowHost, Promise<unknown>>();
+const barriers = new WeakMap<RealWorkflowHost, () => void>();
+
+/**
+ * Archives or unarchives the Project in the journal, in the same synchronous
+ * step the Project service commits it with, so a test can land it inside one
+ * of Work's synchronous fence questions.
+ */
+function setProjectLifecycle(host: RealWorkflowHost, lifecycle: "active" | "archived"): void {
+  const persistence = host.boot.persistence;
+  const project = persistence.readProject(decodeProjectId(host.projectId));
+  if (project === undefined) throw new Error("the Project is missing");
+  const next = changeProjectLifecycle(project, lifecycle, new Date().toISOString() as UtcTimestamp);
+  persistence.journal.append({
+    aggregate: { aggregateType: "project", aggregateId: project.id },
+    expectedVersion: project.version,
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: "project.lifecycle-changed@1",
+        eventVersion: 1,
+        correlationId: randomUUID(),
+        actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000001" },
+        occurredAt: new Date().toISOString(),
+        payload: { project: next },
+      },
+    ],
+  });
+}
+
+function commit(
+  host: RealWorkflowHost,
+  definitionId: string,
+  runId: string,
+  column: Column,
+  synchronous = false,
+): void {
   switch (column) {
+    case "archive":
+      setProjectLifecycle(host, "archived");
+      return;
+    case "erasure":
+      // Work's fence questions are synchronous, so a commit inside one can only
+      // raise the barrier the purge raises first; the purge itself runs after.
+      if (synchronous) {
+        barriers.set(
+          host,
+          host.engine.ownership.raiseBarrier({ kind: "project", projectId: host.projectId }),
+        );
+      } else {
+        erasures.set(host, eraseProject(host));
+      }
+      return;
     case "cancel": {
       const outcome = host.engine.driver.command({
         kind: "cancel",
@@ -218,6 +276,13 @@ async function archiveProject(host: RealWorkflowHost): Promise<void> {
     projectId: host.projectId,
     expectedVersion: project.version,
     lifecycle: "archived",
+  });
+}
+
+function eraseProject(host: RealWorkflowHost) {
+  return host.boot.json("/api/host-control/thread-purge", "POST", {
+    scope: { kind: "project", projectId: host.projectId },
+    confirm: true,
   });
 }
 
@@ -955,6 +1020,7 @@ type Row = "before-creation" | "after-creation" | "fence" | "acceptance" | "disp
 interface Cell {
   readonly runId: string;
   readonly definitionId: string;
+  readonly script: ScriptedTestScript;
   readonly held: ReturnType<typeof heldReply>;
   /** Lets whatever the row held go on. */
   readonly release: () => void;
@@ -970,7 +1036,7 @@ async function arrive(host: RealWorkflowHost, row: Row, column: Column): Promise
   let release = () => gate.open();
   const definitionId = host.enable();
   const runId = await host.startRun(definitionId);
-  const now = () => commit(host, definitionId, runId, column);
+  const now = () => commit(host, definitionId, runId, column, row === "acceptance");
   switch (row) {
     case "before-creation":
       gate = holdCreation(host, "before");
@@ -1002,7 +1068,8 @@ async function arrive(host: RealWorkflowHost, row: Row, column: Column): Promise
       });
       break;
   }
-  host.script(runId).agent("triage", { brief: `${MARKER} Label the report.` });
+  const script = host.script(runId);
+  script.agent("triage", { brief: `${MARKER} Label the report.` });
   if (row === "dispatch") {
     await vi.waitFor(() => expect(host.provider.requestsMarked(MARKER)).toHaveLength(1), WAIT);
     now();
@@ -1010,7 +1077,7 @@ async function arrive(host: RealWorkflowHost, row: Row, column: Column): Promise
     await gate.reached;
     now();
   }
-  return { runId, definitionId, held, release: () => release() };
+  return { runId, definitionId, script, held, release: () => release() };
 }
 
 const BEFORE_ACCEPTANCE: ReadonlyArray<Row> = ["before-creation", "after-creation", "fence"];
@@ -1125,4 +1192,222 @@ describe("each of cancel, Disable and switch-off on both sides of creation, the 
     },
     60_000,
   );
+});
+
+// ---------------------------------------------------------------------------
+// Project archive and erasure, with the real policy reading the host's records.
+
+async function realPolicyHost(): Promise<RealWorkflowHost> {
+  const host = await RealWorkflowHost.create();
+  hosts.push(host);
+  host.realPolicy = true;
+  await host.start();
+  return host;
+}
+
+const ALL_ROWS: ReadonlyArray<Row> = [...BEFORE_ACCEPTANCE, "acceptance", ...AFTER_DISPATCH];
+
+describe("Project archive on both sides of each real Work barrier", () => {
+  it.each(ALL_ROWS.map((row) => ({ row })))(
+    "archive at $row",
+    async ({ row }) => {
+      const host = await realPolicyHost();
+      const cell = await arrive(host, row, "archive");
+      cell.release();
+      const { runId } = cell;
+
+      if (AFTER_DISPATCH.includes(row)) {
+        // An already accepted turn runs to its end and is recorded.
+        expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+        await host.settle(runId);
+        expect(host.names(runId)).not.toContain("turn-ended");
+        cell.held.release({ kind: "text", text: "Done." });
+        await waitForEvent(host, runId, "step-settled");
+        expect(eventsNamed(host, runId, "turn-ended")[0]?.payload.outcome).toBe("completed");
+        expect(eventsNamed(host, runId, "step-settled")[0]?.payload.outcome).toBe("done");
+
+        // The next claim is the first to meet the archived Project.
+        // The settled step ends the worker's activation; its replacement replays the step first.
+        await host.settle(runId);
+        const next = host.script(runId);
+        next.agent("triage", { brief: `${MARKER} Label the report.` });
+        next.agent("second", { brief: "[fx:second] Label it again." });
+        await vi.waitFor(
+          () => expect(runOf(host, runId).pause?.payload.reason).toBe("authority-changed"),
+          WAIT,
+        );
+        expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+        expect(host.provider.requests).toHaveLength(1);
+        return;
+      }
+
+      const phase = row === "acceptance" ? "preparation" : "admission";
+      await vi.waitFor(
+        () =>
+          expect(
+            eventsNamed(host, runId, phase === "preparation" ? "turn-ended" : "launch-unsent"),
+          ).toHaveLength(1),
+        WAIT,
+      );
+      await host.settle(runId);
+      if (row === "before-creation") {
+        // Work refuses the thread's creation itself: the claim is unsent on that answer.
+        expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+          proof: "answer",
+          reason: "authority",
+        });
+      } else {
+        expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+          cause: "authority",
+          phase,
+        });
+      }
+      expect(host.provider.requests).toHaveLength(0);
+      expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+      await vi.waitFor(
+        () => expect(runOf(host, runId).pause?.payload.reason).toBe("authority-changed"),
+        WAIT,
+      );
+    },
+    60_000,
+  );
+});
+
+describe("Project erasure on both sides of each real Work barrier", () => {
+  /** What the run and the provider held when the purge found the Project quiet. */
+  function quietState(host: RealWorkflowHost) {
+    return () => {
+      const runId = host.engine.store.projection.runIds()[0];
+      const run = runId === undefined ? undefined : host.engine.store.readRun(runId);
+      return {
+        cause: run?.cancel?.payload.cause,
+        outcome: run?.ended?.payload.outcome,
+        requests: host.provider.requestsMarked(MARKER).length,
+        turnEnds: runId === undefined ? [] : eventsNamed(host, runId, "turn-ended"),
+      };
+    };
+  }
+
+  it.each(ALL_ROWS.map((row) => ({ row })))(
+    "erasure at $row",
+    async ({ row }) => {
+      const host = await realPolicyHost();
+      const quiet: Array<ReturnType<ReturnType<typeof quietState>>> = [];
+      const driver = host.engine.driver;
+      const quiesce = driver.quiesce.bind(driver);
+      vi.spyOn(driver, "quiesce").mockImplementation(async (scope) => {
+        const erasure = await quiesce(scope);
+        quiet.push(quietState(host)());
+        return erasure;
+      });
+      const cell = await arrive(host, row, "erasure");
+      const { runId } = cell;
+      cell.release();
+
+      if (row === "acceptance") {
+        // The barrier stood when Work asked its last question: the turn is refused
+        // before any provider request, and the purge then finds the run quiet.
+        await vi.waitFor(
+          () => expect(eventsNamed(host, runId, "turn-ended")).toHaveLength(1),
+          WAIT,
+        );
+        expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+          phase: "preparation",
+        });
+        expect(host.provider.requests).toHaveLength(0);
+        barriers.get(host)?.();
+        await eraseProject(host);
+      } else {
+        await erasures.get(host);
+      }
+
+      // Cancelled with cause erasure, with the turn stopped by identity once it was out.
+      expect(quiet).toHaveLength(1);
+      expect(quiet[0]).toMatchObject({ cause: "erasure", outcome: "cancelled" });
+      const sent = AFTER_DISPATCH.includes(row);
+      expect(quiet[0]?.requests).toBe(sent ? 1 : 0);
+      if (sent) expect(quiet[0]?.turnEnds[0]?.payload.outcome).toBe("stopped");
+      expect(host.provider.requestsMarked(MARKER)).toHaveLength(sent ? 1 : 0);
+      // Nothing of the Project's workflows is left to read.
+      expect(host.engine.store.projection.runIds()).toEqual([]);
+      expect(host.engine.store.projection.definition(cell.definitionId)).toBeUndefined();
+    },
+    90_000,
+  );
+});
+
+describe("the first new claim after a Project is unarchived", () => {
+  const SOURCE = 'export default workflow({ run: async (w) => { await w.agent("look"); } });\n';
+
+  async function archivedRun(): Promise<{
+    readonly host: RealWorkflowHost;
+    readonly fx: RealWorkflowService;
+    readonly runId: string;
+  }> {
+    const host = await realPolicyHost();
+    const fx = host.workflowService();
+    await fx.write("triage", SOURCE);
+    const enabled = await fx.enableAs(fx.window);
+    if (enabled.status !== "enabled") throw new Error("the enable was refused");
+    const started = await fx.service.start(fx.window, {
+      projectId: host.projectId,
+      name: "triage",
+      input: {},
+      commandId: "start-1",
+    });
+    if (started.status !== "started") throw new Error("the start was refused");
+    await host.engine.driver.idle();
+    setProjectLifecycle(host, "archived");
+    host.script(started.runId).agent("triage", { brief: "[fx:unarchive] Label the report." });
+    await vi.waitFor(
+      () =>
+        expect(host.engine.store.readRun(started.runId)?.pause?.payload.reason).toBe(
+          "authority-changed",
+        ),
+      WAIT,
+    );
+    return { host, fx, runId: started.runId };
+  }
+
+  it("is refused while archived and sends once a Reauthorize approves the Project's new version", async () => {
+    const { host, fx, runId } = await archivedRun();
+    expect(host.provider.requests).toHaveLength(0);
+
+    // An archived Project is a fact no approval can hold.
+    const archivedSheet = fx.service.revision(fx.window, runId);
+    expect(archivedSheet.status).toBe("found");
+    const whileArchived = fx.service.command(fx.window, {
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-archived",
+      pausedAt: runOf(host, runId).pause?.version ?? 0,
+      revisionId: archivedSheet.status === "found" ? archivedSheet.revisionId : "",
+      factsDigest:
+        archivedSheet.status === "found" && archivedSheet.current.status === "read"
+          ? archivedSheet.current.factsDigest
+          : "",
+    });
+    expect(whileArchived).toMatchObject({ status: "refused", reason: "project-inactive" });
+
+    setProjectLifecycle(host, "active");
+    const sheet = fx.service.revision(fx.window, runId);
+    if (sheet.status !== "found" || sheet.current.status !== "read") {
+      throw new Error("the sheet has no facts to approve");
+    }
+    const outcome = fx.service.command(fx.window, {
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-active",
+      pausedAt: runOf(host, runId).pause?.version ?? 0,
+      revisionId: sheet.revisionId,
+      factsDigest: sheet.current.factsDigest,
+    });
+
+    expect(outcome.status).toBe("done");
+    await vi.waitFor(
+      () => expect(host.provider.requestsMarked("[fx:unarchive]")).toHaveLength(1),
+      WAIT,
+    );
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+  }, 90_000);
 });

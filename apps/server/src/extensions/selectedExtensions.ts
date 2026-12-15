@@ -85,6 +85,14 @@ export type SelectedExtensionResolver = (input: {
       readonly context: ReadonlyArray<ProviderContextBlock>;
       /** The selected MCP servers' tools; absent when no selection offers any. */
       readonly tools?: AppManagedToolSet;
+      /**
+       * Whether every extension this result resolved is still installed,
+       * trusted and enabled, read from the catalog now and synchronously. A
+       * caller whose admission waits for something other than the resolver,
+       * as a workflow's does, asks it where it admits. Absent when nothing
+       * the result holds can be checked.
+       */
+      readonly stillEffective?: () => boolean;
     }
   | { readonly kind: "unavailable"; readonly message: string }
 >;
@@ -121,6 +129,8 @@ export function createSelectedExtensionResolver(options: {
   readonly currentEffectiveState?: (
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
+  /** The catalog as it is now, without reconciling, for `stillEffective`'s standalone skills. */
+  readonly currentSnapshot?: () => ExtensionSnapshot;
   /**
    * How an installed MCP server is reached, read from its verified package.
    * Absent, no server counts as reached over an address, so a server thread
@@ -301,6 +311,17 @@ export function createSelectedExtensionResolver(options: {
       );
       const scopedSelections = [...named, ...placedStanding];
       if (scopedSelections.length === 0) return { kind: "resolved", context: [] };
+      const stillEffective = stillEffectiveCheck({
+        selections: scopedSelections,
+        effective: effectiveSnapshot,
+        ...(options.currentEffectiveState === undefined
+          ? {}
+          : { current: options.currentEffectiveState }),
+        ...(options.currentSnapshot === undefined
+          ? {}
+          : { currentSnapshot: options.currentSnapshot }),
+      });
+      const withCheck = stillEffective === undefined ? {} : { stillEffective };
       const codeBindings = new Map<string, CodeToolSet>();
       for (const selection of scopedSelections) {
         if (selection.kind !== "plugin") continue;
@@ -372,7 +393,7 @@ export function createSelectedExtensionResolver(options: {
         return unavailable("Selected skill instructions are unavailable.");
       }
       if (composed.tools.length === 0) {
-        return { kind: "resolved", context: composed.providerContext };
+        return { kind: "resolved", context: composed.providerContext, ...withCheck };
       }
       if (options.carriesAppManagedTools?.(thread) !== true) {
         return unavailable(
@@ -416,11 +437,110 @@ export function createSelectedExtensionResolver(options: {
             : Promise.resolve({ result: { error: "extension-tool-not-selected" }, isError: true }),
       };
       delivered = true;
-      return { kind: "resolved", context: composed.providerContext, tools };
+      return { kind: "resolved", context: composed.providerContext, tools, ...withCheck };
     } catch {
       return unavailable("Selected extension could not be verified.");
     } finally {
       if (!delivered) await Promise.allSettled(codeSets.map((set) => set.close()));
+    }
+  };
+}
+
+interface PlannedPackage {
+  readonly packageId: string;
+  readonly extensionId: string;
+  readonly version: string;
+  readonly digest: string;
+  readonly components: ReadonlyArray<string>;
+}
+
+/**
+ * The check behind `stillEffective`: every plugin package the selections
+ * resolved is still in the catalog with the digest, version and extension it
+ * had, with the selected components effective,
+ * and every standalone skill is still there at its digest and effective. A
+ * trust change, a disabled component and a removed package each fail it, and
+ * a catalog that cannot be read fails it too.
+ */
+function stillEffectiveCheck(input: {
+  readonly selections: ReadonlyArray<ExtensionSelection>;
+  readonly effective: ExtensionEffectiveSnapshot;
+  readonly current?: (query: ExtensionEffectiveStateQuery) => ExtensionEffectiveSnapshot;
+  readonly currentSnapshot?: () => ExtensionSnapshot;
+}): (() => boolean) | undefined {
+  const { effective, current, currentSnapshot } = input;
+  const packages = current === undefined ? [] : input.selections.flatMap(planned);
+  function planned(selection: ExtensionSelection): PlannedPackage[] {
+    if (selection.kind !== "plugin") return [];
+    const pkg = effective.packages.find(
+      (candidate) => String(candidate.packageId) === String(selection.packageId),
+    );
+    if (pkg === undefined) return [];
+    const components =
+      selection.componentId === undefined
+        ? pkg.components
+            .filter((component) => component.effectiveState.kind === "effective")
+            .map((component) => String(component.component.id))
+        : [String(selection.componentId)];
+    return [
+      {
+        packageId: String(pkg.packageId),
+        extensionId: String(pkg.extensionId),
+        version: pkg.version,
+        digest: pkg.digest,
+        components,
+      },
+    ];
+  }
+  const skills =
+    currentSnapshot === undefined
+      ? []
+      : input.selections.flatMap((selection) =>
+          selection.kind === "skill"
+            ? [{ id: String(selection.skillId), digest: String(selection.packageDigest) }]
+            : [],
+        );
+  if (packages.length === 0 && skills.length === 0) return undefined;
+  return () => {
+    try {
+      if (packages.length > 0 && current !== undefined) {
+        const latest = current({ scope: effective.scope });
+        for (const expected of packages) {
+          const candidate = latest.packages.find(
+            (value) => String(value.packageId) === expected.packageId,
+          );
+          if (
+            candidate === undefined ||
+            String(candidate.extensionId) !== expected.extensionId ||
+            candidate.version !== expected.version ||
+            candidate.digest !== expected.digest
+          ) {
+            return false;
+          }
+          for (const id of expected.components) {
+            const state = candidate.components.find((value) => String(value.component.id) === id);
+            if (state?.effectiveState.kind !== "effective") return false;
+          }
+        }
+      }
+      if (skills.length > 0 && currentSnapshot !== undefined) {
+        const latest = currentSnapshot();
+        for (const skill of skills) {
+          const entry = latest.skills?.find(
+            (value) => String(value.skill.qualifiedId) === skill.id,
+          );
+          if (
+            entry === undefined ||
+            String(entry.skill.digest) !== skill.digest ||
+            entry.effectiveState.kind !== "effective"
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    } catch {
+      return false;
     }
   };
 }

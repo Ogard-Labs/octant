@@ -886,7 +886,7 @@ describe("scripted workflow run driver", () => {
     expect(first.repeated).toBe(false);
     expect(h.driver.startRun({ ...agent, input: { ticket: 2 } })).toEqual({
       status: "refused",
-      reason: "command-id-reused",
+      reason: "key-reused",
     });
     expect(h.driver.startRun(agent)).toEqual({
       status: "started",
@@ -941,7 +941,7 @@ describe("scripted workflow run driver", () => {
     expect(h.host.activations.current(unclaimed)).toBeUndefined();
 
     // Every answer to the pause is refused; only Cancel is admitted.
-    for (const kind of ["continue", "retry", "run-again", "reauthorize"] as const) {
+    for (const kind of ["continue", "retry", "run-again"] as const) {
       expect(
         h.driver.command({
           kind,
@@ -952,6 +952,17 @@ describe("scripted workflow run driver", () => {
         }),
       ).toEqual({ status: "refused", reason: "not-admitted" });
     }
+    expect(
+      h.driver.command({
+        kind: "reauthorize",
+        runId: paused,
+        commandId: "reauthorize-1",
+        principal: PERSON,
+        pausedAt: pauseVersion(h, paused),
+        revisionId: String(h.run(paused).started.revisionId),
+        factsDigest: DIGEST,
+      }),
+    ).toEqual({ status: "refused", reason: "not-admitted" });
     expect(h.receiver.sends).toHaveLength(sends);
 
     for (const [runId, commandId] of [
@@ -964,5 +975,61 @@ describe("scripted workflow run driver", () => {
     }
     expect(h.names(unclaimed)).not.toContain("launch-claimed");
     expect(h.receiver.sends).toHaveLength(sends);
+  });
+});
+
+describe("a start that meets a switch or a stop after its caller checked", () => {
+  const start = (h: ScriptedTestHarness, definitionId: string, commandId = "start-1") =>
+    h.driver.startRun({
+      definitionId,
+      input: {},
+      origin: "person",
+      commandId,
+      principal: PERSON,
+    });
+
+  it("refuses a new start while Workflows is off, and still answers a repeat with its first outcome", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    const first = start(h, definitionId);
+    if (first.status !== "started") throw new Error("the start was refused");
+    h.policy.on = false;
+
+    expect(start(h, definitionId, "start-2")).toEqual({
+      status: "refused",
+      reason: "workflows-off",
+    });
+    expect(start(h, definitionId)).toEqual({
+      status: "started",
+      runId: first.runId,
+      repeated: true,
+    });
+    expect(h.store.projection.runIds()).toEqual([first.runId]);
+  });
+
+  it("answers a repeat with its first outcome after the workflow was disabled", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    const first = start(h, definitionId);
+    if (first.status !== "started") throw new Error("the start was refused");
+    h.disable(definitionId);
+
+    expect(start(h, definitionId)).toEqual({
+      status: "started",
+      runId: first.runId,
+      repeated: true,
+    });
+    expect(start(h, definitionId, "start-2")).toEqual({ status: "refused", reason: "not-enabled" });
+  });
+
+  it("starts no worker for a run it admits after the host stopped", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    h.driver.close();
+
+    expect(start(h, definitionId).status).toBe("started");
+    await h.driver.idle();
+
+    expect(h.host.activations.started).toHaveLength(0);
   });
 });

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,24 +8,40 @@ import { text } from "node:stream/consumers";
 import {
   decodeBindingReceiptId,
   decodeProjectCommandResult,
+  decodeProjectId,
+  decodeProviderInstanceId,
   LOCAL_HOST_ID,
   type WorkTurnState,
 } from "@octant/contracts";
+import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
 import {
   SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
   type ScriptedWorkflowLevel,
+  type ScriptedWorkflowPrincipal,
 } from "@octant/contracts/scripted-workflows";
 import { Effect } from "effect";
 import { deterministicUuid } from "../deterministicUuid";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_CAPABILITY_ECHO_TOOL_NAME } from "../providers/openAiToolEncoding";
+import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
+import {
+  readDeviceAccessLevel,
+  readDeviceApprovedByPerson,
+  readDeviceRegistration,
+} from "../persistence/remoteAccessProjection";
 import { startOctantServer, type ServeOptions } from "../server";
 import {
   createScriptedWorkflowWorkLaunchPort,
   scriptedWorkflowWorkPredecessorHolds,
 } from "./scriptedWorkflowAgentLaunchPort";
+import {
+  createScriptedWorkflowLiveFacts,
+  readScriptedWorkflowAuthorityFacts,
+  scriptedWorkflowFactsDigest,
+  type ScriptedWorkflowAuthorityFactSources,
+} from "./scriptedWorkflowAuthorityFacts";
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
   wakeScriptedWorkflowRunsOnWorkTurns,
@@ -36,7 +52,19 @@ import {
   type ScriptedWorkflowErasureScope,
   type ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
+import { createScriptedWorkflowPolicy } from "./scriptedWorkflowPolicy";
 import { ScriptedWorkflowRunDriver } from "./scriptedWorkflowRunDriver";
+import {
+  ScriptedWorkflowService,
+  createScriptedWorkflowApproval,
+  type ScriptedWorkflowServiceOptions,
+} from "./scriptedWorkflowService";
+import {
+  ScriptedWorkflowDefinitions,
+  type ScriptedWorkflowEnableChoices,
+  type ScriptedWorkflowEnableOutcome,
+} from "./scriptedWorkflowDefinitions";
+import { createRemoteDevicePrincipal, type ClientPrincipal } from "../clientPrincipal";
 import {
   FakeActivations,
   ScriptedTestPolicy,
@@ -240,6 +268,7 @@ export interface RealWorkflowEngine {
   readonly ownership: ScriptedWorkflowOwnership;
   readonly driver: ScriptedWorkflowRunDriver;
   readonly activations: FakeActivations;
+  readonly policy: ScriptedWorkflowPolicy;
 }
 
 export interface RealWorkflowBoot {
@@ -268,6 +297,16 @@ export class RealWorkflowHost {
   readonly startupLog: string[] = [];
   /** How long a purge waits for runs to go quiet; the engine's own bound when unset. */
   quiesceTimeoutMs: number | undefined;
+  /**
+   * Opt in before `start()`: the engine runs the real policy and the real
+   * live-fact reader over this host's own Project, provider and device records,
+   * and every Enable records the facts as read from them. The test policy's
+   * switch and limits still apply, as the person's settings would.
+   */
+  realPolicy = false;
+  /** Owner devices the host honors as its person, as the hub and a spoke's owner lists would. */
+  readonly ownerDevices = new Set<string>();
+  #sources: ScriptedWorkflowAuthorityFactSources | undefined;
   #boot: RealWorkflowBoot | undefined;
   #setUp = false;
   #uuidCounter = 0;
@@ -330,11 +369,40 @@ export class RealWorkflowHost {
       });
       // The state machine's test policy, with the predecessor rule read from Work's own turns.
       const predecessorHolds = scriptedWorkflowWorkPredecessorHolds(host.work);
-      const policy: ScriptedWorkflowPolicy = {
-        ...base,
-        predecessorHolds: (run, claim, phase) =>
-          base.predecessor && predecessorHolds(run, claim, phase),
-      };
+      const sources = this.realPolicy ? this.#factSources(host, persistence) : undefined;
+      this.#sources = sources;
+      const refusesUnattended = (providerInstanceId: string) =>
+        personalSignInRefusals(
+          persistence?.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
+        )?.refusesUnattendedRuns !== undefined;
+      const policy: ScriptedWorkflowPolicy =
+        sources === undefined
+          ? {
+              ...base,
+              predecessorHolds: (run, claim, phase) =>
+                base.predecessor && predecessorHolds(run, claim, phase),
+            }
+          : createScriptedWorkflowPolicy({
+              settings: () => ({
+                switchedOn: base.on,
+                resumeAtResetByDefault: base.resumeAtReset,
+                limits: {
+                  activeRuns: base.activeRuns,
+                  stepsPerRun: base.stepsPerRun,
+                  stepsMaximum: base.stepsMaximum,
+                  agentTurnsPerRun: base.agentTurnsPerRun,
+                  agentTurnsMaximum: base.agentTurnsMaximum,
+                  scriptSeconds: 30,
+                },
+              }),
+              facts: createScriptedWorkflowLiveFacts({ ...sources, store }),
+              store,
+              platformSupported: () => true,
+              providerRefusesUnattended: refusesUnattended,
+              predecessorHolds: (run, claim, phase) =>
+                base.predecessor && predecessorHolds(run, claim, phase),
+              ingestionRecorded: () => base.ingestion,
+            });
       const ownership = new ScriptedWorkflowOwnership({ store, policy });
       const activations = new FakeActivations();
       let driver: ScriptedWorkflowRunDriver | undefined;
@@ -353,14 +421,26 @@ export class RealWorkflowHost {
         launch,
         activations,
         uuid,
-        approval: (run) => ({
-          snapshot: snapshotFor(run.started.runLevel, this.providerInstanceId),
-          factsDigest: DIGEST,
-          approvalDigest: DIGEST,
-        }),
+        approval:
+          sources === undefined
+            ? (run) => {
+                const approved = this.#approvedFacts(run.started.runLevel, { kind: "local-user" });
+                return {
+                  status: "approved" as const,
+                  snapshot: approved.snapshot,
+                  factsDigest: approved.factsDigest,
+                  approvalDigest: DIGEST,
+                };
+              }
+            : createScriptedWorkflowApproval({
+                sources,
+                store,
+                providerRefusesUnattended: refusesUnattended,
+                platformSupported: () => true,
+              }),
         ...(this.quiesceTimeoutMs === undefined ? {} : { quiesceTimeoutMs: this.quiesceTimeoutMs }),
       });
-      engine = { host, store, ownership, driver, activations };
+      engine = { host, store, ownership, driver, activations, policy };
       const woken = driver;
       const unsubscribe = wakeScriptedWorkflowRunsOnWorkTurns({
         journal: host.journal,
@@ -457,6 +537,14 @@ export class RealWorkflowHost {
       await this.#setUpProject(json);
       this.#setUp = true;
     }
+    if (this.realPolicy) {
+      // Discovery records the provider's catalog when the person, or a turn, first checks it.
+      await json("/api/providers/commands", "POST", {
+        kind: "probe-provider",
+        instanceId: this.providerInstanceId,
+      });
+      await this.#awaitCatalog(persistence);
+    }
     return boot;
   }
 
@@ -512,11 +600,16 @@ export class RealWorkflowHost {
   }
 
   /** Enables a workflow at `level` on the fixture model; returns its definition id. */
-  enable(name = "triage", level: ScriptedWorkflowLevel = "auto"): string {
+  enable(
+    name = "triage",
+    level: ScriptedWorkflowLevel = "auto",
+    principal: ScriptedWorkflowPrincipal = { kind: "local-user" },
+  ): string {
+    const approved = this.#approvedFacts(level, principal);
     const store = this.engine.store;
-    const definitionId = deterministicUuid(
-      `scripted-workflow-definition:${this.projectId}:${name}`,
-    );
+    const definitionId =
+      store.projection.definitionIdByName(this.projectId, name) ??
+      deterministicUuid(`scripted-workflow-definition:${this.projectId}:${name}`);
     const prior = store.projection.definition(definitionId);
     store.append(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definitionId, prior?.version ?? 0, [
       {
@@ -530,15 +623,79 @@ export class RealWorkflowHost {
           source: "export default workflow({ run: async () => null })",
           declaration: { concurrency: 1 },
           declarationDigest: digestOfArgs({ concurrency: 1 }),
-          snapshot: snapshotFor(level, this.providerInstanceId),
-          factsDigest: DIGEST,
+          snapshot: approved.snapshot,
+          factsDigest: approved.factsDigest,
           approvalDigest: DIGEST,
-          authorizationEpoch: (prior?.epoch ?? 0) + 1,
-          principal: { kind: "local-user" },
+          // The first Enable is epoch 1; a later one keeps the epoch Disable raised.
+          authorizationEpoch: prior?.epoch ?? 1,
+          principal,
         },
       },
     ]);
     return definitionId;
+  }
+
+  /**
+   * The snapshot an approval records: the facts as the real reader reads them
+   * from this host's records when the real policy is on, else the test policy's
+   * stand-in.
+   */
+  #approvedFacts(level: ScriptedWorkflowLevel, principal: ScriptedWorkflowPrincipal) {
+    const snapshot = snapshotFor(level, this.providerInstanceId);
+    if (this.#sources === undefined) return { snapshot, factsDigest: DIGEST };
+    const read = readScriptedWorkflowAuthorityFacts(this.#sources, {
+      projectId: this.projectId,
+      principal,
+      level,
+      snapshot,
+    });
+    if (read.status !== "read") throw new Error(`facts unreadable: ${read.source}`);
+    const factsDigest = scriptedWorkflowFactsDigest(read.facts);
+    if (factsDigest === undefined) throw new Error("facts are not JSON data");
+    return { snapshot: { ...snapshot, facts: { ...read.facts } }, factsDigest };
+  }
+
+  /** The real reader needs the provider's catalog to list the fixture model, as discovery records it. */
+  async #awaitCatalog(persistence: PersistenceService): Promise<void> {
+    const instanceId = decodeProviderInstanceId(this.providerInstanceId);
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const models = persistence.readProviderCatalog?.(instanceId)?.models ?? [];
+      if (models.some(({ id }) => String(id) === FIXTURE_MODEL)) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("The fixture provider's catalog never listed the model.");
+  }
+
+  /** The sources the real reader reads, for a test that builds a reader of its own. */
+  get factSources(): ScriptedWorkflowAuthorityFactSources {
+    if (this.#sources === undefined) throw new Error("The real policy is not on.");
+    return this.#sources;
+  }
+
+  #factSources(
+    host: ScriptedWorkflowHost,
+    persistence: PersistenceService | undefined,
+  ): ScriptedWorkflowAuthorityFactSources {
+    if (persistence === undefined) throw new Error("The host has no persistence yet.");
+    const connection = persistence.connection;
+    return {
+      hostId: () => String(LOCAL_HOST_ID),
+      readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
+      readProviderInstance: (providerInstanceId) =>
+        persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
+      offeredModelIds: (providerInstanceId) =>
+        persistence
+          .readProviderCatalog?.(decodeProviderInstanceId(providerInstanceId))
+          ?.models.map(({ id }) => String(id)),
+      device: {
+        registrationCurrent: (deviceId) =>
+          isDeviceRegistrationCurrent(readDeviceRegistration(connection, deviceId), Date.now()),
+        pairedByPerson: (deviceId) => readDeviceApprovedByPerson(connection, deviceId),
+        accessLevel: (deviceId) => readDeviceAccessLevel(connection, deviceId),
+        ownerDeviceActsAsPerson: (deviceId) => this.ownerDevices.has(deviceId),
+      },
+      readThread: (threadId) => host.work.readThread(threadId),
+    };
   }
 
   /** Disable: a new epoch, so every run of the definition is Revoked. */
@@ -552,6 +709,15 @@ export class RealWorkflowHost {
         payload: { definitionId, authorizationEpoch: prior.epoch + 1 },
       },
     ]);
+  }
+
+  /**
+   * The workflow service over this boot's engine and the real device tables,
+   * with a real `.octant/workflows` folder in the Project. Needs the real
+   * policy: the service reads the same facts the fence does.
+   */
+  workflowService(options: Partial<ScriptedWorkflowServiceOptions> = {}): RealWorkflowService {
+    return new RealWorkflowService(this, options);
   }
 
   /** Starts and admits a run from the page; returns its id. */
@@ -601,4 +767,171 @@ function snapshotFor(level: ScriptedWorkflowLevel, providerInstanceId: string) {
     models: {},
     facts: { projectActive: true },
   };
+}
+
+/** A device's principal as a route would build it, admitted as the host's person unless said otherwise. */
+export function devicePrincipal(
+  deviceId: string,
+  options: {
+    readonly admittedBy?: "host-person" | "hub-roster";
+    readonly accessLevel?: "approve-and-steer" | "read-only";
+    readonly origin?: string;
+  } = {},
+): ClientPrincipal {
+  return createRemoteDevicePrincipal({
+    hostId: "local" as never,
+    deviceId: deviceId as never,
+    credentialGeneration: 1,
+    origin: options.origin ?? "https://octant.invalid",
+    protocolVersion: 1,
+    capabilityDigest: "b".repeat(64),
+    sessionId: randomUUID() as never,
+    admittedBy: options.admittedBy ?? "host-person",
+    ...(options.accessLevel === undefined ? {} : { accessLevel: options.accessLevel }),
+  });
+}
+
+/** The service on a real host, with the file port, describe and Project hold the tests steer. */
+export class RealWorkflowService {
+  readonly service: ScriptedWorkflowService;
+  readonly definitions: ScriptedWorkflowDefinitions;
+  readonly describeCalls: string[] = [];
+  /** Runs in the middle of a describe: a slow Enable in which the world can change. */
+  duringDescribe: (() => void) | undefined;
+  /** Projects the test window holds. */
+  readonly held = new Set<string>();
+  readonly choices: ScriptedWorkflowEnableChoices;
+  readonly #host: RealWorkflowHost;
+  #uuid = 0;
+
+  constructor(host: RealWorkflowHost, options: Partial<ScriptedWorkflowServiceOptions>) {
+    this.#host = host;
+    this.held.add(host.projectId);
+    this.choices = {
+      level: "auto",
+      defaultModel: { providerInstanceId: host.providerInstanceId, model: FIXTURE_MODEL },
+      models: {},
+    };
+    const engine = host.engine;
+    this.definitions = new ScriptedWorkflowDefinitions({
+      store: engine.store,
+      ownership: engine.ownership,
+      projectRoot: () => join(host.directory, "project"),
+      describe: async (source) => {
+        this.describeCalls.push(source);
+        this.duringDescribe?.();
+        return { status: "described", declaration: { concurrency: 1 } };
+      },
+      switchedOn: () => host.policy.on,
+      platformSupported: () => true,
+      facts: host.factSources,
+      providerRefusesUnattended: () => false,
+      uuid: () => deterministicUuid(`real-service-uuid:${host.directory}:${(this.#uuid += 1)}`),
+    });
+    this.service = new ScriptedWorkflowService({
+      store: engine.store,
+      driver: engine.driver,
+      definitions: this.definitions,
+      facts: host.factSources,
+      windowHoldsProject: (windowId, projectId) =>
+        windowId === host.windowId && this.held.has(projectId),
+      switchedOn: () => host.policy.on,
+      ...options,
+    });
+  }
+
+  get projectId(): string {
+    return this.#host.projectId;
+  }
+
+  /** The person's window: it holds the Project unless `held` says otherwise. */
+  get window(): ClientPrincipal {
+    return { kind: "local-window", windowId: this.#host.windowId, capabilityGeneration: 0 };
+  }
+
+  async write(name: string, text: string): Promise<void> {
+    const folder = join(this.#host.directory, "project", ".octant", "workflows");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, `${name}.ts`), text);
+  }
+
+  /** Review then Enable, as the person's sheet does, by `principal`. */
+  async enableAs(
+    principal: ClientPrincipal,
+    name = "triage",
+    commandId: string = randomUUID(),
+  ): Promise<
+    ScriptedWorkflowEnableOutcome | { readonly status: "refused"; readonly reason: string }
+  > {
+    const scripted =
+      principal.kind === "local-window"
+        ? ({ kind: "local-user" } as const)
+        : ({ kind: "remote-device", deviceId: String(principal.deviceId) } as const);
+    const review = await this.definitions.review(this.#host.projectId, name, {
+      principal: scripted,
+      choices: this.choices,
+    });
+    if (
+      review.status !== "reviewed" ||
+      review.declaration.status !== "described" ||
+      review.facts.status !== "read"
+    ) {
+      throw new Error("the sheet shows nothing to enable");
+    }
+    return this.service.enable(principal, {
+      projectId: this.#host.projectId,
+      name,
+      sourceDigest: review.file.digest,
+      declarationDigest: review.declaration.digest,
+      factsDigest: review.facts.factsDigest,
+      choices: this.choices,
+      commandId,
+    });
+  }
+}
+
+/** A device the host's person paired, current and at Full, as the device tables record it. */
+export function pairDevice(host: RealWorkflowHost, deviceId: string): void {
+  const connection = host.boot.persistence.connection;
+  const now = new Date();
+  connection
+    .prepare(
+      `INSERT INTO remote_device_projection (
+        device_id, host_id, device_key_fingerprint, device_public_key, device_label,
+        origin, protocol_floor, credential_generation, created_at, expires_at, last_seen_at, state
+      ) VALUES (?, 'host', ?, 'key', 'Phone', 'https://phone.example', 1, 1, ?, ?, ?, 'active')`,
+    )
+    .run(
+      deviceId,
+      "b".repeat(64),
+      now.toISOString(),
+      new Date(now.getTime() + 86_400_000).toISOString(),
+      now.toISOString(),
+    );
+  connection
+    .prepare(
+      `INSERT INTO remote_security_audit_projection (
+        event_kind, host_id, device_id, protocol_version, credential_generation,
+        source_class, result_category, reason_code, correlation_id, occurred_at
+      ) VALUES ('device-approved', 'host', ?, 1, 1, 'loopback', 'accepted', 'user-approved', ?, ?)`,
+    )
+    .run(deviceId, randomUUID(), now.toISOString());
+}
+
+export function setDeviceLevel(host: RealWorkflowHost, deviceId: string, level: string): void {
+  host.boot.persistence.connection
+    .prepare(
+      `INSERT INTO remote_device_access_level_projection (device_id, host_id, access_level, changed_at)
+       VALUES (?, 'host', ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET access_level = excluded.access_level`,
+    )
+    .run(deviceId, level, new Date().toISOString());
+}
+
+export function revokeDevice(host: RealWorkflowHost, deviceId: string): void {
+  host.boot.persistence.connection
+    .prepare(
+      "UPDATE remote_device_projection SET state = 'revoked', revoked_at = ?, revoked_reason = 'test' WHERE device_id = ?",
+    )
+    .run(new Date().toISOString(), deviceId);
 }

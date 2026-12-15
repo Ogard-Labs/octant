@@ -3265,6 +3265,15 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 136,
+    name: "accept_scripted_workflow_settings",
+    // Changes no table. The shell settings gain the workflow switch and its
+    // limits, and an older build's settings decoder refuses unknown fields;
+    // advancing the version makes that build refuse the store instead of
+    // failing to read the saved settings.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 137,
     name: "create_work_turn_projection_snapshot",
     // The in-memory Work turn projection as it stood at a journal sequence, so
     // a start replays only the Work rows after it. Disposable: deleting the row

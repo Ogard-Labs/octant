@@ -1,0 +1,466 @@
+import { randomUUID } from "node:crypto";
+import { homedir, tmpdir } from "node:os";
+import {
+  decodeProjectId,
+  decodeProviderInstanceId,
+  decodeWindowId,
+  LOCAL_HOST_ID,
+  type ProjectId,
+  type ShellSettings,
+  type WindowId,
+} from "@octant/contracts";
+import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
+import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workflow-policy";
+import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
+import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
+import type { ExtensionProcessPort } from "../extensions/extensionSupervisor";
+import type { Journal } from "../persistence/journal";
+import type { PersistenceService } from "../persistence/persistenceService";
+import {
+  readDeviceAccessLevel,
+  readDeviceApprovedByPerson,
+  readDeviceRegistration,
+} from "../persistence/remoteAccessProjection";
+import type { PersonDevices } from "../remote/personDevices";
+import {
+  describeScriptedWorkflow,
+  ScriptedWorkflowActivations,
+  SCRIPTED_WORKFLOW_REAL_TIMERS,
+  type ScriptedWorkflowTimers,
+} from "./scriptedWorkflowActivations";
+import {
+  createScriptedWorkflowWorkLaunchPort,
+  scriptedWorkflowWorkPredecessorHolds,
+} from "./scriptedWorkflowAgentLaunchPort";
+import {
+  createScriptedWorkflowLiveFacts,
+  type ScriptedWorkflowAuthorityFactSources,
+} from "./scriptedWorkflowAuthorityFacts";
+import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
+import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
+import {
+  wakeScriptedWorkflowRunsOnWorkTurns,
+  type ScriptedWorkflowAttachment,
+  type ScriptedWorkflowHost,
+} from "./scriptedWorkflowHost";
+import { ScriptedWorkflowOwnership } from "./scriptedWorkflowOwnership";
+import { createScriptedWorkflowPolicy } from "./scriptedWorkflowPolicy";
+import {
+  ScriptedWorkflowRunDriver,
+  type ScriptedWorkflowRecovery,
+} from "./scriptedWorkflowRunDriver";
+import {
+  readScriptedWorkflowSettings,
+  type ScriptedWorkflowSettings,
+} from "./scriptedWorkflowSettings";
+import { createScriptedWorkflowApproval, ScriptedWorkflowService } from "./scriptedWorkflowService";
+import {
+  resolveScriptedWorkflowRuntime,
+  ScriptedWorkflowWorkerLauncher,
+  sharedTemporaryRoots,
+  type ScriptedWorkflowRuntimeResolution,
+} from "./scriptedWorkflowWorkerLauncher";
+import {
+  developmentElectronBinary,
+  scriptedWorkflowWorkerBuilt,
+  scriptedWorkflowWorkerEntryPoint,
+} from "./scriptedWorkflowWorkerRuntime";
+
+/*
+ * The workflow engine as the host runs it: one instance per host, built from
+ * the host's own Project, provider, device and Work records. Building it is
+ * inert: no worker starts, and no run is admitted, while Workflows is off.
+ * The switch only suspends. A switch-off stops the running workers, and a
+ * switch-on recovers every run, so a queued run is admitted again.
+ */
+
+/** The longest one timer waits; a longer wait re-arms itself when it fires. */
+const LONGEST_TIMER_MS = 2 ** 30;
+/** A timer never fires sooner than this after it was armed, so a due deadline cannot spin. */
+const SHORTEST_TIMER_MS = 250;
+/** A timed recovery that keeps failing is tried this many times in a row, then left to the next wake. */
+const TIMED_RECOVERY_RETRIES = 5;
+
+export interface ScriptedWorkflowEngineDependencies {
+  readonly persistence: Pick<
+    PersistenceService,
+    | "connection"
+    | "dataDirectory"
+    | "readProject"
+    | "readProjects"
+    | "readProviderInstance"
+    | "readProviderCatalog"
+    | "readShellSettings"
+  >;
+  readonly personDevices: Pick<PersonDevices, "ownerDeviceActsAsPerson">;
+  /** Whether the window's workspace holds the Project, as every route's own check asks. */
+  readonly windowHoldsProject: (
+    windowId: WindowId,
+    projectId: ProjectId,
+    mode: "work" | "code",
+  ) => boolean;
+  /** The settings as stored, or the defaults. */
+  readonly readSettings: () => ShellSettings;
+  readonly platform?: NodeJS.Platform;
+  /** Tests supply a process port and a runtime; a host takes its own. */
+  readonly processPort?: ExtensionProcessPort;
+  readonly runtime?: ScriptedWorkflowRuntimeResolution;
+  readonly workerEntryPoint?: string;
+  readonly timers?: ScriptedWorkflowTimers;
+  readonly log?: (message: string, error?: unknown) => void;
+}
+
+export interface ScriptedWorkflowEngine {
+  readonly attachment: ScriptedWorkflowAttachment;
+  readonly service: ScriptedWorkflowService;
+  readonly driver: ScriptedWorkflowRunDriver;
+  readonly activations: ScriptedWorkflowActivations;
+  readonly launcher: ScriptedWorkflowWorkerLauncher;
+}
+
+/**
+ * Follows the person's switch and active-run limit: a change of the switch
+ * from one answer to the other runs `changed` once, and a higher limit with
+ * the switch on runs `limitRaised`, because queued runs may fit now and
+ * nothing else would look at them until a run starts or ends. Both are read
+ * from the settings at the moment a `shell.settings-replaced` commits, so a
+ * settings change that moves neither does nothing.
+ */
+export function followScriptedWorkflowSwitch(options: {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly switchedOn: () => boolean;
+  readonly activeLimit: () => number;
+  readonly changed: (switchedOn: boolean) => Promise<void>;
+  readonly limitRaised: () => Promise<void>;
+  readonly failed: (error: unknown) => void;
+}): () => void {
+  let last = options.switchedOn();
+  let lastLimit = options.activeLimit();
+  // Changes run one after another, so an off then an on never overlap.
+  let queue: Promise<void> = Promise.resolve();
+  return options.subscribe(() => {
+    const now = options.switchedOn();
+    const limit = options.activeLimit();
+    const raised = limit > lastLimit;
+    lastLimit = limit;
+    if (now !== last) {
+      last = now;
+      queue = queue.then(() => options.changed(now)).catch(options.failed);
+    } else if (now && raised) {
+      queue = queue.then(() => options.limitRaised()).catch(options.failed);
+    }
+  });
+}
+
+/** A host's settings changes, from the journal's committed appends. */
+export function subscribeToSettingsReplaced(
+  journal: Pick<Journal, "subscribeCommitted">,
+): (listener: () => void) => () => void {
+  return (listener) =>
+    journal.subscribeCommitted((append) => {
+      if (append.events.some((event) => event.eventName === "shell.settings-replaced")) listener();
+    });
+}
+
+/**
+ * The host's own timers for the runs the driver asked to look at again. A
+ * timer that fires recovers its run; one whose recovery fails is tried again
+ * after the retry delay, a bounded number of times, because the driver tells
+ * the host about a wait only when a recovery finishes and a failed one would
+ * otherwise leave the run stalled until something else woke it.
+ */
+export function armScriptedWorkflowWakeTimers(options: {
+  readonly timers: ScriptedWorkflowTimers;
+  readonly recover: (runId: string) => Promise<unknown>;
+  readonly log: (message: string, error?: unknown) => void;
+}): {
+  readonly arm: (runId: string, recovery: ScriptedWorkflowRecovery) => void;
+  readonly stop: () => void;
+} {
+  const cancels = new Map<string, () => void>();
+  /** Consecutive failed timed recoveries per run; a recovery that finishes clears it. */
+  const failures = new Map<string, number>();
+  let stopped = false;
+  const clear = (runId: string): void => {
+    cancels.get(runId)?.();
+    cancels.delete(runId);
+  };
+  const schedule = (runId: string, wait: number): void => {
+    clear(runId);
+    if (stopped) return;
+    cancels.set(
+      runId,
+      options.timers.set(wait, () => {
+        cancels.delete(runId);
+        options.recover(runId).catch((error: unknown) => {
+          options.log("[scripted-workflows] A timed recovery did not finish.", error);
+          const failed = (failures.get(runId) ?? 0) + 1;
+          if (failed > TIMED_RECOVERY_RETRIES) {
+            failures.delete(runId);
+            return;
+          }
+          failures.set(runId, failed);
+          schedule(runId, SCRIPTED_WORKFLOW_RETRY_DELAY_MS);
+        });
+      }),
+    );
+  };
+  return {
+    arm: (runId, recovery) => {
+      failures.delete(runId);
+      clear(runId);
+      if (recovery.wakeAt === undefined) return;
+      schedule(
+        runId,
+        Math.min(
+          LONGEST_TIMER_MS,
+          Math.max(SHORTEST_TIMER_MS, Date.parse(recovery.wakeAt) - Date.now()),
+        ),
+      );
+    },
+    stop: () => {
+      stopped = true;
+      for (const cancel of cancels.values()) cancel();
+      cancels.clear();
+      failures.clear();
+    },
+  };
+}
+
+/**
+ * The host's restart paths decide every cut-off turn before they call the
+ * attachment's `recover`. A Work-turn wake or a switch change before then
+ * would continue a turn another path is about to settle, so until the first
+ * `recover` starts they do nothing: that recovery reads every run and the
+ * switch as they stand.
+ */
+export function gateScriptedWorkflowRecovery(recoverAll: () => Promise<void>): {
+  readonly started: () => boolean;
+  readonly initial: () => Promise<void>;
+  readonly changed: () => Promise<void>;
+} {
+  let started = false;
+  return {
+    started: () => started,
+    initial: () => {
+      started = true;
+      return recoverAll();
+    },
+    changed: () => (started ? recoverAll() : Promise.resolve()),
+  };
+}
+
+function platformRuns(platform: NodeJS.Platform): boolean {
+  return platform === "darwin" || platform === "linux";
+}
+
+function runtimeFor(
+  deps: ScriptedWorkflowEngineDependencies,
+  platform: NodeJS.Platform,
+  entryPoint: string,
+): ScriptedWorkflowRuntimeResolution {
+  if (deps.runtime !== undefined) return deps.runtime;
+  // A development server takes the pinned Electron only when it runs on Bun.
+  const electron = process.versions.bun === undefined ? undefined : developmentElectronBinary();
+  const resolved = resolveScriptedWorkflowRuntime({
+    platform,
+    host: {
+      versions: process.versions,
+      execPath: process.execPath,
+      type: "type" in process && typeof process.type === "string" ? process.type : undefined,
+    },
+    ...(electron === undefined ? {} : { developmentElectron: electron }),
+  });
+  // A checkout whose server was never built has no worker to run.
+  if (resolved.status === "resolved" && !scriptedWorkflowWorkerBuilt(entryPoint)) {
+    return { status: "refused", reason: "runtime-unavailable" };
+  }
+  return resolved;
+}
+
+export function createScriptedWorkflowEngine(
+  host: ScriptedWorkflowHost,
+  deps: ScriptedWorkflowEngineDependencies,
+): ScriptedWorkflowEngine {
+  const platform = deps.platform ?? process.platform;
+  const platformSupported = () => platformRuns(platform);
+  const log =
+    deps.log ?? ((message: string, error?: unknown) => console.error(message, error ?? ""));
+  const persistence = deps.persistence;
+  const connection = persistence.connection;
+
+  const store = new ScriptedWorkflowEventStore({
+    journal: host.journal,
+    projection: host.projection,
+    clock: () => new Date().toISOString(),
+  });
+  const settings = (): ScriptedWorkflowSettings => readScriptedWorkflowSettings(deps.readSettings);
+
+  const sources: ScriptedWorkflowAuthorityFactSources = {
+    hostId: () => String(LOCAL_HOST_ID),
+    readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
+    readProviderInstance: (providerInstanceId) =>
+      persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
+    offeredModelIds: (providerInstanceId) =>
+      persistence
+        .readProviderCatalog?.(decodeProviderInstanceId(providerInstanceId))
+        ?.models.map(({ id }) => String(id)),
+    device: {
+      registrationCurrent: (deviceId) =>
+        isDeviceRegistrationCurrent(readDeviceRegistration(connection, deviceId), Date.now()),
+      pairedByPerson: (deviceId) => readDeviceApprovedByPerson(connection, deviceId),
+      accessLevel: (deviceId) => readDeviceAccessLevel(connection, deviceId),
+      ownerDeviceActsAsPerson: (deviceId) => deps.personDevices.ownerDeviceActsAsPerson(deviceId),
+    },
+    readThread: (threadId) => host.work.readThread(threadId),
+  };
+  const providerRefusesUnattended = (providerInstanceId: string): boolean =>
+    personalSignInRefusals(
+      persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
+    )?.refusesUnattendedRuns !== undefined;
+
+  const policy = createScriptedWorkflowPolicy({
+    settings,
+    facts: createScriptedWorkflowLiveFacts({ ...sources, store }),
+    store,
+    platformSupported,
+    providerRefusesUnattended,
+    predecessorHolds: scriptedWorkflowWorkPredecessorHolds(host.work),
+  });
+  const ownership = new ScriptedWorkflowOwnership({ store, policy });
+
+  const workerEntryPoint = deps.workerEntryPoint ?? scriptedWorkflowWorkerEntryPoint();
+  const launcher = new ScriptedWorkflowWorkerLauncher({
+    processPort: deps.processPort ?? createNodeExtensionProcessPort({ shutdownTimeoutMs: 2_000 }),
+    platform,
+    runtime: runtimeFor(deps, platform, workerEntryPoint),
+    workerEntryPoint,
+    temporaryRoot: tmpdir(),
+    // The worker may write its whole scratch folder, so it never overlaps a Project.
+    protectedRoots: () => [
+      homedir(),
+      persistence.dataDirectory,
+      ...persistence.readProjects().flatMap((project) => {
+        const root = "binding" in project ? project.binding.canonicalRoot : undefined;
+        return root === undefined ? [] : [root];
+      }),
+    ],
+    sharedTemporaryRoots: sharedTemporaryRoots(tmpdir()),
+  });
+  const timers = deps.timers ?? SCRIPTED_WORKFLOW_REAL_TIMERS;
+  const scriptSeconds = () => settings().limits.scriptSeconds;
+  const activations = new ScriptedWorkflowActivations({
+    launcher,
+    store,
+    scriptSeconds,
+    timers,
+  });
+
+  let driver: ScriptedWorkflowRunDriver | undefined;
+  const launch = createScriptedWorkflowWorkLaunchPort({
+    store,
+    ownership,
+    outputs: host.structuredOutputs,
+    work: host.work,
+    admitOutput: (claim, value, outsideContent) =>
+      driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent),
+  });
+
+  // The driver keeps no timer: a sleep, a deadline or a scheduled continue
+  // asks to be looked at again at `wakeAt`, and the host arms that here.
+  const wakes = armScriptedWorkflowWakeTimers({
+    timers,
+    recover: (runId) => (driver === undefined ? Promise.resolve() : driver.recover(runId)),
+    log,
+  });
+
+  const running = new ScriptedWorkflowRunDriver({
+    store,
+    ownership,
+    policy,
+    launch,
+    activations,
+    uuid: randomUUID,
+    approval: createScriptedWorkflowApproval({
+      sources,
+      store,
+      providerRefusesUnattended,
+      platformSupported,
+    }),
+    recovered: wakes.arm,
+  });
+  driver = running;
+  activations.attach(running);
+
+  // Aborted at host stop: describes are not runs, so `stopAll` does not reach them.
+  const describes = new AbortController();
+  const definitions = new ScriptedWorkflowDefinitions({
+    store,
+    ownership,
+    projectRoot: (projectId) => {
+      const project = persistence.readProject(decodeProjectId(projectId));
+      return project !== undefined && "binding" in project
+        ? project.binding.canonicalRoot
+        : undefined;
+    },
+    // One instance per host, so describes are serialized host-wide.
+    describe: (source, instanceId) =>
+      describeScriptedWorkflow(
+        { launcher, scriptSeconds, timers, signal: describes.signal },
+        source,
+        instanceId,
+      ),
+    switchedOn: () => settings().switchedOn,
+    platformSupported,
+    facts: sources,
+    providerRefusesUnattended,
+    uuid: randomUUID,
+  });
+  const service = new ScriptedWorkflowService({
+    store,
+    driver: running,
+    definitions,
+    facts: sources,
+    windowHoldsProject: (windowId, projectId) =>
+      deps.windowHoldsProject(decodeWindowId(windowId), decodeProjectId(projectId), "work"),
+    switchedOn: () => settings().switchedOn,
+    logLines: (runId) => activations.log(runId),
+  });
+
+  const recovery = gateScriptedWorkflowRecovery(() => running.recoverAll());
+  const unsubscribeWake = wakeScriptedWorkflowRunsOnWorkTurns({
+    journal: host.journal,
+    projection: host.projection,
+    wake: (runId) => {
+      if (!recovery.started()) return;
+      void running.recover(runId).catch((error: unknown) => {
+        log("[scripted-workflows] A woken run did not recover.", error);
+      });
+    },
+  });
+  const unsubscribeSwitch = followScriptedWorkflowSwitch({
+    subscribe: subscribeToSettingsReplaced(host.journal),
+    switchedOn: () => policy.switchedOn(),
+    activeLimit: () => settings().limits.activeRuns,
+    // Recovery stops the worker of every run the switch now suspends, and
+    // admits the queued runs once it is on again.
+    changed: () => recovery.changed(),
+    // The first recovery admits what fits; until it starts there is nothing to add.
+    limitRaised: () => (recovery.started() ? running.admitQueued() : Promise.resolve()),
+    failed: (error) => log("[scripted-workflows] A switch change did not finish.", error),
+  });
+
+  const attachment: ScriptedWorkflowAttachment = {
+    recover: () => recovery.initial(),
+    stop: () => {
+      running.close();
+      unsubscribeWake();
+      unsubscribeSwitch();
+      wakes.stop();
+      describes.abort();
+      void activations.stopAll();
+    },
+    quiesce: (scope) => running.quiesce(scope),
+  };
+  return { attachment, service, driver: running, activations, launcher };
+}

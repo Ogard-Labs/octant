@@ -39,7 +39,7 @@ const thread = decodeWorkThread({
   createdAt: now,
   updatedAt: now,
 });
-function fixture(mode: "work" | "code") {
+function fixture(mode: "work" | "code", options: { readonly standing?: boolean } = {}) {
   const qualifiedId = `agents-skills-directory:project:review:${digest}`;
   let snapshot = decodeExtensionSnapshot({
     sequence: 1,
@@ -93,6 +93,7 @@ function fixture(mode: "work" | "code") {
     snapshot: async () => snapshot,
     resolveEffectiveState: (state, query) => activation.resolve(state, query),
     providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+    ...(options.standing === true ? { currentSnapshot: () => snapshot } : {}),
     materialLoader: createStoredExtensionMaterialLoader({
       readVerifiedComponentText: async () => {
         throw new Error("No installed package");
@@ -131,6 +132,14 @@ describe("selected skill context", () => {
       });
     },
   );
+  it("stays effective for a standalone skill that only this thread's scope holds", async () => {
+    const test = fixture("work", { standing: true });
+    const result = await test.resolver({ mode: "work", thread, selections: [test.selection] });
+    if (result.kind !== "resolved") throw new Error("Expected the skill to resolve.");
+
+    expect(result.stillEffective?.()).toBe(true);
+  });
+
   it("revalidates a new-task draft selection against its created thread", async () => {
     const test = fixture("code");
     test.update(

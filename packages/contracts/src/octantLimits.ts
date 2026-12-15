@@ -97,3 +97,19 @@ export const MAX_FOLLOW_UP_LATENESS_LIMIT_HOURS_SETTING = 720;
  */
 export const DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES = 10;
 export const MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING = 1_440;
+
+/**
+ * Scripted workflows (docs/design/workflows.md, Settings). The step limit's
+ * top is the largest step count the replay benchmark passes on both hosts it
+ * measures; a run's replay cost grows with its step count, so the top stays
+ * finite. The other tops keep a mistyped number from meaning "without end".
+ */
+export const DEFAULT_WORKFLOW_RUNS_ACTIVE = 8;
+export const MAX_WORKFLOW_RUNS_ACTIVE_SETTING = 64;
+export const DEFAULT_WORKFLOW_STEPS_PER_RUN = 200;
+export const MIN_WORKFLOW_STEPS_PER_RUN_SETTING = 10;
+export const MAX_WORKFLOW_STEPS_PER_RUN_SETTING = 1_000;
+export const DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN = 25;
+export const MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING = 1_000;
+export const DEFAULT_WORKFLOW_SCRIPT_SECONDS = 30;
+export const MAX_WORKFLOW_SCRIPT_SECONDS_SETTING = 600;

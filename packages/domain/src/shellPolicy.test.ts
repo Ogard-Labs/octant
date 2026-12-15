@@ -259,6 +259,11 @@ describe("shell settings policy", () => {
       shieldDenialsPerThread: 20,
       followUpLatenessLimitHours: 24,
       toolingCommandConfirmMinutes: 10,
+      workflowsEnabled: false,
+      workflowRunsActiveLimit: 8,
+      workflowStepsPerRunLimit: 200,
+      workflowAgentTurnsPerRunLimit: 25,
+      workflowScriptSeconds: 30,
       agentRoutinesStartActiveAtFullAccess: true,
       agentInThreadRoutinesWaitForCard: false,
       // Navigator starts honestly unconfigured: no default model, no reviewer.

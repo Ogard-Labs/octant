@@ -1684,6 +1684,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       codeToolHost: (input) => codeToolHost?.(input),
       currentEffectiveState: (query) =>
         extensionActivationService.resolve(extensionApiService.snapshot(), query),
+      currentSnapshot: () => extensionApiService.snapshot(),
       snapshot: async () => {
         await standaloneSkillService.reconcile();
         return extensionApiService.snapshot();

@@ -24,9 +24,18 @@ import {
   decodeScriptedWorkflowWorkerMessage,
   scriptedWorkflowJsonBytes,
 } from "@octant/contracts/scripted-workflows";
+import {
+  decodeScriptedWorkflowRouteAnswer,
+  SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
+} from "@octant/contracts/scripted-workflow-routes";
 import { Schema } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import type { WindowId } from "@octant/contracts";
 import { EventRegistry } from "../persistence/eventRegistry";
+import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import { createScriptedWorkflowRouteHandler } from "./scriptedWorkflowRoutes";
+import { ScriptedWorkflowService } from "./scriptedWorkflowService";
 import { registerScriptedWorkflowEvents } from "./scriptedWorkflowEventStore";
 import {
   SCRIPTED_WORKFLOW_IPC_FRAME_BYTES,
@@ -598,6 +607,125 @@ describe("ids and keys", () => {
       expect(() => registry.decode(eventName, 1, withKey(eventName, field, key))).not.toThrow();
     for (const key of over) {
       expect(() => registry.decode(eventName, 1, withKey(eventName, field, key))).toThrow();
+    }
+  });
+});
+
+describe("the largest route answers", () => {
+  const harnesses: ScriptedTestHarness[] = [];
+  afterEach(() => {
+    for (const h of harnesses.splice(0)) h.close();
+  });
+  const windowId = "00000000-0000-4000-8000-0000000000f0" as WindowId;
+  const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+  it("the largest definition, run, step and revision answers stay under 2 MiB", async () => {
+    const h = new ScriptedTestHarness();
+    harnesses.push(h);
+    // Two revisions at the source and declaration bounds, so the revision answer holds both.
+    const revision = {
+      source: text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES),
+      declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
+    };
+    const definitionId = h.enable("triage", "auto", revision);
+    const runId = await h.start(definitionId);
+    h.script(runId).step("fetch", json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES - 64), "x", "call");
+    await h.settle(runId);
+    h.enable("triage", "auto", {
+      source: `${text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES - 16)}b`,
+      declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
+    });
+    const edited = text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES - 32);
+    const current = h.store.projection.definition(definitionId);
+    const currentRevision = current?.enabled;
+    if (current === undefined || currentRevision === undefined) {
+      throw new Error("the workflow is not enabled");
+    }
+    const facts = {
+      hostId: () => "host-1",
+      readProject: () => undefined,
+      readProviderInstance: () => undefined,
+      offeredModelIds: () => undefined,
+      readThread: () => undefined,
+    };
+    const service = new ScriptedWorkflowService({
+      store: h.store,
+      driver: h.driver,
+      definitions: {
+        discover: async () => ({ status: "discovered", workflows: [] }),
+        review: async () => ({
+          status: "reviewed",
+          name: "triage",
+          file: { digest: `sha256:${"0".repeat(64)}`, bytes: MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES },
+          source: edited,
+          redactionChanged: true,
+          callSites: { agent: 0, ask: 0, wait: 0, start: 0 },
+          declaration: {
+            status: "described",
+            declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
+            digest: `sha256:${"0".repeat(64)}`,
+          },
+          facts: { status: "unreadable", source: "test" },
+          state: "changed-since-review",
+          enabled: {
+            definitionId,
+            revisionId: String(currentRevision.revisionId),
+            sourceDigest: currentRevision.sourceDigest,
+            declarationDigest: currentRevision.declarationDigest,
+            epoch: current.epoch,
+            active: current.active,
+          },
+        }),
+        validate: async () => ({ status: "refused", reason: "no-folder" }),
+        enable: async () => ({ status: "refused", reason: "no-folder" }),
+        disable: async () => ({ status: "refused", reason: "not-found" }),
+        currentDigest: async () => ({ status: "file-missing" }),
+      },
+      facts,
+      windowHoldsProject: () => true,
+      switchedOn: () => true,
+      // Far more than the log's share of an answer: the service keeps what fits.
+      logLines: () => Array.from({ length: 20_000 }, () => text(1_024)),
+    });
+    const windows = new WindowAuthorityStore();
+    windows.register({ windowId, capability, now: 0 });
+    const route = createScriptedWorkflowRouteHandler({
+      windowAuthorityStore: windows,
+      service: () => service,
+      now: () => 1,
+    });
+    const read = async (
+      path: string,
+    ): Promise<{ readonly bytes: number; readonly body: unknown }> => {
+      const response = await route(
+        new Request(`http://127.0.0.1/api/workflows/${path}`, {
+          headers: { "x-octant-window-capability": capability },
+        }),
+      );
+      const raw = await response?.text();
+      expect(response?.status, path).toBe(200);
+      return { bytes: new TextEncoder().encode(raw).byteLength, body: JSON.parse(raw ?? "") };
+    };
+
+    const definition = await read(`definition?projectId=${PROJECT_ID}&name=triage`);
+    const run = await read(`run?runId=${runId}`);
+    const step = await read(`step?runId=${runId}&seq=1`);
+    const revisionAnswer = await read(`revision?runId=${runId}`);
+
+    // Each is the answer the route sends for the largest legal values, and each decodes as its contract.
+    expect(decodeScriptedWorkflowRouteAnswer.definition(definition.body)).toMatchObject({
+      status: "found",
+      diff: { status: "changed" },
+    });
+    expect(decodeScriptedWorkflowRouteAnswer.run(run.body)).toMatchObject({ status: "found" });
+    expect(decodeScriptedWorkflowRouteAnswer.step(step.body)).toMatchObject({ status: "found" });
+    expect(decodeScriptedWorkflowRouteAnswer.revision(revisionAnswer.body)).toMatchObject({
+      status: "found",
+      currentRevision: { revisionId: expect.any(String) },
+    });
+    for (const answer of [definition, run, step, revisionAnswer]) {
+      expect(answer.bytes).toBeGreaterThan(32 * KIB);
+      expect(answer.bytes).toBeLessThan(SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES);
     }
   });
 });

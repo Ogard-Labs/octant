@@ -33,6 +33,7 @@ import {
   type ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
 import type { ScriptedWorkflowActivations } from "./scriptedWorkflowActivations";
+import type { ScriptedWorkflowSettings } from "./scriptedWorkflowSettings";
 import {
   ScriptedWorkflowRunDriver,
   scriptedWorkflowDigest,
@@ -86,22 +87,32 @@ export class ScriptedTestPolicy implements ScriptedWorkflowPolicy {
   resumeAtReset = false;
   activeRuns = 8;
   stepsPerRun = 200;
+  stepsMaximum = 1_000;
   agentTurnsPerRun = 25;
   agentTurnsMaximum = 100;
   workflowConcurrency = 1;
+  /** The person's settings as the engine reads them; the fields above apply when absent. */
+  readonly #settings: (() => ScriptedWorkflowSettings) | undefined;
 
-  readonly switchedOn = (): boolean => this.on;
+  constructor(settings?: () => ScriptedWorkflowSettings) {
+    this.#settings = settings;
+  }
+
+  readonly switchedOn = (): boolean => this.#settings?.().switchedOn ?? this.on;
   readonly liveFacts = (): ScriptedWorkflowLiveFacts => this.facts;
   readonly predecessorHolds = (): boolean => this.predecessor;
   readonly ingestionRecorded = (): boolean => this.ingestion;
   readonly refusesUnattended = (): boolean => this.unattendedRefused;
-  readonly limits = () => ({
-    activeRuns: this.activeRuns,
-    stepsPerRun: this.stepsPerRun,
-    agentTurnsPerRun: this.agentTurnsPerRun,
-    agentTurnsMaximum: this.agentTurnsMaximum,
-  });
-  readonly resumeAtResetByDefault = (): boolean => this.resumeAtReset;
+  readonly limits = () =>
+    this.#settings?.().limits ?? {
+      activeRuns: this.activeRuns,
+      stepsPerRun: this.stepsPerRun,
+      stepsMaximum: this.stepsMaximum,
+      agentTurnsPerRun: this.agentTurnsPerRun,
+      agentTurnsMaximum: this.agentTurnsMaximum,
+    };
+  readonly resumeAtResetByDefault = (): boolean =>
+    this.#settings?.().resumeAtResetByDefault ?? this.resumeAtReset;
   readonly concurrency = (): number => this.workflowConcurrency;
 }
 
@@ -480,7 +491,7 @@ export class CrashableJournal implements Pick<
  */
 export class ScriptedTestHarness {
   readonly clock = new ScriptedTestClock();
-  readonly policy = new ScriptedTestPolicy();
+  readonly policy: ScriptedTestPolicy;
   readonly receiver: FakeReceiver;
   readonly #directory: string;
   readonly #path: string;
@@ -494,8 +505,11 @@ export class ScriptedTestHarness {
     options: {
       /** Real worker processes for each host this harness opens. */
       readonly workers?: (store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations;
+      /** The switch and limits are read from the person's settings, as the engine reads them. */
+      readonly settings?: () => ScriptedWorkflowSettings;
     } = {},
   ) {
+    this.policy = new ScriptedTestPolicy(options.settings);
     this.#workers = options.workers;
     this.#directory = mkdtempSync(join(tmpdir(), "octant-scripted-workflows-"));
     this.#path = join(this.#directory, "octant.sqlite3");
@@ -545,6 +559,7 @@ export class ScriptedTestHarness {
       activations: workers ?? activations,
       uuid: () => deterministicUuid(`test-uuid:${(this.#uuidCounter += 1)}`),
       approval: (run) => ({
+        status: "approved",
         snapshot: snapshotFor(run.started.runLevel),
         factsDigest: DIGEST,
         approvalDigest: DIGEST,
@@ -656,7 +671,9 @@ export class ScriptedTestHarness {
     level: ScriptedWorkflowLevel = "auto",
     revision?: { readonly source: string; readonly declaration?: unknown },
   ): string {
-    const definitionId = deterministicUuid(`scripted-workflow-definition:${PROJECT_ID}:${name}`);
+    const definitionId =
+      this.store.projection.definitionIdByName(PROJECT_ID, name) ??
+      deterministicUuid(`scripted-workflow-definition:${PROJECT_ID}:${name}`);
     const prior = this.store.projection.definition(definitionId);
     this.store.append(
       SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
@@ -678,7 +695,8 @@ export class ScriptedTestHarness {
             snapshot: snapshotFor(level),
             factsDigest: DIGEST,
             approvalDigest: DIGEST,
-            authorizationEpoch: (prior?.epoch ?? 0) + 1,
+            // The first Enable is epoch 1; a later one keeps the epoch Disable raised.
+            authorizationEpoch: prior?.epoch ?? 1,
             principal: { kind: "local-user" },
           },
         },
@@ -739,7 +757,7 @@ export class ScriptedTestHarness {
   }
 }
 
-const DIGEST = `sha256:${"0".repeat(64)}`;
+export const DIGEST = `sha256:${"0".repeat(64)}`;
 
 function snapshotFor(level: ScriptedWorkflowLevel) {
   return {

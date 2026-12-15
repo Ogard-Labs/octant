@@ -372,8 +372,8 @@ export function createScriptedWorkflowWorkLaunchPort(
           message: "The step's thread is gone.",
         };
       }
-      const definition = store.projection.definition(String(input.run.started.definitionId));
-      const snapshot = definition?.enabled?.snapshot;
+      // The run's own approval, not the current revision's: a newer Enable approves new starts only.
+      const snapshot = store.projection.approvedSnapshotOf(input.run);
       const model =
         (input.request.model === undefined ? undefined : snapshot?.models[input.request.model]) ??
         snapshot?.defaultModel;
@@ -491,6 +491,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         return read.status === "found" ? read.turn.prompt : undefined;
       });
       let fenced: ReturnType<typeof input.fence> | undefined;
+      // The receiver's own refusal (spend ceiling, or an extension no longer in force), journaled before it answered.
       let spend: ReturnType<ScriptedWorkflowOwnership["recordRefusal"]> | undefined;
       let admission: WorkTurnAdmission;
       try {
@@ -523,6 +524,9 @@ export function createScriptedWorkflowWorkLaunchPort(
             },
             recordSpendRefusal: () => {
               spend = options.ownership.recordRefusal(claim, "spend-ceiling");
+            },
+            recordAuthorityRefusal: () => {
+              spend = options.ownership.recordRefusal(claim, "authority");
             },
           },
         );
