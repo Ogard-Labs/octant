@@ -3,6 +3,7 @@ import type { UtcTimestamp } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowFoldedClaim } from "@octant/domain/scripted-workflow-policy";
 import {
+  DIGEST,
   Gate,
   ScriptedTestHarness,
   T0,
@@ -962,6 +963,8 @@ describe("restart edge cases", () => {
       runId,
       commandId: "reauthorize-1",
       principal: { kind: "local-user" },
+      revisionId: String(h.run(runId).started.revisionId),
+      factsDigest: DIGEST,
     });
     expect(outcome).toMatchObject({ status: "done" });
     await h.driver.idle();

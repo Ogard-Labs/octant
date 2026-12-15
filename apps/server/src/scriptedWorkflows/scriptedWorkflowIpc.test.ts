@@ -385,7 +385,7 @@ workflow({ async run() {} });`,
     const [first] = activationIds(h);
     if (first === undefined) throw new Error("expected a started activation");
     await vi.waitFor(() => expect(h.host.workers?.running(first)).toBe(false), { timeout: 30_000 });
-    await h.host.workers?.stopAll();
+    h.host.workers?.stop(runId, first);
     expect(h.names(runId)).not.toContain("step-settled");
     expect(h.run(runId).ended).toBeUndefined();
     expect(h.run(runId).pause).toBeUndefined();

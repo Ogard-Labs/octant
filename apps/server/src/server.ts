@@ -227,7 +227,14 @@ import { wireProviderCloudSessions } from "./wiring/providerCloudSessions";
 import { wireCanvas } from "./wiring/canvas";
 import { wireAutomation } from "./wiring/automation";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
-import { createScriptedWorkflowWorkReceiver } from "./scriptedWorkflows/scriptedWorkflowHost";
+import {
+  createScriptedWorkflowEngine,
+  type ScriptedWorkflowEngine,
+} from "./scriptedWorkflows/scriptedWorkflowEngine";
+import {
+  createScriptedWorkflowWorkReceiver,
+  type ScriptedWorkflowHost,
+} from "./scriptedWorkflows/scriptedWorkflowHost";
 import { wireBenchmarks, type BenchmarkThreadPurgeSlot } from "./wiring/benchmarks";
 import { integrationEventSources } from "./integration/integrationEventSources";
 import { wireThreadNotifications } from "./wiring/notifications";
@@ -2502,7 +2509,7 @@ export function startOctantServer(
     const { restartRecovery } = continuation;
     // The workflow engine recovers its runs after every restart path has
     // decided its cut-off turns, which leave a workflow's own turns to it.
-    const scriptedWorkflowAttachment = options.scriptedWorkflows?.({
+    const scriptedWorkflowHost: ScriptedWorkflowHost = {
       journal: persistence.journal,
       projection: persistence.scriptedWorkflowProjection,
       structuredOutputs,
@@ -2529,7 +2536,24 @@ export function startOctantServer(
         resetValid: continuation.usageResetValid,
         cutOffHold: continuation.cutOffToolCallHold,
       }),
-    });
+    };
+    // A host that is given no engine builds its own, inert while Workflows is
+    // off. A failure to build it leaves Workflows unavailable and nothing else.
+    let scriptedWorkflowEngine: ScriptedWorkflowEngine | undefined;
+    if (options.scriptedWorkflows === undefined) {
+      try {
+        scriptedWorkflowEngine = createScriptedWorkflowEngine(scriptedWorkflowHost, {
+          persistence,
+          personDevices,
+          windowHoldsProject,
+          readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        });
+      } catch (error) {
+        console.error("[scripted-workflows] Workflows could not start on this host.", error);
+      }
+    }
+    const scriptedWorkflowAttachment =
+      options.scriptedWorkflows?.(scriptedWorkflowHost) ?? scriptedWorkflowEngine?.attachment;
     if (scriptedWorkflowAttachment !== undefined) {
       yield* Effect.addFinalizer(() => Effect.sync(() => scriptedWorkflowAttachment.stop?.()));
       // A restart path that failed logged it already; the runs still recover.
@@ -3638,6 +3662,7 @@ export function startOctantServer(
       },
     });
     const { authenticatedProductDispatch, dispatchMeasuredProductRoutes } = wireRoutes({
+      scriptedWorkflowService: () => scriptedWorkflowEngine?.service,
       projectHookRoutes,
       agentGrantRoutes: agentGrantRouteSlot.routes,
       pairedDeviceRoutes: pairedDeviceRouteSlot.routes,

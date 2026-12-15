@@ -19,10 +19,12 @@ import {
   foldScriptedWorkflowRun,
   isScriptedWorkflowDrainObligation,
   isScriptedWorkflowRefIssued,
+  isScriptedWorkflowRevoked,
   judgeScriptedWorkflowIdle,
   lowerScriptedWorkflowLevel,
   readScriptedWorkflowDuration,
   scriptedWorkflowCommandsAdmitted,
+  scriptedWorkflowLimitOfPause,
   scriptedWorkflowPauseButtons,
   scriptedWorkflowPredecessorHolds,
   scriptedWorkflowRefusalReason,
@@ -637,5 +639,67 @@ describe("scripted workflow policy", () => {
       expect(readScriptedWorkflowThreadRef(ref), token).toEqual({ runId: "", seq: 0, attempt: 0 });
       expect(isScriptedWorkflowRefIssued(run, ref), token).toBe(false);
     }
+  });
+});
+
+describe("revocation by epoch age", () => {
+  it("revokes a run whose definition is gone or whose epoch is older than the definition's", () => {
+    expect(isScriptedWorkflowRevoked(1, undefined)).toBe(true);
+    expect(isScriptedWorkflowRevoked(1, 2)).toBe(true);
+    expect(isScriptedWorkflowRevoked(2, 2)).toBe(false);
+    expect(isScriptedWorkflowRevoked(3, 2)).toBe(false);
+  });
+
+  it("approves a run with its own revision until a reauthorization replaces the approval", () => {
+    const run = fold(history(started));
+    expect(run.approved).toEqual({ revisionId: REVISION_ID });
+    const snapshot = {
+      level: "auto",
+      defaultModel: { providerInstanceId: "provider", model: "model" },
+      models: {},
+      facts: {},
+    };
+    const reauthorized = fold(
+      history(started, [
+        "reauthorized",
+        {
+          answers: { definitionEpoch: 2 },
+          commandId: "reauthorize-1",
+          principal: { kind: "local-user" },
+          revisionId: REVISION_ID,
+          authorizationEpoch: 2,
+          snapshot,
+          factsDigest: DIGEST,
+          approvalDigest: DIGEST,
+        },
+      ]),
+    );
+    expect(reauthorized.authorizationEpoch).toBe(2);
+    expect(reauthorized.approved).toMatchObject({
+      revisionId: REVISION_ID,
+      snapshot,
+      principal: { kind: "local-user" },
+    });
+  });
+
+  it("admits a suspended run's pause commands with Cancel, and a revoked run's Reauthorize and Cancel", () => {
+    const run = fold(
+      history(started, ["paused", { reason: "authority-changed", message: "A fact changed." }]),
+    );
+    expect(scriptedWorkflowCommandsAdmitted(run, "suspended")).toEqual([
+      "continue",
+      "reauthorize",
+      "cancel",
+    ]);
+    expect(scriptedWorkflowCommandsAdmitted(run, "revoked")).toEqual(["reauthorize", "cancel"]);
+    expect(scriptedWorkflowCommandsAdmitted(fold(history(started)), "suspended")).toEqual([
+      "cancel",
+    ]);
+  });
+
+  it("tells the step limit from the agent-turn limit by the claim the pause names", () => {
+    const pause = (extra: { readonly slot?: string }) => extra;
+    expect(scriptedWorkflowLimitOfPause(pause({}))).toBe("steps");
+    expect(scriptedWorkflowLimitOfPause(pause({ slot: "first" }))).toBe("agent-turns");
   });
 });

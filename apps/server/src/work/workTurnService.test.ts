@@ -9,6 +9,10 @@ import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
 import { SERVER_CONNECTORS_UNAVAILABLE } from "../extensions/selectedExtensions";
+import {
+  createWorkExtensionCatalog,
+  type WorkExtensionCatalog,
+} from "../extensions/selectedExtensionCatalog.test-support";
 import { continueWorkTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { threadRestartContinuationId } from "../harness/threadRestartContinuation";
@@ -4422,6 +4426,120 @@ describe("WorkTurnService", () => {
     });
     expect(run).not.toHaveBeenCalled();
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  describe("a selected extension that changes between Work's preparation and its admission", () => {
+    const changes = [
+      ["its trust is withdrawn", (catalog: WorkExtensionCatalog) => catalog.distrust()],
+      ["it is disabled", (catalog: WorkExtensionCatalog) => catalog.disable()],
+      ["it is removed", (catalog: WorkExtensionCatalog) => catalog.uninstall()],
+    ] as const;
+    const draftThread = () =>
+      decodeWorkThread({
+        id: ids.thread,
+        projectId: ids.project,
+        title: "Draft brief",
+        lifecycle: "active",
+        providerInstanceId: ids.provider,
+        modelId: "model-a",
+        bindingRevisionId: ids.binding,
+        workingDirectory: ".",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+    /** Resolves with the real catalog, then holds Work in the gap before its admission. */
+    async function heldInTheGap() {
+      const catalog = await createWorkExtensionCatalog(draftThread());
+      let reached: () => void = () => undefined;
+      let release: () => void = () => undefined;
+      const inTheGap = new Promise<void>((resolve) => (reached = resolve));
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
+        kind: "completed",
+        response: "Ready",
+      }));
+      const fixture = serviceFixture({
+        resolveSelectedExtensions: async (input) => {
+          const resolved = await catalog.resolve(input);
+          reached();
+          await released;
+          return resolved;
+        },
+        turnRuntime: { run },
+      });
+      const command = { ...startCommand(), extensionSelections: [catalog.selection] };
+      return { catalog, fixture, run, command, inTheGap, release };
+    }
+
+    it.each(changes)(
+      "refuses the claimed turn as authority with no provider request when %s",
+      async (_change, change) => {
+        const { catalog, fixture, run, command, inTheGap, release } = await heldInTheGap();
+        try {
+          const order: string[] = [];
+          const started = fixture.service
+            .startFirstTurn(ids.window, command, {
+              admissionCurrent: () => true,
+              recordAuthorityRefusal: () => order.push("recorded"),
+            })
+            .catch((error: unknown) => {
+              order.push("answered");
+              return error;
+            });
+          await inTheGap;
+          await change(catalog);
+          release();
+
+          expect(await started).toMatchObject({ failure: { category: "unauthorized" } });
+          expect(order).toEqual(["recorded", "answered"]);
+          expect(run).not.toHaveBeenCalled();
+          expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+        } finally {
+          release();
+          await catalog.close();
+        }
+      },
+    );
+
+    it("admits the claimed turn while every extension it resolved is still in force", async () => {
+      const { catalog, fixture, run, command, inTheGap, release } = await heldInTheGap();
+      try {
+        const recorded = vi.fn();
+        const started = fixture.service.startFirstTurn(ids.window, command, {
+          admissionCurrent: () => true,
+          recordAuthorityRefusal: recorded,
+        });
+        await inTheGap;
+        release();
+
+        expect((await started).kind).toBe("accepted");
+        await fixture.waitForIdle();
+        expect(recorded).not.toHaveBeenCalled();
+        expect(run).toHaveBeenCalledTimes(1);
+      } finally {
+        release();
+        await catalog.close();
+      }
+    });
+
+    it("admits an ordinary turn as before, whatever changed in the gap", async () => {
+      const { catalog, fixture, run, command, inTheGap, release } = await heldInTheGap();
+      try {
+        const started = fixture.service.startFirstTurn(ids.window, command);
+        await inTheGap;
+        await catalog.distrust();
+        release();
+
+        expect((await started).kind).toBe("accepted");
+        await fixture.waitForIdle();
+        expect(run).toHaveBeenCalledTimes(1);
+      } finally {
+        release();
+        await catalog.close();
+      }
+    });
   });
 
   it("asks its caller's admission check by phase, and a refusal in preparation fails the accepted turn as admission-withdrawn before its provider request", async () => {

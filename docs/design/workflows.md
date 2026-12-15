@@ -12,13 +12,18 @@ needs no agent turn between steps, because the host reads the journal and decide
 the next one. Playbooks do not change.
 
 Status: the engine's state machine, the worker that runs scripts, Work agent
-steps through the real Work runtime, redaction before append, and the purge's
-quiescence and erasure of workflow records are built and tested. A host attaches the
-engine through `StartOctantServerOptions.scriptedWorkflows`, and no production
-host passes it yet: only the real-runtime tests do. The commands, definitions and
-Enable, the page and its Settings switch are not built yet, so no one can start a
-run. This document owns the engine and grows as those parts land. A rule marked
-"not built yet" is the design for that part.
+steps through the real Work runtime, redaction before append, the purge's
+quiescence and erasure of workflow records, the definitions service (discovery,
+review, validate, Enable and Disable, see
+[Definitions and Enable](#definitions-and-enable)), the workflow service (see
+[Authority](#authority)) and the [routes](#routes) over it are built and tested.
+The host constructs the engine at start-up (see
+[Production wiring](#production-wiring)), inert while the switch is off, and the
+switch itself is a field of the shell settings. Not built: the Settings page's
+Workflows section and its Experimental row, the page that lists and starts runs,
+the `octant_workflows` agent tool, and the steps and routes marked "not built
+yet" below. This document owns the engine and grows as those parts land. A rule
+marked "not built yet" is the design for that part.
 
 ## Principles
 
@@ -115,8 +120,9 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
 - Every successful command appends its receipt in the same transaction as its
   effect: Enable, Disable, and a person's Start, Continue, Continue at reset,
   Reauthorize, Retry, Run again, Cancel, answer, withdraw and signal. A read writes
-  none. Of these, the engine builds Continue, Continue at reset, Reauthorize,
-  Retry, Run again, Cancel and the person's Start; the rest are not built yet.
+  none, and a refused command writes none. Of these, the engine builds Enable,
+  Disable, Continue, Continue at reset, Reauthorize, Retry, Run again, Cancel and
+  the person's Start; the rest are not built yet.
 - A person's `commandId` is scoped to the host. A `signalId` is scoped to its run.
   An agent's start `key` is scoped to its thread and definition, and its run id is
   its receipt.
@@ -195,7 +201,7 @@ The conditions, and the cause named for the first one that fails, in this order:
 | `superseded`              | this claim is still the step's current claim                                            |
 | `continuation-superseded` | for a continuation, the predecessor rule holds (Recovery, below)                        |
 | `expired`                 | the attempt's deadline has not passed                                                   |
-| `revoked`                 | the definition is active and the run's authorization epoch current                      |
+| `revoked`                 | the definition exists and the run's authorization epoch is not older than its own       |
 | `suspended`               | Workflows is on and the platform is supported                                           |
 | `erasing`                 | no erasure barrier covers the run's Project, its tree's owner or the attempt's thread   |
 | `ingestion`               | for a run marked as holding outside content, the thread's ingestion receipt is recorded |
@@ -221,10 +227,63 @@ per claim; a second answers the first.
   `recordRefusal(claim, "spend-ceiling")`, which appends
   `launch-refused { spend-ceiling, admission }` with `by: receiver`. If that append
   fails, the refusal stands with nothing recorded.
+- Extension trust is not a workflow fact, but a workflow turn must not run on
+  stale extension material. Work resolves a turn's extensions while it prepares
+  the turn and keeps that material until admission. At its admission point for a
+  claimed turn, next to the fence and with nothing awaited between, Work confirms
+  that every extension it resolved is still installed, trusted and enabled: the
+  catalog's epoch is the same, each package has the digest, version and extension
+  it had, each selected component is still effective, and each standalone skill is
+  still at its digest and effective. If one is not, or the catalog cannot be read,
+  Work calls the engine's synchronous `recordRefusal(claim, "authority")` and
+  refuses the turn before its acceptance, with no provider request. The journal
+  holds `launch-refused { authority, admission }` with `by: receiver`, and the run
+  pauses as `authority-changed`. An ordinary Work turn, which has no claim, is
+  admitted as before. Code's turn gets the same check with Code agent steps.
 
 So every cancel, revocation or switch-off that commits before acceptance refuses
 the turn. One that commits later finds an accepted turn, which the receiver may
 still refuse in its own preparation.
+
+### Authority facts
+
+Enable records the approving facts in the snapshot's `facts`, and
+`factsDigest` is the digest of those facts in the engine's canonical JSON form.
+Every claim and the fence read the same facts again, synchronously, through the
+workflow's own reader (`readScriptedWorkflowAuthorityFacts`,
+`scriptedWorkflowAuthorityFacts.ts`), compute the digest of what they read now,
+and compare it with the digest of the facts in the run's own approved snapshot.
+A different digest is `authority`. A captured digest is never checked only for
+being present: the routine reader (`resolveAutomationAuthorityLiveFacts`) counts
+any non-empty digest as a match, so it is not reused.
+
+Each fact is read from its own source, handed to the reader as a narrow function
+rather than a host singleton. A source that throws, or has no answer for a fact
+that must exist, makes the fact unreadable, and an unreadable fact counts as
+changed.
+
+| Fact                  | Live source                                                                                                                                           | Fails closed when                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Host id               | the host's identity                                                                                                                                   | it cannot be read                                                                  |
+| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                                                   | it is missing, archived or has another version, mode or binding                    |
+| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full, or an owner device the host honors) | the device is revoked, expired, narrowed or no longer the person; no device reader |
+| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                                             | it differs from the snapshot's level                                               |
+| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                                        | it is disabled, gone or no longer lists the model; the catalog is unreadable       |
+| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings                        | any of them differs                                                                |
+
+A Work thread takes no agent profile, so the snapshot holds no profile fact for
+Work: a profile's version and default execution policy are not read. The
+execution posture above is what a Work step actually runs under.
+
+For a step on a continued thread, the same reader also answers the two thread
+causes of the table above. A thread in Plan is `plan-mode`. A thread whose level
+differs from the run's, or whose provider instance or model is not one the
+snapshot approved, is `thread-changed`. The posture follows from the level, so
+one comparison covers both. A step's own new thread does not exist before its
+creation and has nothing to compare.
+
+Unreadable and changed facts pause the run as `authority-changed`, whose
+Reauthorize approves the facts as they are now.
 
 ## Launch evidence
 
@@ -611,13 +670,24 @@ the state lifts.
   `continued { continuation-turn }` for a cut-off or usage-limited turn, which
   claims `continuation-<n>` on the same thread in the same attempt. Continue at
   reset is `continue-scheduled`. Reauthorize is `reauthorized`.
-- **Overlays.** A Revoked run admits Reauthorize and Cancel. A Suspended run, a
-  run that is cancelling and a run with no pause admit Cancel only. An ended run
-  admits nothing.
+- **Overlays.** A Revoked run admits Reauthorize and Cancel. A Suspended run
+  (Workflows off) admits Cancel and the commands that answer its pause:
+  Continue, Continue at reset, Retry, Run again and Reauthorize. They journal
+  and start nothing until the switch is on. A run that is cancelling and a run
+  with no pause admit Cancel only. An ended run admits nothing.
 - **Reauthorize** reviews the run's own revision against today's facts and
   journals the snapshot it approved, the principal and a new epoch for that run.
-  Its level and any pause underneath stay. Binding the facts the sheet showed
-  (`facts-changed`) is the command route's job and is not built yet.
+  Its level and any pause underneath stay. The command carries the run's
+  revision id and the `factsDigest` the sheet showed. The driver's approval port
+  reads the authority facts again in the synchronous section that journals and
+  refuses `facts-changed` (with the facts now) when their digest differs. It
+  refuses only a fact that cannot hold for any approval: `project-inactive`,
+  `provider-disabled`, `model-unavailable`, `provider-refuses-unattended` or
+  `unsupported-platform`, and it checks these first, so a stale digest does not
+  hide them. A fact that changed but holds, such as a new Project version, is
+  approved by this act, and the approving person becomes the run's principal.
+  The snapshot journaled is exactly the facts read at commit, which a restart
+  rebuilds from `reauthorized`. A disabled definition's run can be reauthorized.
 - **Commands on a paused run.** Retry, Continue, Continue at reset, Reauthorize
   (for `authority-changed`) and Run again each carry a `commandId` and `pausedAt`,
   the version of the `paused` event they answer. Cancel carries a `commandId` and
@@ -676,13 +746,213 @@ are not built yet.
   accepted turns, records evidence, ends and settlements, and runs agent
   deadlines. No activation starts. Ordinary pauses keep their reason. At
   switch-on, each run continues from the recovery table.
-- **Disable revokes.** Revocation is derived from the run's epoch and the
-  definition's, and not journaled on the run. It behaves like suspension for that
-  run until Reauthorize.
+- **Disable revokes.** Revocation is derived by age from the run's epoch and the
+  definition's, and not journaled on the run: a run is Revoked when its
+  definition is gone or the run's epoch is older than the definition's. The first
+  Enable sets epoch 1, a later Enable keeps the epoch, and Disable raises it by
+  one, so a run stays Revoked across a re-Enable. Reauthorize takes the current
+  epoch and needs no active definition, so a disabled definition's run can be
+  reauthorized one by one. It behaves like suspension for that run until
+  Reauthorize.
 - **Project archive** fails the live facts, so the fence refuses and the run
   pauses as `authority-changed`. Unarchiving and Continue resumes it.
 - **Erasure** is the purge's cancel, under a barrier, so no claim lands
   meanwhile (see [Purge and erasure](#purge-and-erasure)).
+
+## Definitions and Enable
+
+`scriptedWorkflowDefinitions.ts` owns what a Project's `.octant/workflows`
+folder offers and the commands that turn a reviewed file into a revision. A
+workflow's name is its file's name (`<name>.ts`).
+
+- **Discovery** lists names and digests only, and runs on each read: nothing
+  watches the folder or polls it. The folder must canonicalize to the canonical
+  Project root plus `.octant/workflows` with no symbolic link on the way
+  (`folder-link`), and each file is opened without following links, the handle
+  matching its path by device and inode, at most 128 KiB, read to the size the
+  handle reported (the safe read of `.octant/tests.json`). A file holding a
+  control character other than tab, line feed or carriage return is
+  `invalid-text` (`file-invalid-text` in Review and Enable): JSON writes each as
+  six bytes, so 128 KiB of them could not fit the 2 MiB answer that carries the
+  source. A file is `read`
+  (digest and state: needs-review, enabled, changed-since-review or disabled),
+  `link`, `too-large`, `invalid-text` or `unreadable`; a folder is `no-folder`,
+  `folder-link`, `folder-unreadable` or `project-unavailable`.
+- **Describe** runs only on Review, validate and Enable, on a source that
+  redaction left unchanged, one at a time host-wide (a queue in the service). The switch and platform are
+  read again when a queued describe's turn comes. While Workflows is off,
+  describe, validate and Enable are refused as `workflows-off`, and on Windows as
+  `unsupported-platform`, with no worker started; Review still reads the file, and
+  shows a declaration only if this process described that same file digest
+  before, else `unavailable`.
+- **Review** returns the file's digest, the redacted source and whether
+  redaction changed it, the call-site counts, the declaration with its digest
+  (or Invalid with the worker's message; or withheld as `source-contains-secret`,
+  with no declaration, when redaction changed the source: redaction can break
+  the code it rewrites, so the file is refused before describe and never
+  described), the authority facts the person's
+  choices would approve with their `factsDigest` (the facts depend on the level
+  and models, so the sheet asks again as the choices change), and the revision
+  enabled now.
+- **Validate** assembles the whole `definition-enabled` payload Enable would
+  journal (source, declaration, models and snapshot together), decodes it with
+  the contract's strict schema and measures each part and the event (192 KiB),
+  naming the part that is too large. It refuses the same
+  `source-contains-secret` and `provider-refuses-unattended` as Enable. It
+  appends nothing.
+- **Enable** refuses, in this order of meaning: `erasing` (the Project's erasure
+  barrier), a repeat of the command (answered from its receipt before the switch
+  and the file are read, so a lost answer is told its first outcome even when
+  Workflows is off now), `workflows-off`, `unsupported-platform`, the file's own
+  outcomes (`file-missing`, `file-link`, `file-too-large`, `file-unreadable`,
+  `file-invalid-text`, the folder's), `invalid` (the describe failed),
+  `changed-since-review` (the source digest differs), `source-contains-secret`
+  (the narrow rule changed the source; nothing is described), `changed-since-review`
+  (the declaration digest differs), `invalid-choices` (a choice for each declared model key and
+  no other), `provider-refuses-unattended`, and then decided in one
+  synchronous section with the append: `workflows-off` again (the switch can
+  move during the awaits), `facts-changed`, `unauthorized`, and
+  `too-large` or `secret-in-control-value` (the assembled payload, which holds the
+  facts, so it is measured last; Validate runs the same assembly ahead of time).
+  In that section the erasure barrier is checked again, the authority facts are
+  read from their live sources, the caller's live principal check runs, and the
+  definition event and the command's receipt are appended in one transaction,
+  with nothing awaited between. `facts-changed` returns the facts
+  now so the sheet shows them. A `command-id-reused` answers the same id with
+  other content.
+- **The receipt** makes a lost answer safe: a retry with the same command id and
+  content returns the first revision, found by the definition version the receipt
+  names, also after a restart. A refused command writes no receipt.
+- **Identity.** The first Enable of a Project and name mints a random definition
+  id and epoch 1; a re-Enable keeps both. See Queueing and limits for the
+  generation rule after an erasure.
+- **Disable** journals `definition-disabled` with a receipt and raises the epoch.
+  It is allowed while Workflows is off and refuses `erasing` under a barrier.
+
+## Authority
+
+`ScriptedWorkflowService` enforces the authority table; the routes and the
+`octant_workflows` tool call only it. Two kinds of caller reach it and share
+nothing.
+
+| Operation                                                  | Host's person | Agent (window or Full-paired device scope)                                                                                               | Any other principal, and a turn the host runs as itself |
+| ---------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Read definitions and runs                                  | Yes           | Its own Project                                                                                                                          | Refused                                                 |
+| Validate a file                                            | Yes           | Any file in its own Project, also in Plan                                                                                                | Refused                                                 |
+| Enable, Disable                                            | Yes           | Refused                                                                                                                                  | Refused                                                 |
+| Start                                                      | Yes           | Enabled workflows of its own Project at or below the thread's live level, with a `key`; not in Plan; asks under Strict below Full access | Refused                                                 |
+| Retry, Continue, Continue at reset, Reauthorize, Run again | Yes           | Refused                                                                                                                                  | Refused                                                 |
+| Cancel                                                     | Yes           | Runs its thread owns; not in Plan; no ask                                                                                                | Refused                                                 |
+| Signal a wait                                              | Not built yet | Not built yet (the seam is `agentWriteGate`)                                                                                             | Refused                                                 |
+
+- **The host's person** is exactly `principalActsAsHostPerson`: a window whose
+  workspace holds the Project, a device the person paired at Full, or an owner
+  device the host honors as its person. Devices paired at Approve and steer or
+  Read only, other hub-introduced devices and agent grant sessions are refused
+  every row (`not-the-person`); a window that does not hold the Project is
+  `not-held`.
+- **Live admission.** Immediately before each journal append of a person's
+  command, with nothing awaited between, the service reads the principal again
+  from the device records (registration current, and an owner device or paired
+  at Full). A device narrowed during a slow Enable is refused there
+  (`unauthorized` for Enable and Disable, `not-the-person` for the rest).
+- **The agent caller** is `{ threadId, projectId, liveLevel(), inPlan(),
+fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
+  read when needed. A start refuses `thread-gone`, `not-held`,
+  `from-workflow-step`, `plan-mode`, `level-exceeds-thread` (the enabled
+  revision's level above the thread's live level) and the start outcomes below.
+  Under Strict below Full access it asks through the turn's own confirmation
+  (`confirmation-declined`, or `confirmation-unavailable` when none can be
+  made). After the answer it re-checks Plan, the thread's existence and that it
+  is not a step thread, the level comparison, the Project's authority, and that
+  the revision is still the current, enabled one (`revision-changed`). A
+  cancel is `cause: agent` with `by: { kind: "agent" }` under the system actor,
+  writes no receipt, and refuses a run another thread owns (`not-owned`).
+- **Step threads.** A thread that a run which has not ended created or
+  continued, by its thread links, may read and validate and is refused every
+  write as `from-workflow-step`. When the run ends it is ordinary again.
+- **Start checks the file.** Before each new start the file is read again and
+  its digest compared with the enabled revision's: `changed-since-review`,
+  `file-missing` or `file-unreadable`, with nothing started. A repeat of an
+  earlier start (a known command id, or an agent key whose run exists) answers
+  its first outcome without reading the file or asking again. A start while
+  Workflows is off is `workflows-off`.
+- **Receipts.** The driver and the definitions service write them as in
+  [Receipts](#receipts): a person's command id and an agent's start `key` are at
+  most 128 bytes, a refused command leaves none, and the service checks the
+  principal again before a repeat answers. A person's start is journaled under
+  the person's actor; an agent's under the system actor with `by`.
+- **Reads.** Definitions are 50 to a page by name, the union of the files on
+  disk and the definitions the journal knows for the Project, each with its file
+  status (`present` with digest, `missing`, `unreadable`, `link`, `too-large`),
+  whether it is enabled and its current revision, so a definition whose file is
+  gone stays listed and can be disabled; runs are newest first,
+  `limit` at most 100, filtered by workflow and status; one run answers with a
+  page of 50 step summaries, its open waits (none yet) and the log lines
+  within a 256 KiB share; one step answers whole. Cursors are opaque and name
+  the last item seen; one that names nothing is `bad-cursor`. A page stops
+  before its encoded size would pass the 2 MiB answer bound, and an item that
+  cannot fit by itself is named as `item-too-large` with a cursor that goes on
+  after it. The run's own revision answer holds its source, declaration and
+  approved snapshot, the current revision beside it and the facts now with the
+  `factsDigest` a Reauthorize carries; only the person reads it.
+- **Run answer budgets.** One run answer sets aside 64 KiB for its header, waits
+  and envelope and 256 KiB for log lines; the step page gets the rest of the
+  2 MiB route bound. Transport integrity: one run answer fits the route bound
+  with room for its header. A start is refused `workflows-off` while the switch
+  is off.
+
+## Routes
+
+`scriptedWorkflowRoutes.ts` serves `/api/workflows/*`, registered in
+`wiring/routes.ts` as `{ segments: ["workflows"], handle }` and answering through
+`ScriptedWorkflowService` only. Its request and answer schemas are
+`@octant/contracts/scripted-workflow-routes`. The route applies the loopback
+check and the shared principal context, refuses every principal that is not the
+host's person (`not-the-person`, 403) and leaves the authority table to the
+service. That includes Validate: it is a read in the service and a POST here,
+which the remote gate treats as a write, so a device below Full, a hub-introduced
+device and an agent grant are refused it at the route, and the service refuses
+them again.
+
+- `GET definitions?projectId&cursor`: 50 names to a page.
+- `GET definition?projectId&name&choices`: the redacted file text and its
+  digest, what it declares (`described`, `invalid`, or `not-described` with the
+  reason, because a file never described in this process while Workflows is off
+  has no declaration of its own to show), the facts now with their `factsDigest`,
+  the enabled revision with its declaration and its snapshot (level and models),
+  and the file against that revision as one changed region (`diff`: the lines
+  between their common head and tail, with the first changed line). `choices` is
+  the sheet's level and models as JSON; without it the facts are read for the
+  enabled revision's own choices, and `choices-needed` when none is enabled.
+- `GET runs?projectId&workflow&status&cursor&limit` (limit at most 100),
+  `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
+  as the [reads](#authority) do, whole or as `item-too-large`.
+- `POST commands` with `kind`: `enable`, `disable`, `validate`, `start`,
+  `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize` and
+  `cancel`. Every one but `validate` carries a `commandId`; a command that
+  answers a pause, except `cancel`, carries `pausedAt`; `enable` and
+  `reauthorize` carry the `factsDigest` the person reviewed. Decoding is strict,
+  so an unknown field is `malformed`. `answer`, `withdraw` and `signal` are the
+  questions-and-signals slice's: they answer `not-built` (501) until it lands.
+- With Workflows off, `enable` and `validate` are refused `workflows-off`, as is
+  describing a file on the definition route. Reads, `disable`, `cancel` and
+  the pause commands are accepted.
+- **Statuses.** A refusal is `{ status: "refused", reason }` plus what the reason
+  adds (`facts` and `factsDigest` for `facts-changed`). 403 is a principal or
+  Project that may not (`not-the-person`, `not-held`, `unauthorized`), 404 is
+  `not-found`, 400 is a request sent badly (`malformed`, `bad-cursor`, `invalid*`,
+  `too-large`, a secret), 413 a body over 256 KiB, 503 `workflows-unavailable`
+  and every other refusal is 409: the request met a state that has moved on
+  (`workflows-off`, `pause-changed`, `changed-since-review`, `facts-changed`,
+  `command-id-reused`, `revision-changed`).
+- **Size.** Every answer is at most 2 MiB. The service pages its lists inside
+  that bound; the route checks the encoded answer and replaces one past it with
+  a 500 `answer-too-large`, so nothing past it reaches a device. The remote
+  policy lists each route as an exact entry with the same cap, because a prefix
+  entry would drop it.
+- **Remote.** Each GET is catalogued as `project.overview.read` and the POST as
+  `automation.manage`; only the host's person is admitted by the route.
 
 ## Redaction
 
@@ -702,7 +972,22 @@ sizes it, so the size check counts what is stored.
   URL, a command id, an agent's start key and an approval snapshot. A command or
   start is refused before any id is derived from its id. A definition whose
   source, declaration or snapshot holds a secret is not appended; the source
-  would no longer match its digest. Enable, when built, names that refusal.
+  would no longer match its digest. Enable names that refusal
+  (`source-contains-secret` for the source, `secret-in-control-value` for the rest).
+- **A workflow's source has a narrower secret rule.** No secret is journaled,
+  and a script's own source is journaled when it is enabled. But a script names
+  `token` and `apiKey` as ordinary code (`token: string`,
+  `const token = await step(…)`, `maxToken: 5000`), which the full
+  secret-shaped rule would refuse. Enable refuses `source-contains-secret`
+  only for these, anywhere in the file: a provider's key prefix (`sk-`, `ghp_`
+  and its siblings, `github_pat_`, `lin_api_`, Slack's `xox`, AWS's `AKIA`,
+  `whsec_`/`whsk_`, and Octant's `oat_` and `oak_`), a private key block, a
+  bearer token, a value the host holds as a secret, and a credential name given
+  a quoted value with no interpolation (`apiKey: "…"`, `token = '…'`). A
+  comment is held to the full rule, because a note beside the code is where a
+  pasted key lands. The source is lexed (comments, strings, templates and
+  regexes told apart: a quoted string ends at an unescaped line break, a slash after `++`, `--` or a plain `)` is division, and one after the `)` of an `if`, `while`, `for` or `with` condition starts a regex), so `//` inside a string is not a comment. A finding is cut at the end of the token it began in, before a comment's end or a closing quote, so the redacted text the sheet shows keeps the file's structure. Every other
+  field of every workflow event, and all run data, keep the full rule.
 - **Data values are redacted in place**: input, step values, briefs, agent
   output, replies, failure messages, label titles and tags. The worker is
   answered from the journal, so first execution and replay see the same
@@ -733,8 +1018,10 @@ on ownership, beside the fence that reads it.
   run of the Project, whichever threads the retention selection picks.
 - **Barrier.** Held in memory, counted, until the purge ends it or stops. While
   it is up, the scope refuses a start (`erasing`), a claim, and every worker
-  message (`stop`), and the fence answers `erasing`. A crash lifts it. Enable
-  joins the barrier when Enable is built.
+  message (`stop`), and the fence answers `erasing`. A crash lifts it. Enable and
+  Disable join the barrier: a Project's barrier refuses them as `erasing`, checked
+  again in the synchronous section that appends, so no definition event is
+  written under a purge.
 - **Cancel.** One transaction appends `cancel-requested { cause: "erasure" }` to
   every run in scope not already ending: the durable part. A crash from here on
   leaves the cancel to finish at the next start, without the barrier.
@@ -827,8 +1114,15 @@ activation of one run, then exits.
   pauses as `worker-failed`. The `vm` context keeps a
   script replayable; it is not the security boundary, the confinement above is.
 - **Memory.** `--max-old-space-size=256` bounds each worker's heap. The active
-  run setting counts runs, not memory. Each live activation and each describe is
-  one process, and a run with an open host step has none. The replay benchmark
+  run setting counts runs, not memory, and a paused run counts although it has no
+  worker (Queueing and limits). Each live activation and each describe is one
+  process, and a run with an open host step has none. The worst case is the
+  active-run limit's live activations plus one describe worker, because the
+  definitions service runs describes one at a time, host-wide. The setting is
+  therefore an upper bound on workers, not a memory budget: the limit is the
+  most that can be live at once, and most runs hold fewer. Child steps are
+  not built: a parent waiting on one holds no worker, but several children of
+  one parent can run at once, so the count is checked again when they land. The replay benchmark
   records the worker's peak resident memory: a worker that replayed 1,000 steps
   of 64 KiB values peaked at about 94 MiB on macOS (arm64) and 139 MiB on hosted
   Linux (x64).
@@ -844,10 +1138,10 @@ activation of one run, then exits.
   answering. A script error, or a file still running after `workflowScriptSeconds`
   (default 30, 1–600), makes it Invalid with its message.
 - **Static call-site counts** are not part of the declaration. The definition
-  service counts the `agent`, `ask`, `wait` and `start` call sites with a lexical
-  scan of the stripped source; the source digest already pins them, so replay
-  compares only the described declaration. The definition service is not built
-  yet.
+  service counts the `agent`, `ask`, `wait` and `start` call sites in the code
+  runs of the raw source (the lexer of the secret rule, so a name inside a
+  comment or string is not a call); the source digest already pins them, so replay
+  compares only the described declaration. Review shows the counts.
 - **One canonicalizer.** Review, load, the declaration comparison and replay all
   use `@octant/domain/scripted-workflow-canonical-json`. A call digests its
   serializable arguments only: a `w.step` digests `null`, never its callback.
@@ -951,6 +1245,11 @@ order is a protocol break (`worker-failed`).
 - Root admission is serialized host-wide, in the order runs started. A root run
   waits as Queued while its Workflow is at its concurrency or the host is at its
   active-run limit. A run that is cancelling is woken instead of waiting.
+- **What holds a slot.** A root run is active from its `run-admitted` until it
+  ends. A run that is paused, Revoked or Suspended and has not ended is still
+  active: it holds its slot, and its Workflow's concurrency slot, with no worker,
+  until it ends or is cancelled. Cancel is how a person frees the slot of a run
+  that will not be continued.
 - Child runs take no slot and no queue position: a child is admitted in its
   claim's transaction, so a parent never waits for a slot its own child needs.
   `w.start` refuses a Workflow already in its chain of ancestors as `cycle`, and a
@@ -959,5 +1258,90 @@ order is a protocol break (`worker-failed`).
   it, and child claims do not. Unsent claims and turns refused before their
   provider request give a turn back (Turn count, above).
 - The limits (active runs, steps per run, agent turns per run, and the highest
-  value the agent-turn setting may take) come from the injected policy. At the
-  maximum, a `limit` pause offers Cancel only.
+  value each of the step and agent-turn settings may take) come from the
+  injected policy. At the maximum of the limit the pause names (steps, or agent
+  turns for a pause on an agent claim), a `limit` pause offers Cancel only.
+- **Definition ids** are random, minted at a definition's first Enable and kept
+  by later ones; the projection finds a definition again by its Project and name.
+  After an erasure removed a definition, the next Enable mints a new id, a new
+  identity generation: the old id is not in the projection, so a start or command
+  still bound to it is refused as not enabled and never runs under the new one.
+  A run's approval is its own revision's snapshot, or the one its latest
+  reauthorization recorded, never the current revision's.
+- **Agent start keys.** An agent's start with a key it already used and a
+  different input is refused as `key-reused`.
+
+## Settings
+
+Workflows are off by default. The switch and the limits are fields of the shell
+settings (`workflowsEnabled` and the four limits below, constants in
+`octantLimits.ts`); a store from before they existed decodes to off and the
+defaults, and the store's version advances so an older build refuses it. The
+engine reads them when it decides, never from a copy.
+
+- **Off** means no workflow file is described, validated or enabled, and no
+  worker starts and no run is admitted. Review still reads the file and shows a
+  declaration only if this process described that file's digest before. Disable,
+  Cancel and the commands that answer a pause journal while off (see Pauses,
+  buttons and commands), reads answer, and an agent step's deadline still
+  interrupts its turn. Nothing else new starts.
+
+| Setting                         | Default | Range    | When reached                                                                               |
+| ------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------ |
+| `workflowRunsActiveLimit`       | 8       | 1-64     | A new root run queues until a slot frees.                                                  |
+| `workflowStepsPerRunLimit`      | 200     | 10-1,000 | The run pauses as `limit`; Continue after raising the setting, Cancel only at the maximum. |
+| `workflowAgentTurnsPerRunLimit` | 25      | 1-1,000  | The run pauses as `limit`; the count covers the whole run tree.                            |
+| `workflowScriptSeconds`         | 30      | 1-600    | The worker stops: Invalid while describing, `worker-failed` in a run.                      |
+
+### Production wiring
+
+`createScriptedWorkflowEngine` builds the engine once per host, from the host's
+own Project store, provider registry and catalog, device records, Work and the
+settings, when no engine was supplied to the server (a test supplies one). It
+builds the event store over the host's journal and projection, the real policy
+and live-fact reader, the Work launch port and receiver, the activations over the
+real worker launcher, the run driver, one definitions service (so describes are
+serialized host-wide) and the workflow service the routes call. Building starts
+no worker and journals nothing.
+
+- **The switch only suspends.** The policy reads `workflowsEnabled` (and the
+  platform) at each use. While it is false no run is admitted or activated and
+  no file is described; the commands in Off, above, still journal. The host
+  follows `shell.settings-replaced` commits: when the switch's answer changes,
+  one recovery of every run runs, in order with the last change. Off stops the
+  worker of each run it now suspends, and On admits the queued runs and recovers
+  every run from the recovery table. A higher `workflowRunsActiveLimit` with the
+  switch on admits the queued runs that now fit, since no run starting or ending
+  would look at them; a lower one stops nothing and only holds back the next
+  admission.
+- **The policy** is the real one over the live-fact reader and Work's own turns
+  for the predecessor rule. It supplies no ingestion receipt, so a claim for a run
+  marked as holding outside content is fenced `ingestion-unrecorded` until that
+  receipt is built.
+- **Timers.** The driver keeps none. It reports where each recovery left a run
+  and the host arms one timer per run at the `wakeAt` it asked for (a sleep, a
+  deadline, a scheduled continue or a retry), at least 250 ms away, cleared at
+  host stop. A timer fires `recover` for that run, also while off, which is how
+  an agent deadline still interrupts a turn then.
+- **The worker.** The entry is `scriptedWorkflowWorker.mjs`, beside the server
+  bundle in `dist`. A packaged server runs the worker on its own runtime; a
+  development server on Bun takes the pinned Electron binary, and with no
+  runtime, or no built worker, a describe and every launch are refused as
+  `runtime-unavailable`. On Windows describe, validate and Enable answer
+  `unsupported-platform` and no worker starts. The scratch folder keeps clear of
+  every Project root, the home folder and Octant's data.
+- **Host stop.** Stop closes the run driver, clears the timers, and stops every
+  activation's worker; no later launch is accepted, so a recovery under way at
+  the stop starts nothing. A describe is not a run, so stop reaches it
+  separately: a describe under way stops its worker and answers
+  `runtime-unavailable`, and a describe still queued behind it starts none.
+- **A failure to build.** A throw while building the engine is logged once and
+  leaves Workflows unavailable: the routes answer `workflows-unavailable`, no
+  purge step runs, and host start-up goes on. A recovery that fails is logged and
+  retried at the next switch change or host start.
+
+None protects a hard line: each is a setting the person can lift, and each top
+stays finite so a mistyped number cannot mean "without end". The step limit's top
+is the replay benchmark's recorded maximum (1,000, see Replay): the largest step
+count whose last activation replays within the 2-second bound on both measured
+hosts.

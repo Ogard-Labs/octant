@@ -3263,6 +3263,15 @@ CREATE INDEX validation_evidence_authority_idx
     // read the journal.
     sql: "SELECT 1;",
   },
+  {
+    version: 136,
+    name: "accept_scripted_workflow_settings",
+    // Changes no table. The shell settings gain the workflow switch and its
+    // limits, and an older build's settings decoder refuses unknown fields;
+    // advancing the version makes that build refuse the store instead of
+    // failing to read the saved settings.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

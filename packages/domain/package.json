@@ -20,6 +20,7 @@
     "./playbook-policy": "./src/playbookPolicy.ts",
     "./scripted-workflow-policy": "./src/scriptedWorkflowPolicy.ts",
     "./scripted-workflow-canonical-json": "./src/scriptedWorkflowCanonicalJson.ts",
+    "./scripted-workflow-source-policy": "./src/scriptedWorkflowSourcePolicy.ts",
     "./chat-policy": "./src/chatPolicy.ts",
     "./chat-provider-fallback-policy": "./src/chatProviderFallbackPolicy.ts",
     "./chat-message-parts": "./src/chatMessageParts.ts",

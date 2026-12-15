@@ -56,6 +56,10 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "providers/providerUsageLimitsRoutes.ts":
     "reads the limits and asks the providers again; journals nothing",
   "terminalSessionRoutes.ts": "lists and reads history; changes nothing",
+  "scriptedWorkflows/scriptedWorkflowRoutes.ts":
+    "hands the principal to the workflow service, which resolves it",
+  "scriptedWorkflows/scriptedWorkflowService.ts":
+    "turns a device into the workflow principal it hands the run driver, whose principalActor journals the device as itself",
   "video/videoRoutes.ts": "authenticates and scopes each request; journals nothing",
   "remote/remoteHttpAuthentication.ts":
     "answers a device's read of its own standing; that route journals nothing",

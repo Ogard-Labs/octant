@@ -71,6 +71,15 @@ import {
   MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
   MAX_THREAD_WAKEUPS_WAITING_SETTING,
+  DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
+  DEFAULT_WORKFLOW_RUNS_ACTIVE,
+  DEFAULT_WORKFLOW_SCRIPT_SECONDS,
+  DEFAULT_WORKFLOW_STEPS_PER_RUN,
+  MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING,
+  MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
+  MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
+  MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
+  MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
 } from "./octantLimits";
 import {
   DEFAULT_RUNTIME_TURNS_PER_TURN,
@@ -998,6 +1007,15 @@ export {
   MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
   MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
+  DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
+  DEFAULT_WORKFLOW_RUNS_ACTIVE,
+  DEFAULT_WORKFLOW_SCRIPT_SECONDS,
+  DEFAULT_WORKFLOW_STEPS_PER_RUN,
+  MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING,
+  MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
+  MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
+  MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
+  MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
 };
 
 /**
@@ -1659,6 +1677,39 @@ export const ShellSettings = Schema.Struct({
       Schema.isBetween({ minimum: 1, maximum: MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING }),
     ),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES)),
+  ),
+  /**
+   * Whether scripted workflows may run. Off by default: with it off no
+   * workflow file is described, enabled or started, and a run only takes
+   * Cancel and the commands that answer its pause.
+   */
+  workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
+  /** Root workflow runs that may be live at once; further ones queue. */
+  workflowRunsActiveLimit: Schema.Int.pipe(
+    Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_WORKFLOW_RUNS_ACTIVE_SETTING })),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORKFLOW_RUNS_ACTIVE)),
+  ),
+  /** Steps one workflow run may take before it pauses as `limit`. */
+  workflowStepsPerRunLimit: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({
+        minimum: MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
+        maximum: MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
+      }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORKFLOW_STEPS_PER_RUN)),
+  ),
+  /** Agent turns one workflow run tree may start before it pauses as `limit`. */
+  workflowAgentTurnsPerRunLimit: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({ minimum: 1, maximum: MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN)),
+  ),
+  /** Seconds a workflow script may run before its worker stops. */
+  workflowScriptSeconds: Schema.Int.pipe(
+    Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_WORKFLOW_SCRIPT_SECONDS_SETTING })),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORKFLOW_SCRIPT_SECONDS)),
   ),
   /**
    * "Start agent-created routines active at Full access": a routine an agent

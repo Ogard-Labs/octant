@@ -48,12 +48,14 @@ import {
   isScriptedWorkflowContinuationPause,
   isScriptedWorkflowDrainObligation,
   isScriptedWorkflowRefIssued,
+  isScriptedWorkflowRevoked,
   judgeScriptedWorkflowFinish,
   judgeScriptedWorkflowIdle,
   lastScriptedWorkflowTurn,
   openScriptedWorkflowStep,
   readScriptedWorkflowDuration,
   scriptedWorkflowCommandsAdmitted,
+  scriptedWorkflowLimitOfPause,
   scriptedWorkflowRecordedResult,
   scriptedWorkflowRefusalReason,
   scriptedWorkflowRunStatus,
@@ -196,17 +198,50 @@ export interface ScriptedWorkflowRunDriverOptions {
   readonly uuid: () => string;
   /** The person's authority over a run's Project, checked again on every repeat. */
   readonly authorizes?: (principal: ScriptedWorkflowPrincipal, projectId: string) => boolean;
-  /** The approval a Reauthorize records: the run's own revision, reviewed against today's facts. */
-  readonly approval?: (run: ScriptedWorkflowFoldedRun) =>
-    | {
-        readonly snapshot: ScriptedWorkflowApprovalSnapshot;
-        readonly factsDigest: string;
-        readonly approvalDigest: string;
-      }
-    | undefined;
+  /**
+   * The approval a Reauthorize records: the run's own revision, reviewed
+   * against the facts as they are at this moment. It is called in the
+   * synchronous section that journals, so its answer cannot go stale.
+   */
+  readonly approval?: (
+    run: ScriptedWorkflowFoldedRun,
+    request: { readonly principal: ScriptedWorkflowPrincipal; readonly factsDigest: string },
+  ) => ScriptedWorkflowApprovalAnswer | undefined;
   /** How long a purge waits for runs to go quiet before it stops; 10 seconds. */
   readonly quiesceTimeoutMs?: number;
+  /**
+   * Told after every recovery where the run now waits, so the host can arm the
+   * timer a `wakeAt` asks for. The driver keeps no timer of its own.
+   */
+  readonly recovered?: (runId: string, recovery: ScriptedWorkflowRecovery) => void;
 }
+
+/**
+ * What a Reauthorize may be approved with, or why no approval can hold. A
+ * facts-changed refusal carries the facts now so the sheet shows the new diff.
+ */
+export type ScriptedWorkflowApprovalAnswer =
+  | {
+      readonly status: "approved";
+      readonly snapshot: ScriptedWorkflowApprovalSnapshot;
+      readonly factsDigest: string;
+      readonly approvalDigest: string;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: ScriptedWorkflowReauthorizeRefusal;
+      readonly facts?: Readonly<Record<string, unknown>>;
+      readonly factsDigest?: string;
+    };
+
+/** `facts-changed` is the reviewed digest no longer holding; the rest are facts no approval can hold. */
+export type ScriptedWorkflowReauthorizeRefusal =
+  | "facts-changed"
+  | "project-inactive"
+  | "provider-disabled"
+  | "model-unavailable"
+  | "provider-refuses-unattended"
+  | "unsupported-platform";
 
 /** The purge waited its bound and a run still had a turn, a send or a worker going. */
 export class ScriptedWorkflowStillStopping extends Error {
@@ -250,6 +285,10 @@ export type ScriptedWorkflowCommand =
       readonly principal: ScriptedWorkflowPrincipal;
       /** For an `authority-changed` pause; absent when it lifts a revocation. */
       readonly pausedAt?: number;
+      /** The run's own revision, as the sheet showed it. */
+      readonly revisionId: string;
+      /** The digest of the facts the sheet showed. */
+      readonly factsDigest: string;
     }
   | {
       readonly kind: "cancel";
@@ -279,8 +318,13 @@ export type ScriptedWorkflowCommandOutcome =
         | "command-id-reused"
         | "pause-changed"
         | "not-admitted"
+        | "wrong-revision"
+        | ScriptedWorkflowReauthorizeRefusal
         | "ended"
         | "conflict";
+      /** `facts-changed`: the facts now and their digest. */
+      readonly facts?: Readonly<Record<string, unknown>>;
+      readonly factsDigest?: string;
     };
 
 export interface ScriptedWorkflowStartRequest {
@@ -291,6 +335,8 @@ export interface ScriptedWorkflowStartRequest {
   readonly commandId?: string;
   readonly key?: string;
   readonly ownerThreadId?: string;
+  /** The revision the caller meant to start; another current revision refuses as `revision-changed`. */
+  readonly expectedRevisionId?: string;
 }
 
 export type ScriptedWorkflowStartOutcome =
@@ -299,13 +345,16 @@ export type ScriptedWorkflowStartOutcome =
       readonly status: "refused";
       readonly reason:
         | "not-enabled"
+        | "revision-changed"
         | "invalid-input"
         | "value-too-large"
         | "secret-in-key"
         | "secret-in-control-value"
         | "command-id-reused"
+        | "key-reused"
         | "unauthorized"
-        | "erasing";
+        | "erasing"
+        | "workflows-off";
     };
 
 /** What the host answers a worker message with; `ignored` for a stale activation or an old idle. */
@@ -369,6 +418,15 @@ function receiptOf(identity: ScriptedWorkflowLaunchIdentity): ScriptedWorkflowLa
   }
 }
 
+/** The run an agent's start key names, so a repeat finds it without asking again. */
+export function scriptedWorkflowAgentRunId(
+  ownerThreadId: string,
+  definitionId: string,
+  key: string,
+): string {
+  return deterministicUuid(`scripted-workflow-run:agent:${ownerThreadId}:${definitionId}:${key}`);
+}
+
 export function scriptedWorkflowDigest(text: string): string {
   return `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;
 }
@@ -377,7 +435,7 @@ function addMs(at: string, ms: number): UtcTimestamp {
   return new Date(Date.parse(at) + ms).toISOString() as UtcTimestamp;
 }
 
-function principalActor(principal: ScriptedWorkflowPrincipal): EventActor {
+export function principalActor(principal: ScriptedWorkflowPrincipal): EventActor {
   if (principal.kind === "remote-device") {
     return decodeEventActor({
       kind: "remote-device",
@@ -395,7 +453,8 @@ function principalActor(principal: ScriptedWorkflowPrincipal): EventActor {
  * that lost. Recovery folds the run's committed events and acts on that
  * state alone, so a crash at any point leads back into the same table.
  *
- * Layer A is inert: nothing outside tests constructs this driver.
+ * The host constructs one driver per host; it starts nothing while Workflows
+ * is off (the policy's switch), and `recover` stops what a switch-off left.
  */
 export class ScriptedWorkflowRunDriver {
   readonly #store: ScriptedWorkflowEventStore;
@@ -415,7 +474,9 @@ export class ScriptedWorkflowRunDriver {
   /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
   readonly #stopping = new Map<string, Set<string>>();
   readonly #quiesceTimeoutMs: number;
+  readonly #recovered: ScriptedWorkflowRunDriverOptions["recovered"];
   #admission: Promise<unknown> = Promise.resolve();
+  #closed = false;
 
   constructor(options: ScriptedWorkflowRunDriverOptions) {
     this.#store = options.store;
@@ -427,6 +488,16 @@ export class ScriptedWorkflowRunDriver {
     this.#authorizes = options.authorizes ?? (() => true);
     this.#approval = options.approval;
     this.#quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_TIMEOUT_MS;
+    this.#recovered = options.recovered;
+  }
+
+  /**
+   * The host is stopping: a recovery already under way, a timer or a Work-turn
+   * wake does nothing further, so no worker starts and no turn is sent that
+   * nothing would stop. The journal keeps every run's state for the next host.
+   */
+  close(): void {
+    this.#closed = true;
   }
 
   /** Resolves once no decision, send or wake-up of this driver is pending. */
@@ -439,16 +510,15 @@ export class ScriptedWorkflowRunDriver {
     }
   }
 
-  /** Revoked when the run's epoch is not its definition's; Suspended while Workflows is off. */
+  /**
+   * Revoked when the run's epoch is older than its definition's or the
+   * definition is gone; Suspended while Workflows is off. A disabled
+   * definition's run that was reauthorized holds the current epoch and is not
+   * Revoked.
+   */
   overlay(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowOverlay {
     const definition = this.#store.projection.definition(String(run.started.definitionId));
-    if (
-      definition === undefined ||
-      !definition.active ||
-      definition.epoch !== run.authorizationEpoch
-    ) {
-      return "revoked";
-    }
+    if (isScriptedWorkflowRevoked(run.authorizationEpoch, definition?.epoch)) return "revoked";
     return this.#policy.switchedOn() ? "none" : "suspended";
   }
 
@@ -467,7 +537,9 @@ export class ScriptedWorkflowRunDriver {
   #startRun(input: ScriptedWorkflowStartRequest, pass: number): ScriptedWorkflowStartOutcome {
     const definition = this.#store.projection.definition(input.definitionId);
     const enabled = definition?.enabled;
-    if (definition === undefined || enabled === undefined || !definition.active) {
+    // A disabled definition keeps its enabled record, so a repeat of a start
+    // made before the Disable can still find its run below.
+    if (definition === undefined || enabled === undefined) {
       return { status: "refused", reason: "not-enabled" };
     }
     const projectId = String(enabled.projectId);
@@ -500,9 +572,7 @@ export class ScriptedWorkflowRunDriver {
     const runId =
       input.origin === "person"
         ? deterministicUuid(`scripted-workflow-run:person:${projectId}:${input.definitionId}:${id}`)
-        : deterministicUuid(
-            `scripted-workflow-run:agent:${input.ownerThreadId ?? ""}:${input.definitionId}:${id}`,
-          );
+        : scriptedWorkflowAgentRunId(input.ownerThreadId ?? "", input.definitionId, id);
     // Digests are of what was asked, not of what the journal keeps after
     // redaction: a repeat sends the same input, and two inputs that differ only
     // in a redacted secret are still two requests.
@@ -515,7 +585,7 @@ export class ScriptedWorkflowRunDriver {
       if (input.origin === "agent") {
         return existing.started.requestDigest === requestDigest
           ? { status: "started", runId, repeated: true }
-          : { status: "refused", reason: "command-id-reused" };
+          : { status: "refused", reason: "key-reused" };
       }
       const receipt = this.#store.projection.receipt(receiptId)?.payload;
       if (
@@ -528,32 +598,51 @@ export class ScriptedWorkflowRunDriver {
       }
       return { status: "refused", reason: "command-id-reused" };
     }
+    // A repeat answers its first outcome above; only a new run meets the
+    // current definition, revision and switch.
+    if (!definition.active) return { status: "refused", reason: "not-enabled" };
+    if (
+      input.expectedRevisionId !== undefined &&
+      input.expectedRevisionId !== String(enabled.revisionId)
+    ) {
+      return { status: "refused", reason: "revision-changed" };
+    }
+    // The callers read the switch before they await a file read or a person's
+    // answer, so it is read again here, with nothing awaited before the append.
+    if (!this.#policy.switchedOn()) return { status: "refused", reason: "workflows-off" };
     if (input.origin === "person" && this.#store.projection.receipt(receiptId) !== undefined) {
       return { status: "refused", reason: "command-id-reused" };
     }
     try {
       this.#store.transaction(() => {
-        this.#store.appendRun({ runId, version: 0 }, [
-          {
-            name: "run-started",
-            payload: {
-              projectId: enabled.projectId,
-              definitionId: enabled.definitionId,
-              revisionId: enabled.revisionId,
-              authorizationEpoch: definition.epoch,
-              approvalDigest: enabled.approvalDigest,
-              workflow: enabled.name,
-              runLevel: enabled.snapshot.level,
-              ...(input.ownerThreadId === undefined ? {} : { ownerThreadId: input.ownerThreadId }),
-              rootRunId: toRunId(runId),
-              ancestors: [enabled.definitionId],
-              origin: input.origin,
-              ...(input.origin === "agent" ? { by: { kind: "agent" as const }, key: id } : {}),
-              input: redactedInput.value,
-              requestDigest,
+        this.#store.appendRun(
+          { runId, version: 0 },
+          [
+            {
+              name: "run-started",
+              payload: {
+                projectId: enabled.projectId,
+                definitionId: enabled.definitionId,
+                revisionId: enabled.revisionId,
+                authorizationEpoch: definition.epoch,
+                approvalDigest: enabled.approvalDigest,
+                workflow: enabled.name,
+                runLevel: enabled.snapshot.level,
+                ...(input.ownerThreadId === undefined
+                  ? {}
+                  : { ownerThreadId: input.ownerThreadId }),
+                rootRunId: toRunId(runId),
+                ancestors: [enabled.definitionId],
+                origin: input.origin,
+                ...(input.origin === "agent" ? { by: { kind: "agent" as const }, key: id } : {}),
+                input: redactedInput.value,
+                requestDigest,
+              },
             },
-          },
-        ]);
+          ],
+          // A person's start names the person; an agent's names no thread.
+          input.origin === "person" ? principalActor(principal) : undefined,
+        );
         if (input.origin === "person") {
           this.#store.appendReceipt(
             receiptId,
@@ -659,8 +748,9 @@ export class ScriptedWorkflowRunDriver {
 
   /** Acts on the run's folded state until nothing more can happen now. */
   recover(runId: string): Promise<ScriptedWorkflowRecovery> {
-    return this.#enqueue(runId, async () => {
+    const recovery = this.#enqueue<ScriptedWorkflowRecovery>(runId, async () => {
       for (let pass = 0; pass < RECOVERY_PASSES; pass += 1) {
+        if (this.#closed) return this.#standingRecovery(runId);
         const outcome = await this.#recoverOnce(runId);
         if (outcome !== "again") return outcome;
       }
@@ -673,6 +763,16 @@ export class ScriptedWorkflowRunDriver {
         waiting: ["timer"],
         wakeAt: addMs(this.#store.now(), SCRIPTED_WORKFLOW_RETRY_DELAY_MS),
       };
+    });
+    const notify = this.#recovered;
+    if (notify === undefined) return recovery;
+    return recovery.then((outcome) => {
+      try {
+        notify(runId, outcome);
+      } catch {
+        // A host's timer failing never changes what the run decided.
+      }
+      return outcome;
     });
   }
 
@@ -872,6 +972,13 @@ export class ScriptedWorkflowRunDriver {
         this.#store.reload(SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE, threadId);
       }
     }
+  }
+
+  /** Where a run stands, with nothing waited on: a closed driver acts on no run. */
+  #standingRecovery(runId: string): ScriptedWorkflowRecovery {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
+    return { status: scriptedWorkflowRunStatus(run), overlay: this.overlay(run), waiting: [] };
   }
 
   async #recoverOnce(runId: string): Promise<ScriptedWorkflowRecovery | "again"> {
@@ -1464,6 +1571,7 @@ export class ScriptedWorkflowRunDriver {
       this.#store.transaction(() => {
         const run = this.#store.readRun(runId);
         if (
+          this.#closed ||
           run === undefined ||
           scriptedWorkflowRunStatus(run) !== "running" ||
           this.overlay(run) !== "none"
@@ -1610,6 +1718,7 @@ export class ScriptedWorkflowRunDriver {
   #launchClaim(claim: ScriptedWorkflowLaunchClaim): void {
     const key = claimKey(claim);
     const send = (async () => {
+      if (this.#closed) return;
       const run = this.#store.readRun(claim.runId);
       const step = run?.steps[claim.seq - 1];
       const request = step === undefined ? undefined : readAgentRequest(step.request);
@@ -1651,6 +1760,9 @@ export class ScriptedWorkflowRunDriver {
         );
         return;
       }
+      // The host stopped while the thread was prepared: the next host finds
+      // the claim without evidence and settles it from the journal.
+      if (this.#closed) return;
       this.#recordLink(claim, threadId, String(run.started.projectId));
       if (this.#launch.hold(claim) === "busy") {
         this.#recordUnsent(claim, "answer", "output-busy");
@@ -2161,11 +2273,14 @@ export class ScriptedWorkflowRunDriver {
     if (!this.#authorizes(command.principal, String(run.started.projectId))) {
       return { status: "refused", reason: "unauthorized" };
     }
+    if (command.kind === "reauthorize" && command.revisionId !== String(run.started.revisionId)) {
+      return { status: "refused", reason: "wrong-revision" };
+    }
     const receiptId = scriptedWorkflowReceiptId("command", command.commandId);
     const valueDigest = scriptedWorkflowDigest(
       `${command.kind}:${command.runId}:${"pausedAt" in command ? String(command.pausedAt ?? "") : ""}:${
         command.kind === "cancel" ? (command.reason ?? "") : ""
-      }`,
+      }${command.kind === "reauthorize" ? `:${command.revisionId}:${command.factsDigest}` : ""}`,
     );
     const answerFromReceipt = (): ScriptedWorkflowCommandOutcome | undefined => {
       const receipt = this.#store.projection.receipt(receiptId);
@@ -2200,7 +2315,26 @@ export class ScriptedWorkflowRunDriver {
     ) {
       return { status: "refused", reason: "not-admitted" };
     }
-    const drafts = this.#commandDrafts(run, command, overlay);
+    // Read in the same synchronous section as the append below, so the
+    // approval the person reviewed is checked against the facts at commit.
+    let approved: Extract<ScriptedWorkflowApprovalAnswer, { status: "approved" }> | undefined;
+    if (command.kind === "reauthorize") {
+      const answer = this.#approval?.(run, {
+        principal: command.principal,
+        factsDigest: command.factsDigest,
+      });
+      if (answer === undefined) return { status: "refused", reason: "not-admitted" };
+      if (answer.status === "refused") {
+        return {
+          status: "refused",
+          reason: answer.reason,
+          ...(answer.facts === undefined ? {} : { facts: answer.facts }),
+          ...(answer.factsDigest === undefined ? {} : { factsDigest: answer.factsDigest }),
+        };
+      }
+      approved = answer;
+    }
+    const drafts = this.#commandDrafts(run, command, overlay, approved);
     if (drafts === undefined) return { status: "refused", reason: "not-admitted" };
     // A new approval is what the run may do from here on: it is kept whole or not at all.
     if (
@@ -2262,6 +2396,42 @@ export class ScriptedWorkflowRunDriver {
     };
   }
 
+  /**
+   * An agent stopping a run its thread owns. It journals `cancel-requested`
+   * with the agent as its cause, under the system actor (an event never names
+   * a thread), and writes no receipt: stopping a run twice is the same stop.
+   */
+  agentCancel(
+    runId: string,
+  ):
+    | { readonly status: "done" }
+    | { readonly status: "refused"; readonly reason: "not-found" | "ended" | "conflict" } {
+    for (let pass = 0; pass < 4; pass += 1) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) return { status: "refused", reason: "not-found" };
+      if (run.ended !== undefined) return { status: "refused", reason: "ended" };
+      if (run.cancel !== undefined) return { status: "done" };
+      try {
+        this.#store.transaction(() =>
+          this.#store.appendRun(run, [
+            {
+              name: "cancel-requested",
+              payload: { cause: "agent", by: { kind: "agent" } },
+            },
+          ]),
+        );
+      } catch (error) {
+        if (!isRace(error)) throw error;
+        this.#store.reloadRun(runId);
+        continue;
+      }
+      this.#stopActivation(runId);
+      this.#wake(runId);
+      return { status: "done" };
+    }
+    return { status: "refused", reason: "conflict" };
+  }
+
   #commandContext(run: ScriptedWorkflowFoldedRun): {
     readonly validReset: boolean;
     readonly limitAtMaximum: boolean;
@@ -2275,7 +2445,12 @@ export class ScriptedWorkflowRunDriver {
         resetAt !== undefined &&
         last?.resetValid === true &&
         Date.parse(resetAt) > Date.parse(this.#store.now()),
-      limitAtMaximum: limits.agentTurnsPerRun >= limits.agentTurnsMaximum,
+      limitAtMaximum:
+        run.pause === undefined
+          ? false
+          : scriptedWorkflowLimitOfPause(run.pause.payload) === "steps"
+            ? limits.stepsPerRun >= limits.stepsMaximum
+            : limits.agentTurnsPerRun >= limits.agentTurnsMaximum,
     };
   }
 
@@ -2283,6 +2458,7 @@ export class ScriptedWorkflowRunDriver {
     run: ScriptedWorkflowFoldedRun,
     command: ScriptedWorkflowCommand,
     overlay: ScriptedWorkflowOverlay,
+    approved: Extract<ScriptedWorkflowApprovalAnswer, { status: "approved" }> | undefined,
   ): ReadonlyArray<ScriptedWorkflowRunEventDraft> | undefined {
     const now = this.#store.now();
     const pause = run.pause;
@@ -2366,9 +2542,9 @@ export class ScriptedWorkflowRunDriver {
       }
       case "reauthorize": {
         const definition = this.#store.projection.definition(String(run.started.definitionId));
-        const approval = this.#approval?.(run);
-        if (definition === undefined || !definition.active || approval === undefined)
-          return undefined;
+        // A disabled definition's run can still be reauthorized, one by one:
+        // Disable keeps every revision, and the run takes the current epoch.
+        if (definition === undefined || approved === undefined) return undefined;
         const answers =
           overlay === "revoked"
             ? { definitionEpoch: definition.epoch }
@@ -2385,9 +2561,9 @@ export class ScriptedWorkflowRunDriver {
               principal: command.principal,
               revisionId: run.started.revisionId,
               authorizationEpoch: definition.epoch,
-              snapshot: approval.snapshot,
-              factsDigest: approval.factsDigest,
-              approvalDigest: approval.approvalDigest,
+              snapshot: approved.snapshot,
+              factsDigest: approved.factsDigest,
+              approvalDigest: approved.approvalDigest,
               ...("pausedAt" in answers && remaining !== undefined
                 ? { deadline: addMs(now, remaining) }
                 : {}),
@@ -3074,7 +3250,10 @@ function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
-function isSamePrincipal(a: ScriptedWorkflowPrincipal, b: ScriptedWorkflowPrincipal): boolean {
+export function isSamePrincipal(
+  a: ScriptedWorkflowPrincipal,
+  b: ScriptedWorkflowPrincipal,
+): boolean {
   if (a.kind !== b.kind) return false;
   return (
     a.kind === "local-user" ||

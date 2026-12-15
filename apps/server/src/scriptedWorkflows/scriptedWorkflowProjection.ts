@@ -13,7 +13,9 @@ import {
   decodeScriptedWorkflowRunEvent,
   decodeScriptedWorkflowThreadLinkRecorded,
   decodeScriptedWorkflowTurnReleased,
+  type ScriptedWorkflowApprovalSnapshot,
   type ScriptedWorkflowDefinitionEnabled,
+  type ScriptedWorkflowPrincipal,
   type ScriptedWorkflowReceiptRecorded,
   type ScriptedWorkflowReleasedTurn,
   type ScriptedWorkflowRunEvent,
@@ -36,14 +38,19 @@ export interface ScriptedWorkflowDefinitionState {
 }
 
 /**
- * One enabled revision's source, kept for the runs that started on it: a run
- * replays its own revision after a newer one is enabled.
+ * One enabled revision, kept for the runs that started on it: a run replays
+ * its own revision's source, and is approved with its snapshot, after a newer
+ * revision is enabled.
  */
 export interface ScriptedWorkflowRevisionState {
   readonly definitionId: string;
   readonly projectId: string;
+  readonly name: string;
   readonly source: string;
+  readonly declaration: unknown;
   readonly declarationDigest: string;
+  readonly snapshot: ScriptedWorkflowApprovalSnapshot;
+  readonly principal: ScriptedWorkflowPrincipal;
 }
 
 export interface ScriptedWorkflowReceiptState {
@@ -78,6 +85,10 @@ export class ScriptedWorkflowProjection implements Projection {
   readonly #runs = new Map<string, RunEntry>();
   readonly #definitions = new Map<string, ScriptedWorkflowDefinitionState>();
   readonly #revisions = new Map<string, ScriptedWorkflowRevisionState>();
+  /** The revision each Enable made, by the definition's version after it: a retried Enable finds its own. */
+  readonly #revisionIdByVersion = new Map<string, string>();
+  /** A definition's id by `${projectId}:${name}`, minted at its first Enable and kept across later ones. */
+  readonly #definitionIdByName = new Map<string, string>();
   readonly #links = new Map<string, ScriptedWorkflowThreadLinkRecorded>();
   readonly #receipts = new Map<string, ScriptedWorkflowReceiptState>();
   /** Released turns by thread, with the record's aggregate version. */
@@ -91,6 +102,8 @@ export class ScriptedWorkflowProjection implements Projection {
     this.#runs.clear();
     this.#definitions.clear();
     this.#revisions.clear();
+    this.#revisionIdByVersion.clear();
+    this.#definitionIdByName.clear();
     this.#links.clear();
     this.#receipts.clear();
     this.#released.clear();
@@ -208,9 +221,20 @@ export class ScriptedWorkflowProjection implements Projection {
       this.#revisions.set(enabled.revisionId, {
         definitionId,
         projectId: enabled.projectId,
+        name: enabled.name,
         source: enabled.source,
+        declaration: enabled.declaration,
         declarationDigest: enabled.declarationDigest,
+        snapshot: enabled.snapshot,
+        principal: enabled.principal,
       });
+      this.#revisionIdByVersion.set(
+        `${definitionId}:${event.aggregateVersion}`,
+        enabled.revisionId,
+      );
+      const nameKey = `${enabled.projectId}:${enabled.name}`;
+      if (!this.#definitionIdByName.has(nameKey))
+        this.#definitionIdByName.set(nameKey, definitionId);
       this.#definitions.set(definitionId, {
         definitionId,
         enabled,
@@ -254,6 +278,38 @@ export class ScriptedWorkflowProjection implements Projection {
 
   revision(revisionId: string): ScriptedWorkflowRevisionState | undefined {
     return this.#revisions.get(revisionId);
+  }
+
+  /** The definition a Project's workflow name was first enabled under. */
+  definitionIdByName(projectId: string, name: string): string | undefined {
+    return this.#definitionIdByName.get(`${projectId}:${name}`);
+  }
+
+  /** The names a Project has definitions under, whether or not their files still exist. */
+  definitionNamesOf(projectId: string): ReadonlyArray<string> {
+    const prefix = `${projectId}:`;
+    return [...this.#definitionIdByName.keys()]
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length));
+  }
+
+  /** The revision the Enable that left the definition at `version` made. */
+  revisionIdByVersion(definitionId: string, version: number): string | undefined {
+    return this.#revisionIdByVersion.get(`${definitionId}:${version}`);
+  }
+
+  /**
+   * What the run is approved with: the snapshot its latest reauthorization
+   * recorded, else the one its own revision was enabled with. The current
+   * revision's is never used: a newer Enable approves new starts only.
+   */
+  approvedSnapshotOf(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowApprovalSnapshot | undefined {
+    return run.approved.snapshot ?? this.#revisions.get(run.approved.revisionId)?.snapshot;
+  }
+
+  /** The person who approved the run: its latest reauthorization's, else its own revision's. */
+  approvedPrincipalOf(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowPrincipal | undefined {
+    return run.approved.principal ?? this.#revisions.get(run.approved.revisionId)?.principal;
   }
 
   link(linkId: string): ScriptedWorkflowThreadLinkRecorded | undefined {
@@ -318,6 +374,10 @@ export class ScriptedWorkflowProjection implements Projection {
       this.#definitions.delete(definitionId);
       for (const [revisionId, revision] of this.#revisions)
         if (revision.definitionId === definitionId) this.#revisions.delete(revisionId);
+      for (const key of this.#revisionIdByVersion.keys())
+        if (key.startsWith(`${definitionId}:`)) this.#revisionIdByVersion.delete(key);
+      for (const [key, id] of this.#definitionIdByName)
+        if (id === definitionId) this.#definitionIdByName.delete(key);
     }
   }
 

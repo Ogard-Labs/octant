@@ -107,14 +107,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "apps/server/src/persistence/sqlitePort.conformance.ts",
     "Conformance kit that sqlitePort.test.ts and sqlitePort.smoke.ts run against the SQLite port; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the port's last conformance test is retired.",
   ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowRunDriver.ts",
-    "The Workflows engine's run driver, proven against fakes before its script worker and Work receiver exist; the host has nothing to drive until then (docs/design/workflows.md). Remove once the host wiring constructs the driver.",
-  ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowAgentLaunchPort.ts",
-    "The Workflows engine's Work launch port, which only the unwired run driver above uses; the host hands Work to an attached engine, and no production host attaches one yet (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
-  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",
@@ -704,6 +696,18 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "/api/code/language/read",
     "Language services' diagnostics and definition reads, served by the host since 2026-10-26 ahead of the editor that calls them (docs/design/language-services.md, delivery plan slice 3). Remove once the Code editor shows diagnostics and jumps to definitions.",
   ],
+  ...[
+    "/api/workflows/definitions",
+    "/api/workflows/definition",
+    "/api/workflows/runs",
+    "/api/workflows/run",
+    "/api/workflows/step",
+    "/api/workflows/revision",
+    "/api/workflows/commands",
+  ].map((endpoint): [string, string] => [
+    endpoint,
+    "The Workflows routes, served since the workflow service and routes landed and answering `workflows-unavailable` until the host attaches the engine, ahead of the Workflows page that calls them (docs/design/workflows.md, Routes). Remove once the page's client calls them.",
+  ]),
   ...[
     "/api/hub/join",
     "/api/hub/leave",
