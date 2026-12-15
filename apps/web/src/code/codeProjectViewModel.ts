@@ -1,3 +1,4 @@
+import type { MobileThreadViews } from "@octant/contracts/shell";
 import {
   DEFAULT_PROJECT_VIEW_FILTERS,
   filterProjectViewThreads,
@@ -119,6 +120,52 @@ export interface ProjectViewPreferences {
 
 export type ProjectViewMode = "code" | "work";
 
+export interface SharedProjectViews {
+  readonly views: MobileThreadViews | undefined;
+  readonly save: (views: MobileThreadViews) => Promise<boolean>;
+}
+
+export const SHARED_VIEW_PREFIX = "shared:";
+
+// Only the computer supplies the names and membership of its shared views.
+// A local copy holds the selection, swatch, icon and extra sidebar filters.
+export function withSharedProjectViews(
+  local: CodeProjectViewState,
+  shared: MobileThreadViews | undefined,
+  mode: ProjectViewMode,
+  projects: ReadonlyArray<{ readonly id: string }>,
+): CodeProjectViewState {
+  const views = local.views.filter((view) => !view.id.startsWith(SHARED_VIEW_PREFIX));
+  for (const filter of shared?.filters ?? []) {
+    if (!filter.id || !filter.projectIds.length || filter.mode === "coordinators") continue;
+    if (
+      filter.mode === "all"
+        ? !projects.some((p) => filter.projectIds.includes(p.id))
+        : (filter.mode === "code") !== (mode === "code")
+    )
+      continue;
+    const id = SHARED_VIEW_PREFIX + filter.id;
+    const presentation = local.views.find((view) => view.id === id);
+    views.push({
+      icon: DEFAULT_CODE_PROJECT_VIEW_ICON,
+      color: DEFAULT_CODE_PROJECT_VIEW_COLOR,
+      ...presentation,
+      id,
+      name:
+        filter.name.toLowerCase() === ALL_CODE_PROJECTS_VIEW_NAME.toLowerCase()
+          ? filter.name + " · Shared"
+          : filter.name,
+      projectIds: filter.projectIds,
+    });
+  }
+  return {
+    activeViewId: views.some((v) => v.id === local.activeViewId)
+      ? local.activeViewId
+      : ALL_CODE_PROJECTS_VIEW_ID,
+    views,
+  };
+}
+
 function projectViewStorageKey(mode: ProjectViewMode): string {
   return mode === "code" ? CODE_PROJECT_VIEWS_STORAGE_KEY : WORK_PROJECT_VIEWS_STORAGE_KEY;
 }
@@ -169,7 +216,16 @@ export function writeProjectViewState(
   try {
     storage.setItem(
       projectViewStorageKey(mode),
-      JSON.stringify(normalizeCodeProjectViewState(state)),
+      JSON.stringify(
+        normalizeCodeProjectViewState({
+          ...state,
+          views: state.views.map((view) =>
+            view.id.startsWith(SHARED_VIEW_PREFIX)
+              ? { ...view, name: "Shared", projectIds: [] }
+              : view,
+          ),
+        }),
+      ),
     );
   } catch {
     // Presentation persistence is best-effort; the current session still switches.

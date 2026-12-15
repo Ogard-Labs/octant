@@ -491,6 +491,16 @@ describe("shell bootstrap contracts", () => {
         settings: { ...settings, mobileThreadViews: views },
       });
     expect(decodeShellSettings(settings).mobileThreadViews).toBeUndefined();
+    const identified = { ...filter, id: "cc123456-0000-4111-8111-111111111111" };
+    expect(
+      replace({ filters: [identified], hidden }).settings.mobileThreadViews?.filters[0],
+    ).toEqual(identified);
+    expect(() =>
+      replace({ filters: [identified, { ...identified, name: "Second" }], hidden }),
+    ).toThrow();
+    expect(() =>
+      replace({ filters: [{ ...identified, id: "My private view" }], hidden }),
+    ).toThrow();
     const saved = replace(mobileThreadViews);
     expect(
       decodeShellSettingsReplaced({ settings: saved.settings }).settings.mobileThreadViews,

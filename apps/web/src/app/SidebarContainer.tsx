@@ -1054,6 +1054,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 >
                   <ProjectSidebarSection
                     projectViewsEnabled
+                    sharedViews={{
+                      views: settings.mobileThreadViews,
+                      save: (mobileThreadViews) => updateSettings({ mobileThreadViews }),
+                    }}
                     coordinatorFilter={
                       activeMode === "code"
                         ? {

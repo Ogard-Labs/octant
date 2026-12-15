@@ -1,5 +1,4 @@
-import { useIsFocused } from "@react-navigation/native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useMemo, useState } from "react";
 import {
   MobileInboxFailure,
   readMobileThreadViews,
@@ -16,10 +15,19 @@ const EMPTY: MobileThreadViews = { filters: [], hidden: { activity: [], projects
 /** A saved filter only names Projects on the computer that owns it. */
 export type SavedThreadFilter = MobileThreadViews["filters"][number];
 
+export const ThreadViewsContext = createContext<
+  ReturnType<typeof usePairedThreadViews> | undefined
+>(undefined);
+
 export function useThreadViews() {
+  const views = useContext(ThreadViewsContext);
+  if (views === undefined) throw new Error("Thread views need the mobile session");
+  return views;
+}
+
+export function usePairedThreadViews() {
   const { transports, hosts, health, environment } = useMobileSession();
   const { lastStanding } = useMobileThreadActions();
-  const focused = useIsFocused();
   const demo = environment.kind === "mock" && environment.offlineDemo;
   const [confirmed, setConfirmed] = useState<ReadonlyMap<MobileRemoteTransport, MobileThreadViews>>(
     new Map(),
@@ -62,7 +70,7 @@ export function useThreadViews() {
     [eligible],
   );
   const { value, reload } = usePolledResource(load, {
-    enabled: focused && !demo && eligible.length > 0,
+    enabled: !demo && eligible.length > 0,
     intervalMs: 60_000,
   });
   useEffect(() => {

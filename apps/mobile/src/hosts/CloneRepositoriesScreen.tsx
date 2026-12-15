@@ -1,3 +1,4 @@
+import { mobileId } from "../runtime/mobileId";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
@@ -690,7 +691,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     const target = folderPickerTarget;
     setFolderPickerTarget(undefined);
     if (target === undefined) return;
-    const id = generateId();
+    const id = mobileId();
     const folder: MobileDestinationFolder = {
       id,
       receiptId: choice.receiptId,
@@ -726,7 +727,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     const consumedIds = new Set<string>();
 
     for (const item of queue) {
-      const requestId = generateId();
+      const requestId = mobileId();
       const destId = item.destinationId ?? defaultDestinationId;
       let destinationSpec: GithubCloneBatchItem["destination"];
       if (destId !== undefined) {
@@ -2189,16 +2190,4 @@ function HostFolderBrowserSheet(props: {
       </ScrollView>
     </BottomSheet>
   );
-}
-
-function generateId(): string {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
-  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
-  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }

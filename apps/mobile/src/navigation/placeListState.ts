@@ -20,7 +20,9 @@ export interface KeptListScroll {
 export interface ThreadsListState {
   readonly search: string;
   readonly project: MobileThreadFilter["project"];
-  readonly saved?: { readonly name: string; readonly hostId: string } | undefined;
+  readonly saved?:
+    | { readonly id?: string; readonly name: string; readonly hostId: string }
+    | undefined;
   /** The groups folded: Working is open and the shelves folded until the person says otherwise. */
   readonly folded: ReadonlySet<string>;
   readonly scroll: KeptListScroll;

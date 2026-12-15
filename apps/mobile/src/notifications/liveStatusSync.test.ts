@@ -26,6 +26,61 @@ function memoryStorage() {
 }
 
 describe("liveStatusSync & preferences", () => {
+  it("applies each widget view before the row limit and keeps hidden names out of its identity", () => {
+    const row: MobileInboxRow = {
+      hostId: hostA,
+      mode: "code",
+      threadId: "picked",
+      projectId: "private-id",
+      title: "Details",
+      status: "running",
+      freshness: "2026-11-28T11:58:00.000Z",
+    };
+    const id = "70000000-1111-4111-8111-111111111111";
+    const input = {
+      hosts: [{ hostId: hostA, label: "Home" }],
+      rows: [
+        ...Array.from({ length: 6 }, (_, i) => ({
+          ...row,
+          threadId: String(i),
+          projectId: "other",
+          status: "failed" as const,
+        })),
+        row,
+        { ...row, mode: "work" as const, threadId: "work" },
+        { ...row, hostId: "elsewhere", threadId: "different" },
+      ],
+      projectName: () => "Private project",
+      threadTitlesForHost: () => false,
+      nowMs: 1000,
+      viewsByHost: new Map([
+        [
+          hostA,
+          {
+            hidden: { projects: [], activity: [] },
+            filters: [{ id, name: "Personal", mode: "code" as const, projectIds: ["private-id"] }],
+          },
+        ],
+      ]),
+    };
+    const snapshot = buildMobileWidgetSnapshot(input);
+    expect(snapshot.hosts[0]?.rows).toHaveLength(5);
+    expect(snapshot.filters?.[0]?.host.rows.map((r) => r.threadId)).toEqual(["picked"]);
+    expect(snapshot.filters?.[0]?.host.counts).toEqual({
+      needsYou: 0,
+      working: 1,
+      done: 0,
+      failed: 0,
+    });
+    expect(JSON.stringify(snapshot.filters)).not.toMatch(/private|personal|details/i);
+    const shown = buildMobileWidgetSnapshot({ ...input, threadTitlesForHost: () => true });
+    expect(shown.filters?.[0]?.name).toBe("Personal");
+    expect(shown.filters?.[0]?.id).toBe(snapshot.filters?.[0]?.id);
+    expect(buildMobileWidgetSnapshot({ ...input, viewsByHost: new Map() }).filters ?? []).toEqual(
+      [],
+    );
+  });
+
   it("omits thread titles and project names when Show thread names is off and orders at most five rows", () => {
     const nowMs = Date.parse("2026-11-28T12:00:00.000Z");
     const rows: ReadonlyArray<MobileInboxRow> = [

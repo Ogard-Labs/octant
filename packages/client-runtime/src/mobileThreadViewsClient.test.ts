@@ -39,6 +39,20 @@ describe("mobile thread views on a paired computer", () => {
     await expect(readMobileThreadViews(tablet)).resolves.toEqual(views);
   });
 
+  it("refuses to overwrite a replaced view with the same name and selection", async () => {
+    const replacement = { ...views, filters: views.filters.map((f) => ({ ...f, id: hostId })) };
+    const transport = {
+      hostId,
+      authenticatedFetch: vi.fn(async () =>
+        Response.json({ settings: { ...settings, mobileThreadViews: replacement }, version: 5 }),
+      ),
+    };
+    await expect(saveMobileThreadViews(transport, views, empty)).rejects.toMatchObject({
+      category: "stale",
+    });
+    expect(transport.authenticatedFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps unrelated settings from a fresh read and compares selections independent of order", async () => {
     const previous: MobileThreadViews = {
       hidden: { activity: ["computer"], projects: ["age", "branch"] },

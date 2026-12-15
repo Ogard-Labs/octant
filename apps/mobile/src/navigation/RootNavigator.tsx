@@ -35,6 +35,7 @@ import { OutboxProvider } from "../outbox/OutboxContext";
 import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
+import { ThreadViewsContext, usePairedThreadViews } from "../inbox/useThreadViews";
 import { useFollowThreadList } from "../inbox/useFollowThreadList";
 import { ArchivedThreadsScreen } from "../inbox/ArchivedThreadsScreen";
 import { CountedThreadsScreen } from "../inbox/CountedThreadsScreen";
@@ -653,10 +654,20 @@ const styles = StyleSheet.create({
   besideRule: { width: StyleSheet.hairlineWidth },
 });
 
-function LiveStatusSyncBridge() {
+function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
+  return (
+    <MobileThreadsProvider>
+      <LiveStatusSyncBridge>{children}</LiveStatusSyncBridge>
+    </MobileThreadsProvider>
+  );
+}
+
+function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
+  const views = usePairedThreadViews();
   const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
   const { projectName, rows } = useMobileThreads();
   useLiveStatusSync({
+    viewsByHost: views.byHost,
     arrangement: useShell().arrangement,
     enabled: environment.kind === "live",
     hosts,
@@ -668,7 +679,7 @@ function LiveStatusSyncBridge() {
     permission: mobileNotificationPort,
     preferences: mobileLiveStatusPreferences(),
   });
-  return null;
+  return <ThreadViewsContext.Provider value={views}>{children}</ThreadViewsContext.Provider>;
 }
 
 function UsageWidgetSyncBridge() {
@@ -1535,8 +1546,7 @@ export function RootNavigator(props: RootNavigatorProps) {
         </SafeAreaView>
       )}
       <ShellContext.Provider value={shell}>
-        <MobileThreadsProvider>
-          <LiveStatusSyncBridge />
+        <SyncedThreadsProvider>
           <UsageWidgetSyncBridge />
           <OutboxProvider>
             <ShareProvider
@@ -1619,7 +1629,7 @@ export function RootNavigator(props: RootNavigatorProps) {
               </NewThreadProvider>
             </ShareProvider>
           </OutboxProvider>
-        </MobileThreadsProvider>
+        </SyncedThreadsProvider>
       </ShellContext.Provider>
     </View>
   );

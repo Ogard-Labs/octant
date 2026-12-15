@@ -6,6 +6,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import type { MobileThreadViews } from "@octant/contracts";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
@@ -21,6 +22,7 @@ import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveS
  * notification, live-status token, and widget rows immediately.
  */
 export function useLiveStatusSync(input: {
+  readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews>;
   readonly enabled: boolean;
   readonly arrangement?: MobileThreadArrangement;
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
@@ -33,6 +35,7 @@ export function useLiveStatusSync(input: {
   readonly preferences: LiveStatusPreferencesStore;
 }): void {
   const {
+    viewsByHost,
     arrangement = "status",
     enabled,
     health,
@@ -189,20 +192,23 @@ export function useLiveStatusSync(input: {
     // preferences change.
     const snapshot = buildMobileWidgetSnapshot({
       arrangement,
+      viewsByHost,
       hosts: activeHosts,
       rows,
       projectName,
       threadTitlesForHost: (hostId) => prefByHost.get(hostId)?.threadTitles === true,
       nowMs,
     });
+    const contents = ({ hostId, computerName, counts, rows }: (typeof snapshot.hosts)[number]) => ({
+      hostId,
+      computerName,
+      counts,
+      rows,
+    });
     const comparable = JSON.stringify({
       arrangement,
-      hosts: snapshot.hosts.map((host) => ({
-        hostId: host.hostId,
-        computerName: host.computerName,
-        counts: host.counts,
-        rows: host.rows,
-      })),
+      hosts: snapshot.hosts.map(contents),
+      filters: snapshot.filters.map(({ id, name, host }) => ({ id, name, host: contents(host) })),
     });
     if (comparable !== lastWidgetJson.current) {
       lastWidgetJson.current = comparable;
@@ -256,6 +262,7 @@ export function useLiveStatusSync(input: {
     };
   }, [
     arrangement,
+    viewsByHost,
     enabled,
     health,
     hosts,

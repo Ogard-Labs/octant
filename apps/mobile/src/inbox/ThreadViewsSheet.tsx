@@ -3,6 +3,7 @@ import { Alert, ScrollView, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { MobileThreadDetail, MobileThreadViews } from "@octant/contracts";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { mobileId } from "../runtime/mobileId";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
@@ -50,6 +51,7 @@ export function ThreadViewsSheet(props: {
   const [pending, setPending] = useState(false);
   const [edit, setEdit] = useState<{
     readonly kind: "details" | "filter";
+    readonly filter?: SavedThreadFilter;
     readonly previous: MobileThreadViews;
     readonly transport: MobileRemoteTransport;
   }>();
@@ -59,10 +61,17 @@ export function ThreadViewsSheet(props: {
   const layout = props.arrangement === "projects" ? "projects" : "activity";
   const views = source?.views;
   const editing = edit?.transport === source?.transport && views !== undefined ? edit : undefined;
-  const projects = props.projects.filter((p) => p.hostId === hostId);
+  const mode = editing?.filter?.mode ?? props.mode;
+  const projects = props.projects.filter(
+    (p) =>
+      p.hostId === hostId &&
+      ((mode !== "code" && mode !== "work") || p.mode === undefined || p.mode === mode),
+  );
   const label = name.trim();
-  const duplicate = views?.filters.some(
-    (filter) => filter.name.normalize().toLowerCase() === label.normalize().toLowerCase(),
+  const duplicate = editing?.previous.filters.some(
+    (filter) =>
+      filter !== editing.filter &&
+      filter.name.normalize().toLowerCase() === label.normalize().toLowerCase(),
   );
   const commit = async (
     previous: MobileThreadViews,
@@ -100,7 +109,9 @@ export function ThreadViewsSheet(props: {
       }}
       title={
         editing?.kind === "filter"
-          ? "New project filter"
+          ? editing.filter
+            ? "Edit project filter"
+            : "New project filter"
           : editing
             ? "Thread details"
             : "Thread views"
@@ -125,7 +136,7 @@ export function ThreadViewsSheet(props: {
             />
             <ListNote
               last
-              text="The Home Screen widget uses this view and always puts urgent threads first."
+              text="Widgets use this order and put urgent threads first. Choose a saved filter when you edit a widget."
             />
             {sources.length > 1 || (source === undefined && sources.length > 0) ? (
               <View style={{ alignSelf: "flex-start" }}>
@@ -160,7 +171,7 @@ export function ThreadViewsSheet(props: {
                   footer={
                     demo
                       ? "Changes stay in this demo."
-                      : "Saved on this computer for your paired mobile devices."
+                      : "Saved on this computer for your paired devices."
                   }
                 >
                   <ListRow
@@ -183,24 +194,39 @@ export function ThreadViewsSheet(props: {
                 <ListSection
                   title="Saved project filters"
                   footer={
-                    views.filters.length ? "Touch and hold a filter to remove it." : undefined
+                    views.filters.length
+                      ? "Touch and hold to edit or remove a view on all paired devices."
+                      : undefined
                   }
                 >
                   {views.filters.map((filter) => (
                     <ListRow
-                      key={filter.name}
+                      key={filter.id ?? filter.name}
                       label={formatScreenshotSafeLabel(filter.name)}
                       icon="bookmark-outline"
                       detail={`${filter.projectIds.length || "All"} ${filter.projectIds.length === 1 ? "project" : "projects"} · ${filter.mode === "all" ? "All modes" : filter.mode}`}
                       accessory="chevron"
                       onPress={() => props.onApply(source.transport.hostId, filter)}
-                      longPressLabel="Remove filter"
+                      longPressLabel="Edit or remove filter"
                       onLongPress={() =>
                         Alert.alert(
-                          "Remove saved filter?",
-                          "This removes it from your paired devices.",
+                          formatScreenshotSafeLabel(filter.name),
+                          "Changes apply to this computer and its paired devices.",
                           [
                             { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Edit",
+                              onPress: () => {
+                                setName(filter.name);
+                                setSelected(filter.projectIds);
+                                setEdit({
+                                  kind: "filter",
+                                  previous: views,
+                                  transport: source.transport,
+                                  filter,
+                                });
+                              },
+                            },
                             {
                               text: "Remove",
                               style: "destructive",
@@ -272,12 +298,16 @@ export function ThreadViewsSheet(props: {
                       hidden: { ...previous.hidden, [layout]: hidden },
                     });
                   else {
-                    const filter = { name: label, mode: props.mode, projectIds: selected };
-                    void commit(
-                      previous,
-                      { ...previous, filters: [...previous.filters, filter] },
-                      filter,
-                    );
+                    const filter = {
+                      id: editing.filter?.id ?? mobileId(),
+                      name: label,
+                      mode,
+                      projectIds: selected,
+                    };
+                    const filters = editing.filter
+                      ? previous.filters.map((f) => (f === editing.filter ? filter : f))
+                      : [...previous.filters, filter];
+                    void commit(previous, { ...previous, filters }, filter);
                   }
                 }}
               />
@@ -322,8 +352,12 @@ export function ThreadViewsSheet(props: {
                 />
                 {duplicate ? <ListNote text="Choose a different filter name." last /> : null}
                 <ListSection
-                  title={`Projects · ${props.mode === "all" ? "All modes" : props.mode}`}
-                  footer="Saves the current thread mode with your selection."
+                  title={`Projects · ${mode === "all" ? "All modes" : mode}`}
+                  footer={
+                    selected.length && mode !== "coordinators"
+                      ? "This view also appears in the matching sidebar on your computer."
+                      : "Saves this mode and selection on your paired devices."
+                  }
                 >
                   <ListRow
                     label="All projects"

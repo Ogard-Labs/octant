@@ -1,3 +1,4 @@
+import { sameThreadViews } from "@octant/domain/shell-policy";
 import {
   decodeHostAnswer,
   MobileThreadViews,
@@ -52,29 +53,6 @@ export async function readMobileThreadViews(
   return (await readSettings(transport)).views;
 }
 
-function sameSelection(a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean {
-  const selected = new Set(b);
-  return a.length === b.length && a.every((value) => selected.has(value));
-}
-
-// The filter list has a display order. The projects and hidden details are selections.
-function sameViews(a: MobileThreadViews, b: MobileThreadViews): boolean {
-  return (
-    sameSelection(a.hidden.projects, b.hidden.projects) &&
-    sameSelection(a.hidden.activity, b.hidden.activity) &&
-    a.filters.length === b.filters.length &&
-    a.filters.every((filter, index) => {
-      const other = b.filters[index];
-      return (
-        other !== undefined &&
-        filter.name === other.name &&
-        filter.mode === other.mode &&
-        sameSelection(filter.projectIds, other.projectIds)
-      );
-    })
-  );
-}
-
 const decodeViews = Schema.decodeUnknownSync(MobileThreadViews, { onExcessProperty: "error" });
 
 export async function saveMobileThreadViews(
@@ -83,7 +61,7 @@ export async function saveMobileThreadViews(
   next: MobileThreadViews,
 ): Promise<MobileThreadViews> {
   const current = await readSettings(transport);
-  if (!sameViews(current.views, previous)) throw staleViews();
+  if (!sameThreadViews(current.views, previous)) throw staleViews();
   let mobileThreadViews: MobileThreadViews;
   try {
     mobileThreadViews = decodeViews(next);
@@ -104,7 +82,7 @@ export async function saveMobileThreadViews(
     result.kind !== "settings-replaced" ||
     result.version <= current.version ||
     result.settings.mobileThreadViews === undefined ||
-    !sameViews(result.settings.mobileThreadViews, mobileThreadViews)
+    !sameThreadViews(result.settings.mobileThreadViews, mobileThreadViews)
   ) {
     throw new MobileInboxFailure(
       "incompatible",

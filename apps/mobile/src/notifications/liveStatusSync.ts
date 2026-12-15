@@ -1,5 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import type { LiveStatusCountsV1, LiveStatusRowState } from "@octant/contracts";
+import { filterThreads } from "../inbox/threadFilters";
+import type { MobileThreadViews, LiveStatusCountsV1, LiveStatusRowState } from "@octant/contracts";
 import { checkPushLabel } from "@octant/domain/push-label-policy";
 import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
@@ -104,6 +105,11 @@ export interface MobileWidgetSnapshotPayload {
   readonly arrangement: MobileThreadArrangement;
   readonly version: 1;
   readonly hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload>;
+  readonly filters: ReadonlyArray<{
+    readonly id: string;
+    readonly name?: string;
+    readonly host: MobileWidgetHostSnapshotPayload;
+  }>;
   readonly updatedAt: string;
   readonly staleAt: string;
 }
@@ -222,6 +228,7 @@ export function buildMobileLiveStatusPayload(input: {
  * `"Show thread names"` setting (off by default).
  */
 export function buildMobileWidgetSnapshot(input: {
+  readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews> | undefined;
   readonly arrangement?: MobileThreadArrangement;
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
   readonly rows: ReadonlyArray<MobileInboxRow>;
@@ -232,12 +239,15 @@ export function buildMobileWidgetSnapshot(input: {
   const updatedAt = new Date(input.nowMs).toISOString();
   const staleAt = new Date(input.nowMs + LIVE_STATUS_LIMITS.staleAfterMs).toISOString();
 
-  const hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload> = input.hosts.map((host) => {
+  function snapshotFor(
+    host: (typeof input.hosts)[number],
+    rows: ReadonlyArray<MobileInboxRow>,
+  ): MobileWidgetHostSnapshotPayload {
     const { payload } = buildMobileLiveStatusPayload({
       hostId: host.hostId,
       widgetArrangement: input.arrangement ?? "status",
       computerName: host.label,
-      rows: input.rows,
+      rows,
       projectName: input.projectName,
       threadTitles: input.threadTitlesForHost(host.hostId),
       sequence: 1,
@@ -260,12 +270,32 @@ export function buildMobileWidgetSnapshot(input: {
       updatedAt,
       staleAt,
     };
+  }
+
+  const filters = input.hosts.flatMap((host) => {
+    const hostId = host.hostId;
+    return (input.viewsByHost?.get(hostId)?.filters ?? []).flatMap((view) => {
+      if (!view.id) return [];
+      const name = input.threadTitlesForHost(hostId)
+        ? checkedShortLabel(view.name, MAX_PROJECT_BYTES)
+        : undefined;
+      const rows = filterThreads(input.rows, {
+        mode: view.mode,
+        hostId,
+        project: "all",
+        saved: { hostId, projectIds: view.projectIds },
+      });
+      return [
+        { id: hostId + ":" + view.id, ...(name ? { name } : {}), host: snapshotFor(host, rows) },
+      ];
+    });
   });
 
   return {
     version: 1,
     arrangement: input.arrangement ?? "status",
-    hosts,
+    hosts: input.hosts.map((host) => snapshotFor(host, input.rows)),
+    filters,
     updatedAt,
     staleAt,
   };

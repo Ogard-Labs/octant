@@ -624,6 +624,8 @@ const HiddenMobileThreadDetails = Schema.Array(MobileThreadDetail).check(
 );
 
 const MobileProjectFilter = Schema.Struct({
+  // Older phone filters acquire a stable identity when next edited.
+  id: Schema.optional(Schema.String.check(Schema.isGUID())),
   name: NonEmptyTrimmedString.check(
     Schema.isMaxLength(80),
     Schema.isPattern(/[\p{L}\p{N}\p{P}\p{S}]/u),
@@ -648,6 +650,10 @@ export const MobileThreadViews = Schema.Struct({
       (filters) =>
         new Set(filters.map(({ name }) => name.normalize().toLowerCase())).size === filters.length,
     ),
+    Schema.makeFilter((filters) => {
+      const ids = filters.flatMap((f) => (f.id === undefined ? [] : [f.id]));
+      return new Set(ids).size === ids.length;
+    }),
   ),
   hidden: Schema.Struct({
     projects: HiddenMobileThreadDetails,

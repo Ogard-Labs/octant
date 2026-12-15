@@ -137,7 +137,9 @@ export function ThreadsScreen(props: {
       : project;
   const active =
     saved?.hostId === inboxHostFilter
-      ? shared.byHost.get(saved.hostId)?.filters.find((f) => f.name === saved.name)
+      ? shared.byHost
+          .get(saved.hostId)
+          ?.filters.find((f) => (saved.id ? f.id === saved.id : f.name === saved.name))
       : undefined;
   const hiddenDetails = useMemo(
     () =>
@@ -498,7 +500,11 @@ export function ThreadsScreen(props: {
         onApply={(hostId, filter) => {
           setInboxHostFilter(hostId);
           props.onSelectMode(filter.mode);
-          keep({ saved: { hostId, name: filter.name }, project: "all", search: "" });
+          keep({
+            saved: { hostId, name: filter.name, ...(filter.id ? { id: filter.id } : {}) },
+            project: "all",
+            search: "",
+          });
           setViewsOpen(false);
         }}
       />
