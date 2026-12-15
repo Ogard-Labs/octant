@@ -31,6 +31,7 @@ export type MobileStackParams = {
   };
   readonly inboxRoot: undefined;
   readonly prsRoot: undefined;
+  readonly activity: undefined;
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
   readonly pullRequest: MobilePullRequestRouteParams;

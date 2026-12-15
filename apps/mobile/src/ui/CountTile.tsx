@@ -15,6 +15,7 @@ export interface CountTileProps {
   readonly onPress: () => void;
   /** At the largest text sizes the tiles stack, each a full-width row. */
   readonly stacked?: boolean;
+  readonly selected?: boolean;
   readonly testID?: string;
 }
 
@@ -104,6 +105,7 @@ export function CountTile(props: CountTileProps) {
     <Pressable
       accessibilityLabel={`${props.label}, ${props.count}`}
       accessibilityRole="button"
+      accessibilityState={props.selected === undefined ? {} : { selected: props.selected }}
       onPress={props.onPress}
       style={({ pressed }) => [styles.pressable, pressed ? { opacity: 0.82 } : null]}
       testID={props.testID}
@@ -116,6 +118,15 @@ export function CountTile(props: CountTileProps) {
       >
         {content}
       </LiquidGlassSurface>
+      {props.selected ? (
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { borderRadius: radii.md, borderColor: props.hue, borderWidth: 2 },
+          ]}
+        />
+      ) : null}
     </Pressable>
   );
 }

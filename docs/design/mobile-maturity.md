@@ -98,6 +98,18 @@ These rules hold for every phase and are not reopened by any slice:
   read marks. Only positions and attention IDs are cached, scoped to the
   pairing. Forget revoked pairings and omit stale computers. Losing the cache
   starts a new baseline.
+- **Activity across computers.** Open the pulse button in Threads or Inbox,
+  beside the workbench brand, or choose Activity in Go to. This dashboard
+  reads the same followed thread list across Chat, Work and Code. Only
+  connected computers with a complete list contribute. Label unavailable or
+  stale computers separately and keep their cached rows out of totals.
+  Count each active thread under its displayed state, with questions,
+  approvals and requested changes under Needs you. Failed, Working and
+  Finished each have a count. Other active threads follow. A computer and a
+  status can be selected together. Losing the selected computer never
+  widens the selection. Clear filters restores the whole dashboard. The
+  dashboard respects the shared Activity detail choices and leaves the
+  thread list's filters and arrangement alone.
 - **Agent Activity.** Both Home Screen widgets put approvals, questions and
   failures first across paired computers. Other rows follow the device's
   arrangement by status, checked Project name (computer label when hidden)
@@ -152,14 +164,15 @@ These rules hold for every phase and are not reopened by any slice:
   keys, managing paired devices, artifact replica rings, Octant Shield routing,
   and listener controls — intentionally lives on desktop and paired browser
   rather than on the phone.
-- A notification is awareness, never authority. It carries no action that
-  approves, denies, sends, or mutates; opening it lands on the thread, where the
-  ordinary authenticated session and biometric gate apply. Its two actions only
-  open (maintainer decision, 2026-12-13): **Review** on an approval opens the
-  thread scrolled to its card, and **Reply** on a waiting or completed alert
-  opens it with the composer focused, both after unlock. Nothing is approved or
-  sent from the notification, and scrolling to a card never changes the card's
-  surface or its answered state.
+- A notification is awareness, never authority. Actions open the app behind
+  its ordinary session and vault checks. **Review** opens an approval at its
+  card. **Reply** on a waiting or completed thread and **Follow up** on a
+  failure focus the composer. These actions leave the card and draft intact.
+  **Snooze** on a failure or completion asks the computer for the current
+  thread and opens the preset picker without opening the conversation or
+  marking it read. It requires a separate choice in the app. An unavailable
+  thread, read-only session or pending decision gives a reason instead.
+  Nothing is approved, denied, sent or changed by tapping a notification.
 - Revoking a device on the host ends its sessions, streams, and notifications
   together. Disconnected or stale hosts present read-only, and the phone holds
   nothing to do later, including through a notification path, with two
@@ -595,13 +608,16 @@ accepts no other type.
   `waiting` and `completion`, none on the rest (APNs `aps.category`, FCM data
   `category`). The phone ignores a category it does not know, and it sets the
   action from the checked kind rather than from the payload, so a placeholder
-  for a computer the phone forgot offers none. Both actions only open the thread
-  with `?focus=card` or `?focus=composer` on its link; "A notification is
-  awareness, never authority" is unchanged.
+  for a computer the phone forgot offers none. The phone builds its own
+  buttons from the checked kind. Only a complete thread target with a mode
+  offers Review (`?focus=card`), Reply or Follow up (`?focus=composer`),
+  or Snooze (`?focus=snooze`). No action accepts a duration, draft or answer
+  from the payload. A generic placeholder offers no buttons.
 - **Held summary.** The `held-summary` kind carries the closed word "More
   threads finished", a count in its body ("7 more · On Studio Mac") and the
-  computer's label, and no thread or mode. An older phone that does not know the
-  kind shows its generic placeholder.
+  computer's label, and no thread or mode. Tapping it opens Inbox. **View
+  activity** opens the dashboard through the bare `octant://activity` link.
+  An older phone that does not know the kind shows its generic placeholder.
 - **Never sent.** Prompts, transcript text, diffs, file paths, tool arguments,
   private addresses, and secrets never enter the builder.
 - **Host-side secret check.** Before shortening or sending, every free-text
@@ -1113,7 +1129,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P2 | Lock-screen bystander reads thread detail | Default text is closed status word and computer label; thread/project/automation names opt-in per phone; host-side secret check + display text stripping as guards |
 | P3 | Revoked or lost phone keeps receiving | Destination deleted with the device on the host (after a best-effort Live Activity `end` push); phone clears delivered notifications, ends Live Activities / ongoing notifications, drops widget rows (the Agent Activity rows and, when the Usage widget is on, that computer's usage rows), and marks the computer forgotten so the keyless iOS extension hides late alerts behind a generic placeholder and Android drops them |
 | P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert budgets (6/min for approval-needed and waiting, 6/min for everything else, 12/min together) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s) bound bursts |
-| P5 | Notification, Live Activity, widget, or quick action used to approve or act without the vault | None of these surfaces carries any approve, deny, send, or mutating action; tapping opens the thread, Inbox, Usage page, or New chat composer behind the ordinary biometric/passcode vault and authenticated session gate |
+| P5 | Notification, Live Activity, widget, or quick action used to approve or act without the vault | None of these surfaces carries any approve, deny, send, or mutating action; tapping opens the thread, Snooze picker, Activity dashboard, Inbox, Usage page, or New chat composer behind the ordinary biometric/passcode vault and authenticated session gate |
 | P7 | Photo reveals location or device identity to providers | Host strips image metadata for every paired-device upload; phone requests no location |
 | P8 | Microphone or camera used without the person knowing | Explicit, visible acts only; foreground only; 60-second clip cap; audio not persisted on phone or host; read-aloud plays only on an explicit tap, in the foreground |
 | P9 | Phone spends the host owner's transcription budget | Per-device budget; same `ready` gate; host owner can revoke the device |

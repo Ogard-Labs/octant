@@ -15,7 +15,7 @@ import { Text } from "./ui/Text";
 import Constants from "expo-constants";
 import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import type { MobileInboxRow } from "@octant/client-runtime";
+import type { PendingThreadLink } from "./navigation/mobileDeepLinkCaptureState";
 import { colorsForScheme, resolveThemeScheme, typography, useTheme } from "../design-system";
 import { AppearanceProvider } from "./appearance/AppearanceContext";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
@@ -39,7 +39,7 @@ function AppShell(props: {
   readonly mockScenario?: MobileMockScenario | undefined;
   readonly onLeaveDemo?: () => void;
   readonly onDeepLinkConsumed: () => void;
-  readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
+  readonly pendingDeepLinkRow?: PendingThreadLink | undefined;
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
   readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
   readonly pendingPromptLink?: MobilePromptLinkTarget | undefined;

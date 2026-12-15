@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobileSessionContextValue } from "../session/MobileSessionContext";
 import { DEEP_LINK_HOST_NOT_PAIRED } from "./deepLinkNavigation";
+import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { livePlaceListState } from "./placeListState";
 import { RootNavigator, type RootNavigatorProps } from "./RootNavigator";
 
@@ -36,6 +37,11 @@ const context = vi.hoisted(() => {
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: async () => ({ rows: context.rows, failures: [] }),
+  readMobileHostInbox: async ({ hostId }: MobileRemoteTransport) => ({
+    hostId,
+    modes: "all",
+    rows: context.rows.filter((row) => (row as MobileInboxRow).hostId === hostId),
+  }),
   fetchMobileWorkProjects: async () => [],
   fetchMobileCodeProjects: async () => [],
 }));
@@ -118,7 +124,12 @@ vi.mock("../hosts/HostsScreen", () => ({
 }));
 vi.mock("../hosts/expoOwnerUnlockPorts", () => ({ createExpoPhoneUnlockKey: () => undefined }));
 vi.mock("../todos/TodosScreen", () => ({ TodosScreen: () => null }));
-vi.mock("../inbox/ThreadRowActionsSheet", () => ({ ThreadRowActionsSheet: () => null }));
+vi.mock("../inbox/ThreadRowActionsSheet", () => ({
+  ThreadRowActionsSheet: (props: { readonly snoozeOnly?: boolean; readonly row: MobileInboxRow }) =>
+    props.snoozeOnly
+      ? createElement("div", { "data-testid": "snooze-times" }, props.row.title)
+      : null,
+}));
 vi.mock("../inbox/CodeDeliveryTargetSheet", () => ({ CodeDeliveryTargetSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../inbox/NewThreadScreen", async () => {
@@ -191,6 +202,18 @@ const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInbo
   freshness: "2026-11-25T08:00:00.000Z",
   ...fields,
 });
+const pairedDevice = (hostId: string) =>
+  Response.json({
+    deviceId: laptop,
+    deviceLabel: "Phone",
+    origin: "https://mac.example.test",
+    credentialGeneration: 1,
+    createdAt: "2026-08-03T00:00:00.000Z",
+    expiresAt: "2026-09-03T00:00:00.000Z",
+    lastSeenAt: "2026-08-03T07:00:00.000Z",
+    state: "active",
+    actsAsHostPerson: hostId === studio,
+  });
 const transport = (hostId: string): MobileRemoteTransport => ({
   hostId,
   authenticatedFetch: async () => Response.json({}),
@@ -332,18 +355,7 @@ describe("the phone's navigation", () => {
       ({ hostId }): MobileRemoteTransport => ({
         hostId,
         authenticatedFetch: async ({ path }) => {
-          if (path === "/api/remote/auth/device")
-            return Response.json({
-              deviceId: laptop,
-              deviceLabel: "Phone",
-              origin: "https://mac.example.test",
-              credentialGeneration: 1,
-              createdAt: "2026-08-03T00:00:00.000Z",
-              expiresAt: "2026-09-03T00:00:00.000Z",
-              lastSeenAt: "2026-08-03T07:00:00.000Z",
-              state: "active",
-              actsAsHostPerson: hostId === studio,
-            });
+          if (path === "/api/remote/auth/device") return pairedDevice(hostId);
           if (path !== SHELL_SETTINGS_PATH) return Response.json({});
           reads.push(hostId);
           if (failure) return new Response(null, { status: failure });
@@ -699,6 +711,95 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-inbox")).toBeDefined();
     await press("mobile-tab-threads");
     expect(seen("thread")?.textContent).toBe("code");
+  });
+
+  it("opens activity from a grouped alert and drills into exactly one computer and status", async () => {
+    context.session = {
+      ...session,
+      health: [
+        { hostId: studio, kind: "ready" },
+        { hostId: laptop, kind: "ready" },
+      ],
+    };
+    context.rows = [
+      row("a", { live: "working" }),
+      row("b", { hostId: laptop, live: "working" }),
+      row("c", { hostId: laptop, latestTurnFailed: true }),
+    ];
+    await render({ pendingQuickAction: "activity" });
+    expect(seen("mobile-activity-working")?.textContent).toBe("2");
+    await press("mobile-activity-host-" + laptop);
+    expect(seen("mobile-activity-working")?.textContent).toBe("1");
+    await press("mobile-activity-working");
+    expect(seen("mobile-home-thread-row-code-a")).toBeUndefined();
+    expect(seen("mobile-home-thread-row-code-c")).toBeUndefined();
+    await press("mobile-home-thread-row-code-b");
+    expect(seen("thread")?.textContent).toBe("b");
+    await back();
+    expect(seen("mobile-activity-working")?.textContent).toBe("1");
+  });
+
+  it("only delivers Follow up after the computer and session are available", async () => {
+    const note = vi.spyOn(threadEntryFocus, "note");
+    const request = { ...row("follow-up"), entryFocus: "composer" as const };
+    context.session = { ...session, hostsLoaded: false };
+    await render({ pendingDeepLinkRow: request });
+    expect(note).not.toHaveBeenCalled();
+    context.session = session;
+    await render({ pendingDeepLinkRow: request });
+    expect(note).toHaveBeenCalledWith(row("follow-up"), "composer");
+    expect(seen("thread")?.textContent).toBe("follow-up");
+  });
+
+  it("waits for a cold connection and lets the person cancel Snooze without opening a thread", async () => {
+    context.session = {
+      ...session,
+      transports: [],
+      health: [{ hostId: studio, kind: "connecting" }],
+    };
+    const request = { ...row("code"), entryFocus: "snooze" as const };
+    await render({ pendingDeepLinkRow: request });
+    expect(seen("mobile-link-notice")?.textContent).toContain("Checking");
+    await press("mobile-link-notice-dismiss");
+    context.session = { ...session, health: [{ hostId: studio, kind: "ready" }] };
+    await render();
+    expect(seen("mobile-link-notice")).toBeUndefined();
+    expect(seen("thread")).toBeUndefined();
+    expect(seen("snooze-times")).toBeUndefined();
+  });
+
+  it("keeps read-only notifications out of the Snooze picker", async () => {
+    context.session = { ...session, health: [{ hostId: studio, kind: "ready" }] };
+    await render({ pendingDeepLinkRow: { ...row("code"), entryFocus: "snooze" } });
+    expect(seen("snooze-times")).toBeUndefined();
+    expect(seen("mobile-link-notice")?.textContent).toContain("read-only");
+  });
+
+  it("opens Snooze on the current row without opening the thread and refuses a stale action", async () => {
+    const request = { ...row("same"), entryFocus: "snooze" as const };
+    const paired: MobileRemoteTransport = {
+      hostId: studio,
+      authenticatedFetch: async ({ path }) =>
+        path === "/api/remote/auth/device" ? pairedDevice(studio) : Response.json({}),
+    };
+    context.session = {
+      ...session,
+      hosts: [{ hostId: studio, label: "Studio", keyId: "snooze" }],
+      transports: [paired],
+      health: [{ hostId: studio, kind: "ready" }],
+    };
+    context.rows = [
+      row("same", { mode: "work", title: "Wrong thread" }),
+      row("same", { title: "Current title", version: 3 }),
+    ];
+    await render({ pendingDeepLinkRow: request });
+    expect(seen("snooze-times")?.textContent).toBe("Current title");
+    expect(seen("thread")).toBeUndefined();
+    context.rows = [row("needs-input", { live: "needs-input" })];
+    await render({ pendingDeepLinkRow: { ...request, threadId: "needs-input" } });
+    expect(seen("snooze-times")).toBeUndefined();
+    expect(seen("mobile-link-notice")?.textContent).toContain("waiting");
+    expect(seen("thread")).toBeUndefined();
   });
 
   it("opens a tapped thread notification on that thread, and Back returns to its list", async () => {

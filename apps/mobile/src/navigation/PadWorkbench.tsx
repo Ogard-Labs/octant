@@ -12,6 +12,7 @@ import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME, MOBILE_SCREEN_TITLES } from "../copy";
+import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -54,6 +55,7 @@ export interface PadWorkbenchProps {
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
+  readonly onOpenActivity: () => void;
   readonly onOpenTodos: () => void;
   /** Opens the computers' archived threads on the stage, from the foot of the threads list. */
   readonly onOpenArchived: () => void;
@@ -298,6 +300,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           paddingLeft: insets.left,
         },
         brandRow: {
+          justifyContent: "space-between",
           flexDirection: "row",
           alignItems: "center",
           minHeight: 48,
@@ -393,12 +396,19 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           accessibilityLabel={MOBILE_PRODUCT_NAME}
           accessibilityRole="button"
           hitSlop={6}
+          style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.7 : 1 })}
           onPress={() => props.onSelectPlace("home")}
-          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
           testID="mobile-sidebar-brand"
         >
           <Text style={styles.brandText}>{MOBILE_PRODUCT_NAME}</Text>
         </Pressable>
+        <IconButton
+          name="pulse-outline"
+          variant="ghost"
+          accessibilityLabel="Activity across computers"
+          testID="mobile-sidebar-activity"
+          onPress={props.onOpenActivity}
+        />
       </View>
 
       <View style={styles.listWrap}>{sidebarList}</View>

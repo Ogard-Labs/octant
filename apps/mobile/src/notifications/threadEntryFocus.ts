@@ -2,6 +2,7 @@ import type { MobileThreadFocus } from "./deepLinks";
 
 interface ThreadKey {
   readonly hostId: string;
+  readonly mode: "chat" | "work" | "code";
   readonly threadId: string;
 }
 
@@ -15,7 +16,7 @@ const REQUEST_LIFETIME_MS = 60_000;
  * answered or sent through it.
  */
 export function createThreadEntryFocus(now: () => number) {
-  const keyOf = (key: ThreadKey) => `${key.hostId}\0${key.threadId}`;
+  const keyOf = (key: ThreadKey) => `${key.hostId}\0${key.mode}\0${key.threadId}`;
   const pending = new Map<string, { readonly focus: MobileThreadFocus; readonly at: number }>();
   const listeners = new Map<string, Set<(focus: MobileThreadFocus) => void>>();
   return {

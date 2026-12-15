@@ -8,6 +8,7 @@ export const MOBILE_SCREEN_TITLES = {
   home: "Octant",
   threads: "Threads",
   inbox: "Inbox",
+  activity: "Activity",
   pullRequests: "Pull requests",
   thread: "Thread",
   settings: "Settings",

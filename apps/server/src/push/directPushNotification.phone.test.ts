@@ -47,6 +47,23 @@ const requireKotlin = process.env.OCTANT_REQUIRE_KOTLINC === "1";
 const KOTLIN_COMPILE_TIMEOUT_MS = 120_000;
 
 describe("phone native direct v2 push parsers", () => {
+  it.skipIf(!canRunSwift)("opens only the destinations offered on checked iOS alerts", () => {
+    const binary = join(scratch, "notification-actions-swift");
+    execFileSync(
+      "swiftc",
+      [
+        join(pushModuleRoot, "ios", "DirectNotification.swift"),
+        join(pushModuleRoot, "test", "ios", "notification_actions_main.swift"),
+        "-o",
+        binary,
+      ],
+      { stdio: "pipe" },
+    );
+    expect(execFileSync(binary, [], { encoding: "utf8" }).trim()).toBe(
+      "Notification actions passed",
+    );
+  });
+
   it.skipIf(!canRunSwift)(
     "parses host v2 alerts and hides forgotten hosts in the iOS Swift parser",
     () => {
@@ -249,7 +266,7 @@ describe("phone native direct v2 push parsers", () => {
         title: "More threads finished",
         body: "7 more · On Studio Mac",
         deepLink: "octant://inbox",
-        category: "",
+        category: "activity",
       });
       expect(
         run({
@@ -259,8 +276,8 @@ describe("phone native direct v2 push parsers", () => {
         }),
       ).toEqual({ status: "placeholder" });
 
-      // Waiting and completed alerts offer Reply, a failure offers nothing, and
-      // the phone knows an alert is about the thread already on screen.
+      // Only completed and failed turns can offer Snooze. The checked kind
+      // chooses the actions independently of the sender's category.
       const categoryOf = (kind: string) =>
         run({
           octant: { v: 2, kind, hostId, threadId, mode: "work" },
@@ -268,8 +285,8 @@ describe("phone native direct v2 push parsers", () => {
           body: "On Studio Mac",
         })["category"];
       expect(categoryOf("waiting")).toBe("reply");
-      expect(categoryOf("completion")).toBe("reply");
-      expect(categoryOf("failure")).toBe("");
+      expect(categoryOf("completion")).toBe("reply-snooze");
+      expect(categoryOf("failure")).toBe("follow-up-snooze");
       const about = (deepLink: string, thread: string) =>
         run({
           octant: {},

@@ -27,6 +27,7 @@ import {
 } from "@react-navigation/native-stack";
 import { SafeAreaView, useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 import type { MobileInboxRow } from "@octant/client-runtime";
+import type { PendingThreadLink } from "./mobileDeepLinkCaptureState";
 import type { Todo } from "@octant/contracts/todos";
 import { fonts, ScreenCanvas, space, typography, useTheme } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
@@ -37,6 +38,8 @@ import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
 import { ThreadViewsContext, usePairedThreadViews } from "../inbox/useThreadViews";
 import { useFollowThreadList } from "../inbox/useFollowThreadList";
+import { ActivityScreen } from "../inbox/ActivityScreen";
+import { NotificationSnooze } from "../inbox/NotificationSnooze";
 import { ArchivedThreadsScreen } from "../inbox/ArchivedThreadsScreen";
 import { CountedThreadsScreen } from "../inbox/CountedThreadsScreen";
 import { HomeScreen } from "../inbox/HomeScreen";
@@ -54,6 +57,7 @@ import type {
   MobileQuickActionTarget,
 } from "../notifications/deepLinks";
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
+import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { useLiveStatusSync } from "../notifications/useLiveStatusSync";
@@ -113,7 +117,7 @@ import {
 import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 
 export interface RootNavigatorProps {
-  readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
+  readonly pendingDeepLinkRow?: PendingThreadLink | undefined;
   /** A tapped notification that a move waits for this phone. */
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
   /** A Home Screen quick action ("New chat" or "Inbox"), handled after unlock. */
@@ -393,6 +397,7 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
         <ThreadsScreen
           arrangement={shell.arrangement}
           mode={shell.mode}
+          onOpenActivity={() => navigation.push("activity")}
           onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
@@ -437,7 +442,12 @@ function SettingsRootRoute({ navigation, route }: ScreenProps<"settingsRoot">) {
 function InboxRoute({ navigation }: ScreenProps<"inboxRoot">) {
   return (
     <PlaceColumns
-      list={(openThread) => <InboxScreen onOpenThread={(row) => openThread(row)} />}
+      list={(openThread) => (
+        <InboxScreen
+          onOpenActivity={() => navigation.push("activity")}
+          onOpenThread={(row) => openThread(row)}
+        />
+      )}
       navigation={navigation}
     />
   );
@@ -464,6 +474,10 @@ function PullRequestRoute({ navigation, route }: ScreenProps<"pullRequest">) {
 
 function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
   return <ArchivedThreadsScreen onOpenThread={(row) => navigation.push("thread", { row })} />;
+}
+
+function ActivityRoute({ navigation }: ScreenProps<"activity">) {
+  return <ActivityScreen onOpenThread={(row) => navigation.push("thread", { row })} />;
 }
 
 function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
@@ -617,6 +631,7 @@ function PlaceStack(props: { readonly place: "threads" | "prs" | "inbox" | "sett
         <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
       )}
       <Stack.Screen component={ArchivedRoute} name="archived" />
+      <Stack.Screen component={ActivityRoute} name="activity" />
       <Stack.Screen component={CountedRoute} name="counted" />
       <Stack.Screen component={PullRequestRoute} name="pullRequest" />
       <Stack.Screen component={ThreadRoute} name="thread" />
@@ -731,6 +746,7 @@ function PadStageStack() {
         options={{ headerShown: false }}
       />
       <PadStage.Screen component={ArchivedRoute} name="archived" />
+      <PadStage.Screen component={ActivityRoute} name="activity" />
       <PadStage.Screen component={CountedRoute} name="counted" />
       <PadStage.Screen component={PullRequestRoute} name="pullRequest" />
       <PadStage.Screen component={ThreadRoute} name="thread" />
@@ -761,6 +777,7 @@ function PadShell(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenActivity: () => void;
   readonly onOpenArchived: () => void;
   /** Settings is on top of the stage. */
   readonly settingsOpen: boolean;
@@ -839,6 +856,10 @@ function PadShell(props: {
     },
     [onSelectPlace, sidebarOverlays],
   );
+  const openActivity = useCallback(() => {
+    if (sidebarOverlays) setSidebarOpen(false);
+    props.onOpenActivity();
+  }, [props.onOpenActivity, sidebarOverlays]);
   // New thread takes the stage, which an overlaid sidebar would cover.
   const openNewThread = useCallback(() => {
     if (sidebarOverlays) setSidebarOpen(false);
@@ -886,6 +907,12 @@ function PadShell(props: {
             },
           ]),
       {
+        id: "activity",
+        label: MOBILE_SCREEN_TITLES.activity,
+        icon: "pulse-outline",
+        onPress: openActivity,
+      },
+      {
         id: "overview",
         label: MOBILE_COPY.overviewTitle,
         icon: "home-outline",
@@ -916,7 +943,15 @@ function PadShell(props: {
         onPress: () => setSidebarOpen((open) => !open),
       },
     ],
-    [newDisabled, openNewThread, props.onOpenSettings, props.onOpenTodos, selectPlace, sidebarOpen],
+    [
+      newDisabled,
+      openActivity,
+      openNewThread,
+      props.onOpenSettings,
+      props.onOpenTodos,
+      selectPlace,
+      sidebarOpen,
+    ],
   );
 
   const besideThread = besideFits ? props.besideThread : undefined;
@@ -983,6 +1018,7 @@ function PadShell(props: {
           onOpenSettings={props.onOpenSettings}
           onOpenThread={onOpenThread}
           onOpenTodos={props.onOpenTodos}
+          onOpenActivity={openActivity}
           onOpenArchived={props.onOpenArchived}
           onQuickOpen={() => setGoToOpen(true)}
           onSelectArrangement={shell.setArrangement}
@@ -1032,6 +1068,7 @@ function PadShellInner(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenActivity: () => void;
   readonly onOpenArchived: () => void;
   readonly onQuickOpen: () => void;
   readonly onNewThread: () => void;
@@ -1062,6 +1099,7 @@ function PadShellInner(props: {
             onOpenSettings={props.onOpenSettings}
             onOpenThread={props.onOpenThread}
             onOpenTodos={props.onOpenTodos}
+            onOpenActivity={props.onOpenActivity}
             onOpenArchived={props.onOpenArchived}
             onSelectArrangement={props.onSelectArrangement}
             onSelectMode={props.onSelectMode}
@@ -1120,7 +1158,11 @@ function PlacesShellInner(props: { readonly newDisabled: boolean; readonly onNew
   );
 }
 
-function LinkNotice(props: { readonly text: string; readonly onDismiss: () => void }) {
+function LinkNotice(props: {
+  readonly text: string;
+  readonly onDismiss: () => void;
+  readonly dismissLabel?: string;
+}) {
   const { colors } = useTheme();
   return (
     <View
@@ -1144,7 +1186,9 @@ function LinkNotice(props: { readonly text: string; readonly onDismiss: () => vo
         onPress={props.onDismiss}
         testID="mobile-link-notice-dismiss"
       >
-        <Text style={{ color: colors.accent, fontSize: typography.detail.fontSize }}>OK</Text>
+        <Text style={{ color: colors.accent, fontSize: typography.detail.fontSize }}>
+          {props.dismissLabel ?? "OK"}
+        </Text>
       </Pressable>
     </View>
   );
@@ -1228,7 +1272,7 @@ export function RootNavigator(props: RootNavigatorProps) {
   );
   const openPadSubpage = useCallback(
     (
-      name: "settings" | "todos" | "archived" | "pair" | "newThread" | "usage",
+      name: "settings" | "todos" | "activity" | "archived" | "pair" | "newThread" | "usage",
       params?: Record<string, unknown>,
     ) => {
       if (!navigation.isReady()) return;
@@ -1306,6 +1350,7 @@ export function RootNavigator(props: RootNavigatorProps) {
     if (wide) openPadSubpage("newThread");
     else navigation.dispatch(StackActions.push("newThread"));
   }, [navigation, openPadSubpage, wide]);
+  const [snoozeTarget, setSnoozeTarget] = useState<MobileInboxRow>();
   const [linkNotice, setLinkNotice] = useState<string | undefined>();
   const linksOpened = useRef(0);
   const {
@@ -1411,17 +1456,21 @@ export function RootNavigator(props: RootNavigatorProps) {
     );
     // A refused link leaves the person where they were, with the reason.
     setLinkNotice(refusal);
+    setSnoozeTarget(undefined);
     if (refusal === undefined) {
-      if (wide) {
-        openPadThread(pendingDeepLinkRow);
+      const { entryFocus, ...row } = pendingDeepLinkRow;
+      if (entryFocus !== undefined && entryFocus !== "snooze")
+        threadEntryFocus.note(row, entryFocus);
+      if (entryFocus === "snooze") {
+        // Opening the picker must not mark the conversation as read.
+        setSnoozeTarget(row);
+      } else if (wide) {
+        openPadThread(row);
       } else {
         // Under its own list, so Back leads there from wherever the link came.
         navigation.navigate("threads", {
           state: {
-            routes: [
-              { name: "threadsRoot" },
-              { name: "thread", params: { row: pendingDeepLinkRow } },
-            ],
+            routes: [{ name: "threadsRoot" }, { name: "thread", params: { row } }],
           },
         });
       }
@@ -1472,9 +1521,13 @@ export function RootNavigator(props: RootNavigatorProps) {
 
   useEffect(() => {
     if (pendingQuickAction === undefined || !ready) return;
+    setSnoozeTarget(undefined);
     if (pendingQuickAction === "inbox") {
       if (wide) selectPadPlace("inbox");
       else navigation.navigate("inbox");
+    } else if (pendingQuickAction === "activity") {
+      if (wide) openPadSubpage("activity");
+      else navigation.navigate("threads", { screen: "activity", initial: false });
     } else if (pendingQuickAction === "new-chat") {
       setQuickActionNewChatKey((count) => count + 1);
     } else if (pendingQuickAction === "usage") {
@@ -1548,6 +1601,25 @@ export function RootNavigator(props: RootNavigatorProps) {
       <ShellContext.Provider value={shell}>
         <SyncedThreadsProvider>
           <UsageWidgetSyncBridge />
+          {snoozeTarget === undefined ? null : (
+            <NotificationSnooze
+              key={threadKey(snoozeTarget)}
+              target={snoozeTarget}
+              checking={
+                <SafeAreaView edges={environment.kind === "mock" ? [] : ["top"]}>
+                  <LinkNotice
+                    text="Checking thread…"
+                    dismissLabel="Cancel"
+                    onDismiss={() => setSnoozeTarget(undefined)}
+                  />
+                </SafeAreaView>
+              }
+              onClose={(notice) => {
+                setSnoozeTarget(undefined);
+                setLinkNotice(notice);
+              }}
+            />
+          )}
           <OutboxProvider>
             <ShareProvider
               onOpenThread={(row) => {
@@ -1611,6 +1683,7 @@ export function RootNavigator(props: RootNavigatorProps) {
                       onOpenSettings={() => openPadSubpage("settings", {})}
                       onOpenThread={openPadThread}
                       onOpenTodos={() => openPadSubpage("todos")}
+                      onOpenActivity={() => openPadSubpage("activity")}
                       onOpenArchived={() => openPadSubpage("archived")}
                       onSelectPlace={selectPadPlace}
                       openPullRequest={padPullRequest}

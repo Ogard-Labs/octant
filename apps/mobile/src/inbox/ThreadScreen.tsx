@@ -1469,17 +1469,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // is listed without a banner; an approval about it still shows one.
   const openThreadId = selected?.threadId;
   useForegroundThread(mobileNotificationPort, hostId, openThreadId, props.onScreen !== false);
-  // Review and Reply on a notification only move attention: Review shows the
-  // end of the thread, where the cards above the composer stand untouched, and
-  // Reply puts the cursor in the composer. Nothing is answered or sent.
+  // A covered conversation must not consume an alert meant for the visible
+  // one. Review shows the card, while Reply and Follow up focus the composer.
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   useEffect(() => {
-    if (hostId === undefined || openThreadId === undefined) return;
-    return threadEntryFocus.subscribe({ hostId, threadId: openThreadId }, (focus) => {
+    if (
+      props.onScreen === false ||
+      hostId === undefined ||
+      mode === undefined ||
+      openThreadId === undefined
+    )
+      return;
+    return threadEntryFocus.subscribe({ hostId, mode, threadId: openThreadId }, (focus) => {
+      setViewFloating(false);
+      setSurface("chat");
       if (focus === "composer") setComposerFocusRequest((count) => count + 1);
       else void listRef.current?.scrollToEnd({ animated: true });
     });
-  }, [hostId, openThreadId]);
+  }, [hostId, mode, openThreadId, props.onScreen]);
 
   // The screen is mounted again whenever the window changes between one and
   // two columns, so a reader who had scrolled up is put back on the row they
