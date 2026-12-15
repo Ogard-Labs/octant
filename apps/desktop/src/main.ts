@@ -2991,12 +2991,13 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   // under the budget a later crash is recovered by, and past that budget the
   // window ends, so registration never hands authority to a dead page.
   let endedWhileStarting = false;
-  let endStarting = (): void => undefined;
+  const endStarting = (): void => {
+    endedWhileStarting = true;
+  };
+  // Ended once the window is gone, not when a close is asked for, so it is
+  // never destroyed while it is still closing.
   const startEnded = new Promise<"ended">((resolveEnded) => {
-    endStarting = () => {
-      endedWhileStarting = true;
-      resolveEnded("ended");
-    };
+    window.once("closed", () => resolveEnded("ended"));
   });
   const goneWhileStarting = (
     _event: Electron.Event,
