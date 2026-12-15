@@ -539,12 +539,19 @@ export function compactionPrefixHolds(
  */
 export const BACKGROUND_PREPARATION_PERCENT = 65;
 
-/** Whether a request this large should start a background summary. */
+/**
+ * Whether a request this large should start a background summary. One that
+ * went unused since the conversation's latest compaction (it was discarded,
+ * or the turn ended before it was ready) stops further ones until the next
+ * compaction: the person pays for at most one unused summary per window
+ * crossing, as the turn-end rule would spend one.
+ */
 export function preparesInBackground(facts: {
   readonly requestTokens: number;
   readonly pointTokens: number;
+  readonly unusedSinceCompaction: boolean;
 }): boolean {
-  if (facts.pointTokens <= 0) return false;
+  if (facts.pointTokens <= 0 || facts.unusedSinceCompaction) return false;
   return facts.requestTokens * 100 >= facts.pointTokens * BACKGROUND_PREPARATION_PERCENT;
 }
 

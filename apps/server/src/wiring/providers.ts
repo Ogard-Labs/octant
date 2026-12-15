@@ -232,6 +232,7 @@ import {
 } from "../extensions/connectorAppToolCalls";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { NativeHarnessLeadFallbackService } from "../harness/nativeHarnessLeadFallback";
+import { UnusedBackgroundSummaries } from "../harness/nativeHarnessLoop";
 import { GeneratedImageStore } from "../image/generatedImageStore";
 import { ImageJobService } from "../image/imageJobService";
 import { VideoClipStore } from "../video/videoClipStore";
@@ -2301,6 +2302,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       providerSearch: nativeHarnessProviderSearchGrants,
       backgroundCompaction: () =>
         persistence.readShellSettings()?.settings.backgroundCompaction === true,
+      unusedBackgroundSummaries: new UnusedBackgroundSummaries(),
     };
     const isProjectConfinedPath = options.isProjectConfinedPath ?? pathIsProjectConfined;
     const credentialBroker =

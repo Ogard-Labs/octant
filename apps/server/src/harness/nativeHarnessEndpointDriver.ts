@@ -24,7 +24,11 @@ import {
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import type { NativeHarnessEndpointHooks } from "./nativeHarnessEndpointRegistry";
 import type { NativeHarnessSendContext } from "./nativeHarnessTransport";
-import { createNativeHarnessConnection, sortToolDefinitionsByName } from "./nativeHarnessLoop";
+import {
+  createNativeHarnessConnection,
+  sortToolDefinitionsByName,
+  UnusedBackgroundSummaries,
+} from "./nativeHarnessLoop";
 import {
   MemoryNativeHarnessTranscriptStore,
   type NativeHarnessTranscriptStore,
@@ -70,6 +74,10 @@ export function runOnNativeHarness(
   const correlationId = host.correlationId ?? randomUUID;
   const transcripts = host.transcripts ?? new MemoryNativeHarnessTranscriptStore();
   const transport = hostedTransport(harnessEndpoint, host);
+  // Every turn acquires its own connection, and its session stops at turn
+  // end, so a background summary that went unused is remembered past both.
+  const unusedBackgroundSummaries =
+    host.harness?.unusedBackgroundSummaries ?? new UnusedBackgroundSummaries();
   // The host refuses tools for a model it holds no Verify tools record for
   // before the driver is asked, so a driver whose own verdict admits every
   // turn still cannot hand Octant's tools to an unverified model.
@@ -126,6 +134,7 @@ export function runOnNativeHarness(
         ...(host.harness?.backgroundCompaction === undefined
           ? {}
           : { backgroundCompaction: host.harness.backgroundCompaction }),
+        unusedBackgroundSummaries,
         admitTurn,
         contextWindow: (modelId) => {
           const model = host.runtimeRegistry

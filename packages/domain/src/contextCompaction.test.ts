@@ -793,9 +793,14 @@ describe("a summary prepared in the background", () => {
     expect(compactionPrefixHolds(prepared, [item("a"), item("x"), item("b")])).toBe(false);
   });
 
-  it("prepares once a request passes 65% of the point, and never without a point", () => {
-    expect(preparesInBackground({ requestTokens: 649, pointTokens: 1_000 })).toBe(false);
-    expect(preparesInBackground({ requestTokens: 650, pointTokens: 1_000 })).toBe(true);
-    expect(preparesInBackground({ requestTokens: 650, pointTokens: 0 })).toBe(false);
+  it("prepares once a request passes 65% of the point, never without a point, and not again after one went unused", () => {
+    const fresh = { unusedSinceCompaction: false };
+    expect(preparesInBackground({ requestTokens: 649, pointTokens: 1_000, ...fresh })).toBe(false);
+    expect(preparesInBackground({ requestTokens: 650, pointTokens: 1_000, ...fresh })).toBe(true);
+    expect(preparesInBackground({ requestTokens: 650, pointTokens: 0, ...fresh })).toBe(false);
+    // One went unused since the latest compaction: none more until the next.
+    expect(
+      preparesInBackground({ requestTokens: 900, pointTokens: 1_000, unusedSinceCompaction: true }),
+    ).toBe(false);
   });
 });
