@@ -1630,6 +1630,11 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
         managed === undefined ? configured : { ...configured, binaryPath: managed.entry };
       return Effect.acquireRelease(
         Effect.gen(function* () {
+          // The version probe runs the binary before the launch is prepared,
+          // so a path the launch would refuse is refused here first: a bare
+          // name was looked up on PATH and run (observed with `omp`).
+          const invalid = validateBinary(input.binaryPath);
+          if (invalid !== undefined) return yield* Effect.fail(invalid);
           const piEnvironment = piProcessEnvironment(
             input.binaryPath,
             inherited,

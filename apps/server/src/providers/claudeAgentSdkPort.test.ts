@@ -6,7 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Effect, Stream } from "effect";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import {
   claudeNativeQueryOptions,
@@ -1414,6 +1414,12 @@ describe("Claude Agent SDK port", () => {
   });
 
   test("looks up an isolated account's sessions under that account directory", async () => {
+    // The lookup restores what the process had, so start from neither variable.
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    vi.stubEnv("CLAUDE_CONFIG_DIR", undefined);
+    vi.stubEnv("CLAUDE_SECURESTORAGE_CONFIG_DIR", undefined);
     const harness = makeHarness();
     // A developer's shell may export its own account folder; the lookup has to
     // put back whatever was there.
