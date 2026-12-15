@@ -669,6 +669,9 @@ const capabilities = {
     work: "unavailable",
     code: "unavailable",
   },
+  // Claimed once the probe reads a release that takes `compaction.background`
+  // (`openCodeCapabilities`); an external server never claims it.
+  backgroundCompaction: "unavailable",
   // A follow-up on another model of this instance resumes the same native
   // session: the driver resolves the resumed prompt's model from the thread's
   // current model first (then the cursor's binding, then the session record),

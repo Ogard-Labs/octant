@@ -930,6 +930,8 @@ const capabilities = {
   nativeChildAgents: "unsupported",
   // A thread's config takes the point; probing a version lowers it with compaction.
   compactionPoint: "supported",
+  // A thread's config takes the switch; probing a release before 0.177.4 lowers it.
+  backgroundCompaction: "supported",
   harnessAutoReview: "supported",
   reviewVerdicts: { allow: "supported", deny: "supported" },
   modelSwitch: "supported",
