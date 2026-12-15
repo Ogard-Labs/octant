@@ -340,6 +340,8 @@ interface WorkUsageFacts {
   readonly providerExecutionDurationMs?: number | undefined;
 }
 
+export type WorkTurnAdmissionPhase = "admission" | "preparation";
+
 export interface WorkTurnStartOptions {
   /** Set only by the host when a Project hook continues a person-started turn. */
   readonly projectHookRound?: number;
@@ -365,8 +367,21 @@ export interface WorkTurnStartOptions {
    * command cannot carry it.
    */
   readonly limitRecovery?: boolean;
-  /** Host-only revocation check; never grants authority or travels on the wire. */
-  readonly admissionCurrent?: () => boolean;
+  /**
+   * Host-only revocation check; never grants authority or travels on the
+   * wire. Work names the phase it asks in: `admission` up to the turn's
+   * acceptance record, with nothing awaited between the last call and that
+   * record, and `preparation` for an accepted turn, before its provider
+   * request. A refusal in preparation fails the turn as
+   * `admission-withdrawn`.
+   */
+  readonly admissionCurrent?: (phase?: WorkTurnAdmissionPhase) => boolean;
+  /**
+   * Called synchronously when the spend ceiling refuses this turn, before
+   * Work answers the refusal, so a host caller that must journal the refusal
+   * first can. Host-only: the wire command cannot carry it.
+   */
+  readonly recordSpendRefusal?: () => void;
   /**
    * Set by the routine dispatcher for the turn it starts for a run, and only
    * there: the turn may report that run's result. Host-only: the wire command
@@ -1601,6 +1616,20 @@ export class WorkTurnService {
   }
 
   /**
+   * Whether a compaction or a session adoption holds the thread now. Either
+   * refuses a new turn as `stale` until it ends, as a changed binding does
+   * for good, so a caller that waits and retries tells the two apart here.
+   */
+  holdsThreadForNow(threadId: WorkThreadId): boolean {
+    return (
+      this.#adoptingThreads.has(String(threadId)) ||
+      this.#contextHarness?.compactionRunning(
+        decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: String(threadId) }),
+      ) === true
+    );
+  }
+
+  /**
    * Hands the thread's native session to a requested compaction, which
    * resumes it on a connection of its own. A session the host kept past the
    * last turn is stopped first, background tasks and all: two processes must
@@ -1937,7 +1966,7 @@ export class WorkTurnService {
           };
     const externalInput =
       externalData === undefined ? undefined : workExternalInputReceipt(externalData);
-    if (options?.admissionCurrent?.() === false) {
+    if (options?.admissionCurrent?.("admission") === false) {
       throw this.#failure("unauthorized", "Work turn admission is no longer current.");
     }
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
@@ -2226,7 +2255,7 @@ export class WorkTurnService {
       // A turn stopped or revoked while its images are described sends no further one.
       const describing = new AbortController();
       const watch = setInterval(() => {
-        if (options?.admissionCurrent?.() === false) describing.abort();
+        if (options?.admissionCurrent?.("admission") === false) describing.abort();
       }, 250);
       const described = await this.#describeImages({
         signal: describing.signal,
@@ -2393,7 +2422,8 @@ export class WorkTurnService {
         (source) => mentioned.push(source),
       );
       const signal = options?.connectorTransferSignal;
-      const current = options?.admissionCurrent;
+      const callerCurrent = options?.admissionCurrent;
+      const current = callerCurrent === undefined ? undefined : () => callerCurrent("admission");
       const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
         this.#connectorHistory,
         {
@@ -2651,7 +2681,7 @@ export class WorkTurnService {
             providerInstanceId: String(command.authority.providerInstanceId),
             modelId: String(command.authority.modelId),
           },
-          current: () => options?.admissionCurrent?.() !== false,
+          current: () => options?.admissionCurrent?.("admission") !== false,
         });
         if (prepared?.status === "refused") throw this.#failure("unavailable", prepared.message);
         if (prepared?.status === "ready" && prepared.receipt !== undefined) {
@@ -2706,7 +2736,7 @@ export class WorkTurnService {
               threadId: String(command.threadId),
               operationId: String(command.turnId),
               supportsImages: this.#modelReadsImages(command.authority),
-              current: options?.admissionCurrent ?? (() => true),
+              current: () => options?.admissionCurrent?.("admission") !== false,
             });
       const issueContext = this.#issueContextContribution(command.threadId);
       const priorTranscript =
@@ -2978,7 +3008,7 @@ export class WorkTurnService {
       // Context and attachment reads can outlive the host's queue admission.
       if (!connectorHistoryCurrent())
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
-      if (markedWhilePreparing || options?.admissionCurrent?.() === false) {
+      if (markedWhilePreparing || options?.admissionCurrent?.("admission") === false) {
         if (markedWhilePreparing) {
           throw this.#failure("invalid", WORK_THREAD_MARKED_DONE_TURN_REFUSAL);
         }
@@ -3020,7 +3050,16 @@ export class WorkTurnService {
         turnUpperBoundTokens: this.#safeInputBudgetTokens,
       });
       if (spendAdmission?.status === "refused") {
-        throw this.#failure("unavailable", spendAdmission.refusal.message);
+        // Journaled by the caller before Work answers, so a crash after this
+        // reads as the refusal and never as a turn that may have been sent.
+        options?.recordSpendRefusal?.();
+        throw new WorkTurnServiceError(
+          decodeWorkTurnFailure({
+            category: "unavailable",
+            message: spendAdmission.refusal.message,
+            cause: "spend-ceiling",
+          }),
+        );
       }
       if (spendAdmission !== undefined) {
         this.#spendReservations.set(String(command.requestId), spendReservationId);
@@ -3221,9 +3260,12 @@ export class WorkTurnService {
         ...(options?.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
         admissionCurrent: () =>
           folderCurrent() &&
-          options?.admissionCurrent?.() !== false &&
+          options?.admissionCurrent?.("preparation") !== false &&
           inputsCurrent?.() !== false &&
           connectorHistoryCurrent(),
+        ...(options?.admissionCurrent === undefined
+          ? {}
+          : { callerAdmissionCurrent: () => options.admissionCurrent?.("preparation") !== false }),
         ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
         signal: controller.signal,
       }).finally(() => {
@@ -3274,6 +3316,12 @@ export class WorkTurnService {
         }
       });
       this.#inflight.set(String(command.requestId), launch);
+      // Nothing awaits a running turn on every path, so a settlement write that
+      // fails, such as one a provider abort reaches after the host stopped and
+      // closed its journal, is reported here rather than left unhandled.
+      void launch.catch((error: unknown) => {
+        console.error("[work-turns] A turn's settlement did not finish.", error);
+      });
       toolsLaunched = true;
       return decodeWorkTurnLookupResult({ kind: "accepted", turn: this.#withLive(accepted) });
     } finally {
@@ -3392,6 +3440,27 @@ export class WorkTurnService {
     }
     await this.#assertThreadAccess(authenticatedWindowId, turn.threadId, turn.projectId);
     return decodeWorkTurnLookupResult({ kind: "accepted", turn: this.#withLive(turn) });
+  }
+
+  /**
+   * The turn a request id names, read from the turn projection with no
+   * window and no access check: a host caller that owns the request (a
+   * workflow step) reads its own turn whatever the thread's Project now
+   * allows. A read that throws answers `read-failed`, never absence.
+   */
+  observeTurn(
+    requestId: WorkTurnRequestId,
+  ):
+    | { readonly status: "found"; readonly turn: WorkTurnState }
+    | { readonly status: "absent" }
+    | { readonly status: "read-failed" } {
+    try {
+      this.#assertReady();
+      const turn = this.#projection.lookup(requestId);
+      return turn === undefined ? { status: "absent" } : { status: "found", turn };
+    } catch {
+      return { status: "read-failed" };
+    }
   }
 
   async cancelFirstTurn(
@@ -3768,6 +3837,8 @@ export class WorkTurnService {
     /** The runtime started this turn in the thread's kept session; see {@link WorkTurnStartOptions}. */
     readonly runtimeTurn?: true;
     readonly admissionCurrent?: () => boolean;
+    /** The host caller's own check alone, which marks a refusal `admission-withdrawn`. */
+    readonly callerAdmissionCurrent?: () => boolean;
     readonly routineRun?: AutomationRunReference;
     readonly signal: AbortSignal;
   }): Promise<void> {
@@ -3847,7 +3918,13 @@ export class WorkTurnService {
       (block) => !input.sessionHolds.has(block),
     );
     let refusal: WorkTurnFailure | undefined;
-    if (input.admissionCurrent?.() === false) {
+    if (input.callerAdmissionCurrent?.() === false) {
+      refusal = {
+        category: "unauthorized",
+        message: "Work turn admission is no longer current.",
+        cause: "admission-withdrawn",
+      };
+    } else if (input.admissionCurrent?.() === false) {
       refusal = { category: "unauthorized", message: "Work turn admission is no longer current." };
     } else if (published?.snapshot.next.plan.blocked) {
       refusal = {
@@ -3938,6 +4015,20 @@ export class WorkTurnService {
       if (launching !== undefined)
         this.#persistUpdate(launching, { status: "running", strictKept });
     }
+    // The runtime checks admission once more just before its provider
+    // request. A refusal there by the host caller's own check is still a
+    // withdrawal before any provider request, so it carries that cause too.
+    let withdrawnBeforeSend = false;
+    const sendAdmissionCurrent =
+      input.admissionCurrent === undefined
+        ? undefined
+        : () => {
+            if (input.callerAdmissionCurrent?.() === false) {
+              withdrawnBeforeSend = true;
+              return false;
+            }
+            return input.admissionCurrent?.() !== false;
+          };
     try {
       if (input.access !== undefined) {
         this.#runningAccess.set(String(input.command.threadId), {
@@ -3951,11 +4042,9 @@ export class WorkTurnService {
         input.access,
         launchStrict,
       );
-      const outcome = await this.#turnRuntime.run({
+      const ran = await this.#turnRuntime.run({
         prediction,
-        ...(input.admissionCurrent === undefined
-          ? {}
-          : { admissionCurrent: input.admissionCurrent }),
+        ...(sendAdmissionCurrent === undefined ? {} : { admissionCurrent: sendAdmissionCurrent }),
         command: input.command,
         providerSessionId: input.providerSessionId,
         ...(input.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
@@ -4046,9 +4135,7 @@ export class WorkTurnService {
         ...(appManagedTools === undefined ? {} : { appManagedTools }),
         ...(toolEffects === undefined ? {} : { toolEffects }),
         ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
-        ...(input.admissionCurrent === undefined
-          ? {}
-          : { admissionCurrent: input.admissionCurrent }),
+        ...(sendAdmissionCurrent === undefined ? {} : { admissionCurrent: sendAdmissionCurrent }),
         ...(input.preparedProductFeedback === undefined
           ? {}
           : {
@@ -4309,6 +4396,10 @@ export class WorkTurnService {
           });
         },
       });
+      const outcome: WorkTurnRuntimeOutcome =
+        withdrawnBeforeSend && ran.kind === "failed" && ran.failure.category === "unauthorized"
+          ? { ...ran, failure: { ...ran.failure, cause: "admission-withdrawn" } }
+          : ran;
       runOutcome = outcome;
       const wroteFiles = observation?.finish();
       const beforeCompletion = this.#projection.lookup(input.command.requestId);

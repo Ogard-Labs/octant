@@ -605,6 +605,13 @@ export function createCodeThreadLifecyclePort(
             "outputSchema cannot be queued or steered; send directly to an idle thread or pass mode: 'restart'.",
           );
         }
+        // A workflow step's turn holds this thread's output until its end is recorded.
+        if (deps.structuredOutputs.isHeld(String(target.id))) {
+          return fail(
+            "output-busy",
+            "A workflow step is waiting for this thread's output. Send again once the step ends.",
+          );
+        }
       }
       const modeParts: string[] = [input.mode];
       if (input.freshContext === true) modeParts.push("fresh context");
@@ -677,6 +684,13 @@ export function createCodeThreadLifecyclePort(
       }
 
       const prompt = await deps.stagePrompt(input.windowId, target.id, promptText);
+      // Again after the awaits above: a step may have claimed the thread meanwhile.
+      if (input.outputSchema !== undefined && deps.structuredOutputs?.isHeld(String(target.id))) {
+        return fail(
+          "output-busy",
+          "A workflow step is waiting for this thread's output. Send again once the step ends.",
+        );
+      }
       const previousStructuredOutput =
         input.outputSchema !== undefined
           ? deps.structuredOutputs?.read(String(target.id))

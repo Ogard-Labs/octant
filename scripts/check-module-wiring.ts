@@ -112,10 +112,14 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "The Workflows engine's run driver, proven against fakes before its script worker and Work receiver exist; the host has nothing to drive until then (docs/design/workflows.md). Remove once the host wiring constructs the driver.",
   ],
   [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowOwnership.ts",
-    "The Workflows fence and turn ownership, whose only caller is the unwired run driver above; Work calls the fence once its receiver is wired (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowAgentLaunchPort.ts",
+    "The Workflows engine's Work launch port, which only the unwired run driver above uses; the host hands Work to an attached engine, and no production host attaches one yet (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
   ],
   // ── Reached only through another island, so an island with it ──
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowRedaction.ts",
+    "Workflow output and reply redaction whose only caller is scriptedWorkflowAgentLaunchPort.ts. Remove once the host wiring constructs the run driver.",
+  ],
   [
     "packages/domain/src/auditPolicy.ts",
     "Audit redaction assertions whose only consumer is evaluateEscapeSuite.ts. Remove once a product runner reaches the escape suite or the suite is retired.",
@@ -819,7 +823,9 @@ const CALLER_ROOTS = [
 export function findUncalledEndpoints(
   files: ReadonlyArray<ScannedFile>,
 ): ReadonlyArray<WiringViolation> {
-  const isTest = (path: string) => /\.test\.(ts|tsx)$/.test(path) || path.endsWith(".smoke.ts");
+  // Shared test support serves fixture routes too (a loopback provider), and
+  // those are no more the host's endpoints than a test file's.
+  const isTest = isTestScaffolding;
   const served = new Set<string>();
   const prefixes = new Set<string>();
   const called = new Set<string>();

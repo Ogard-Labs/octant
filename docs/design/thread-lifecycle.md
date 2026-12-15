@@ -767,6 +767,23 @@ reason. A Work fork shares the Project root, so it inherits no session grant,
 running turn, or Done mark, and starts at Ask first. A thread forked from a
 marked source starts marked (label `work-fork`).
 
+## Turns a workflow owns
+
+A Work thread a [workflow step](workflows.md#work-agent-steps) runs on stays an
+ordinary thread: the person can watch it and steer its running turn, and a
+message the person queues runs after that turn. The turn itself belongs to the
+step's run, and only the run continues it:
+
+- After a restart, continue-after-restart records the cut-off and leaves the turn
+  to the run. Continue on the run sends the continuation.
+- The person's Resume at reset on that turn is refused, naming the workflow. Resume
+  now is an ordinary turn and supersedes the run's continuation.
+- While the step waits for the turn's structured output, the thread's output
+  belongs to the step: an `octant_threads` `send` with `outputSchema` to the thread
+  answers `output-busy` and starts nothing.
+- A step that continues a thread running someone else's turn waits for that turn
+  to end.
+
 ## Mode and capability invariants
 
 - **Modes are server-enforced.** Chat, Work, and Code are server-enforced

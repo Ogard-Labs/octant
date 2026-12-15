@@ -3178,6 +3178,7 @@ function serviceFixture(
     readonly terminalSessions?: TerminalSessionImportPort;
     readonly turnProjection?: WorkThreadServiceDependencies["turnProjection"];
     readonly isMarked?: WorkThreadServiceDependencies["isMarked"];
+    readonly workflowOwnerOfTurn?: WorkThreadServiceDependencies["workflowOwnerOfTurn"];
     readonly readLatestFinishedReceipt?: WorkThreadServiceDependencies["readLatestFinishedReceipt"];
     readonly putAwayWhenDone?: WorkThreadServiceDependencies["putAwayWhenDone"];
     readonly unfinishedWork?: WorkThreadServiceDependencies["unfinishedWork"];
@@ -3264,6 +3265,9 @@ function serviceFixture(
     turnProjection,
     uuid: options.uuid ?? (() => "72000000-0000-4000-8000-000000000099"),
     ...(options.isMarked === undefined ? {} : { isMarked: options.isMarked }),
+    ...(options.workflowOwnerOfTurn === undefined
+      ? {}
+      : { workflowOwnerOfTurn: options.workflowOwnerOfTurn }),
     ...(options.readLatestFinishedReceipt === undefined
       ? {}
       : { readLatestFinishedReceipt: options.readLatestFinishedReceipt }),
@@ -3800,6 +3804,33 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         ],
       }),
     );
+  });
+
+  it("refuses to schedule a resume on a turn a workflow owns, naming the workflow", async () => {
+    const turn = usageLimitTurn();
+    const fixture = serviceFixture({
+      threads: [thread()],
+      turns: [turn],
+      workflowOwnerOfTurn: (threadId, turnId) =>
+        threadId === String(ids.thread) && turnId === String(turn.turnId)
+          ? "Weekly digest"
+          : undefined,
+    });
+
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: "schedule-work-usage-resume",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        turnId: turn.turnId,
+      }),
+    ).rejects.toEqual(
+      new WorkThreadServiceError({
+        category: "invalid",
+        message: 'This turn belongs to the workflow run "Weekly digest". Continue it from the run.',
+      }),
+    );
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("arms the default resume at reset and the default snooze as the host, through the ordinary commands", async () => {

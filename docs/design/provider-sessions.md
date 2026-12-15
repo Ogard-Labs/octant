@@ -147,6 +147,17 @@ a default written meanwhile took the thread's version, so the change was
 refused and the thread stayed on the limited account. Nothing else changes: the resume fires through the same
 scheduler, inspection and ordinary turn admission as a person's opt-in.
 
+A Work turn that a [workflow step](workflows.md#work-agent-steps) claimed is
+continued by its run alone, because two owners of one stop would send it twice.
+Neither default arms on its stop: no record is written and nothing is armed. At
+start-up the scheduler settles a pending record for such a turn as `invalidated`
+before it arms any timer, and its inspection at the reset answers invalid. The
+person's Resume at reset on that turn is refused with a message naming the
+workflow. Resume now still sends an ordinary turn, which supersedes the run's own
+continuation. The run reads whether a reset is valid by the defaults' own rule:
+not a billing stop, a reset still ahead, not left to an account handoff, and an
+account that takes host continuations.
+
 ## Usage-limit recovery for child runs
 
 A child AgentRun stopped by the same provider usage-limit signal parks as

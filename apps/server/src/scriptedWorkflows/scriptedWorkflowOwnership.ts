@@ -11,6 +11,7 @@ import {
   type ScriptedWorkflowFoldedRun,
 } from "@octant/domain/scripted-workflow-policy";
 import type { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
+import type { ScriptedWorkflowProjection } from "./scriptedWorkflowProjection";
 
 /** One claim of one slot of one attempt of one step. */
 export interface ScriptedWorkflowClaimRef {
@@ -74,6 +75,54 @@ export type ScriptedWorkflowTurnIdentityQuery =
   | { readonly mode: "work"; readonly requestId?: string; readonly turnId?: string }
   | { readonly mode: "code"; readonly operationId: string };
 
+/** Who owns a turn, with the owning run's id and workflow name when a run does. */
+export type ScriptedWorkflowTurnOwner =
+  | { readonly status: "owned"; readonly runId: string; readonly workflow: string }
+  | { readonly status: "released" }
+  | { readonly status: "not-owned" };
+
+/**
+ * Who owns a turn, read from the workflow projection alone: `owned` for a
+ * claimed identity of a run that exists, `released` for one a purge released
+ * on a surviving thread, else `not-owned`. It reads the journal's projection
+ * and needs no engine running, so every continuation path on the host asks
+ * it, and it holds across a second crash.
+ */
+export function scriptedWorkflowTurnOwner(
+  projection: ScriptedWorkflowProjection,
+  identity: ScriptedWorkflowTurnIdentityQuery,
+  threadId?: string,
+): ScriptedWorkflowTurnOwner {
+  const runId =
+    identity.mode === "code"
+      ? projection.ownerOf(`code-operation:${identity.operationId}`)
+      : ((identity.requestId === undefined
+          ? undefined
+          : projection.ownerOf(`work-request:${identity.requestId}`)) ??
+        (identity.turnId === undefined
+          ? undefined
+          : projection.ownerOf(`work-turn:${identity.turnId}`)));
+  if (runId !== undefined) {
+    return {
+      status: "owned",
+      runId,
+      workflow: String(projection.run(runId)?.started.workflow ?? "a workflow"),
+    };
+  }
+  if (threadId !== undefined) {
+    const released = projection
+      .releasedTurnsOn(threadId)
+      .some((turn) =>
+        turn.mode === "code"
+          ? identity.mode === "code" && turn.operationId === identity.operationId
+          : identity.mode === "work" &&
+            (turn.requestId === identity.requestId || turn.turnId === identity.turnId),
+      );
+    if (released) return { status: "released" };
+  }
+  return { status: "not-owned" };
+}
+
 export interface ScriptedWorkflowOwnershipOptions {
   readonly store: ScriptedWorkflowEventStore;
   readonly policy: ScriptedWorkflowPolicy;
@@ -104,29 +153,7 @@ export class ScriptedWorkflowOwnership {
     identity: ScriptedWorkflowTurnIdentityQuery,
     threadId?: string,
   ): ScriptedWorkflowTurnOwnership {
-    const projection = this.#store.projection;
-    const owner =
-      identity.mode === "code"
-        ? projection.ownerOf(`code-operation:${identity.operationId}`)
-        : ((identity.requestId === undefined
-            ? undefined
-            : projection.ownerOf(`work-request:${identity.requestId}`)) ??
-          (identity.turnId === undefined
-            ? undefined
-            : projection.ownerOf(`work-turn:${identity.turnId}`)));
-    if (owner !== undefined) return "owned";
-    if (threadId !== undefined) {
-      const released = projection
-        .releasedTurnsOn(threadId)
-        .some((turn) =>
-          turn.mode === "code"
-            ? identity.mode === "code" && turn.operationId === identity.operationId
-            : identity.mode === "work" &&
-              (turn.requestId === identity.requestId || turn.turnId === identity.turnId),
-        );
-      if (released) return "released";
-    }
-    return "not-owned";
+    return scriptedWorkflowTurnOwner(this.#store.projection, identity, threadId).status;
   }
 
   /** A purge holds the barrier over its Project while it cancels and drains, so no claim lands meanwhile. */

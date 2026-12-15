@@ -180,10 +180,12 @@ function portSpies(overrides: Partial<UsageResumeModePort> = {}): PortSpies {
 function serviceWith(
   connection: SqliteConnection,
   spies: { chat: PortSpies; work: PortSpies; code: PortSpies; agentRun?: PortSpies },
+  options: Pick<ConstructorParameters<typeof UsageResumeService>[0], "ownedTurn"> = {},
 ) {
   const agentRun = spies.agentRun ?? portSpies();
   const store = journal(connection);
   const service = new UsageResumeService({
+    ...options,
     journal: store,
     connection,
     clock: () => new Date(nowMs),
@@ -711,6 +713,59 @@ describe("UsageResumeService", () => {
     await vi.waitFor(() =>
       expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("dispatched"),
     );
+  });
+
+  it.each([
+    ["still ahead", RESET],
+    ["already passed", PAST_RESET],
+  ])(
+    "invalidates on start, arming no timer, a workflow-owned resume whose reset is %s",
+    async (_when, resetsAt) => {
+      const connection = openConnection();
+      const store = seededChatThread(connection);
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        expectedVersion: 2,
+        events: [
+          pending(USAGE_RESUME_SCHEDULED, {
+            resume: record({ resetsAt, usageLimit: { kind: "exhausted", resetsAt } }),
+          }),
+        ],
+      });
+      const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
+      const { service } = serviceWith(connection, spies, { ownedTurn: () => true });
+      service.start();
+
+      expect(timers.size).toBe(0);
+      await vi.waitFor(() =>
+        expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("invalidated"),
+      );
+      expect(spies.chat.inspect).not.toHaveBeenCalled();
+      expect(spies.chat.dispatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("invalidates instead of dispatching when a workflow claims the turn before its reset", async () => {
+    const connection = openConnection();
+    const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
+    let claimed = false;
+    const { store } = serviceWith(connection, spies, { ownedTurn: () => claimed });
+    seededChatThread(connection);
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      expectedVersion: 2,
+      events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
+    });
+    expect(timers.size).toBe(1);
+
+    claimed = true;
+    fireDue(Date.parse(RESET));
+
+    await vi.waitFor(() =>
+      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("invalidated"),
+    );
+    expect(spies.chat.inspect).not.toHaveBeenCalled();
+    expect(spies.chat.dispatch).not.toHaveBeenCalled();
   });
 
   function runRecord(overrides: Partial<UsageResumeRecord> = {}): UsageResumeRecord {
