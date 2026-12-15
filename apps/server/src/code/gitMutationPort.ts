@@ -1364,7 +1364,7 @@ export class GitMutationPort {
     }
   }
 
-  /** Point this checkout's checkpoint refs at the trees a capture just wrote. */
+  /** Point this checkout's checkpoint refs at the trees a capture just wrote, in one transaction. */
   async #anchor(
     checkoutRoot: string,
     checkoutId: string,
@@ -1375,19 +1375,16 @@ export class GitMutationPort {
   ): Promise<boolean> {
     const names = checkpointRefNames(checkoutId, anchorId);
     if (names === undefined) return false;
-    for (const [name, oid] of [
-      [names[0], snapshot.worktree],
-      [names[1], snapshot.index],
-    ] as const) {
-      const result = await this.#run(
-        ["-C", checkoutRoot, "update-ref", name, oid],
-        signal,
-        undefined,
-        executionPolicy,
-      );
-      if (result.exitCode !== 0) return false;
-    }
-    return true;
+    // One transaction writes both anchors, or neither: `create` refuses a
+    // name that already exists, and Git then writes nothing at all.
+    const result = await this.#run(
+      ["-C", checkoutRoot, "update-ref", "--stdin"],
+      signal,
+      undefined,
+      executionPolicy,
+      `create ${names[0]} ${snapshot.worktree}\ncreate ${names[1]} ${snapshot.index}\n`,
+    );
+    return result.exitCode === 0;
   }
 
   /**
