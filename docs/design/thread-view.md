@@ -670,10 +670,22 @@ On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
 thread sits against the composer rather than under the header. Dragging the
 transcript pulls the keyboard down with the finger, and the newest message
-stays above the composer while it moves. The phone keeps the reader's row per
-thread in memory, so a change between one and two columns (a fold or a
-resize), which mounts the thread again, leaves them on it; a row that is gone
-leaves them at the end.
+stays above the composer while it moves. In memory, the phone keeps the
+visible row and offset and the last turn seen at the end for the 50 most
+recent threads, separately by pairing, mode and thread. Removing or revoking
+the pairing clears them. The demo has its own temporary history. These marks
+contain identifiers, counts and turn states only and do not change the
+[shared read state](mobile-maturity.md). Reopening or crossing between one and
+two columns restores the row, loading earlier pages as needed. A missing row
+falls back to the end. Search hits, notification actions and tapping the open
+row take precedence.
+
+On a live return, **Since last visit** jumps to the first unread message and
+the first turn for each reported change, including completed and failed turns
+and file changes. A turn finishing in place counts. A current question leads
+to the waiting cards and failing checks to the linked pull request. Only
+recorded facts count. A saved page never advances the mark or offers this bar.
+**Jump to latest** resumes following the thread.
 
 Find (⌘F, Ctrl+F) opens for the thread in the active pane, including while
 focus is still on the sidebar row that just chose it; the code editor, the

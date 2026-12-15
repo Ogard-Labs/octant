@@ -143,7 +143,9 @@ import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
 import { JumpToLatest } from "./thread/JumpToLatest";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
-import { liveReadingPositions, type ReadingPosition } from "./thread/readingPositions";
+import { demoReadingPositions, liveReadingPositions, readingKey } from "./thread/readingPositions";
+import { useThreadReading } from "./thread/useThreadReading";
+import { ThreadCatchUp } from "./thread/ThreadCatchUp";
 import { TranscriptList } from "./thread/TranscriptList";
 import type { TranscriptListRef } from "./thread/transcriptListShape";
 import { ResumeBar, type ResumeOffer } from "./thread/ResumeBar";
@@ -255,6 +257,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     drafts,
+    currentLists,
     isScratchProject,
     keptPages,
     lastStanding: standingKept,
@@ -1374,6 +1377,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
     live: livePage,
     unreachable,
   });
+  // Offered only while the thread holds turns before the oldest one shown,
+  // and not on a saved page, since loading them needs the computer.
+  const earlier =
+    saved.shown !== undefined
+      ? undefined
+      : mode === "chat" && chat.hasEarlier
+        ? { state: chat.earlier, onLoad: chat.loadEarlier }
+        : mode === "work" && work.hasEarlier
+          ? { state: work.earlier, onLoad: work.loadEarlier }
+          : mode === "code" && code.conversation?.hasEarlier === true
+            ? { state: code.earlier, onLoad: code.loadEarlier }
+            : undefined;
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
@@ -1394,18 +1409,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // A saved page is read: nothing on it can be acted on.
     allowProductMutations: saved.shown === undefined && staleGate.allowProductMutations,
     chat: saved.shown?.mode === "chat" ? { ...chat, view: saved.shown.view } : chat,
-    // Offered only while the thread holds turns before the oldest one shown,
-    // and not on a saved page, since loading them needs the computer.
-    earlier:
-      saved.shown !== undefined
-        ? undefined
-        : mode === "chat" && chat.hasEarlier
-          ? { state: chat.earlier, onLoad: chat.loadEarlier }
-          : mode === "work" && work.hasEarlier
-            ? { state: work.earlier, onLoad: work.loadEarlier }
-            : mode === "code" && code.conversation?.hasEarlier === true
-              ? { state: code.earlier, onLoad: code.loadEarlier }
-              : undefined,
+    earlier,
     codeConversation: saved.shown?.mode === "code" ? saved.shown.conversation : code.conversation,
     modelOptions: models.options,
     providerDirectory: models.providerDirectory,
@@ -1421,6 +1425,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
     replyDetail,
     turnActionsFor: saved.shown === undefined ? turnActions.actionsFor : () => [],
     workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
+  });
+  const {
+    awayFromEnd,
+    restoring,
+    changes,
+    noteScroll,
+    dismiss: dismissCatchUp,
+    latest,
+  } = useThreadReading({
+    thread:
+      selectedHost && selected && hostHealth !== "unauthorized"
+        ? readingKey(selectedHost, selected)
+        : "",
+    positions: environment.kind === "live" ? liveReadingPositions : demoReadingPositions(drafts),
+    rows: transcriptRows,
+    list: listRef,
+    earlier,
+    visible: !fullView && props.onScreen !== false,
+    live:
+      selectedHost !== undefined &&
+      hostHealth === "ready" &&
+      transport !== undefined &&
+      livePage !== undefined &&
+      !(mode === "code" && code.conversation?.hasLater),
+    focused: props.focusTurnId !== undefined,
   });
   // A search hit lands on its turn once that turn has been read.
   const focusIndex = transcriptRows.findIndex((row) => row.focused);
@@ -1445,6 +1474,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     lastFocus.current = props.focusTurnId;
     lastFocusNonce.current = props.focusNonce;
     if (!focusCleared && !rowRetapped) return;
+    dismissCatchUp();
     // The same hit tapped again later jumps to it again.
     landed.current = undefined;
     // Chat and Work show their whole conversation, so they go to its end at
@@ -1459,7 +1489,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     } else {
       void listRef.current?.scrollToEnd({ animated: false });
     }
-  }, [mode, props.focusNonce, props.focusTurnId, shownPage]);
+  }, [dismissCatchUp, mode, props.focusNonce, props.focusTurnId, shownPage]);
   useEffect(() => {
     if (!toNewest.current || shownPage === undefined || shownPage.hasLater) return;
     toNewest.current = false;
@@ -1488,68 +1518,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
     )
       return;
     return threadEntryFocus.subscribe({ hostId, mode, threadId: openThreadId }, (focus) => {
+      dismissCatchUp();
       setViewFloating(false);
       setSurface("chat");
       if (focus === "composer") setComposerFocusRequest((count) => count + 1);
       else void listRef.current?.scrollToEnd({ animated: true });
     });
-  }, [hostId, mode, openThreadId, props.onScreen]);
-
-  // The screen is mounted again whenever the window changes between one and
-  // two columns, so a reader who had scrolled up is put back on the row they
-  // were reading rather than at the newest turn. A search hit names its own turn.
-  const [restoring, setRestoring] = useState<{
-    readonly thread: string;
-    readonly position: ReadingPosition | undefined;
-  }>(() => ({
-    thread: draftKey,
-    position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
-  }));
-  // A reader scrolled up is offered the way back to the newest turn.
-  const [awayFromEnd, setAwayFromEnd] = useState(false);
-  if (restoring.thread !== draftKey) {
-    setRestoring({
-      thread: draftKey,
-      position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
-    });
-    setAwayFromEnd(false);
-  }
-  const restoreTo = restoring.thread === draftKey ? restoring.position : undefined;
-  const restoreIndex =
-    restoreTo === undefined ? -1 : transcriptRows.findIndex((row) => row.key === restoreTo.rowKey);
-  // A full view (the Browser) empties the list; the place waits for the transcript.
-  const transcriptRead = !fullView && transcriptRows.length > 0;
-  useEffect(() => {
-    if (restoreTo === undefined || !transcriptRead) return;
-    // A row that is gone (rewound, or on a page no longer shown) leaves the
-    // reader at the newest turn, as a thread opened afresh.
-    if (restoreIndex < 0) void listRef.current?.scrollToEnd({ animated: false });
-    else
-      void listRef.current?.scrollToKey({
-        key: restoreTo.rowKey,
-        viewOffset: -restoreTo.offset,
-        // The offset is from the row's start; the list would otherwise align
-        // its last row by its end.
-        viewPosition: 0,
-        animated: false,
-      });
-    setRestoring((current) => ({ thread: current.thread, position: undefined }));
-  }, [restoreIndex, restoreTo, transcriptRead]);
-
-  const noteScroll = () => {
-    const list = listRef.current;
-    if (list === null || restoreTo !== undefined || fullView) return;
-    const following = list.getState().isWithinMaintainScrollAtEndThreshold;
-    setAwayFromEnd(!following);
-    if (following) {
-      liveReadingPositions.keep(draftKey, undefined);
-      return;
-    }
-    // Undefined until the list has placed its rows; the last place read stands.
-    const anchor = list.anchorVisibleContent({ hold: false });
-    if (anchor !== undefined)
-      liveReadingPositions.keep(draftKey, { rowKey: anchor.key, offset: anchor.offset });
-  };
+  }, [dismissCatchUp, hostId, mode, openThreadId, props.onScreen]);
 
   const canSubmitPrompt = !turnControl.pending && composerEditable && prompt.trim().length > 0;
   const triggerSubmit = () => {
@@ -1591,8 +1566,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useEffect(() => {
     if (!followReturn.current || livePage === undefined) return;
     followReturn.current = false;
+    if (restoring || props.focusTurnId !== undefined) return;
     void listRef.current?.scrollToEnd({ animated: false });
-  }, [livePage]);
+  }, [livePage, props.focusTurnId, restoring]);
   const nextThread = useMemo(
     () =>
       nextThreadNeedingYou(allThreadRows, selected, {
@@ -1603,7 +1579,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }),
     [allThreadRows, health, selected],
   );
-  const justAnswered = useJustAnswered(
+  const currentRow =
     selected === undefined
       ? undefined
       : allThreadRows.find(
@@ -1611,8 +1587,28 @@ export function ThreadScreen(props: ThreadScreenProps) {
             row.hostId === selected.hostId &&
             row.mode === selected.mode &&
             row.threadId === selected.threadId,
-        ),
-  );
+        );
+  const justAnswered = useJustAnswered(currentRow);
+  const checkedRow =
+    transport !== undefined && currentLists?.has(transport) ? currentRow : undefined;
+  const linkedPull =
+    checkedRow === undefined || saved.shown !== undefined
+      ? selected?.pullRequests
+      : checkedRow.pullRequests;
+  const failingPull =
+    !offlineDemo &&
+    props.onOpenPullRequest !== undefined &&
+    checkedRow?.mode === "code" &&
+    checkedRow.pullRequests?.checks === "failing" &&
+    (checkedRow.pullRequests.state === "open" || checkedRow.pullRequests.state === "draft")
+      ? checkedRow.pullRequests.number
+      : undefined;
+  const question =
+    !offlineDemo &&
+    (checkedRow?.waitingAsk?.question === true ||
+      chat.activeAttempt?.pendingQuestion !== undefined);
+  const showChanges =
+    changes !== undefined && (changes.length > 0 || question || failingPull !== undefined);
   const onOpenThread = props.onOpenThread;
   useThreadKeyboardShortcuts(
     {
@@ -1635,10 +1631,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [typing, setTyping] = useState(false);
   const reading = props.stageBar !== undefined && (awayFromEnd || typing) && !fullView;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
-  const transcriptTop =
+  const barHeight =
     props.stageBar === undefined
       ? 0
       : stageBarTopInset + STAGE_BAR_HEIGHT + (nextThread === undefined ? 0 : NEXT_THREAD_HEIGHT);
+  const transcriptTop = showChanges ? 0 : barHeight;
   useEffect(() => {
     if (focusIndex < 0 || focusToken === undefined) return;
     if (landed.current === focusToken) return;
@@ -1946,12 +1943,59 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const headerSubtitle = [
     project,
     hostLabel,
-    selected.pullRequests === undefined
-      ? undefined
-      : threadPullRequestStatus(selected.pullRequests),
+    linkedPull === undefined ? undefined : threadPullRequestStatus(linkedPull),
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
+  const openLinkedPull = () => {
+    const linked = linkedPull;
+    if (transport === undefined || linked === undefined || props.onOpenPullRequest === undefined) {
+      setDetailsOpen(true);
+      return;
+    }
+    if (
+      linked.projectId !== undefined &&
+      linked.repositoryOwner !== undefined &&
+      linked.repositoryName !== undefined
+    ) {
+      props.onOpenPullRequest({
+        hostId: selected.hostId,
+        target: {
+          projectId: linked.projectId,
+          repositoryOwner: linked.repositoryOwner,
+          repositoryName: linked.repositoryName,
+          number: linked.number,
+        },
+      });
+      return;
+    }
+    void listMobilePullRequests(transport).then((list) => {
+      const matched =
+        list.status === "ready"
+          ? list.rows.find(
+              (entry) =>
+                entry.number === linked.number &&
+                (selected.projectId === undefined ||
+                  String(entry.projectId) === selected.projectId),
+            )
+          : undefined;
+      if (matched !== undefined) {
+        props.onOpenPullRequest?.({
+          hostId: selected.hostId,
+          target: {
+            projectId: String(matched.projectId),
+            repositoryOwner: matched.repositoryOwner,
+            repositoryName: matched.repositoryName,
+            number: matched.number,
+          },
+          row: matched,
+          siblingRows: list.status === "ready" ? list.rows : undefined,
+        });
+      } else {
+        setDetailsOpen(true);
+      }
+    });
+  };
   const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
     offlineDemo || transport === undefined
       ? []
@@ -2019,60 +2063,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 },
               ]
             : []),
-          ...(selected.mode === "code" && selected.pullRequests !== undefined
+          ...(selected.mode === "code" && linkedPull !== undefined
             ? [
                 {
-                  label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(selected.pullRequests)}`,
+                  label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(linkedPull)}`,
                   icon: "git-pull-request-outline" as const,
-                  onPress: () => {
-                    const linked = selected.pullRequests;
-                    if (linked === undefined || props.onOpenPullRequest === undefined) {
-                      setDetailsOpen(true);
-                      return;
-                    }
-                    if (
-                      linked.projectId !== undefined &&
-                      linked.repositoryOwner !== undefined &&
-                      linked.repositoryName !== undefined
-                    ) {
-                      props.onOpenPullRequest({
-                        hostId: selected.hostId,
-                        target: {
-                          projectId: linked.projectId,
-                          repositoryOwner: linked.repositoryOwner,
-                          repositoryName: linked.repositoryName,
-                          number: linked.number,
-                        },
-                      });
-                      return;
-                    }
-                    void listMobilePullRequests(transport).then((list) => {
-                      const matched =
-                        list.status === "ready"
-                          ? list.rows.find(
-                              (entry) =>
-                                entry.number === linked.number &&
-                                (selected.projectId === undefined ||
-                                  String(entry.projectId) === selected.projectId),
-                            )
-                          : undefined;
-                      if (matched !== undefined) {
-                        props.onOpenPullRequest?.({
-                          hostId: selected.hostId,
-                          target: {
-                            projectId: String(matched.projectId),
-                            repositoryOwner: matched.repositoryOwner,
-                            repositoryName: matched.repositoryName,
-                            number: matched.number,
-                          },
-                          row: matched,
-                          siblingRows: list.status === "ready" ? list.rows : undefined,
-                        });
-                      } else {
-                        setDetailsOpen(true);
-                      }
-                    });
-                  },
+                  onPress: openLinkedPull,
                   testID: "mobile-thread-pull-request-open",
                 },
               ]
@@ -2198,6 +2194,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
           </View>
         )}
 
+        {showChanges ? (
+          <View style={{ paddingTop: reading ? stageBarTopInset + 48 : barHeight }}>
+            <ThreadCatchUp
+              changes={changes}
+              question={question}
+              failingPull={failingPull}
+              onJump={(key) => {
+                const index = transcriptRows.findIndex((row) => row.key === key);
+                if (index !== -1)
+                  void listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: true });
+              }}
+              onChecks={openLinkedPull}
+              onQuestion={latest}
+              onDismiss={dismissCatchUp}
+            />
+          </View>
+        ) : null}
         <ReadAloudStage readAloud={readAloud.context} style={styles.stage}>
           <TranscriptList
             ref={listRef}
@@ -2205,9 +2218,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
             alignItemsAtEnd={!fullView}
             contentContainerStyle={styles.content}
             data={fullView ? [] : transcriptRows}
-            // A thread opens on its newest turn and stays there as it grows,
-            // until the person scrolls up to read or a search names a turn.
-            initialScrollAtEnd={props.focusTurnId === undefined && restoreTo === undefined}
+            // Leave the initial scroll to an explicit search or a returning reader.
+            initialScrollAtEnd={props.focusTurnId === undefined && !restoring}
             keyboardOffset={insets.bottom}
             scrollEnabled={!touchingSimulator}
             ListFooterComponent={
@@ -2599,7 +2611,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </View>
             }
-            maintainScrollAtEnd={props.focusTurnId === undefined && restoreTo === undefined}
+            maintainScrollAtEnd={props.focusTurnId === undefined && !restoring}
             onScroll={noteScroll}
             style={styles.scroll}
           />
@@ -2608,12 +2620,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           !(selected.mode === "code" && code.conversation?.hasLater === true) ? (
             <View pointerEvents="box-none" style={styles.jumpPlace}>
               <KeyboardRoom leaves={insets.bottom}>
-                <JumpToLatest
-                  onPress={() => {
-                    setAwayFromEnd(false);
-                    void listRef.current?.scrollToEnd({ animated: true });
-                  }}
-                />
+                <JumpToLatest onPress={latest} />
               </KeyboardRoom>
             </View>
           ) : null}

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import { ThemeProvider } from "../../../design-system/theme";
 import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
+import { changedRows } from "./readingPositions";
 import { transcriptListBasics } from "./transcriptListShape";
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true }));
@@ -166,6 +167,23 @@ describe("loading earlier turns", () => {
     expect(rowsTheListWillNotHold(rows)).toEqual(["earlier"]);
   });
 
+  it("uses the reported file total and never infers a failed check from a failed tool", () => {
+    const rows = rowsOf({
+      codeConversation: {
+        turns: [
+          {
+            ...turn(1),
+            steps: [{ kind: "tool", toolName: "Read", state: "failed", summary: "tests failed" }],
+            changedFiles: { files: [{ path: "notes.md" }], total: 3, truncated: true },
+          },
+        ],
+        hasEarlier: false,
+        hasLater: false,
+      } as never,
+    });
+    expect(rows.at(-1)?.mark).toEqual({ status: "completed", files: 3 });
+  });
+
   it("keeps the reader on a Chat message, not on Load earlier or the work above the messages", () => {
     const rows = rowsOf({
       chat: {
@@ -175,14 +193,20 @@ describe("loading earlier turns", () => {
             {
               id: "turn-1",
               userMessageRef: { contentId: "m1" },
-              attempts: [],
+              attempts: [
+                { outcome: "completed", responseRefs: [{ contentId: "m2" }, { contentId: "m3" }] },
+              ],
               createdAt: "2026-11-27T10:00:00Z",
             },
           ],
           attachments: [],
           citations: [],
           workItems: [],
-          contents: [{ contentId: "m1", role: "user", body: "first" }],
+          contents: [
+            { contentId: "m1", role: "user", body: "first" },
+            { contentId: "m2", role: "assistant", body: "part" },
+            { contentId: "m3", role: "assistant", body: "reply" },
+          ],
           lastSequence: 1,
         },
         activeAttempt: undefined,
@@ -195,5 +219,10 @@ describe("loading earlier turns", () => {
     });
     expect(rows.map((row) => row.key)).toContain("chat:m1");
     expect(rowsTheListWillNotHold(rows)).toEqual(["earlier", "chat-head"]);
+    const replies = changedRows(rows, { key: "chat:m1", status: "streaming" });
+    expect(replies.map((row) => [row.key, row.mark?.status])).toEqual([
+      ["chat:m2", "message"],
+      ["chat:m3", "completed"],
+    ]);
   });
 });

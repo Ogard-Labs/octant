@@ -70,6 +70,7 @@ import {
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { reuseRows } from "./threadRowReuse";
+import { liveReadingPositions } from "./thread/readingPositions";
 import { useAwayRecap, type RecapItem } from "./useAwayRecap";
 
 export interface MobileProjectRecord {
@@ -1162,6 +1163,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     if (!keeps) return;
     liveKeptDrafts().setPairings(pairings);
     liveKeptPages().setPairings(pairings);
+    liveReadingPositions.setPairings(pairings);
   }, [keeps, pairings]);
   // iOS gives an app that leaves the front a few seconds, so words typed a
   // moment ago are written at once.

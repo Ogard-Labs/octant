@@ -50,6 +50,7 @@ import { placeAttachments } from "./attachmentPlacement";
 import { SentAttachments, type SentAttachmentSource } from "./SentAttachments";
 import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
 import type { useChatThread } from "./useChatThread";
+import type { MarkedRow, TurnMark } from "./readingPositions";
 import type { ConnectorAppTurn } from "./connectorApp";
 
 type ChatThread = ReturnType<typeof useChatThread>;
@@ -90,8 +91,7 @@ export interface ThreadTranscriptProps {
   readonly toolRecordsTransport?: MobileRemoteTransport | undefined;
 }
 
-export interface TranscriptRow {
-  readonly key: string;
+export interface TranscriptRow extends MarkedRow {
   /** The turn a message search named. */
   readonly focused: boolean;
   /** Load earlier and the Chat head: they stay above the turns as earlier ones arrive. */
@@ -394,8 +394,8 @@ export function useThreadTranscriptRows(
     // A search hit names a turn; its row is marked so the list can bring it into view.
     const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
     const rows: TranscriptRow[] = [];
-    const row = (key: string, node: ReactElement, focused = false) =>
-      rows.push({ key, focused, node });
+    const row = (key: string, node: ReactElement, focused = false, mark?: TurnMark) =>
+      rows.push({ key, focused, node, ...(mark === undefined ? {} : { mark }) });
     const rowAboveTurns = (key: string, node: ReactElement) =>
       rows.push({ key, focused: false, aboveTurns: true, node });
     if (hasEarlier) {
@@ -501,6 +501,11 @@ export function useThreadTranscriptRows(
             ))}
           </View>,
           String(turn.turnId) === focusTurnId,
+          {
+            status: turn.status,
+            files: turn.wroteFiles?.paths.length,
+            truncated: turn.wroteFiles?.truncated,
+          },
         );
       });
     }
@@ -599,6 +604,7 @@ export function useThreadTranscriptRows(
             ))}
           </View>,
           String(turn.operationId) === focusTurnId,
+          { status: turn.status, files: turn.changedFiles?.total },
         );
       });
     }
@@ -670,8 +676,15 @@ export function useThreadTranscriptRows(
         }
       }
       const attemptByResponseContentId = new Map<string, ChatAttempt>();
+      // A Chat turn may have many message rows, but its outcome belongs to
+      // the last reply alone, or to the prompt if it never got a reply.
+      const outcomeByContentId = new Map<string, ChatAttempt["outcome"]>();
       for (const turn of view.turns) {
         const latestAttempt = turn.attempts.at(-1);
+        if (latestAttempt !== undefined) {
+          const last = latestAttempt.responseRefs.at(-1) ?? turn.userMessageRef;
+          outcomeByContentId.set(String(last.contentId), latestAttempt.outcome);
+        }
         const firstResponse = latestAttempt?.responseRefs[0];
         if (latestAttempt !== undefined && firstResponse !== undefined) {
           attemptByResponseContentId.set(String(firstResponse.contentId), latestAttempt);
@@ -846,6 +859,7 @@ export function useThreadTranscriptRows(
             )}
           </View>,
           String(content.contentId) === focusContentId,
+          { status: outcomeByContentId.get(String(content.contentId)) ?? "message" },
         );
       });
       if (chatAnnotations.trailing.length > 0)
