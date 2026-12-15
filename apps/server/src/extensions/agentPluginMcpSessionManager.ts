@@ -518,8 +518,8 @@ export class AgentPluginMcpSessionManager {
         // Refused before any approval is asked, so no prompt stands for a
         // merge the switch does not allow (maintainer decision, 2026-12-15).
         if (
-          this.#agentsMayMerge?.(String(thread.id)) === false &&
-          forgeConnectorToolChanges(`${record.serverName}/${indexed.toolName}`).length > 0
+          forgeConnectorToolChanges(`${record.serverName}/${indexed.toolName}`).length > 0 &&
+          this.#agentsMayMerge?.(String(thread.id)) === false
         ) {
           return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
         }
