@@ -90,8 +90,7 @@ export function startReview(
   };
 }
 
-/** Keep a finite review. Skip threads answered elsewhere and never substitute a
- * newly arrived decision for the one the person chose to review. */
+/** Keep the original thread order, but use each thread's current requests. */
 export function reviewStep(
   queue: DecisionReview,
   rows: ReadonlyArray<MobileInboxRow>,

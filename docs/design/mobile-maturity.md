@@ -88,6 +88,16 @@ These rules hold for every phase and are not reopened by any slice:
   unrelated settings and require the computer to confirm the change. A stale
   edit prompts a review of the current choices. Restricted sessions cannot
   share views. Desktop window preferences and widget privacy stay separate.
+- **Collections.** Combine saved project filters across computers on this
+  device. Seal the name, collection ID and member references locally. Each
+  reference binds a stable filter ID to the computer and its pairing. Keep
+  each filter and its Project IDs on the computer that owns them. A new
+  pairing cannot inherit the old collection. Forgetting or revoking a
+  member removes the collection. Temporary loss of a computer or filter
+  leaves available matches visible with an unavailable indication. Never
+  substitute an unfiltered list. Thread search, Activity and widgets reuse
+  the same union, counting each computer, mode and thread once. A selection
+  in Threads leaves the dashboard's selection alone and vice versa.
 - **Since you were away.** The first successful list from each computer and
   mode establishes this device's baseline. On return, compare the first fresh
   answer with its last journal position and the threads already waiting on a
@@ -97,7 +107,11 @@ These rules hold for every phase and are not reopened by any slice:
   group. A foreground update can remove a resolved item. Dismissal changes no
   read marks. Only positions and attention IDs are cached, scoped to the
   pairing. Forget revoked pairings and omit stale computers. Losing the cache
-  starts a new baseline.
+  starts a new baseline. The recap includes decision and failure counts and
+  the recorded pull request state when present. Within a thread, use the
+  [local reading position and catch-up links](thread-view.md) to return to
+  the last visible row or jump to the relevant turns. No model call or
+  additional access to the conversation is needed.
 - **Activity across computers.** Open the pulse button in Threads or Inbox,
   beside the workbench brand, or choose Activity in Go to. This dashboard
   reads the same followed thread list across Chat, Work and Code. Only
@@ -109,13 +123,41 @@ These rules hold for every phase and are not reopened by any slice:
   status can be selected together. Losing the selected computer never
   widens the selection. Clear filters restores the whole dashboard. The
   dashboard respects the shared Activity detail choices and leaves the
-  thread list's filters and arrangement alone.
+  thread list's filters and arrangement alone. Phones fold the computer
+  directory under the connection count, keeping the first waiting thread
+  within reach. Wide layouts and a fully disconnected list expand it.
+- **Review decisions.** Start with the ordered Needs you threads in the
+  dashboard selection. Show the current position and whether the thread
+  still waits. Refresh from the current list on each computer. Skip leaves
+  the decision pending. Next goes past unavailable or already answered
+  threads. Newly waiting threads join the next review. An included
+  thread always shows its current requests on their ordinary cards.
+  Returning to Activity keeps the
+  original filters. The queue cannot grant an approval.
+- **Continue on desktop.** A directly paired phone with Full access can
+  offer a live thread, turn or working-tree file to a running window on
+  the owning computer. Only explicit acceptance there opens it. Follow
+  [remote client authority](remote-client-authority.md) for validation
+  and expiry. Send no draft or conversation content.
+- **Review changes.** Swipe horizontally or use Previous and Next in a
+  pull request or thread diff. Failed checks lead to the affected runs.
+  Ask before opening a run's HTTPS details outside Octant. In the pull
+  request, attach drafts to a file, side, line and reviewed head. Preview
+  the review before posting. When the head changes, require the person to
+  move or drop stale drafts. A view without a current action context
+  remains read-only.
 - **Agent Activity.** Both Home Screen widgets put approvals, questions and
   failures first across paired computers. Other rows follow the device's
   arrangement by status, checked Project name (computer label when hidden)
   or latest activity. Each widget defaults to all threads independently of
   in-app filters. On iOS 17 and later and Android each instance can follow
-  a separate saved view by computer and stable ID. Choose **View** in the
+  a separate saved view by computer and stable ID, or a collection on the
+  device. The widget requires every member. If one disappears, keep the
+  selection unavailable. Use a numbered collection unless every computer
+  allows names. Each computer retains its own deadline from the last
+  successful list read. Only publish rows from current, connected
+  computers when rewriting the snapshot. Use the oldest
+  member update for the heading. Choose **View** in the
   iOS widget editor or tap the heading on Android. A missing view stays
   unavailable until reselected or restored. The phone applies the view before
   counting and selecting up to five rows per computer. A notification without
@@ -653,11 +695,34 @@ accepts no other type.
     Android priority (`high` / `normal`).
   - **FCM live status:** data-only message with `type: "live-status"` and
     checked JSON `payload`, without `collapse_key`.
+- **Live progress.** Live Activity and Android ongoing notification rows
+  may include the current turn start time, completed steps and a known
+  total. Distinguish approval and input waits. Use the recorded plan when
+  available or count successful tool steps without making up a percentage.
+  Only show elapsed time for a current turn with a known start. Hide it
+  on terminal and stale rows. No plan text, tool arguments or private
+  messages enter the progress fields. Older rows still show their state.
 - **Collapse id.** 22 unpadded base64url characters, the first 16 bytes of
   HMAC-SHA256 over the thread id (run id for an Automation run without a thread,
   or wait id for a held move) under a random 32-byte key kept per registration.
 
 ### When the host sends
+
+- **Notification profiles.** Store delivery choices for a saved view with
+  this phone's registration on its computer. The phone reads the current
+  registration before editing. Check the session, the registration's
+  revision and current filter IDs on save. Applying a collection profile
+  sets its individual filters and reports computers that did not save.
+  A filter's other uses share that choice. Removing a collection leaves
+  the filters and their profiles in place.
+- Device switches take precedence. Match ordinary thread alerts by mode
+  and Project on that computer. Without a matching profile, use the
+  existing defaults. Among matching profiles prefer immediate, then grouped,
+  then off. Quiet hours follow each computer's local clock, including
+  overnight intervals. Decisions can still alert immediately. Suppressed
+  alerts are not replayed. Group completions over a minute per computer
+  and device. Recheck eligibility before sending a count-only summary
+  under the usual delivery limits. Automation and live status are separate.
 
 - Ordinary threads in every mode notify on the four kinds (`approval-needed`,
   `waiting`, `failure`, `completion`), observed from journal lifecycle facts,

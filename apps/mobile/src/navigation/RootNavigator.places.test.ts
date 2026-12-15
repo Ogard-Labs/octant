@@ -147,12 +147,14 @@ vi.mock("../inbox/NewThreadScreen", async () => {
   };
 });
 vi.mock("../inbox/ThreadScreen", async () => {
+  const { DecisionReviewBar } = await import("../inbox/NextThreadBar");
   // The real bar, so an open thread on the workbench hands More its actions.
   const { StageHeaderBar } =
     await vi.importActual<typeof import("./StageHeaderBar")>("./StageHeaderBar");
   return {
     ThreadScreen: (props: {
       readonly selected?: MobileInboxRow;
+      readonly decisionReview?: import("../inbox/NextThreadBar").DecisionReviewControl | undefined;
       readonly stageBar?: import("./StageHeaderBar").StageBarControls;
     }) =>
       createElement(
@@ -175,6 +177,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
               ],
             }),
         createElement("div", { "data-testid": "thread" }, props.selected?.threadId),
+        props.decisionReview && createElement(DecisionReviewBar, props.decisionReview),
       ),
   };
 });
@@ -728,6 +731,8 @@ describe("the phone's navigation", () => {
     ];
     await render({ pendingQuickAction: "activity" });
     expect(seen("mobile-activity-working")?.textContent).toBe("2");
+    expect(seen("mobile-activity-host-" + laptop)).toBeUndefined();
+    await press("mobile-activity-computers");
     await press("mobile-activity-host-" + laptop);
     expect(seen("mobile-activity-working")?.textContent).toBe("1");
     await press("mobile-activity-working");
@@ -737,6 +742,29 @@ describe("the phone's navigation", () => {
     expect(seen("thread")?.textContent).toBe("b");
     await back();
     expect(seen("mobile-activity-working")?.textContent).toBe("1");
+  });
+
+  it("can skip decisions across computers and return to Activity with both still waiting", async () => {
+    context.session = {
+      ...session,
+      health: [
+        { hostId: studio, kind: "ready" },
+        { hostId: laptop, kind: "ready" },
+      ],
+    };
+    context.rows = [
+      row("first", { live: "needs-input", freshness: "2026-11-25T09:00:00.000Z" }),
+      row("second", { hostId: laptop, live: "needs-input" }),
+    ];
+    await render({ pendingQuickAction: "activity" });
+    await press("mobile-activity-review");
+    expect(seen("thread")?.textContent).toBe("first");
+    expect(seen("mobile-decision-next")?.textContent).toContain("1 of 2");
+    await press("mobile-decision-next");
+    expect(seen("thread")?.textContent).toBe("second");
+    expect(seen("mobile-decision-next")?.textContent).toContain("Leave for later");
+    await press("mobile-decision-next");
+    expect(seen("mobile-activity-asking")?.textContent).toBe("2");
   });
 
   it("only delivers Follow up after the computer and session are available", async () => {
