@@ -455,9 +455,10 @@ export function makePersistenceLive(
 }
 
 /**
- * Closes the host connection at once, as it always has, then stops the store
- * worker and waits for it. Waiting for the worker first gave work a stopping
- * host had abandoned time to commit after the stop. The worker is told to
+ * Flushes the batched derived views, closes the host connection at once, as
+ * it always has, then stops the store worker and waits for it. Waiting for
+ * the worker first gave work a stopping host had abandoned time to commit
+ * after the stop. The worker is told to
  * stop only once the host connection is closed because its last step closes
  * its own handle on the `-shm` file, and closing any handle to a file drops
  * every lock this process holds on it, the host connection's included
@@ -465,6 +466,7 @@ export function makePersistenceLive(
  */
 async function releasePersistence(service: PersistenceService): Promise<void> {
   try {
+    service.journal.settleDerivedViews();
     service.connection.close();
   } finally {
     await service.storeWorker.stop();
@@ -847,7 +849,11 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       connection,
       storeWorker,
       createVerifiedBackup: (label) => {
-        const backup = earlierBackups.then(() => createVerifiedBackupNow(label));
+        const backup = earlierBackups.then(() => {
+          // The copy then holds no derived view behind its own journal.
+          journal.flushDerivedViews();
+          return createVerifiedBackupNow(label);
+        });
         earlierBackups = backup.catch(() => undefined);
         return backup;
       },
@@ -952,11 +958,13 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readProfilesForScope(connection, scopeKind, scopeRef),
       status: (statusOptions) => {
         if (statusOptions?.fresh === true) {
+          journal.flushDerivedViews();
           inspectedStatus = databaseStatus({ connection, journal, projections });
         }
         return inspectedStatus;
       },
       inspectStatus: async () => {
+        journal.flushDerivedViews();
         const [check, compatibility] = await Promise.all([
           storeWorker.run({ kind: "integrity-check", check: "full" }),
           journal.inspectCompatibilityYielding(),

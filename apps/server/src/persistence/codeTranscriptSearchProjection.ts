@@ -13,6 +13,7 @@ import {
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
   threadMessageSteeredFrom,
 } from "../messageQueue/threadMessageSteeredRecord";
+import { flushDerivedViews } from "./journal";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import {
@@ -48,12 +49,15 @@ interface Statements {
  * evidence rows outlive a projection reset.
  *
  * Derived: nothing but message search reads it, so a failing apply holds this
- * view back instead of rolling back the turn that journaled the event.
+ * view back instead of rolling back the turn that journaled the event. It is
+ * applied in batches after the append commits; every reader of its tables
+ * flushes first.
  */
 export class CodeTranscriptSearchProjection implements Projection {
   readonly name = "code-transcript-search";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
   readonly derived = true as const;
+  readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
     "code-operation",
     THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
@@ -278,6 +282,7 @@ export function searchCodeTranscript(
     return { matches: [], truncated: false };
   }
   const pattern = escapeLikePattern(normalized);
+  flushDerivedViews(connection);
   const rows = connection
     .prepare(`
       SELECT search.thread_id, search.operation_id,

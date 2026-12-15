@@ -24,6 +24,7 @@ import { activeChatTurns, parkedStopReleased } from "@octant/domain";
 import { readChatThreadView } from "../persistence/chatProjection";
 import { readCodeThread } from "../persistence/codeProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
+import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { VisitorThreadRead, VisitorThreadSource } from "./spokeVisitorService";
 
@@ -207,6 +208,7 @@ function readCode(
   if (thread === undefined) return MISSING;
   // Each row carries its turn's work state: the turn runs under the operation
   // whose id names that record.
+  flushDerivedViews(connection);
   const rows = connection
     .prepare(`
       SELECT search.content_role, ${codeTranscriptText("search", "body_text")} AS body_text,

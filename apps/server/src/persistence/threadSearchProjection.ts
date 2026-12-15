@@ -32,6 +32,7 @@ import {
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
 } from "../messageQueue/threadMessageSteeredRecord";
 import { readActiveChatTurnIds, readChatContent } from "./chatProjection";
+import { flushDerivedViews } from "./journal";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import { clipSearchSnippet, escapeLikePattern, parseSearchTerms } from "./transcriptSearchText";
@@ -114,12 +115,15 @@ interface Statements {
  * threads each mode lists for the caller.
  *
  * Derived: only search reads it, so a failing apply holds this view back
- * instead of rolling back the write that journaled the event.
+ * instead of rolling back the write that journaled the event. It is applied
+ * in batches after the append commits, so the full-text index updates once a
+ * batch instead of inside streamed appends; `searchThreads` flushes first.
  */
 export class ThreadSearchProjection implements Projection {
   readonly name = "thread-search";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat"];
   readonly derived = true as const;
+  readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
     "chat-thread",
     "work-thread",
@@ -921,6 +925,7 @@ export function searchThreads(
   if (terms.length === 0 || limit <= 0 || visible.length === 0) {
     return { matches: [], truncated: false };
   }
+  flushDerivedViews(connection);
   const parameters: Array<string | number> = [
     JSON.stringify(visible.map((thread) => [thread.mode, thread.threadId, thread.updatedAt])),
   ];

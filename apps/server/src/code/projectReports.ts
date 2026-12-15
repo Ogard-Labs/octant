@@ -7,6 +7,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
+import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
 const decodeReportActivity = Schema.decodeUnknownSync(
@@ -79,6 +80,7 @@ export function projectReportsReader(connection: SqliteConnection) {
       projectId: ProjectId,
       before?: CodeProjectReportCursor,
     ): CodeProjectReportPage => {
+      flushDerivedViews(connection);
       const rows = page.all(
         projectId,
         before?.sequence ?? null,
@@ -96,6 +98,8 @@ export function projectReportsReader(connection: SqliteConnection) {
       };
     },
     projectReportActivity: (projectId: ProjectId) => {
+      // Before the revision: a flush changes it.
+      flushDerivedViews(connection);
       const row = connectionRevision.get();
       const revision =
         typeof row === "object" && row !== null && "revision" in row ? row.revision : undefined;

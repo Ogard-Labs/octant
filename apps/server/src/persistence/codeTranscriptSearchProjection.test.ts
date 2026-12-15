@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { decodeProjectId, decodeThreadRetentionThreadId } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
+import { projectReportsReader } from "../code/projectReports";
 import { visitorThreadSource } from "../hub/visitorThreadSources";
 import { searchCodeTranscript } from "./codeTranscriptSearchProjection";
 import { Journal } from "./journal";
@@ -10,6 +12,8 @@ import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { openSqlite } from "./sqlitePort";
+import { erasePurgedThread } from "./threadPurge";
+import { searchThreads } from "./threadSearchProjection";
 
 const directories: Array<string> = [];
 const now = "2026-11-14T10:00:00.000Z";
@@ -250,7 +254,105 @@ describe("Code message search", () => {
       store.connection.close();
     }
   });
+  it("a search issued right after a streamed burst finds its text", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Streaming", now);
+      store.turn(ids.thread, operation(1), "Explain the planner", []);
+      store.burst(ids.thread, operation(1), 1, "The quixotic planner reorders joins");
+      // Committed, and the search views have not applied it yet.
+      expect(pendingReplyParts(store)).toBe(0);
+
+      expect(
+        searchCodeTranscript(store.connection, "quixotic", new Set([ids.thread])).matches,
+      ).toHaveLength(1);
+      expect(
+        searchThreads(
+          store.connection,
+          "quixotic",
+          [{ mode: "code", threadId: ids.thread, updatedAt: now }],
+          50,
+        ).matches,
+      ).toHaveLength(1);
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it("a purge leaves no searchable text from pending work", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Secret", now);
+      store.turn(ids.thread, operation(1), "Keep this private", []);
+      store.burst(ids.thread, operation(1), 1, "the zanzibar passphrase");
+      expect(pendingReplyParts(store)).toBe(0);
+
+      erasePurgedThread({
+        connection: store.connection,
+        mode: "code",
+        threadId: decodeThreadRetentionThreadId(ids.thread),
+      });
+
+      expect(
+        searchCodeTranscript(store.connection, "zanzibar", new Set([ids.thread])).matches,
+      ).toEqual([]);
+      expect(
+        searchThreads(
+          store.connection,
+          "zanzibar",
+          [{ mode: "code", threadId: ids.thread, updatedAt: now }],
+          50,
+        ).matches,
+      ).toEqual([]);
+      expect(pendingReplyParts(store)).toBe(0);
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it("a Code project report and a visitor read show a reply right after its turn ends", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Coordinator", now);
+      store.thread(ids.otherThread, "Worker", now, { coordinatorThreadId: ids.thread });
+      store.turn(ids.otherThread, operation(1), "Check the build", []);
+      store.burst(ids.otherThread, operation(1), 1, "The build is green");
+      store.connection
+        .prepare(`
+          INSERT INTO code_runtime_projection (
+            runtime_work_id, thread_id, work_kind, state, schema_version, work_json,
+            aggregate_version, updated_at, last_sequence
+          ) VALUES (?, ?, 'provider-turn', 'completed', 1, '{}', 1, ?, 1)
+        `)
+        .run(operation(1), ids.otherThread, now);
+      expect(pendingReplyParts(store)).toBe(0);
+
+      const reports = projectReportsReader(store.connection);
+      expect(reports.projectReportPage(decodeProjectId(ids.project)).reports).toMatchObject([
+        { operationId: operation(1), summary: "The build is green" },
+      ]);
+      const read = visitorThreadSource(
+        () => store.connection,
+        () => ({}),
+      ).read("code", ids.otherThread);
+      expect(
+        read.status === "found" &&
+          read.messages.filter((message) => message.role === "agent").map(({ text }) => text),
+      ).toEqual(["The build is green"]);
+    } finally {
+      store.connection.close();
+    }
+  });
 });
+
+/** Reply burst rows the Code search view holds, read without flushing it. */
+function pendingReplyParts(store: ReturnType<typeof openStore>): number {
+  return (
+    store.connection
+      .prepare("SELECT count(*) AS count FROM code_transcript_reply_part_projection")
+      .get() as { readonly count: number }
+  ).count;
+}
 
 function medianFrames(frames: ReadonlyMap<number, number>, firstPart: number): number {
   const window = Array.from({ length: 10 }, (_, index) => frames.get(firstPart + index) ?? 0)
@@ -312,10 +414,16 @@ function openStore() {
     connection,
     journal,
     registries,
-    thread(threadId: string, title: string, updatedAt: string) {
+    thread(
+      threadId: string,
+      title: string,
+      updatedAt: string,
+      extra: Readonly<Record<string, unknown>> = {},
+    ) {
       append({ aggregateType: "code-thread", aggregateId: threadId }, 0, "code.thread-created@1", {
         kind: "thread-created",
         thread: {
+          ...extra,
           id: threadId,
           projectId: ids.project,
           bindingRevisionId: ids.binding,

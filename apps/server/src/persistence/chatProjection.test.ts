@@ -17,7 +17,7 @@ import {
 } from "../agentRun/agentResultSteeredRecord";
 import { journalHelperQuestionSteered } from "../agentRun/helperQuestionSteeredRecord";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
-import { Journal } from "./journal";
+import { flushDerivedViews, Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
@@ -1306,6 +1306,7 @@ describe("ChatProjection", () => {
         pending("chat.deleted@1", { kind: "deleted", threadId: ids.thread, deletedAt: now }),
       ],
     });
+    flushDerivedViews(connection);
     expect(
       connection
         .prepare("SELECT COUNT(*) AS count FROM thread_search_document WHERE thread_id = ?")
