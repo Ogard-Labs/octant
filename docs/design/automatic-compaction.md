@@ -111,6 +111,16 @@ false`; on, OpenCode's own setting stands. An external server is never
   changed and reports `unsupported`. A compaction that uses a background
   summary is journaled as an automatic runtime compaction, and its cost is
   counted once ([OpenCode](provider-runtimes.md#opencode)).
+- **Pi** (1.6.0 only; `unsupported` on any other release and on Oh My Pi):
+  on, after a settled turn whose context reached about 65% of Pi's own
+  compaction point, the driver reserves the summary against the spend
+  ceiling as a rule-started compaction does and has a second Pi process fork
+  the session (Pi's own `--fork`) and compact the fork, once per crossing; a
+  refusal prepares nothing. At Pi's own compaction point Octant's bridge
+  hands Pi that summary through `session_before_compact` when the part it
+  summarizes is unchanged, and otherwise Pi compacts as before. Off, the
+  bridge registers no hook and nothing is prepared
+  ([Pi](provider-runtimes.md#pi)).
 - **Claude Code** prepares its own summary in the background whatever the
   switch says (its own `precomputeCompactionEnabled`, on by default except on
   an Enterprise plan); Octant leaves it alone and reports no capability. Its

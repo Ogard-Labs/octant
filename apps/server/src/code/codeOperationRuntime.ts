@@ -368,6 +368,7 @@ import {
   type RecordedThreadPlanRef,
 } from "../plan/planProposalTools";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { backgroundSummarySpend } from "../context/backgroundSummarySpend";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -9320,6 +9321,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const harnessAutoReviewEnabled = this.resolveHarnessAutoReview(active.thread);
     const nativeSetup = this.#options.resolveProviderNativeSetup?.(active.thread);
     const wakeups = this.#options.resolveThreadWakeups?.(active.thread);
+    const spendCeiling = this.#options.spendCeiling;
+    const summarySpend =
+      spendCeiling === undefined
+        ? undefined
+        : backgroundSummarySpend(
+            spendCeiling,
+            {
+              threadId: String(active.thread.id),
+              threadType: "code-thread",
+              projectId: String(active.thread.projectId),
+            },
+            this.#options.uuid,
+          );
     // Read once as the turn launches: the session starts with it, and the
     // journal records what it kept beside the session it opened.
     const launchStrict = this.#strict(active.thread.id);
@@ -9519,6 +9533,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           strict: launchStrict,
           ...(nativeSetup === undefined ? {} : { nativeSetup }),
           ...(wakeups === undefined ? {} : { wakeups }),
+          ...(summarySpend === undefined ? {} : { backgroundSummarySpend: summarySpend }),
           ...(active.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
           signal: active.abort.signal,
           provider: {

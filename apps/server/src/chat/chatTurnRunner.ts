@@ -119,6 +119,7 @@ import {
   STREAMED_OUTPUT_TRUNCATION_MARKER,
 } from "../providers/turnBudget";
 import type { ResearchRouteDecision, ResearchRouter } from "./research/researchRouter";
+import { backgroundSummarySpend } from "../context/backgroundSummarySpend";
 
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
@@ -1243,6 +1244,21 @@ export class ChatTurnRunner {
       const nativeSetup = {
         ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
         ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
+        ...(spendCeiling === undefined
+          ? {}
+          : {
+              backgroundSummarySpend: backgroundSummarySpend(
+                spendCeiling,
+                {
+                  threadId: String(input.thread.id),
+                  threadType: "chat-thread",
+                  ...(input.thread.projectId === undefined
+                    ? {}
+                    : { projectId: String(input.thread.projectId) }),
+                },
+                randomUUID,
+              ),
+            }),
       };
       const startHandle = yield* (
         input.resumeCursor !== undefined

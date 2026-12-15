@@ -302,6 +302,13 @@ export interface ProviderSessionStart {
    * launch only (never in the person's own configuration files).
    */
   readonly backgroundCompaction?: boolean;
+  /**
+   * The host's spend ceiling for a summary a driver prepares ahead of time
+   * itself (a second request on the same account, outside any turn); see
+   * {@link ProviderBackgroundSummarySpend}. Absent, such a driver prepares
+   * nothing.
+   */
+  readonly backgroundSummarySpend?: ProviderBackgroundSummarySpend;
   /** The host's schedule for this session's thread; see {@link ProviderWakeupSchedule}. */
   readonly wakeups?: ProviderWakeupSchedule;
   /**
@@ -396,6 +403,22 @@ export type ProviderWakeupRequest =
     };
 
 /**
+ * The host's spend ceiling for one session's thread, for a compaction summary
+ * a driver prepares before its runtime compacts. The driver reserves an upper
+ * bound before it spends anything, exactly as a compaction a rule starts
+ * does; a refusal means nothing is prepared and the runtime compacts as it
+ * would have. A reservation is settled once, with the tokens the summary
+ * spent (0 when nothing reached the provider).
+ */
+export interface ProviderBackgroundSummarySpend {
+  readonly reserve: (
+    upperBoundTokens: number,
+  ) =>
+    | { readonly status: "reserved"; readonly settle: (spentTokens: number) => void }
+    | { readonly status: "refused" };
+}
+
+/**
  * The host's schedule for one session's thread. A runtime that can wake its
  * model later keeps no schedule of its own: its driver hands each wake-up
  * here, and the host journals it, shows it in the thread, lets the person
@@ -477,6 +500,8 @@ export interface ProviderSessionResume {
   readonly compactionPoint?: ProviderCompactionPoint;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly backgroundCompaction?: boolean;
+  /** As on {@link ProviderSessionStart}; restated on every resume. */
+  readonly backgroundSummarySpend?: ProviderBackgroundSummarySpend;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly wakeups?: ProviderWakeupSchedule;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
