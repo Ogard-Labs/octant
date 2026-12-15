@@ -177,9 +177,11 @@ Harness driver, by conversation, so a session stopped between turns does not
 forget it; a restart does, which costs at most one more. A Chat or Work thread
 follows the same rule: once a summary it paid for was discarded, or failed or
 outlived its thread after its request went out, the turn-end rule compacts in
-the foreground instead until the thread compacts again. The memory names the
-compaction that was latest when that summary began, so a summary a later
-compaction made useless leaves that compaction's crossing free to prepare one.
+the foreground instead until the thread compacts again; a compaction that
+fails does not count. The memory names the completed compaction that was
+latest when that summary began, so a summary a later compaction made useless
+leaves that compaction's crossing free to prepare one. It is kept in memory
+for at most 1,024 threads, the oldest forgotten first.
 
 ## 1. Requirements
 

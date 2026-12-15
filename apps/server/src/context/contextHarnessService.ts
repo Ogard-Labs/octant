@@ -65,7 +65,6 @@ import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
-  compactionIdOf,
   contextCompactionEndedAfter,
   listRunningContextCompactions,
   readContextCompaction,
@@ -344,6 +343,9 @@ export class ContextHarnessError extends Error {
  * endpoint measures it.
  */
 const SUMMARY_REQUEST_BUDGET_SHARE = 0.85;
+
+/** Enough for every thread a host runs at once, as Octant Harness keeps. */
+const UNUSED_PREPARATIONS_LIMIT = 1_024;
 
 export class ContextHarnessService {
   readonly #persistence: ContextHarnessPersistence;
@@ -1284,8 +1286,16 @@ export class ContextHarnessService {
    */
   recordUnusedPreparation(subject: ContextSubjectRef): void {
     const key = subjectKey(subject);
-    this.#unusedSince.set(key, this.#preparedAfter.get(key) ?? this.#latestCompactionMark(subject));
+    const since = this.#preparedAfter.get(key) ?? this.#latestCompactionMark(subject);
+    this.#unusedSince.delete(key);
+    this.#unusedSince.set(key, since);
     this.#preparedAfter.delete(key);
+    // A thread that finishes never reads its mark again; the oldest is
+    // forgotten first, which costs that thread at most one more summary.
+    if (this.#unusedSince.size > UNUSED_PREPARATIONS_LIMIT) {
+      const oldest = this.#unusedSince.keys().next();
+      if (oldest.done !== true) this.#unusedSince.delete(oldest.value);
+    }
   }
 
   /**
@@ -1301,9 +1311,14 @@ export class ContextHarnessService {
     return false;
   }
 
+  /**
+   * The thread's latest completed compaction. One that is running or failed
+   * compacted nothing, so a rule's foreground compaction that keeps failing
+   * does not let every other turn pay for another background summary.
+   */
   #latestCompactionMark(subject: ContextSubjectRef): string {
-    const latest = this.latestCompaction(subject);
-    return latest === undefined ? "none" : String(compactionIdOf(latest));
+    const latest = this.completedCompactions(subject).at(-1);
+    return latest === undefined ? "none" : String(latest.compactionId);
   }
 
   /**

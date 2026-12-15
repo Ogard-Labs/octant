@@ -1180,6 +1180,26 @@ describe("compacting a host-planned thread in the background", () => {
     });
     await overtaken.service.settled();
     overtaken.close();
+
+    // A summary that came back no smaller than what it summarized was paid
+    // for and never held. A foreground compaction that fails as well has not
+    // compacted the thread, so it prepares nothing more.
+    const failing = createWorld({ outputTokens: 400 });
+    planSession(failing);
+    failing.service.prepare(command(), cause);
+    await failing.service.settled();
+    expect(nextRequest(failing)).toEqual({ kind: "none" });
+    expect(failing.service.prepare(compactionNamed("c1"), cause)).toEqual({
+      kind: "unused-since-compaction",
+    });
+    failing.service.start(compactionNamed("c2"), "host-policy", undefined, cause);
+    await failing.service.settled();
+    expect(failing.harness.latestCompaction(subject)).toMatchObject({ status: "failed" });
+    expect(failing.service.prepare(compactionNamed("c3"), cause)).toEqual({
+      kind: "unused-since-compaction",
+    });
+    await failing.service.settled();
+    failing.close();
   });
 
   it("never holds a message for a summary that is still being prepared", async () => {
