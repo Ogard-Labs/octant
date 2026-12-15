@@ -79,9 +79,12 @@ class OctantPushModule : Module() {
       true
     }
 
-    // Android has no Home Screen widget in this scope.
-    AsyncFunction("writeWidgetSnapshot") { _: String -> true }
-    AsyncFunction("removeWidgetHost") { _: String -> true }
+    AsyncFunction("writeWidgetSnapshot") { snapshotJson: String ->
+      OctantStatusWidget.update(context, snapshotJson = snapshotJson)
+    }
+    AsyncFunction("removeWidgetHost") { hostId: String ->
+      OctantStatusWidget.update(context, removeHost = hostId)
+    }
 
     AsyncFunction("allowHost") { hostId: String ->
       OctantForgottenHosts.allow(context, hostId)
@@ -91,13 +94,15 @@ class OctantPushModule : Module() {
     // Removes delivered alerts and ongoing live-status notifications for one
     // computer and marks it forgotten so late messages from it are dropped.
     AsyncFunction("forgetHost") { hostId: String ->
+      val forgotten = OctantForgottenHosts.forget(context, hostId)
+      val cleared = OctantStatusWidget.update(context, removeHost = hostId)
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       val liveTag = OctantMessagingService.liveStatusTag(hostId)
       for (active in manager.activeNotifications) {
         if (active.tag == hostId || active.tag == liveTag) manager.cancel(active.tag, active.id)
       }
       OctantMessagingService.cancelLiveStatus(context, hostId)
-      OctantForgottenHosts.forget(context, hostId)
+      forgotten && cleared
     }
   }
 }

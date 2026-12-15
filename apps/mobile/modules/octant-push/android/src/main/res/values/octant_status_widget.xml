@@ -1,0 +1,9 @@
+<resources>
+  <string name="octant_widget_name">Agent Activity</string>
+  <string name="octant_widget_description">See thread status across your computers. Tap a thread to open it in Octant.</string>
+  <string name="octant_widget_refresh">Open Octant to refresh</string>
+  <string name="octant_widget_empty">No active threads</string>
+  <color name="octant_widget_surface">#FAFAFA</color>
+  <color name="octant_widget_ink">#19191B</color>
+  <color name="octant_widget_secondary">#55565B</color>
+</resources>

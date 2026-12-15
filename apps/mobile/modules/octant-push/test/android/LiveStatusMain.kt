@@ -3,6 +3,7 @@ package sh.octant.push
 import java.time.Instant
 
 fun main(args: Array<String>) {
+  checkWidgetSnapshot()
   val payload = args.getOrNull(0) ?: ""
   val hostId = args.getOrNull(1) ?: ""
   val nowIso = args.getOrNull(2) ?: "2026-11-28T12:00:00.000Z"
@@ -28,4 +29,53 @@ fun main(args: Array<String>) {
   println(
     """{"status":"parsed","event":"${parsed.event}","deepLink":"${parsed.deepLink}","summary":"${summary.replace("\"", "\\\"")}","nextRedrawMs":$redrawField,"lines":[$escapedLines]}"""
   )
+}
+
+private fun checkWidgetSnapshot() {
+  val now = "2026-11-28T12:00:00.000Z"
+  val stale = "2026-11-28T12:10:00.000Z"
+  val deadline = Instant.parse(stale).toEpochMilli()
+  fun row(host: String, id: String, status: String, minute: Int, labels: String = "") =
+    """{"hostId":"$host","computerName":"$host","threadId":"$id","mode":"code","status":"$status","updatedAt":"2026-11-28T11:${minute}:00.000Z"$labels}"""
+  fun host(name: String, failed: Int, vararg rows: String) =
+    """{"hostId":"$name","computerName":"$name","counts":{"needsYou":1,"failed":$failed,"working":${1 - failed},"done":1},"rows":[${rows.joinToString()}],"updatedAt":"$now","staleAt":"$stale"}"""
+  val laptop = host(
+    "Laptop", 0,
+    row("Laptop", "work", "working", 55, ",\"title\":\"Build\",\"projectName\":\"Zoo\""),
+    row("Laptop", "approval", "approval-needed", 50),
+    row("Laptop", "done", "done", 57, ",\"projectName\":\"Atlas\""),
+  )
+  val desktop = host(
+    "Desktop", 1,
+    row("Desktop", "failure", "failed", 58),
+    row("Desktop", "question", "needs-input", 51),
+    row("Desktop", "recent", "done", 59),
+  )
+  fun snapshot(arrangement: String? = null): String {
+    val option = if (arrangement == null) "" else ",\"arrangement\":\"$arrangement\""
+    return """{"version":1,"hosts":[$laptop,$desktop],"updatedAt":"$now","staleAt":"$stale"$option}"""
+  }
+  val parser = LiveStatusNotificationParser
+  val parsed = checkNotNull(parser.parseWidgetSnapshot(snapshot()))
+  val pinned = listOf("approval", "question", "failure")
+  fun order(arrangement: String) =
+    checkNotNull(parser.parseWidgetSnapshot(snapshot(arrangement))).rows.map { it.row.threadId }
+  check(parsed.rows.map { it.row.threadId } == pinned + listOf("work", "recent", "done"))
+  check(order("activity") == pinned + listOf("recent", "done", "work"))
+  check(order("projects") == pinned + listOf("done", "recent", "work"))
+  check(parsed.rows[1].deepLink == "octant://hosts/Desktop/threads/code/question")
+  check(parsed.rows.first().text(deadline - 1) == ("Approval needed" to "Laptop"))
+  check(parsed.rows.first().text(deadline) == ("Out of date" to "Laptop"))
+  check(parsed.rows[2].text(deadline) == ("Failed" to "Desktop"))
+  check(parsed.rows[3].text(deadline) == ("Build" to "Out of date · Zoo · Laptop"))
+  check(parsed.nextRedrawMs(deadline - 1) == deadline && parsed.nextRedrawMs(deadline) == null)
+  val later = snapshot().replace(desktop, desktop.replace(stale, "2026-11-28T12:11:00.000Z"))
+  check(parser.parseWidgetSnapshot(later)?.nextRedrawMs(deadline) == deadline + 60_000)
+  val removed = checkNotNull(parser.parseWidgetSnapshot(snapshot(), setOf("Laptop")))
+  check(removed.rows.map { it.row.threadId } == listOf("question", "failure", "recent"))
+  val delayed = parser.parseWidgetSnapshot(snapshot(), removedThrough = mapOf("Laptop" to deadline))
+  check(delayed == removed)
+  check(parser.parseWidgetSnapshot(snapshot().replace("\"work\"", "\"/work\"")) == null)
+  check(parser.parseWidgetSnapshot(snapshot().replaceFirst("\"hostId\":\"Laptop\"", "\"hostId\":\"Other\"")) == null)
+  check(parser.parseWidgetSnapshot(snapshot().replace("\"version\":1", "\"version\":2")) == null)
 }

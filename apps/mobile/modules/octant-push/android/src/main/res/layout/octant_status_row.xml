@@ -1,0 +1,25 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/octant_widget_row"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:minHeight="48dp"
+  android:gravity="center_vertical"
+  android:orientation="vertical">
+  <TextView
+    android:id="@+id/octant_widget_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:singleLine="true"
+    android:ellipsize="end"
+    android:fontFamily="sans-serif-medium"
+    android:textColor="@color/octant_widget_ink"
+    android:textSize="15sp" />
+  <TextView
+    android:id="@+id/octant_widget_detail"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:singleLine="true"
+    android:ellipsize="end"
+    android:textColor="@color/octant_widget_secondary"
+    android:textSize="12sp" />
+</LinearLayout>

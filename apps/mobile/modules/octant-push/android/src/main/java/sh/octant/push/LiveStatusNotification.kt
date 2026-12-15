@@ -35,6 +35,27 @@ data class ParsedLiveStatus(
   val deepLink: String,
 )
 
+data class WidgetThread(val host: ParsedLiveStatus, val row: LiveStatusRow) {
+  val deepLink = "octant://hosts/${host.hostId}/threads/${row.mode}/${row.threadId}"
+
+  fun text(nowMs: Long): Pair<String, String> {
+    val label = LiveStatusNotificationParser.statusLabel(row.status, host.staleAt, nowMs)
+    val detail = listOfNotNull(label.takeIf { row.title != null }, row.projectName, host.computerName)
+    return (row.title ?: label) to detail.joinToString(" · ")
+  }
+}
+
+data class WidgetSnapshot(
+  val updatedAt: String,
+  val staleAt: String,
+  val arrangement: String,
+  val hosts: List<ParsedLiveStatus>,
+  val rows: List<WidgetThread>,
+) {
+  fun nextRedrawMs(nowMs: Long): Long? =
+    hosts.mapNotNull { LiveStatusNotificationParser.nextStaleRedrawEpochMs(it, nowMs) }.minOrNull()
+}
+
 object LiveStatusNotificationParser {
   private const val MAX_TITLE_BYTES = 80
   private const val MAX_PROJECT_BYTES = 60
@@ -71,11 +92,58 @@ object LiveStatusNotificationParser {
     val root = MinimalJson.parse(payloadJson) as? Map<*, *> ?: return null
     val version = (root["version"] as? Number)?.toInt() ?: (root["v"] as? Number)?.toInt()
     if (version != 1) return null
+    return parseHost(root, forgottenHosts)
+  }
+
+  fun parseWidgetSnapshot(
+    json: String,
+    forgottenHosts: Set<String> = emptySet(),
+    removedThrough: Map<String, Long> = emptyMap(),
+  ): WidgetSnapshot? {
+    val root = MinimalJson.parse(json) as? Map<*, *> ?: return null
+    if (root["version"] != 1L) return null
+    val updatedAt = root["updatedAt"] as? String ?: return null
+    val staleAt = root["staleAt"] as? String ?: return null
+    val updatedMs = parseStaleEpochMs(updatedAt) ?: return null
+    if (parseStaleEpochMs(staleAt) == null) return null
+    val arrangement = when (root["arrangement"]) {
+      "projects" -> "projects"
+      "activity" -> "activity"
+      else -> "status"
+    }
+    val hosts = mutableListOf<ParsedLiveStatus>()
+    for (item in root["hosts"] as? List<*> ?: return null) {
+      val host = item as? Map<*, *> ?: return null
+      val hostId = host["hostId"] as? String ?: return null
+      if (hostId in forgottenHosts || updatedMs <= (removedThrough[hostId] ?: Long.MIN_VALUE)) continue
+      hosts.add(parseHost(host, forgottenHosts, widget = true) ?: return null)
+    }
+    // The three attention states stay pinned even when the person groups by
+    // Project or asks for recent activity across all their computers.
+    val rows = hosts.flatMap { host -> host.rows.map { WidgetThread(host, it) } }
+      .sortedWith(
+        compareBy<WidgetThread> {
+          val priority = statusPriority.getValue(it.row.status)
+          if (arrangement == "status") priority else minOf(priority, 3)
+        }.thenBy {
+          if (arrangement == "projects" && statusPriority.getValue(it.row.status) >= 3) {
+            (it.row.projectName ?: it.host.computerName).lowercase()
+          } else ""
+        }.thenByDescending { it.row.updatedAt }
+      )
+    return WidgetSnapshot(updatedAt, staleAt, arrangement, hosts, rows)
+  }
+
+  private fun parseHost(
+    root: Map<*, *>,
+    forgottenHosts: Set<String>,
+    widget: Boolean = false,
+  ): ParsedLiveStatus? {
     val hostId = root["hostId"] as? String ?: return null
     if (!isLinkSegment(hostId) || forgottenHosts.contains(hostId)) return null
 
     val event = (root["event"] as? String) ?: "update"
-    if (event !in validEvents) return null
+    if (event !in validEvents || (widget && event != "update")) return null
     val urgency = (root["urgency"] as? String) ?: "normal"
     if (urgency !in validUrgencies) return null
 
@@ -104,6 +172,8 @@ object LiveStatusNotificationParser {
       val status = rowMap["status"] as? String ?: return null
       val updatedAt = rowMap["updatedAt"] as? String ?: return null
       if (!isLinkSegment(threadId) || mode !in validModes || status !in statusPriority) return null
+      if (widget && (rowMap["hostId"] != hostId || rowMap["computerName"] != rawComputerName ||
+        parseStaleEpochMs(updatedAt) == null)) return null
 
       val rawTitle = rowMap["title"]
       val title =
@@ -153,8 +223,9 @@ object LiveStatusNotificationParser {
         )
         .take(MAX_ROWS)
 
-    val occurredAt = root["occurredAt"] as? String ?: return null
+    val occurredAt = root[if (widget) "updatedAt" else "occurredAt"] as? String ?: return null
     val staleAt = root["staleAt"] as? String ?: return null
+    if (widget && (parseStaleEpochMs(occurredAt) == null || parseStaleEpochMs(staleAt) == null)) return null
     val topRow = orderedRows.firstOrNull()
     val deepLink =
       if (topRow != null) {
