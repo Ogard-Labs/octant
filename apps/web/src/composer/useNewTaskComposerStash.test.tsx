@@ -133,6 +133,37 @@ describe("a new-task composer's stash", () => {
     expect(result.current.prompt).toBe("I prefer tabs");
   }
 
+  it("keeps a large picture in the composer until its resized file can be restored", async () => {
+    const { result, rerender } = renderHook(
+      (file: File) => {
+        const binding = useNewTaskComposerStash({
+          mode: "work",
+          host: undefined,
+          projectId: undefined,
+          prompt: "Review the screenshot",
+          textarea: createRef(),
+          setPrompt: vi.fn(),
+          busy: false,
+          files: {
+            current: [file],
+            change: vi.fn(),
+            attachmentByteLimit: 8,
+            attachmentLimit: 2,
+            readsImages: true,
+          },
+        });
+        return useComposerStash(binding);
+      },
+      { initialProps: new File(["large image"], "test.png", { type: "image/png" }) },
+    );
+    await act(async () => result.current.move());
+    expect(saved.draft).toBeUndefined();
+    const scaled = new File(["image"], "test.png", { type: "image/png" });
+    rerender(scaled);
+    await act(async () => result.current.move());
+    expect(saved.draft).toMatchObject({ files: [scaled] });
+  });
+
   it("keeps the claim of a draft the person typed through a stash and a restore", async () => {
     const result = composer("I prefer tabs");
     noteTypedComposerText(result.current.scope, "I prefer tabs");
@@ -251,7 +282,7 @@ describe("New thread's draft after its composer mounts again", () => {
           context: ["thread"],
         },
         draft,
-        newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+        newThreadDraft: { onDiscard: () => undefined },
         prepare: () => ({ kind: "ready", apply: () => undefined }),
       }),
     );
@@ -291,7 +322,7 @@ describe("New thread's draft from its first words", () => {
             context: [],
           },
           draft: current,
-          newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+          newThreadDraft: { onDiscard: () => undefined },
           prepare: () => ({ kind: "ready", apply: () => undefined }),
         }),
       { initialProps: { current: typed("") } },
@@ -342,7 +373,7 @@ describe("New thread's draft from its first words", () => {
             context: [],
           },
           draft: current,
-          newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+          newThreadDraft: { onDiscard: () => undefined },
           prepare: () => ({ kind: "ready", apply: () => undefined }),
         }),
       { initialProps: { current: typed("") } },
@@ -392,7 +423,7 @@ describe("New thread's draft from its first words", () => {
             context: [],
           },
           draft: current,
-          newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+          newThreadDraft: { onDiscard: () => undefined },
           prepare: () => ({ kind: "ready", apply: () => undefined }),
         }),
       { initialProps: { current: typed("") } },

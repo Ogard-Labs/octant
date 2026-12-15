@@ -1,19 +1,19 @@
 import { chordFromEvent, isShadowedKeybinding, sameChord } from "@octant/domain";
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { OctantDialog } from "../ui/base/OctantDialog";
+import { SavedDraftsDialog } from "./SavedDraftsDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { Archive, Plus, Trash2 } from "../ui/icons";
+import { Archive, FileStack, PencilLine, Plus, Trash2 } from "../ui/icons";
 import {
   composerStashRecoveryKey,
   emptyComposerStashDraft,
   hasComposerStashContent,
 } from "./composerStashDraft";
-import { planComposerStashRestore } from "./composerStashRestore";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { useComposerNoticeSink } from "./ComposerNotice";
 import { useComposerStash } from "./useComposerStash";
@@ -40,6 +40,7 @@ export function ComposerStashActions(props: ComposerStashControlsProps) {
       key={composerStashRecoveryKey(location)}
       reconcilePurges={scope?.reconcilePurges}
       surface={props.surface}
+      draftTools={props.draftTools}
     />
   );
 }
@@ -48,7 +49,6 @@ function BoundComposerStashActions(
   props: ComposerStashControlsProps & Pick<ComposerStashScope, "reconcilePurges">,
 ) {
   const { binding, surface } = props;
-  const stashTitleId = useId();
   const stash = useComposerStash(binding, props.reconcilePurges);
   const hasContent = hasComposerStashContent(binding.draft);
   const { keybindings } = useKeybindings();
@@ -85,15 +85,8 @@ function BoundComposerStashActions(
   // sidebar's Drafts and the composer is the next draft at once.
   const newThread = binding.newThreadDraft;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-  useEffect(() => {
-    if (newThread === undefined) return;
-    newThread.save.current = () => void stash.move();
-    return () => {
-      newThread.save.current = undefined;
-    };
-  });
   const save = {
-    label: newThread === undefined ? "Stash draft" : "Save draft",
+    label: newThread || props.draftTools ? "Save draft" : "Stash draft",
     icon: <Archive size={16} />,
     disabled: !hasContent || stash.busy || binding.unavailable !== undefined,
     onSelect: () => void stash.move(),
@@ -119,7 +112,7 @@ function BoundComposerStashActions(
   useRegisterComposerMenuAction("composer-discard-draft", discard);
   const browse = {
     label: "Saved drafts",
-    icon: <Archive size={16} />,
+    icon: <FileStack size={16} />,
     disabled: stash.busy,
     onSelect: () => void stash.open(false),
   };
@@ -133,8 +126,8 @@ function BoundComposerStashActions(
       : {
           key: "composer-stash",
           text:
-            newThread !== undefined && stash.notice.text === "Draft stashed"
-              ? "Draft saved. It waits in the sidebar's Drafts."
+            props.draftTools && stash.notice.text === "Draft stashed"
+              ? "Draft saved"
               : stash.notice.text,
           tone: stash.notice.tone === "success" ? "neutral" : "warning",
           ...(stash.notice.tone === "success" ? { transient: true } : {}),
@@ -148,6 +141,39 @@ function BoundComposerStashActions(
           {stash.notice.text}
         </OctantAlert>
       )}
+      {props.draftTools &&
+        createPortal(
+          <>
+            <OctantButton
+              aria-label="Saved drafts"
+              aria-haspopup="dialog"
+              disabled={browse.disabled}
+              onClick={browse.onSelect}
+              title="Saved drafts"
+              type="button"
+              size="sm"
+              variant="ghost"
+            >
+              <FileStack aria-hidden="true" size={16} />
+              {!hasContent && <span>Drafts</span>}
+            </OctantButton>
+            {hasContent && (
+              <OctantButton
+                aria-label="Save draft"
+                disabled={save.disabled}
+                onClick={save.onSelect}
+                size="sm"
+                title={binding.unavailable ?? "Save draft and clear the composer"}
+                type="button"
+                variant="secondary"
+              >
+                <PencilLine aria-hidden="true" size={16} />
+                <span>Save draft</span>
+              </OctantButton>
+            )}
+          </>,
+          props.draftTools,
+        )}
       {usesAttachMenu ? null : (
         <div className="composer-field__attach">
           <OctantMenu
@@ -183,76 +209,15 @@ function BoundComposerStashActions(
         </OctantConfirmDialog>
       ) : null}
       {stash.entries === undefined ? null : (
-        <OctantDialog label="Saved drafts" labelledBy={stashTitleId} onClose={stash.close} open>
-          <h2 className="octant-dialog__title" id={stashTitleId}>
-            Saved drafts
-          </h2>
-          {stash.notice?.tone === "warning" ? (
-            <OctantAlert tone="warning" layout="row">
-              {stash.notice.text}
-            </OctantAlert>
-          ) : null}
-          {stash.entries.length === 0 ? (
-            <p>Drafts you stash on this computer appear here.</p>
-          ) : (
-            <ul className="composer-stash-list">
-              {stash.entries.map((entry) => {
-                const availability = planComposerStashRestore(
-                  entry.source,
-                  binding.target,
-                  binding.draft,
-                  entry.draft,
-                );
-                const text = entry.draft.text.trim().replace(/\s+/g, " ");
-                const label =
-                  text.length > 0
-                    ? text.slice(0, 120)
-                    : (entry.draft.files[0]?.name ?? "Draft with selected context");
-                return (
-                  <li className="composer-stash-list__entry" key={entry.id}>
-                    <div>
-                      <div>{label}</div>
-                      <small>
-                        {entry.source.mode === "chat"
-                          ? "Chat"
-                          : entry.source.mode === "work"
-                            ? "Work"
-                            : "Code"}
-                        {entry.draft.files.length > 0
-                          ? ` · ${entry.draft.files.length} attachment${entry.draft.files.length === 1 ? "" : "s"}`
-                          : ""}
-                      </small>
-                      {availability.kind === "refused" ? <p>{availability.reason}</p> : null}
-                    </div>
-                    <OctantButton
-                      type="button"
-                      size="sm"
-                      disabled={stash.busy || availability.kind === "refused"}
-                      onClick={() => void stash.move(entry)}
-                    >
-                      Restore
-                    </OctantButton>
-                    <OctantButton
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`Remove saved draft ${label}`}
-                      disabled={stash.busy}
-                      onClick={() => void stash.remove(entry)}
-                    >
-                      <Trash2 size={16} />
-                    </OctantButton>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <div className="octant-dialog__actions">
-            <OctantButton type="button" variant="outline" onClick={stash.close}>
-              Close
-            </OctantButton>
-          </div>
-        </OctantDialog>
+        <SavedDraftsDialog
+          binding={binding}
+          entries={stash.entries}
+          busy={stash.busy}
+          warning={stash.notice?.tone === "warning" ? stash.notice.text : undefined}
+          onRestore={stash.move}
+          onRemove={stash.remove}
+          onClose={stash.close}
+        />
       )}
     </>
   );

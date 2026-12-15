@@ -480,7 +480,7 @@ transparent desktop window can skip that blur.
 | Board lane (well)                                                                      | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                        | ink 3% mixed into the page colour                                     |
 | Control fill, chip, segmented track                                                    | control roles                                                                                                                                        | ink 7%, 11% hover, 15% pressed; chosen ink 12%                                                                | control roles                                                         |
 | Outline button                                                                         | rests on the page colour                                                                                                                             | rests on the card step                                                                                        | page colour                                                           |
-| Composer box                                                                           | neutral tint at 42%, 9px blur, inset hairline and resting shadow                                                                                     | same tint and fallback fade                                                                                   | opaque tint, stronger edge under increased contrast                   |
+| Composer box                                                                           | neutral tint over blur (42% at 9px in a thread, 64% at 18px on start), inset hairline and resting shadow                                             | same tint and fallback fade                                                                                   | opaque tint, stronger edge under increased contrast                   |
 | Person's message (bubble)                                                              | card colour, no hairline                                                                                                                             | ink 4%, no blur                                                                                               | card colour; strong border under increased contrast                   |
 | Card that asks (approval, question, sign-in, proposal)                                 | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
 | Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
@@ -2476,7 +2476,9 @@ narrowest pane's width.
 
 - **The box** is a neutral glass writing surface. The tint
   follows the workspace, mixed with 6.2% white in dark and 90% in light.
-  It covers 42% of a 9px blur with 140% saturation. Pictures stay visible
+  In a thread it covers 42% of a 9px blur with 140% saturation. A start
+  composer with a top context row uses 64% tint over an 18px blur at 110%
+  saturation so moving artwork stays soft behind the writing line. Pictures stay visible
   through the prompt with a denser coat under the controls. Unobstructed
   transcripts fade beneath the field while scrolling. A pending decision,
   queue, handoff or visible progress row stops the overlap. Engines without
@@ -2513,8 +2515,12 @@ narrowest pane's width.
     stays **Set up a provider**. Wrap controls when their targets no longer fit.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
-    when selectable, and "Create from…"); the model, approval mode, voice, Save
-    draft, and Send anchor the right side.
+    when selectable, and "Create from…"). The model, approval mode, voice,
+    draft actions and Send anchor the right side. **Drafts** opens the picker.
+    Once there is content it becomes an icon beside **Save draft**. When
+    the controls share a narrow row, both actions use icons with accessible
+    names. At phone width reserve a second row for the actions so Send stays
+    in place while typing. Show the action label there when it fits.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
     labeled approval pill (icon, mode name, and chevron) anchor the left side;
@@ -2634,8 +2640,9 @@ The kit is `settings/primitives.tsx`; contents are in
   Permissions, Limits, Data & storage, Sync, Host; the list is
   `SETTINGS_OUTLINE_PAGES`) carry
   a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
-  wash, the section in view marked as the page scrolls. It never wraps: it
-  scrolls sideways under a fade at the edge that has more. Its slot is a fixed
+  wash, the section in view marked as the page scrolls. Only whole links
+  appear. **More** holds the rest and marks the current section when
+  it is in the menu. The row adapts to text and window size. Its slot is a fixed
   28px on those pages, so chips arriving as sections mount move nothing. Other
   pages, and any page whose sections change with a sub-tab, have no row.
 - **Section**: a heading (13/600 primary, so it never reads as the 12px

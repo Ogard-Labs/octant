@@ -271,6 +271,7 @@ export type ShellActions = {
   readonly openCodeWorkerBeside: ShellController["openCodeWorkerBeside"];
   /** A Draft row's kept draft, opened in New thread in the Project it was kept from. */
   readonly openSavedNewThreadDraft: (entry: SavedComposerDraft) => void;
+  readonly startBlankDraft: (mode: OctantMode) => void;
   readonly openSelectedProject: (
     project: ProjectSummary,
     destination?: "conversation" | "overview",
