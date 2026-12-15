@@ -122,6 +122,8 @@ export interface ShellSettingsSurfaceProps {
   readonly providerToolingClient?: ProviderToolingClient;
   readonly serverProjectsClient?: ServerProjectsClient;
   readonly agentGrantClient?: AgentGrantClient;
+  /** The local server's address, which Agent access offers an app to sign in at. */
+  readonly serverUrl?: string;
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectActionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
@@ -268,6 +270,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             {...(props.agentGrantClient === undefined
               ? {}
               : { agentGrantClient: props.agentGrantClient })}
+            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
             {...(props.serverProjectsClient === undefined
               ? {}
               : { serverProjectsClient: props.serverProjectsClient })}

@@ -743,6 +743,38 @@ export async function changeAgentThreadModel(
   return { kind: "changed" };
 }
 
+/**
+ * Archives a thread through the same versioned command its row menu sends. The
+ * thread can be restored in Octant; nothing is deleted.
+ */
+export async function archiveAgentThread(
+  session: OpenedLocalControlSession,
+  thread: {
+    readonly id: string;
+    readonly version: number;
+    readonly mode: "chat" | "work" | "code";
+  },
+): Promise<HostRefusal | { readonly kind: "archived" }> {
+  const response = await session.send({
+    path:
+      thread.mode === "code"
+        ? "/api/code/commands"
+        : thread.mode === "work"
+          ? "/api/work/threads/commands"
+          : "/api/chat/commands",
+    method: "POST",
+    body: {
+      kind: `change-${thread.mode}-thread-lifecycle`,
+      threadId: thread.id,
+      expectedVersion: thread.version,
+      lifecycle: "archived",
+    },
+  });
+  return response.status === 200
+    ? { kind: "archived" }
+    : { kind: "refused", message: refusalMessage(response, "The thread was not archived.") };
+}
+
 const MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",

@@ -644,6 +644,9 @@ const SECRET_SHAPES: ReadonlyArray<RegExp> = [
   /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9][A-Za-z0-9_-]{14,}[A-Za-z0-9]\b/gu,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gu,
   /\bglpat-[A-Za-z0-9_-]{20,}\b/gu,
+  // Octant's own app sign-in token. Its secret is base64url, so it may end in
+  // `-`: a closing word boundary would stop short and leave that character.
+  /\boat_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}/gu,
   /\bnpm_[A-Za-z0-9]{36}\b/gu,
   /\bpypi-AgE[A-Za-z0-9_-]{40,}\b/gu,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/gu,

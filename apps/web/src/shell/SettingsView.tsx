@@ -379,6 +379,8 @@ export interface SettingsViewProps {
   readonly serverProjectsClient?: ServerProjectsClient;
   /** Agent grants for Settings › Remote access › Agent access, from any window. */
   readonly agentGrantClient?: AgentGrantClient;
+  /** The local server's address, which Agent access offers an app to sign in at. */
+  readonly serverUrl?: string;
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectActionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
@@ -1602,6 +1604,12 @@ function ActiveSectionContent({
             ? {}
             : { administration: agentAccessAdministration })}
           {...(props.agentGrantClient === undefined ? {} : { client: props.agentGrantClient })}
+          endpoints={{
+            ...(props.serverUrl === undefined ? {} : { loopbackUrl: props.serverUrl }),
+            ...(administration === undefined
+              ? {}
+              : { readListener: administration.getPrivateListenerStatus }),
+          }}
           projectNames={props.projectNames ?? NO_PROJECT_NAMES}
         />
       );

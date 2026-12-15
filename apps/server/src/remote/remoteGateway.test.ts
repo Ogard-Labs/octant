@@ -7,7 +7,13 @@ import {
   verify,
   type KeyObject,
 } from "node:crypto";
-import { decodeEventActor, decodeWindowId, type EventActor } from "@octant/contracts";
+import {
+  AGENT_GRANT_ROUTES,
+  DEFAULT_AGENT_GRANT_LIMITS,
+  decodeEventActor,
+  decodeWindowId,
+  type EventActor,
+} from "@octant/contracts";
 import { rebuildProjection } from "../persistence/projection";
 import { ReplayCursor } from "@octant/contracts/events";
 import { Schema } from "effect";
@@ -56,6 +62,12 @@ import {
   isPairedDeviceSessionCurrent,
 } from "../remoteRequestProofService";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { AGENT_ACCESS_LOCAL_ACTOR, AgentAccessService } from "../agentAccess/agentAccessService";
+import {
+  createAgentGrantRouteHandler,
+  type AgentGrantRoutes,
+} from "../agentAccess/agentGrantRoutes";
+import { AgentOAuthService } from "../agentAccess/agentOAuthService";
 import { createAutomationRouteHandler } from "../automation/automationRoutes";
 import {
   CANVAS_DESIGN_PAGE_POLICY,
@@ -3033,6 +3045,117 @@ describe("RemoteGateway — a paired device's access level and the pause", () =>
       }
       expect(prepareFileRearm).toHaveBeenCalledTimes(1);
       expect(executeAutomationCommand).toHaveBeenCalledTimes(1);
+    } finally {
+      await gateway.stop();
+    }
+  });
+});
+
+describe("RemoteGateway — approving an app's agent sign-in from a paired browser", () => {
+  it("a signed request from a browser the person paired approves a sign-in through the product routes", async () => {
+    const capturing = createCapturingServe();
+    let grantRoutes: AgentGrantRoutes | undefined;
+    const { gateway, connection, journal } = setup({
+      serve: capturing.serve,
+      productDispatch: createAuthenticatedProductDispatch({
+        dispatch: async (request) => grantRoutes?.(request),
+      }),
+    });
+    const access = new AgentAccessService({
+      connection,
+      journal,
+      uuid: randomUUID,
+      now: () => nowMs,
+      listener: () => ({ origin: ORIGIN, hostId: String(hostId) }),
+      projectType: () => undefined,
+    });
+    const oauth = new AgentOAuthService({ access, now: () => nowMs });
+    grantRoutes = createAgentGrantRouteHandler({
+      service: access,
+      signIns: oauth,
+      windowAuthorityStore: new WindowAuthorityStore(),
+      stopRunningTurns: async () => undefined,
+      now: () => nowMs,
+    });
+    const created = access.execute(
+      {
+        kind: "create",
+        draft: {
+          name: "Chat agent",
+          days: 30,
+          scope: {
+            projects: [],
+            modes: ["chat"],
+            highestLevel: "ask-first",
+            threads: "own",
+            tools: ["read_thread"],
+            limits: DEFAULT_AGENT_GRANT_LIMITS,
+            direct: false,
+          },
+        },
+      },
+      AGENT_ACCESS_LOCAL_ACTOR,
+    );
+    if (created.kind !== "grant") throw new Error(`expected a grant, got ${created.kind}`);
+    const grantId = String(created.grant.grant.grantId);
+    const signInOrigin = { origin: "http://127.0.0.1:4800", kind: "this-computer" } as const;
+    const registered = oauth.register(
+      { client_name: "Test client", redirect_uris: ["http://127.0.0.1/callback"] },
+      "app",
+    );
+    const clientId = String(registered.body["client_id"]);
+    const verifier = `${randomUUID()}${randomUUID()}`.replaceAll("-", "");
+    const opened = oauth.authorize(
+      new URLSearchParams({
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: "http://127.0.0.1:53682/callback",
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+        resource: `${signInOrigin.origin}/api/agent-access/mcp`,
+      }),
+      signInOrigin,
+      "app",
+    );
+    if (opened.kind !== "page") throw new Error(`expected a sign-in page, got ${opened.kind}`);
+
+    const { signedRequest, deviceId } = seedPairedRequests(connection);
+    await gateway.start();
+    const fetch = capturing.getFetch();
+    if (fetch === undefined) throw new Error("Expected captured gateway fetch");
+    try {
+      const response = await fetch(
+        signedRequest(AGENT_GRANT_ROUTES.signInApprove, nowMs, {
+          method: "POST",
+          body: { requestId: opened.page.requestId, grantId },
+        }),
+        lanFacts,
+      );
+      expect(response.status).toBe(200);
+      const answer = (await response.json()) as { readonly kind: string; readonly url: string };
+      expect(answer.kind).toBe("redirect");
+      const code = new URL(answer.url).searchParams.get("code") ?? "";
+      const exchanged = oauth.token(
+        new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          code_verifier: verifier,
+          client_id: clientId,
+          redirect_uri: "http://127.0.0.1:53682/callback",
+        }),
+        signInOrigin,
+        "app",
+      );
+      expect(exchanged.status).toBe(200);
+      const connected = connection
+        .prepare(
+          "SELECT actor_kind, actor_id, payload_json FROM event_journal WHERE event_name = 'agent-access.oauth-connected@1'",
+        )
+        .get() as { actor_kind: string; actor_id: string; payload_json: string } | undefined;
+      expect(connected).toMatchObject({ actor_kind: "remote-device", actor_id: deviceId });
+      expect(JSON.parse(connected?.payload_json ?? "{}")).toMatchObject({
+        approval: "paired-browser",
+      });
     } finally {
       await gateway.stop();
     }

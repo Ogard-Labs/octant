@@ -250,7 +250,8 @@ cards; general Azure CLI credentials remain unavailable by design.
 - **Secret redaction everywhere.** Known key formats (private key blocks,
   provider, forge, registry, cloud, and chat-service tokens, JSON web
   tokens, a URL's password, an `_authToken` value, Octant's own direct agent
-  keys, `oak_…`) and every value the
+  keys, `oak_…`, and its app sign-in tokens, `oat_<32 hex>_<base64url>`, each
+  matched to its last character since base64url may end in `-`) and every value the
   credential broker handed out in this host process are redacted
   (`redactSecrets`) from a runtime's normalized events at the shared driver
   boundary (`redactProviderRuntimeSecrets`), so tool output, transcripts, the

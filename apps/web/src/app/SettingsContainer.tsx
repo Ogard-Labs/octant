@@ -376,6 +376,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(providerToolingClient === undefined ? {} : { providerToolingClient })}
       {...(serverProjectsClient === undefined ? {} : { serverProjectsClient })}
       agentGrantClient={agentGrantClient}
+      {...(props.clients.serverUrl === undefined ? {} : { serverUrl: props.clients.serverUrl })}
       codeProjectId={controller.workspace?.contextByMode.code.projectId ?? undefined}
       workProjectId={controller.workspace?.contextByMode.work.projectId ?? undefined}
       {...(props.onOpenServerProject === undefined

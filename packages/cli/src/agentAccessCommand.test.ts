@@ -8,7 +8,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AGENT_PROOF_HEADER, decodeAgentConnectionFile } from "@octant/contracts";
 import { agentProofPayload } from "@octant/domain";
 import { runAgentMcpBridge } from "./agentAccessBridge";
-import { resolveAgentAccessCliCommand, runAgentAccessJoin } from "./agentAccessCommand";
+import {
+  resolveAgentAccessCliCommand,
+  runAgentAccessCliCommand,
+  runAgentAccessJoin,
+} from "./agentAccessCommand";
+import type { OpenedLocalControlSession } from "./localControl";
 import { agentLoopbackFetch, type AgentListenerFetch } from "./agentAccessTransport";
 
 const directories: string[] = [];
@@ -62,6 +67,75 @@ describe("octant agent-access", () => {
       stopTurns: true,
     });
     expect(resolveAgentAccessCliCommand(["join"], {})).toBeUndefined();
+  });
+
+  it("prints a sign-in code for a named grant and when it expires", async () => {
+    const grantId = "10000000-0000-4000-8000-000000000001";
+    const sent: Array<{ path: string; body?: unknown }> = [];
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "w",
+      close: async () => undefined,
+      send: async (request) => {
+        sent.push({ path: request.path, body: request.body });
+        if (request.method === "GET") {
+          return {
+            status: 200,
+            body: {
+              kind: "grants",
+              grants: [
+                {
+                  grant: {
+                    grantId,
+                    scopeId: "10000000-0000-4000-8000-000000000002",
+                    name: "Home bot",
+                    scope: {
+                      projects: [],
+                      modes: ["chat"],
+                      highestLevel: "ask-first",
+                      threads: "own",
+                      tools: ["start_work"],
+                      limits: { runningTurns: 2, turnsPerDay: 20, requestsPerMinute: 30 },
+                      direct: false,
+                    },
+                    state: "active",
+                    generation: 1,
+                    keys: [],
+                    createdAt: "2026-11-11T10:00:00.000Z",
+                    expiresAt: "2026-12-11T10:00:00.000Z",
+                  },
+                  pendingClaims: [],
+                  directKey: false,
+                  threadsStarted: 0,
+                  turnsToday: 0,
+                },
+              ],
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            kind: "sign-in-code",
+            grantId,
+            code: "K7QM-4TZP-2WXR",
+            expiresAt: "2026-11-11T10:05:00.000Z",
+          },
+        };
+      },
+    };
+    const command = resolveAgentAccessCliCommand(["sign-in-code", "home bot"], {});
+    expect(command).toEqual({ action: "sign-in-code", grant: "home bot" });
+    if (command === undefined || command.action === "join") throw new Error("not a command");
+    const stdout = sink();
+    const exit = await runAgentAccessCliCommand({ command, session, stdout, stderr: sink() });
+    expect(exit).toBe(0);
+    expect(stdout.text()).toContain("K7QM-4TZP-2WXR");
+    expect(stdout.text()).toContain("works once");
+    expect(sent.at(-1)).toEqual({
+      path: "/api/desktop/agent-access/commands",
+      body: { kind: "issue-sign-in-code", grantId },
+    });
   });
 
   it("joins with a key made on this machine and keeps the private half in an owner-only file", async () => {

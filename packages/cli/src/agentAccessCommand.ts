@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import {
   AGENT_CONNECTION_CODE_PREFIX,
   AGENT_GRANT_LEVELS,
+  AGENT_GRANT_OPT_IN_TOOLS,
   AGENT_GRANT_TOOLS,
   DEFAULT_AGENT_GRANT_LIMITS,
   ProjectBootstrap,
@@ -34,7 +35,7 @@ export const AGENT_ACCESS_SWITCHES: ReadonlyArray<string> = [
 const GRANTS_PATH = "/api/desktop/agent-access";
 const COMMANDS_PATH = "/api/desktop/agent-access/commands";
 const DEFAULT_TOOLS: ReadonlyArray<AgentGrantTool> = AGENT_GRANT_TOOLS.filter(
-  (tool) => tool !== "answer_question",
+  (tool) => !(AGENT_GRANT_OPT_IN_TOOLS as ReadonlyArray<string>).includes(tool),
 );
 
 export type AgentAccessCliCommand =
@@ -57,6 +58,7 @@ export type AgentAccessCliCommand =
   | { readonly action: "list"; readonly json: boolean }
   | { readonly action: "show"; readonly grant: string; readonly json: boolean }
   | { readonly action: "code"; readonly grant: string }
+  | { readonly action: "sign-in-code"; readonly grant: string }
   | { readonly action: "confirm"; readonly grant: string; readonly fingerprint: string }
   | { readonly action: "remove-key"; readonly grant: string; readonly fingerprint: string }
   | { readonly action: "rotate-key"; readonly grant: string }
@@ -150,6 +152,7 @@ export function resolveAgentAccessCliCommand(
         ? { action: "show", grant: first, json }
         : undefined;
     case "code":
+    case "sign-in-code":
     case "rotate-key":
       return first !== undefined && positional.length === 2 && only()
         ? { action, grant: first }
@@ -265,7 +268,7 @@ export async function runAgentAccessCliCommand(
       modes: modes.length === 0 ? ["chat"] : modes,
       highestLevel: command.level,
       threads: command.threads,
-      tools: command.allowAnswers ? [...AGENT_GRANT_TOOLS] : [...DEFAULT_TOOLS],
+      tools: command.allowAnswers ? [...DEFAULT_TOOLS, "answer_question"] : [...DEFAULT_TOOLS],
       ...(command.models === undefined ? {} : { models: command.models }),
       limits: {
         runningTurns: command.runningTurns ?? DEFAULT_AGENT_GRANT_LIMITS.runningTurns,
@@ -304,6 +307,19 @@ export async function runAgentAccessCliCommand(
       const ticket = await send({ kind: "issue-ticket", grantId });
       if (ticket.kind !== "ticket") return fail(ticket);
       printTicket(input, ticket);
+      return 0;
+    }
+    case "sign-in-code": {
+      const result = await send({ kind: "issue-sign-in-code", grantId });
+      if (result.kind !== "sign-in-code") return fail(result);
+      input.stdout.write(
+        [
+          "Type this on the app's sign-in page. It works once, only for this grant:",
+          `  ${result.code}`,
+          `It expires ${new Date(result.expiresAt).toLocaleTimeString()} (in five minutes).`,
+          "",
+        ].join("\n"),
+      );
       return 0;
     }
     case "confirm":

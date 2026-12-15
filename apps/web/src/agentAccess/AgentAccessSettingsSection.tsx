@@ -2,15 +2,19 @@ import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client
 import {
   AGENT_GRANT_LEVELS,
   AGENT_GRANT_MODES,
+  AGENT_GRANT_OPT_IN_TOOLS,
   AGENT_GRANT_TOOLS,
   AgentAccessResult,
   DEFAULT_AGENT_GRANT_LIMITS,
   decodeHostAnswer,
   decodeProjectId,
   type AgentAccessCommand,
+  type AgentGrantId,
+  type AgentOAuthConnectionId,
   type AgentGrantLevel,
   type AgentGrantMode,
   type AgentGrantScope,
+  type AgentGrantTool,
   type AgentGrantView,
 } from "@octant/contracts";
 import { useCallback, useId, useRef, useState } from "react";
@@ -27,6 +31,9 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
+import { ConnectAnApp } from "./ConnectAnApp";
+import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
 
 /**
  * A key that has just claimed a connection code waits for the person to
@@ -47,6 +54,13 @@ const MODE_LABELS: Readonly<Record<AgentGrantMode, string>> = {
   work: "Work",
   code: "Code",
 };
+const OPT_IN_TOOL_LABELS: Readonly<Record<(typeof AGENT_GRANT_OPT_IN_TOOLS)[number], string>> = {
+  answer_question: "Let it answer its threads' questions",
+  archive_thread: "Let it archive its threads",
+  set_thread_model: "Let it change the model of its threads",
+};
+const isOptInTool = (tool: AgentGrantTool) =>
+  (AGENT_GRANT_OPT_IN_TOOLS as ReadonlyArray<string>).includes(tool);
 const LAST_SOURCE_LABELS: Readonly<Record<NonNullable<AgentGrantView["lastSourceClass"]>, string>> =
   {
     loopback: "on this computer",
@@ -58,6 +72,7 @@ type Answer = AgentAccessResult;
 type Message = { readonly kind: "success" | "error"; readonly text: string };
 /** Shown once after a grant is made or a code or key is issued, then gone. */
 type OneTime = {
+  readonly grantId: AgentGrantId;
   readonly grantName: string;
   readonly connectionCode?: string;
   readonly directKey?: { readonly key: string; readonly endpoint: string };
@@ -80,6 +95,8 @@ export function AgentAccessSettingsSection(props: {
    * its request to stop the turns that were running, so the choice is not offered.
    */
   readonly canStopTurns?: boolean;
+  /** Where the host's addresses are known, for the address an app signs in at. */
+  readonly endpoints?: AgentEndpointSources;
 }) {
   const { administration, client } = props;
   const canStopTurns = props.canStopTurns !== false;
@@ -87,6 +104,8 @@ export function AgentAccessSettingsSection(props: {
   const [message, setMessage] = useState<Message>();
   const [busy, setBusy] = useState(false);
   const [oneTime, setOneTime] = useState<OneTime>();
+  const [signInCode, setSignInCode] = useState<SignInCodeShown>();
+  const { endpoints, listenerOff } = useAgentEndpoints(props.endpoints);
   const [editing, setEditing] = useState<AgentGrantView | "new">();
   const [revoking, setRevoking] = useState<AgentGrantView>();
   const [removingKey, setRemovingKey] = useState<{
@@ -138,6 +157,26 @@ export function AgentAccessSettingsSection(props: {
     }
   };
 
+  const makeSignInCode = (grantId: AgentGrantId, grantName: string) =>
+    act(async () => {
+      const answer = await send({ kind: "issue-sign-in-code", grantId });
+      if (answer.kind !== "sign-in-code") return refusal(answer);
+      setSignInCode({ grantName, code: answer.code, expiresAt: answer.expiresAt });
+      return undefined;
+    });
+
+  const signOutApp = (
+    grantId: AgentGrantId,
+    connectionId: AgentOAuthConnectionId,
+    clientName: string,
+  ) =>
+    act(async () => {
+      const answer = await send({ kind: "sign-out-app", grantId, connectionId });
+      return answer.kind === "refused"
+        ? refusal(answer)
+        : { kind: "success", text: `Signed out ${clientName}.` };
+    });
+
   const refusal = (answer: Answer): Message | undefined =>
     answer.kind === "refused" ? { kind: "error", text: answer.message } : undefined;
 
@@ -162,6 +201,7 @@ export function AgentAccessSettingsSection(props: {
         setEditing(undefined);
         if (connectionCode !== undefined || directKey !== undefined) {
           setOneTime({
+            grantId,
             grantName: draft.name,
             ...(connectionCode === undefined ? {} : { connectionCode }),
             ...(directKey === undefined ? {} : { directKey }),
@@ -277,7 +317,28 @@ export function AgentAccessSettingsSection(props: {
             scope="app"
             settingId="agent-access-code"
           >
-            <OneTimeCredentials oneTime={oneTime} onDone={() => setOneTime(undefined)} />
+            <OneTimeCredentials
+              busy={busy}
+              oneTime={oneTime}
+              onDone={() => setOneTime(undefined)}
+              {...(administration === undefined
+                ? {}
+                : { onSignIn: () => void makeSignInCode(oneTime.grantId, oneTime.grantName) })}
+            />
+          </SettingRow>
+        )}
+        {signInCode === undefined ? null : (
+          <SettingRow
+            description="Type it on the app's sign-in page, where it works once."
+            label={`Sign in an app to ${signInCode.grantName}`}
+            scope="app"
+            settingId="agent-access-sign-in-code"
+          >
+            <SignInCodePanel
+              endpoints={endpoints}
+              onDone={() => setSignInCode(undefined)}
+              shown={signInCode}
+            />
           </SettingRow>
         )}
         {grants === undefined ? (
@@ -326,6 +387,17 @@ export function AgentAccessSettingsSection(props: {
                         </OctantButton>
                       </div>
                     ))}
+                {administration === undefined ? null : null}
+                <SignedInApps
+                  busy={busy}
+                  view={view}
+                  {...(administration === undefined
+                    ? {}
+                    : {
+                        onSignOut: (connectionId: AgentOAuthConnectionId, clientName: string) =>
+                          void signOutApp(view.grant.grantId, connectionId, clientName),
+                      })}
+                />
                 {administration === undefined
                   ? null
                   : view.grant.keys.map((key) => (
@@ -364,6 +436,7 @@ export function AgentAccessSettingsSection(props: {
                             });
                             if (ticket.kind !== "ticket") return refusal(ticket);
                             setOneTime({
+                              grantId: view.grant.grantId,
                               grantName: view.grant.name,
                               connectionCode: ticket.connectionCode,
                             });
@@ -376,6 +449,15 @@ export function AgentAccessSettingsSection(props: {
                       >
                         New connection code
                       </OctantButton>
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => void makeSignInCode(view.grant.grantId, view.grant.name)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Sign in an app
+                      </OctantButton>
                       {view.grant.scope.direct ? (
                         <OctantButton
                           disabled={busy}
@@ -387,6 +469,7 @@ export function AgentAccessSettingsSection(props: {
                               });
                               if (direct.kind !== "direct-key") return refusal(direct);
                               setOneTime({
+                                grantId: view.grant.grantId,
                                 grantName: view.grant.name,
                                 directKey: { key: direct.key, endpoint: direct.endpoint },
                               });
@@ -432,6 +515,18 @@ export function AgentAccessSettingsSection(props: {
           </SettingRow>
         ))}
       </div>
+      {administration === undefined ? null : (
+        <div className="setgroup">
+          <SettingRow
+            description="Pick your app and copy its setup."
+            label="Connect an app"
+            scope="app"
+            settingId="agent-access-connect-an-app"
+          >
+            <ConnectAnApp endpoints={endpoints} listenerOff={listenerOff} />
+          </SettingRow>
+        </div>
+      )}
       <OctantDialogPresence>
         {revoking === undefined ? null : (
           <OctantConfirmDialog
@@ -524,7 +619,11 @@ function GrantForm(props: {
   // choice: the warning is the one the machine's own default shows, once.
   const fullAccessWarning = useFullAccessWarning("machine");
   const [threads, setThreads] = useState<"own" | "project">(scope?.threads ?? "own");
-  const [answers, setAnswers] = useState(scope?.tools.includes("answer_question") ?? false);
+  // Each opt-in tool starts unticked in a new grant; editing a grant shows the
+  // tools it already has.
+  const [optIn, setOptIn] = useState<ReadonlyArray<AgentGrantTool>>(
+    AGENT_GRANT_OPT_IN_TOOLS.filter((tool) => scope?.tools.includes(tool) === true),
+  );
   const [direct, setDirect] = useState(scope?.direct ?? false);
   const [days, setDays] = useState("30");
   const toggle = <T,>(values: ReadonlyArray<T>, value: T, on: boolean): ReadonlyArray<T> =>
@@ -561,7 +660,7 @@ function GrantForm(props: {
             modes,
             highestLevel: level,
             threads,
-            tools: AGENT_GRANT_TOOLS.filter((tool) => answers || tool !== "answer_question"),
+            tools: AGENT_GRANT_TOOLS.filter((tool) => optIn.includes(tool) || !isOptInTool(tool)),
             ...(scope?.models === undefined ? {} : { models: scope.models }),
             limits: scope?.limits ?? DEFAULT_AGENT_GRANT_LIMITS,
             direct,
@@ -631,13 +730,15 @@ function GrantForm(props: {
           value={threads}
         />
       </OctantField>
-      <label className="host-settings__controls">
-        <OctantCheckbox
-          checked={answers}
-          onChange={(event) => setAnswers(event.currentTarget.checked)}
-        />
-        Let it answer its threads' questions
-      </label>
+      {AGENT_GRANT_OPT_IN_TOOLS.map((tool) => (
+        <label className="host-settings__controls" key={tool}>
+          <OctantCheckbox
+            checked={optIn.includes(tool)}
+            onChange={(event) => setOptIn(toggle(optIn, tool, event.currentTarget.checked))}
+          />
+          {OPT_IN_TOOL_LABELS[tool]}
+        </label>
+      ))}
       <label className="host-settings__controls">
         <OctantCheckbox
           checked={direct}
@@ -675,7 +776,12 @@ function GrantForm(props: {
   );
 }
 
-function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone: () => void }) {
+function OneTimeCredentials(props: {
+  readonly oneTime: OneTime;
+  readonly busy: boolean;
+  readonly onDone: () => void;
+  readonly onSignIn?: () => void;
+}) {
   const id = useId();
   const [copiedField, setCopiedField] = useState<"code" | "direct">();
   const { connectionCode, directKey } = props.oneTime;
@@ -743,6 +849,17 @@ function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone:
         </OctantField>
       )}
       <div className="host-settings__controls">
+        {props.onSignIn === undefined ? null : (
+          <OctantButton
+            disabled={props.busy}
+            onClick={props.onSignIn}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Sign in an app
+          </OctantButton>
+        )}
         <OctantButton onClick={props.onDone} size="sm" type="button" variant="secondary">
           Done
         </OctantButton>

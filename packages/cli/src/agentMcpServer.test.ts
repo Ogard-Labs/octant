@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as agentHost from "./agentHost";
 import * as agentThreads from "./agentThread";
 import {
   agentToolList,
@@ -144,6 +145,20 @@ function host(
           return { status: 201, body: { receiptId: "receipt-1" } };
         }
         if (request.path === "/api/projects/commands") return { status: 200, body: {} };
+        if (request.path === "/api/code/commands") {
+          const command = request.body as { providerInstanceId?: string; modelId?: string };
+          return {
+            status: 200,
+            body: {
+              kind: "thread-updated",
+              thread: {
+                id: threadId,
+                providerInstanceId: command.providerInstanceId,
+                modelId: command.modelId,
+              },
+            },
+          };
+        }
         return { status: 404, body: { message: `Unexpected ${request.method} ${request.path}` } };
       },
       close: async () => {
@@ -644,6 +659,113 @@ describe("octant agent mcp", () => {
 
     expect(read.value?.["waitingIncomplete"]).toContain("could not list everything");
     expect((await server.call("list_waiting", {})).isError).toBe(true);
+    await server.end();
+  });
+});
+
+describe("octant agent mcp managing a thread", () => {
+  const managing = (allowed: (id: string) => boolean): AgentToolPolicy => ({
+    tools: new Set(["archive_thread", "set_thread_model"]),
+    projectAllowed: () => true,
+    threadAllowed: allowed,
+    defaultAccess: "ask-first",
+    allowsFullAccess: false,
+    beforeTurn: async () => ({ kind: "admitted", release: () => undefined }),
+  });
+  const call = (
+    fake: ReturnType<typeof host>,
+    tool: string,
+    args: Record<string, unknown>,
+    policy: AgentToolPolicy | undefined,
+  ) =>
+    callAgentTool(tool, args, {
+      openSession: fake.openSession,
+      signal: new AbortController().signal,
+      pollIntervalMs: 1,
+      ...(policy === undefined ? {} : { policy }),
+    });
+  const commands = (fake: ReturnType<typeof host>) =>
+    fake.seen.filter((request) => request.path === "/api/code/commands");
+
+  it("archive_thread archives only the grant's own threads", async () => {
+    const fake = host();
+    vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValue({
+      kind: "opened",
+      mode: "code",
+    });
+    vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue(thread("code").port);
+    const policy = managing((id) => id === threadId);
+
+    const stranger = await call(fake, "archive_thread", { threadId: "someone-elses" }, policy);
+    expect(stranger.isError).toBe(true);
+    expect(stranger.value).toContain("not in this agent's grant");
+    expect(commands(fake)).toEqual([]);
+
+    const own = await call(fake, "archive_thread", { threadId }, policy);
+    expect(own.isError).toBe(false);
+    expect(own.value).toMatchObject({ threadId, archived: true });
+    expect(commands(fake).map((request) => request.body)).toEqual([
+      { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 1, lifecycle: "archived" },
+    ]);
+  });
+
+  it("set_thread_model sets the model for the thread's next turn", async () => {
+    const fake = host();
+    vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValue({
+      kind: "opened",
+      mode: "code",
+    });
+    vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue(thread("code").port);
+    vi.spyOn(agentHost, "listAgentModels").mockResolvedValue([
+      {
+        instanceId: "instance-b",
+        endpoint: "Endpoint",
+        modelId: "model-b",
+        displayName: "Model B",
+        contextLimit: undefined,
+      },
+    ]);
+    const policy = managing(() => true);
+
+    const unknown = await call(fake, "set_thread_model", { threadId, model: "nope" }, policy);
+    expect(unknown.isError).toBe(true);
+    expect(unknown.value).toContain("Endpoint/model-b");
+    expect(commands(fake)).toEqual([]);
+
+    const changed = await call(fake, "set_thread_model", { threadId, model: "model-b" }, policy);
+    expect(changed.isError).toBe(false);
+    expect(changed.value).toMatchObject({ threadId, model: "Endpoint/model-b" });
+    expect(commands(fake).map((request) => request.body)).toEqual([
+      {
+        kind: "change-code-thread-provider",
+        threadId,
+        expectedVersion: 1,
+        providerInstanceId: "instance-b",
+        modelId: "model-b",
+      },
+    ]);
+  });
+
+  it("lists archive_thread and set_thread_model when the grant allows them, and not otherwise", async () => {
+    const names = (policy: AgentToolPolicy | undefined) =>
+      agentToolList(policy).map((tool) => tool["name"]);
+    expect(names(managing(() => true))).toEqual(["archive_thread", "set_thread_model"]);
+    expect(names({ ...managing(() => true), tools: new Set(["read_thread"]) })).toEqual([
+      "read_thread",
+    ]);
+    const refused = await call(
+      host(),
+      "archive_thread",
+      { threadId },
+      { ...managing(() => true), tools: new Set(["read_thread"]) },
+    );
+    expect(refused.value).toContain("grant does not include archive_thread");
+
+    const server = serve(host());
+    const listed = await server.request("tools/list");
+    expect(
+      (listed["result"] as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name),
+    ).toEqual(expect.arrayContaining(["archive_thread", "set_thread_model"]));
     await server.end();
   });
 });

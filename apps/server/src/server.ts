@@ -1,3 +1,4 @@
+import { AGENT_OAUTH_ROUTES } from "@octant/contracts/agent-access";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
 import type {
@@ -4090,6 +4091,9 @@ export function startOctantServer(
               { segments: ["shield"], handle: memberInstallRoutes },
               { segments: ["desktop"], handle: agentAccessAdministrationRoutes },
               { segments: ["agent-access"], handle: agentAccessLoopbackRoutes },
+              // OAuth sign-in for the agent endpoint lives outside `/api`; each
+              // path is its own segment.
+              { segments: Object.values(AGENT_OAUTH_ROUTES), handle: agentAccessLoopbackRoutes },
               { segments: ["desktop"], handle: personQuitRoutes },
               { segments: ["desktop"], handle: desktopAgentWorkRoutes },
               { segments: ["desktop"], handle: desktopHostUpdateRoutes },

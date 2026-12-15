@@ -3219,6 +3219,40 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 134,
+    name: "create_agent_access_oauth_connection_store",
+    // Apps signed in to an agent grant with OAuth, beside the direct keys'
+    // hashes. A store, not a projection: the token hashes are in no event.
+    // The registration (name and return addresses) is kept with the sign-in
+    // that used it, so the app need not register again while signed in.
+    sql: `
+      CREATE TABLE agent_access_oauth_connection_store (
+        connection_id TEXT PRIMARY KEY CHECK(length(connection_id) = 32),
+        grant_id TEXT NOT NULL CHECK(length(grant_id) = 36),
+        generation INTEGER NOT NULL CHECK(generation >= 1),
+        client_id TEXT NOT NULL CHECK(length(client_id) = 32),
+        client_name TEXT NOT NULL CHECK(length(client_name) BETWEEN 1 AND 80),
+        redirect_uris_json TEXT NOT NULL CHECK(json_valid(redirect_uris_json)),
+        return_address TEXT NOT NULL CHECK(length(return_address) > 0),
+        origin TEXT NOT NULL CHECK(length(origin) > 0),
+        origin_kind TEXT NOT NULL CHECK(origin_kind IN ('this-computer', 'tailscale')),
+        salt TEXT NOT NULL CHECK(length(salt) = 32),
+        hash TEXT NOT NULL CHECK(length(hash) = 64),
+        signed_in_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        last_used_at TEXT,
+        last_source_class TEXT CHECK(
+          last_source_class IS NULL OR
+          last_source_class IN ('loopback', 'lan-private', 'tailscale')
+        )
+      ) STRICT;
+      CREATE INDEX agent_access_oauth_connection_grant_idx
+        ON agent_access_oauth_connection_store(grant_id);
+      CREATE INDEX agent_access_oauth_connection_client_idx
+        ON agent_access_oauth_connection_store(client_id);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {
