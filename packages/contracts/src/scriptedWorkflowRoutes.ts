@@ -189,7 +189,10 @@ const FileStatus = Schema.Union([
     digest: ScriptedWorkflowDigest,
     bytes: NonNegativeInt,
   }),
-  Schema.Struct({ status: Schema.Literals(["missing", "link", "too-large", "unreadable"]) }),
+  /** `invalid-text`: the file holds a control character other than tab, line feed or carriage return. */
+  Schema.Struct({
+    status: Schema.Literals(["missing", "link", "too-large", "unreadable", "invalid-text"]),
+  }),
 ]);
 
 export const ScriptedWorkflowRouteDefinitionSummary = Schema.Struct({
@@ -244,6 +247,11 @@ export const ScriptedWorkflowRouteDefinitionAnswer = Schema.Union([
         digest: ScriptedWorkflowDigest,
       }),
       Schema.Struct({ status: Schema.Literal("invalid"), message: Schema.String }),
+      /** The narrow rule found a secret, so the file was never handed to a worker. */
+      Schema.Struct({
+        status: Schema.Literal("withheld"),
+        reason: Schema.Literal("source-contains-secret"),
+      }),
       Schema.Struct({
         status: Schema.Literal("not-described"),
         reason: Schema.Literals(["workflows-off", "unsupported-platform", "runtime-unavailable"]),
@@ -284,7 +292,7 @@ export const ScriptedWorkflowRouteDefinitionAnswer = Schema.Union([
       }),
     ]),
   }),
-  /** The file cannot be shown: missing, a link, too large or unreadable. */
+  /** The file cannot be shown: missing, a link, too large, unreadable or not text. */
   Schema.Struct({
     status: Schema.Literals([
       "project-unavailable",
@@ -295,6 +303,7 @@ export const ScriptedWorkflowRouteDefinitionAnswer = Schema.Union([
       "file-link",
       "file-too-large",
       "file-unreadable",
+      "file-invalid-text",
     ]),
   }),
 ]);

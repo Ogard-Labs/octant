@@ -316,6 +316,47 @@ describe("workflow routes", () => {
     });
   });
 
+  it("lists a file holding a control character as not text, and shows a file holding a secret as withheld", async () => {
+    const f = newFixture();
+    const folder = join(f.root, ".octant", "workflows");
+    writeFileSync(join(folder, "controls.ts"), `${SOURCE}\u0001\n`);
+    writeFileSync(
+      join(folder, "secret.ts"),
+      `${SOURCE}const key = "sk-${"AbCdEfGh12345678".repeat(2)}";\n`,
+    );
+
+    const definitions = decodeAnswer.definitions(
+      await answerOf(await f.route(windowRequest(`definitions?projectId=${PROJECT_ID}`))),
+    );
+    expect(definitions).toMatchObject({
+      status: "page",
+      items: [
+        { name: "controls", file: { status: "invalid-text" } },
+        { name: "secret", file: { status: "present" } },
+        { name: "triage", file: { status: "present" } },
+      ],
+    });
+
+    const controls = decodeAnswer.definition(
+      await answerOf(
+        await f.route(windowRequest(`definition?projectId=${PROJECT_ID}&name=controls`)),
+      ),
+    );
+    expect(controls).toEqual({ status: "file-invalid-text" });
+
+    const secret = decodeAnswer.definition(
+      await answerOf(
+        await f.route(windowRequest(`definition?projectId=${PROJECT_ID}&name=secret`)),
+      ),
+    );
+    expect(secret).toMatchObject({
+      status: "found",
+      redactionChanged: true,
+      declaration: { status: "withheld", reason: "source-contains-secret" },
+    });
+    expect(secret.status === "found" && secret.source).not.toContain("sk-");
+  });
+
   it("sends each command kind to the service with what the sheet carried", async () => {
     const f = newFixture();
     const runId = await pausedRun(f);

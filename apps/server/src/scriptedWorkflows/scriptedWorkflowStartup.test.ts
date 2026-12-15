@@ -134,7 +134,7 @@ describe("the engine a host builds for itself", () => {
     expect(launches).not.toHaveBeenCalled();
   });
 
-  it("starts no worker once the host stopped, even for a recovery that was already under way", async () => {
+  it("starts no worker once the host stopped, even when a recovery already under way asks for one", async () => {
     const build = engineModule.createScriptedWorkflowEngine;
     const engines: engineModule.ScriptedWorkflowEngine[] = [];
     vi.spyOn(engineModule, "createScriptedWorkflowEngine").mockImplementation((...args) => {
