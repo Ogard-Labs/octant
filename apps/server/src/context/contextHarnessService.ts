@@ -1278,8 +1278,15 @@ export class ContextHarnessService {
     if (held === undefined) return { kind: "none" };
     if (held === "preparing") return { kind: "preparing" };
     this.#preparations.delete(key);
-    if (!held.stillWanted()) return { kind: "discarded" };
-    const record = this.#commitPrepared(subject, held, facts);
+    let record: ContextCompactionRecord | undefined;
+    try {
+      if (!held.stillWanted()) return { kind: "discarded" };
+      record = this.#commitPrepared(subject, held, facts);
+    } catch {
+      // The turn being built must not fail for a summary nobody waited for;
+      // whatever could not be read or journaled leaves it uncompacted.
+      return { kind: "discarded" };
+    }
     if (record === undefined) return { kind: "discarded" };
     held.committed?.(record);
     return { kind: "committed", record };
