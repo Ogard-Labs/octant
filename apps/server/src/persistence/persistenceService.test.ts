@@ -251,6 +251,70 @@ describe("PersistenceLive", () => {
     expect(counts.afterFresh).toBe(counts.afterStartup + 1);
   });
 
+  it("a fresh status, host diagnostics and a verified backup carry on when the search views cannot flush", async () => {
+    const directory = temporaryDirectory();
+    let refusing = false;
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          refusing = true;
+          persistence.journal.append({
+            aggregate: { aggregateType: "thread-message-steering", aggregateId: randomUUID() },
+            expectedVersion: 0,
+            events: [
+              {
+                eventId: randomUUID(),
+                eventName: "thread.message-steered@1",
+                eventVersion: 1,
+                correlationId: randomUUID(),
+                actor: { kind: "system", actorId: randomUUID() },
+                occurredAt: now,
+                payload: {
+                  kind: "thread-message-steered",
+                  mode: "code",
+                  threadId: randomUUID(),
+                  turnKey: randomUUID(),
+                  messageId: randomUUID(),
+                  body: "not searchable yet",
+                  steeredAt: now,
+                },
+              },
+            ],
+          });
+          const fresh = persistence.status({ fresh: true });
+          const inspected = yield* Effect.promise(() => persistence.inspectStatus());
+          const backup = yield* Effect.promise(() => persistence.createVerifiedBackup("manual"));
+          refusing = false;
+          return { fresh, inspected, backup };
+        }).pipe(
+          Effect.provide(
+            makePersistenceLive({
+              dataDirectory: directory,
+              clock: () => now,
+              openConnection: (path) => {
+                const connection = openSqlite(path);
+                return {
+                  ...connection,
+                  exec: (sql) => {
+                    if (refusing && sql.startsWith("SAVEPOINT octant_batched_view")) {
+                      throw Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
+                    }
+                    connection.exec(sql);
+                  },
+                };
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+    // The lag shows as pending views; the next start's catch-up applies it.
+    expect(outcome.fresh.pendingDerivedViews).toContain("thread-search");
+    expect(outcome.inspected.pendingDerivedViews).toContain("thread-search");
+    expect(outcome.backup.journalHead).toBeGreaterThan(0);
+  });
+
   it("migrates and catches up projections before reporting ready", async () => {
     const directory = temporaryDirectory();
     const seeded = openSqlite(join(directory, "octant.sqlite3"));

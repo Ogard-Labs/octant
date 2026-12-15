@@ -818,6 +818,16 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       databasePath: store.databasePath,
       ...(windows === undefined ? {} : { platform: "win32" as const }),
     });
+    // A status, host diagnostics and a backup report the search views' lag
+    // (`pendingDerivedViews`) rather than refuse over it: the flush retries on
+    // its own, and the next start's catch-up applies what it could not.
+    const flushDerivedViewsForDiagnostics = () => {
+      try {
+        journal.flushDerivedViews();
+      } catch {
+        // The lag shows in the status this flush was for.
+      }
+    };
     const createVerifiedBackupNow = async (label: string) => {
       if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
         throw new StoreBackupFailed({ operation: "create" });
@@ -850,8 +860,9 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       storeWorker,
       createVerifiedBackup: (label) => {
         const backup = earlierBackups.then(() => {
-          // The copy then holds no derived view behind its own journal.
-          journal.flushDerivedViews();
+          // The copy then holds no derived view behind its own journal; when
+          // the flush fails, the next start's catch-up applies the copy's lag.
+          flushDerivedViewsForDiagnostics();
           return createVerifiedBackupNow(label);
         });
         earlierBackups = backup.catch(() => undefined);
@@ -958,13 +969,13 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readProfilesForScope(connection, scopeKind, scopeRef),
       status: (statusOptions) => {
         if (statusOptions?.fresh === true) {
-          journal.flushDerivedViews();
+          flushDerivedViewsForDiagnostics();
           inspectedStatus = databaseStatus({ connection, journal, projections });
         }
         return inspectedStatus;
       },
       inspectStatus: async () => {
-        journal.flushDerivedViews();
+        flushDerivedViewsForDiagnostics();
         const [check, compatibility] = await Promise.all([
           storeWorker.run({ kind: "integrity-check", check: "full" }),
           journal.inspectCompatibilityYielding(),
