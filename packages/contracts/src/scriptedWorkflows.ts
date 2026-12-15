@@ -467,6 +467,17 @@ export const ScriptedWorkflowRunStarted = Schema.Struct({
   input: boundedJson(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES, "A run's input"),
   requestDigest: ScriptedWorkflowDigest,
   outsideContent: Schema.optional(ScriptedWorkflowOutsideContentSource),
+  /**
+   * A child run only: the approval it runs under when its level is below its
+   * reviewed maximum. It is stored apart from the revision, so the fence
+   * compares the child with the level it actually runs at.
+   */
+  attenuated: Schema.optional(
+    Schema.Struct({
+      snapshot: ScriptedWorkflowApprovalSnapshot,
+      factsDigest: ScriptedWorkflowDigest,
+    }),
+  ),
 });
 export type ScriptedWorkflowRunStarted = typeof ScriptedWorkflowRunStarted.Type;
 
@@ -503,6 +514,61 @@ export const ScriptedWorkflowAgentRequest = Schema.Struct({
   timeoutMs: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_SCRIPTED_WORKFLOW_DURATION_MS)),
 });
 export type ScriptedWorkflowAgentRequest = typeof ScriptedWorkflowAgentRequest.Type;
+
+const ScriptedWorkflowTimeoutMs = PositiveInt.check(
+  Schema.isLessThanOrEqualTo(MAX_SCRIPTED_WORKFLOW_DURATION_MS),
+);
+
+/** One choice of a question, after the script's plain-string form is expanded. */
+export const ScriptedWorkflowAskChoice = Schema.Struct({
+  value: boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES, "A choice value"),
+  label: Schema.optional(boundedText(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES, "A choice label")),
+  description: Schema.optional(boundedText(KIB, "A choice description")),
+  requireReason: Schema.optional(Schema.Boolean),
+});
+export type ScriptedWorkflowAskChoice = typeof ScriptedWorkflowAskChoice.Type;
+
+/** A question step's journaled request. Choice values are unique; the host checks that. */
+export const ScriptedWorkflowAskRequest = Schema.Struct({
+  title: boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES, "A question title"),
+  detail: Schema.optional(boundedText(8 * KIB, "A question detail")),
+  choices: Schema.Array(ScriptedWorkflowAskChoice).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(8),
+  ),
+  links: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        label: boundedText(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES, "A link label"),
+        url: boundedText(MAX_SCRIPTED_WORKFLOW_URL_BYTES, "A link"),
+      }),
+    ).check(Schema.isMaxLength(5)),
+  ),
+  timeoutMs: Schema.optional(ScriptedWorkflowTimeoutMs),
+});
+export type ScriptedWorkflowAskRequest = typeof ScriptedWorkflowAskRequest.Type;
+
+/** A signal wait's journaled request. */
+export const ScriptedWorkflowSignalWaitRequest = Schema.Struct({
+  signal: Schema.Literal(true),
+  timeoutMs: Schema.optional(ScriptedWorkflowTimeoutMs),
+});
+export type ScriptedWorkflowSignalWaitRequest = typeof ScriptedWorkflowSignalWaitRequest.Type;
+
+/** A thread wait's journaled request. Its baseline lives in `step-requested`, not here. */
+export const ScriptedWorkflowThreadWaitRequest = Schema.Struct({
+  thread: ScriptedWorkflowThreadRef,
+  until: Schema.Literals(["turn-finished", "done"]),
+  timeoutMs: Schema.optional(ScriptedWorkflowTimeoutMs),
+});
+export type ScriptedWorkflowThreadWaitRequest = typeof ScriptedWorkflowThreadWaitRequest.Type;
+
+/** A start step's journaled request: the child's name and its input. */
+export const ScriptedWorkflowStartRequest = Schema.Struct({
+  workflow: ScriptedWorkflowName,
+  input: boundedJson(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES, "A child's input"),
+});
+export type ScriptedWorkflowStartRequest = typeof ScriptedWorkflowStartRequest.Type;
 
 export const ScriptedWorkflowStepRequested = Schema.Struct({
   runId: ScriptedWorkflowRunId,
@@ -705,6 +771,8 @@ export const ScriptedWorkflowAttemptAuthorized = Schema.Struct({
   attempt: PositiveInt,
   kind: Schema.Literals(["retry", "run-again"]),
   deadline: Schema.optional(UtcTimestamp),
+  /** A thread wait's fresh baseline: every newly armed attempt counts finishes from its own arming. */
+  baseline: Schema.optional(ScriptedWorkflowWaitBaseline),
 });
 export type ScriptedWorkflowAttemptAuthorized = typeof ScriptedWorkflowAttemptAuthorized.Type;
 
@@ -751,7 +819,8 @@ export const ScriptedWorkflowReceiptRecorded = Schema.Struct({
   scope: ScriptedWorkflowIdText,
   id: ScriptedWorkflowKey,
   kind: ScriptedWorkflowIdText,
-  principal: ScriptedWorkflowPrincipal,
+  /** An agent's signal has no person behind it. */
+  principal: Schema.Union([ScriptedWorkflowPrincipal, ScriptedWorkflowBy]),
   target: ScriptedWorkflowReceiptTarget,
   valueDigest: ScriptedWorkflowDigest,
   projectId: ProjectId,
@@ -798,6 +867,10 @@ export const decodeScriptedWorkflowThreadLinkRecorded = strict(ScriptedWorkflowT
 export const decodeScriptedWorkflowReceiptRecorded = strict(ScriptedWorkflowReceiptRecorded);
 export const decodeScriptedWorkflowTurnReleased = strict(ScriptedWorkflowTurnReleased);
 export const decodeScriptedWorkflowAgentRequest = strict(ScriptedWorkflowAgentRequest);
+export const decodeScriptedWorkflowAskRequest = strict(ScriptedWorkflowAskRequest);
+export const decodeScriptedWorkflowSignalWaitRequest = strict(ScriptedWorkflowSignalWaitRequest);
+export const decodeScriptedWorkflowThreadWaitRequest = strict(ScriptedWorkflowThreadWaitRequest);
+export const decodeScriptedWorkflowStartRequest = strict(ScriptedWorkflowStartRequest);
 
 /** Every run event, by its journal name, with its payload schema. */
 export const SCRIPTED_WORKFLOW_RUN_EVENTS = {

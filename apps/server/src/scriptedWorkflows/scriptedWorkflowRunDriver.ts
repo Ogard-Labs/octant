@@ -23,6 +23,7 @@ import {
   scriptedWorkflowJsonBytes,
   type ScriptedWorkflowAgentRequest,
   type ScriptedWorkflowApprovalSnapshot,
+  type ScriptedWorkflowBy,
   type ScriptedWorkflowCall,
   type ScriptedWorkflowHostMessage,
   type ScriptedWorkflowLaunchIdentity,
@@ -3251,12 +3252,13 @@ function utf8Bytes(text: string): number {
 }
 
 export function isSamePrincipal(
-  a: ScriptedWorkflowPrincipal,
-  b: ScriptedWorkflowPrincipal,
+  a: ScriptedWorkflowPrincipal | ScriptedWorkflowBy,
+  b: ScriptedWorkflowPrincipal | ScriptedWorkflowBy,
 ): boolean {
   if (a.kind !== b.kind) return false;
   return (
     a.kind === "local-user" ||
+    a.kind === "agent" ||
     (b.kind === "remote-device" && String(a.deviceId) === String(b.deviceId))
   );
 }

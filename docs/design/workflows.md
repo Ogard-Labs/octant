@@ -94,6 +94,27 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   journals `step-requested` with the whole redacted request (see
   [Redaction](#redaction)). Every launch uses
   that journaled request, never live arguments, so recovery needs no worker.
+- **Fields a question, a wait and a child run add.**
+  - `step-requested` carries a thread wait's `baseline` (the thread's latest
+    finished turn id and the arming time). `attempt-authorized` carries a fresh
+    `baseline` for every retried attempt, so each attempt counts finishes from
+    its own arming.
+  - `started` carries `attenuated` (`snapshot` and `factsDigest`) for a child
+    run only. It is the approval the child runs under when its level is below
+    its reviewed maximum, kept apart from the revision, and it is the run's
+    approved snapshot until a reauthorization replaces it.
+  - `step-settled` carries `answer`, `closedBy`, `signal` and `finishedAt`. A
+    question or wait that timed out gives the script `null` (a `.try` wait gives
+    `{ ok: true, value: null }`). A `start` step's result is read from the
+    child's own `run-ended` (`{ outcome: "completed", value }`, or `{ outcome,
+reason }`), never copied from the step's settlement.
+  - A receipt's `principal` is a person's principal, or `{ kind: "agent" }` for
+    an agent's signal. A signal names its wait by `<seq>:<attempt>`.
+  - A thread wait settles by the thread-finish rule: only completed turns
+    count, a finish at or after the arming time counts, the baseline turn never
+    does, and there are no idle-time gates. A thread that was archived, moved or
+    deleted fails the wait with Retry offered; a purged thread offers Cancel
+    only.
 - **Event identity comes from aggregate and version.** An event's id is derived
   from its aggregate type, aggregate id and the version it lands at. Every legal
   event, such as a second claim, a second pause or a repeated label, lands at a new
