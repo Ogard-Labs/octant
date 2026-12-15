@@ -2957,6 +2957,30 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     rendererNavigationWebContents(window),
     rendererNavigationPolicyOptions(),
   );
+  // The window's own close and crash handling arrive with `prepare` below,
+  // after the host has started. Until then a window the person closes ends
+  // this opening at once, so a Dock click afterwards opens a new window rather
+  // than joining one that is gone; and a page that dies is reloaded, still
+  // held, under the budget a later crash is recovered by, so registration never
+  // hands authority to a dead page.
+  let endedWhileStarting = false;
+  let endStarting = (): void => undefined;
+  const startEnded = new Promise<"ended">((resolveEnded) => {
+    endStarting = () => {
+      endedWhileStarting = true;
+      resolveEnded("ended");
+    };
+  });
+  const goneWhileStarting = (
+    _event: Electron.Event,
+    details: Electron.RenderProcessGoneDetails,
+  ): void => {
+    if (window.isDestroyed()) return;
+    if (admitsRendererRecovery(details.reason)) window.webContents.reload();
+    else window.destroy();
+  };
+  window.once("closed", endStarting);
+  window.webContents.on("render-process-gone", goneWhileStarting);
   // Shown at its first paint, which the renderer makes with the remembered
   // theme already applied, so the window opens while the host still starts.
   // Background services talk to the host, so they also wait for registration.
@@ -2980,9 +3004,9 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     : window.loadFile(resolve(root, "apps/web/dist/index.html"));
   void loaded.catch(() => undefined);
 
-  let admission: Awaited<typeof hostAdmission>;
+  let admission: Awaited<typeof hostAdmission> | "ended";
   try {
-    admission = await hostAdmission;
+    admission = await Promise.race([hostAdmission, startEnded]);
   } catch (error) {
     // The renderer shows that the start failed; the fatal-startup path owns
     // the explanation and the window's end. A request already withdrawn has
@@ -2992,7 +3016,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     if (!stillRequested() && !window.isDestroyed()) window.destroy();
     throw error;
   }
-  if (admission.status === "closing" || window.isDestroyed()) {
+  if (admission === "ended" || admission.status === "closing" || window.isDestroyed()) {
     stableWindowCapability = undefined;
     settleLaunchWindow(webContentsId, undefined);
     if (!window.isDestroyed()) window.destroy();
@@ -3051,6 +3075,8 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       return window;
     },
     prepare: (window, closeAuthority) => {
+      window.off("closed", endStarting);
+      window.webContents.off("render-process-gone", goneWhileStarting);
       installNativeEditingMenus(window);
       mainWindow = window;
       projectRootPicker = createProjectRootPicker<BrowserWindow>({
@@ -3343,12 +3369,20 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       if (!window.isDestroyed()) window.destroy();
     },
   });
-  await opened.catch((error: unknown) => {
-    stableWindowCapability = undefined;
-    settleLaunchWindow(webContentsId, undefined);
-    if (!window.isDestroyed()) window.destroy();
-    throw error;
-  });
+  const prepared = await opened.then(
+    () => true,
+    (error: unknown) => {
+      stableWindowCapability = undefined;
+      settleLaunchWindow(webContentsId, undefined);
+      // Closed, or ended after its page died, while its authority was being
+      // registered: the opening ends as quietly as one closed earlier, not as
+      // a failed start.
+      if (endedWhileStarting) return false;
+      if (!window.isDestroyed()) window.destroy();
+      throw error;
+    },
+  );
+  if (!prepared) return;
   // Released only after the authority is registered and the window is known
   // to its IPC handlers, so the renderer's first request finds both.
   settleLaunchWindow(webContentsId, serverUrl);
@@ -6708,10 +6742,8 @@ export function shouldRecoverWindowAfterRendererExit(reason: string): boolean {
 const rendererRecoveryTimestamps: number[] = [];
 let pendingRendererRecoveries = 0;
 
-async function recoverWindowAfterRendererExit(
-  reason: string,
-  retireWindow: () => void,
-): Promise<void> {
+/** Whether a renderer exit may be recovered now; a recovery it admits counts against the budget. */
+function admitsRendererRecovery(reason: string): boolean {
   const now = Date.now();
   const recent = rendererRecoveryTimestamps.filter((at) => now - at <= 60_000);
   if (
@@ -6719,11 +6751,21 @@ async function recoverWindowAfterRendererExit(
     !desktopClientLifetime.localWindowAdmission()() ||
     recent.length >= 2
   ) {
-    retireWindow();
-    return;
+    return false;
   }
   rendererRecoveryTimestamps.length = 0;
   rendererRecoveryTimestamps.push(...recent, now);
+  return true;
+}
+
+async function recoverWindowAfterRendererExit(
+  reason: string,
+  retireWindow: () => void,
+): Promise<void> {
+  if (!admitsRendererRecovery(reason)) {
+    retireWindow();
+    return;
+  }
   // Destroying the last window emits window-all-closed synchronously. Retain
   // this recovery before destroying it, through the replacement's preparation;
   // explicit quit still goes through the normal lifetime/admission checks.

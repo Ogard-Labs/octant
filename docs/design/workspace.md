@@ -3001,8 +3001,13 @@ bridge request, the main process cancels every HTTP and WebSocket request the
 window starts (other than to a development page's own server), and the renderer has no address to send to. Registration
 releases the window with the host address and the renderer then draws the app;
 a host that never starts, or a registration that fails, refuses the held
-requests and the renderer shows the start failure, having sent nothing. Once
-the host runs, Electron preconnects the renderer's loopback origin beside the
+requests and the renderer shows the start failure, having sent nothing. Closing
+the held window ends its opening there and then, so a Dock click afterwards
+opens a new window instead of waiting on the one that was closed. A held page
+whose renderer dies is reloaded, still held, under the same budget as a later
+renderer crash (two in a minute); past that budget the window closes, so a dead
+page is never registered. Once the host runs, Electron preconnects the
+renderer's loopback origin beside the
 registration. Menu-bar activity and fleet refresh start once the window is both
 shown and registered, instead of delaying first paint. A window opened after
 the host runs is registered before it is built.
