@@ -17,6 +17,7 @@ import {
   decodeProviderSessionId,
   decodeWindowId,
   type ContextCompactionRefusalReason,
+  type CommittedAppend,
   type ContextSubjectRef,
   type WindowId,
   type ProjectProviderPolicy,
@@ -48,6 +49,7 @@ import { verifyDatabase } from "../persistence/recovery";
 import { openSqlite } from "../persistence/sqlitePort";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { SpendCeilingService } from "../spendCeilingService";
+import { threadsFinishedBy } from "../threadArchiveWatch";
 
 const now = "2026-07-18T21:00:00.000Z";
 const providerInstanceId = decodeProviderInstanceId("82000000-0000-4000-8000-000000000001");
@@ -1140,6 +1142,63 @@ describe("compacting a host-planned thread in the background", () => {
     // Once written, it is still there for the request after.
     expect(nextRequest(world)).toMatchObject({ kind: "committed" });
     world.close();
+  });
+
+  it("drops a prepared summary when its thread is done or archived", async () => {
+    const workSubject = decodeContextSubjectRef({
+      aggregateType: "work-thread",
+      aggregateId: "82000000-0000-4000-8000-0000000000f1",
+    });
+    const append = (ref: ContextSubjectRef, eventName: string, payload: unknown): CommittedAppend =>
+      ({
+        events: [{ ...ref, eventName, payload }],
+      }) as unknown as CommittedAppend;
+    const archived = append(subject, "chat.thread-updated@1", {
+      kind: "thread-updated",
+      thread: { id: threadId, lifecycle: "archived" },
+    });
+    const finish = (world: World, committed: CommittedAppend) => {
+      for (const finished of threadsFinishedBy(committed)) {
+        world.harness.discardPreparation(finished);
+      }
+    };
+
+    // Archived once the summary waits for the next request: it is gone at
+    // once, and the request it cost stays on the ledger.
+    const held = createWorld();
+    planSession(held);
+    held.service.prepare(command(), cause);
+    await held.service.settled();
+    finish(held, archived);
+    expect(nextRequest(held)).toEqual({ kind: "none" });
+    expect(reportedCompactionUsage(held.fixture.connection)).toEqual([
+      { input_tokens: 40, output_tokens: 12 },
+    ]);
+    held.close();
+
+    // Archived while it is still being written: it is never held.
+    const writing: World = createWorld({ onSend: () => finish(writing, archived) });
+    planSession(writing);
+    writing.service.prepare(command(), cause);
+    await writing.service.settled();
+    expect(nextRequest(writing)).toEqual({ kind: "none" });
+    expect(reportedCompactionUsage(writing.fixture.connection)).toEqual([
+      { input_tokens: 40, output_tokens: 12 },
+    ]);
+    writing.close();
+
+    // A Work thread marked Done frees its slot the same way.
+    const done = createWorld();
+    expect(done.harness.beginPreparation(workSubject)).toBe(true);
+    finish(
+      done,
+      append(workSubject, "work.thread-completion-confirmed@1", {
+        kind: "thread-completion-confirmed",
+        thread: { id: workSubject.aggregateId, lifecycle: "active" },
+      }),
+    );
+    expect(done.harness.beginPreparation(workSubject)).toBe(true);
+    done.close();
   });
 
   it("reserves a background preparation against the spend ceiling and prepares nothing when the ceiling refuses", async () => {

@@ -327,7 +327,8 @@ each earlier summary and message it covers, by source, with its text and
 whether it may be summarized, and commits at the thread's next request only if
 the conversation still begins with exactly that prefix on the same provider
 and model. New entries after the prefix leave it valid; a pin, an exclusion,
-an edit or a rewind inside it discards it
+an edit or a rewind inside it discards it, and so does the thread being
+archived, deleted or marked Done
 ([Automatic compaction](automatic-compaction.md#background-compaction)).
 
 _Authority._ Compaction is a command on the thread, not a tool call, and the

@@ -651,14 +651,13 @@ export class SessionCompactionService {
         reportedUsage: () => usage,
       });
       if (result.kind !== "prepared") return;
-      harness.holdPreparation(subject, {
+      held = harness.holdPreparation(subject, {
         compactionId: command.compactionId,
         cause,
         prepared: result.prepared,
         stillWanted: () => this.#preparationWanted(run, threadId),
         committed: () => this.#announceSettled(command, threads),
       });
-      held = true;
     } catch {
       // A summary that could not be written leaves the thread as it was; the
       // rule's next crossing, or the person, can still compact it.

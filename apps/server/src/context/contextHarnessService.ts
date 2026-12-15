@@ -1245,9 +1245,16 @@ export class ContextHarnessService {
     return true;
   }
 
-  /** Keeps a finished background summary for the thread's next request. */
-  holdPreparation(subject: ContextSubjectRef, held: HeldPreparedCompaction): void {
-    this.#preparations.set(subjectKey(subject), held);
+  /**
+   * Keeps a finished background summary for the thread's next request, and
+   * says whether it did. A slot discarded while the summary was written (the
+   * thread was archived, deleted or marked Done) stays empty.
+   */
+  holdPreparation(subject: ContextSubjectRef, held: HeldPreparedCompaction): boolean {
+    const key = subjectKey(subject);
+    if (this.#preparations.get(key) !== "preparing") return false;
+    this.#preparations.set(key, held);
+    return true;
   }
 
   /** Forgets the thread's background summary, written or not. */
