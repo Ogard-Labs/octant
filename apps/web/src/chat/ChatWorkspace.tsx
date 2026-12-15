@@ -176,6 +176,7 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
@@ -802,6 +803,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   >(undefined);
   const queueSnapshot = messageQueue.snapshot;
   const returnCompaction = useComposerReturnCompaction();
+  // A compaction a rule started takes the message into the queue, which
+  // sends it when the compaction ends.
+  const compactionQueues = useComposerCompactionSend() === "queues";
   const refreshOpenThread = props.controller.refreshOpenThread;
   useEffect(() => {
     if (queueSnapshot === undefined) return;
@@ -1099,6 +1103,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const queueFollowUp =
     isSending ||
     tailWaiting ||
+    compactionQueues ||
     messageQueue.busy ||
     messageQueue.uncertain ||
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||

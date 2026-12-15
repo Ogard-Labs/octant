@@ -23,7 +23,10 @@ import {
   Suspense,
 } from "react";
 import { ArrowUp, Stop } from "../ui/icons";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import {
+  useComposerCompacting,
+  useComposerCompactionSend,
+} from "../context/composerContextMeterScope";
 import { returnCompactionNotice } from "../context/ReturnCompactionNotice";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { PickerGroup } from "@octant/domain";
@@ -278,9 +281,11 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       return next;
     });
   }, []);
-  // The host refuses a turn while the session compacts, so send waits too, and
-  // says why under the row.
+  // The host refuses a turn while the session compacts. A compaction the
+  // person asked for holds Send and says why under the row; one a rule
+  // started lets the message go to the queue.
   const compacting = useComposerCompacting();
+  const sendHeld = useComposerCompactionSend() === "holds";
   const returnCompaction = useComposerReturnCompaction();
   const compactingNoteId = useId();
   const regionFallbackId = useId();
@@ -404,7 +409,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const sendCell = (
     <ComposerSendCell
       actions={props.row.actions}
-      compactingNoteId={compacting ? compactingNoteId : undefined}
+      compactingNoteId={sendHeld ? compactingNoteId : undefined}
       dictate={props.row.dictate}
       saveDraft={
         props.stash?.newThreadDraft === undefined ? undefined : (

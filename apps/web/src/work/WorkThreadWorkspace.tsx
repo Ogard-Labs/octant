@@ -35,7 +35,7 @@ import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeCompo
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import {
@@ -1726,8 +1726,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     }
   }
   const turnSendPreference = useTurnSendPreference();
+  // A compaction a person asked for holds Send; one a rule started takes the
+  // message into the queue, which sends it when the compaction ends.
+  const compactionSend = useComposerCompactionSend();
   const queueFollowUp =
     turnRunning ||
+    compactionSend === "queues" ||
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||
     messageQueue.snapshot?.paused === true ||
     messageQueue.snapshot?.holdReason !== undefined;
@@ -2169,11 +2173,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       choose: fileMentions.choose,
     },
   });
-  const compacting = useComposerCompacting();
   const returnCompaction = useComposerReturnCompaction();
   const canSubmit =
     trimmed.length > 0 &&
-    !compacting &&
+    compactionSend !== "holds" &&
     !creating &&
     !atMenu.resolving &&
     !completionLocked &&

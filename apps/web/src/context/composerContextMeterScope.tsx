@@ -4,7 +4,7 @@ import type { ContextEntryId } from "@octant/contracts/context";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { CodeProviderLimit } from "@octant/contracts/code-operations";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import type { CompactionNames } from "./sessionCompactionPresentation";
+import { compactionStartedByRule, type CompactionNames } from "./sessionCompactionPresentation";
 import type { ContextControllerStatus } from "./useContextController";
 import type { SessionCompactionController } from "./useSessionCompaction";
 
@@ -189,12 +189,25 @@ export function useComposerContextMeterScope(): ComposerContextMeterScopeValue {
 
 /**
  * The host has a compaction running on the thread this composer writes to.
- * The host refuses a turn meanwhile; the composer holds send rather than
- * offering one it would refuse.
+ * Whether it holds Send is {@link useComposerCompactionSend}'s answer.
  */
 export function useComposerCompacting(): boolean {
   const scope = useComposerContextMeterScope();
   return (
     scope.visible && scope.compaction?.controller.state?.latestCompaction?.status === "running"
   );
+}
+
+/**
+ * What a running compaction does to Send. One the person asked for holds it,
+ * since the host refuses a turn meanwhile. One a rule started does not: the
+ * person never chose to wait, so the message goes to the thread's queue, which
+ * sends it when the compaction ends. No runtime takes input into its own
+ * compaction, so nothing is steered into it.
+ */
+export function useComposerCompactionSend(): "none" | "holds" | "queues" {
+  const scope = useComposerContextMeterScope();
+  const latest = scope.compaction?.controller.state?.latestCompaction;
+  if (!scope.visible || latest?.status !== "running") return "none";
+  return compactionStartedByRule(latest) ? "queues" : "holds";
 }

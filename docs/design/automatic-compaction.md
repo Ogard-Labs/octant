@@ -82,9 +82,10 @@ a session kept by the runtime. They share the quiet spell's compaction id, go
 through the same authority and spend checks as a requested compaction,
 preserve the originating Code window, and record the reason in the journal and
 timeline. An intervening compaction supersedes the cache attempt. The host
-never restarts missed cache timers or queues new user messages for these
-rules; only the person's own **Compact first** puts a message behind a
-compaction.
+never restarts missed cache timers, and a rule never holds a message back
+before its compaction starts. A message the person sends while one runs
+waits in the queue, as
+[Compacting a session by a rule](#compacting-a-session-by-a-rule) says.
 
 ## 1. Requirements
 
@@ -620,6 +621,9 @@ rule; files that cannot be read show the runtimes' defaults.
   shared one source, and every switch read the whole thread. Now a failed read
   costs only the handover, a thread too long reads nothing, each source names
   its turn, and the conversation is read only once a limit summary is found.
+- 2026-12-15: A message sent while a rule's compaction runs goes into the
+  queue instead of being held at Send; no runtime takes input into its
+  compaction, so none is steered there.
 
 ## Compacting a session by a rule
 
@@ -640,3 +644,22 @@ receipt names it as `handover`, and a provider switch leads its handoff with it.
 A rule never starts a replacement session on another provider. Which
 rules exist, their defaults, and what is built are owned by
 [Automatic compaction]().
+
+**Messages during a rule's compaction.** The person never chose to wait for
+a compaction a rule started, so the composer does not hold Send while one
+runs: the message goes into the thread's queue, which the host holds while
+the compaction runs and sends when it ends (within the queue's one-second
+pass). A compaction the person asked for (their own `/compact`, **Compact
+session**, or **Compact first**) still holds Send, as before. No message is
+steered into a compaction: every runtime Octant compacts declines input into
+it or takes it only afterwards. Codex 0.177.4 refuses to steer a compact turn
+(`activeTurnNotSteerable`, turn kind `compact`, in its app-server schema);
+OpenCode 2.5.1 keeps a steered message behind the compaction in its session
+inbox; Pi 1.6.0 queues a `steer` for its next run; Octant Harness, the ACP
+agents (Mistral Vibe, Google Antigravity) and a host summary take none; and
+Claude Code 2.1.346 shows nothing that folds input into `/compact`, so its
+adapter refuses input meanwhile. Each adapter's `steer` answers `unsupported`
+during its own compaction, and the queue offers nothing to steer while the
+thread compacts. A compaction a runtime makes by itself inside a turn is not
+this case: the turn is still running, and a message steers into it as into
+any running turn.

@@ -143,14 +143,22 @@ export function executorDestination(
   return `${provider} · ${model}`;
 }
 
+/**
+ * Whether a rule the person set started this compaction. One they chose when
+ * they returned is theirs, not a rule's.
+ */
+export function compactionStartedByRule(record: ContextCompactionRecord): boolean {
+  return (
+    record.status !== "completed" && record.cause !== undefined && record.cause.kind !== "returned"
+  );
+}
+
 /** The line that says how the latest compaction went, or that one is running. */
 export function compactionResultLine(
   record: ContextCompactionRecord,
   names: CompactionNames,
 ): string {
-  // One the person chose when they returned is theirs, not a rule's.
-  const byRule =
-    record.status !== "completed" && record.cause !== undefined && record.cause.kind !== "returned";
+  const byRule = compactionStartedByRule(record);
   if (record.status === "running") {
     return byRule ? "Compacting automatically…" : "Compacting…";
   }

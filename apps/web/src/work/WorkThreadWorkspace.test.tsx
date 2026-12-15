@@ -4369,7 +4369,7 @@ describe("WorkThreadWorkspace", () => {
     await waitFor(() => expect(screen.getAllByText("Quick turn")).toHaveLength(1));
   });
 
-  it("holds a follow-up while the host compacts the session, from Enter and from the button", async () => {
+  it("holds a follow-up while a compaction the person asked for runs, from Enter and from the button", async () => {
     const user = userEvent.setup();
     const startFirstTurn = vi.fn();
     render(
@@ -4398,6 +4398,46 @@ describe("WorkThreadWorkspace", () => {
     await user.keyboard("{Enter}");
     expect(startFirstTurn).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Work prompt")).toHaveValue("Quick turn");
+  });
+
+  it("queues a follow-up sent while a rule compacts the session, for the host to send when it ends", async () => {
+    const user = userEvent.setup();
+    const startFirstTurn = vi.fn();
+    const host = queueTestHost();
+    render(
+      <WorkThreadWorkspace
+        changeRevision={0}
+        hostId={"local" as never}
+        initialThread={workThread()}
+        messageQueueClient={host}
+        threadClient={{ execute: vi.fn() } as unknown as WorkThreadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={
+          {
+            transcript: vi.fn(async () => ({ threadId, turns: [], liveCursor: 0 })),
+            subscribe: vi.fn(async function* () {}),
+            startFirstTurn,
+          } as never
+        }
+      />,
+      {
+        wrapper: ({ children }) => (
+          <CompactingThread cause={{ kind: "idle", idleMinutes: 45, thresholdMinutes: 30 }}>
+            {children}
+          </CompactingThread>
+        ),
+      },
+    );
+
+    await user.type(screen.getByLabelText("Work prompt"), "Quick turn");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "work", prompt: "Quick turn" },
+    });
+    expect(startFirstTurn).not.toHaveBeenCalled();
   });
 
   it("keeps a refused draft until the person explicitly continues with updated tools", async () => {
