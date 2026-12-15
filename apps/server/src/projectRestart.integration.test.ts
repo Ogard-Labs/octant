@@ -470,6 +470,7 @@ describe("Project restart recovery", () => {
       { projection_name: "remote-server-grant", reason: "unknown-event-name" },
       { projection_name: "replica-artifacts", reason: "unknown-event-name" },
       { projection_name: "replica-membership", reason: "unknown-event-name" },
+      { projection_name: "scripted-workflows", reason: "unknown-event-name" },
       { projection_name: "shell", reason: "unknown-event-name" },
       { projection_name: "spend-ceilings", reason: "unknown-event-name" },
       { projection_name: "theme", reason: "unknown-event-name" },
