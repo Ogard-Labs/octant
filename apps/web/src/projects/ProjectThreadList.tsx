@@ -958,19 +958,18 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     [onStartRenameThread, props.actions, renameable],
   );
   const [showingAll, setShowingAll] = useState(false);
-  const folded =
-    props.collapsedLimit !== undefined &&
-    !showingAll &&
-    props.threads.length > props.collapsedLimit;
-  const threads = useMemo(() => {
-    if (!folded || props.collapsedLimit === undefined) return props.threads;
+  const collapsedThreads = useMemo(() => {
+    if (props.collapsedLimit === undefined || props.threads.length <= props.collapsedLimit)
+      return props.threads;
     const shown = props.threads.slice(0, props.collapsedLimit);
+    if (props.activeThreadId === undefined) return shown;
     const active = props.threads.find(
       (thread) => (thread.navigationId ?? thread.threadId) === props.activeThreadId,
     );
     return active !== undefined && !shown.includes(active) ? [...shown, active] : shown;
-  }, [folded, props.activeThreadId, props.collapsedLimit, props.threads]);
-  const foldedCount = props.threads.length - threads.length;
+  }, [props.activeThreadId, props.collapsedLimit, props.threads]);
+  const foldedCount = props.threads.length - collapsedThreads.length;
+  const threads = showingAll ? props.threads : collapsedThreads;
   const row = (thread: ChatThreadNavigationItem) => {
     if (props.indents?.(thread) !== true) return threadRow(thread);
     // Set here, not in the sidebar's stylesheet: that loads before first paint
@@ -1003,17 +1002,17 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     />
   );
 
-  // Show more folds a long list behind one quiet row; Show less folds it back.
+  // Keeping the active thread visible can leave nothing to fold in either direction.
   const fold =
-    props.collapsedLimit === undefined || props.threads.length <= props.collapsedLimit ? null : (
+    foldedCount === 0 ? null : (
       <OctantButton
-        aria-expanded={!folded}
+        aria-expanded={showingAll}
         className="project-threads__more justify-start window-no-drag"
         onClick={() => setShowingAll((current) => !current)}
         type="button"
         variant="bare"
       >
-        {folded ? `Show more (${String(foldedCount)})` : "Show less"}
+        {showingAll ? "Show less" : `Show more (${String(foldedCount)})`}
       </OctantButton>
     );
   // The fold sits outside the measured list: expanding a long list is what

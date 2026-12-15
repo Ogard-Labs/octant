@@ -53,8 +53,10 @@ it("disables an expired custom time at the minute boundary without losing the dr
   fireEvent.change(time, { target: { value: "00:00" } });
   act(() => vi.advanceTimersByTime(14_999));
   expect(submit).toBeEnabled();
+  submit.focus();
   act(() => vi.advanceTimersByTime(1));
   expect(submit).toBeDisabled();
+  expect(time).toHaveFocus();
   expect(screen.getByText("Choose a time in the future.")).toBeVisible();
   expect(screen.getByLabelText("Date")).toHaveAttribute("min", "2026-12-15");
   expect(time).toHaveValue("00:00");
@@ -69,8 +71,11 @@ it("checks the custom time when the window returns before another tick", () => {
   fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
   const submit = screen.getByRole("button", { name: "Snooze" });
   expect(submit).toBeEnabled();
+  const date = screen.getByLabelText("Date");
+  date.focus();
   vi.setSystemTime(new Date(2026, 11, 15, 9, 1));
   fireEvent.focus(window);
   expect(submit).toBeDisabled();
+  expect(date).toHaveFocus();
   expect(snooze).not.toHaveBeenCalled();
 });
