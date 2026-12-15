@@ -1291,6 +1291,10 @@ no worker and journals nothing.
   one recovery of every run runs, in order with the last change. Off stops the
   worker of each run it now suspends, and On admits the queued runs and recovers
   every run from the recovery table.
+- **The policy** is the real one over the live-fact reader and Work's own turns
+  for the predecessor rule. It supplies no ingestion receipt, so a claim for a run
+  marked as holding outside content is fenced `ingestion-unrecorded` until that
+  receipt is built.
 - **Timers.** The driver keeps none. It reports where each recovery left a run
   and the host arms one timer per run at the `wakeAt` it asked for (a sleep, a
   deadline, a scheduled continue or a retry), at least 250 ms away, cleared at
