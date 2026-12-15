@@ -2957,30 +2957,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     rendererNavigationWebContents(window),
     rendererNavigationPolicyOptions(),
   );
-  // The window's own close and crash handling arrive with `prepare` below,
-  // after the host has started. Until then a window the person closes ends
-  // this opening at once, so a Dock click afterwards opens a new window rather
-  // than joining one that is gone; and a page that dies is reloaded, still
-  // held, under the budget a later crash is recovered by, so registration never
-  // hands authority to a dead page.
-  let endedWhileStarting = false;
-  let endStarting = (): void => undefined;
-  const startEnded = new Promise<"ended">((resolveEnded) => {
-    endStarting = () => {
-      endedWhileStarting = true;
-      resolveEnded("ended");
-    };
-  });
-  const goneWhileStarting = (
-    _event: Electron.Event,
-    details: Electron.RenderProcessGoneDetails,
-  ): void => {
-    if (window.isDestroyed()) return;
-    if (admitsRendererRecovery(details.reason)) window.webContents.reload();
-    else window.destroy();
-  };
-  window.once("closed", endStarting);
-  window.webContents.on("render-process-gone", goneWhileStarting);
   // Shown at its first paint, which the renderer makes with the remembered
   // theme already applied, so the window opens while the host still starts.
   // Background services talk to the host, so they also wait for registration.
@@ -2999,10 +2975,47 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   // The page is loaded without a host address: the preload receives it with
   // the registration, and the renderer has none to send to before then.
   const developmentUrl = process.env.OCTANT_WEB_URL;
-  const loaded = developmentUrl
-    ? window.loadURL(prepareDevelopmentRendererUrl(developmentUrl, state.windowId))
-    : window.loadFile(resolve(root, "apps/web/dist/index.html"));
-  void loaded.catch(() => undefined);
+  const loadPage = (): Promise<void> => {
+    const load = developmentUrl
+      ? window.loadURL(prepareDevelopmentRendererUrl(developmentUrl, state.windowId))
+      : window.loadFile(resolve(root, "apps/web/dist/index.html"));
+    void load.catch(() => undefined);
+    return load;
+  };
+  let loaded = loadPage();
+  // The window's own close and crash handling arrive with `prepare` below,
+  // after the host has started. Until this opening completes, a close the
+  // person asks for ends it quietly, and at once while the host still starts,
+  // so a Dock click afterwards opens a new window rather than joining one that
+  // is gone. Until `prepare`, a page that dies is loaded again, still held,
+  // under the budget a later crash is recovered by, and past that budget the
+  // window ends, so registration never hands authority to a dead page.
+  let endedWhileStarting = false;
+  let endStarting = (): void => undefined;
+  const startEnded = new Promise<"ended">((resolveEnded) => {
+    endStarting = () => {
+      endedWhileStarting = true;
+      resolveEnded("ended");
+    };
+  });
+  const goneWhileStarting = (
+    _event: Electron.Event,
+    details: Electron.RenderProcessGoneDetails,
+  ): void => {
+    if (window.isDestroyed()) return;
+    if (admitsRendererRecovery(details.reason)) {
+      // The opening waits on this load, not the one the crash cut short.
+      loaded = loadPage();
+      return;
+    }
+    endStarting();
+    window.destroy();
+  };
+  // `close` is a request to close, the person's or a quit's; `destroy()` does
+  // not emit it, so a window this opening tears down after a real failure
+  // still reports that failure.
+  window.on("close", endStarting);
+  window.webContents.on("render-process-gone", goneWhileStarting);
 
   let admission: Awaited<typeof hostAdmission> | "ended";
   try {
@@ -3075,7 +3088,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       return window;
     },
     prepare: (window, closeAuthority) => {
-      window.off("closed", endStarting);
       window.webContents.off("render-process-gone", goneWhileStarting);
       installNativeEditingMenus(window);
       mainWindow = window;
@@ -3374,15 +3386,15 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     (error: unknown) => {
       stableWindowCapability = undefined;
       settleLaunchWindow(webContentsId, undefined);
-      // Closed, or ended after its page died, while its authority was being
-      // registered: the opening ends as quietly as one closed earlier, not as
-      // a failed start.
+      // Closed, or ended after its page died, before the opening completed:
+      // it ends as quietly as one closed earlier, not as a failed start.
       if (endedWhileStarting) return false;
       if (!window.isDestroyed()) window.destroy();
       throw error;
     },
   );
   if (!prepared) return;
+  window.off("close", endStarting);
   // Released only after the authority is registered and the window is known
   // to its IPC handlers, so the renderer's first request finds both.
   settleLaunchWindow(webContentsId, serverUrl);
