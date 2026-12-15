@@ -514,6 +514,10 @@ A mode with no threads at all shows a short first-run note in Status and the
 Activity feed instead of an empty list: "No threads yet" in the secondary ink, then
 "Start one from the composer. Your threads gather here." A search or filter
 that matched nothing keeps its own message, which says nothing was deleted.
+When every listed thread is snoozed, Status and the Activity feed say **All
+threads are snoozed**. If the shelf is closed, **Show 2 snoozed threads**
+(with the actual count) expands it and focuses its heading. No thread opens
+or wakes. A mix of resting or working threads needs only the shelves.
 
 **Answering from a Needs-you row** (maintainer decision, 2026-11-28). A
 Needs-you row in Status or the Activity feed whose thread the window does not
@@ -1009,7 +1013,10 @@ or the captured selection. Start at 09:00 tomorrow, preview the local zone
 and reject past or nonexistent local times, including a skipped hour.
 Align the two fields side by side where space allows. Put a small clock
 beside a valid preview and replace the preview with the error for an
-invalid time. On touchscreens, give both inputs and actions at least 44px
+invalid time. Refresh the preview and the earliest date at each minute boundary
+and when the window returns. If the time expires, disable **Snooze** immediately
+and keep the entered values so the person can adjust them.
+On touchscreens, give both inputs and actions at least 44px
 of height and split the action row evenly between Cancel and Snooze.
 The date field takes focus. **Back** returns to the choices for the same
 target and focuses **Custom…**, even when opened directly. Keep both fields
