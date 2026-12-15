@@ -15,7 +15,7 @@ import { useMinuteTick } from "../polling/useMinuteTick";
 import { IconButton } from "../shell/IconButton";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
-import { RefreshCw, SlidersHorizontal, SquarePen } from "../ui/icons";
+import { Plus, RefreshCw, SlidersHorizontal, SquarePen } from "../ui/icons";
 import { HomeBoard, homeWidgetName, type HomeBoardArranging } from "./board/HomeBoard";
 import { HomeWidgetGallery } from "./board/HomeWidgetGallery";
 import type { HomeBoardSources } from "./board/reads/sources";
@@ -152,7 +152,6 @@ export function HomePage(props: HomePageProps) {
     onMove: (id, toIndex) => arrange(moveHomeWidget(placements, id, toIndex)),
     onResize: (id, size) => arrange(resizeHomeWidget(placements, id, size)),
     onRemove: (id) => arrange(removeHomeWidget(placements, id)),
-    onAdd: () => setGalleryOpen(true),
     addRef,
     activitySource:
       props.sources.activity === undefined
@@ -193,6 +192,17 @@ export function HomePage(props: HomePageProps) {
                     </OctantButton>
                   )}
                   <OctantButton
+                    aria-expanded={galleryOpen}
+                    onClick={() => (galleryOpen ? closeGallery() : setGalleryOpen(true))}
+                    ref={addRef}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <Plus aria-hidden="true" size={16} />
+                    Add a widget
+                  </OctantButton>
+                  <OctantButton
                     onClick={() => switchArranging(false)}
                     ref={doneRef}
                     size="sm"
@@ -202,7 +212,7 @@ export function HomePage(props: HomePageProps) {
                   </OctantButton>
                 </>
               }
-              detail="Drag a widget to move it, pick its size, or add one from the gallery."
+              detail="Drag widgets to reorder them or choose a size."
               onBack={props.onClose}
               title="Customize Home"
               titleRef={titleRef}

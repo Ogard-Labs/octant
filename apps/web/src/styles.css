@@ -2905,6 +2905,10 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   overflow: hidden;
 }
 
+.composer-model-picker__menu--single:not(:has(> .composer-model-picker__benchmark-hint)) {
+  max-height: 160px;
+}
+
 .composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }

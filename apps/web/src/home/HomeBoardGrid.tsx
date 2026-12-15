@@ -10,15 +10,9 @@ export function HomeBoardGrid(props: {
   readonly overview?: boolean | undefined;
   readonly placements: HomeBoardPlacements;
   readonly children: ReadonlyArray<ReactNode>;
-  readonly add?: ReactNode;
 }) {
   if (!props.overview) {
-    return (
-      <div className="home-board__grid">
-        {props.children}
-        {props.add}
-      </div>
-    );
+    return <div className="home-board__grid">{props.children}</div>;
   }
   const work: ReactNode[] = [];
   const summary: ReactNode[] = [];

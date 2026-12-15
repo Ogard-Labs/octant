@@ -938,9 +938,8 @@ thread. **See all** returns to the workspace and its sidebar.
 
 ### Customize Home
 
-**Customize Home** turns the header into "Customize Home", with the line "Drag
-a widget to move it, pick its size, or add one from the gallery.", **Done**,
-and **Reset** while the board is the person's own. The instructions wrap
+**Customize Home** turns the header into "Customize Home", with the line "Drag widgets to reorder them or choose a size.", **Add a widget**
+and **Done**. **Reset** comes first while the board is the person's own. The instructions wrap
 below the title when space is tight. Focus goes to Done on the
 way in and back to Customize Home on the way out. Each tile's head then holds:
 
@@ -959,9 +958,8 @@ While the board is arranged, what a tile holds stays in view but out of reach,
 so a drag or a press never opens a row, and the count steps aside for the
 controls. Below 23rem of tile width, size choices get their own row beneath
 the title. The inert preview gives up one list slot to keep the tile's span
-and height. An **Add a widget** tile at
-a Small tile's box ends the board, drawn as a place rather than a tile, and
-opens the gallery. Every change is stored as the board at once, starting from
+and height. **Add a widget** opens or closes the gallery beside its header
+control without requiring a trip to the bottom of the board. Every change is stored as the board at once, starting from
 the person's last change rather than from settings that have not come back
 yet. Reset writes `null` and brings back Octant's whole default board; it
 keeps This week's timeframe and source, which are not the board's. A board the
@@ -1378,7 +1376,7 @@ what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
 yet. The setup and rescan buttons sit above the list so they remain easy to
 find when many accounts are installed. **Check again** names the computer in
-its description. **More** keeps a route to Provider settings when
+its description. **How providers work** keeps a route to Provider settings when
 account setup opens in place. The rows sit directly on the dialog surface, separated by a single
 inset hairline. A short list uses the spare height for more space around
 each account. The dialog and footer stay in place as steps change. Setup
@@ -1389,8 +1387,8 @@ The detected version sits beside the provider name. Ready providers come first, 
 degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those
 that are off or missing. Past the first five, rows fold
-behind **Show N more** above the list with a down chevron. The same button reads **Show fewer**
-with an up chevron when expanded. Leave space above the secondary controls
+behind **N more providers** above the list with a down chevron. The same button reads **Fewer providers**
+with an up chevron when expanded. A hairline above the footer marks content still below the fold. Leave space above the secondary controls
 and footer. Once the person has used a switch, rows keep their places
 until they leave the step, so a switched row never jumps or folds out of sight.
 Each row gives the provider's mark a dedicated leading column so the name and its

@@ -335,6 +335,26 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                 });
               await loading.quiet(shot.name);
               const actual = await page.screenshot({ animations: "disabled", caret: "hide" });
+              // Hit-test the exposed decision with a real pointer. A locator click
+              // would wait for an overlay to disappear before sending the press.
+              if (shot.scene === "thread-model-picker-seven") {
+                const allow = page.locator("button").filter({ hasText: /^Allow once$/ });
+                const bounds = await allow.boundingBox();
+                if (!bounds) throw new Error("Missing approval beside the model picker");
+                const clicks = await allow.evaluateHandle((button) => {
+                  const record = { count: 0 };
+                  button.addEventListener("click", () => record.count++);
+                  return record;
+                });
+                const press = () =>
+                  page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+                await press();
+                await page.locator(".composer-model-picker__menu").waitFor({ state: "hidden" });
+                expect(await clicks.jsonValue()).toEqual({ count: 0 });
+                await page.locator(".composer-model-picker__trigger:focus").waitFor();
+                await press();
+                expect(await clicks.jsonValue()).toEqual({ count: 1 });
+              }
               // Pictures use reduced transparency for stable rasterisation.
               // Exercise live blur separately, after capturing the opaque state.
               if (shot.scene === "composer-attachments" || shot.scene === "code-transcript") {

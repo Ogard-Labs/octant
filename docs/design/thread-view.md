@@ -1697,12 +1697,14 @@ of an expanded list fades over the last 12px while more rows remain below.
 
 The popup keeps a 456px by 352px frame where space permits, fitting five
 single-line models, the reveal action, one strip of levels and a tier setting.
-Both dimensions yield to the window. A long list and the rail scroll
+A single model without settings or a benchmark hint uses a shorter 160px frame. Filtering a larger catalog to one match keeps its height. Both dimensions yield to the window. A long list and the rail scroll
 independently, so opening the picker, changing
 provider, searching and choosing a model or a setting never resize it and the
 rail's items and the trigger stay where they are. It opens 4px above its trigger
 on follow-up composers and below on start screens. Both align to the trigger's
-leading edge, shifting to fit the window. On opening or changing models, a
+leading edge, shifting to fit the window. An outside press dismisses the picker
+and returns focus to its trigger. It cannot also activate a control behind it,
+even when part of a pending request remains visible. On opening or changing models, a
 chosen row outside the list's visible box or under its fade scrolls into view. A frame as tall as its
 content was built first and dropped: it was a different size for each
 provider's list, and it grew under the pointer when a longer list replaced a
@@ -1813,7 +1815,10 @@ maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
 provider's limits as a name, a reset countdown or weekday, the share left, and a thin
 bar each, and a footer action to the fuller surface (the context inspector, or
-Usage for a provider the host does not plan). The breakdown lists only the
+Usage for a provider the host does not plan). If all buckets and the quota
+are unknown or unavailable and there are no windows, one line says **No
+account limits reported.** A retry deadline still appears independently.
+The breakdown lists only the
 parts the data attributes: planned threads show their manifest categories,
 overhead, reserve, and free space; a provider-run window shows the parts its
 runtime reported (system prompt, system and MCP tools, memory files, skills,

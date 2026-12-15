@@ -446,7 +446,9 @@ error instead of retaining another integration's account controls.
 
 **Search.** The search field is always shown at the top of the rail, under
 the "Settings" heading, with its shortcut (Cmd/Ctrl+F) at its trailing edge
-until something is typed. Every typed word must match the start of a word in
+until something is typed. The search hint, navigation group labels and
+enabled, unselected choices use secondary ink so they remain legible beside
+selected controls. Every typed word must match the start of a word in
 a row's name, keywords, or page, in any order; filler words ("my", "the")
 are ignored, and everyday words map to the rows' own (dark mode → colour
 scheme presets, password → credentials, delete → purge, telemetry → what

@@ -18,11 +18,9 @@ import {
   useState,
   type DragEvent,
   type ReactNode,
-  type Ref,
+  type RefObject,
 } from "react";
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
-import { OctantButton } from "../../ui/base/OctantButton";
-import { Plus } from "../../ui/icons";
 import { HomeBoardGrid } from "../HomeBoardGrid";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
@@ -58,9 +56,8 @@ export interface HomeBoardArranging {
   readonly onMove: (id: string, toIndex: number) => void;
   readonly onResize: (id: string, size: HomeWidgetSize) => void;
   readonly onRemove: (id: string) => void;
-  /** The Add tile at the board's end: opens the gallery. */
-  readonly onAdd: () => void;
-  readonly addRef?: Ref<HTMLButtonElement> | undefined;
+  /** Focus returns to the header after the last widget leaves. */
+  readonly addRef: RefObject<HTMLButtonElement | null>;
   /** Where This week's figures come from, offered in its tile's menu where the host reads activity. */
   readonly activitySource?: HomeActivitySourceChoice | undefined;
 }
@@ -249,25 +246,7 @@ export function HomeBoard(props: HomeBoardProps) {
                 : {})}
             />
             <section aria-label="Home board" className="home-board">
-              <HomeBoardGrid
-                overview={props.overview}
-                placements={props.placements}
-                add={
-                  props.arranging === undefined ? null : (
-                    <OctantButton
-                      className="home-tile home-board__add"
-                      data-size="small"
-                      onClick={props.arranging.onAdd}
-                      ref={props.arranging.addRef}
-                      type="button"
-                      variant="bare"
-                    >
-                      <Plus aria-hidden="true" size={16} />
-                      Add a widget
-                    </OctantButton>
-                  )
-                }
-              >
+              <HomeBoardGrid overview={props.overview} placements={props.placements}>
                 {tiles.map(({ placement, tile }, index) => {
                   if (tile.kind === "canvas-block") {
                     return (
@@ -387,12 +366,12 @@ function useTileArrange(
     focusAfterRemove.current = undefined;
     const into =
       next === null
-        ? document.querySelector<HTMLElement>(".home-board__add")
+        ? arranging?.addRef.current
         : [...document.querySelectorAll<HTMLElement>(".home-tile[data-widget]")]
             .find((tile) => tile.dataset.widget === next)
             ?.querySelector<HTMLElement>("[data-home-tile-grip]");
     into?.focus({ preventScroll: true });
-  }, [placements]);
+  }, [placements, arranging?.addRef]);
   if (arranging === undefined) return () => undefined;
   const settle = () => {
     setDragging(undefined);

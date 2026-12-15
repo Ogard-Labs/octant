@@ -1434,7 +1434,7 @@ describe("App", () => {
     await user.click(within(onboarding).getByRole("button", { name: "Set up a provider" }));
     const account = await screen.findByRole("dialog", { name: "Add provider account" });
     await user.click(within(account).getByRole("button", { name: "Cancel" }));
-    await user.click(await within(onboarding).findByLabelText("More about providers"));
+    await user.click(await within(onboarding).findByText("How providers work"));
     await user.click(await within(onboarding).findByRole("button", { name: "Provider settings" }));
     await user.click(await screen.findByRole("button", { name: "Code" }));
     await user.click(screen.getByRole("button", { name: "Default Code provider and model" }));

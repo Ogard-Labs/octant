@@ -25,6 +25,8 @@ export interface OctantPopoverProps {
    * fields hold unsaved input that closing must not discard.
    */
   readonly keepMounted?: boolean;
+  /** Consume outside presses when the popup may obscure a decision behind it. */
+  readonly modal?: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /**
@@ -147,7 +149,7 @@ export function OctantPopover(props: OctantPopoverProps) {
   );
 
   return (
-    <Popover onOpenChange={handleOpenChange} open={props.open}>
+    <Popover modal={props.modal} onOpenChange={handleOpenChange} open={props.open}>
       {props.triggerTooltip === undefined ? (
         triggerButton
       ) : (
@@ -155,7 +157,10 @@ export function OctantPopover(props: OctantPopoverProps) {
           {triggerButton}
         </OctantTooltip>
       )}
-      <PopoverPortal {...(props.keepMounted === true ? { keepMounted: true } : {})}>
+      <PopoverPortal
+        className={props.modal ? "relative z-[var(--oct-z-popup)] window-no-drag" : undefined}
+        {...(props.keepMounted === true ? { keepMounted: true } : {})}
+      >
         <PopoverPositioner
           align={props.align ?? "start"}
           className="z-[var(--oct-z-popup)] window-no-drag"
@@ -167,6 +172,7 @@ export function OctantPopover(props: OctantPopoverProps) {
         >
           <PopoverPopup
             className={props.className}
+            finalFocus={props.modal ? trigger : undefined}
             {...(props.titledBy === undefined ? {} : { "aria-labelledby": props.titledBy })}
           >
             {props.titledBy !== undefined || props.title === undefined ? null : (

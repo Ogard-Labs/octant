@@ -1237,13 +1237,24 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                 ]),
         ];
   const settingRows = [...configurationRows, ...optionRows];
+  // Use the whole catalog, never the current search results, for a stable target.
+  const singleModel =
+    props.groups.length === 1 &&
+    props.groups[0]?.sections.length === 1 &&
+    props.groups[0].sections[0]?.models.length === 1 &&
+    settingRows.length === 0;
 
   return (
     <div className="composer-model-picker">
       <OctantPopover
         align="start"
-        className="composer-model-picker__menu"
+        className={
+          singleModel
+            ? "composer-model-picker__menu composer-model-picker__menu--single"
+            : "composer-model-picker__menu"
+        }
         collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+        modal
         onOpenChange={(next) => {
           if (next) {
             setFocusReasoning(false);
