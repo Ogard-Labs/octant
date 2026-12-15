@@ -45,6 +45,7 @@ import {
   ownAccountRoots,
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
+import { endJustBeforeTimeout } from "../process/unreapedExit.test-support";
 
 const fakeCliPath = fileURLToPath(new URL("./fixtures/fakeCodexCli.ts", import.meta.url));
 // The lifecycle tests drive a fake CLI; the profile itself is covered below.
@@ -549,28 +550,20 @@ describe("probeCodexBinary", () => {
 
   it("times out a probe cleanly when it ended on its own and is not reaped yet", async () => {
     const target = fixture("version-timeout");
+    const timeoutMs = 3_000;
     const started = Date.now();
-    const probing = failureOf(
-      probeCodex(target.binaryPath, { timeoutMs: 1_000, shutdownTimeoutMs: 50 }),
-    );
+    const probing = failureOf(probeCodex(target.binaryPath, { timeoutMs, shutdownTimeoutMs: 50 }));
     const [pid, descendant] = await waitForPids(target.root, 2);
     if (pid === undefined || descendant === undefined)
       throw new Error("Expected the probe and descendant process IDs.");
-    // The probe and its descendant end just before the timeout fires, and this
-    // process has not reaped the probe yet: on macOS its process group then
-    // answers EPERM, not ESRCH, until it is reaped. Held from the check phase,
-    // the event loop's next turn runs the due timeout before it reads the
-    // ended probe's exit.
-    await new Promise<void>((resolve) =>
-      setImmediate(() => {
-        process.kill(descendant, "SIGKILL");
-        process.kill(pid, "SIGKILL");
-        while (Date.now() < started + 1_500) {
-          // Hold the event loop past the timeout.
-        }
-        resolve();
-      }),
-    );
+    // The probe and its descendant end just before the timeout fires, before
+    // this process has reaped the probe.
+    await endJustBeforeTimeout({
+      pids: [descendant, pid],
+      started,
+      ready: Date.now(),
+      timeoutMs,
+    });
     expect(await probing).toEqual({
       category: "unavailable",
       message: "Codex binary probe timed out.",

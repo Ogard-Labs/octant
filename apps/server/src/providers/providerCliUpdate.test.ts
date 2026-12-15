@@ -8,6 +8,7 @@ import {
   providerCliUpdateArgs,
   runProviderCliUpdate,
 } from "./providerCliUpdate";
+import { endJustBeforeTimeout } from "../process/unreapedExit.test-support";
 
 function processExists(pid: number): boolean {
   try {
@@ -162,6 +163,7 @@ setInterval(() => {}, 1000);`,
     const directory = await mkdtemp(join(tmpdir(), "octant-cli-update-unreaped-"));
     const pidFile = join(directory, "pid");
     try {
+      const timeoutMs = 3_000;
       const started = Date.now();
       const updating = runProviderCliUpdate({
         binaryPath: process.execPath,
@@ -169,29 +171,19 @@ setInterval(() => {}, 1000);`,
           "-e",
           `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 30_000)`,
         ],
-        timeoutMs: 1_000,
+        timeoutMs,
         terminationGraceMs: 50,
       }).then(
         () => undefined,
         (error: unknown) => error,
       );
       await expect
-        .poll(() => readFile(pidFile, "utf8").catch(() => ""), { timeout: 1_000 })
+        .poll(() => readFile(pidFile, "utf8").catch(() => ""), { timeout: 2_500 })
         .toMatch(/^\d+$/);
       const pid = Number(await readFile(pidFile, "utf8"));
-      // The updater ends just before its timeout fires, and this process has
-      // not reaped it yet: on macOS its process group then answers EPERM, not
-      // ESRCH, until it is reaped. Held from the check phase, the event loop's
-      // next turn runs the due timeout before it reads the ended updater's exit.
-      await new Promise<void>((resolve) =>
-        setImmediate(() => {
-          process.kill(pid, "SIGKILL");
-          while (Date.now() < started + 1_500) {
-            // Hold the event loop past the timeout.
-          }
-          resolve();
-        }),
-      );
+      // The updater ends just before its timeout fires, before this process
+      // has reaped it.
+      await endJustBeforeTimeout({ pids: [pid], started, ready: Date.now(), timeoutMs });
 
       const caught = await updating;
       expect(decodeProviderFailure(caught)).toMatchObject({
