@@ -143,9 +143,20 @@ function CustomSnoozeTime(props: {
   const { date, time } = props.draft;
   const hour12 = timestampFormatHour12(useTimestampFormat());
   const [now, setNow] = useState(Date.now);
-  useSnoozeMinute((current) => setNow(current.getTime()));
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const timeRef = useRef<HTMLInputElement>(null);
   const hint = useId();
   const local = date + "T" + time;
+  function refreshPreview(current: number) {
+    const checked = customTime(local, current);
+    // Move focus before Chromium drops it when the submit button becomes disabled.
+    if (checked.until === undefined && document.activeElement === submitRef.current) {
+      timeRef.current?.focus();
+    }
+    setNow(current);
+    return checked;
+  }
+  useSnoozeMinute((current) => refreshPreview(current.getTime()));
   const value = customTime(local, now);
   const summary =
     value.until === undefined
@@ -163,13 +174,8 @@ function CustomSnoozeTime(props: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        const current = Date.now();
-        const checked = customTime(local, current);
-        if (checked.until === undefined) {
-          setNow(current);
-          return;
-        }
-        props.onSubmit(checked.until);
+        const checked = refreshPreview(Date.now());
+        if (checked.until !== undefined) props.onSubmit(checked.until);
       }}
     >
       <div className="thread-snooze__fields">
@@ -191,6 +197,7 @@ function CustomSnoozeTime(props: {
         <label>
           Time
           <OctantInput
+            ref={timeRef}
             type="time"
             value={time}
             aria-describedby={hint}
@@ -214,7 +221,7 @@ function CustomSnoozeTime(props: {
         <OctantButton variant="outline" type="button" onClick={props.onClose}>
           Cancel
         </OctantButton>
-        <OctantButton type="submit" disabled={value.until === undefined}>
+        <OctantButton ref={submitRef} type="submit" disabled={value.until === undefined}>
           Snooze
         </OctantButton>
       </div>

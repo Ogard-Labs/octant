@@ -1025,7 +1025,9 @@ Align the two fields side by side where space allows. Put a small clock
 beside a valid preview and replace the preview with the error for an
 invalid time. Refresh the preview and the earliest date at each minute boundary
 and when the window returns. If the time expires, disable **Snooze** immediately
-and keep the entered values so the person can adjust them.
+and keep the entered values so the person can adjust them. If **Snooze**
+has focus when it expires, return focus to **Time**. Otherwise leave focus
+where it is.
 On touchscreens, give both inputs and actions at least 44px
 of height and split the action row evenly between Cancel and Snooze.
 The date field takes focus. **Back** returns to the choices for the same

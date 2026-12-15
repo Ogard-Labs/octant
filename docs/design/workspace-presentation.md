@@ -458,9 +458,11 @@ selection, or an activity mark. One fixed trailing
 status position shows a working spinner, an attention symbol, a clock when a
 snooze ends, or a Ready check mark, in that priority order. Its accessible
 label and hover details retain overlapping states; a row never renders a
-second activity mark or a separate "Woke" label. A list longer than eight rows folds behind one quiet "Show
-more (n)" row that becomes "Show less"; the active thread stays visible while
-folded. Under checkout headings each checkout folds its own list, so a worktree's
+second activity mark or a separate "Woke" label. A folded list keeps the
+first eight rows and the active thread visible. **Show more (n)** counts
+only hidden rows and becomes **Show less** when expanded. Omit both
+controls if folding would hide nothing.
+Under checkout headings each checkout folds its own list, so a worktree's
 threads are never hidden behind the primary checkout's Show more. Project View and
 Project Overview are real features, not
 decorative shortcuts.

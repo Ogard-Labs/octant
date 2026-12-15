@@ -466,6 +466,34 @@ describe("ProjectThreadRows", () => {
     expect(screen.queryByRole("button", { name: /Thread 8/ })).toBeNull();
   });
 
+  it("offers a fold only when it would hide a row beyond the active thread", async () => {
+    const threads = Array.from({ length: 9 }, (_, index) => ({
+      threadId: String(index),
+      title: `Planning session ${String(index + 1)}`,
+      shelf: "snoozed" as const,
+    }));
+    const list = (activeThreadId: string) => (
+      <ProjectThreadRows
+        activeThreadId={activeThreadId}
+        collapsedLimit={8}
+        onSelectThread={vi.fn()}
+        threads={threads}
+      />
+    );
+    const { rerender } = render(list("8"));
+    expect(screen.getByRole("button", { name: /Planning session 9/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.queryByRole("button", { name: /Show more|Show less/ })).toBeNull();
+
+    rerender(list("0"));
+    await userEvent.click(screen.getByRole("button", { name: "Show more (1)" }));
+    expect(screen.getByRole("button", { name: "Show less" })).toBeVisible();
+    rerender(list("8"));
+    expect(screen.queryByRole("button", { name: /Show more|Show less/ })).toBeNull();
+  });
+
   it("can fold a list back up after unfolding it past the virtualization threshold", async () => {
     // Unfolding is what pushes the list over the threshold, so the collapsed
     // list is measured and the expanded one is virtualized.
