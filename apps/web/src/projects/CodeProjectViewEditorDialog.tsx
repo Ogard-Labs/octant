@@ -2,6 +2,7 @@ import { sameThreadViews } from "@octant/domain/shell-policy";
 import { useId, useRef, useState } from "react";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { MobileThreadViews } from "@octant/contracts/shell";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -184,7 +185,7 @@ export default function CodeProjectViewEditorDialog(props: {
 
   return (
     <OctantDialog
-      className="project-dialog"
+      className="project-dialog code-project-views__editor"
       initialFocus={nameInputRef}
       describedBy={descriptionId}
       label={title}
@@ -220,7 +221,7 @@ export default function CodeProjectViewEditorDialog(props: {
       </p>
       <form noValidate onSubmit={submit}>
         {deleting ? null : (
-          <>
+          <div className="code-project-views__fields">
             <label htmlFor="code-project-view-name">Project view name</label>
             <OctantInput
               id="code-project-view-name"
@@ -296,12 +297,12 @@ export default function CodeProjectViewEditorDialog(props: {
                 </label>
               ))}
             </fieldset>
-          </>
+          </div>
         )}
         {problem || failed ? (
-          <p role="alert">
-            {problem ?? "Couldn’t save the shared view. Check the connection and try again."}
-          </p>
+          <OctantAlert layout="row" tone={problem ? "warning" : "danger"}>
+            {problem ?? "Couldn’t save. Check your connection and try again."}
+          </OctantAlert>
         ) : null}
         <div className="project-dialog__actions">
           <OctantButton
