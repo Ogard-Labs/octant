@@ -246,7 +246,11 @@ export function buildMobileWidgetSnapshot(input: {
   readonly collections?: ReadonlyArray<ThreadCollection> | undefined;
   readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews> | undefined;
   readonly arrangement?: MobileThreadArrangement;
-  readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
+  readonly hosts: ReadonlyArray<{
+    readonly hostId: string;
+    readonly label: string;
+    readonly readAt?: number;
+  }>;
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
   readonly threadTitlesForHost: (hostId: string) => boolean;
@@ -267,7 +271,7 @@ export function buildMobileWidgetSnapshot(input: {
       projectName: input.projectName,
       threadTitles: input.threadTitlesForHost(host.hostId),
       sequence: 1,
-      nowMs: input.nowMs,
+      nowMs: host.readAt ?? input.nowMs,
     });
     return {
       hostId: host.hostId,
@@ -283,8 +287,8 @@ export function buildMobileWidgetSnapshot(input: {
         computerName: payload.computerName,
         updatedAt: row.updatedAt,
       })),
-      updatedAt,
-      staleAt,
+      updatedAt: payload.occurredAt,
+      staleAt: payload.staleAt,
     };
   }
 

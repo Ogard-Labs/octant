@@ -24,7 +24,7 @@ import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveS
  */
 export function useLiveStatusSync(input: {
   readonly collections?: ReadonlyArray<ThreadCollection>;
-  readonly currentLists: ReadonlySet<MobileRemoteTransport>;
+  readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
   readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews>;
   readonly enabled: boolean;
   readonly arrangement?: MobileThreadArrangement;
@@ -193,33 +193,30 @@ export function useLiveStatusSync(input: {
       }
     }
 
-    // Update the backup-excluded widget snapshot whenever session rows or
-    // preferences change.
+    // Another computer's refresh or a preference change cannot renew a deadline.
+    const currentHosts = activeHosts.flatMap((host) => {
+      const source = transportForHost(host.hostId);
+      const readAt = source && currentLists.get(source);
+      return readAt !== undefined &&
+        health.some((entry) => entry.hostId === host.hostId && entry.kind === "ready")
+        ? [{ ...host, readAt }]
+        : [];
+    });
     const snapshot = buildMobileWidgetSnapshot({
       arrangement,
       viewsByHost,
       collections,
-      hosts: activeHosts,
+      hosts: currentHosts,
       rows,
       projectName,
       threadTitlesForHost: (hostId) => prefByHost.get(hostId)?.threadTitles === true,
       nowMs,
     });
-    const contents = ({ hostId, computerName, counts, rows }: (typeof snapshot.hosts)[number]) => ({
-      hostId,
-      computerName,
-      counts,
-      rows,
-    });
     const comparable = JSON.stringify({
       arrangement,
-      hosts: snapshot.hosts.map(contents),
-      collections: snapshot.collections.map(({ id, name, hosts }) => ({
-        id,
-        name,
-        hosts: hosts.map(contents),
-      })),
-      filters: snapshot.filters.map(({ id, name, host }) => ({ id, name, host: contents(host) })),
+      hosts: snapshot.hosts,
+      collections: snapshot.collections,
+      filters: snapshot.filters,
     });
     if (comparable !== lastWidgetJson.current) {
       lastWidgetJson.current = comparable;
@@ -245,12 +242,8 @@ export function useLiveStatusSync(input: {
       }
 
       // A cached list or a disconnected computer must never renew the stale deadline.
-      const source = transportForHost(host.hostId);
-      if (
-        source === undefined ||
-        !currentLists.has(source) ||
-        !health.some((entry) => entry.hostId === host.hostId && entry.kind === "ready")
-      ) {
+      const current = currentHosts.find((entry) => entry.hostId === host.hostId);
+      if (!current) {
         // If names were just hidden, remove the previous activity even while offline.
         if (!pref.threadTitles && activeLiveHosts.current.get(host.hostId)?.threadTitles) {
           activeLiveHosts.current.delete(host.hostId);
@@ -266,7 +259,7 @@ export function useLiveStatusSync(input: {
         projectName,
         threadTitles: pref.threadTitles === true,
         sequence: sequenceRef.current,
-        nowMs,
+        nowMs: current.readAt,
       });
 
       if (!hasActiveTurn && !activeLiveHosts.current.has(host.hostId)) {

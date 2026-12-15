@@ -74,16 +74,17 @@ describe("a collection of project views", () => {
   });
   it("keeps widget scopes private, drops an incomplete collection and never publishes raw project IDs", () => {
     const input = {
-      hosts,
+      hosts: hosts.map((host, index) => ({ ...host, readAt: index * 60_000 })),
       rows,
       viewsByHost: views,
       collections: [collection],
       threadTitlesForHost: (id: string) => id === "studio",
       projectName: () => undefined,
-      nowMs: 1,
+      nowMs: 90_000,
     };
     const snapshots = buildMobileWidgetSnapshot(input).collections;
     expect(snapshots?.[0]?.hosts.map((h) => h.counts.working)).toEqual([1, 1]);
+    expect(snapshots[0]?.hosts.map((h) => Date.parse(h.staleAt))).toEqual([600_000, 660_000]);
     expect(JSON.stringify(snapshots)).not.toMatch(/private|release/i);
     expect(
       buildMobileWidgetSnapshot({ ...input, threadTitlesForHost: () => true }).collections?.[0]

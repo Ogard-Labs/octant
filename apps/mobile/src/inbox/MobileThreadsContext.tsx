@@ -103,8 +103,8 @@ export interface UndoableChange {
 
 export interface MobileThreads extends MobileThreadActions {
   readonly rows: ReadonlyArray<MobileInboxRow>;
-  /** Only complete reads on the current pairing count towards live activity. */
-  readonly currentLists: ReadonlySet<MobileRemoteTransport>;
+  /** Last successful read time on each current pairing with a complete list. */
+  readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
   readonly recap: ReadonlyArray<RecapItem>;
   readonly dismissRecap: () => void;
   readonly failures: ReadonlyArray<MobileInboxHostFailure>;
@@ -396,15 +396,18 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     threadListHostsNow.current = threadListHosts;
   }, [threadListHosts]);
-  const [currentLists, setCurrentLists] = useState<ReadonlySet<MobileRemoteTransport>>(new Set());
+  const [currentLists, setCurrentLists] = useState<ReadonlyMap<MobileRemoteTransport, number>>(
+    new Map(),
+  );
   const noteList = useCallback(
-    (hostId: string, complete: boolean) => {
+    (hostId: string, complete: boolean, partial = false) => {
       const transport = transports.find((t) => t.hostId === hostId);
       if (transport === undefined) return;
+      const readAt = Date.now();
       setCurrentLists((before) => {
-        if (before.has(transport) === complete) return before;
-        const next = new Set(before);
-        if (complete) next.add(transport);
+        if ((!complete || partial) && !before.has(transport)) return before;
+        const next = new Map(before);
+        if (complete) next.set(transport, readAt);
         else next.delete(transport);
         return next;
       });
@@ -412,7 +415,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     [transports],
   );
   useEffect(() => {
-    setCurrentLists((before) => new Set(transports.filter((t) => before.has(t))));
+    setCurrentLists((before) => new Map([...before].filter(([t]) => transports.includes(t))));
   }, [transports]);
   const [failures, setFailures] = useState<ReadonlyArray<MobileInboxHostFailure>>([]);
   const [error, setError] = useState<string | undefined>();
@@ -849,8 +852,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         if (!guard.isCurrent(request)) return;
         noteRecap(read);
         // A partial success cannot establish that the other modes are current.
-        if (read.failure !== undefined || read.modes === "all")
-          noteList(hostId, read.failure === undefined);
+        noteList(hostId, read.failure === undefined, read.modes !== "all");
         owedByHost.current.delete(hostId);
         const answered = answeredBy(read.failure);
         if (answered) answeredHosts.current.add(hostId);

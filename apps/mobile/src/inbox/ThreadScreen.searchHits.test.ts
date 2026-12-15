@@ -146,7 +146,7 @@ vi.mock("./MobileThreadsContext", async () => {
   return {
     useMobileThreads: () => ({
       rows: harness.rows,
-      currentLists: new Set([stableFixtures.transport]),
+      currentLists: new Map([[stableFixtures.transport, Date.now()]]),
       drafts,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,

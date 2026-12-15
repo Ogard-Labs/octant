@@ -377,12 +377,13 @@ describe("mobile notification settings", () => {
 
     const updateLiveStatus = vi.fn(async (_hostId: string, _payload: string) => true);
     const endLiveStatus = vi.fn(async (_hostId: string) => {});
+    const writeWidgetSnapshot = vi.fn(async (_snapshot: string) => true);
     function Harness({ ready = true, current = true }: { ready?: boolean; current?: boolean }) {
       useLiveStatusSync({
         enabled: true,
         hosts: [{ hostId, label: "Studio Mac" }],
         hostsLoaded: true,
-        currentLists: new Set(current ? [transport] : []),
+        currentLists: new Map(current ? [[transport, Date.now()]] : []),
         health: [
           {
             hostId,
@@ -404,7 +405,7 @@ describe("mobile notification settings", () => {
         ],
         projectName: () => undefined,
         transportForHost: (id) => (id === hostId ? transport : undefined),
-        permission: { ...permission, updateLiveStatus, endLiveStatus },
+        permission: { ...permission, updateLiveStatus, endLiveStatus, writeWidgetSnapshot },
         preferences: livePrefs,
       });
       return null;
@@ -418,6 +419,7 @@ describe("mobile notification settings", () => {
       root.render(createElement(Harness, { current: false }));
     });
     expect(updateLiveStatus).not.toHaveBeenCalled();
+    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).toContain('"hosts":[]');
     await act(async () => {
       root.render(createElement(Harness));
     });
@@ -427,10 +429,12 @@ describe("mobile notification settings", () => {
     });
 
     expect(updateLiveStatus.mock.calls.at(-1)?.[1]).toContain("Private thread");
+    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).toContain("Private thread");
     updateLiveStatus.mockClear();
     await act(async () => {
       root.render(createElement(Harness, { ready: false }));
     });
+    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).toContain('"hosts":[]');
     expect(endLiveStatus).not.toHaveBeenCalled();
     await act(async () => {
       await livePrefs.set(hostId, { threadTitles: false });
