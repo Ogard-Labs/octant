@@ -123,12 +123,9 @@ import {
   journalPullRequestAction,
   type CodeProjectPullRequestActionForge,
 } from "../code/codeProjectPullRequestActionService";
-import { GhPullRequestActionPort } from "../code/ghPullRequestActionPort";
-import type {
-  ForgePullRequestActionPort,
-  ForgePullRequestPort,
-} from "../code/forgePullRequestPorts";
-import { createGhCommandPort, GhPullRequestPort } from "../code/ghPullRequestPort";
+import type { ForgePullRequestActionPort } from "../code/forgePullRequestPorts";
+import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
+import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import {
   PullRequestLinkService,
   collectLegacyPullRequestLinks,
@@ -741,12 +738,20 @@ const unavailableActionForge = {
   readContext: async () => ({ status: "unavailable", reason: "unavailable" }) as const,
 };
 
-export function createProjectPullRequestPorts(ghExecutable: string | undefined): {
+/**
+ * The Project pull-request ports, read through the forge router. Without a
+ * router (a test, or a caller with only `gh`), one is built over that `gh`
+ * with no admitted Enterprise hosts, so only recognised GitHub hosts answer.
+ */
+export function createProjectPullRequestPorts(
+  ghExecutable: string | undefined,
+  forgeRouter?: ForgeRouter,
+): {
   readonly list: CodeProjectPullRequestListPort;
   readonly detail: CodeProjectPullRequestDetailPort;
   readonly merge: CodeProjectPullRequestMergePort;
   readonly actions: CodeProjectPullRequestActionForge & {
-    requiredChecks: GhPullRequestActionPort["requiredChecks"];
+    requiredChecks: ForgePullRequestActionPort["requiredChecks"];
   };
   readonly actionPort?: ForgePullRequestActionPort;
   /**
@@ -756,63 +761,57 @@ export function createProjectPullRequestPorts(ghExecutable: string | undefined):
    */
   readonly ghAvailable: boolean;
 } {
-  if (ghExecutable === undefined) {
-    return {
-      list: { listActive: async () => ({ status: "disconnected" }) },
-      detail: { observeReviewByIdentity: async () => ({ status: "unavailable" }) },
-      merge: { mergeByIdentity: async () => ({ status: "unavailable", reason: "unavailable" }) },
-      actions: unavailableActionForge,
-      ghAvailable: false,
-    };
-  }
-  try {
-    const command = createGhCommandPort({ ghPath: ghExecutable });
-    const port: ForgePullRequestPort = new GhPullRequestPort({
-      command,
-      resolveTarget: async () => undefined,
+  const router =
+    forgeRouter ??
+    createForgeRouter({
+      github: createGithubForgeBridge({
+        ...(ghExecutable === undefined ? {} : { ghExecutable }),
+        admittedHosts: () => new Set(),
+      }),
     });
-    const actions: ForgePullRequestActionPort = new GhPullRequestActionPort({ command });
+  if (!router.githubAvailable) {
     return {
-      list: {
-        listActive: (request, signal) => port.listActive(request, signal),
-        observeBaseRepository: (request, signal) => port.observeBaseRepository(request, signal),
-      },
-      detail: {
-        observeReviewByIdentity: (request, signal) => port.observeReviewByIdentity(request, signal),
-        observeIssueClosure: (request, signal) => port.observeIssueClosure(request, signal),
-        observeViewerLogin: (host, signal) => port.observeViewerLogin(host, signal),
-      },
-      merge: {
-        mergeByIdentity: (request, signal) => port.mergeByIdentity(request, signal),
-        fastForwardMergeByIdentity: (request, signal) =>
-          actions.fastForwardMergeByIdentity(request, signal),
-      },
-      actions: {
-        editLabels: (request, signal) => actions.editLabels(request, signal),
-        comment: (request, signal) => actions.comment(request, signal),
-        replyToReviewThread: (request, signal) => actions.replyToReviewThread(request, signal),
-        review: (request, signal) => actions.review(request, signal),
-        requestReviewers: (request, signal) => actions.requestReviewers(request, signal),
-        edit: (request, signal) => actions.edit(request, signal),
-        react: (request, signal) => actions.react(request, signal),
-        retarget: (request, signal) => actions.retarget(request, signal),
-        setState: (request, signal) => actions.setState(request, signal),
-        summary: (request, signal) => actions.summary(request, signal),
-        requiredChecks: (request, signal) => actions.requiredChecks(request, signal),
-        readContext: (request, signal) => actions.readContext(request, signal),
-      },
-      actionPort: actions,
-      ghAvailable: true,
-    };
-  } catch {
-    return {
-      list: { listActive: async () => ({ status: "disconnected" }) },
+      list: { listActive: (request, signal) => router.pullRequests.listActive(request, signal) },
       detail: { observeReviewByIdentity: async () => ({ status: "unavailable" }) },
       merge: { mergeByIdentity: async () => ({ status: "unavailable", reason: "unavailable" }) },
       actions: unavailableActionForge,
       ghAvailable: false,
     };
   }
+  const port = router.pullRequests;
+  const actions = router.actions;
+  return {
+    list: {
+      listActive: (request, signal) => port.listActive(request, signal),
+      observeBaseRepository: (request, signal) => port.observeBaseRepository(request, signal),
+    },
+    detail: {
+      observeReviewByIdentity: (request, signal) => port.observeReviewByIdentity(request, signal),
+      observeIssueClosure: (request, signal) => port.observeIssueClosure(request, signal),
+      observeViewerLogin: (host, signal) => port.observeViewerLogin(host, signal),
+    },
+    merge: {
+      mergeByIdentity: (request, signal) => port.mergeByIdentity(request, signal),
+      fastForwardMergeByIdentity: (request, signal) =>
+        actions.fastForwardMergeByIdentity(request, signal),
+    },
+    actions: {
+      editLabels: (request, signal) => actions.editLabels(request, signal),
+      comment: (request, signal) => actions.comment(request, signal),
+      replyToReviewThread: (request, signal) => actions.replyToReviewThread(request, signal),
+      review: (request, signal) => actions.review(request, signal),
+      requestReviewers: (request, signal) => actions.requestReviewers(request, signal),
+      edit: (request, signal) => actions.edit(request, signal),
+      react: (request, signal) => actions.react(request, signal),
+      retarget: (request, signal) => actions.retarget(request, signal),
+      setState: (request, signal) => actions.setState(request, signal),
+      summary: (request, signal) => actions.summary(request, signal),
+      requiredChecks: (request, signal) => actions.requiredChecks(request, signal),
+      readContext: (request, signal) => actions.readContext(request, signal),
+    },
+    actionPort: actions,
+    ghAvailable: true,
+  };
 }
 
 export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
@@ -840,6 +839,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
     IntegrationsWiring,
     | "cacheStats"
+    | "forgeRouter"
     | "githubAdmittedHosts"
     | "githubIssueContextService"
     | "linearConnected"
@@ -927,6 +927,7 @@ export function wireCode(deps: CodeDependencies) {
     managedWorktreeSourcePreview,
     onGithubPullRequestsUnreadable,
     githubAdmittedHosts,
+    forgeRouter,
     onCheckoutRemoved,
     isPairedDeviceScope,
     onWindowRevoked,
@@ -1915,7 +1916,10 @@ export function wireCode(deps: CodeDependencies) {
           : undefined;
       return { codeCompletedThreadSource, codeInactiveThreadSource, codeService };
     };
-    const projectPullRequestPorts = createProjectPullRequestPorts(options.ghExecutable);
+    const projectPullRequestPorts = createProjectPullRequestPorts(
+      options.ghExecutable,
+      forgeRouter,
+    );
     // Host-wide on purpose: the snapshot cache is shared across windows, so
     // linked-thread facts must come from every persisted Code thread, not from
     // any window's visible subset. Session-authority overlays only change

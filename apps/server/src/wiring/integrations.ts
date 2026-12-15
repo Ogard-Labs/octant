@@ -52,8 +52,10 @@ import { createFileLinearAccountIndexStore } from "../integration/linearAccountI
 import { createAzureIntegration } from "../plugins/azure/azureIntegration";
 import type { IntegrationPullRequestMergeSource } from "@octant/plugin-api/integration";
 import { contributeGithubPullRequestMerges } from "../plugins/github/githubPullRequestMergeIntegration";
-import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
 import type { ForgePullRequestSwitchPort } from "../code/forgePullRequestPorts";
+import { ForgeAdapterRegistry } from "../forges/forgeAdapterRegistry";
+import { createForgeRouter } from "../forges/forgeRouter";
+import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import { contributeGithubActivity } from "../plugins/github/githubActivityIntegration";
 import { IntegrationCredentialOperations } from "../integration/integrationCredentialOperations";
 import {
@@ -446,10 +448,22 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
             command: githubCommand,
             isEffective: githubIntegrationIsEffective,
           });
-    const mergePort: ForgePullRequestSwitchPort | undefined =
-      githubCommand === undefined
-        ? undefined
-        : new GhPullRequestSwitchPort({ command: githubCommand });
+    // Every pull-request call goes through the forge router, which answers
+    // each one with the single forge that claims its host. GitHub is the
+    // host-private bridge over `gh`; it is not gated by the GitHub plugin
+    // switch. Forge plugins register their adapters here.
+    const forgeAdapters = new ForgeAdapterRegistry();
+    const forgeRouter = createForgeRouter({
+      github: createGithubForgeBridge({
+        ...(githubCommand === undefined ? {} : { command: githubCommand }),
+        admittedHosts: () => githubAdmittedHosts.current(),
+        admittedHostsRead: () => githubAdmittedHosts.firstRead(),
+      }),
+      adapters: () => forgeAdapters.entries(),
+    });
+    const mergePort: ForgePullRequestSwitchPort | undefined = forgeRouter.githubAvailable
+      ? forgeRouter.switches
+      : undefined;
     const githubHost = createIntegrationHostPort({
       registerActivitySource: githubActivitySlot.registerActivitySource,
       registerPullRequestMergeSource: mergeSource.register,
@@ -691,6 +705,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       cacheStats,
       consumeCreateFromIssueFramed,
       gistConnection,
+      forgeRouter,
       githubAdmittedHosts,
       githubAuthenticationPort,
       githubCapabilityService,

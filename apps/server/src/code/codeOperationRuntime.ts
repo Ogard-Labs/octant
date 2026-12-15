@@ -158,10 +158,10 @@ import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
 import type { HelperQuestionAdmission } from "../agentRun/hostOnlyDelivery";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
-import { createGhPullRequestPort } from "./ghPullRequestActionPort";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
 import type { ContinuationWithheld, WorktreeMoveAnswer } from "./agentWorktreeMove";
-import { createGhCommandPort } from "./ghPullRequestPort";
+import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
+import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import { GitMutationPort } from "./gitMutationPort";
 import {
   GitObservationPort,
@@ -757,6 +757,8 @@ export interface CodeOperationRuntimeOptions {
     instanceId: CodeThread["providerInstanceId"],
   ) => Promise<Pick<ProviderProbeResult, "readiness" | "models">>;
   readonly ghExecutable?: string;
+  /** Answers the thread's pull-request calls; built over `ghExecutable` when absent. */
+  readonly forgeRouter?: ForgeRouter;
   readonly pullRequestPort?: CodeOperationPullRequestPort;
   readonly pullRequestLinks?: PullRequestLinkRecorder & Partial<PullRequestLinkReader>;
   readonly inheritedEnvironment?: Readonly<Record<string, string | undefined>>;
@@ -11459,24 +11461,24 @@ function turnState(
   return failure === undefined ? { state } : { state, failure };
 }
 
+/**
+ * The thread's pull-request calls, through the forge router. Without a router
+ * (a test, or a caller with only `gh`), one is built over that `gh` with no
+ * admitted Enterprise hosts.
+ */
 function createPullRequestPort(options: CodeOperationRuntimeOptions): CodeOperationPullRequestPort {
-  const unavailable: CodeOperationPullRequestPort = {
-    ensure: async () => ({ status: "unavailable" as const }),
-    update: async () => ({ status: "unavailable" as const }),
-    observeReview: async () => ({ status: "unavailable" as const }),
-  };
-  if (options.ghExecutable === undefined) return unavailable;
-  try {
-    return createGhPullRequestPort({
-      command: createGhCommandPort({ ghPath: options.ghExecutable }),
-      resolveTarget: options.resolvePullRequestTarget,
-      ...(options.inheritedEnvironment === undefined
-        ? {}
-        : { inheritedEnvironment: options.inheritedEnvironment }),
+  const router =
+    options.forgeRouter ??
+    createForgeRouter({
+      github: createGithubForgeBridge({
+        ...(options.ghExecutable === undefined ? {} : { ghExecutable: options.ghExecutable }),
+        admittedHosts: () => new Set(),
+        ...(options.inheritedEnvironment === undefined
+          ? {}
+          : { inheritedEnvironment: options.inheritedEnvironment }),
+      }),
     });
-  } catch {
-    return unavailable;
-  }
+  return router.threadScoped(options.resolvePullRequestTarget);
 }
 
 /**
