@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeThreadId } from "./code";
 import {
@@ -18,6 +18,7 @@ import { GithubRepositoryHost } from "./githubOnboarding";
 import { HubMemberId } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
+import { ForgeRepositoryCoordinates } from "./forgeIdentity";
 import { PullRequestLinkId } from "./pullRequestIdentity";
 import {
   MAX_PULL_REQUEST_CHECK_RUNS,
@@ -357,6 +358,24 @@ export const decodeCodeProjectPullRequestMergeRecorded = Schema.decodeUnknownSyn
   STRICT_DECODE_OPTIONS,
 );
 
+/**
+ * The audit records' `@1` fields without GitHub's repository coordinates; their
+ * `@2` puts the forge-neutral repository in their place, with its host
+ * required. A writer appends `@1` whenever the repository fits it.
+ */
+
+export const CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2 =
+  "code.project-pull-request-merge-recorded@2";
+/** `@2` of {@link CodeProjectPullRequestMergeRecorded}. */
+export const CodeProjectPullRequestMergeRecordedV2 = Schema.Struct({
+  ...CodeProjectPullRequestMergeRecorded.mapFields(
+    Struct.omit(["repositoryHost", "repositoryOwner", "repositoryName"]),
+  ).fields,
+  repository: ForgeRepositoryCoordinates,
+});
+export type CodeProjectPullRequestMergeRecordedV2 =
+  typeof CodeProjectPullRequestMergeRecordedV2.Type;
+
 export const MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE = 10;
 
 /**
@@ -574,6 +593,18 @@ export const CodeProjectPullRequestStackRebaseRecorded = Schema.Struct({
 });
 export type CodeProjectPullRequestStackRebaseRecorded =
   typeof CodeProjectPullRequestStackRebaseRecorded.Type;
+
+export const CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED_V2 =
+  "code.project-pull-request-stack-rebase-recorded@2";
+/** `@2` of {@link CodeProjectPullRequestStackRebaseRecorded}. */
+export const CodeProjectPullRequestStackRebaseRecordedV2 = Schema.Struct({
+  ...CodeProjectPullRequestStackRebaseRecorded.mapFields(
+    Struct.omit(["repositoryHost", "repositoryOwner", "repositoryName"]),
+  ).fields,
+  repository: ForgeRepositoryCoordinates,
+});
+export type CodeProjectPullRequestStackRebaseRecordedV2 =
+  typeof CodeProjectPullRequestStackRebaseRecordedV2.Type;
 
 const CodeProjectPullRequestActionTarget = {
   projectId: ProjectId,
@@ -861,6 +892,18 @@ export const CodeProjectPullRequestActionRecorded = Schema.Struct({
   ]),
 });
 export type CodeProjectPullRequestActionRecorded = typeof CodeProjectPullRequestActionRecorded.Type;
+
+export const CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED_V2 =
+  "code.project-pull-request-action-recorded@2";
+/** `@2` of {@link CodeProjectPullRequestActionRecorded}. */
+export const CodeProjectPullRequestActionRecordedV2 = Schema.Struct({
+  ...CodeProjectPullRequestActionRecorded.mapFields(
+    Struct.omit(["repositoryHost", "repositoryOwner", "repositoryName"]),
+  ).fields,
+  repository: ForgeRepositoryCoordinates,
+});
+export type CodeProjectPullRequestActionRecordedV2 =
+  typeof CodeProjectPullRequestActionRecordedV2.Type;
 
 /**
  * Starts a dedicated Code thread checked out on a managed worktree for one

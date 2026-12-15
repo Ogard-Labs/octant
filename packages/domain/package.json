@@ -152,6 +152,7 @@
     "./thread-folder-policy": "./src/threadFolderPolicy.ts",
     "./github-capability-policy": "./src/githubCapabilityPolicy.ts",
     "./github-repository-read-policy": "./src/githubRepositoryReadPolicy.ts",
+    "./forge-remote-identity": "./src/forgeRemoteIdentity.ts",
     "./github-remote-identity": "./src/githubRemoteIdentity.ts",
     "./tracker-reference-policy": "./src/trackerReferencePolicy.ts",
     "./code-project-pull-request-policy": "./src/codeProjectPullRequestPolicy.ts",
