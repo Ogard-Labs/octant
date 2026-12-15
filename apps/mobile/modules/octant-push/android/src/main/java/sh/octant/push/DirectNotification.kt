@@ -10,6 +10,12 @@ data class DirectNotification(
   val title: String,
   val body: String,
   val deepLink: String,
+  /**
+   * The action offered: `review` on an approval, `reply` on a waiting or
+   * completed thread, none on the rest. Both only open the thread, so a
+   * notification stays awareness and never authority.
+   */
+  val category: String? = null,
 )
 
 object DirectNotificationParser {
@@ -38,6 +44,16 @@ object DirectNotificationParser {
         "move-waiting" -> {
           if (threadId != null || mode != null) return null
           "octant://hosts/$hostId/moves"
+        }
+        "test" -> {
+          // A test names no thread; it opens the computer's own page.
+          if (threadId != null || mode != null) return null
+          "octant://hosts/$hostId"
+        }
+        "held-summary" -> {
+          // Completions the host held back are counted, not named; the Inbox shows them.
+          if (threadId != null || mode != null) return null
+          "octant://inbox"
         }
         "device-joined" -> {
           if (threadId != null || mode != null) return null
@@ -71,7 +87,25 @@ object DirectNotificationParser {
       title = title,
       body = body,
       deepLink = deepLink,
+      category = categoryFor(kind),
     )
+  }
+
+  /** Set from the checked kind, never read from the payload. */
+  fun categoryFor(kind: String): String? =
+    when (kind) {
+      "approval-needed" -> "review"
+      "waiting", "completion" -> "reply"
+      else -> null
+    }
+
+  /** Whether a thread link points at this host's thread. */
+  fun isAbout(deepLink: String, hostId: String, threadId: String): Boolean {
+    if (hostId.isEmpty() || threadId.isEmpty()) return false
+    val parts = deepLink.substringBefore('?').split('/').filter { it.isNotEmpty() }
+    // octant: hosts <hostId> threads [<mode>] <threadId>
+    return parts.size >= 5 && parts[1] == "hosts" && parts[2] == hostId &&
+      parts[3] == "threads" && parts.last() == threadId
   }
 
   private fun isLinkSegment(value: String): Boolean {

@@ -111,6 +111,7 @@ import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
+import { usePersonalMove } from "../environment/threadMove/usePersonalMove";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveComputerCard";
 import type { ProviderController } from "../providers/useProviderController";
 import {
@@ -397,6 +398,7 @@ export interface WorkspaceViewProps {
   readonly sandboxRestrictionsClient?: SandboxRestrictionsClient;
   readonly contextClient?: ContextClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
+  readonly onReviewMove?: () => void;
   /** Opens the Agents tool; with a run id, on that subagent's page. */
   readonly onOpenSubagent?: (runId?: string) => void;
   /** Opens a subagent result's captured comparison in Review, from its own tab. */
@@ -1217,7 +1219,11 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                   <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
                     <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
                       <PaneSubagents props={props} surface={surface}>
-                        <PaneThreadCards props={props} surface={surface}>
+                        <PaneThreadCards
+                          props={props}
+                          surface={surface}
+                          active={paneId === activePaneId}
+                        >
                           <ComposerNoticeProvider
                             value={paneId === activePaneId && inlineNotice ? contextNotice : null}
                           >
@@ -1529,13 +1535,14 @@ function onOwnHost(surface: WorkspaceTab): boolean {
  * of them shows, so a thread still loading asks for nothing.
  */
 function PaneThreadCards(props: {
+  readonly active: boolean;
   readonly surface: WorkspaceTab;
   readonly props: WorkspaceViewProps;
   readonly children: ReactNode;
 }) {
   const { surface } = props;
   const cards = (
-    <ThreadAsksContext value={threadAsksFor(surface, props.props)}>
+    <ThreadAsksContext value={threadAsksFor(surface, props.props, props.active)}>
       <ComposerSubagentsContext value={subagentsTrayFor(surface, props.props)}>
         {props.children}
       </ComposerSubagentsContext>
@@ -1576,7 +1583,11 @@ function PaneThreadCards(props: {
  * thread's children's requests. Each waits on the person, so none is drawn
  * inside the composer.
  */
-function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
+function threadAsksFor(
+  surface: WorkspaceTab,
+  props: WorkspaceViewProps,
+  active: boolean,
+): ReactNode {
   if (!offersThreadComposer(surface)) return null;
   if (!("threadId" in surface)) return null;
   const threadId = String(surface.threadId);
@@ -1592,18 +1603,25 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
         threadId={threadId}
       />
     );
-  // A Work or Code thread's move cards: its agent's request to move it, and a
-  // thread that moved in limited. Chat has neither.
-  const moveCards =
-    !ownHost || surface.kind === "chat-thread" ? null : (
-      <ThreadMoveRequestCards
-        serverUrl={props.projectServerUrl ?? globalThis.location.origin}
-        thread={{ mode: surface.kind === "work-thread" ? "work" : "code", threadId }}
-        {...(props.projectWindowCapability === undefined
-          ? {}
-          : { windowCapability: props.projectWindowCapability })}
-      />
-    );
+  // Environment opens for the active pane only.
+  const moveCards = !ownHost ? null : (
+    <ThreadMoveRequestCards
+      onReviewMove={active ? props.onReviewMove : undefined}
+      serverUrl={props.projectServerUrl ?? globalThis.location.origin}
+      thread={{
+        mode:
+          surface.kind === "chat-thread"
+            ? "chat"
+            : surface.kind === "work-thread"
+              ? "work"
+              : "code",
+        threadId,
+      }}
+      {...(props.projectWindowCapability === undefined
+        ? {}
+        : { windowCapability: props.projectWindowCapability })}
+    />
+  );
   if (harness === null && workerRequests === null && childRequests === null && moveCards === null) {
     return null;
   }
@@ -1849,8 +1867,18 @@ function renderTab(
     };
     return (
       <PullRequestThreadScopeContext.Provider value={prThreadScope}>
-        <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
-          {(controller) => renderCodeTab(tab, props, paneId, controller)}
+        <CodeThreadTabSurface
+          controllers={props.codeControllers}
+          key={tab.id}
+          tab={tab}
+          moveServer={
+            threadMoveEnvironmentFor(props, "code").isThisComputer && tab.kind === "code-overview"
+              ? props.projectServerUrl
+              : undefined
+          }
+          moveCapability={props.projectWindowCapability}
+        >
+          {(controller, transfer) => renderCodeTab(tab, props, paneId, controller, transfer)}
         </CodeThreadTabSurface>
       </PullRequestThreadScopeContext.Provider>
     );
@@ -1868,26 +1896,41 @@ function renderTab(
 function CodeThreadTabSurface(props: {
   readonly controllers: CodeThreadControllers;
   readonly tab: ThreadBoundCodeTab;
-  readonly children: (controller: CodeController) => React.ReactNode;
+  readonly moveServer: string | undefined;
+  readonly moveCapability: string | undefined;
+  readonly children: (
+    controller: CodeController,
+    transfer: ReturnType<typeof usePersonalMove>,
+  ) => React.ReactNode;
 }) {
+  const transfer = usePersonalMove(
+    String(props.tab.threadId),
+    props.moveServer,
+    props.moveCapability,
+  );
   const controller = useCodeThreadController(props.controllers, props.tab.threadId);
   if (controller === undefined) {
     return (
       <OctantEmpty eyebrow="Code workspace" state="loading" title="Preparing this Code thread" />
     );
   }
-  return <>{props.children(controller)}</>;
+  return <>{props.children(controller, transfer)}</>;
 }
 
 function WorkThreadDisplayBoundary(props: {
+  readonly threadId: string;
+  readonly moveServer: string | undefined;
+  readonly moveCapability: string | undefined;
   readonly children: (state: {
+    readonly transfer: ReturnType<typeof usePersonalMove>;
     readonly displayReady: boolean;
     readonly onDisplayReadyChange: (ready: boolean) => void;
   }) => ReactNode;
 }) {
   const [displayReady, setDisplayReady] = useState(false);
   const onDisplayReadyChange = useCallback((ready: boolean) => setDisplayReady(ready), []);
-  return <>{props.children({ displayReady, onDisplayReadyChange })}</>;
+  const transfer = usePersonalMove(props.threadId, props.moveServer, props.moveCapability);
+  return <>{props.children({ displayReady, onDisplayReadyChange, transfer })}</>;
 }
 
 /**
@@ -1959,6 +2002,7 @@ function renderCodeTab(
   props: WorkspaceViewProps,
   paneId: PaneId,
   codeController: CodeController,
+  transfer: ReturnType<typeof usePersonalMove>,
 ): React.ReactNode {
   if (
     tab.kind === "code-pr" &&
@@ -2068,6 +2112,7 @@ function renderCodeTab(
       }
     >
       <CodeWorkspaceTab
+        transfer={transfer}
         {...(props.revealTurn?.mode === "code" &&
         String(props.revealTurn.threadId) === String(tab.threadId)
           ? {
@@ -2242,7 +2287,7 @@ function renderCodeTab(
           <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
             <CodeThreadEnvironment
               active={paneIsActive(props, paneId)}
-              threadMove={threadMoveEnvironmentFor(props, "code")}
+              threadMove={{ ...threadMoveEnvironmentFor(props, "code"), transfer }}
               observe={codeController.conversationHistory === "loaded"}
               checkoutAvailability={checkoutAvailability}
               {...(props.environmentDockOpen === undefined
@@ -2589,6 +2634,7 @@ function renderNonCodeTab(
     };
     const restore = props.pendingSavedDraft;
     const binding: NewThreadDraftBinding = {
+      saveActive: paneIsActive(props, paneId) ? drafts?.saveActive : undefined,
       onDiscard: () => {
         discardNewThreadDraft(drafts, tab.mode);
         void props.onClosePane(paneId);
@@ -2999,12 +3045,21 @@ function renderNonCodeTab(
       </>
     ) : undefined;
     return (
-      <WorkThreadDisplayBoundary key={tab.id}>
-        {({ displayReady, onDisplayReadyChange }) => (
+      <WorkThreadDisplayBoundary
+        key={tab.id}
+        threadId={String(tab.threadId)}
+        moveServer={
+          threadMoveEnvironmentFor(props, "work").isThisComputer
+            ? props.projectServerUrl
+            : undefined
+        }
+        moveCapability={props.projectWindowCapability}
+      >
+        {({ displayReady, onDisplayReadyChange, transfer }) => (
           <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
             <WorkThreadEnvironment
               active={paneIsActive(props, paneId)}
-              threadMove={threadMoveEnvironmentFor(props, "work")}
+              threadMove={{ ...threadMoveEnvironmentFor(props, "work"), transfer }}
               {...(props.environmentDockOpen === undefined
                 ? {}
                 : { environmentOpen: props.environmentDockOpen })}
@@ -3062,6 +3117,7 @@ function renderNonCodeTab(
               >
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
                   <WorkThreadWorkspace
+                    transfer={transfer}
                     projects={props.projects}
                     {...(props.workDefaultStrict === true ? { workDefaultStrict: true } : {})}
                     {...(props.revealTurn?.mode === "work" &&
@@ -4176,6 +4232,11 @@ function ChatThreadWorkspace(props: {
   readonly automationClient?: AutomationClient;
   readonly onOpenRoutine?: (automationId: string) => void;
 }) {
+  const transfer = usePersonalMove(
+    String(props.threadId),
+    props.threadMove?.isThisComputer ? props.projectServerUrl : undefined,
+    props.projectWindowCapability,
+  );
   const controller = useChatController({
     // The App-level controller already refreshes navigation from the Machine
     // change feed; a second timer here only repeated its reads once a second.
@@ -4205,7 +4266,9 @@ function ChatThreadWorkspace(props: {
   return (
     <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
       <ChatThreadEnvironment
-        {...(props.threadMove === undefined ? {} : { threadMove: props.threadMove })}
+        {...(props.threadMove === undefined
+          ? {}
+          : { threadMove: { ...props.threadMove, transfer } })}
         {...(props.active === undefined ? {} : { active: props.active })}
         {...(props.agentRunClient === undefined ? {} : { agentRunClient: props.agentRunClient })}
         {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
@@ -4244,6 +4307,9 @@ function ChatThreadWorkspace(props: {
         >
           <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
             <ChatWorkspace
+              {...(transfer?.notice === undefined
+                ? {}
+                : { readOnly: true, moveNotice: transfer.notice })}
               controller={controller}
               providerGroups={providerGroups}
               {...(props.revealTurnId === undefined ? {} : { revealTurnId: props.revealTurnId })}

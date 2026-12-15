@@ -170,7 +170,10 @@
     optional, and a client reads anything but a plain yes (an older host, a
     refusal, an unreachable host) as restricted and hides what the host would
     refuse. The answer shapes only what a client shows; the host decides every
-    request from its own record.
+    request from its own record. Read state is shared only with the host's local
+    windows and devices its person admitted (`principalIsDirectlyPaired`): the
+    route refuses every other device session with `not-shared`, and list reads
+    give them no read fields (maintainer decision, 2026-12-13).
   - **A device's access level.** The person picks one of three levels when
     approving a pairing (at a window or from a Full device) and can change it
     later in Settings › Remote access › Paired devices: **Full** (the default),
@@ -184,7 +187,11 @@
     (`project.overview.read`,
     `code.language.read`, `browser.observe`, `simulator.observe`,
     `terminal.read`, `preview.open-authorized`, `settings.read-non-secret`,
-    `provider.list-models`, `usage.spend-ceiling.read`). The level is the
+    `provider.list-models`, `usage.spend-ceiling.read`) and may move its own
+    person's read position (`thread.read-position.move`,
+    `POST /api/threads/read-positions`), which records only what the person has
+    looked at and changes no thread, turn or authority (maintainer decision,
+    2026-12-13). The level is the
     host's record, never the client's: the `device-approved` audit record
     carries it (absent on older records, which read as Full) and
     `remote.device-access-level-changed@1` records each change with its actor
@@ -261,8 +268,9 @@
     request's body has arrived and the request is registered, so neither
     misses an upload still in flight, and the request that made the change is
     the only one of the asking device's left to finish its reply. Pausing means nothing remote reaches the host except the
-    person's own computers, so an outside agent's key claim and MCP calls
-    (`/api/agent-access/claim`, `/api/agent-access/mcp`) get the same refusal.
+    person's own computers, so an outside agent's key claim, MCP calls and
+    OAuth sign-in (`/api/agent-access/claim`, `/api/agent-access/mcp`, and the
+    sign-in routes below) get the same refusal.
     Pausing ends their in-flight calls and milestone streams, and keeps their
     grants for when access resumes. Only the hub's
     member-to-member routes between this person's own computers, which each
@@ -316,6 +324,7 @@
     Undo, Revoke or End access, and Dismiss as the host offers them (a revoke
     asks first and is confirmed on the phone), and shows nothing to any other
     session.
+  - **Follows and reads the host's lists.** A person-paired device follows the host's Machine change feed while a list or a thread is in front (`GET /api/machine/changes`), and reads its bounded thread list with older settled and archived pages on request (`GET /api/thread-list`) (maintainer decision, 2026-12-13); a device paired below Full, a hub-introduced device and an agent grant are refused both.
   - **What a person-paired device does.** As a local window does, with no
     owner unlock: sets a thread, a Project, or the default to Full access and
     starts a Work or Code thread there (not yet one with No project: making or
@@ -422,9 +431,9 @@
     the thread's session-ready record as whoever adopted it, the local person
     or the paired device that asked; the payloads are unchanged.
 
-  A hub acting on its spoke, or a linked member acting on a peer's threads
-  under its peer grant, is such a remote principal on the receiving
-  host, held to the hub or peer grant that host's person chose there; it can
+  A directly linked computer acting on a peer's threads is such a remote
+  principal on the receiving host, held to that host's direct grant.
+  Group membership alone authorizes no thread operations. A peer can
   never approve, read credentials, or loosen confinement on it
   ([Hub and spokes](hub-and-spokes.md), built). An outside agent on
   another machine on the person's own network is a third such principal, held
@@ -438,8 +447,21 @@
   alone (maintainer decision, 2026-11-13).
   It reaches only `POST /api/agent-access/claim` and `POST
 /api/agent-access/mcp` on the listener's pre-auth surface, LAN-private and
-  Tailscale sources only, authenticated by a signed bridge proof or a bearer
-  agent key; each tool runs in process as a paired-device principal whose
+  Tailscale sources only, authenticated by a signed bridge proof, a bearer
+  agent key, or an OAuth token (`oat_`) an app received by signing in. The
+  sign-in routes sit on the same pre-auth surface, each judged by its own
+  handler: `GET /.well-known/oauth-protected-resource/api/agent-access/mcp`
+  (and its root form) and `GET /.well-known/oauth-authorization-server`,
+  `POST /oauth/agent-access/register`, `GET` and `POST
+/oauth/agent-access/authorize` (the sign-in page, the only one that takes a
+  query, under a policy only the page itself writes), and `POST
+/oauth/agent-access/token` and `/oauth/agent-access/revoke`. They answer only
+  on the listener's Tailscale name with the Tailscale certificate and on the
+  loopback server; a LAN address with the listener's own certificate refuses
+  them. A sign-in finishes only with a sign-in code the person made for a
+  grant or an approval from a device the host's own person paired at Full
+  (`/api/agent-grants/sign-in-requests/approve`; any such device may read and
+  deny one) ([Agent access: OAuth sign-in](agent-access.md#oauth-sign-in)); each tool runs in process as a paired-device principal whose
   device id is the grant's own scope id, after a guard that admits only the
   routes the tools use inside the grant, so every device clamp applies too.
   An MCP client on the host's own computer may hold such a grant too, joined
@@ -802,9 +824,20 @@
       one origin as its only route. One trust, device key and host id cover
       every route, still kept under the primary origin. A paired browser
       keeps one origin.
-    - **Routes.** A client reaches a host on the route that last worked
-      (kept in memory), then the saved order, then the hub's relay when the
-      person turned it on. The hello, which carries no authority, is dialled
+    - **Routes.** On each new direct connection the desktop tries LAN first.
+      Within each class, try paths that failed the previous hello last.
+      Prefer the shortest recent round trip from the existing signed-in
+      route refresh, then the last successful hello and saved order. Keep
+      one sample per path in memory for five minutes. A failed refresh or
+      a relay reply supplies no timing. A changed pairing or address list
+      drops the samples. No extra requests run to compare paths.
+      A manual order takes priority over all automatic choices. The main
+      process accepts only a permutation of this computer's known routes.
+      Drop retired addresses and append newly learned ones. Show the active
+      path, failed paths and standby paths in Settings. Restoring automatic
+      order or reordering paths applies on the next connection. An active
+      session stays on its own origin. Phones try the last working route
+      first. Any enabled relay remains a fallback. The hello, which carries no authority, is dialled
       on the next route 300 ms after the one before or as soon as it fails;
       the first answer wins and the others are aborted, so dead addresses do
       not each spend a full dial timeout. When the relay can follow, the
@@ -888,10 +921,9 @@
       a live key on startup, renewal or ordinary reconnect.
       Activation is refused while this computer is an enabled hub or joined
       spoke: signed roster pins retain their separate authority. Disable the
-      hub role and leave the hub before activation, then explicitly rejoin
-      affected members with the new key. Turning a hub role back on is not a
-      client trust migration; existing peers cannot fetch a new roster through
-      an unknown pin. Roster trust migration is retired (maintainer decision,
+      hub role and leave the hub before activation. Pair affected computers
+      directly with the new key. Existing peers cannot fetch a new roster
+      through an unknown pin. Roster trust migration is retired (maintainer decision,
       2026-12-11) under the simpler one-person linked-machine model.
     - **Copy.** A pin mismatch says "This isn't the computer you paired with:
       its security key has changed. Octant stopped before sending anything.
@@ -1011,18 +1043,31 @@
       window needs to start a thread on that computer and follow it there:
       `GET /api/code/bootstrap`, `/api/code/navigation`,
       `/api/code/threads/:id`, `.../conversation`, `.../conversation/window`,
-      `.../operations/:id/events`, `.../operations/:id/evidence/:id`, and
+      `.../operations/:id/events`, `.../operations/:id/steps`,
+      `.../operations/:id/evidence/:id`, and
       `.../events` only with `wait=0`;
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;
       `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
       `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
-      (the computer answers only its own person's device); `POST /api/folders/browse`,
+      (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,
+      `/user-servers`, `/sign-in` and `/mcp-sign-in/relay`, so Settings can read a
+      connector's state on that computer and connect it there (each answers by
+      the computer's own rules; a view-only session reads the snapshot only); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
       choose a folder on that computer and make it a Code Project there; and,
       only to a member of this host's hub (below), `POST /api/hub/guest`. An
       `:id` segment matches only a lowercase UUID.
+      A paired desktop Code thread also carries the Browser client's named
+      `POST` operations for scope, contexts, page reopening offers, actions,
+      task profiles, credential use, permissions, session grants, profiles,
+      extensions, approvals, flows, steps, downloads, captures and remote
+      control. The desktop lists each exact path in
+      `PAIRED_COMPUTER_ALLOWED_REQUESTS`. The receiving host
+      applies the same device and page checks as for a paired web client.
+      Only a chooser upload to `/api/browser/remote-control/file` accepts the
+      Browser lease, chooser and file name headers and up to 10 MiB.
       Thread events are carried only with `wait=0` because without it the
       computer holds the read open until the next change, past this channel's
       time limit; with it the computer answers once it has caught up, and the
@@ -1039,12 +1084,16 @@
       `x-octant-csrf`, `x-octant-command-id`, `x-octant-code-thread-id`
       for a thread's first prompt, and `x-octant-hub-link` for a guest
       admission the window signs with its guest key); any other header refuses
-      the request. A body is text or bytes, at most 8 MiB, and not on `GET`. A
+      the request. Ordinary bodies carry at most 8 MiB of text or bytes. A `GET` carries none. A
       redirect is returned and never followed. A reply's cookies and any header
       whose name reads as a credential (`authorization`, `credential`,
       `secret`, `token`, `key`) are removed, a reply over 16 MiB or slower than
-      30 seconds fails, and replies arrive whole, so the channel carries
-      requests and short reads, not streams. Settings → Remote access lists
+      30 seconds fails, and ordinary replies arrive whole. The two exceptions
+      are successful NDJSON responses on `/api/browser/remote-control/watch`
+      and `/api/browser/remote-control/stream`. The opening window pulls one
+      bounded chunk at a time. Main checks the pairing before and after each read
+      and cancels on viewer cancellation, window reload or destruction, a changed
+      pin or 30 seconds without progress. Settings → Remote access lists
       paired computers with a Forget action and says which are not connected in
       this window (a pin with no record here, as the earlier version left, which
       must be forgotten and paired again).
@@ -1258,6 +1307,27 @@
   computer" on every host. Only copy for a macOS-only capability, such as
   Computer use or the Apple workbench, names the Mac, which tells a reader
   nothing the capability does not.
+
+## Requesting a move from mobile
+
+**Request a move…** in the Chat, Work or Code menu puts a suggestion on the
+source computer. Only a current, directly paired Full device can ask.
+The host matches mode and thread against its own records and checks any
+Project is active. A phone has no desktop layout. Opening the thread at
+the source reveals **Review move** and **Keep here**. This request sends
+no destination, input, permission or instruction. All approval and release
+checks remain with the source and destination.
+
+## Move confirmation on a paired phone
+
+A full device paired directly by the receiving host's person may read and
+answer only the [incoming moves](hub-and-spokes.md#moving-a-personal-conversation)
+assigned to its registration. The route checks its current authenticated
+session and matches the selected device, key and credential generation.
+No introduced device, agent, restricted session or local window can answer
+this second confirmation. This protects the device boundary even with
+Strict off. The approval admits only the reviewed content for preparation.
+The source owner's window retains authority over release and continuation.
 
 ## Remote clients and owner devices
 

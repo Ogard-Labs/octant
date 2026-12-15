@@ -1,12 +1,35 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { UsageScreen } from "./UsageScreen";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const widgetState = vi.hoisted(() => ({
+  supported: false,
+  on: false,
+  calls: [] as Array<string>,
+}));
+
+vi.mock("./mobileUsageWidget", () => ({
+  mobileUsageWidget: () => ({
+    get supported() {
+      return widgetState.supported;
+    },
+    isOn: async () => widgetState.supported && widgetState.on,
+    setOn: async (on: boolean) => {
+      widgetState.on = on;
+      widgetState.calls.push(on ? "on" : "off");
+    },
+    publish: async () => {
+      widgetState.calls.push("publish");
+    },
+    dropHosts: async () => undefined,
+  }),
+}));
 
 const sessionState = vi.hoisted(() => ({
   transport: undefined as MobileRemoteTransport | undefined,
@@ -159,6 +182,69 @@ describe("UsageScreen hub spoke freshness", () => {
     expect(staleNote).not.toBeNull();
     expect(staleNote?.textContent).toContain("Cached usage");
 
+    await act(async () => root.unmount());
+  });
+});
+
+describe("UsageScreen Home Screen widget switch", () => {
+  beforeEach(() => {
+    widgetState.calls = [];
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+    widgetState.supported = false;
+    widgetState.on = false;
+    widgetState.calls = [];
+  });
+
+  function emptyTransport(): MobileRemoteTransport {
+    return {
+      hostId: "hub-1",
+      authenticatedFetch: async (request) =>
+        request.path === "/api/provider-usage-limits"
+          ? Response.json({ entries: [], updatedAt: new Date().toISOString() })
+          : Response.json({}, { status: 404 }),
+    };
+  }
+
+  async function renderUsage() {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, { preference: "light", children: createElement(UsageScreen) }),
+      );
+    });
+    return { container, root };
+  }
+
+  it("offers no switch where the phone has no usage widget, as on Android", async () => {
+    sessionState.transport = emptyTransport();
+    const { container, root } = await renderUsage();
+    expect(container.querySelector('[data-testid="mobile-usage-widget"]')).toBeNull();
+    // Reads still happen; the publisher itself writes nothing while unsupported or off.
+    expect(widgetState.calls).toEqual(["publish"]);
+    await act(async () => root.unmount());
+  });
+
+  it("starts off and turns the widget on and off from the switch", async () => {
+    widgetState.supported = true;
+    sessionState.transport = emptyTransport();
+    const { container, root } = await renderUsage();
+    const section = container.querySelector('[data-testid="mobile-usage-widget"]');
+    expect(section?.textContent).toContain("Show usage in the Home Screen widget");
+    const toggle = container.querySelector<HTMLInputElement>(
+      '[data-testid="mobile-usage-widget-switch"] input, input[data-testid="mobile-usage-widget-switch"]',
+    );
+    expect(toggle).not.toBeNull();
+    expect(toggle?.checked).toBe(false);
+
+    await act(async () => toggle?.click());
+    expect(widgetState.calls).toEqual(["publish", "on", "publish"]);
+
+    await act(async () => toggle?.click());
+    expect(widgetState.calls.at(-1)).toBe("off");
     await act(async () => root.unmount());
   });
 });

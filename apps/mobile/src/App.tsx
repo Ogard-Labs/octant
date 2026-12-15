@@ -32,6 +32,7 @@ import { mobileScreenshotPrivacy } from "./security/deviceProtection";
 import { createExpoBiometricAuthenticator } from "./security/expoBiometricAuthenticator";
 import { MobileSessionProvider } from "./session/MobileSessionContext";
 import { reclaimFilePreviewCache } from "./surfaces/filePreviewCache";
+import { reclaimReadAloudCache } from "./voice/expoReadAloudPlayer";
 import { useDistilledFonts } from "./theme/useDistilledFonts";
 
 function AppShell(props: {
@@ -180,6 +181,7 @@ export default function App() {
   // renders behind the vault.
   useEffect(() => {
     reclaimFilePreviewCache();
+    reclaimReadAloudCache();
     void mobileScreenshotPrivacy.getMode().then((mode) => mobileScreenshotPrivacy.apply(mode));
   }, []);
 

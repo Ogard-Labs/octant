@@ -4509,6 +4509,21 @@ describe("useCodeController", () => {
     expect(closed.result.current.navigation[0]?.threadId).toBe(ids.thread);
   });
 
+  it("reads a host's first turn as unread when its first look listed no activity", async () => {
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    let activitySequence = 0;
+    const bootstrapRead = vi.fn(async () => bootstrap(1, activitySequence));
+    const client = fakeClient({ bootstrap: bootstrapRead });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ client, navigationRefreshMs: 10, readCursorStore }),
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.threadId).toBe(ids.thread));
+
+    activitySequence = 9;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
   it("keeps an unread worker report separate from the Project conversation’s own unread reply", async () => {
     const snapshot = bootstrap(1, 8);
     const activity = snapshot.activity[0];
@@ -4520,7 +4535,9 @@ describe("useCodeController", () => {
         activity: [{ ...activity, projectReportSequence: activity.lastSequence }],
       }),
     });
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    // A host seen for the first time reads as read; these threads moved after.
+    readCursorStore.seedBaseline(0);
     const { result } = renderHook(() => useCodeController({ client, readCursorStore }));
     await waitFor(() =>
       expect(result.current.navigation[0]).toMatchObject({
@@ -4544,7 +4561,9 @@ describe("useCodeController", () => {
     // one on screen whose snapshot has not arrived yet. A read cursor only
     // moves forward, so marking there spends the unread mark on a turn the
     // transcript never showed.
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    // A host seen for the first time reads as read; these threads moved after.
+    readCursorStore.seedBaseline(0);
     const snapshot = deferred<CodeThreadView>();
     const bootstrapRead = vi.fn(async () => bootstrap(1, 9));
     const client = fakeClient({
@@ -4622,7 +4641,9 @@ describe("useCodeController", () => {
     // A turn answered from a phone carries on under the same operation. The
     // transcript still holds the copy this view read, so the reply has not
     // been on screen and the row must keep saying Ready for review.
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    // A host seen for the first time reads as read; these threads moved after.
+    readCursorStore.seedBaseline(0);
     let activitySequence = 4;
     const turn = conversationTurn(
       "70000000-0000-4000-8000-000000000072",
@@ -4699,6 +4720,67 @@ describe("useCodeController", () => {
     // Restored from another window.
     standing = undefined;
     await waitFor(() => expect(result.current.activeView?.worktreeCleanup).toBeUndefined());
+    unmount();
+  });
+
+  it("names a restored tab's archived thread from its own read and keeps it while the list leaves archived threads out", async () => {
+    const archivedId = "81000000-0000-4000-8000-0000000000a1" as CodeThreadId;
+    const archived = {
+      ...thread(1),
+      id: archivedId,
+      title: "Restored tab",
+      lifecycle: "archived" as const,
+    };
+    const threadRead = vi.fn(async () => ({ ...view(1), thread: archived }));
+    const client = fakeClient({ thread: threadRead, bootstrap: vi.fn(async () => bootstrap()) });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ client, navigationRefreshMs: 10, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+    expect(result.current.bootstrap?.threads.some((row) => row.id === archivedId)).toBe(false);
+
+    await act(async () => {
+      await result.current.readUnlistedThread(archivedId);
+      await result.current.readUnlistedThread(archivedId);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(threadRead).toHaveBeenCalledTimes(1);
+    expect(result.current.bootstrap?.threads.find((row) => row.id === archivedId)?.title).toBe(
+      "Restored tab",
+    );
+    unmount();
+  });
+
+  it("asks again for a restored tab's thread after a dropped connection, but not after the host refuses it", async () => {
+    const archivedId = "81000000-0000-4000-8000-0000000000a2" as CodeThreadId;
+    const archived = {
+      ...thread(1),
+      id: archivedId,
+      title: "Back online",
+      lifecycle: "archived" as const,
+    };
+    const threadRead = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new CodeClientFailure({ category: "unavailable", message: "Offline." }),
+      )
+      .mockResolvedValue({ ...view(1), thread: archived });
+    const client = fakeClient({ thread: threadRead, bootstrap: vi.fn(async () => bootstrap()) });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ client, navigationRefreshMs: 10, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+
+    await act(async () => {
+      await result.current.readUnlistedThread(archivedId);
+      await result.current.readUnlistedThread(archivedId);
+    });
+
+    expect(threadRead).toHaveBeenCalledTimes(2);
+    expect(result.current.bootstrap?.threads.find((row) => row.id === archivedId)?.title).toBe(
+      "Back online",
+    );
     unmount();
   });
 
@@ -6332,3 +6414,13 @@ describe("useCodeController moveThread choices", () => {
     expect(result.current.pendingDraft).toBe("keep my draft");
   });
 });
+
+function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
+  const entries = new Map<string, string>();
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => {
+      entries.set(key, value);
+    },
+  };
+}

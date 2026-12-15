@@ -117,6 +117,7 @@ export type RemoteActionDecision =
 const REMOTE_APPROVABLE_ACTIONS = new Set([
   "chat.send-turn",
   "chat.interrupt-turn",
+  "thread.read-position.move",
   "work.create-artifact",
   "work.update-document",
   "code.create-thread",
@@ -208,6 +209,12 @@ const REMOTE_READ_ACTIONS = new Set([
  */
 const REMOTE_AUTHORITY_REDUCING_ACTIONS = new Set(["agent-access.revoke"]);
 /**
+ * What a device at `read-only` may also do: record what the person looked at.
+ * Moving the read position changes no thread, turn or authority (maintainer
+ * decision, 2026-12-13).
+ */
+const REMOTE_OWN_ATTENTION_ACTIONS = new Set(["thread.read-position.move"]);
+/**
  * What only the host's own person does: at a local window, or on a device they
  * paired. The comments below say "stays on the host" of the sessions this list
  * still holds: a device the hub's roster introduced, an agent grant, and any
@@ -282,9 +289,6 @@ const LOCAL_HOST_ACTIONS = new Set([
   // Taking a thread's outside-content mark away records that a person read
   // what the thread took in, and reopens every gate the mark was holding.
   "thread.external-content.clear",
-  // Read-aloud speaks through the computer's own Voice endpoint for the person
-  // sitting at it; a paired device is not offered it.
-  "speech.synthesize",
 ]);
 
 export function classifyRemoteAction(action: string): RemoteActionDecision {
@@ -380,7 +384,8 @@ export function authorizePrincipalAction(input: {
   if (
     input.accessLevel === "read-only" &&
     !REMOTE_READ_ACTIONS.has(input.action) &&
-    !REMOTE_AUTHORITY_REDUCING_ACTIONS.has(input.action)
+    !REMOTE_AUTHORITY_REDUCING_ACTIONS.has(input.action) &&
+    !REMOTE_OWN_ATTENTION_ACTIONS.has(input.action)
   ) {
     return { kind: "deny", reason: "access-level" };
   }

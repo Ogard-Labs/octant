@@ -1,4 +1,4 @@
-import type { CommittedAppend } from "@octant/contracts";
+import type { AggregateReference, CommittedAppend } from "@octant/contracts";
 
 const THREAD_UPDATED_EVENTS = new Set([
   "chat.thread-updated@1",
@@ -11,6 +11,11 @@ const THREAD_UPDATED_EVENTS = new Set([
  * restart, not the thread leaving the lists, so only these count.
  */
 const LEFT_THE_LISTS = new Set(["archived", "deleting", "deleted"]);
+
+/** Whether a thread in this lifecycle has been archived or deleted. */
+export function threadLeftTheLists(lifecycle: string): boolean {
+  return LEFT_THE_LISTS.has(lifecycle);
+}
 
 /**
  * The threads a committed append archived or deleted, in any mode.
@@ -42,4 +47,34 @@ export function threadsArchivedBy(append: CommittedAppend): ReadonlyArray<string
     }
   }
   return [...threadIds];
+}
+
+/**
+ * The Chat and Work threads a committed append archived, deleted or marked
+ * Done. None of them takes a next request, so a summary written in the
+ * background for one is dropped here rather than kept until a restart.
+ */
+export function threadsFinishedBy(append: CommittedAppend): ReadonlyArray<AggregateReference> {
+  const finished = new Map<string, AggregateReference>();
+  for (const event of append.events) {
+    const aggregateType = String(event.aggregateType);
+    if (aggregateType !== "chat-thread" && aggregateType !== "work-thread") continue;
+    const ended =
+      event.eventName === "chat.deleted@1" ||
+      event.eventName === "work.thread-completion-confirmed@1" ||
+      (THREAD_UPDATED_EVENTS.has(event.eventName) &&
+        threadLeftTheLists(
+          String(
+            (event.payload as { readonly thread?: { readonly lifecycle?: unknown } }).thread
+              ?.lifecycle,
+          ),
+        ));
+    if (ended) {
+      finished.set(`${aggregateType}\u0000${String(event.aggregateId)}`, {
+        aggregateType: event.aggregateType,
+        aggregateId: event.aggregateId,
+      });
+    }
+  }
+  return [...finished.values()];
 }

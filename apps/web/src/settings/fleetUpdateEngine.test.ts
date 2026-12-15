@@ -1,3 +1,4 @@
+import { decodeHostId } from "@octant/contracts";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import { ProviderClientFailure } from "@octant/client-runtime/provider-client";
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
@@ -94,6 +95,54 @@ function shieldServer(serverId: AggregateId, alias: string): ShieldServer {
 }
 
 describe("fleetUpdateEngine", () => {
+  it("matches a direct SSH installation by proven host identity even if its old address is reused", async () => {
+    const inventory = await collectFleetUpdateInventory({
+      localApp: { displayName: "Laptop", state: localAppState() },
+      hostFederationLifecycle: {
+        list: () =>
+          [MEMBER_B_ID, MEMBER_A_ID].map((id) => ({
+            hostId: decodeHostId(String(id)),
+            kind: "remote" as const,
+            displayName: id === MEMBER_B_ID ? "New machine" : "Devbox",
+            origin: id === MEMBER_B_ID ? "https://100.64.0.10:8443" : "https://192.168.1.11:8443",
+            state: "ready" as const,
+            health: "healthy" as const,
+            actions: { canReconnect: false, canRevoke: true, canRemove: true },
+          })),
+      },
+      shieldServersClient: {
+        read: async () => ({
+          servers: [shieldServer(SERVER_A_ID, "Devbox")],
+          sshAgent: "available",
+        }),
+        memberInstall: async (command) =>
+          command.kind === "list-member-computers"
+            ? {
+                kind: "member-computers",
+                members: [
+                  {
+                    serverId: SERVER_A_ID,
+                    target: "linux-x64",
+                    artifactVersion: "0.1.0",
+                    listenAddress: "100.64.0.10",
+                    listenPort: 8443,
+                    direct: {
+                      hostId: MEMBER_A_ID,
+                      pin: "sha256-" + "A".repeat(43),
+                      fingerprint: "a".repeat(64),
+                    },
+                  },
+                ],
+              }
+            : { kind: "member-install-refused", reason: "not-a-member", message: "Offline" },
+      },
+    });
+    expect(
+      inventory.hosts
+        .filter((host) => host.octant.kind === "ssh-member")
+        .map((host) => host.hostId),
+    ).toEqual([MEMBER_A_ID]);
+  });
   it("runs provider CLIs via update-provider-cli first, then over-SSH headless servers, then this local app last", async () => {
     const events: string[] = [];
     const localCommands: string[] = [];
@@ -843,7 +892,14 @@ describe("fleetUpdateEngine", () => {
 
     const headlessBridge = makeBridgeFor((path, body) => {
       if (path === "/api/providers/bootstrap") {
-        return { status: 200, json: { instances: [], observedStates: [], defaults: {} } };
+        return {
+          status: 200,
+          json: {
+            instances: [],
+            observedStates: [],
+            defaults: { permissionPersistence: "current-session", version: 1 },
+          },
+        };
       }
       if (path === "/api/host-control/update") {
         const req = body as { readonly action: string; readonly requestId?: string };
@@ -882,7 +938,14 @@ describe("fleetUpdateEngine", () => {
     let desktopStatusPolls = 0;
     const remoteDesktopBridge = makeBridgeFor((path, body) => {
       if (path === "/api/providers/bootstrap") {
-        return { status: 200, json: { instances: [], observedStates: [], defaults: {} } };
+        return {
+          status: 200,
+          json: {
+            instances: [],
+            observedStates: [],
+            defaults: { permissionPersistence: "current-session", version: 1 },
+          },
+        };
       }
       if (path === "/api/host-control/update") {
         const req = body as { readonly action: string; readonly requestId?: string };
@@ -931,7 +994,14 @@ describe("fleetUpdateEngine", () => {
 
     const olderHostBridge = makeBridgeFor((path) => {
       if (path === "/api/providers/bootstrap") {
-        return { status: 200, json: { instances: [], observedStates: [], defaults: {} } };
+        return {
+          status: 200,
+          json: {
+            instances: [],
+            observedStates: [],
+            defaults: { permissionPersistence: "current-session", version: 1 },
+          },
+        };
       }
       // Older host does not know `/api/host-control/update` -> 404.
       return { status: 404, json: { message: "Not Found" } };

@@ -61,6 +61,23 @@ Treat the states independently:
 3. The maintainer sent the install link to the intended testers.
 4. The device acceptance pass completed on a physical Android phone.
 
+## Push on Android
+
+Push on Android needs the Firebase project's file at build time. Without it the
+APK installs and the phone reports that the build has no Firebase project.
+
+1. In Firebase, create a project and add an Android app with the package name
+   `app.octant.mobile`.
+2. Download `google-services.json` and upload it to EAS as a file variable named
+   `GOOGLE_SERVICES_JSON` (secret visibility) on the `production` environment,
+   which the `android-internal` profile uses. The file is never committed.
+3. In Google Cloud for that project, create a service account allowed to send
+   FCM messages and store its JSON key on the computer in Settings › General ›
+   Phone notifications.
+
+The workflow prints `Firebase config: present` or `Firebase config: absent`
+before the build, and never the file's path.
+
 ## What the Android build adds
 
 - **Screen privacy.** The window carries Android's secure flag from launch, so

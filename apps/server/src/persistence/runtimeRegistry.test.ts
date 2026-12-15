@@ -94,6 +94,15 @@ describe("createPhase1RuntimeRegistries", () => {
     expect(registry.events.decode("agent-run-settings.updated@1", 1, payload)).toEqual(payload);
   });
 
+  it("imports the conversation without transferring a computer's moves or handovers to Nightly", () => {
+    expect(isExcludedOctantEvent("personal-thread-move-out", "thread.personal-move@1")).toBe(true);
+    expect(isExcludedOctantEvent("personal-thread-move-in", "thread.personal-move@1")).toBe(true);
+    expect(isExcludedOctantEvent("personal-git-handover", "thread.git-handover@1")).toBe(true);
+    expect(isExcludedOctantEvent("personal-thread-history", "thread.personal-history@1")).toBe(
+      false,
+    );
+  });
+
   it("registers host.push-sender-changed@1 and marks host-push-sender as host-local for Octant import", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const payload = {
@@ -407,6 +416,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "extensions",
       "extension-tool-grants",
       "extension-project-pins",
+      "extension-new-thread-offers",
       "bundled-plugin-switches",
       "thread-native-setup",
       "remote-access",
@@ -426,6 +436,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "spend-ceilings",
       "thread-message-queue",
       "thread-folders",
+      "thread-read-positions",
       "replica-membership",
       "replica-artifacts",
     ]);
@@ -457,6 +468,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "extensions",
       "extension-tool-grants",
       "extension-project-pins",
+      "extension-new-thread-offers",
       "bundled-plugin-switches",
       "thread-native-setup",
       "remote-access",
@@ -476,6 +488,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "spend-ceilings",
       "thread-message-queue",
       "thread-folders",
+      "thread-read-positions",
       "replica-membership",
       "replica-artifacts",
     ]);
@@ -1012,6 +1025,7 @@ describe("createPhase1RuntimeRegistries", () => {
           pickComponentPropertyReads: 32,
           pickComponentDepth: 8,
           childRunWaitLimitSeconds: 120,
+          siblingThreadWaitLimitSeconds: 120,
           shieldDenialsInARow: 3,
           shieldDenialsPerThread: 20,
           followUpLatenessLimitHours: 24,
@@ -1308,6 +1322,7 @@ function validSettingsPayload() {
       pickComponentPropertyReads: 32,
       pickComponentDepth: 8,
       childRunWaitLimitSeconds: 120,
+      siblingThreadWaitLimitSeconds: 120,
       shieldDenialsInARow: 3,
       shieldDenialsPerThread: 20,
       followUpLatenessLimitHours: 24,

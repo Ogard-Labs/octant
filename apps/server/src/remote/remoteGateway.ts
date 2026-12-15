@@ -165,6 +165,8 @@ export interface RemoteGatewayServices {
   /** Told once when a person approves a device pairing directly, so every connected device hears of it. */
   /** Told after remote access is paused or resumed, so the public entrance closes or reopens with it. */
   readonly onRemoteAccessPauseChanged?: (paused: boolean) => void;
+  /** Told once the host identity is rotated by a recovery, after its devices are revoked. */
+  readonly onHostIdentityRotated?: () => void;
   readonly onDevicePaired?: (device: {
     readonly deviceId: string;
     readonly name: string;
@@ -232,6 +234,10 @@ export interface RemoteGatewayServices {
   readonly pushTokenStore?: PushNotificationTokenStore;
   /** Answers whether this host can deliver push notifications (`GET /api/remote/auth/push-token`). */
   readonly pushStatus?: () => Promise<import("@octant/contracts").RemotePushStatusV1>;
+  readonly sendPushTest?: (input: {
+    readonly hostId: import("@octant/contracts").StableHostId;
+    readonly deviceId: string;
+  }) => Promise<import("@octant/contracts").RemotePushTestResultV1>;
   /** Called before a device's push & live-status tokens are cleared on revoke or sign-out. */
   readonly onBeforeClearLiveStatus?: (input: {
     readonly hostId: StableHostId;
@@ -819,6 +825,9 @@ function assembleServices(
     actorId,
     uuid,
     clock,
+    ...(options.onHostIdentityRotated === undefined
+      ? {}
+      : { onHostKeyRecovered: options.onHostIdentityRotated }),
     onSessionsInvalidated: (input) => {
       let canceled = 0;
       let cancelHookFailures = 0;
@@ -1080,6 +1089,7 @@ function assembleServices(
     credentialSelfService,
     ...(pushTokenStore === undefined ? {} : { pushTokenStore }),
     ...(options.pushStatus === undefined ? {} : { pushStatus: options.pushStatus }),
+    ...(options.sendPushTest === undefined ? {} : { sendPushTest: options.sendPushTest }),
     readRecentPushDeliveries: ({ hostId, deviceId }) =>
       readRecentPushDeliveries(options.connection, {
         hostId: String(hostId),

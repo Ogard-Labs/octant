@@ -147,6 +147,149 @@ show and which tools a thread starts with, never in what a thread may do:
   rather than in the composer. Every such default is presentation: a person
   reaches the same capability in Work with the same or fewer steps.
 
+## Suggesting a move
+
+A Work or Code turn with thread read permission may use `octant_threads`
+`move` to suggest moving its own thread. This includes Plan because the
+proposal changes no thread, makes no network request and starts no turn.
+Helpers, restricted devices and workers acting for another computer
+cannot propose for their parent or host. A reason is required. An optional
+computer ID must have an active outgoing move grant. A new suggestion
+replaces the old one. A changed grant withdraws a named suggestion.
+
+The local window shows the reason above the composer. **Keep here** dismisses
+only that suggestion. **Review move** opens Environment for the active
+thread. The person chooses the destination and reviews the current content
+once the thread is idle. The agent supplies no continuation message,
+approval or transfer command. Restart drops suggestions. The normal
+durable move protocol starts only when the person confirms the review.
+
+## Moving a personal Chat
+
+An active, idle Chat without a Project may move to another approved computer.
+A hidden thread, outstanding child, queued message, unfinished attempt,
+completion, snooze or usage recovery blocks the move to prevent competing
+writers or an unintended restart. The transfer carries the title and
+active user and assistant text, research notes, cited sources and eligible
+sent files. A Project, to-do or saved thread follow-up blocks the move to prevent losing
+required context. Separately scheduled automations, including scheduled
+follow-ups, stay on the source and appear in the
+[move review](hub-and-spokes.md#moving-a-personal-conversation).
+Material exceeding the
+[signed transfer limit](hub-and-spokes.md#moving-a-personal-conversation), known secrets,
+key-shaped text and detected private paths stay here to prevent incomplete
+delivery or disclosure. These checks apply regardless of Strict.
+
+Review the number of citations and research notes. Require destination
+support before sending either. Preserve each active attempt’s notes and
+citations in order, including the original title, web URL, backend,
+retrieval time and any snippet. Use fresh local content references and
+citation IDs bound to the new attempt. Never fetch a URL, run a new search
+or copy credentials. Refuse a missing reference, non-web URL or sensitive
+source even with Strict off to prevent loss or disclosure of private data.
+
+Review the name, byte count and turn of each sent attachment. Copy
+ordinary UTF-8 text, JSON, XML and YAML within Chat and signed transfer
+limits with exact bytes and ordering, including line endings and any byte
+order mark. For PNG, JPEG, WebP and GIF show that the copy excludes camera
+metadata. Apply the host's image metadata filter before calculating the
+size and digest, keep the original on the source and require the same clean
+image at the destination. A file referenced twice travels once. Rewound
+turns and their files stay here. Refuse the move for a missing file, a
+pending upload, an unsent or unsupported file, an admitted external input,
+or a file excluded by a later text-only continuation. This prevents data
+loss or disclosure even with Strict off. Confirm destination support
+before sending any files. Recheck the reviewed digest before release.
+
+The destination journals new Chat turns with fresh local identifiers, marks
+the history as outside content and uses its own settings. No source account,
+session, approval, tool execution, ambient memory or process state moves.
+The next user message takes the normal bounded conversation handoff path.
+A Chat with files always pauses after the move. The normal next-turn
+check handles model input support and limits before any provider call.
+The ability to receive a file alone cannot authorize sending it to a model.
+With a ready direct pairing to the destination, a file-free Chat review offers
+**Move and pause** by default. **Move and continue** requires a nonempty
+message and shows the destination, provider, model and possible charge.
+Only the window that confirmed a fresh activation may submit that message.
+The move protocol carries no prompt or authority to run a provider. The
+window uses its direct authenticated Chat command with the newly created
+thread version and the move id as its submission id. Changed state blocks
+submission and duplicates return the same turn. An interrupted confirmation
+or a failed submission leaves the move intact. Ask the person to check the
+destination before sending again. Recovery never repeats the message.
+The source keeps its original history read-only. Before release, confirmed
+cancellation can restore writes. After release, retry can only reconcile
+that same move. See [moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation).
+
+## Moving a personal Work conversation
+
+An idle Work thread with completed text exchanges can move between two
+existing, named local Work Projects. Each must have one root outside Git.
+The destination must have an active Work Project with the same name. If
+several qualify, the person chooses one by name and Project ID before
+review. The readiness check sends a digest of the name and binding, without
+a source folder path. The person reviews the destination Project, provider,
+model and access before confirmation. A changed binding or Project requires
+a new review before transfer.
+
+A **No project** thread can move to a new [scratch folder](workspace.md#scratch-folders).
+The owner creates the destination folder from the move or shutdown review
+through a direct pairing, using the ordinary scratch command and a generic
+name. The source title stays private until confirmation. Creating the
+folder is separate from moving the thread. Cancellation leaves the new
+folder in place. Require a fresh preview bound to that exact scratch
+Project and revision. Never select an existing folder by a matching name.
+The sender reviews all scratch documents by relative path and size. Include
+ordinary UTF-8 Markdown, plain text, reStructuredText, CSV and TSV files
+with their folders in the content digest. Unsupported files, ambiguous
+names, links, hidden entries, empty subfolders, executable files, sensitive
+content and instruction files block the move even with Strict off. This
+prevents disclosure, copying executable instructions or silently dropping
+work. Account for every recorded file write. Recheck the source after
+preparation. Leave the original folder and documents on the source.
+
+Require an empty, unused destination at preparation. On activation use
+exclusive confined creates and verify the result before activating the
+thread. A retry may reuse byte-identical prepared documents and empty
+parent folders of those documents left by an interrupted write. Any
+unrelated folder or conflicting file stays untouched and blocks activation
+until resolved. The durable
+preparation remains recoverable. Keep copies in the destination folder
+out of the conversation and provider context.
+
+The host checks both roots, the original window's Project access and the
+destination's provider policy. Pending work, Project file edits, tools,
+unsupported artifacts and unsupported history block the move even with Strict off to
+prevent loss of work or disclosure of private material. Project files,
+source approvals and provider sessions stay on the source.
+
+Work and Code copy eligible attachments with completed messages under the
+[same file checks as Chat](#moving-a-personal-chat). A move with files
+attached to messages always pauses. The receiving window lists each file
+beside its message, reads its bytes on demand under current local Project
+access, and keeps the file with that message on a subsequent move.
+The bounded provider context contains conversation text only. Attach a
+file again to share it with the destination model.
+
+Strict starts on at the destination. Plan stays Plan and all other levels
+start at Ask first. The destination waits for the person's next message,
+which includes up to 12,000 characters of recent conversation as outside
+content. The source keeps its read-only history under the same
+[ownership and retry rules](journal-and-replay.md#personal-thread-ownership).
+
+With a ready direct pairing, **Move and pause** remains the default. For
+**Move and continue** the person types one message and confirms the provider,
+model and possible charge. Only a fresh activation receipt lets the window
+send that message through the destination's ordinary authenticated Work
+turn route. The move carries neither the message nor permission to spend.
+The move id identifies both the request and the turn. To prevent an
+unintended provider run even with Strict off, the host rechecks access,
+the reviewed thread, Project and provider versions and the absence of any
+prior turn before charging or journaling. A duplicate returns the original
+turn. A missing or ambiguous receipt leaves the move intact. Check the
+destination before sending again. Recovery never sends the message.
+
 ## Work, Code, and Chat authority
 
 SSH to the person's own machines goes through the thread's shell, in Work
@@ -511,18 +654,23 @@ mark. Marking a Work or Code thread Done while a fresh receipt stands attaches
 that receipt (`completionReceiptId`) as the thread's completion evidence, and
 Reopen clears it. Reporting finished never marks a thread Done.
 
-With **Settle threads when they're done** on (the default), Mark done on a
-Work or Code thread also settles it, the host settles a Work or Code thread
-once the turn that filed its passing finished report completes, and the host
-settles a Code thread once a pull request it delivers merged, read from
-cached evidence only; none of them settles a thread whose side tasks or child
+With **Settle threads automatically** on (the default) and the rule for each
+event on, Mark done on a Work or Code thread also settles it, the host settles a
+Work or Code thread once the turn that filed its passing finished report
+completes, and the host settles a Code thread once a pull request it delivers
+merged (or, when that rule is on, closed without merging), read from cached
+evidence only; a thread set to Never settle automatically is skipped by every
+one of them, and each records why it settled. None of them settles a thread whose side tasks or child
 runs are not done, none marks a thread Done, and Un-settle brings it
-back. Neither of the host's own two settles a thread that holds an open
+back. The host skips automatic settlement of a thread held for a move or
+already released to another computer. Cancelling before release restores
+eligibility on the source. None of the host's own settles touches a thread that holds an open
 follow-up suggestion; dismissing the set, or starting the last one as a thread
 of its own, has the host look again (using one in the thread itself does not),
 while
 Mark done still settles at once (maintainer request, 2026-11-29)
-([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
+([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion),
+which owns the rules and their defaults).
 
 Each recorded `thread.finished-receipt-recorded@1` receipt also feeds a
 rebuildable projection of replayable run cases (maintainer decision,

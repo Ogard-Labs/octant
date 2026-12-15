@@ -18,6 +18,7 @@ describe("a message as a screen reader hears it", () => {
     ).toBe(
       [
         "Ready for review",
+        "",
         "Mock workspace is isolated",
         "See the guide and a chart",
         "const x = 1;",

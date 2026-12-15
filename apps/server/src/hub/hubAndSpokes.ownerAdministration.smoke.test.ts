@@ -455,7 +455,8 @@ describe("one unlock covering five minutes of administration", () => {
     const plain = await asPhone(hub, HUB_OWNER_ROUTES.joinCode, { owner: false }, { session });
     const ownerCode = await asPhone(hub, HUB_OWNER_ROUTES.joinCode, { owner: true }, { session });
 
-    expect(plain.status).toBe(200);
+    expect(plain.status).toBe(409);
+    expect(plain.json).toMatchObject({ kind: "pair-directly" });
     expect(ownerCode.json).toEqual({ status: "refused", kind: "own-unlock-required" });
   });
 
@@ -1626,6 +1627,27 @@ describe("an agent forgetting a computer", () => {
       record: { computerForgotten: (input) => forgotten.push(input) },
       actsForAnotherComputer: async () => actsForAnotherComputer,
     });
+
+  it("forgets only the direct link and never falls back to an older introduction", async () => {
+    const { hub, b } = await startWorld();
+    const forgotten = vi.fn();
+    const revokeDirect = vi.fn(async () => true);
+    const forget = forgetComputer({
+      hub: hub.hub,
+      spoke: hub.spoke,
+      state: hub.state,
+      record: { computerForgotten: forgotten },
+      actsForAnotherComputer: async () => false,
+      revokeDirect,
+    });
+    expect(await forget(thread, b.hostId)).toEqual({ status: "forgotten", memberId: b.hostId });
+    expect(revokeDirect).toHaveBeenCalledWith(b.hostId);
+    expect(forgotten).toHaveBeenCalledWith({ thread, memberId: b.hostId, how: "grants-ended" });
+    revokeDirect.mockResolvedValue(false);
+    expect(await forget(thread, b.hostId)).toMatchObject({ status: "refused" });
+    expect(forgotten).toHaveBeenCalledTimes(1);
+    expect(changes(hub, "member-removed")).toHaveLength(0);
+  });
 
   it("a computer an agent forgot on the hub leaves the next roster", async () => {
     const { hub, a, b } = await startWorld();

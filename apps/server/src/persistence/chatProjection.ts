@@ -77,6 +77,12 @@ import {
   helperQuestionSteeredFrom,
   withHelperQuestionSteered,
 } from "../agentRun/helperQuestionSteeredRecord";
+import {
+  THREAD_MESSAGE_STEERED,
+  THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+  threadMessageSteeredFrom,
+  withThreadMessageSteered,
+} from "../messageQueue/threadMessageSteeredRecord";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
 import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
 import { purgeThreadConnectorApps } from "./threadConnectorAppStore";
@@ -128,6 +134,7 @@ const chatEventNames = new Set([
   "chat.deleted@1",
   AGENT_RESULT_STEERED,
   HELPER_QUESTION_STEERED,
+  THREAD_MESSAGE_STEERED,
 ]);
 
 export class ChatProjection implements Projection {
@@ -217,6 +224,9 @@ export class ChatProjection implements Projection {
       case HELPER_QUESTION_STEERED:
         this.#applyHelperQuestionSteered(connection, event);
         return;
+      case THREAD_MESSAGE_STEERED:
+        this.#applyThreadMessageSteered(connection, event);
+        return;
     }
   }
 
@@ -267,6 +277,33 @@ export class ChatProjection implements Projection {
       )
       .run(
         JSON.stringify({ ...turn, steeredQuestions }),
+        event.globalSequence,
+        record.turnKey,
+        String(record.threadId),
+      );
+  }
+
+  /**
+   * A message the person sent into a running Chat turn. Work and Code records
+   * share the event and name no Chat turn, so they change nothing here.
+   */
+  #applyThreadMessageSteered(connection: SqliteConnection, event: EventEnvelope): void {
+    assertEnvelope(event.aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE);
+    const record = threadMessageSteeredFrom(event);
+    if (record === undefined || record.mode !== "chat") return;
+    const row = connection
+      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
+    if (row === undefined) return;
+    const turn = decodeChatTurn(JSON.parse(row.turn_json));
+    const steeredMessages = withThreadMessageSteered(turn.steeredMessages, record);
+    if (steeredMessages === turn.steeredMessages) return;
+    connection
+      .prepare(
+        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+      )
+      .run(
+        JSON.stringify({ ...turn, steeredMessages }),
         event.globalSequence,
         record.turnKey,
         String(record.threadId),
@@ -525,6 +562,9 @@ export class ChatProjection implements Projection {
         ...attempt,
         ...(steps.length === 0 ? {} : { toolSteps: steps }),
         ...(changed.toolStepsTruncated === true ? { toolStepsTruncated: true } : {}),
+        ...(changed.toolStepsSkipped === undefined
+          ? {}
+          : { toolStepsSkipped: changed.toolStepsSkipped }),
         ...(changed.reasoningMs === undefined ? {} : { reasoningMs: changed.reasoningMs }),
         updatedAt: changed.updatedAt,
       },
@@ -935,10 +975,53 @@ export function readChatThreads(connection: SqliteConnection): ReadonlyArray<Cha
  * `executing` mirrors the Chat service's in-flight check: a queued or streaming
  * attempt means a turn is running. Waiting attempts are not executing — they
  * are awaiting input, which the board treats separately.
+ *
+ * `threadIds` limits the read to those threads' rows, so a caller that needs
+ * one row does not compute the subselects of every thread. `limit`, `before`
+ * and `excludeIds` cut in SQL for the same reason: rows past the page, and
+ * hidden sidecars, are never decoded. `executingOnly` finds the running turns
+ * of any age without reading the idle threads' rows.
  */
 export function readChatNavigation(
   connection: SqliteConnection,
+  options: {
+    readonly threadIds?: ReadonlyArray<string>;
+    readonly excludeIds?: ReadonlyArray<string>;
+    readonly executingOnly?: boolean;
+    /** Only rows older than this one, in the listing's order. */
+    readonly before?: { readonly updatedAt: string; readonly id: string };
+    readonly limit?: number;
+  } = {},
 ): ReadonlyArray<ChatNavigationThread> {
+  const where: Array<{ readonly sql: string; readonly values: ReadonlyArray<string> }> = [];
+  if (options.threadIds !== undefined) {
+    where.push({
+      sql: "thread.thread_id IN (SELECT value FROM json_each(?))",
+      values: [JSON.stringify(options.threadIds)],
+    });
+  }
+  if (options.excludeIds !== undefined && options.excludeIds.length > 0) {
+    where.push({
+      sql: "thread.thread_id NOT IN (SELECT value FROM json_each(?))",
+      values: [JSON.stringify(options.excludeIds)],
+    });
+  }
+  if (options.executingOnly === true) {
+    where.push({
+      sql: `EXISTS (
+        SELECT 1 FROM chat_attempt_projection
+        WHERE thread_id = thread.thread_id
+          AND json_extract(attempt_json, '$.outcome') IN ('queued', 'streaming')
+      )`,
+      values: [],
+    });
+  }
+  if (options.before !== undefined) {
+    where.push({
+      sql: "(thread.updated_at < ? OR (thread.updated_at = ? AND thread.thread_id > ?))",
+      values: [options.before.updatedAt, options.before.updatedAt, options.before.id],
+    });
+  }
   const rows = connection
     .prepare(`
       SELECT thread.schema_version, thread.thread_json,
@@ -1039,9 +1122,14 @@ export function readChatNavigation(
       LEFT JOIN thread_follow_up_projection AS follow_up
         ON follow_up.thread_id = thread.thread_id
       WHERE thread.lifecycle = 'active'
+        ${where.map((condition) => `AND ${condition.sql}`).join("\n        ")}
       ORDER BY thread.updated_at DESC, thread.thread_id ASC
+      ${options.limit === undefined ? "" : "LIMIT ?"}
     `)
-    .all() as ReadonlyArray<{
+    .all(
+      ...where.flatMap((condition) => condition.values),
+      ...(options.limit === undefined ? [] : [options.limit]),
+    ) as ReadonlyArray<{
     readonly schema_version: number;
     readonly thread_json: string;
     readonly last_sequence: number;

@@ -1,6 +1,5 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { Server } from "node:http";
-import { realpathSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { mkdtemp, rm, mkdir, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -103,8 +102,9 @@ function memoryStore(): CredentialStore {
   };
 }
 async function fixture() {
-  // The data directory is canonical, and macOS reaches its temporary folder through a link.
-  const directory = realpathSync(await mkdtemp(join(tmpdir(), "octant-google-account-")));
+  const directory = await fsPromises.realpath(
+    await mkdtemp(join(tmpdir(), "octant-google-account-")),
+  );
   configureSecretGuardLocations({ dataDirectory: directory });
   const linked = makeLinkedSecretStores({
     statePath: join(directory, "linked.json"),

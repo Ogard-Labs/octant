@@ -355,7 +355,7 @@ describe.each([
     });
 
     expect(summary.detail).toBe(
-      `Octant detected 1 installed runtime on ${host.computer}. Enable one in provider settings to send a message.`,
+      `Octant detected 1 installed runtime on ${host.computer}. Choose Set up a provider to connect an account.`,
     );
   });
 });

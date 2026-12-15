@@ -1,3 +1,5 @@
+import "../styles/remote-shell.css";
+import "../styles/local-servers.css";
 import {
   createLocalServerClient,
   createRemoteProductFetch,
@@ -23,6 +25,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
 import { PairedComputerConnectDialog } from "./PairedComputerConnectDialog";
+import type { ThreadServerPreview } from "./PairedThreadBrowser";
 import { PairedComputerThreadServers } from "./PairedComputerThreadServers";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import type { RemoteServerGrantSource } from "@octant/contracts";
@@ -30,7 +33,7 @@ import type {
   RemoteForwardCloseOutcome,
   RemoteForwardListOutcome,
   RemoteForwardOutcome,
-  RemoteOpenMode,
+  RemoteServerTarget,
   RemoteOpenOutcome,
 } from "../home/runningServices";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
@@ -56,12 +59,13 @@ export interface PairedComputerCodeSurfaceProps {
   /** Replaces the transport-backed pairing client; only tests do. */
   readonly pairingClient?: RemotePairingClient;
   /**
-   * Opens one of a thread's servers on that computer, in Octant's own window or
+   * Opens one of a thread's servers on that computer, in a local preview or
    * the default browser. Absent where this window cannot show such a page.
    */
+  readonly updatePreview?: ThreadServerPreview["update"] | undefined;
   readonly openServer?: (
     source: RemoteServerGrantSource,
-    mode: RemoteOpenMode,
+    mode: RemoteServerTarget,
   ) => Promise<RemoteOpenOutcome>;
   /**
    * Lists, opens, and stops loopback port forwards on that computer; offered
@@ -101,7 +105,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
   const hostName =
     props.hosts.find((host) => String(host.hostId) === String(props.selectedHostId))?.displayName ??
     "that computer";
-  const { openServer, portForwards } = props;
+  const { openServer, portForwards, updatePreview } = props;
   const openBootstrap = useContext(AddRepositoryToComputerContext);
   const federation = useHostFederationStack();
   const [connectOpen, setConnectOpen] = useState(false);
@@ -142,7 +146,10 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
   const [standing, setStanding] = useState<RemoteSessionStanding>(RESTRICTED_REMOTE_SESSION);
   const ready = state.kind === "ready";
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      setStanding(RESTRICTED_REMOTE_SESSION);
+      return;
+    }
     const connection = bridge.connection();
     if (connection === undefined) return;
     let current = true;
@@ -249,6 +256,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
                     renderThreadExtras: (
                       thread: CodeThread,
                       checkout: CodeCheckoutIdentity | undefined,
+                      preview: (page: ThreadServerPreview) => void,
                     ) => {
                       const canForwardPorts =
                         standing.actsAsHostPerson &&
@@ -261,6 +269,16 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
                           inOwnWorktree={checkout?.kind === "managed-worktree"}
                           hostName={hostName}
                           {...(openServer === undefined ? {} : { open: openServer })}
+                          {...(connected && updatePreview !== undefined && openServer !== undefined
+                            ? {
+                                onPreview: (source, port) =>
+                                  preview({
+                                    port,
+                                    update: updatePreview,
+                                    open: (previewId) => openServer(source, { previewId }),
+                                  }),
+                              }
+                            : {})}
                           canForwardPorts={canForwardPorts}
                           {...(canForwardPorts
                             ? {

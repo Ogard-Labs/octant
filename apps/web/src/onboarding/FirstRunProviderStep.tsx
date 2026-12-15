@@ -1,4 +1,6 @@
 import {
+  ChevronDown,
+  ChevronUp,
   CircleCheck,
   CircleDashed,
   LoaderCircle,
@@ -8,7 +10,16 @@ import {
   Unplug,
 } from "../ui/icons";
 import type { ProviderCliInstallDriverKind, ProviderInstanceId } from "@octant/contracts";
+import { isNewerProviderRelease, supportsProviderCliUpdate } from "@octant/domain";
 import { forwardRef, useState } from "react";
+import { AccountSignIn, signsInWithOwnCli } from "../providers/AccountSignIn";
+import {
+  AddProviderWizard,
+  GENERAL_PROVIDER_TYPES,
+  type AddProviderWizardProps,
+} from "../providers/wizard/AddProviderWizard";
+import type { ProviderSettingsViewProps } from "../providers/ProviderSettingsView";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import {
   installableDriverKind,
@@ -53,7 +64,22 @@ const SETTINGS_ACTIONS: Partial<Record<FirstRunProviderState, string>> = {
   degraded: "Review details",
 };
 
+export type FirstRunProviderSetup = Omit<
+  AddProviderWizardProps,
+  "preset" | "onClose" | "providerTypes" | "authentication"
+> &
+  Pick<
+    ProviderSettingsViewProps,
+    | "onBeginProviderAuthentication"
+    | "onCompleteProviderAuthentication"
+    | "onOpenExternalUrl"
+    | "onUpdateProviderCli"
+    | "updatingIds"
+    | "latestVersions"
+  >;
+
 export interface FirstRunProviderStepProps {
+  readonly setup?: FirstRunProviderSetup | undefined;
   readonly readiness: FirstRunReadinessSummary;
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
   readonly onOpenProviderSettings: () => void;
@@ -185,7 +211,11 @@ function inHeldOrder(
  */
 export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProviderStepProps>(
   function FirstRunProviderStep(props, ref) {
-    const { readiness } = props;
+    const { readiness, setup } = props;
+    const [waiting, setWaiting] = useState<ProviderInstanceId>();
+    const [feedbackFor, setFeedbackFor] = useState<ProviderInstanceId>();
+    const [adding, setAdding] = useState(false);
+    const [managing, setManaging] = useState<ProviderInstanceId>();
     const computer = thisComputerName(useHostPlatform());
     const SummaryIcon = SUMMARY_ICONS[readiness.overall];
     const caveat = readinessCaveat(readiness.overall, computer);
@@ -196,9 +226,10 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
     const ordered = inHeldOrder(readiness.providers, heldOrder);
     const shown = showAll ? ordered : ordered.slice(0, PROVIDERS_SHOWN);
     const folded = ordered.length - PROVIDERS_SHOWN;
+    const FoldIcon = showAll ? ChevronUp : ChevronDown;
 
     return (
-      <div className="first-run__step">
+      <div className="first-run__step first-run__provider-step">
         <div className="first-run__intro">
           <p>
             {readiness.overall === "ready"
@@ -215,7 +246,17 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
             <p className="setrow-more__body">
               Octant runs on {computer} and talks to the AI providers you choose. If Claude Code or
               Codex is already installed, Octant enables it and you can turn it off later. Other
-              detected CLIs stay off until you enable them.
+              detected CLIs stay off until you enable them.{" "}
+              {setup === undefined ? null : (
+                <OctantButton
+                  className="first-run__fact-action"
+                  variant="link"
+                  type="button"
+                  onClick={props.onOpenProviderSettings}
+                >
+                  Provider settings
+                </OctantButton>
+              )}
             </p>
           </OctantCollapsible>
         </div>
@@ -229,11 +270,82 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
             <span className="first-run__summary-detail">{readiness.detail}</span>
           </p>
 
+          <div className="first-run__button-row">
+            <OctantButton
+              disabled={setup?.busy || waiting !== undefined}
+              onClick={
+                setup === undefined
+                  ? props.onOpenProviderSettings
+                  : () => {
+                      setFeedbackFor(undefined);
+                      setAdding(true);
+                    }
+              }
+              ref={ref}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <Plus aria-hidden="true" size={16} /> Set up a provider
+            </OctantButton>
+            <OctantButton
+              title={props.scanning ? undefined : `Check ${computer} again`}
+              disabled={props.scanning || waiting !== undefined}
+              onClick={props.onRescan}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <RefreshCw aria-hidden="true" size={16} />
+              {props.scanning ? "Checking…" : "Check again"}
+            </OctantButton>
+            {folded > 0 ? (
+              <OctantButton
+                aria-expanded={showAll}
+                disabled={showAll && waiting !== undefined}
+                className="first-run__fold"
+                onClick={() => setShowAll((current) => !current)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {showAll ? "Show fewer" : `Show ${String(folded)} more`}
+                <FoldIcon aria-hidden="true" size={16} />
+              </OctantButton>
+            ) : null}
+          </div>
+
           {ordered.length > 0 ? (
             <ul className="first-run__providers first-run__providers--flat" role="list">
               {shown.map((provider) => {
                 const tone = providerStateTone(provider.state);
-                const settingsAction = SETTINGS_ACTIONS[provider.state];
+                const id = provider.instanceId;
+                const account = setup?.instances.find((instance) => instance.id === id);
+                const canManage =
+                  setup !== undefined &&
+                  account?.enabled === true &&
+                  provider.installation !== "not-installed";
+                const signIn =
+                  canManage &&
+                  (provider.state === "authentication-required" || waiting === id) &&
+                  signsInWithOwnCli(account);
+                const settingsAction = signIn ? undefined : SETTINGS_ACTIONS[provider.state];
+                const expanded = managing === id;
+                const checking = setup?.probingIds.has(id) === true;
+                const updating = setup?.updatingIds?.has(id) === true;
+                const busy = checking || updating || setup?.busy === true || waiting === id;
+                const version = setup?.observedByInstance.get(id)?.detectedVersion;
+                const latest = setup?.latestVersions?.get(id);
+                const canUpdate =
+                  canManage &&
+                  setup.onUpdateProviderCli !== undefined &&
+                  supportsProviderCliUpdate(account.driverKind);
+                const update =
+                  canUpdate &&
+                  latest !== undefined &&
+                  version !== undefined &&
+                  isNewerProviderRelease(latest, version);
+                const holdRows = () => setHeldOrder(ordered.map((row) => String(row.instanceId)));
                 const installable =
                   provider.installation === "not-installed"
                     ? installableDriverKind(provider.driverKind)
@@ -241,6 +353,8 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                 return (
                   <li
                     className="setrow first-run__provider first-run__provider--with-glyph"
+                    data-managing={expanded || undefined}
+                    data-installation={provider.installation}
                     data-state={provider.state}
                     key={String(provider.instanceId)}
                   >
@@ -251,7 +365,14 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                         size={20}
                       />
                     </span>
-                    <span className="setrow-label">{provider.displayName}</span>
+                    <span className="setrow-label">
+                      {provider.displayName}
+                      {expanded && version !== undefined ? (
+                        <span className="first-run__version">
+                          {update ? `${version} → ${latest}` : version}
+                        </span>
+                      ) : null}
+                    </span>
                     <p className="setrow-hint">
                       <span
                         className="prov-state"
@@ -259,6 +380,28 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                       >
                         {provider.label}
                       </span>
+                      {update && !expanded && !signIn ? <span> · Update available</span> : null}
+                      {canManage ? (
+                        <OctantButton
+                          aria-expanded={expanded}
+                          aria-label={`Manage ${provider.displayName}`}
+                          className="first-run__manage"
+                          onClick={() => {
+                            holdRows();
+                            setManaging(expanded ? undefined : id);
+                          }}
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                        >
+                          Manage
+                          {expanded ? (
+                            <ChevronUp aria-hidden="true" size={16} />
+                          ) : (
+                            <ChevronDown aria-hidden="true" size={16} />
+                          )}
+                        </OctantButton>
+                      ) : null}
                       {settingsAction === undefined ? null : (
                         <>
                           {" "}
@@ -274,6 +417,63 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                         </>
                       )}
                     </p>
+                    {signIn ? (
+                      <div className="first-run__connection first-run__sign-in">
+                        <AccountSignIn
+                          disabled={busy || waiting !== undefined}
+                          onWaitingChange={(active) => setWaiting(active ? id : undefined)}
+                          displayName={provider.displayName}
+                          instanceId={id}
+                          onBegin={(instanceId) => {
+                            holdRows();
+                            setFeedbackFor(id);
+                            return setup.onBeginProviderAuthentication(instanceId);
+                          }}
+                          onComplete={setup.onCompleteProviderAuthentication}
+                          onSignedIn={() => void setup.onProbe(id, { quiet: true })}
+                          {...(setup.onOpenExternalUrl === undefined
+                            ? {}
+                            : { onOpenExternalUrl: setup.onOpenExternalUrl })}
+                        />
+                      </div>
+                    ) : null}
+                    {canManage && expanded ? (
+                      <div className="first-run__connection">
+                        <OctantButton
+                          aria-label={`Check connection for ${provider.displayName}`}
+                          disabled={busy}
+                          onClick={() => {
+                            setFeedbackFor(id);
+                            void setup.onProbe(id);
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          {checking ? "Checking…" : "Check connection"}
+                        </OctantButton>
+                        {canUpdate ? (
+                          <OctantButton
+                            aria-label={`Update CLI for ${provider.displayName}`}
+                            disabled={busy}
+                            onClick={() => {
+                              setFeedbackFor(id);
+                              void setup.onUpdateProviderCli?.(id);
+                            }}
+                            size="sm"
+                            type="button"
+                            variant="secondary"
+                          >
+                            {updating ? "Updating…" : "Update CLI"}
+                          </OctantButton>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {feedbackFor === id && !busy && setup?.message !== undefined ? (
+                      <p className="first-run__connection-result setrow-hint" role="status">
+                        {setup.message}
+                      </p>
+                    ) : null}
                     {installable === undefined ||
                     props.onInstallProviderCli === undefined ? null : (
                       <InstallRuntime
@@ -295,14 +495,12 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                     (provider.state === "disabled" &&
                       provider.installation === "not-installed") ? null : (
                       <div className="setrow-control">
-                        {provider.state === "disabled" ? (
-                          <span className="first-run__provider-state">Enable</span>
-                        ) : null}
                         <OctantSwitch
                           checked={provider.state !== "disabled"}
+                          disabled={busy}
                           label={`Enable ${provider.displayName}, ${provider.label}`}
                           onCheckedChange={(enabled) => {
-                            setHeldOrder(ordered.map((row) => String(row.instanceId)));
+                            holdRows();
                             props.onSetProviderEnabled?.(provider.instanceId, enabled);
                           }}
                         />
@@ -312,18 +510,6 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                 );
               })}
             </ul>
-          ) : null}
-          {folded > 0 ? (
-            <OctantButton
-              aria-expanded={showAll}
-              className="first-run__fold"
-              onClick={() => setShowAll((current) => !current)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {showAll ? "Show fewer" : `Show ${String(folded)} more`}
-            </OctantButton>
           ) : null}
         </section>
 
@@ -336,28 +522,16 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
           </OctantAlert>
         )}
 
-        <div className="first-run__button-row">
-          <OctantButton
-            onClick={props.onOpenProviderSettings}
-            ref={ref}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            <Plus aria-hidden="true" size={16} /> Set up a provider
-          </OctantButton>
-          <OctantButton
-            disabled={props.scanning}
-            onClick={props.onRescan}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            <RefreshCw aria-hidden="true" size={16} />
-            {props.scanning ? "Checking…" : `Check ${computer} again`}
-          </OctantButton>
-        </div>
-
+        <OctantDialogPresence>
+          {setup === undefined || !adding ? null : (
+            <AddProviderWizard
+              {...setup}
+              authentication={setup}
+              providerTypes={GENERAL_PROVIDER_TYPES}
+              onClose={() => setAdding(false)}
+            />
+          )}
+        </OctantDialogPresence>
         {caveat === undefined ? null : (
           <p className="first-run__caveat" role="note">
             {caveat}

@@ -1,10 +1,14 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { threadReadsUnread } from "@octant/domain/thread-read-policy";
 
 /**
  * How far this phone has read each thread, as the journal position its computer
  * reports, kept by computer and mode: a computer answers for its modes apart,
- * and one that answered first must not say how far another had come. Unread is each client's own, as on the desktop: opening a thread
- * here does not mark it read there.
+ * and one that answered first must not say how far another had come. A
+ * computer that keeps its person's read state also reports how far they have
+ * read each thread; a thread counts as read when the computer or this phone has
+ * read it (maintainer decision, 2026-12-13). From a computer that reports none,
+ * and where this phone is a hub guest, these cursors alone decide.
  */
 export type ReadCursors = Readonly<Record<string, ModeCursors>>;
 
@@ -13,11 +17,22 @@ interface ModeCursors {
   readonly baseline: number;
   /** Threads opened past the baseline, the one read longest ago first. */
   readonly read: Readonly<Record<string, number>>;
+  /**
+   * Threads the person marked unread, by the position they stood at: a thread
+   * at the baseline has no read entry below it to step back to. Opening the
+   * thread clears the mark.
+   */
+  readonly markedUnread?: Readonly<Record<string, number>>;
 }
 
 export const NO_READ_CURSORS: ReadCursors = {};
 
-const MAX_TRACKED_THREADS = 500;
+/**
+ * Per computer and mode, about 200 KB kept. The oldest 500 were once evicted
+ * in the order they were read, and a thread read a day ago then came back as
+ * Finished once a few hundred newer ones had been opened.
+ */
+const MAX_TRACKED_THREADS = 5_000;
 
 const modeKey = (row: MobileInboxRow): string => `${row.hostId}:${row.mode}`;
 
@@ -36,10 +51,51 @@ export function seedRead(cursors: ReadCursors, rows: ReadonlyArray<MobileInboxRo
   };
 }
 
-export function isUnread(cursors: ReadCursors, row: MobileInboxRow): boolean {
+/**
+ * `readSinceHostMark` says this phone read the thread after its computer's rows
+ * last reported it marked unread, so that mark is already answered even though
+ * the read is still on its way to the computer.
+ */
+export function isUnread(
+  cursors: ReadCursors,
+  row: MobileInboxRow,
+  readSinceHostMark = false,
+): boolean {
   const mode = cursors[modeKey(row)];
   if (mode === undefined || row.lastSequence === undefined) return false;
-  return row.lastSequence > Math.max(mode.baseline, mode.read[row.threadId] ?? 0);
+  // A mark made here keeps the thread unread on this phone, even where the
+  // computer shares read state: it is this phone's own, as on the desktop.
+  const marked = mode.markedUnread?.[row.threadId];
+  const markedHere = marked !== undefined && row.lastSequence >= marked;
+  return threadReadsUnread({
+    lastSequence: row.lastSequence,
+    local: {
+      readThrough: Math.max(mode.baseline, mode.read[row.threadId] ?? 0),
+      markedUnread: markedHere,
+    },
+    host:
+      row.hostReadThrough === undefined
+        ? undefined
+        : {
+            readThrough: row.hostReadThrough,
+            markedUnread: row.hostMarkedUnread === true && !readSinceHostMark,
+          },
+    pendingMarkedUnread: markedHere,
+  });
+}
+
+/** Puts an opened thread back to unread, on this phone only. */
+export function markUnread(cursors: ReadCursors, row: MobileInboxRow): ReadCursors {
+  const mode = cursors[modeKey(row)];
+  if (mode === undefined || row.lastSequence === undefined || isUnread(cursors, row))
+    return cursors;
+  return {
+    ...cursors,
+    [modeKey(row)]: {
+      ...mode,
+      markedUnread: { ...mode.markedUnread, [row.threadId]: row.lastSequence },
+    },
+  };
 }
 
 export function markRead(cursors: ReadCursors, row: MobileInboxRow): ReadCursors {
@@ -47,11 +103,75 @@ export function markRead(cursors: ReadCursors, row: MobileInboxRow): ReadCursors
   if (mode === undefined || row.lastSequence === undefined || !isUnread(cursors, row))
     return cursors;
   const { [row.threadId]: _earlier, ...others } = mode.read;
+  const { [row.threadId]: _marked, ...stillMarked } = mode.markedUnread ?? {};
+  const { markedUnread: _all, ...rest } = mode;
   const read = [...Object.entries(others), [row.threadId, row.lastSequence] as const];
   return {
     ...cursors,
-    [modeKey(row)]: { ...mode, read: Object.fromEntries(read.slice(-MAX_TRACKED_THREADS)) },
+    [modeKey(row)]: {
+      ...rest,
+      read: Object.fromEntries(read.slice(-MAX_TRACKED_THREADS)),
+      ...(Object.keys(stillMarked).length === 0 ? {} : { markedUnread: stillMarked }),
+    },
   };
+}
+
+/**
+ * Drops the entries that no longer say anything: a thread that is no longer
+ * listed, and one at or below the baseline, which reads as read without an
+ * entry. Unlike evicting the oldest, this cannot turn a thread that is still
+ * listed back into Finished. A thread unarchived later has lost its entry and
+ * may read Finished once. `listed` names the threads of each `host:mode` that
+ * a complete read of that computer returned; a computer and mode it does not
+ * name keep every entry, since a failed read says nothing about what is gone.
+ */
+export function pruneReadCursors(
+  cursors: ReadCursors,
+  listed: ReadonlyMap<string, ReadonlySet<string>>,
+): ReadCursors {
+  let changed = false;
+  const next: Record<string, ModeCursors> = {};
+  for (const [key, mode] of Object.entries(cursors)) {
+    const threads = listed.get(key);
+    if (threads === undefined) {
+      next[key] = mode;
+      continue;
+    }
+    const read = Object.entries(mode.read).filter(
+      ([threadId, sequence]) => threads.has(threadId) && sequence > mode.baseline,
+    );
+    const marked = Object.entries(mode.markedUnread ?? {}).filter(([threadId]) =>
+      threads.has(threadId),
+    );
+    if (
+      read.length === Object.keys(mode.read).length &&
+      marked.length === Object.keys(mode.markedUnread ?? {}).length
+    ) {
+      next[key] = mode;
+      continue;
+    }
+    changed = true;
+    const { markedUnread: _dropped, ...rest } = mode;
+    next[key] = {
+      ...rest,
+      read: Object.fromEntries(read),
+      ...(marked.length === 0 ? {} : { markedUnread: Object.fromEntries(marked) }),
+    };
+  }
+  return changed ? next : cursors;
+}
+
+/** The threads each `host:mode` of the given computers lists in `rows`, for `pruneReadCursors`. */
+export function listedThreadsByHostMode(
+  rows: ReadonlyArray<MobileInboxRow>,
+  hostIds: Iterable<string>,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const listed = new Map<string, Set<string>>();
+  for (const hostId of hostIds)
+    for (const mode of ["chat", "work", "code"] as const)
+      listed.set(`${hostId}:${mode}`, new Set());
+  for (const row of rows) listed.get(modeKey(row))?.add(row.threadId);
+  return listed;
 }
 
 /** A computer taken off the phone leaves no trace of its threads here. */
@@ -81,7 +201,19 @@ export function parseReadCursors(kept: string | null): ReadCursors {
         if (typeof sequence !== "number") return NO_READ_CURSORS;
         read[threadId] = sequence;
       }
-      cursors[key] = { baseline: mode.baseline, read };
+      const markedUnread: Record<string, number> = {};
+      if (mode.markedUnread !== undefined) {
+        if (!isRecord(mode.markedUnread)) return NO_READ_CURSORS;
+        for (const [threadId, sequence] of Object.entries(mode.markedUnread)) {
+          if (typeof sequence !== "number") return NO_READ_CURSORS;
+          markedUnread[threadId] = sequence;
+        }
+      }
+      cursors[key] = {
+        baseline: mode.baseline,
+        read,
+        ...(Object.keys(markedUnread).length === 0 ? {} : { markedUnread }),
+      };
     }
     return cursors;
   } catch {

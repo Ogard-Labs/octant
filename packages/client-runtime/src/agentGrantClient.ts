@@ -1,5 +1,6 @@
 import {
   AgentAccessResult,
+  AgentOAuthSignInAnswer,
   AgentThreadAttributions,
   decodeHostAnswer,
   type AgentAccessCommand,
@@ -93,6 +94,45 @@ export function createAgentGrantClient(options: AgentGrantClientOptions): AgentG
       );
       return decodeHostAnswer(AgentAccessResult)(body);
     },
+  };
+}
+
+/**
+ * A paired browser's answers to an app's pending sign-in. Reading and denying
+ * are open to any device the host's person paired; approving is for one at
+ * Full, and the host refuses it from any other.
+ */
+export interface AgentSignInClient {
+  read(requestId: string): Promise<AgentOAuthSignInAnswer>;
+  deny(requestId: string): Promise<AgentOAuthSignInAnswer>;
+  approve(requestId: string, grantId: string): Promise<AgentOAuthSignInAnswer>;
+}
+
+export function createAgentSignInClient(options: AgentGrantClientOptions): AgentSignInClient {
+  const fetch = bindFetchPort(options.fetch);
+  const post = async (path: string, request: unknown): Promise<AgentOAuthSignInAnswer> =>
+    decodeHostAnswer(AgentOAuthSignInAnswer)(
+      await send(
+        fetch,
+        new URL(path, options.baseUrl).toString(),
+        {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            "x-octant-window-capability": options.windowCapability,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(request),
+        },
+        // An expired or unknown request is answered with 409 and the refusal.
+        true,
+      ),
+    );
+  return {
+    read: (requestId) => post("/api/agent-grants/sign-in-requests/read", { requestId }),
+    deny: (requestId) => post("/api/agent-grants/sign-in-requests/deny", { requestId }),
+    approve: (requestId, grantId) =>
+      post("/api/agent-grants/sign-in-requests/approve", { requestId, grantId }),
   };
 }
 

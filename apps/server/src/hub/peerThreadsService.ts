@@ -214,6 +214,7 @@ export class PeerThreadsService {
       return admitted;
     };
     const candidates = await this.#options.host.listOpenThreads(admits);
+    if (sender.current?.() === false) return { status: "refused", kind: "unauthorized" };
     const ordered = [...candidates].sort((left, right) => {
       const diff = Date.parse(right.stateChangedAt) - Date.parse(left.stateChangedAt);
       if (diff !== 0) return diff;
@@ -243,6 +244,7 @@ export class PeerThreadsService {
       returnedBytes: byteLength(response),
     });
     if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
     return { status: "listed", response };
   }
 
@@ -263,7 +265,7 @@ export class PeerThreadsService {
     if (before === undefined) return { status: "refused", kind: "unauthorized" };
     const entries = await this.#options.host.readTranscript(request.projectId, request.threadId);
     // Re-check Project policy and thread openness after reading the transcript.
-    if (!this.#projectAdmitted(request.projectId)) {
+    if (sender.current?.() === false || !this.#projectAdmitted(request.projectId)) {
       return { status: "refused", kind: "unauthorized" };
     }
     const after = this.#options.host.readOpenThread(request.projectId, request.threadId);
@@ -293,6 +295,7 @@ export class PeerThreadsService {
       returnedBytes: byteLength(response),
     });
     if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
     return { status: "read", response };
   }
 
@@ -330,6 +333,7 @@ export class PeerThreadsService {
       returnedBytes: byteLength(response),
     });
     if (!recorded) return { status: "refused", kind: "unavailable" };
+    sender.used?.();
     return { status: "state", response };
   }
 
@@ -480,6 +484,10 @@ export class PeerThreadsService {
       });
       if (!recorded) return "unrecorded";
       startsRecorded.add(threadId);
+      if (sender.current?.() === false) {
+        startsAboveGrant.add(threadId);
+        return "above-grant";
+      }
       const liveLevel = this.#options.liveThreadActionLevel;
       if (liveLevel === undefined) return "recorded";
       const grantNow = liveLevel(String(sender.member.memberId), request.projectId);
@@ -533,7 +541,11 @@ export class PeerThreadsService {
         .holdMemberThreads?.(String(sender.member.memberId))
         .catch(() => undefined);
     }
-    if (!recorded) return { status: "refused", kind: "unavailable" };
+    // The action may have run. Preserve its audit entry but withhold the
+    // result and leave the caller's reservation unconfirmed after a change.
+    if (!recorded || sender.current?.() === false)
+      return { status: "refused", kind: "unavailable" };
+    if (!outcome.isError) sender.used?.();
     return {
       status: "acted",
       response: {
@@ -553,6 +565,7 @@ export class PeerThreadsService {
   ): Promise<PeerThreadsActOutcome> {
     const threadId = request.threadId;
     const admitted = () =>
+      sender.current?.() !== false &&
       threadId !== undefined &&
       readThreadsScopeAllowsProject(sender.readThreads, request.projectId, "status-and-text") &&
       this.#projectAdmitted(request.projectId) &&
@@ -585,6 +598,7 @@ export class PeerThreadsService {
     if (!this.#recordAction(actions, { ...entry, outcome: outcome.isError ? "failed" : "done" })) {
       return { status: "refused", kind: "unavailable" };
     }
+    if (!outcome.isError) sender.used?.();
     return { status: "acted", response: { result: outcome.result, isError: outcome.isError } };
   }
 

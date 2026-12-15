@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   LatencyStatsProjection,
@@ -134,5 +137,37 @@ describe("slowRequestRoute", () => {
         "/api/chat/threads/66000000-0000-4000-8000-000000000001/messages/opaque-token-value-123456",
       ),
     ).toBe("/api/chat/threads/:id/messages/:id");
+  });
+
+  it("keeps the route words of a long path", () => {
+    expect(slowRequestRoute("/api/apple/xcode-build-data")).toBe("/api/apple/xcode-build-data");
+  });
+
+  it("replaces mixed-case tokens and percent-encoded or dotted segments", () => {
+    expect(slowRequestRoute("/api/files/Abc123Def456Ghi789Jk")).toBe("/api/files/:id");
+    expect(slowRequestRoute("/api/users/jane%40example.com/profile")).toBe(
+      "/api/users/:id/profile",
+    );
+    expect(slowRequestRoute("/api/users/jane@example.com")).toBe("/api/users/:id");
+    expect(slowRequestRoute("/api/files/report.final.pdf")).toBe("/api/files/:id");
+  });
+
+  it("keeps every route prefix the product dispatches", () => {
+    const sources = readdirSync(dirname(fileURLToPath(import.meta.url)), { recursive: true })
+      .map(String)
+      .filter((name) => /Routes\.ts$/.test(name) || name === "wiring/routes.ts");
+    const literals = new Set<string>();
+    for (const name of sources) {
+      const text = readFileSync(join(dirname(fileURLToPath(import.meta.url)), name), "utf8");
+      for (const match of text.matchAll(/"(\/api\/[a-z0-9][a-z0-9/-]*)"/g)) {
+        if (match[1] !== undefined) literals.add(match[1]);
+      }
+      for (const match of text.matchAll(/segments:\s*\[((?:"[a-z0-9-]+",?\s*)+)\]/g)) {
+        const words = [...(match[1] ?? "").matchAll(/"([a-z0-9-]+)"/g)].map((word) => word[1]);
+        literals.add(`/api/${words.join("/")}`);
+      }
+    }
+    expect(literals.size).toBeGreaterThan(20);
+    for (const route of literals) expect(slowRequestRoute(route)).toBe(route);
   });
 });

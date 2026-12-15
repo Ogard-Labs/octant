@@ -71,6 +71,40 @@ export function withCompactionPoint(
   };
 }
 
+/**
+ * Hands every session a driver opens the person's Background compaction
+ * switch, read when the session starts or resumes, so a change applies from
+ * the next one. A one-request session is left alone, as for the compaction
+ * point, and one that already states the switch keeps it. Whether the runtime
+ * acts on it is its driver's `backgroundCompaction` capability.
+ */
+export function withBackgroundCompaction(
+  driver: ProviderDriver,
+  switchedOn: () => boolean,
+): ProviderDriver {
+  return {
+    ...driver,
+    acquire: (input) =>
+      driver.acquire(input).pipe(
+        Effect.map((connection) => ({
+          ...connection,
+          start: (start) =>
+            connection.start(
+              start.singleUse === true || start.backgroundCompaction !== undefined
+                ? start
+                : { ...start, backgroundCompaction: switchedOn() },
+            ),
+          resume: (resume) =>
+            connection.resume(
+              resume.backgroundCompaction !== undefined
+                ? resume
+                : { ...resume, backgroundCompaction: switchedOn() },
+            ),
+        })),
+      ),
+  };
+}
+
 /** The point a share of a model's window names, or none for a window nobody reported. */
 export function compactionPointFor(
   sharePercent: number | null,

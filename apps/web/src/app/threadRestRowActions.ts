@@ -2,7 +2,10 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
-import { couldNotLoadNotice } from "../shell/windowNotice";
+import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeChatThreadId } from "@octant/contracts/chat";
+import { decodeCodeThreadId } from "@octant/contracts/code";
+import { couldNotDo, couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<
   ThreadRowActions,
@@ -12,6 +15,7 @@ export type ThreadRestRowActions = Pick<
   | "onWakeThread"
   | "onPinThread"
   | "onMarkThreadDone"
+  | "onSetAutoSettle"
 >;
 
 /** A sidebar state change, as the person asked for it or as its Undo sends it. */
@@ -45,6 +49,41 @@ export function latestThreadRestChange(): number {
   return lastRestChange;
 }
 
+/** One thread's change, gathered while the sidebar sends a selection's commands. */
+export interface ThreadRestBatchItem {
+  readonly actions: ThreadRestShellActions;
+  readonly mode: OctantMode;
+  readonly threadId: string;
+  readonly change: ThreadRestChange;
+  readonly before: ThreadRestRow | undefined;
+}
+
+let gathering: Array<ThreadRestBatchItem> | undefined;
+
+/**
+ * Runs `send`, which calls a sidebar row's ordinary handlers once per selected
+ * thread, and reports what the host did with all of them in one notice with
+ * one Undo. Each thread still gets its own command with its own version, so
+ * the host's authority and refusals stay per thread.
+ */
+export function runAsOneThreadRestBatch(send: () => void): void {
+  const items: Array<ThreadRestBatchItem> = [];
+  gathering = items;
+  try {
+    send();
+  } finally {
+    gathering = undefined;
+  }
+  const first = items[0];
+  if (first === undefined) return;
+  lastRestChange += 1;
+  const sequence = lastRestChange;
+  void import("./threadRestRun").then(
+    ({ runThreadRestBatch }) => runThreadRestBatch({ items, sequence }),
+    () => first.actions.setWindowNotice(couldNotLoadNotice("this change to the threads")),
+  );
+}
+
 export type ThreadRestShellActions = Pick<
   ShellActions,
   | "completeChatThread"
@@ -56,6 +95,8 @@ export type ThreadRestShellActions = Pick<
   | "snoozeCodeThread"
   | "wakeCodeThread"
   | "setCodeThreadPin"
+  | "setCodeThreadAutoSettle"
+  | "setChatThreadAutoSettle"
   | "markCodeThreadDone"
   | "tryWorkRestCommand"
   | "setWindowNotice"
@@ -79,6 +120,16 @@ export function threadRestRowActions(
   actions: ThreadRestShellActions,
 ): Record<OctantMode, ThreadRestRowActions> {
   const run = (mode: OctantMode, threadId: string, change: ThreadRestChange): void => {
+    if (gathering !== undefined) {
+      gathering.push({
+        actions,
+        mode,
+        threadId,
+        change,
+        before: actions.threadRestRow(mode, threadId),
+      });
+      return;
+    }
     lastRestChange += 1;
     const sequence = lastRestChange;
     const before = actions.threadRestRow(mode, threadId);
@@ -88,7 +139,26 @@ export function threadRestRowActions(
       () => actions.setWindowNotice(couldNotLoadNotice("this change to the thread")),
     );
   };
+  // Never is a standing choice, not a state change, so it offers no Undo: the
+  // same menu item takes it back.
+  const setAutoSettle = (mode: OctantMode, threadId: string, autoSettle: "default" | "never") => {
+    const sent =
+      mode === "code"
+        ? actions.setCodeThreadAutoSettle(decodeCodeThreadId(threadId), autoSettle)
+        : mode === "chat"
+          ? actions.setChatThreadAutoSettle(decodeChatThreadId(threadId), autoSettle)
+          : actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
+              kind: "set-work-thread-auto-settle",
+              threadId: decodeWorkThreadId(threadId),
+              expectedVersion,
+              autoSettle,
+            }));
+    void sent.then((outcome) => {
+      if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
+    });
+  };
   const rowActions = (mode: OctantMode): ThreadRestRowActions => ({
+    onSetAutoSettle: (threadId, autoSettle) => setAutoSettle(mode, threadId, autoSettle),
     onCompleteThread: (threadId) => run(mode, threadId, { kind: "settle" }),
     onReopenThread: (threadId) => run(mode, threadId, { kind: "reopen" }),
     onSnoozeThread: (threadId, until) => run(mode, threadId, { kind: "snooze", until }),

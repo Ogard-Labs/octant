@@ -1,6 +1,141 @@
 # Hub and spokes
 
-This topic specification owns the design of a hub-and-spoke topology on a
+## Direct computer links
+
+A client can use any number of the same person's computers. A client pairing
+lets the person operate a host. A separate, explicit decision lets one host
+request work from another while the client is gone. There is no parent
+computer, election, shared identity, required cloud service or automatic trust
+between neighbors. An existing membership can coexist with these links.
+
+Start with a direct pairing on each computer. A paired browser opens the
+chosen private HTTPS origin in a separate tab and the person pairs there.
+The original page sends no code or key to it. A phone pairs with the chosen
+computer too. Desktop, CLI, browser and phone no longer offer group
+enrollment. Earlier setup commands point to direct pairing. `hub --help`
+retains administration and removal for existing groups. The host refuses
+new group setup, invitations, promotions and standby nominations. The
+person can still resolve pending decisions, clear a standby order and end
+an existing group. No new election runs. A computer already standing in
+can return pending deliveries to their original owner.
+
+A window checks old introductions for revocation only for the computers
+it already holds. Merely being listed in a group never adds a new computer
+to this window. Pair directly from the map or list. Compare the saved
+introduction again at the time of each refresh or removal. A newer direct
+pairing wins even if a late answer would replace the earlier device or
+remove its key, pages and pin.
+
+- Review either direction, or both, from a directly paired window. A local
+  window can review its own computer. Each remote host checks its own direct
+  owner session at Full. Verify each endpoint by stable host identity, public
+  key fingerprint, private HTTPS origin, pinned certificate and signed
+  challenge before saving. A changed key requires revoking the old link,
+  pairing again and explicitly approving the replacement. Check the revoked
+  revision and prove the new endpoint before saving any permissions. No
+  device key travels to the other host.
+- The review shows served private addresses for the same listener. Limit
+  one decision to the primary and seven alternatives to bound the outbound
+  connections a single request can cause. Each address must separately answer
+  a fresh signed challenge with that exact origin, host ID, key and pin.
+  Skip unreachable addresses. A failed identity check stops approval.
+  Only proven routes survive a restart. Review again to add a new address.
+  Older reviews use just the primary address.
+- Each sending computer prefers the local network by default. An owner at
+  Full can order the already verified addresses for this direction, or
+  return to automatic. All signed services on the link share this order
+  and the last observed result for each path. Within each network class,
+  automatic order favors the shortest observed connection time. Use the
+  signed verification round trip initially and update it on each successful
+  pinned handshake. Timings clear on restart and refresh on reapproval.
+  A past success cannot guarantee current availability. Try another
+  verified private path only if the TCP connection fails. For 30 seconds after a
+  failed dial, try the other approved routes first so consecutive messages
+  and transfer parts avoid repeated delays. If they fail too, the original
+  path remains available immediately. A successful connection clears that
+  delay. Replacing the grant or restarting forgets it. No background probes
+  are needed. Check the grant before each dial and again after TLS.
+  A changed certificate, lost permission
+  or lost reply stops the request. Never resend an action on another path.
+- A local owner may add SSH to a saved link from its **Routes** controls.
+  Offer it only for a single matching registered installation with the same
+  identity, key, certificate pin and verified private listener. The owner
+  confirms use of the server sign-in on this computer. The reviewed choice
+  binds the server record, login, sign-in method, listener and identity.
+  Recheck those before opening the stream and again after TLS. Only the
+  installed private address and port are eligible. No shell, local listener
+  or externally supplied target is involved. Use the server's existing SSH
+  key checks and sign-in. Prove the same signed hello over pinned TLS before
+  recording the choice. SSH comes after the private addresses in automatic
+  order. It may also be ordered manually or removed while offline. Changing
+  the registration makes that path unavailable until explicitly approved
+  again. Save the choice with the route order. A revocation clears both.
+- Each receiving host admits **View only**, **Work with approval** or
+  **Full access** for all Projects or a selection. The initial review offers
+  View only in one direction. The requester and destination both cap work.
+  The host runs the worker under its own provider. Even a worker started at
+  Full cannot use other links to discover, read, wait on or act on a third
+  computer. Moving threads requires a separate choice at both ends. A link
+  for moves alone allows neither browsing threads nor starting agents.
+  The desktop destination picker can pair another personal computer using
+  the same code and confirmation as Settings. Closing before approval drops
+  only the staged pairing. Pairing returns to the computer list and grants
+  no move access. Review that permission separately in the picker. Saving
+  a link refreshes the picker and never moves a conversation by itself. The
+  general worker grant provides no memory, credential or forge sharing.
+- [Memory sync](memory.md#person-memory) defaults off. A pair can allow it
+  independently of thread access. The person must also enroll both computers
+  in their own local Memory settings. Each uses its approved private routes.
+- [Plan-limit sharing](provider-usage.md) defaults off in each direction.
+  The reporting computer must offer it and the reader must request it.
+  This works with thread reads and actions off. A direct decision supersedes
+  the same computer's earlier membership-based usage permission.
+- [Sign-in requests](#shared-sign-ins) need a separate approval for
+  each direction. A computer may ask for a local sign-in without receiving
+  permission to read threads, start work or use the account.
+- [Routine reminders](#wake-service) work over an independent direct link.
+  Both computers opt in to each direction. Only one computer at a time
+  can remind a given routine owner. No thread or Project access is implied.
+- [Phone notifications](#phone-notifications-between-computers) use a
+  separate permission. Each owner can choose one sender. A link alone
+  grants neither delivery nor access to registered phones.
+- Each computer checks the version the person reviewed and records its own
+  decision. Show partial success by computer and refresh both before retry.
+  Check the current grant at request time and before returning private data.
+  A pending approval covers only the outgoing link and caller access it
+  showed. If either changes, ask again before sending the action.
+  Ending access on this computer works while the other computer is offline.
+  Expiry and revocation hold affected work. Neither restores an older
+  introduction. Keep existing device pairings separate.
+- Show last use for the current grant on each computer. An optional idle
+  limit of 1, 7, 30 or 90 days runs from approval or the most recent
+  successful authorized use. A fixed expiry always wins if earlier.
+  Inspecting permissions, checking connectivity and refused requests do
+  not extend a link. Successful reads, including live previews, and
+  confirmed transfer activations count. A move preview does not.
+  Record only the grant version and time in a separate journal stream.
+  Save first use immediately and coalesce subsequent writes over 15 minutes.
+  After a crash the restored time can be earlier, shortening the idle period.
+- In a local desktop window, the person can preview up to 32 recent open
+  Work and Code threads on an authorized computer, including delegated work.
+  Follow one thread to read its 12 most recent messages within the signed
+  reply's text limit. Mark truncation. Refresh only while visible and clear
+  the transcript when access fails. A preview grants no interaction, files,
+  terminal or artifact access. Pair directly to work on that computer.
+- The map and list use the same review. Standalone computers offer direct
+  pairing. Older installations keep their existing administration, including
+  leaving a group or disabling an existing hub. The legacy roles and services
+  described below apply only to those installations.
+
+## Existing memberships
+
+The following sections describe the earlier protocol, stored roles and
+features retained for existing installations. Where they describe starting
+a group, joining, electing a replacement or granting agent access through
+membership, those flows describe older clients only. The direct link rules
+above govern current setup and access.
+
+The earlier model used a hub-and-spoke topology on a
 person's own devices: one running Octant host turned into the hub, an optional
 standby hub that takes over when the hub is down, the person's other computers
 joining as spokes, and their phones joining as guests. It covers how a member
@@ -294,22 +429,17 @@ the CLI. The hub depends on that:
   `octant server run`. A Mac that also runs the desktop app uses the same
   server; quitting the desktop app does not stop a hub
   ([decision H13](#decisions)).
-- **Starts and runs unattended, on every platform.** A hub must come back by
-  itself after a restart, a power cut, or an update, with no one logged in and
-  no window open, on macOS, Linux, and Windows alike. Turning the hub role on
-  therefore installs the server as a boot service, not the login service an
-  ordinary host uses, always running as the person's own account:
-  - macOS: a system launch daemon;
-  - Linux: a systemd user service with lingering turned on;
-  - Windows: a Windows service set to start automatically.
+- **Background startup.** The server runs under the person's own account
+  without an open window. Startup depends on the platform ([decision H13](#decisions)).
+  - On macOS, `octant hub enable --install-service` enables the same per-user
+    LaunchAgent as `octant server enable`. After a restart the Mac is
+    unavailable until that user signs in.
+  - Linux uses a systemd user service with lingering for startup at boot.
+  - Windows uses its automatic service for startup at boot.
 
-  Installing it needs administrator approval once. The service restarts the
-  server if it exits, and an update restarts it the same way. The CLI never
-  runs an administrator command on its own: it runs the step only when the
-  person passes `--install-service` (or `--remove-service` to undo it), and
-  otherwise prints the one command. Rationale: an administrator step that
-  runs because a command was typed for something else is the surprise the
-  person did not approve.
+  Where a boot service needs administrator approval, the CLI runs that step
+  only with `--install-service` (or `--remove-service` to undo it). Otherwise it
+  prints the command for the person to run.
   - **Secrets at boot.** A platform's login-bound secret store (the macOS
     login keychain, a Linux desktop keyring, Windows Credential Manager) is
     not reliably open before someone logs in. So on every platform the hub
@@ -625,7 +755,16 @@ otherwise.
   its own person paired (the private listener forwards `/api/folders/browse`
   and `/select` scoped to that device, refusing hub-introduced devices and
   agent grants, and the Code start form offers **New Project from a folder…**
-  on that computer); image attachments there are not built yet.
+  and **Add several folders…** on that computer, each folder becoming that
+  computer's own Code Project); **Clone from GitHub…** there clones with that
+  computer's `gh` accounts into its folders and lets its host run the batch
+  and make the Projects (the desktop's paired-computer channel forwards the
+  GitHub profile, catalogue and clone routes but no GitHub sign-in route; see
+  [Workspace: GitHub repository onboarding](workspace.md)); image attachments
+  there are not built yet.
+  A [Code move review](code-worktrees.md#moving-an-idle-code-conversation)
+  can open the same setup with both endpoints fixed. The direct pairing
+  must independently allow setup. A move grant alone confers no clone rights.
   A desktop window can also bootstrap an existing local Code Project onto
   another paired computer where the window acts as that computer's own person
   ([decision H28](#decisions)): one modal inspects the local repository's
@@ -658,7 +797,18 @@ otherwise.
   ([decision H37](#decisions); built, maintainer decision 2026-11-28).
   Settings › Remote access shows a visual connections map and a full
   keyboard-accessible list equivalent derived from this computer, this window's
-  federation registry, and the hub roster:
+  federation registry, and the hub roster.
+  - **Add computer** focuses the existing direct pairing field when this
+    window supports pairing. It submits nothing.
+  - **Map** and **List** share a name and address search. Keep this computer
+    visible as the starting point. Show how many matching remote computers
+    are connected. Keep selection across filters and views so a person can
+    find each endpoint separately, then review all selected pairs together.
+    Map zoom changes only the display. Fit returns to the available width.
+  - Show **Reconnect** in both views when the existing connection permits a
+    retry. Retry only that computer, on request. A change of identity or a
+    revoked, lost or expired device key calls for pairing again. Show why
+    beside the affected computer.
   - Every direct edge separates transport path (**LAN** or **Tailscale**,
     classified purely from the listener address this window uses; the hub is
     never a transport path) from trust reason (**Paired by you** or
@@ -667,13 +817,13 @@ otherwise.
     window with `guest-not-confirmed` shows `Waiting for that computer to
 confirm you`, and a member held locally under Confirm new members shows as
     unconfirmed.
-  - Edges between two other hub members come strictly from the hub roster and
-    are drawn unmeasured as `Both in the hub`.
-  - Dragging between two machines or multi-selecting machines lists, per pair,
-    what linking them would start. Only pairs with this computer at one end
-    start an existing local flow (direct pairing or hub join-code creation);
-    linking two other computers explains what to do on one of those computers
-    and never triggers a remote join.
+  - The list identifies two other computers in the same roster as
+    `Both in the hub`. The map only draws this device’s own connections.
+    Shared membership alone says nothing about a working link between peers.
+  - Dragging or selecting multiple computers opens a review per pair. Two
+    other directly paired hosts can each approve the selected direction
+    through their own owner session. An introduction offers direct pairing
+    first. Nothing is granted by selecting computers.
   - Threads on reachable hub-introduced computers open directly over this
     window's session to that computer (never relayed through the hub or an
     intermediate computer). When the window does not act as that host's person
@@ -930,7 +1080,11 @@ member are the ones it gave other members on itself.
 - Every join, grant change, leave, and removal is journaled on the host where
   it happened, with its principal.
 - **An agent forgets a computer** with `octant_environment` `forget`, naming a
-  member from `octant_agents` `capabilities`. It does what the person's own
+  computer from `octant_agents` `capabilities`. For a direct link the host
+  ends its current outgoing link and associated grants with the same
+  version check as Revoke. A missing, expired or already revoked outgoing
+  grant cannot fall back to an older introduction. Window pairings and
+  phones are separate. For membership alone it does what the person's own
   action for that computer does on its host, with no card: on the hub, Remove;
   on a spoke, for the hub itself, Leave; on a spoke, for a computer only the
   hub introduced, what Remove on that computer's alert does (the spoke ends
@@ -950,18 +1104,18 @@ member are the ones it gave other members on itself.
   window, outside any hub, is held by that window's client rather than by the
   host, so an agent cannot list or forget it; the person unpairs it in
   Settings. A phone in the roster is no computer either: an agent is never
-  shown one, so `forget` names only a hub or spoke, and the person removes a
+  shown one, and the person removes a
   phone in Settings.
 
 ### Adding a computer over SSH
 
-Decided 2026-11-19 ([decision H26](#decisions)): a person turns one of their
-registered SSH servers into a full Octant computer from Settings, without
-visiting it. Octant installs the signed headless build over SSH after the
-person confirms, starts it as a user service, turns on its private listener,
-and joins it to the hub. Later the same row updates it and removes Octant
-from it, over the same connection. Built for a hub, in slice 18 below; what is
-not built is listed at the end.
+A local window or directly paired device can install a signed headless
+build on a registered SSH server. The owner approves installation,
+user service startup, the private listener and identity verification.
+No hub, membership, pairing ticket or local listener is required. The
+result is an independent computer. Pair a client or authorize a direct
+link separately. Earlier installations retain their recorded relationships
+until explicitly changed.
 
 A server registered with **A key Octant keeps** is reached for install,
 update and removal with that key alone, through an agent socket that offers
@@ -1004,8 +1158,8 @@ keys when it has them) and changes nothing anywhere. The sheet states:
   it listens on (port 8443, the listener's own certificate). A server with no
   Tailscale or private network address is refused with a sentence and a link
   to the private network guide;
-- that it joins this computer's hub, and that confirming also approves that
-  one join.
+- that identification allows this installation to be maintained over SSH.
+  Device pairing is separate.
 
 **Where the build comes from.** The newest `octant-<version>-<target>.tar.gz`
 in the `headless-builds` folder of this computer's Octant data folder is
@@ -1057,7 +1211,7 @@ is checked again when the person confirms, and a build changed since the
 sheet was read is refused.
 
 **The steps.** The person's one confirmation journals the request, then runs
-copy, verify, install, start, listen and join over the same connection. Each
+copy, verify, install, start, listen and identify. Each
 step shows its outcome; a failed step names what to fix, and nothing runs
 after it.
 
@@ -1071,8 +1225,8 @@ after it.
    never passes `--self-built` here. The CLI refuses only a version whose
    folder already exists; a different version already current is not
    refused there, and it is switched to without the upgrade flow, so this is
-   no guard against installing over another version. When this hub's own
-   earlier attempt on this server (since the hub last started) installed this
+   no guard against installing over another version. When this computer's own
+   earlier attempt on this server (since it last started) installed this
    build and failed at a later step, and `current` holds this exact signed
    build (the same manifest and signature), the retry goes on past Install
    instead of being refused as already installed. Otherwise that refusal
@@ -1082,30 +1236,23 @@ after it.
    installed copy.
 5. **Listen.** `octant listener enable --hostname <picked address> --port
 8443`.
-6. **Join.** The hub mints a join code for one ticket, which goes to the
-   server on standard input, never in a command line on this host or on the
-   server and never in the journal. The server runs `octant hub join -
---items roster,introduce,owners` (the default hub grant) in the
-   background, the shell's own `printf` handing it the code on standard
-   input (`octant hub join -` reads the code from there, so the server's
-   process list never shows it), and
-   Octant reads the comparison code it prints over the SSH connection. The
-   hub approves that ticket only when the comparison code it derives for the
-   waiting claim matches; a claim whose code differs is denied and the step
-   fails ([decision H26](#decisions)). The step succeeds when the server's
-   join finishes. A build whose CLI usage does not offer `hub join -` (one
-   from before it, which would submit the dash as the code) fails this step
-   before a code is minted; the code is never passed as an argument instead.
+6. **Identify.** Read the selected origin and the listener key pin from
+   the installed CLI over the same SSH connection. Require one of each.
+   Challenge that exact private listener over pinned TLS. Require a fresh
+   signed hello for the nonce and origin, the expected build and an
+   overlapping protocol. Record the stable host ID, signing key fingerprint
+   and listener pin for this installation. If any check fails, offer retry
+   and grant no authority.
 
 **Journal.** The request (`shield-servers.member-install-requested@1`) and
 each step's outcome (`shield-servers.member-install-step@1`, with a closed
 failure reason) are journaled on the server's own id in the server registry,
 with the person or their paired device as the actor. They name the build, the
-target and the address, never a join code, ticket, comparison code or key,
+target and the address, never a join code, ticket, comparison code or private key,
 and no credential is copied to the server.
 
 **Update.** A server this computer made an Octant computer (the journal holds
-an install whose join succeeded, and no removal since) offers **Update** and
+a verified install or historical join, and no removal since) offers **Update** and
 **Remove Octant** in place of Make this an Octant computer, for the same
 principals on the same route, decided before anything is read. The unified fleet update confirmation in Settings › Updates also includes these
 servers through this same route and drain choice, with no new authority;
@@ -1117,7 +1264,7 @@ reads the install over SSH (the version its `current` link names, that
 version's manifest, and the login's state and data folders) and this
 computer's build, and changes nothing on the server. When no build newer
 than the installed one is on this computer it downloads one from the ring,
-as the install does. It refuses a server this hub does not list as a member,
+as the install does. It refuses an install whose identity cannot be verified,
 a build that is not newer than the installed one, and an unsigned or
 untrusted build, exactly as the install does. The sheet states
 the two versions and the ring, that the signature and every file were checked
@@ -1126,10 +1273,11 @@ running work**, ten unless they pick another bound from 1 to 60, or **Stop
 now**), that the store is migrated when the new build's store version is
 higher, and what makes Octant roll back. The one confirmation reads the
 install again and refuses a plan whose starting version is no longer current
-(another sheet finished an update since). Both reading the sheet and
-confirming it need the hub role on and the running hub listing the member,
-since no signed hello is believed while it is off and a swapped member could
-never be confirmed. It then journals the request and runs over the same
+(another sheet finished an update since). At preparation and confirmation, recheck the
+listener over SSH and verify the signed hello against the recorded identity,
+version and pin. Never substitute the computer now at an old address.
+An earlier group install still needs its original roster approval.
+It then journals the request and runs over the same
 connection:
 
 1. **Copy** and **Verify**, exactly as the install does.
@@ -1160,11 +1308,10 @@ connection:
    install's `current` link. It checks the signature again, stages the new
    version, takes a verified backup when the store migrates, swaps, starts it,
    and puts the previous version back itself when its health polls fail.
-4. **Confirm.** This hub reads the member's signed hello
+4. **Confirm.** This computer reads the server's signed hello
    (`/api/remote/hello` with a fresh nonce) over its connection pinned to the
    member's listener, found by the address and port the install recorded, and
-   believes it only when the identity key the hub admitted the member with
-   signed it. The update is confirmed when the hello names the installed
+   believes it only when the recorded identity key signed it and the host ID matches. The update is confirmed when the hello names the installed
    version and its protocol range covers this computer.
 
 **Roll back.** After a failed drain or stop, a failed swap that left the
@@ -1176,7 +1323,7 @@ computer, the **Roll back** step points `current` at the previous version
 again, lifts the drain with `octant server drain --lift` when the member was
 asked to wait and nothing was swapped, starts it, deletes the refused
 version so the update can be tried again, and reads the member's signed hello
-again over the hub's pinned connection — succeeding only once the restored
+again over the pinned connection — succeeding only once the restored
 version answers, signs its hello with the member's own key, names the previous
 version, and covers this computer's protocol; the sheet says why. A
 swap that `octant server upgrade` left stopped for a store restore
@@ -1190,14 +1337,16 @@ restored and the service started.
 folders resolved as the CLI resolves them, honoring `OCTANT_DATA_DIR`, with
 the data folder's canonical path), and refuses an install
 whose CLI does not list `server disable --remove-service` (a build from
-before it), asking the person to update that computer first, while it still
-belongs to the hub. The sheet says plainly
+before it), asking the person to update that computer first. The sheet says plainly
 what is deleted (the user service, the install folder, and the data folder
 only if ticked) and what stays (the data folder, with the member's threads,
 settings and keys, unless ticked; the server stays registered here). The one
 confirmation journals the request and runs:
 
-1. **Leave.** `octant hub leave` on the member. When it cannot (its service
+1. **Verify computer identity.** Check the SSH listener and pinned
+   signed hello again before touching the service. Leave other pairings
+   and links alone. Only a historical group install takes the following
+   **Leave** step instead. Run `octant hub leave` on that member. When it cannot (its service
    may be stopped), or the hub still lists it afterwards (the command exits 0
    even when the hub did not hear it), this hub removes it from its roster
    instead. Both the check and the removal use the hub member identity the
@@ -1293,7 +1442,31 @@ item (maintainer decision, 2026-11-26): what a spoke's threads are doing and
 which provider accounts it holds are not needed to stand in, so a standby
 that is compromised or wrongly promoted learns neither.
 
-**Provisioning** offers are data with closed fields, never code paths, served
+**Direct setup offers** require an explicit offer grant on the sending
+computer and a matching receive grant on the destination. The sender also
+turns on Send setup offers in Settings or with `octant setup on`. Start with
+`octant setup status` to see eligible targets, sent offers and incoming
+proposals. Pick a computer in Settings for stable or preview, or use
+`octant setup offer <computer-id>` with the same five offer shapes below.
+Every direct offer names one computer. A group broadcast skips any computer
+with a direct decision, including a revoked one.
+
+The private signed setup route checks the immediate peer and current
+permission. The receiver sees the sender's name, reviews the proposal
+locally and uses Apply or Dismiss. The equivalent commands are
+`octant setup apply <id>` (add `--project <id>` for a routine) and
+`octant setup dismiss <id>`. An automatic action needs its own opt-in for
+that sender on that link. The three eligible kinds, local safeguards,
+expiration and inbox limit below also apply here. A changed grant invalidates
+its pending proposals. Even with Strict off, only the chosen computer under
+the original grant may fetch an offered feed. Check the local release
+signature and the receiving grant again before changing channel. Withdrawing
+an offer with `octant setup withdraw <id>` stops its mirror. Turning the
+switch off clears the outgoing offers and mirrors on this computer. Neither
+action retracts data already delivered. Keep sent and received state separate
+from membership across restarts.
+
+**Existing group provisioning** offers are data with closed fields, never code paths, served
 behind the hub's own window-only switch (`octant hub provision on|off`,
 Settings › Hub, off by default; turning it off forgets offers and stops any
 mirror). Only the hub offers (never a standing-in standby, peer, or guest),
@@ -1833,7 +2006,22 @@ another, so the person signs in once:
   ([decision H6](#decisions)). These tokens refresh, so a copy and its source
   would log each other out, and the provider's terms are unchecked. Delegated
   work never carries a sign-in; it uses what the receiving host holds.
-- **Hub-started sign-in.** Instead, an owner can ask a spoke to sign in
+- **Direct sign-in requests.** Each end approves the direction separately.
+  A local window or an owner device with a fresh administration unlock
+  chooses one linked computer and one supported subscription kind. The
+  private signed route authenticates the immediate sender and checks
+  the receiving grant. The local inbox names that computer. Acceptance
+  shows local instructions. The owner signs in there and chooses Check
+  sign-in. Only a result word returns to the requester. An approval
+  never gives another computer a provider session or a credential.
+  Recheck the exact grant after each local account check, and for a
+  deferred report at each end. Expiry, revocation or a replaced grant
+  prevents disclosure even with Strict off. Direct requests and reports
+  survive restart separately from group state. Direct links share a
+  local admission limit of three requests per hour. The existing
+  ten-minute lifetime and eight-request inbox limit apply.
+- **Existing group sign-in.** Where no direct decision exists for the
+  same computer, an owner can ask a spoke to sign in
   itself. A window on the hub, or an owner device with a fresh administration
   unlock on the hub, asks one spoke to sign in to one closed kind
   (`claude-subscription` or `codex-subscription`; unknown kinds or missing
@@ -2221,53 +2409,27 @@ grant; below one it is limited to the sending computer and cannot move
 
 ### Messaging between members
 
-An agent's thread on one member reads, starts, messages, steers and stops Work
-and Code threads on another member, whichever provider each runs, with the
-same `octant_threads` actions it has on its own computer
-([Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
-Delegation hands a task to a helper there; these actions work with threads
-that already run there, or start new top-level ones. There is no per-thread
-tag and no Message item: the grant below decides. Chat stays out, as on one
-computer.
+Agents use the same `octant_threads` actions for Work and Code on another
+[directly linked computer](#direct-computer-links). Chat stays out. A
+reference keeps its original computer ID through upgrades. An earlier
+membership can help the owner find a computer in Settings, but supplies
+neither a target nor permission to read or act. Pair it directly and review
+each direction. Preserve existing assignment IDs and journal readers.
 
-**Every request is a signed member request.** The asking member A sends each
-read and action to member B directly, over B's pinned private listener, signed
-with A's identity key the way delegation is. The hub carries none of it, and
-nothing goes through a relay or any service Octant runs.
+**Transport.** The asking computer A signs each request for B's pinned
+private listener. The signature covers the exact `/api/computers/threads`
+path and body. An older request for a membership route cannot act on a
+new link. An older computer missing the direct route must be updated.
+Never fall back to sending a request under the earlier group permissions.
 
-**The grant (amended 2026-12-08).** B's peer grant for A holds two items for
-this: **Read threads** (`readThreads`: its Projects or all of them, and depth
-`status` or `status-and-text`) and **Start and steer threads**
-(`threadActions`: its Projects or all of them). The full-member grant
-(decision H2) holds both, in every Project, with depth `status-and-text`. Both
-items are bound to the member's identity key fingerprint when granted, and
-a swapped key ends them. A grant stored before the two items existed reads
-them as on while its other items still match the earlier full-member grant,
-the rule Move in already follows; an explicit empty list is off. Any change
-B's person makes to such a grant, and the first roster B installs after it,
-first writes both items out, bound to the key the held roster names: so
-changing only the level keeps them on, and a newer roster that swaps the key
-ends them as it ends items granted since. B's person narrows or removes either
-per member in Settings → Hub, and the hub has its own switch for its members,
-**Agents from other computers**, on by default, under which they act at Ask
-first and fenced. A spoke keeps no grant for the hub until its person shares
-something with it, as with thread reads: turning Start and steer threads on
-for the hub there lets the hub's agents act at Ask first, and the person
-sets their level as for any member (decision 4 lets the grant hold any
-level). A grant with no delegation item, as the hub's is, keeps that level
-on the Start and steer threads item, so setting it never gives the hub
-helpers there. Rolling back: a build from before Start and steer threads
-existed reads the hub state strictly and cannot read a grant that holds it,
-so moving back to such a build drops the link, the roster and the grants,
-and the computer joins again. No later build can change how an older one
-reads its state. From this build on, the state loader drops a peer grant
-item, or a Start and steer threads field, it does not know before decoding,
-as it drops an unknown hub grant item, so a later rollback to this build
-keeps the link and loses only what it cannot enforce.
+**The grant.** A needs permission to request work. B decides the Projects
+and whether A can view threads, work with approval or work at Full access.
+Neither side consults a roster. Without a first direct decision, a saved
+wait or assignment remains pending subject to its existing expiry. No
+network request goes to an address saved only in a group. After a decision,
+expiry or revocation never restores an earlier introduction.
 
-**The ceiling.** The grant's level is any level a thread runs at: Plan, Ask
-first, Accept edits, Auto or Full access, where Full access names Projects or
-covers all of them in one choice. The full-member grant starts at Ask first. A
+**The ceiling.** A
 thread A's agent starts or acts on runs at most at the lower of the calling
 turn's level, which A sends, and the grant's level for that Project. A launch
 naming a higher level is refused, since nobody on B can be asked, and a target
@@ -2295,7 +2457,7 @@ agents started there, and only while B's grant still names their Project and
 the target runs at or below the grant's level there now, and
 launches and forks none, and it reaches no third computer, so
 neither its `octant_threads` nor its helpers go to a member other than A. A
-Full access grant is not fenced. Rationale: a limited grant says which of B's
+Full access grant still prevents a worker using B to reach C. Rationale: a limited grant says which of B's
 threads A may change; without the fence, A could steer every thread the
 person runs there, directly or through a thread it started (hard line: a
 remote client never exceeds what the person allowed).
@@ -2303,7 +2465,7 @@ remote client never exceeds what the person allowed).
 **Acting.** `octant_threads` sends every action on a remote reference
 `<thread id>@<project id>@<member id>` (`send`, `interrupt`, `organize`,
 `update`, `configure`, `queue` and `pending-requests`) to B's
-`POST /api/hub/peer/threads/act`, and `launch` with `member` and that
+`POST /api/computers/threads/act`, and `launch` with `member` and that
 computer's `projectId` starts top-level threads there. `transfer` and
 `attach` name the caller's own files or thread and stay on one computer. The
 body limit is 512 KiB, enough for a message of 120,000 characters in any
@@ -2354,7 +2516,7 @@ exist. A journals each one its thread sent as
 `thread.member-action-sent@1` on that thread: the member, the action, and
 done, refused, unreachable, unsupported or failed. Neither carries a message,
 title or any other text. A grant change is
-`hub-and-spokes.thread-actions-grant-changed@1` on the membership stream. A
+`remote.computer-link-changed@1` on that computer's own link stream. A
 thread A's agent started reads "Started by an agent on ‹A›" in B's rows and
 pane header.
 
@@ -2376,17 +2538,16 @@ transcript read and outside-content marking. This adds no delegated sessions,
 checkout transfer or automatic dispatch to computers that come online later.
 
 **Finding and reading threads across members (amended 2026-12-08).**
-`octant_threads list` takes an optional `member`, a roster member id. On any
+`octant_threads list` takes an optional `member`, a directly linked computer id. On any
 running turn with the wider view, A's host sends B a signed, pinned member
-request (`POST /api/hub/peer/threads`), and B answers with its open Work and
-Code threads in the Projects B's Read threads grant covers for A (or the hub's
-own read-threads list when B is the hub), dropping any Project that carries a
+request (`POST /api/computers/threads`), and B answers with its open Work and
+Code threads in the Projects B's Read threads grant covers for A, dropping any Project that carries a
 provider rule because B cannot verify the remote asking thread's model. Rows
 use the shared active-work row builder (at most 32, newest first, no PR or
 issue titles) and remote references `<thread id>@<project id>@<member id>`.
 `list` without `member`, on any turn with the wider view, names each member,
 whether it answered just now, and `mayDo`: what B's grant lets A's agents do
-on B, as B answers it (`POST /api/hub/peer/threads/grant`): Read threads with
+on B, as B answers it (`POST /api/computers/threads/grant`): Read threads with
 its Projects and depth, Start and steer threads with its Projects, level and
 the Projects where it is Full access, and the agent profiles a helper there may
 run. B answers from A's own grant only and names no thread and no other
@@ -2394,7 +2555,7 @@ member's grant. A member from before that route stays listed without `mayDo`,
 so the agent can choose a Project, level and profile B will take before it
 sends. With depth
 `status-and-text`, A may also `read` a remote reference via
-`POST /api/hub/peer/threads/read` (A marks the calling thread with
+`POST /api/computers/threads/read` (A marks the calling thread with
 `thread.external-content-ingested@1` and frames the body as data before
 returning it, journaling `thread.sibling-observed@2` with `targetMemberId`).
 B shares transcript text only when it can verify the absence of managed
@@ -2402,7 +2563,7 @@ connector history. The member signature proves the identity of the other
 host, and connector sharing is granted to a specific provider account
 ([Hard lines](../architecture.md#overview-and-principles)).
 With either depth, A may `wait` via a bounded loop of
-`POST /api/hub/peer/threads/state` reads (which return `working`, `waiting`,
+`POST /api/computers/threads/state` reads (which return `working`, `waiting`,
 `idle`, or `done` plus the newest completed turn id and timestamp when
 present). B rate-limits per member, journals `hub-and-spokes.threads-read@1`
 without transcript text or titles, and collapses missing grants, provider-ruled
@@ -2413,7 +2574,7 @@ uniform `unauthorized` refusal. An offline member marks `list`
 **Cross-host thread finish waits (amended 2026-11-29).** A person on member A
 may arm a one-shot `thread-finished` follow-up or routine wait watching a
 thread on another connected member B (`targetMemberId`) using the same
-`readThreads` grant and `POST /api/hub/peer/threads/state` route — no new peer
+`readThreads` grant and `POST /api/computers/threads/state` route — no new peer
 grant is introduced and no peer route starts work. B decides only its thread's
 state; A alone captures the baseline completed turn at arming, polls B on a
 30-second schedule backing off to 15 minutes, compares against baseline, and
@@ -2421,11 +2582,180 @@ decides whether to start its own follow-up once under a deterministic occurrence
 key; the hub does neither. The follow-up turn opens with B's canonical thread
 reference (`<thread id>@<project id>@<member id>`) and never copies B's title or
 reply text (so A's waiting thread is never tainted). While B is offline, A stays
-armed and retries on schedule; if the `readThreads` grant is removed, B leaves
-the roster or swaps keys, or the thread is deleted, archived, or moved, A marks
+armed and retries on schedule; if the `readThreads` grant is removed or B
+changes identity, or the thread is deleted, archived, or moved, A marks
 the wait `unavailable` ("cannot be checked") and starts nothing. An older member
-refusing `/api/hub/peer/threads/state` with 404/405 fails arming with `"That
+refusing `/api/computers/threads/state` with 404/405 fails arming with `"That
 computer does not answer this yet."`.
+
+### Moving a personal conversation
+
+The active local Chat, Work or Code pane offers **Move to another computer…**
+in its header menu. This opens **Environment → Computer** for that thread. The picker lists the person's computers with an explicit direct
+send grant. The private listener verifies the signed, addressed request at
+`POST /api/hub/peer/threads/move` and a separate receive grant. A roster,
+visitor link, read permission or agent grant cannot substitute for either
+grant. A peer without support or permission receives no conversation.
+For a local thread in front, **Move thread to another computer…** in the
+command palette opens the existing Computer card in Environment. Opening
+the card again keeps it open. Picking this command cannot confirm a move.
+On a received thread, label the original computer **Move back** only
+when it is eligible in the reverse direction. Verify the active receipt for
+this exact thread and apply the full preview, permission and ownership
+checks again. Earlier source copies stay read-only.
+The receiving computer can require a second confirmation on a selected
+directly paired phone. Pick the device in that computer’s link review.
+Device registrations identify keys, not hardware types. Select a phone
+running the mobile app. A remote link edit cannot choose a different phone
+or remove this condition. No phone is required by default.
+
+**Ask phone** sends the title and selection metadata to the receiving
+computer. No conversation bodies or files travel while confirmation is
+outstanding. Open Home on the selected phone to check the two computers,
+thread, mode and expiry. The phone asks for local authentication to approve.
+Declining needs no unlock. For a batch, each thread has its own decision.
+
+The approval expires after five minutes. It covers a single move ID, both
+link versions, the reviewed thread revision and digest, destination Project
+and provider. A new request for the thread replaces the earlier one.
+Only the receiving host holds the decision, in memory until preparation.
+Before accepting the content it checks that the approval is still current.
+A denial, change of permission, device revocation or restart before durable
+preparation requires a fresh review. Prepared moves recover under the normal
+one-writer protocol. The owner still confirms the move and any next message
+on the source. The phone cannot start a turn.
+
+A readiness check includes the combined conversation and file byte count. Every mode checks
+available space for durable journal writes on both computers, including
+staged text on the receiver. Failure to verify that space stops the move
+before release to protect recovery, even with Strict off. An estimate
+reserves no space and never replaces a durable receipt. Only fixed refusal
+reasons travel back to the sending host.
+The local command at `POST /api/thread-move-requests/transfer` checks the
+original window's authority again across network waits.
+
+Before confirming a single move or preparing to shut down, show how many
+enabled or paused routines and scheduled follow-ups stay on the source.
+Include definitions created from this thread, the routine that started it
+when known, and local waits for this thread to finish. Call out which
+can no longer post to a read-only thread and which still watch the original.
+No move transfers a schedule or redirects an existing wait. If those
+definitions change before release, require a fresh review to prevent
+unnoticed loss of future work. A pending preparation can be cancelled.
+
+Before moving Work or Code, check for ongoing provider tasks, a Code
+debug session, a running Code thread terminal or a command in the Work
+thread shell. An idle Work shell at its prompt can stay behind. Wait for
+active work to finish to prevent competing edits on two computers, even
+with Strict off. Show when a Project terminal or development server stays
+on the source. A change in that warning before release needs a new review.
+No terminal details or process state travel to the destination.
+
+For [Chat](thread-lifecycle.md#moving-a-personal-chat),
+[Work and Code](thread-lifecycle.md#moving-a-personal-work-conversation) with files,
+the readiness request checks support for text files and, separately, images.
+A destination that accepts only text cannot receive an image move.
+Names and contents stay local until confirmation. The receiving computer
+checks text, image type, metadata removal, file sizes and turn references
+before acknowledging preparation.
+A sent attachment stays in its original mode. The receiving host keeps
+Work and Code attachments with the conversation after checkout restoration.
+An inspection lists file names, media types, sizes and indices. A local
+owner window can request one indexed file from that thread after a fresh
+access check. No attachment location or source identifier travels.
+
+Require explicit peer support for stored Chat research and, separately,
+for [Canvas histories](canvas.md#moving-a-canvas-with-its-thread) in all three
+modes. Preflight carries capability flags. The content digest includes the
+reviewed versions and cited evidence. Names, URLs and bodies stay local
+until confirmation. Project file copies and Canvas versions stay out of
+the carried provider transcript.
+
+Up to 4,000,000 encoded bytes travel in a single preparation. Larger
+conversations and reviewed text changes use signed, ordered 2 MiB parts on the
+same route. The listener's per-request limit stays unchanged. Each part
+binds the reviewed move, offset and total length. Recheck both grants and
+the sending window while sending. On retry, the receiver can return the
+next missing offset after verifying an identical first part. Never combine
+different reviews, accept gaps, or acknowledge a mismatched digest.
+
+To bound memory use while the host decodes and checks for private content,
+one receiving host holds one incomplete upload of up to 64 MiB of encoded
+content. This resource limit applies with Strict off. A larger move stops
+before locking the source and offers remote work as a fallback. An idle
+upload expires after two minutes. Cancellation removes it. Partial data
+never reaches the journal, checkout or provider. A restart can discard it
+because the source retains ownership until the full preparation is durable.
+
+A review names the recipient and its enabled provider and model, counts
+the active turns and bytes, and describes what stays here. Show transfer
+size separately from estimated space on the destination. Use the journal
+allowance and, for Code, the size of the matching commit's files rounded
+to disk blocks. The receiving host independently checks free space.
+Confirmation binds
+both computers, both permission versions, the thread id and revision,
+the conversation digest and the target provider and model. Replacing either
+grant invalidates a preview. After release, retry under current permission
+can only reconcile the original transfer.
+
+When several Code or Work Projects qualify on the chosen computer, the reply
+to the signed readiness check lists only eligible Project names, IDs and binding
+revisions. Folder paths stay on that computer. The person chooses a Project
+for that thread, including during shutdown preparation. Octant checks that
+exact binding again and shows a fresh preview before confirmation. The
+review binds the chosen Project and provider versions. Even with Strict
+off, a stale choice cannot redirect a conversation to another Project or
+expose it to a different folder.
+
+A [Work move](thread-lifecycle.md#moving-a-personal-work-conversation)
+binds both Projects and shows the destination Project and access level.
+For No project work, the readiness check names the scratch requirement.
+A move grant alone cannot create a folder. Only the separate direct
+owner pairing can authorize setup, after which the signed request must
+name the resulting binding. Before sending scratch documents, require the
+receiving computer to confirm support and check free space on the folder
+volume. Only the size travels during preflight. Paths and document contents
+stay on the source until confirmation.
+A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
+also binds the checkout, Project and binding revision. A move with files
+additionally binds all selected file versions and the Project and provider
+versions, even for a single match. Before sending new files the receiver
+must explicitly report support for preserving their untracked state.
+On a revision mismatch a separate signed check can request the clean
+destination commit id. If several eligible Projects exist, choose one
+first. For a supported linear history the sender checks again with the
+base, count, tip and updated size. Commit messages and file contents stay
+local until confirmation. A peer without this capability still accepts
+exact matches. The same Project, provider and content checks apply to
+commit-only moves.
+Unselected paths and contents stay on the source. Local transfer commands
+allow a list of selected paths up to the private request size limit.
+Hosts that negotiate Code continuation
+also bind those versions for a clean checkout. When a peer only supports
+paused moves, the sender may retry the read-only readiness check without
+the continuation option. An edited conversation or changed configuration
+requires a new review. The receiving host cannot start work as a side effect.
+See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
+[durable ownership](journal-and-replay.md#personal-thread-ownership).
+
+**Prepare to shut down** in the desktop command palette and computer
+settings lets the person select idle local Chat, Work and Code threads and review
+the moves together. Show live turns, waiting questions, agents and terminals.
+Let the person wait until a row becomes idle, leave it on this computer or
+open its own Project to use the normal Stop and approval controls. Never
+stop a process or send a move when work settles. Keep a pending receipt
+visible even when the original thread disappears from navigation.
+Use one default destination and allow an override per
+thread. Changing a destination clears the affected previews. Pending moves
+and completed receipts keep their original destination. Each selected
+thread gets its own preview, confirmation
+and durable receipt. Send confirmed moves one at a time. Report refusals and
+pending moves separately. A missing response is never a success. Retry or
+check the affected move without submitting successful moves again.
+While these requests run or a move is unconfirmed, hold the window's normal
+quit check. The person may dismiss an unresolved batch by acknowledging
+that the source must stay on. This action neither shuts down the computer
+nor intercepts an operating system shutdown.
 
 ### Moving a thread to another member
 
@@ -3607,26 +3937,19 @@ was, the first place the person would try to type.
 
 ### An agent asks to link a computer
 
-An agent asks the person to link another computer with `octant_environment`
-`link`: the person's own words for the computer, one sentence on why, and
-optionally a computer the hub already lists, an address the person gave
-(Tailscale, LAN or loopback, never a guessed one), and a level to suggest. It
-answers `pending` at once and links nothing. The thread shows a card, **Link a
-computer**, above its composer, on a window and on a paired device, the phone
-app included; anyone who may answer the thread's approvals answers it, and an
-agent never does.
+An agent can suggest a direct link using `octant_environment` `link`.
+It supplies the person's name for the computer and a reason. It can suggest
+an access level, a private address supplied by the person or an existing
+direct computer to review. The result is `pending`. Only the owner can
+pair a computer and approve a link.
 
-The person links the computer the way they always do, in Settings › Remote
-access with a hub join code, with its comparison code and approval on the
-other computer, and chooses its level there; Ask first is the default and
-every level is offered. A computer paired directly with a window is that
-window's, not this host's, so the card cannot name it. The card then offers each computer listed
-since the agent asked (**Linked ‹name›**), with **It did not link** and
-**Decline**. A computer listed before the agent asked is refused as an answer,
-so the card never tells the agent of a link the person did not make. The card
-does not open Settings itself: opening it from a thread would add to the
-first-loaded renderer, which the [initial renderer
-budget](workspace.md) keeps from growing.
+The **Link a computer** card above the composer on desktop and phone points
+to Settings › Remote access on the requesting computer. A person allowed
+to answer the thread's approvals can confirm a newly approved outgoing
+link, decline or report that linking failed. If the agent named a computer
+by ID, only a fresh approval of that exact link counts. Reordering routes,
+window pairings, membership and changes to other links never qualify.
+The host checks again at answer time and excludes expired or revoked links.
 
 The answer reaches the thread as one host turn, started once per card: the
 computer's member id and the level this host gives it (where it keeps one),
@@ -3679,10 +4002,30 @@ first.
 
 ### Public entrance
 
-The hub's public entrance lets things outside the private network reach the
-person's work without any service Octant runs (maintainer decision,
-2026-11-26; slices 21 to 26 built and run on loopback, slice 27 partly built).
-Its rules:
+An independent computer can serve its own public entrance. The owner
+turns it on in Settings or with `octant public on`. This records the
+local host identity and uses the person's own front. The CLI starts
+Tailscale Funnel only with `--funnel`. Use `octant public status`,
+`octant public address` and `octant public fronts` to inspect or configure
+the front. The public switch grants no access between computers.
+
+- `octant public visitor` retains a separate switch and one signed,
+  read-only link per shared thread. The computer checks the visitor's
+  browser proof and serves the thread locally.
+- `octant public webhook` registers a signed endpoint for a local
+  automation. Seal its delivery secrets to this host. Keep accepted
+  deliveries on this host through a pause or temporary refusal.
+- `octant public relay` requires both the relay switch and an active,
+  individually allowed paired device. The encrypted connection terminates
+  at the same computer's private listener. Pairing and administration
+  remain unavailable through the relay.
+
+A standalone entrance accepts no forwarded requests and publishes no copies
+to other computers. A missing group, lost role or changed identity never
+activates an earlier listener or transfers retained deliveries. These
+checks protect the person's private content and authority even with Strict
+off. The following group and standby behavior applies only to existing
+group configurations. Both paths use the same narrow route table.
 
 - **A separate listener.** It is its own HTTP server in the Octant server
   process, with its own route table, and shares no port, session, cookie,
@@ -4076,7 +4419,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   takes up to 2.5 MiB (`WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES`), which comfortably
   fits 64 endpoints carrying up to 16 v2 sealed copies each (~2.11 MiB worst
   case, ~412 KiB for a spoke's 64 endpoints × 3 copies) while staying well
-  under the private listener's 8 MiB ceiling. The
+  under the private listener's 32 MiB ceiling. The
   `Stripe-Signature` header holds `t=<unix seconds>` and one or more
   `v1=<hex HMAC-SHA256 of "<t>.<raw body>">` keyed with the whole secret; a
   delivery passes if any `v1` matches, compared in constant time, and `v0`
@@ -4196,13 +4539,13 @@ between hosts on loopback; what is not built is listed below.
   own hosts' keys, so turning its role back on restores their relays. A spoke the
   hub removed ends the relayed tunnels it still holds. A spoke that follows
   a promoted hub sends that hub its device keys again.
-- **Off by default.** The hub's Device relay switch, each host's Relay
-  hub-grant item, the host's allowance for each device
-  (`octant hub relay allow <device-id>`: only a device the host's own window
-  allowed is listed, and the hub learns only its key's fingerprint), and each
-  device's own per-host choice, "Reach this computer through the hub when
-  away", kept on the device. A browser cannot check a pin, so the relay
-  serves only the phone and desktop apps; a plain browser never relays.
+- **Off by default.** The owner enables Device relay and allows the
+  specific paired device on the serving computer. A standalone computer
+  can serve its own devices (`octant public relay allow <device-id>`).
+  Earlier groups additionally require the host's Relay grant. Each phone
+  and desktop app separately chooses whether to use a relay when away.
+  Get the relay address over a direct connection. A plain browser cannot
+  check the pin and never relays.
 - **When a device relays.** Only when its choice for that host is on, it
   holds the relay address that host told it, and the direct private
   connection failed before anything was sent. A refused host key, or a
@@ -4439,9 +4782,37 @@ Built, run only between three hosts on loopback (maintainer decision,
 
 ### Wake service
 
-Routines today run only while their host is awake, and nothing wakes it
-(Architecture: Routines, asleep or offline). The hub, inside the Octant server,
-may run a self-hosted wake service for spokes whose hub grant includes Wake:
+**Direct reminders.** A routine owner checks for changed occurrences every
+30 seconds. It asks its chosen sender for a fresh offer on a signed, pinned
+private connection. Only an authorized sender can issue a single-use ticket,
+valid for 30 seconds and bound to both link versions. While there are
+occurrences, recheck the offer every five minutes to recover from a changed
+sender grant. Checks alone do not count as link use.
+
+The owner replaces the sender's list with the earliest 256 enabled next
+occurrences. Each has a random identifier meaningful only to the owner and
+a UTC time. No routine name, permanent id, prompt, Project or provider
+travels. Send the served private LAN adapter's hardware address only when
+both sides chose Wake on LAN and at least one time is pending. Otherwise
+use signed reminders alone. A sleeping or unreachable sender never stops
+the owner's scheduler.
+
+The sender checks every 15 seconds from two minutes before a due time.
+It can broadcast a wake packet once for that window and retry an unanswered
+reminder until due. The owner rechecks both versions, the random id, the
+exact time and its enabled routine. A reminder can only prompt the local
+scheduler to check for work. A repeated reminder for that occurrence
+is acknowledged without repeating the prompt.
+
+An empty report clears the list. End the sender's local grant immediately
+on revocation and discard its cached times. An owner changing a grant
+also sends a signed withdrawal for the previous version. If the sender is
+offline it may still send a previously authorized wake packet until those
+times pass or the earlier grant deadline expires. The owner rejects old
+reminders immediately. Neither side gains authority to start work remotely.
+
+**Existing memberships.** The hub inside the Octant server may run a
+self-hosted wake service for spokes whose hub grant includes Wake:
 
 - **The spoke keeps the routine.** Definitions, authority snapshots,
   revalidation, and runs stay on the spoke. Each report replaces the hub's held
@@ -4492,6 +4863,32 @@ on|off` and Settings › Hub (loopback window only; desktop bridge allow-lists
 Rationale: keeping definitions on the spoke means a compromised hub can at
 worst wake a computer early or not at all. It can never start work the spoke's
 person did not define.
+
+### Phone notifications between computers
+
+The registration owner requests a sender and the sender agrees to send
+for that owner. Both choices default off. A selected direct sender takes
+precedence over a membership sender. Its own sender setting and platform
+credentials determine readiness. Report available platforms to the phone
+including the owner's own configured platforms.
+
+Use signed requests on the pinned private link at `/api/computers/push`.
+Limit offers and status checks together to 60 per minute per owner.
+An offer reveals a one-use id and the platform. The sender claims the id
+in a signed callback. Before disclosing the phone token and checked v2
+message, the owner checks the link, expiry and current registration and
+consumes the offer once. The sender repeats the secret check, rechecks
+permission and sends directly using its own credentials. It never relays
+the message onward or saves the registration or message.
+
+An unclaimed offer or confirmed platform unavailability permits local
+delivery when available. Once claimed, a missing reply or uncertain
+platform failure is unconfirmed. Do not retry or fall back in that case.
+An accepted send stays accepted even if the phone registration changes
+while the reply travels. This avoids sending a second notification.
+Test notifications and held summaries follow the same registration
+checks. A late rejection can clear only the registration used for that
+delivery. A new phone registration stays in place.
 
 ### Push sender on the hub
 
@@ -4640,7 +5037,7 @@ choice to the design, the design's recommendation was taken.
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy and owner changes need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session; thread moving retired 2026-12-11)                                                                                                                                                                                                                                                                                                                                                         |
-| H19 | Which thread moves are in scope?                                                                                | Retired 2026-12-11 under the one-person linked-machine model: cross-member thread moving is retired; Code work continues across computers via Git branches                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| H19 | Which thread moves are in scope?                                                                                | Direct transfers of eligible personal Chat, Work and Code conversations use separate grants. Historical cross-member moves remain retired.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | H20 | What authorizes a move on the destination?                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | H21 | What happens to the source's copy?                                                                              | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | H22 | Is a move limited in size?                                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

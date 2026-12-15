@@ -69,6 +69,34 @@ describe("mobile notification settings", () => {
     expect(markup).not.toContain("Turn off for this computer");
   });
 
+  it("tells the person why push is missing and what to do, by the reason the build reports", () => {
+    const render = (
+      platform: "ios" | "android",
+      unavailableReason: "built-without-push" | "simulator" | "no-firebase" | "unknown",
+    ) =>
+      renderToStaticMarkup(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport: undefined,
+            permission: {
+              ...createUnavailableNotificationPermissionPort(platform),
+              unavailableReason,
+            },
+            hostLabel: "Studio Mac",
+            book: createPushRegistrationBook(emptyStorage()),
+            resolveDeviceId: async () => undefined,
+          }),
+        }),
+      );
+    expect(render("ios", "built-without-push")).toContain(
+      "This build was made without notifications. Install the current TestFlight build.",
+    );
+    expect(render("ios", "simulator")).toContain("The Simulator cannot receive notifications");
+    expect(render("android", "no-firebase")).toContain("without a Firebase project");
+    expect(render("ios", "unknown")).toContain("Open Octant to check for updates");
+  });
+
   it("offers to turn notifications on only where the build and device can receive them", () => {
     const render = (available: boolean) =>
       renderToStaticMarkup(
@@ -86,6 +114,145 @@ describe("mobile notification settings", () => {
     expect(render(true)).toContain("Turn on for this computer");
     expect(render(true)).not.toContain("sealed");
     expect(render(false)).not.toContain("Turn on for this computer");
+  });
+
+  it("shows Apple's refusal in plain words when a test notification fails", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    await book.record({
+      hostId,
+      deviceId: "22222222-2222-4222-8222-222222222222",
+      tokenDigest: "a",
+    });
+    const asked: string[] = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        asked.push(`${method} ${path}`);
+        if (path === "/api/remote/auth/push-token/test") {
+          return Response.json({ outcome: "failed", failureCategory: "apns-wrong-environment" });
+        }
+        return Response.json({ status: "available", platforms: { ios: true, android: true } });
+      },
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission: { ...createUnavailableNotificationPermissionPort("ios"), available: true },
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    const button = container.querySelector('[data-testid="mobile-push-test"]');
+    expect(button).toBeInstanceOf(HTMLElement);
+    await act(async () => {
+      (button as HTMLElement).click();
+    });
+    expect(asked).toContain("POST /api/remote/auth/push-token/test");
+    expect(container.textContent).toContain("turn Development build off");
+    container.remove();
+  });
+
+  it("says notifications are on for a computer the phone is registered with, instead of offering to turn them on", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    await book.record({
+      hostId,
+      deviceId: "22222222-2222-4222-8222-222222222222",
+      tokenDigest: "a",
+    });
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async () =>
+        Response.json({ status: "available", platforms: { ios: true, android: true } }),
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission: { ...createUnavailableNotificationPermissionPort("ios"), available: true },
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    expect(container.querySelector('[data-testid="mobile-push-enable"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mobile-push-on"]')?.textContent).toBe(
+      "Notifications are on for Studio Mac.",
+    );
+    container.remove();
+  });
+
+  it("says once that notifications are on after turning them on", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json({ status: "available", platforms: { ios: true, android: true } });
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission: {
+              ...createUnavailableNotificationPermissionPort("ios"),
+              available: true,
+              request: async () => "granted" as const,
+              getDevicePushToken: async () => "apns-token-1",
+            },
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+
+    await act(async () => {
+      (container.querySelector('[data-testid="mobile-push-enable"]') as HTMLElement).click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(container.querySelector('[data-testid="mobile-push-enable"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mobile-push-on"]')?.textContent).toBe(
+      "Notifications are on for Studio Mac.",
+    );
+    expect(container.textContent?.split("Notifications are on").length).toBe(2);
+    container.remove();
   });
 
   it("updates the host live-status registration immediately when Show thread names turns off on a live-only Android device", async () => {

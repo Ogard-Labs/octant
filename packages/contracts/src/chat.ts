@@ -45,9 +45,11 @@ import {
   RewindConversationHandoff,
 } from "./contextHandoff";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
+import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { ExtensionSelection } from "./extensions";
+import { OfferedExtensionIds } from "./extensionIdentity";
 import { HostId } from "./host";
 import { MultiModelPool, MultiModelRouteDecisionReceipt } from "./multiModelPool";
 import { ProjectId } from "./projects";
@@ -68,6 +70,7 @@ import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canva
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { LinearIssueContextRequest } from "./linearIssueContext";
 import { ThreadMentionIds } from "./threadMentionIdentity";
+import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
 import { TrackerMentions } from "./trackerMention";
 import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
@@ -423,6 +426,11 @@ export const ChatAttempt = Schema.Struct({
   toolSteps: Schema.optional(ThreadToolStepList),
   /** Whether the attempt called more tools than `toolSteps` keeps. */
   toolStepsTruncated: Schema.optional(Schema.Boolean),
+  /**
+   * How many calls past the limit got no row, when the host counted them.
+   * Absent on a host that does not count, which is not the same as zero.
+   */
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   childObservations: Schema.optional(ProviderChildObservationState),
   /**
    * The attempt's cumulative time in private reasoning, measured from the
@@ -541,6 +549,14 @@ export const ChatTurn = Schema.Struct({
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
   /** Helpers' questions the host steered into this turn while it ran, in arrival order. */
   steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
+  /**
+   * Messages the person sent while this turn ran, which its runtime took into
+   * it, in the order they were said. The journaled `thread.message-steered@1`
+   * record is the source; this is its projection. Clients read answers with
+   * decodeHostAnswer, which drops unknown fields, so older phones and browsers
+   * keep decoding.
+   */
+  steeredMessages: Schema.optional(ThreadMessagesSteeredIntoTurn),
   createdAt: UtcTimestamp,
 })
 
@@ -621,6 +637,13 @@ export const ChatThread = Schema.Struct({
    * itself. Absent, the Chat setting decides.
    */
   restartContinuationOff: Schema.optional(Schema.Literal(true)),
+  /**
+   * The connectors the person had marked to be offered in every new thread
+   * when this thread was created. Each turn offers them, beside the turn's own
+   * selections, while they stay effective and Agent access is not Off; a later
+   * change to the marks leaves this thread alone. Absent means none.
+   */
+  offeredExtensionIds: Schema.optional(OfferedExtensionIds),
   /** Completed and snoozed rest, shared with Work and Code; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
   version: AggregateVersion,
@@ -718,6 +741,12 @@ export const CompleteChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("complete-chat-thread"),
   ...ChatThreadCommandFields,
 });
+/** Choose whether the host may settle this thread on its own. `default` lifts Never. */
+export const SetChatThreadAutoSettleCommand = Schema.Struct({
+  kind: Schema.Literal("set-chat-thread-auto-settle"),
+  ...ChatThreadCommandFields,
+  autoSettle: Schema.Literals(["default", "never"]),
+});
 export const ReopenChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("reopen-chat-thread"),
   ...ChatThreadCommandFields,
@@ -779,6 +808,8 @@ export const SetChatThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: Schema.Literal("set-chat-thread-usage-limit-handoff"),
   ...ChatThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
+  /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+  continuesTurn: Schema.optional(Schema.Boolean),
 });
 
 /**
@@ -1156,6 +1187,7 @@ export const ChatCommand = Schema.Union([
   MoveChatThreadCommand,
   ChangeChatThreadLifecycleCommand,
   CompleteChatThreadCommand,
+  SetChatThreadAutoSettleCommand,
   ReopenChatThreadCommand,
   SnoozeChatThreadCommand,
   SnoozeChatThreadAtUsageResetCommand,
@@ -1419,6 +1451,12 @@ export const ChatNavigationThread = Schema.Struct({
   /** The latest turn failed and nothing has replaced it; absent otherwise. */
   ...ThreadTurnFailedFields,
   /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
+  /**
    * The attempt the row's failure or usage-limit stop belongs to, so a client
    * tells a retry that stopped again from the stop it already announced.
    * Absent with neither.
@@ -1439,6 +1477,9 @@ export const ChatNavigation = Schema.Struct({
   threads: Schema.Array(ChatNavigationThread).check(
     Schema.isMaxLength(MAX_CHAT_NAVIGATION_THREADS),
   ),
+  /** Sent only to a reader that asks for pages, when older Chats were left out. */
+  truncated: Schema.optional(Schema.Literal(true)),
+  nextCursor: Schema.optional(Schema.String),
 });
 export type ChatNavigation = typeof ChatNavigation.Type;
 
@@ -1527,6 +1568,8 @@ export const ChatAttemptToolStepChanged = Schema.Struct({
   attemptId: ChatAttemptId,
   toolStep: Schema.optional(ThreadToolStep),
   toolStepsTruncated: Schema.optional(Schema.Literal(true)),
+  /** The calls past the limit counted so far, restated whole; see `ChatAttempt`. */
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   /**
    * The attempt's cumulative reasoning total, restated; absent when the
    * frame carries a step change only. Never reasoning text.

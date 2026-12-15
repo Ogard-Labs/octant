@@ -1182,7 +1182,7 @@ describe("CodeThreadWorkspace", () => {
     });
   });
 
-  it("holds a follow-up while the host compacts the session, from Enter and from the button", async () => {
+  it("holds a follow-up while a compaction the person asked for runs, from Enter and from the button", async () => {
     const user = userEvent.setup();
     const sendFollowUp = vi.fn(async () => true);
     render(
@@ -1201,6 +1201,33 @@ describe("CodeThreadWorkspace", () => {
     await user.keyboard("{Enter}");
     expect(sendFollowUp).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Follow-up message")).toHaveValue("check tests too");
+  });
+
+  it("queues a follow-up sent while a rule compacts the session, for the host to send when it ends", async () => {
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    const sendFollowUp = vi.fn(async () => true);
+    render(
+      <CodeThreadWorkspace
+        messageQueueClient={host}
+        controller={controller({ sendFollowUp })}
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <CompactingThread cause={{ kind: "idle", idleMinutes: 45, thresholdMinutes: 30 }}>
+            {children}
+          </CompactingThread>
+        ),
+      },
+    );
+
+    await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ kind: "enqueue" });
+    expect(sendFollowUp).not.toHaveBeenCalled();
   });
 
   it("does not offer a Browser chip even when the provider can carry the tool", async () => {
@@ -4320,6 +4347,56 @@ describe("CodeThreadWorkspace", () => {
       for (const text of says) expect(note).toHaveTextContent(text);
     },
   );
+
+  it("reads every step of an inherited turn through the thread it came from", async () => {
+    const operationId = "c0000000-0000-4000-8000-0000000000f1";
+    const turnSteps = vi.fn(async () => ({ steps: [], truncated: false }));
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          client: { turnSteps },
+          conversation: [
+            {
+              id: "source:assistant",
+              role: "assistant",
+              text: "The source's reply.",
+              operationId,
+              status: "completed",
+              sourceThreadId: anotherThreadId,
+            },
+          ],
+          turnActivity: new Map([
+            [
+              operationId,
+              {
+                reasoning: "",
+                truncated: true,
+                rows: [
+                  {
+                    kind: "tool",
+                    id: "call-1",
+                    toolName: "Bash",
+                    state: "completed",
+                    summary: "Ran a command.",
+                  },
+                ],
+              },
+            ],
+          ]),
+        } as never)}
+        threadId={threadId}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    await waitFor(() => expect(turnSteps).toHaveBeenCalled());
+    expect(turnSteps).toHaveBeenCalledWith(
+      anotherThreadId,
+      operationId,
+      expect.anything(),
+      undefined,
+    );
+  });
 
   it("merges a fork's own finished reply back into its source on request and says what happens next", async () => {
     const user = userEvent.setup();

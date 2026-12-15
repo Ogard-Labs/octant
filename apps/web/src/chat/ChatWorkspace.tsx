@@ -73,6 +73,8 @@ import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
+import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
+import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { ComposerPoolControl } from "../providers/ComposerPoolControl";
 import {
@@ -174,6 +176,8 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
@@ -184,6 +188,7 @@ import {
 
 export interface ChatWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly moveNotice?: string;
   readonly controller: ChatController;
   readonly onReturnSideChatReply?: import("./ChatTranscript").ChatTranscriptProps["onReturnSideChatReply"];
   readonly sideChatReturnPending?: boolean;
@@ -516,6 +521,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
+  const turnSendPreference = useTurnSendPreference();
+  const queueKeys = useQueueComposerKeys(messageQueue);
   const checkpoints = useThreadCheckpoints({
     threadId: String(activeThreadId ?? ""),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
@@ -787,6 +794,30 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       stop?.();
     };
   }, [offeredThreadId]);
+  // A message that leaves the queue while a turn runs may have gone into that
+  // turn, which the reply's own stream never says; the journaled turn does,
+  // so the open thread is read again and the streamed reply is kept.
+  const replyRunning = view !== undefined && turnTakesMessages(view);
+  const queuedIdsRef = useRef<
+    { readonly threadId: string; readonly ids: ReadonlySet<string> } | undefined
+  >(undefined);
+  const queueSnapshot = messageQueue.snapshot;
+  const returnCompaction = useComposerReturnCompaction();
+  // A compaction a rule started takes the message into the queue, which
+  // sends it when the compaction ends.
+  const compactionQueues = useComposerCompactionSend() === "queues";
+  const refreshOpenThread = props.controller.refreshOpenThread;
+  useEffect(() => {
+    if (queueSnapshot === undefined) return;
+    const threadId = String(queueSnapshot.scope.threadId);
+    const ids = new Set(queueSnapshot.items.map((item) => String(item.messageId)));
+    const previous = queuedIdsRef.current;
+    queuedIdsRef.current = { threadId, ids };
+    if (previous === undefined || previous.threadId !== threadId || !replyRunning) return;
+    if ([...previous.ids].some((id) => !ids.has(id))) void refreshOpenThread?.();
+  }, [queueSnapshot, replyRunning, refreshOpenThread]);
+  const anotherComputer = onAnotherComputer(props.hostId);
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   if (view === undefined) {
     return (
       <section aria-label="Chat workspace" className="chat-workspace">
@@ -954,8 +985,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   };
   takeOfferedFile.current = attachChatFile;
   const connectionLost = props.controller.status === "disconnected";
-  const anotherComputer = onAnotherComputer(props.hostId);
-  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   const canvasClient = props.canvasClient;
   const imageClient = props.imageGenerationClient ?? props.imageResults;
   // A Canvas sits inline after the turn that wrote it, in whichever run the
@@ -1069,10 +1098,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const tailAttempt = view.turns.at(-1)?.attempts.at(-1);
   const tailWaiting =
     tailAttempt?.outcome === "waiting" && !parkedStopReleased(view.thread, String(tailAttempt.id));
+  const turnRunning = turnTakesMessages(view);
   const threadBusy = isSending || tailWaiting || (messageQueue.snapshot?.items.length ?? 0) > 0;
   const queueFollowUp =
     isSending ||
     tailWaiting ||
+    compactionQueues ||
     messageQueue.busy ||
     messageQueue.uncertain ||
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||
@@ -1728,6 +1759,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   // above the composer carries the explanation and the way on instead of
   // repeating it.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.moveNotice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.moveNotice }]),
     ...(props.controller.errorMessage === undefined ||
     connectionLost ||
     (!readOnly && props.controller.toolCatalogHandoffRequired === true)
@@ -2365,6 +2399,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 : undefined,
               settledThreadNotice({
                 settledAt: thread.completedAt,
+                settledBy: thread.settledBy,
                 onUnsettle: readOnly
                   ? undefined
                   : () => void props.controller.reopenThread(thread.id),
@@ -2416,12 +2451,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                         unavailableReason:
                           "Turn off the model pool first. Its models stay on this account.",
                       })}
-                  onUsageLimitHandoffChange={async (providerInstanceId) => {
+                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
                       kind: "set-chat-thread-usage-limit-handoff",
                       threadId: view.thread.id,
                       expectedVersion: view.thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
                     });
                     return result?.kind === "thread-updated"
                       ? undefined
@@ -2456,6 +2492,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               ? {}
               : { onCaretIndexChange: props.controller.setPendingDraftCaret })}
             isSending={isSending}
+            {...(turnRunning ? { whileTurnRuns: turnSendPreference } : {})}
+            onQueueKey={(event) =>
+              queueKeys.takeKey(event, {
+                connectionLost,
+                sendNow: (messageId) => messageQueue.change({ kind: "send-now", messageId }),
+              })
+            }
             queueing={queueFollowUp}
             threadBusy={threadBusy}
             queue={
@@ -2463,6 +2506,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 interrupted={stoppedAttempt?.outcome === "interrupted"}
                 connectionLost={connectionLost}
                 queue={messageQueue}
+                onRegisterEditLast={queueKeys.registerEditLast}
                 showUnavailable={queueFollowUp}
               />
             }
@@ -2552,8 +2596,17 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             onResearchRoutingChange={(routing) =>
               void changeResearch({ enabled: view.thread.researchEnabled, routing })
             }
-            onSend={async (draft) => {
-              if (!queueFollowUp) return await submitTurn(draft);
+            onSend={async (draft, opposite) => {
+              // "Compact first" on a thread whose cache has expired: the
+              // message waits in the queue, which the host holds until the
+              // compaction ends.
+              if (
+                !queueFollowUp &&
+                (await returnCompaction.beforeSend(
+                  messageQueue.available && !messageQueue.busy && !messageQueue.uncertain,
+                )) !== "compacting"
+              )
+                return await submitTurn(draft);
               if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain)
                 return false;
               const retireStashRecovery = stashSubmission.current?.();
@@ -2630,6 +2683,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                   },
                   restoreClaim,
                   { text: draft, revision },
+                  // The choice is for messages sent while a turn runs; one
+                  // queued behind a paused or held queue, or behind a turn
+                  // parked on a usage limit, keeps its default.
+                  turnRunning ? messageTiming(turnSendPreference, opposite === true) : undefined,
                 );
                 return result === "accepted";
               } catch {
@@ -2873,6 +2930,19 @@ function branchTitle(sourceTitle: string): string {
 
 /** How long a Stop may take before the person is offered Force stop. */
 const FORCE_STOP_AFTER_MS = 10_000;
+
+/**
+ * Whether a message sent now meets a running turn: a reply streaming, or one
+ * waiting on the person's answer, which the host counts as running too. So
+ * the While a turn runs choice applies, and a message that leaves the queue
+ * may have gone into that turn. A turn parked on a usage limit runs nothing a
+ * message could go into.
+ */
+function turnTakesMessages(view: ChatThreadView): boolean {
+  if (latestActiveAttempt(view) !== undefined) return true;
+  const tail = view.turns.at(-1)?.attempts.at(-1);
+  return tail?.outcome === "waiting" && tail.usageLimit === undefined;
+}
 
 function latestActiveAttempt(view: ChatThreadView): ChatAttempt | undefined {
   for (let turnIndex = view.turns.length - 1; turnIndex >= 0; turnIndex -= 1) {

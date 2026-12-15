@@ -740,9 +740,15 @@ window.
   run one already. A file over the size cap, as for an upload, is
   never held.
 - **Clean-up.** A held file is deleted when it is saved, refused, or denied,
-  when its browsing context closes, and when the host starts. The headless
-  and the desktop Browser keep separate folders, so one starting never clears
-  the other's.
+  when its browsing context closes, and when the host starts. Each host has
+  its own hold folder, named for its data directory, and the headless and the
+  desktop Browser keep separate folders inside it. The server empties the
+  headless folder when it starts and each time it launches a headless
+  Browser, whose earlier pages are gone by then; the desktop app empties the
+  desktop folder when it starts. So one host or Browser starting never clears
+  another's held files, and a host saves only a file held in its own. Each
+  emptying also removes the folders that earlier releases shared between
+  hosts.
 - **Journal.** `browser.download-saved@1` records the thread, the page's
   origin, the saved path relative to the workspace, the size, the media type,
   and the SHA-256, and `browser.download-refused@1` records a download that
@@ -2105,9 +2111,10 @@ hold either way.
   outside it; the
   desktop real-page test records the desktop Browser's actions through its own
   debugger attachment, lets the attachment go when the recording ends,
-  withholds a credential page, and keeps no frame of a site the person took
-  the view to that the thread did not approve (both read each encoded frame's
-  pixels). `browserAppManagedTools.test.ts` covers the start, the stop after a
+  withholds a credential page, and ends a recording where the person takes
+  the view, or a redirect takes it, to a site the thread did not approve,
+  keeping no frame of that site even when it arrives after the view came back
+  (both read each encoded frame's pixels). `browserAppManagedTools.test.ts` covers the start, the stop after a
   failed step, a Browser that cannot record, and the `record` argument;
   `browserRecording.test.ts` covers the WebM file, its bound, and which
   frames may be kept.

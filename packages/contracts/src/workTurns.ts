@@ -345,6 +345,11 @@ export const WorkTurnState = Schema.Struct({
   /** Whether the turn called more tools than `toolSteps` keeps. */
   toolStepsTruncated: Schema.optional(Schema.Boolean),
   /**
+   * How many calls past the limit got no row, when the host counted them.
+   * Absent on a host that does not count, which is not the same as zero.
+   */
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  /**
    * The turn's cumulative time in private reasoning, measured from the
    * provider's own event stamps and restated as the running total. A re-read
    * never sees reasoning text — only the number.
@@ -377,6 +382,14 @@ export type WorkTurnState = typeof WorkTurnState.Type;
 
 export const StartWorkThreadTurnCommand = Schema.Struct({
   kind: Schema.Literal("start-work-thread-turn"),
+  /** Send only as the first turn on the reviewed thread, Project and provider. */
+  expectedFirstTurn: Schema.optional(
+    Schema.Struct({
+      threadVersion: PositiveInt,
+      projectVersion: PositiveInt,
+      providerVersion: PositiveInt,
+    }),
+  ),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
   /**
@@ -562,6 +575,7 @@ export const WorkTurnStreamFrame = Schema.Union([
     requestId: WorkTurnRequestId,
     toolSteps: ThreadToolStepList,
     toolStepsTruncated: Schema.Boolean,
+    toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   }),
   Schema.Struct({
     kind: Schema.Literal("turn-tool-step"),
@@ -570,6 +584,7 @@ export const WorkTurnStreamFrame = Schema.Union([
     requestId: WorkTurnRequestId,
     toolStep: Schema.optional(ThreadToolStep),
     toolStepsTruncated: Schema.Boolean,
+    toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
     /** The turn's cumulative reasoning total, restated; never reasoning text. */
     reasoningMs: Schema.optional(NonNegativeInt),
   }),
@@ -692,6 +707,7 @@ export const WorkTurnUpdated = Schema.Struct({
   tasks: Schema.optional(ThreadTaskProgressList),
   toolSteps: Schema.optional(ThreadToolStepList),
   toolStepsTruncated: Schema.optional(Schema.Boolean),
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   /** The turn's cumulative reasoning total, restated; never reasoning text. */
   reasoningMs: Schema.optional(NonNegativeInt),
   childObservations: Schema.optional(ProviderChildObservationState),

@@ -11,7 +11,7 @@ import {
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BindingReceiptStore } from "../bindingReceiptStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -50,6 +50,8 @@ afterEach(() => {
 
 interface GitScriptOptions {
   originUrl?: string;
+  /** The origin a checkout at this path reports, for a batch of different repositories. */
+  originUrlFor?: (path: string) => string | undefined;
   headBranch?: string;
   remoteRefs?: boolean;
   bare?: boolean;
@@ -72,7 +74,9 @@ function scriptedGit(options: GitScriptOptions, record: string[][]) {
     if (args.includes("--show-superproject-working-tree")) return ok("");
     if (args.includes("worktree")) return ok(`worktree ${path}\nHEAD ${OID}\n\n`);
     if (args.includes("remote")) {
-      return ok(`${options.originUrl ?? "https://github.com/octant/octant.git"}\n`);
+      return ok(
+        `${options.originUrlFor?.(path) ?? options.originUrl ?? "https://github.com/octant/octant.git"}\n`,
+      );
     }
     if (args.includes("symbolic-ref")) {
       return ok(`refs/remotes/origin/${options.headBranch ?? "development"}\n`);
@@ -122,6 +126,7 @@ interface HarnessOptions {
   snapshotState?: "ready" | "unauthorized";
   gitProtocol?: string;
   isEffective?: () => boolean;
+  projects?: ConstructorParameters<typeof ManagedCloneService>[0]["projects"];
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -191,6 +196,7 @@ function createHarness(options: HarnessOptions = {}) {
       }) as never,
     ...(options.resolveProfile === undefined ? {} : { resolveProfile: options.resolveProfile }),
     ...(options.isEffective === undefined ? {} : { isEffective: options.isEffective }),
+    ...(options.projects === undefined ? {} : { projects: options.projects }),
     projectRootPort: { validate: async (_type, candidate) => ({ canonicalRoot: candidate }) },
     bindingReceiptStore: receipts,
     actor,
@@ -1223,5 +1229,271 @@ describe("batch cloning, profiles, and disk-only completion", () => {
     expect(confirmed.kind).toBe("operation");
     if (confirmed.kind !== "operation") return;
     expect(confirmed.operation.state).toBe("completed");
+  });
+});
+
+describe("a confirmed batch the host runs", () => {
+  const names = ["alpha", "beta", "gamma", "delta"] as const;
+  const requestIds = names.map(
+    (_, index) => `11111111-2222-4333-8444-5555555556${String(index).padStart(2, "0")}`,
+  );
+
+  /** Four repositories under `acme`, each with its own node identity and origin. */
+  function createBatchHarness(options: HarnessOptions = {}) {
+    const created: Array<{ name: string; receiptId: string; windowId: string }> = [];
+    let projectCounter = 0;
+    const harness = createHarness({
+      observe: async ({ owner, name }) => ({
+        kind: "observed",
+        repository: {
+          nodeId: `R_${owner}_${name}`,
+          owner,
+          name,
+          visibility: "private",
+          defaultBranch: "development",
+        },
+      }),
+      git: {
+        originUrlFor: (path) => {
+          const index = names.findIndex(
+            (name, at) => path.includes(requestIds[at] ?? "") || path.endsWith(`/acme/${name}`),
+          );
+          return index === -1 ? undefined : `https://github.com/acme/${names[index]}.git`;
+        },
+      },
+      projects: {
+        createCodeProject: async (input) => {
+          created.push({
+            name: input.name,
+            receiptId: input.receiptId,
+            windowId: String(input.windowId),
+          });
+          projectCounter += 1;
+          return {
+            status: "created",
+            projectId:
+              `aaaaaaaa-0000-4000-8000-${String(projectCounter).padStart(12, "0")}` as never,
+          };
+        },
+      },
+      ...options,
+    });
+    return { harness, created };
+  }
+
+  async function requestBatch(harness: ReturnType<typeof createHarness>) {
+    const response = await harness.service.execute(
+      {
+        kind: "request-clone-batch",
+        items: names.map((name, index) => ({
+          requestId: requestIds[index],
+          nodeId: `R_acme_${name}`,
+          expectedOwner: "acme",
+          expectedName: name,
+        })),
+      } as GithubCloneCommand,
+      context,
+      signal,
+    );
+    if (response.kind !== "batch") throw new Error(`batch refused: ${JSON.stringify(response)}`);
+    return response.results.map((result) => {
+      if (result.outcome.kind !== "operation") throw new Error("item refused");
+      return result.outcome.operation;
+    });
+  }
+
+  function confirmBatch(
+    operations: ReadonlyArray<{
+      requestId: string;
+      repository: { nodeId: string };
+      destination: { digest: string };
+      mode: "clone" | "attach-existing";
+    }>,
+    extra: { addAsCodeProjects?: boolean } = {},
+  ): GithubCloneCommand {
+    return {
+      kind: "confirm-clone-batch",
+      confirmation: "confirm-github-managed-clone-batch",
+      items: operations.map((operation) => ({
+        requestId: operation.requestId,
+        nodeId: operation.repository.nodeId,
+        destinationDigest: operation.destination.digest,
+        mode: operation.mode,
+      })),
+      ...extra,
+    } as GithubCloneCommand;
+  }
+
+  it("returns at once, clones three at a time, and makes every checkout a Code Project itself", async () => {
+    const gates = new Map<string, () => void>();
+    let running = 0;
+    let mostAtOnce = 0;
+    const { harness, created } = createBatchHarness({
+      clone: async (input) => {
+        running += 1;
+        mostAtOnce = Math.max(mostAtOnce, running);
+        await new Promise<void>((release) => gates.set(input.name, release));
+        running -= 1;
+        return { kind: "completed" };
+      },
+    });
+    const operations = await requestBatch(harness);
+
+    const response = await harness.service.execute(confirmBatch(operations), context, signal);
+    expect(response.kind).toBe("batch");
+    if (response.kind !== "batch") return;
+    expect(response.results.map((result) => result.outcome.kind)).toEqual([
+      "operation",
+      "operation",
+      "operation",
+      "operation",
+    ]);
+    for (const result of response.results) {
+      expect(result.outcome).toMatchObject({ kind: "operation", operation: { state: "queued" } });
+    }
+
+    await vi.waitFor(() => expect(gates.size).toBe(3));
+    expect(harness.projection.getByRequestId(requestIds[3] ?? "")?.state).toBe("queued");
+    gates.get("alpha")?.();
+    await vi.waitFor(() => expect(gates.size).toBe(4));
+    for (const name of ["beta", "gamma", "delta"]) gates.get(name)?.();
+
+    await vi.waitFor(() =>
+      expect(requestIds.map((id) => harness.projection.getByRequestId(id)?.state)).toEqual([
+        "completed",
+        "completed",
+        "completed",
+        "completed",
+      ]),
+    );
+    expect(mostAtOnce).toBe(3);
+    expect(created.map((project) => project.name).sort()).toEqual([...names].sort());
+    expect(created.every((project) => project.windowId === String(windowId))).toBe(true);
+    for (const id of requestIds) {
+      const operation = harness.projection.getByRequestId(id);
+      expect(operation?.bindingIssued).toBe(true);
+      expect(operation?.projectId).toMatch(/^aaaaaaaa-/);
+    }
+    // Each receipt the host handed its own Project create is bound to the
+    // window that confirmed the batch (this fake create does not spend it).
+    for (const project of created) {
+      expect(() =>
+        harness.receipts.consume({
+          receiptId: project.receiptId,
+          authenticatedWindowId: windowId,
+          projectType: "code",
+          now: NOW_MS,
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it("still starts the repositories it queued when a later journal write fails", async () => {
+    const { harness } = createBatchHarness();
+    const operations = await requestBatch(harness);
+    const original = harness.journal.append.bind(harness.journal);
+    vi.spyOn(harness.journal, "append")
+      .mockImplementationOnce(original)
+      .mockImplementationOnce(() => {
+        throw new Error("disk full");
+      });
+
+    await harness.service.execute(confirmBatch(operations), context, signal).catch(() => undefined);
+
+    await vi.waitFor(() =>
+      expect(harness.projection.getByRequestId(requestIds[0] ?? "")?.state).toBe("completed"),
+    );
+    expect(harness.cloneCalls.map((call) => call.name)).toContain("alpha");
+    // The failed write left the second repository unconfirmed, not queued.
+    expect(harness.projection.getByRequestId(requestIds[1] ?? "")?.state).toBe(
+      "awaiting-confirmation",
+    );
+  });
+
+  it("cancels a queued repository without ever starting its clone", async () => {
+    const gates = new Map<string, () => void>();
+    const { harness } = createBatchHarness({
+      clone: async (input) => {
+        await new Promise<void>((release) => gates.set(input.name, release));
+        return { kind: "completed" };
+      },
+    });
+    const operations = await requestBatch(harness);
+    await harness.service.execute(confirmBatch(operations), context, signal);
+    await vi.waitFor(() => expect(gates.size).toBe(3));
+
+    const cancelled = await harness.service.execute(
+      { kind: "cancel-clone", requestId: requestIds[3] } as GithubCloneCommand,
+      context,
+      signal,
+    );
+    expect(cancelled).toMatchObject({ kind: "operation", operation: { state: "cancelled" } });
+    for (const release of gates.values()) release();
+    await vi.waitFor(() =>
+      expect(harness.projection.getByRequestId(requestIds[2] ?? "")?.state).toBe("completed"),
+    );
+    expect(harness.cloneCalls.map((call) => call.name)).not.toContain("delta");
+    expect(harness.projection.getByRequestId(requestIds[3] ?? "")?.state).toBe("cancelled");
+  });
+
+  it("holds each item to the plan the person saw and still queues the rest", async () => {
+    const { harness } = createBatchHarness();
+    const operations = await requestBatch(harness);
+    const [first, second, third] = operations;
+    if (first === undefined || second === undefined || third === undefined) return;
+    const response = await harness.service.execute(
+      confirmBatch(
+        [
+          first,
+          { ...second, destination: { digest: "0".repeat(64) } },
+          { ...third, mode: "attach-existing" },
+          first,
+        ],
+        { addAsCodeProjects: false },
+      ),
+      context,
+      signal,
+    );
+    expect(response.kind).toBe("batch");
+    if (response.kind !== "batch") return;
+    expect(response.results.map((result) => result.outcome)).toEqual([
+      expect.objectContaining({ kind: "operation" }),
+      { kind: "refused", reason: "invalid" },
+      { kind: "refused", reason: "conflict", remediation: "managed-clone-required" },
+      { kind: "refused", reason: "invalid", remediation: "duplicate-request-in-batch" },
+    ]);
+    await vi.waitFor(() =>
+      expect(harness.projection.getByRequestId(first.requestId)?.state).toBe("completed"),
+    );
+    // Disk-only: the clone is verified and promoted, and no receipt is issued.
+    expect(harness.projection.getByRequestId(first.requestId)?.bindingIssued).toBe(false);
+    expect(harness.projection.getByRequestId(second.requestId)?.state).toBe(
+      "awaiting-confirmation",
+    );
+  });
+
+  it("refuses a batch that asks for Projects when the host cannot make them", async () => {
+    const harness = createHarness({
+      observe: async ({ owner, name }) => ({
+        kind: "observed",
+        repository: { nodeId: `R_${owner}_${name}`, owner, name, visibility: "private" },
+      }),
+    });
+    const operations = await requestBatch(harness);
+    const response = await harness.service.execute(confirmBatch(operations), context, signal);
+    expect(response).toEqual({ kind: "refused", reason: "unavailable" });
+    expect(harness.projection.getByRequestId(requestIds[0] ?? "")?.state).toBe(
+      "awaiting-confirmation",
+    );
+  });
+
+  it("fails what is still queued after a restart instead of starting it unattended", async () => {
+    const harness = createHarness();
+    await requestOperation(harness);
+    appendTransition(harness, "awaiting-confirmation", "queued", 2);
+    await harness.service.recover();
+    const operation = harness.projection.getByRequestId(requestId);
+    expect(operation?.state).toBe("failed");
+    expect(operation?.failure?.code).toBe("restart-interrupted");
   });
 });

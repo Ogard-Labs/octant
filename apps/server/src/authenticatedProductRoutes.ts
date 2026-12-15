@@ -3,6 +3,7 @@ import {
   PAIRED_THREAD_SECRETS_PATH,
   THREAD_SECRETS_PATH,
 } from "./threadSecrets/threadSecretRoutes";
+import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
 import { authorizePrincipalAction } from "@octant/domain";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { removeImageMetadata } from "./attachments/imageMetadataRemoval";
@@ -382,17 +383,23 @@ export function classifyProductAction(request: Request): string | undefined {
   }
   if (path.startsWith("/api/speech/")) {
     // A paired device reads whether dictation is ready and sends a clip; the
-    // route holds it to its own budget. Read-aloud is the computer's own and
-    // is classified so, never forwarded.
+    // route holds it to its own budget. Read-aloud has no remote action: only
+    // a device the host's own person paired at Full reaches it, as a window
+    // does, and the route holds it to its own budget (maintainer decision,
+    // 2026-12-13).
     if (method === "GET" && path === "/api/speech/status") return "settings.read-non-secret";
     if (method === "POST" && path === "/api/speech/transcriptions") return "speech.transcribe";
-    if (method === "POST" && path === "/api/speech/synthesis") return "speech.synthesize";
     return undefined;
   }
   // The diagnostics export, its journal-growth read and the support bundle have
   // no action here: a device the host's own person paired takes them as a
   // local window does, and every other device session stays denied.
   if (path.startsWith("/api/diagnostics/")) return undefined;
+  // Moving the person's own read position records what they looked at and
+  // changes no thread; the route itself refuses a device its person did not pair.
+  if (path === THREAD_READ_POSITIONS_PATH) {
+    return method === "POST" ? "thread.read-position.move" : undefined;
+  }
   if (path === "/api/threads/export") {
     // A thread export is a read of a thread the caller can already Open.
     // The service re-checks that Open and clamps to that one thread, so a
@@ -420,6 +427,15 @@ export function classifyProductAction(request: Request): string | undefined {
   }
   if (path === "/api/agent-grants/revoke") {
     // Ending a grant only takes authority away, so a paired device may do it.
+    return method === "POST" ? "agent-access.revoke" : undefined;
+  }
+  // A pending app sign-in: reading what it asks for changes nothing, and
+  // denying it only refuses authority, so a Read only device may do both.
+  // Approving it is the person's act at Full and names no catalogued action.
+  if (path === "/api/agent-grants/sign-in-requests/read") {
+    return method === "POST" ? "settings.read-non-secret" : undefined;
+  }
+  if (path === "/api/agent-grants/sign-in-requests/deny") {
     return method === "POST" ? "agent-access.revoke" : undefined;
   }
   if (path.startsWith("/api/automations")) {

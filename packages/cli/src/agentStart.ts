@@ -1,5 +1,5 @@
 import {
-  CodeBootstrap,
+  CodeNavigation,
   NativeHarnessSessionView,
   ProjectBootstrap,
   type OctantMode,
@@ -9,11 +9,19 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
-import { listAgentThreads, refusalMessage, type HostRefusal } from "./agentHost";
+import {
+  archiveAgentThread as archiveThread,
+  changeAgentThreadModel,
+  listAgentModels,
+  listAgentThreads,
+  refusalMessage,
+  type HostRefusal,
+} from "./agentHost";
 import {
   agentThreadPort,
   isAgentSnapshotRunning,
   openAgentThreadById,
+  pickAgentModel,
   type AgentThreadPort,
   type AgentTurnOutcome,
 } from "./agentThread";
@@ -253,6 +261,53 @@ export async function stopAgentTurn(
   return await agentThreadPort(session, opened.mode, threadId).interrupt();
 }
 
+/** Archives the thread, which the person can restore in Octant. */
+export async function archiveAgentThread(
+  session: OpenedLocalControlSession,
+  threadId: string,
+): Promise<HostRefusal | { readonly kind: "archived" }> {
+  const opened = await openAgentThreadById(session, threadId);
+  if (opened.kind === "refused") return opened;
+  const snapshot = await agentThreadPort(session, opened.mode, threadId).read();
+  if (snapshot === undefined) return { kind: "refused", message: "The thread could not be read." };
+  return await archiveThread(session, {
+    id: threadId,
+    version: snapshot.version,
+    mode: opened.mode,
+  });
+}
+
+/**
+ * Sets the model the thread's next turn runs on. A turn already running keeps
+ * the model it started on.
+ */
+export async function setAgentThreadModel(
+  session: OpenedLocalControlSession,
+  threadId: string,
+  wanted: string,
+): Promise<HostRefusal | { readonly kind: "changed"; readonly model: string }> {
+  const opened = await openAgentThreadById(session, threadId);
+  if (opened.kind === "refused") return opened;
+  const models = await listAgentModels(session, opened.mode === "code" ? "coding" : opened.mode);
+  const choice = pickAgentModel(models, wanted);
+  if (choice === undefined) {
+    return {
+      kind: "refused",
+      message: `No unique provider/model matches "${wanted}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+    };
+  }
+  const snapshot = await agentThreadPort(session, opened.mode, threadId).read();
+  if (snapshot === undefined) return { kind: "refused", message: "The thread could not be read." };
+  const changed = await changeAgentThreadModel(
+    session,
+    { id: threadId, version: snapshot.version, mode: opened.mode },
+    choice,
+  );
+  return changed.kind === "refused"
+    ? changed
+    : { kind: "changed", model: `${choice.endpoint}/${choice.modelId}` };
+}
+
 /**
  * Answers an open question: a harness question through the session route the
  * Agents tab uses, a Chat turn's question through the thread port. Anything
@@ -359,9 +414,9 @@ export async function listRecentAgentThreads(
   };
   const rows: AgentThreadRow[] = [];
   if (input.project === undefined || input.project.type === "code") {
-    const response = await session.send({ path: "/api/code/bootstrap", method: "GET" });
+    const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status === 200) {
-      for (const thread of decodeHostAnswer(CodeBootstrap)(response.body).threads) {
+      for (const thread of decodeHostAnswer(CodeNavigation)(response.body).threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
           rows.push(row("code", thread));
       }

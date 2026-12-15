@@ -170,6 +170,8 @@ export type ShellActions = {
   readonly markChatThreadRead: ChatController["markThreadRead"];
   readonly markCodeFollowUp: CodeController["markFollowUp"];
   readonly markCodeThreadRead: CodeController["markThreadRead"];
+  readonly markWorkThreadRead: (threadId: string) => void;
+  readonly markWorkThreadUnread: (threadId: string) => void;
   readonly mergeProjectPullRequest: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
@@ -269,6 +271,7 @@ export type ShellActions = {
   readonly openCodeWorkerBeside: ShellController["openCodeWorkerBeside"];
   /** A Draft row's kept draft, opened in New thread in the Project it was kept from. */
   readonly openSavedNewThreadDraft: (entry: SavedComposerDraft) => void;
+  readonly startBlankDraft: (mode: OctantMode) => void;
   readonly openSelectedProject: (
     project: ProjectSummary,
     destination?: "conversation" | "overview",
@@ -453,6 +456,8 @@ export type ShellActions = {
   ) => void;
   readonly setCodeThreadCoordinatorWake: CodeController["setThreadCoordinatorWake"];
   readonly setCodeThreadMessageWake: CodeController["setThreadMessageWake"];
+  readonly setCodeThreadAutoSettle: CodeController["setThreadAutoSettle"];
+  readonly setChatThreadAutoSettle: ChatController["setThreadAutoSettle"];
   readonly setCodeThreadRestartContinuation: CodeController["setThreadRestartContinuation"];
   readonly setChatThreadRestartContinuation: ChatController["setThreadRestartContinuation"];
   readonly snoozeChatThread: ChatController["snoozeThread"];

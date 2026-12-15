@@ -1,3 +1,4 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import {
   appendToResultQuoteDraft,
   rememberSentResultQuotes,
@@ -34,7 +35,8 @@ import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeCompo
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import {
   decodeWorkAttachmentId,
@@ -93,7 +95,7 @@ import {
   WorkRequestClientFailure,
   type WorkRequestClient,
 } from "@octant/client-runtime/work-request-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -259,6 +261,7 @@ import {
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
   LoadEarlierMessages,
@@ -320,6 +323,7 @@ import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usag
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { providerFamilyForThread } from "../providers/providerFamily";
 import { useExtensionDraftSelections } from "../chat/useExtensionDraftSelections";
+import { useServerConnectorReach } from "../chat/useServerConnectorReach";
 import {
   ComposerSlashTypeahead,
   useComposerSlashCommands,
@@ -670,6 +674,7 @@ function WorkTurnHeader(props: {
     props.turn.toolSteps,
     props.turn.toolStepsTruncated,
     props.turn.reasoningMs,
+    props.turn.toolStepsSkipped,
   );
   return (
     <>
@@ -758,6 +763,7 @@ function WorkToolGroup(props: {
     props.turn.toolSteps,
     props.turn.toolStepsTruncated,
     props.turn.reasoningMs,
+    props.turn.toolStepsSkipped,
   );
   const toolCallRecords = useToolCallRecordsReader({
     serverUrl: props.serverUrl,
@@ -845,6 +851,9 @@ function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
 
 export interface WorkThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   /** Set when this view runs in a paired browser rather than a local desktop window. */
   readonly pairedDevice?: boolean;
   /** True when the host says this paired browser acts as the host's own person (Full). */
@@ -1025,6 +1034,7 @@ function applyWorkTurnStreamFrame(
       ...current,
       toolSteps: frame.toolSteps,
       ...(frame.toolStepsTruncated ? { toolStepsTruncated: true } : {}),
+      ...(frame.toolStepsSkipped === undefined ? {} : { toolStepsSkipped: frame.toolStepsSkipped }),
     };
     return next;
   }
@@ -1045,6 +1055,7 @@ function applyWorkTurnStreamFrame(
       ...current,
       ...(toolSteps.length === 0 ? {} : { toolSteps }),
       ...(frame.toolStepsTruncated ? { toolStepsTruncated: true } : {}),
+      ...(frame.toolStepsSkipped === undefined ? {} : { toolStepsSkipped: frame.toolStepsSkipped }),
       ...(frame.reasoningMs === undefined ? {} : { reasoningMs: frame.reasoningMs }),
     };
     return next;
@@ -1215,7 +1226,6 @@ function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceP
   const {
     browserAutomationClient: _browser,
     desktopPaneClient: _desktop,
-    extensionClient: _extensions,
     fileMentionClient: _files,
     imageGenerationClient: _images,
     imageResults: _imageResults,
@@ -1244,7 +1254,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
-  const readOnly = props.readOnly === true;
+  const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const onOpenCitedFile = props.onOpenCitedFile;
   const fileActions = useMemo(
     () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
@@ -1295,8 +1305,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             settings: { defaultStrict: props.workDefaultStrict },
           })),
   });
+  // A thread on a server is offered only connectors reached over an address.
+  const serverReach = useServerConnectorReach(
+    props.extensionClient,
+    serverWorkProject !== undefined,
+  );
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
+    ...(serverReach === undefined ? {} : { serverReach }),
     mode: "work",
     projectId: thread?.projectId ?? projectId ?? null,
     threadId: thread?.id ?? props.threadId,
@@ -1405,7 +1421,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const artifactsChoosable =
     thread !== undefined &&
     thread.lifecycle === "active" &&
-    props.readOnly !== true &&
+    !readOnly &&
     (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
     threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
   const [accessChanging, setAccessChanging] = useState(false);
@@ -1710,8 +1726,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     }
   }
   const turnSendPreference = useTurnSendPreference();
+  // A compaction a person asked for holds Send; one a rule started takes the
+  // message into the queue, which sends it when the compaction ends.
+  const compactionSend = useComposerCompactionSend();
   const queueFollowUp =
     turnRunning ||
+    compactionSend === "queues" ||
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||
     messageQueue.snapshot?.paused === true ||
     messageQueue.snapshot?.holdReason !== undefined;
@@ -2052,7 +2072,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     textarea: () => textareaRef.current,
     disabled: creating || completionLocked,
   });
-  const threadNotices = useThreadNotices(String(props.threadId));
+  const threadNotices = [
+    ...(props.transfer?.notice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
+    ...useThreadNotices(String(props.threadId)),
+  ];
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -2141,16 +2166,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     draft: composerDraft.text,
     onDraftChange: (next, caret) => composerDraft.setDraft(next, caret),
     onResolveExtensionReference: extensionDraft.resolveReference,
+    serverReach,
     files: {
       open: fileMentionOpen,
       candidates: fileMentions.candidates,
       choose: fileMentions.choose,
     },
   });
-  const compacting = useComposerCompacting();
+  const returnCompaction = useComposerReturnCompaction();
   const canSubmit =
     trimmed.length > 0 &&
-    !compacting &&
+    compactionSend !== "holds" &&
     !creating &&
     !atMenu.resolving &&
     !completionLocked &&
@@ -2363,9 +2389,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         const thread =
           String(initialThread.current?.id) === String(props.threadId)
             ? initialThread.current
-            : (await props.threadClient.bootstrap(streamAbort.signal)).threads.find(
-                (candidate) => String(candidate.id) === String(props.threadId),
-              );
+            : await findWorkThread(props.threadClient, String(props.threadId), streamAbort.signal);
         if (cancelled || requestGeneration !== transcriptGeneration.current) return;
         if (thread === undefined) {
           composerDraft.purge(String(props.threadId));
@@ -2853,7 +2877,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
 
   const sendWorkTurn = useCallback(
-    async (enqueue = false, toolCatalogHandoff = false, timing?: "next-turn"): Promise<boolean> => {
+    async (
+      enqueue = false,
+      toolCatalogHandoff = false,
+      timing?: "next-turn",
+      atSend?: { readonly text: string; readonly revision: number },
+    ): Promise<boolean> => {
       if (
         thread !== undefined &&
         thread.bindingRevisionId === undefined &&
@@ -2884,7 +2913,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         return false;
       }
       const sideChatReturns = composerDraft.sideChatReturns;
-      const draft = composerDraft.text;
+      const draft = atSend?.text ?? composerDraft.text;
       const resultQuotes = resultQuotePlaces(typedScope, draft);
       const promptText = draft.includes(LEGACY_RESULT_REFERENCE_MARK)
         ? await promptWithReadableResultSources(draft)
@@ -2892,7 +2921,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       if (promptText.length === 0) return false;
       const retireStashRecovery = stashSubmission.current?.();
       const sendingThreadId = String(thread.id);
-      const draftRevision = composerDraft.revisionFor(String(props.threadId));
+      const draftRevision = atSend?.revision ?? composerDraft.revisionFor(String(props.threadId));
       const attachmentIds: WorkAttachmentId[] = [];
       const discardUploadedAttachments = async (): Promise<void> => {
         await Promise.allSettled(
@@ -3125,31 +3154,42 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   // ⌘↩ (Ctrl+↩) sends this one message the opposite way to this client's
   // choice for messages sent while a turn runs.
   const submit = useCallback(
-    async (opposite = false) => {
-      if (!canSubmit || preparingQueue.current) return;
-      if (queueFollowUp) {
+    async (opposite = false): Promise<boolean> => {
+      if (!canSubmit || preparingQueue.current) return false;
+      // The draft as it was at Send. The person can type while the host
+      // answers the compaction request below; that edit stays in the
+      // composer, and only this text is sent.
+      const atSend = {
+        text: composerDraft.text,
+        revision: composerDraft.revisionFor(String(props.threadId)),
+      };
+      // "Compact first" on a thread whose cache has expired: the message waits
+      // in the queue, which the host holds until the compaction ends.
+      const compactFirst =
+        !queueFollowUp &&
+        props.turnClient !== undefined &&
+        (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
+      if (queueFollowUp || compactFirst) {
         preparingQueue.current = true;
         try {
           // The choice is for messages sent while a turn runs; one queued on
           // an idle thread behind a paused or held queue keeps its default.
-          await sendWorkTurn(
+          return await sendWorkTurn(
             true,
             false,
             turnRunning ? messageTiming(turnSendPreference, opposite) : undefined,
+            atSend,
           );
         } finally {
           preparingQueue.current = false;
         }
-        return;
       }
       if (!canSubmit || projectId === undefined) {
-        return;
+        return false;
       }
-      if (props.turnClient !== undefined) {
-        await sendWorkTurn();
-        return;
-      }
-      if (props.mutationClient === undefined) return;
+      if (props.turnClient !== undefined)
+        return await sendWorkTurn(false, false, undefined, atSend);
+      if (props.mutationClient === undefined) return false;
       const retireStashRecovery = stashSubmission.current?.();
       setCreating(true);
       setErrorMessage(undefined);
@@ -3167,7 +3207,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
         if (reply.outcome.kind !== "created") {
           setErrorMessage("The artifact could not be created.");
-          return;
+          return false;
         }
         retireStashRecovery?.();
         composerDraft.clear();
@@ -3178,6 +3218,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       } finally {
         setCreating(false);
       }
+      // An artifact is not a message to the thread, so there is nothing to go on from.
+      return false;
     },
     [
       extensionDraft,
@@ -3185,9 +3227,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       composerDraft,
       projectId,
       props.mutationClient,
+      props.threadId,
       props.turnClient,
       sendWorkTurn,
       queueFollowUp,
+      returnCompaction,
+      messageQueue.available,
       trimmed,
       turnRunning,
       turnSendPreference,
@@ -3320,6 +3365,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (fileMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (sendKeys.sendsAndGoesNext(event)) {
+      event.preventDefault();
+      // Only once the host has accepted the message: a refusal keeps the
+      // person here with the draft and the refusal shown.
+      void submit().then((accepted) => {
+        if (accepted) openNextWaitingThread();
+      });
+      return;
+    }
     const intent = sendKeys.intentOf(event, prompt);
     if (intent !== undefined) {
       event.preventDefault();
@@ -3725,9 +3779,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 return true;
               }}
               {...(revealKey === undefined ? {} : { revealKey })}
+              hostFind={{
+                mode: "work",
+                threadId: String(props.threadId),
+                loadedTurns: loadedTurnIds,
+              }}
               {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
               lead={
                 <>
+                  <PersonalMoveHistory transfer={props.transfer} />
                   <ImportedTerminalHistory
                     threadId={String(props.threadId)}
                     {...(props.terminalSessionClient === undefined
@@ -4511,12 +4571,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           props.onThreadUpdated?.(result.thread);
                           return undefined;
                         }}
-                        onUsageLimitHandoffChange={async (providerInstanceId) => {
+                        onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                           const result = await props.threadClient.execute({
                             kind: "set-work-thread-usage-limit-handoff",
                             threadId: thread.id,
                             expectedVersion: thread.version,
                             ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                            ...(continuesTurn === undefined ? {} : { continuesTurn }),
                           });
                           if (!("kind" in result) || result.kind !== "thread-updated") {
                             return "The choice could not be saved. Nothing changed.";
@@ -4935,6 +4996,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 : [
                     settledThreadNotice({
                       settledAt: thread?.completedAt,
+                      settledBy: thread?.settledBy,
                       busy: completing,
                       onUnsettle: readOnly ? undefined : () => void reopenCompleted(),
                     }),

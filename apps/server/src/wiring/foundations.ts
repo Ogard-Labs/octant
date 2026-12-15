@@ -65,6 +65,7 @@ import {
 } from "../strictResolution";
 import type { ProjectId, WorkThreadId } from "@octant/contracts";
 import type { ThreadWakeupHolder } from "../wakeups/threadWakeupService";
+import type { UsageLimitHandoffContinuationHolder } from "../usage/usageLimitHandoffContinuation";
 
 export type FoundationsDependencies = Pick<ServerStart, "latencyStats" | "options" | "persistence">;
 
@@ -323,6 +324,11 @@ export function wireFoundations(deps: FoundationsDependencies) {
   );
   // Set by the continuation layer once both modes' turn paths exist.
   const threadWakeups: ThreadWakeupHolder = { service: undefined };
+  // Set by the continuation layer: the services that finish a stopped turn
+  // hand a usage-limit handoff that asked to continue to it.
+  const usageLimitHandoffContinuation: UsageLimitHandoffContinuationHolder = {
+    continueAfter: undefined,
+  };
   // The one reading of Strict every gate uses, decided per launch and call.
   const strictReads = {
     codeThread: (threadId) => persistence.readCodeThread(threadId as CodeThreadId),
@@ -355,6 +361,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     resolveProjectStrict,
     resolveHostStrict,
     threadWakeups,
+    usageLimitHandoffContinuation,
     codeSessionConversation,
     conversationInputTransfer,
     browserAuthority,

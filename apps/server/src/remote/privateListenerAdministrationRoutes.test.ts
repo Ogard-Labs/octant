@@ -46,7 +46,10 @@ function disabledStatus(): PrivateListenerHostStatus {
   };
 }
 
-function setup(overrides: Partial<PrivateListenerLifecycleController> = {}) {
+function setup(
+  overrides: Partial<PrivateListenerLifecycleController> = {},
+  onTurnedOff?: () => void,
+) {
   const authority = new WindowAuthorityStore();
   authority.register({ windowId, capability, now: Date.now() });
   const control: PrivateListenerLifecycleController = {
@@ -74,6 +77,7 @@ function setup(overrides: Partial<PrivateListenerLifecycleController> = {}) {
       hostIdentityFingerprint: () => "b".repeat(64),
       control,
       setting,
+      ...(onTurnedOff === undefined ? {} : { onTurnedOff }),
       now: () => Date.parse("2026-08-01T10:00:00.000Z"),
     }),
   };
@@ -136,6 +140,24 @@ describe("private listener administration routes", () => {
     };
     expect((await handle(request(path, invalid)))?.status).toBe(400);
   });
+  it("directs earlier group members to pair directly after a listener key change", async () => {
+    const { handle } = setup({
+      transitionKey: async () => ({ status: "refused", code: "roster-transition-required" }),
+    });
+    const response = await handle(
+      request("/api/desktop/private-listener/key-transition", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "activate", newPin: "sha256-new" }),
+      }),
+    );
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toMatchObject({
+      errorCode: "roster-transition-required",
+      message: expect.stringMatching(/pair.*directly/i),
+    });
+  });
+
   it("returns the authoritative persisted host-key fingerprint without exposing SQLite", async () => {
     const { handle, control } = setup();
     const response = await handle(
@@ -316,6 +338,33 @@ describe("private listener administration routes", () => {
     expect(disable?.status).toBe(200);
     expect(await disable?.json()).toEqual({ status: disabledStatus() });
     expect(control.disable).toHaveBeenCalledOnce();
+  });
+
+  it("turning the listener off tells agent access, even when the stop fails, and restarting does not", async () => {
+    const turnedOff = vi.fn();
+    const { handle } = setup({}, turnedOff);
+    await handle(
+      request("/api/desktop/private-listener/restart", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: enableBody(),
+      }),
+    );
+    expect(turnedOff).not.toHaveBeenCalled();
+    await handle(request("/api/desktop/private-listener/disable", { method: "POST" }));
+    expect(turnedOff).toHaveBeenCalledOnce();
+
+    const failing = vi.fn();
+    const { handle: failingHandle } = setup(
+      {
+        disable: vi.fn(async () => {
+          throw new PrivateListenerLifecycleError("shutdown-failed");
+        }),
+      },
+      failing,
+    );
+    await failingHandle(request("/api/desktop/private-listener/disable", { method: "POST" }));
+    expect(failing).toHaveBeenCalledOnce();
   });
 
   it("remembers the enabled listener so it comes back after a restart", async () => {

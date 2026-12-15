@@ -19,6 +19,7 @@ import {
   decodeMentionableThreadId,
   decodeProject,
   decodeProviderInstance,
+  decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderObservedState,
   decodeProviderRuntimeEvent,
@@ -1589,5 +1590,135 @@ describe("a message sent while the thread's turn runs", () => {
     expect(record).not.toHaveBeenCalled();
     // Nothing was asked, so the queue shows nothing as being sent.
     expect(asking).not.toHaveBeenCalled();
+  });
+});
+
+describe("a Chat message sent while the thread's turn runs", () => {
+  const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000104");
+  const scope = { mode: "chat", threadId } as const;
+  const sessionId = decodeProviderSessionId("92000000-0000-4000-8000-000000000120");
+  const otherProvider = decodeProviderInstanceId("92000000-0000-4000-8000-000000000999");
+  function steering(
+    steer: ProviderConnection["steer"],
+    options: {
+      readonly liveProvider?: typeof thread.providerInstanceId;
+      readonly personWindow?: boolean;
+      readonly compacting?: () => boolean;
+    } = {},
+  ) {
+    const { deps } = setup();
+    const record =
+      vi.fn<NonNullable<ThreadMessageQueuePortDependencies["steering"]>["recordSteered"]>();
+    const connection = (steer === undefined ? {} : { steer }) as unknown as ProviderConnection;
+    const port = createThreadMessageQueuePort({
+      ...deps,
+      ...(options.compacting === undefined ? {} : { compacting: options.compacting }),
+      steering: {
+        liveTurn: (id) =>
+          id === String(threadId)
+            ? {
+                connection,
+                sessionId,
+                providerInstanceId: options.liveProvider ?? thread.providerInstanceId,
+                takesSteeredResults: true,
+              }
+            : undefined,
+        isPersonWindow: (id) => options.personWindow !== false && String(id) === String(windowId),
+        recordSteered: record,
+      },
+    });
+    const asking = vi.fn();
+    const send = (prompt: string, extra: Record<string, unknown> = {}) => {
+      const steerQueued = port.steer;
+      if (steerQueued === undefined) throw new Error("The port offers no steering.");
+      return steerQueued({
+        scope,
+        messageId,
+        windowId,
+        payload: decodeThreadMessageQueuePayload({ mode: "chat", prompt, ...extra }),
+        asking,
+      });
+    };
+    return { send, record, asking, port };
+  }
+
+  // The queue cannot tell a compaction a rule started from one the person
+  // asked for, and needs not: no runtime takes input into its own compaction
+  // (Codex refuses to steer a compact turn; Claude Code, OpenCode, Pi and the
+  // ACP agents only take a message after it), so both hold the message the
+  // same way. Only the composer differs: it holds Send for the person's own.
+  it("a message sent during a rule-started compaction waits and is sent when it ends, since no runtime takes input into its compaction", async () => {
+    const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
+    let compacting = true;
+    const { send, record, asking, port } = steering(steer, { compacting: () => compacting });
+
+    // Taken into the queue, not refused: the thread is busy, not held.
+    expect(await port.inspect({ scope, windowId, intent: "enqueue" })).toMatchObject({
+      status: "busy",
+    });
+    // Not offered to the runtime, which would not fold it into the compaction.
+    expect(await send("Use the staging database instead.")).toBe("unavailable");
+    expect(steer).not.toHaveBeenCalled();
+    expect(asking).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+
+    compacting = false;
+    expect(await port.inspect({ scope, windowId, intent: "dispatch" })).toMatchObject({
+      status: "ready",
+    });
+  });
+
+  it("steers a Chat message into the running turn as the person's note and records it on that turn", async () => {
+    const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
+    const { send, record, asking } = steering(steer);
+    expect(await send("Use the staging database instead.")).toBe("steered");
+    expect(asking).toHaveBeenCalledOnce();
+    expect(steer).toHaveBeenCalledWith({
+      sessionId,
+      message: "Use the staging database instead.",
+      source: "person",
+    });
+    expect(record).toHaveBeenCalledOnce();
+    expect(record).toHaveBeenCalledWith({
+      scope,
+      messageId,
+      body: "Use the staging database instead.",
+      typedByPerson: false,
+    });
+  });
+
+  it("leaves a Chat message to the next turn when the running turn runs on another provider than the thread's, or the message carries a mention, an attachment or a leading /", async () => {
+    const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
+    const pooled = steering(steer, { liveProvider: otherProvider });
+    expect(await pooled.send("Use staging.")).toBe("unavailable");
+    const { send, record, asking } = steering(steer);
+    expect(
+      await send("See the log.", { attachmentIds: ["92000000-0000-4000-8000-000000000131"] }),
+    ).toBe("unavailable");
+    expect(await send("/compact")).toBe("unavailable");
+    expect(steer).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+    expect(pooled.record).not.toHaveBeenCalled();
+    expect(asking).not.toHaveBeenCalled();
+  });
+
+  it("never steers a Chat message a paired phone queued; it waits for the next turn", async () => {
+    const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
+    const { send, record } = steering(steer, { personWindow: false });
+    expect(await send("Use staging.")).toBe("unavailable");
+    expect(steer).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("keeps a Chat message queued when the runtime cannot steer, refuses, or fails", async () => {
+    expect(await steering(undefined).send("Wait for me.")).toBe("unavailable");
+    const refused = steering(() => Effect.succeed("unsupported"));
+    expect(await refused.send("Wait for me.")).toBe("refused");
+    const failed = steering(() =>
+      Effect.fail({ category: "protocol", message: "The runtime went away." }),
+    );
+    expect(await failed.send("Wait for me.")).toBe("refused");
+    expect(refused.record).not.toHaveBeenCalled();
+    expect(failed.record).not.toHaveBeenCalled();
   });
 });

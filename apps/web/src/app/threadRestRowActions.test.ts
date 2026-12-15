@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { couldNotDo } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";
-import { threadRestRowActions, type ThreadRestUndoNotice } from "./threadRestRowActions";
+import {
+  runAsOneThreadRestBatch,
+  threadRestRowActions,
+  type ThreadRestUndoNotice,
+} from "./threadRestRowActions";
 import { threadRestUndoStore } from "./threadRestUndoStore";
 import { inverseThreadRestChange } from "./threadRestRun";
 
@@ -22,27 +26,39 @@ function shellActions() {
     snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     completeCodeThread: vi.fn(
-      async (): Promise<
+      async (
+        _id: string,
+      ): Promise<
         { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
       > => ({ status: "ok" }),
     ),
     reopenCodeThread: vi.fn(
-      async (): Promise<
+      async (
+        _id: string,
+      ): Promise<
         { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
       > => ({ status: "ok" }),
     ),
     snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadPin: vi.fn(
-      async (): Promise<
+      async (
+        _id: string,
+        _pinned: boolean,
+      ): Promise<
         { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
       > => ({ status: "ok" }),
     ),
+    setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
+    setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
     tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => ({ status: "ok" })),
     setWindowNotice: vi.fn(),
     threadRestRow: vi.fn(
-      (): {
+      (
+        _mode: string,
+        _id: string,
+      ): {
         title: string;
         snooze?: { until: string; at: string };
         markedDone?: boolean;
@@ -234,5 +250,60 @@ describe("Undo after a sidebar state change", () => {
     // pin's Undo.
     expect(shell.offered.map((notice) => notice.title)).toEqual(["Pinned"]);
     expect(threadRestUndoStore.current()?.title).toBe("Pinned");
+  });
+});
+
+describe("Undo after one change to several selected threads", () => {
+  const ids = [1, 2, 3, 4, 5].map((n) => `00000000-0000-4000-8000-0000000000e${String(n)}`);
+  const refusedId = ids[2] as string;
+  const pinnedId = ids[3] as string;
+
+  it("settles the threads the host accepts, names the one it refuses, and Undo reopens only the accepted ones and puts the pin back", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockImplementation((_mode, id) => ({
+      title: `Thread ${id.slice(-1)}`,
+      ...(id === pinnedId ? { pinned: true } : {}),
+    }));
+    shell.completeCodeThread.mockImplementation(async (id: string) =>
+      id === refusedId
+        ? { status: "refused" as const, message: "It is waiting on you." }
+        : { status: "ok" as const },
+    );
+    const code = threadRestRowActions(shell).code;
+    runAsOneThreadRestBatch(() => {
+      for (const id of ids) code.onCompleteThread?.(id);
+    });
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    // Each thread was sent its own command, in the order they were chosen.
+    expect(shell.completeCodeThread.mock.calls.map(([id]) => id)).toEqual(ids);
+    expect(shell.offered[0]).toMatchObject({ title: "Settled 4 · 1 refused" });
+    expect(shell.offered[0]?.detail).toContain("Thread 3: It is waiting on you.");
+
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(pinnedId, true));
+    expect(shell.reopenCodeThread.mock.calls.map(([id]) => id)).toEqual(
+      ids.filter((id) => id !== refusedId),
+    );
+    // A thread's pin goes back only after its own reopen.
+    const reopened = shell.reopenCodeThread.mock.calls.findIndex(([id]) => id === pinnedId);
+    expect(shell.reopenCodeThread.mock.invocationCallOrder[reopened]).toBeLessThan(
+      shell.setCodeThreadPin.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("shows the refusals and no Undo when the host refuses every thread", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockImplementation((_mode, id) => ({ title: `Thread ${id.slice(-1)}` }));
+    shell.completeCodeThread.mockResolvedValue({ status: "refused", message: "Not now." });
+    const code = threadRestRowActions(shell).code;
+    runAsOneThreadRestBatch(() => {
+      for (const id of ids.slice(0, 2)) code.onCompleteThread?.(id);
+    });
+    await vi.waitFor(() =>
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(
+        couldNotDo("Thread 1: Not now. Thread 2: Not now."),
+      ),
+    );
+    expect(shell.offered).toHaveLength(0);
   });
 });

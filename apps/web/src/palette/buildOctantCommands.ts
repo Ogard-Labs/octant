@@ -75,6 +75,8 @@ export interface OctantCommandSources {
   readonly onOpenProject: (project: CommandProject) => void;
   /** Opens bulk GitHub repository cloning; absent when GitHub onboarding is unavailable. */
   readonly onCloneRepositories?: () => void;
+  /** Opens adding several folders as Code Projects; absent while Code is off. */
+  readonly onAddFolders?: () => void;
   readonly skills: ReadonlyArray<CommandSkill>;
   readonly pluginServers: ReadonlyArray<CommandPluginServer>;
   /**
@@ -127,10 +129,19 @@ export interface CommandDockTool {
 export interface CommandFrontThread {
   readonly thread: Pick<
     ChatThreadNavigationItem,
-    "threadId" | "navigationId" | "title" | "pinned" | "completedAt" | "markedDone" | "snooze"
+    | "threadId"
+    | "navigationId"
+    | "title"
+    | "pinned"
+    | "completedAt"
+    | "markedDone"
+    | "snooze"
+    | "autoSettle"
   >;
   /** An absent action offers no command, as it renders no row menu item. */
   readonly actions: ThreadRestRowActions;
+  /** Opens the same destination review as the Computer card. */
+  readonly onReviewMove?: () => void;
 }
 
 export interface CommandProjectAction {
@@ -299,6 +310,17 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       detail: "GitHub",
       keywords: ["clone", "github", "git", "bulk", "multiple", "repositories", "repos"],
       action: { kind: "run", run: sources.onCloneRepositories },
+    });
+  }
+
+  if (sources.onAddFolders !== undefined) {
+    commands.push({
+      id: "project:add-folders",
+      title: "Add folders as Projects",
+      group: "Projects",
+      detail: "Code",
+      keywords: ["folders", "several", "multiple", "bulk", "local", "repositories", "repos"],
+      action: { kind: "run", run: sources.onAddFolders },
     });
   }
 
@@ -559,6 +581,16 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
     });
   };
   const { onPinThread, onCompleteThread, onReopenThread, onSnoozeThread, onWakeThread } = actions;
+  if (front.onReviewMove) {
+    commands.push({
+      id: "thread:front:move-computer",
+      title: "Move thread to another computer…",
+      group: "Threads",
+      detail: thread.title,
+      keywords: ["transfer", "handover", "device", "environment", thread.title],
+      action: { kind: "run", run: front.onReviewMove },
+    });
+  }
   if (onPinThread !== undefined) {
     offer("pin", pinned ? "Unpin" : "Pin", () => onPinThread(threadId, !pinned));
   }
@@ -568,6 +600,15 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
     }
   } else if (onCompleteThread !== undefined) {
     offer("settle", "Settle", () => onCompleteThread(threadId));
+  }
+  const { onSetAutoSettle } = actions;
+  if (onSetAutoSettle !== undefined) {
+    const never = thread.autoSettle === "never";
+    offer(
+      never ? "auto-settle-default" : "auto-settle-never",
+      never ? "Settle automatically by default" : "Never settle automatically",
+      () => onSetAutoSettle(threadId, never ? "default" : "never"),
+    );
   }
   if (snoozed) {
     if (onWakeThread !== undefined) offer("wake", "Wake", () => onWakeThread(threadId));

@@ -10,6 +10,7 @@ import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { createWorkThreadRouteHandler } from "./workThreadRoutes";
 import type { HubGrant } from "@octant/contracts";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { hubActScopeFromSpokeLink, type HubActScopePort } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -31,6 +32,46 @@ describe("Work thread routes", () => {
     expect(bootstrap).toHaveBeenCalledWith(windowId);
   });
 
+  it("adds the host person's read position to Work bootstrap rows for their own window and gives a hub guest neither field", async () => {
+    const runtime = [{ threadId, executing: false }];
+    const activity = [{ threadId, lastSequence: 9 }];
+    const bootstrap = vi.fn(async () => ({ threads: [thread()], runtime, activity }));
+    let lookups = 0;
+    const route = routeFixture({ bootstrap }, undefined, () => {
+      lookups += 1;
+      return new Map([[threadId, { readThrough: 5, markedUnread: true }]]);
+    });
+
+    const own = await route(request("/api/work/threads/bootstrap"));
+    expect(await own?.json()).toMatchObject({
+      runtime: [{ threadId, readThrough: 5, markedUnread: true }],
+      activity: [{ threadId, lastSequence: 9, readThrough: 5, markedUnread: true }],
+    });
+    // One lookup serves both lists: each lookup is a query.
+    expect(lookups).toBe(1);
+
+    const guest = request("/api/work/threads/bootstrap");
+    bindPrincipalRouteContext(guest, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: "73000000-0000-4000-8000-000000000030" as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "73000000-0000-4000-8000-000000000031" as never,
+        admittedBy: "hub-roster",
+      }),
+      scopeId: "73000000-0000-4000-8000-000000000030" as never,
+    });
+    const refused = await (await route(guest))?.json();
+    expect(refused.runtime[0]).not.toHaveProperty("readThrough");
+    expect(refused.runtime[0]).not.toHaveProperty("markedUnread");
+    expect(refused.activity[0]).not.toHaveProperty("readThrough");
+    // A caller that gets no read state runs no lookup.
+    expect(lookups).toBe(1);
+  });
+
   it("returns projection-only Work navigation for the authenticated window", async () => {
     const navigation = vi.fn(async () => ({ threads: [thread()], runtime: [] }));
     const route = routeFixture({ navigation });
@@ -40,6 +81,84 @@ describe("Work thread routes", () => {
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({ threads: [thread()], runtime: [] });
     expect(navigation).toHaveBeenCalledWith(windowId);
+  });
+
+  it("answers Work settings to a window and a paired device without the thread list, and refuses a query", async () => {
+    const settings = {
+      defaultAccess: "ask-first",
+      version: 2,
+      updatedAt: "2026-07-19T12:00:00.000Z",
+    };
+    const bootstrap = vi.fn();
+    const readSettings = vi.fn(() => settings);
+    const route = routeFixture({ settings: readSettings, bootstrap });
+    const deviceId = "73000000-0000-4000-8000-000000000050";
+    const remote = request("/api/work/settings");
+    bindPrincipalRouteContext(remote, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "73000000-0000-4000-8000-000000000051" as never,
+      }),
+      scopeId: deviceId as never,
+      abortSignal: new AbortController().signal,
+    });
+
+    for (const asked of [request("/api/work/settings"), remote]) {
+      const response = await route(asked);
+      expect(response?.status).toBe(200);
+      expect(await response?.json()).toEqual(settings);
+    }
+    expect((await route(request("/api/work/settings?include=threads")))?.status).toBe(400);
+    expect((await route(new Request("http://127.0.0.1/api/work/settings")))?.status).toBe(401);
+    expect(readSettings).toHaveBeenCalledTimes(2);
+    expect(bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("pages archived Work threads through the archive read and refuses a limit above 100 or a stray query", async () => {
+    const archivedThreads = vi.fn(async () => ({ threads: [thread()], nextCursor: "next" }));
+    const route = routeFixture({ archivedThreads });
+
+    const page = await route(request("/api/work/threads/archived?limit=100&before=cursor-1"));
+    const defaulted = await route(request("/api/work/threads/archived"));
+
+    expect(page?.status).toBe(200);
+    expect(await page?.json()).toMatchObject({ nextCursor: "next" });
+    expect(archivedThreads).toHaveBeenNthCalledWith(1, windowId, {
+      limit: 100,
+      before: "cursor-1",
+    });
+    expect(defaulted?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenNthCalledWith(2, windowId, { limit: 50 });
+    for (const refused of [
+      "/api/work/threads/archived?limit=101",
+      "/api/work/threads/archived?limit=0",
+      "/api/work/threads/archived?extra=1",
+    ]) {
+      expect((await route(request(refused)))?.status).toBe(400);
+    }
+    expect(archivedThreads).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers one Work thread by id and refuses a query on it", async () => {
+    const read = vi.fn(async () => thread());
+    const route = routeFixture({ thread: read });
+    const id = String(thread().id);
+
+    const response = await route(request(`/api/work/threads/${id}`));
+    const refused = await route(request(`/api/work/threads/${id}?x=1`));
+
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ thread: thread() });
+    expect(read).toHaveBeenCalledWith(windowId, id);
+    expect(refused?.status).toBe(400);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it("executes Work thread commands for an authenticated window", async () => {
@@ -944,7 +1063,11 @@ function request(path: string, init: RequestInit = {}): Request {
   return new Request(`http://127.0.0.1${path}`, { ...init, headers });
 }
 
-function routeFixture(overrides: Record<string, unknown>, hubActScope?: HubActScopePort) {
+function routeFixture(
+  overrides: Record<string, unknown>,
+  hubActScope?: HubActScopePort,
+  readPositions?: (mode: string) => ReadonlyMap<string, ThreadReadState>,
+) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   const service = {
@@ -958,6 +1081,7 @@ function routeFixture(overrides: Record<string, unknown>, hubActScope?: HubActSc
     windowAuthorityStore: store,
     now: () => 1,
     ...(hubActScope === undefined ? {} : { hubActScope: () => hubActScope }),
+    ...(readPositions === undefined ? {} : { readPositions: readPositions as never }),
   });
 }
 

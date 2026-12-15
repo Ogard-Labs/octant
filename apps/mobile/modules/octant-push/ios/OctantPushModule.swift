@@ -35,6 +35,23 @@ public class OctantPushModule: Module {
       #endif
     }
 
+    // Why `isSupported` is false, so the phone can say what to do about it.
+    Function("unavailableReason") { () -> String in
+      #if targetEnvironment(simulator)
+        return "simulator"
+      #else
+        let built = Bundle.main.object(forInfoDictionaryKey: "OctantPushEnabled") as? Bool
+        return built == true ? "unknown" : "built-without-push"
+      #endif
+    }
+
+    // The thread on screen, so a completion about it is listed without a
+    // banner. Empty strings clear it.
+    AsyncFunction("setForegroundThread") { (hostId: String, threadId: String) -> Bool in
+      ForegroundThread.set(hostId: hostId, threadId: threadId)
+      return true
+    }
+
     Function("isLiveStatusSupported") { () -> Bool in
       #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
@@ -134,6 +151,30 @@ public class OctantPushModule: Module {
       return removed
     }
 
+    // The usage widget: present only when the status App Group exists (a build
+    // made with the widget extension). Writes the backup-excluded snapshot
+    // under App Group Library/Caches, or deletes it when the person turns the
+    // widget off, then reloads that widget's timelines.
+    Function("isUsageWidgetSupported") { () -> Bool in
+      WidgetSnapshotStore.appGroupContainerURL() != nil
+    }
+
+    AsyncFunction("writeUsageWidgetSnapshot") { (snapshotJson: String) async -> Bool in
+      let saved = UsageWidgetSnapshotStore.save(Data(snapshotJson.utf8))
+      #if canImport(WidgetKit)
+        if saved { WidgetCenter.shared.reloadTimelines(ofKind: UsageWidgetSnapshotStore.widgetKind) }
+      #endif
+      return saved
+    }
+
+    AsyncFunction("clearUsageWidgetSnapshot") { () async -> Bool in
+      let removed = UsageWidgetSnapshotStore.remove()
+      #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadTimelines(ofKind: UsageWidgetSnapshotStore.widgetKind)
+      #endif
+      return removed
+    }
+
     // Clears a computer from the forgotten list when notifications are enabled
     // for it again.
     AsyncFunction("allowHost") { (hostId: String) -> Bool in
@@ -230,6 +271,28 @@ final class PushTokenReceiver {
   }
 }
 
+/// The thread the person is reading, held natively because the delegate that
+/// presents a notification cannot ask JavaScript.
+enum ForegroundThread {
+  private static let lock = NSLock()
+  private static var onScreen: (hostId: String, threadId: String)?
+
+  static func set(hostId: String, threadId: String) {
+    lock.lock()
+    onScreen = hostId.isEmpty || threadId.isEmpty ? nil : (hostId, threadId)
+    lock.unlock()
+  }
+
+  static func isOpen(deepLink: String) -> Bool {
+    lock.lock()
+    let current = onScreen
+    lock.unlock()
+    guard let current else { return false }
+    return DirectNotificationParser.isAbout(
+      deepLink: deepLink, hostId: current.hostId, threadId: current.threadId)
+  }
+}
+
 /// Receives Apple's registration answer, and shows a tapped notification's
 /// thread by opening the app's own link, which the app's navigation already
 /// parses. A notification that arrives while Octant is open is shown as a
@@ -241,11 +304,33 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
   ) -> Bool {
     // Set before launch finishes, so a tap that launched the app is delivered.
     UNUserNotificationCenter.current().delegate = self
+    // Review and Reply only open the thread after unlock; neither approves or
+    // sends anything, so a notification stays awareness and never authority.
+    UNUserNotificationCenter.current().setNotificationCategories([
+      UNNotificationCategory(
+        identifier: "review",
+        actions: [
+          UNNotificationAction(
+            identifier: Self.reviewAction, title: "Review",
+            options: [.foreground, .authenticationRequired])
+        ],
+        intentIdentifiers: [], options: []),
+      UNNotificationCategory(
+        identifier: "reply",
+        actions: [
+          UNNotificationAction(
+            identifier: Self.replyAction, title: "Reply", options: [.foreground])
+        ],
+        intentIdentifiers: [], options: []),
+    ])
     if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
       Self.openQuickAction(shortcutItem)
     }
     return true
   }
+
+  private static let reviewAction = "octant.action.review"
+  private static let replyAction = "octant.action.reply"
 
   public func application(
     _ application: UIApplication,
@@ -287,6 +372,14 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    // A completion or failure about the thread on screen is listed without a
+    // banner or sound; an approval or waiting alert about it still shows one.
+    let info = notification.request.content.userInfo
+    let quietKind = ["completion", "failure"].contains(info["kind"] as? String ?? "")
+    if quietKind, let link = info["url"] as? String, ForegroundThread.isOpen(deepLink: link) {
+      completionHandler([.list])
+      return
+    }
     completionHandler([.banner, .list])
   }
 
@@ -296,9 +389,18 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     defer { completionHandler() }
-    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-      let link = response.notification.request.content.userInfo["url"] as? String,
-      link.hasPrefix("octant://hosts/"), let url = URL(string: link)
+    // Review and Reply are the only actions; each opens the thread at its card
+    // or with its composer focused, and any other action id does nothing.
+    let focus: String
+    switch response.actionIdentifier {
+    case UNNotificationDefaultActionIdentifier: focus = ""
+    case Self.reviewAction: focus = "?focus=card"
+    case Self.replyAction: focus = "?focus=composer"
+    default: return
+    }
+    guard let link = response.notification.request.content.userInfo["url"] as? String,
+      link.hasPrefix("octant://hosts/") || link == "octant://inbox", !link.contains("?"),
+      let url = URL(string: link + focus)
     else { return }
     DispatchQueue.main.async { UIApplication.shared.open(url) }
   }

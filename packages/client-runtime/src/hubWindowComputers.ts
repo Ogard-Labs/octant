@@ -143,7 +143,10 @@ export interface SyncHubWindowComputersInput {
   readonly dismissals?: HubWindowDismissals;
   readonly deviceLabel: string;
   /** Takes a computer off the window, with its key and whatever else the window keeps for it. */
-  readonly removeHost: (hostId: string) => Promise<unknown>;
+  readonly removeHost: (
+    hostId: string,
+    introducedKeyId: string,
+  ) => Promise<{ readonly ok: boolean }>;
   /** Waits before asking a member again; tests pass an instant one. */
   readonly retryDelay?: (milliseconds: number) => Promise<void>;
   /**
@@ -193,10 +196,15 @@ export async function syncHubWindowComputers(
 
   if (answer.membership === "unavailable") return { status: "unavailable" };
   const listedThroughHub = (await input.registry.list()).filter((host) => host.through === "hub");
+  const removed: string[] = [];
+  const drop = async (host: (typeof listedThroughHub)[number]) => {
+    const id = String(host.hostId);
+    if (host.credential && (await input.removeHost(id, host.credential.keyId)).ok) removed.push(id);
+  };
   if (answer.membership === "none") {
     await input.dismissals?.clear();
-    for (const host of listedThroughHub) await input.removeHost(String(host.hostId));
-    return { status: "not-in-hub", removed: listedThroughHub.map((host) => String(host.hostId)) };
+    for (const host of listedThroughHub) await drop(host);
+    return { status: "not-in-hub", removed };
   }
 
   let identity = held !== undefined && heldKey !== undefined ? held : undefined;
@@ -209,12 +217,10 @@ export async function syncHubWindowComputers(
     await input.identity.save(identity);
   }
 
-  const removed: string[] = [];
   const onRoster = new Set(answer.members.map((member) => String(member.memberId)));
   for (const host of listedThroughHub) {
     if (onRoster.has(String(host.hostId))) continue;
-    await input.removeHost(String(host.hostId));
-    removed.push(String(host.hostId));
+    await drop(host);
   }
 
   const dismissed = (await input.dismissals?.load()) ?? new Set<string>();
@@ -274,10 +280,7 @@ export async function syncHubWindowComputers(
     }
     if (admission.status === "refused") {
       refused.push({ memberId: hostId, kind: admission.kind });
-      if (registered !== undefined) {
-        await input.removeHost(hostId);
-        removed.push(hostId);
-      }
+      if (registered !== undefined) await drop(registered);
       continue;
     }
     // The same device at the same address under the same keys needs nothing
@@ -314,22 +317,29 @@ export async function syncHubWindowComputers(
         hostKeyFingerprint: member.identityKeyFingerprint,
         listenerTrust,
       });
-      await input.registry.upsertRemote({
-        hostId: decodeHostId(hostId),
-        kind: "remote",
-        displayName: member.name,
-        origin: member.origin,
-        enabled: true,
-        through: "hub",
-        ...(member.role === "hub" ? { role: "hub" as const } : {}),
-        credential: {
-          keyId,
-          credentialGeneration: 1,
-          hostKeyFingerprint: member.identityKeyFingerprint,
-          deviceId: admission.deviceId,
-          listenerTrust,
+      const saved = await input.registry.upsertRemote(
+        {
+          hostId: decodeHostId(hostId),
+          kind: "remote",
+          displayName: member.name,
+          origin: member.origin,
+          enabled: true,
+          through: "hub",
+          ...(member.role === "hub" ? { role: "hub" as const } : {}),
+          credential: {
+            keyId,
+            credentialGeneration: 1,
+            hostKeyFingerprint: member.identityKeyFingerprint,
+            deviceId: admission.deviceId,
+            listenerTrust,
+          },
         },
-      });
+        registered?.credential?.keyId ?? null,
+      );
+      if (saved === "superseded") {
+        await input.deviceKeyStore.remove(keyId).catch(() => undefined);
+        continue;
+      }
     } catch {
       // One member that cannot be saved must not undo the others: it is asked again next time.
       await input.deviceKeyStore.remove(keyId).catch(() => undefined);

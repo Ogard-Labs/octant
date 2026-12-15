@@ -32,6 +32,30 @@ describe("nextWaitingThread", () => {
     expect(order).toEqual(["approval", "question", "finished"]);
   });
 
+  it("visits a failed thread after approvals and questions and before finished turns", () => {
+    const signals = [
+      signal("finished", "turn-finished"),
+      signal("question", "question-asked"),
+      signal("approval", "approval-required"),
+    ];
+    const failed = [{ threadId: "failed", title: "failed", source: "code" as const }];
+    const order: string[] = [];
+    let current: string | undefined;
+    for (let step = 0; step < 4; step += 1) {
+      const next = nextWaitingThread(signals, current, failed);
+      order.push(next?.threadId ?? "none");
+      current = next?.threadId;
+    }
+    expect(order).toEqual(["approval", "question", "failed", "finished"]);
+  });
+
+  it("lists a thread that failed and also asks once, at its question", () => {
+    const failed = [{ threadId: "a", title: "a", source: "code" as const }];
+    expect(nextWaitingThread([signal("a", "question-asked")], undefined, failed)?.reason).toBe(
+      "question-asked",
+    );
+  });
+
   it("wraps from the last waiting thread back to the first", () => {
     const signals = [signal("a", "approval-required"), signal("b", "turn-finished")];
     expect(nextWaitingThread(signals, "b")?.threadId).toBe("a");

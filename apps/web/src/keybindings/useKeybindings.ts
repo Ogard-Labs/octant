@@ -5,7 +5,7 @@ import {
   type OctantKeybindings,
 } from "@octant/domain";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { isApplePlatform } from "../platform";
+import { isApplePlatform, isDesktopApp } from "../platform";
 
 export const KEYBINDINGS_STORAGE_KEY = "octant.keybindings.v1";
 
@@ -121,7 +121,12 @@ export function useKeybindings(store: KeybindingStore = defaultStore): Keybindin
   const document = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const parsed = useMemo(() => parseKeybindingOverrides(document), [document]);
   const keybindings = useMemo(
-    () => resolveKeybindings(parsed.status === "ok" ? parsed.overrides : {}, isApplePlatform()),
+    () =>
+      resolveKeybindings(
+        parsed.status === "ok" ? parsed.overrides : {},
+        isApplePlatform(),
+        isDesktopApp(),
+      ),
     [parsed],
   );
 

@@ -19,8 +19,12 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { Schema } from "effect";
-import { buildCatalogs, type ExtensionSelectionSubject } from "./extensionChatResolver";
-import { draftAddressing, pinnedSelections, rebindDraftSelections } from "./selectedExtensions";
+import {
+  buildCatalogs,
+  pinnedSelections,
+  type ExtensionSelectionSubject,
+} from "./extensionChatResolver";
+import { draftAddressing, rebindDraftSelections } from "./selectedExtensions";
 
 const decodeProviderFamily = Schema.decodeUnknownSync(ExtensionProviderFamily);
 
@@ -37,6 +41,13 @@ export interface ThreadMcpSignInThread {
   readonly modelId: ExtensionSelectionSubject["modelId"];
   readonly providerFamily: ExtensionProviderFamily;
   readonly pinnedExtensionIds: ReadonlyArray<string>;
+  /** The connectors the thread was created with because they were marked for every new thread. */
+  readonly offeredExtensionIds: ReadonlyArray<string>;
+  /**
+   * The thread works in a Project on a server, whose turns carry only
+   * connectors reached over an address.
+   */
+  readonly onServer?: true;
 }
 
 /** Reads what a thread's next turn would run as, from the host's records. */
@@ -70,11 +81,13 @@ export function createThreadMcpSignInThreads(records: {
         modelId: thread.modelId,
         providerFamily: decodeProviderFamily(driverKind),
         pinnedExtensionIds,
+        offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
       };
     };
     if (mode === "chat") {
       const thread = records.readChatThread(decodeChatThreadId(threadId));
-      // Chat has no Project pins; each turn names its own servers.
+      // Chat has no Project pins; each turn names its own servers beside the
+      // ones the thread was created with.
       return thread === undefined ? undefined : runsAs(thread, []);
     }
     const thread =
@@ -83,13 +96,11 @@ export function createThreadMcpSignInThreads(records: {
         : records.readCodeThread(decodeCodeThreadId(threadId));
     // Where a Work or Code turn leaves extension tools out. A provider not
     // observed yet is not known to lack them, so it does not hide a sign-in.
-    if (
-      thread === undefined ||
-      records.onServer(String(thread.projectId)) ||
-      records.carriesAppManagedTools(thread) === false
-    )
-      return undefined;
-    return runsAs(thread, records.pinnedExtensionIds(String(thread.projectId)));
+    if (thread === undefined || records.carriesAppManagedTools(thread) === false) return undefined;
+    const runs = runsAs(thread, records.pinnedExtensionIds(String(thread.projectId)));
+    return runs === undefined || !records.onServer(String(thread.projectId))
+      ? runs
+      : { ...runs, onServer: true };
   };
 }
 
@@ -97,7 +108,8 @@ export function createThreadMcpSignInThreads(records: {
  * Which servers the thread's next turn would get but cannot use until someone
  * signs in. A server counts only through the checks that turn makes: the
  * Project's pins and the selections the turn would carry, against the thread's
- * own activation. It connects nothing: the turn also drops a server whose
+ * own activation, and the connectors the thread was created with because they
+were marked for every new thread. It connects nothing: the turn also drops a server whose
  * connection failed, and a missing sign-in is what makes it fail, so asking
  * the sessions would hide every server this read exists to name.
  */
@@ -158,15 +170,22 @@ export function createThreadMcpSignInReader(options: {
       }
       return [resolved.selection];
     });
+    const pinned = pinnedSelections(
+      thread.pinnedExtensionIds,
+      carried,
+      addressing,
+      `pin:${String(thread.projectId)}`,
+    );
     const used = new Set(
       [
         ...carried,
         ...named,
+        ...pinned,
         ...pinnedSelections(
-          thread.pinnedExtensionIds,
-          carried,
+          thread.offeredExtensionIds,
+          [...carried, ...pinned],
           addressing,
-          String(thread.projectId),
+          `offer:${threadId}`,
         ),
       ].flatMap((selection) =>
         selection.kind === "plugin" ? [`${selection.extensionId}/${selection.componentId}`] : [],
@@ -178,6 +197,9 @@ export function createThreadMcpSignInReader(options: {
       servers: servers.flatMap((server) => {
         const key = `${server.extensionId}/${server.componentId}`;
         if (server.state !== "needs-sign-in" || !used.has(key)) return [];
+        // A server thread's turn skips or refuses a server that runs a program
+        // here, so it never waits on that server's sign-in.
+        if (thread.onServer === true && server.transport !== "streamable-http") return [];
         // The composer resolves these names again once this server no longer
         // waits on a sign-in, and leaves the names of other servers alone.
         const references = namedBy.get(key);

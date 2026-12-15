@@ -22,6 +22,7 @@ const harness = vi.hoisted(() => {
     scrollToEndCalls: 0,
     scrollToIndexCalls: [] as Array<number>,
     onToggleInspector: undefined as undefined | (() => void),
+    requestMove: undefined as undefined | (() => void),
     onOpenBrowserView: undefined as undefined | (() => void),
     latestComposerValue: "",
     latestComposerOnChange: undefined as undefined | ((value: string) => void),
@@ -73,6 +74,9 @@ vi.mock("../navigation/ScreenHeader", () => ({
   ScreenHeader: (props: {
     readonly actions?: ReadonlyArray<{ readonly testID?: string; readonly onPress: () => void }>;
   }) => {
+    harness.requestMove = props.actions?.find(
+      (action) => action.testID === "mobile-request-move",
+    )?.onPress;
     harness.onToggleInspector = props.actions?.find(
       (action) => action.testID === "mobile-thread-inspector-toggle",
     )?.onPress;
@@ -109,6 +113,7 @@ vi.mock("./MobileThreadsContext", async () => {
   const drafts = createThreadDrafts();
   return {
     useMobileThreads: () => ({
+      rows: [],
       drafts,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,
@@ -497,6 +502,31 @@ async function renderThread(props: {
   });
 }
 
+it.each(["chat", "work", "code"] as const)(
+  "requests a review of the selected %s thread without authorizing a move",
+  async (mode) => {
+    const send = stableFixtures.transport.authenticatedFetch;
+    send.mockImplementation(async () => Response.json({ status: "answered" }));
+    try {
+      await renderThread({ mode });
+      expect(harness.requestMove).toBeTypeOf("function");
+      await act(async () => harness.requestMove?.());
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "POST",
+          path: "/api/thread-move-requests/commands",
+          body: JSON.stringify({
+            kind: "request-move",
+            thread: { mode, threadId: ROWS[mode].threadId },
+          }),
+        }),
+      );
+    } finally {
+      send.mockReset();
+    }
+  },
+);
+
 describe("iPad column search-hit invariants across Chat, Work, and Code", () => {
   for (const [mode, hitA, hitB] of [
     ["chat", "turn-1", "turn-2"],
@@ -635,5 +665,43 @@ describe("iPad column search-hit invariants across Chat, Work, and Code", () => 
       harness.latestComposerOnSubmit?.();
     });
     expect(harness.sentCodeMentions).toEqual([["src/index.ts"]]);
+  });
+});
+
+describe("an open thread's outside-content read", () => {
+  const externalReads = () =>
+    stableFixtures.transport.authenticatedFetch.mock.calls.filter(
+      (call) =>
+        (call[0] as { readonly path?: string } | undefined)?.path ===
+        "/api/thread-external-content",
+    ).length;
+  const showing = (state: "visible" | "hidden") => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    showing("visible");
+  });
+
+  it("stops while the app is in the background and reads again when it returns", async () => {
+    vi.useFakeTimers();
+    stableFixtures.transport.authenticatedFetch.mockClear();
+    await renderThread({ mode: "chat" });
+    const opened = externalReads();
+    expect(opened).toBeGreaterThan(0);
+
+    await act(async () => {
+      showing("hidden");
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(externalReads()).toBe(opened);
+
+    await act(async () => {
+      showing("visible");
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(externalReads()).toBe(opened + 1);
   });
 });

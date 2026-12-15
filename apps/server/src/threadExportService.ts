@@ -311,6 +311,18 @@ export class ThreadExportService {
       return decodeThreadExportOutcome({ kind: "refused", reason: "not-found" });
     }
     const source = await this.#assemble(windowId, request, withCaptures, hostExportScope);
+    return this.#bundle(source);
+  }
+
+  // Keep the references local and take them from the same pages as the
+  // reviewed text. They must never become part of an ordinary export.
+  async codeForMove(windowId: WindowId, threadId: CodeThreadId) {
+    const turns: Array<CodeConversationPage["turns"][number]> = [];
+    const source = await this.#assembleCode(windowId, threadId, true, false, undefined, turns);
+    return { exported: this.#bundle(source), turns };
+  }
+
+  #bundle(source: ThreadExportSource | undefined): ThreadExportOutcome {
     if (source === undefined) {
       return decodeThreadExportOutcome({ kind: "refused", reason: "not-found" });
     }
@@ -422,6 +434,7 @@ export class ThreadExportService {
           status: transcriptStatus(attempt.outcome, missing),
         });
       }
+      entries.push(...steeredEntries(turn.steeredMessages));
     }
     const attachments: ThreadExportAttachment[] = [
       ...view.attachments.map((attachment) => ({
@@ -567,6 +580,7 @@ export class ThreadExportService {
     withCaptures: boolean,
     hostExportScope: boolean,
     changes?: string[],
+    moveTurns?: Array<CodeConversationPage["turns"][number]>,
   ): Promise<ThreadExportSource | undefined> {
     const hostCode = hostExportScope ? this.#hostExportCode : undefined;
     const thread =
@@ -583,6 +597,7 @@ export class ThreadExportService {
       decodeCodeThreadId(threadId),
       hostCode,
       changes,
+      moveTurns,
     );
     const attachments = this.#threadAttachments(threadId, withCaptures);
     const branched =
@@ -629,13 +644,13 @@ export class ThreadExportService {
     threadId: CodeThreadId,
     hostCode: ThreadExportHostCodePort | undefined,
     changes?: string[],
+    collected: Array<CodeConversationPage["turns"][number]> = [],
   ): Promise<{
     readonly entries: ReadonlyArray<ThreadExportTranscriptEntry>;
     readonly inProgress: number;
     readonly unreadable: number;
     readonly truncated: boolean;
   }> {
-    const collected: Array<CodeConversationPage["turns"][number]> = [];
     let cursor = 0;
     let truncated = false;
     try {

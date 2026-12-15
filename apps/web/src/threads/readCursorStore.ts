@@ -1,31 +1,74 @@
+import type { ReadCursorSync } from "./threadReadSync";
+
 /**
- * Per-thread record of activity the user has seen. It is shared by Chat and
- * Code: unread has the same product meaning in both surfaces.
+ * Per-thread record of activity the user has seen. It is shared by Chat, Work
+ * and Code: unread has the same product meaning in every surface.
+ *
+ * Journal positions are each host's own, so the record is kept per host. A host
+ * also has a baseline, where its threads stood when this client first saw it:
+ * everything at or below it is read. A thread then needs an entry only when it
+ * was read past the baseline, so a thread that falls out of the capped set
+ * reads as it did instead of coming back unread.
  */
 export interface ReadCursorStore<ThreadId> {
   readonly getSnapshot: () => ReadonlyMap<string, number>;
   readonly getMarkedUnread: () => ReadonlySet<string>;
+  readonly getBaseline: () => number;
+  /** Takes the baseline from a complete list read, once, when the host has none. */
+  readonly seedBaseline: (sequence: number) => void;
+  readonly isUnread: (threadId: ThreadId, lastSequence: number) => boolean;
   readonly mark: (threadId: ThreadId, sequence: number) => void;
   readonly markDeferred: (threadId: ThreadId, sequence: number) => void;
   readonly unmark: (threadId: ThreadId) => void;
+  /**
+   * The host's rows report the thread marked unread, by this person on any
+   * device. The next read of it here posts, so opening the thread clears that
+   * mark even when this window's cursor already covers it.
+   */
+  readonly hostMarkedUnread: (threadId: string) => void;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
-const MAX_TRACKED_THREADS = 500;
+/** How far a thread has been read: its own cursor, or the baseline when that is further. */
+export function readThrough(
+  baseline: number,
+  cursors: ReadonlyMap<string, number>,
+  threadId: string,
+): number {
+  return Math.max(baseline, cursors.get(threadId) ?? 0);
+}
+
+const MAX_TRACKED_THREADS = 5_000;
 const PERSIST_DELAY_MS = 250;
+const DEFAULT_HOST_ID = "local";
+// A thread id never starts with a NUL, so the baseline change cannot be
+// mistaken for a thread's by the cross-window merge.
+const BASELINE_KEY = "\u0000baseline";
 
 interface CursorState {
+  /** Where the host stood when first seen. Zero until known, which reads nothing as read. */
+  readonly baseline: number;
+  readonly seeded: boolean;
   readonly cursors: Map<string, number>;
   readonly markedUnread: Set<string>;
   readonly order: string[];
 }
 
+/** One host's state, and the other hosts' entries exactly as stored. */
+interface StoredRecord {
+  readonly state: CursorState;
+  readonly otherHosts: Readonly<Record<string, unknown>>;
+}
+
 type PendingChange =
   | { readonly kind: "mark"; readonly key: string; readonly sequence: number }
-  | { readonly kind: "unmark"; readonly key: string };
+  | { readonly kind: "unmark"; readonly key: string }
+  | { readonly kind: "seed"; readonly key: typeof BASELINE_KEY; readonly sequence: number };
+
+type Storing = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
 function emptyState(): CursorState {
-  return { cursors: new Map(), markedUnread: new Set(), order: [] };
+  return { baseline: 0, seeded: false, cursors: new Map(), markedUnread: new Set(), order: [] };
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -41,42 +84,83 @@ function readRaw(storage: Pick<Storage, "getItem"> | undefined, storageKey: stri
   }
 }
 
-function parseState(raw: string | null): CursorState {
+function parseHost(parsed: Readonly<Record<string, unknown>>): CursorState {
+  const cursors = new Map<string, number>();
+  if (isRecord(parsed.read)) {
+    for (const [threadId, sequence] of Object.entries(parsed.read)) {
+      if (typeof sequence === "number" && Number.isFinite(sequence))
+        cursors.set(threadId, sequence);
+    }
+  }
+  const markedUnread = new Set<string>();
+  if (Array.isArray(parsed.markedUnread)) {
+    for (const entry of parsed.markedUnread) if (typeof entry === "string") markedUnread.add(entry);
+  }
+  for (const key of markedUnread) cursors.delete(key);
+  const order = Array.isArray(parsed.order)
+    ? parsed.order.filter((entry): entry is string => typeof entry === "string")
+    : [...cursors.keys(), ...markedUnread];
+  const baseline =
+    typeof parsed.baseline === "number" && Number.isFinite(parsed.baseline) ? parsed.baseline : 0;
+  return limitState({
+    baseline,
+    seeded: typeof parsed.baseline === "number",
+    cursors,
+    markedUnread,
+    order,
+  });
+}
+
+function parseRecord(raw: string | null, hostId: string): StoredRecord {
+  const empty = { state: emptyState(), otherHosts: {} };
+  if (raw === null) return empty;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || !isRecord(parsed.hosts)) return empty;
+    const { [hostId]: own, ...otherHosts } = parsed.hosts;
+    return { state: isRecord(own) ? parseHost(own) : emptyState(), otherHosts };
+  } catch {
+    return empty;
+  }
+}
+
+/**
+ * What the earlier build kept: one unscoped record of cursors. Its smallest
+ * retained cursor becomes the baseline. A thread it dropped read as unread
+ * (cursor zero), and still does above that baseline; below it the thread was
+ * read before anything the record kept, so it now reads as read.
+ */
+function parseLegacy(raw: string | null): CursorState {
   if (raw === null) return emptyState();
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return emptyState();
-    const cursors = new Map<string, number>();
-    if (isRecord(parsed.cursors)) {
-      for (const [threadId, sequence] of Object.entries(parsed.cursors)) {
-        if (typeof sequence === "number" && Number.isFinite(sequence))
-          cursors.set(threadId, sequence);
-      }
-    }
-    const markedUnread = new Set<string>();
-    if (Array.isArray(parsed.markedUnread)) {
-      for (const entry of parsed.markedUnread)
-        if (typeof entry === "string") markedUnread.add(entry);
-    }
-    for (const key of markedUnread) cursors.delete(key);
-    const order = Array.isArray(parsed.order)
-      ? parsed.order.filter((entry): entry is string => typeof entry === "string")
-      : [...cursors.keys(), ...markedUnread];
-    return limitState({ cursors, markedUnread, order });
+    const state = parseHost({ ...parsed, read: parsed.cursors });
+    if (state.cursors.size === 0) return state;
+    const baseline = Math.min(...state.cursors.values());
+    return limitState({ ...state, baseline, seeded: true });
   } catch {
     return emptyState();
   }
 }
 
 function limitState(state: CursorState): CursorState {
-  const keys = new Set([...state.cursors.keys(), ...state.markedUnread]);
+  // An entry at or below the baseline says nothing the baseline does not.
+  const cursors = new Map([...state.cursors].filter(([, sequence]) => sequence > state.baseline));
+  const keys = new Set([...cursors.keys(), ...state.markedUnread]);
   const order = state.order.filter((key) => keys.has(key));
-  for (const key of keys) if (!order.includes(key)) order.push(key);
-  const retained = new Set(order.slice(-MAX_TRACKED_THREADS));
+  const ordered = new Set(order);
+  for (const key of keys) if (!ordered.has(key)) order.push(key);
+  // The cap bounds what has been read. A thread the person marked unread is
+  // never dropped, or it would quietly read as read.
+  const readInOrder = order.filter((key) => cursors.has(key));
+  const retained = new Set(readInOrder.slice(-MAX_TRACKED_THREADS));
   return {
-    cursors: new Map([...state.cursors].filter(([key]) => retained.has(key))),
-    markedUnread: new Set([...state.markedUnread].filter((key) => retained.has(key))),
-    order: order.filter((key) => retained.has(key)),
+    baseline: state.baseline,
+    seeded: state.seeded,
+    cursors: new Map([...cursors].filter(([key]) => retained.has(key))),
+    markedUnread: state.markedUnread,
+    order: order.filter((key) => state.markedUnread.has(key) || retained.has(key)),
   };
 }
 
@@ -85,23 +169,29 @@ function touch(order: ReadonlyArray<string>, key: string): string[] {
 }
 
 function applyChange(state: CursorState, change: PendingChange): CursorState {
+  if (change.kind === "seed") {
+    if (state.seeded) return state;
+    return limitState({ ...state, baseline: change.sequence, seeded: true });
+  }
   const cursors = new Map(state.cursors);
   const markedUnread = new Set(state.markedUnread);
+  const readThroughNow = Math.max(state.baseline, cursors.get(change.key) ?? 0);
   if (change.kind === "mark") {
-    if (change.sequence <= (cursors.get(change.key) ?? 0) && !markedUnread.has(change.key)) {
-      return state;
-    }
-    if (change.sequence > (cursors.get(change.key) ?? 0)) cursors.set(change.key, change.sequence);
+    if (change.sequence <= readThroughNow && !markedUnread.has(change.key)) return state;
+    if (change.sequence > readThroughNow) cursors.set(change.key, change.sequence);
     markedUnread.delete(change.key);
   } else {
     cursors.delete(change.key);
     markedUnread.add(change.key);
   }
-  return limitState({ cursors, markedUnread, order: touch(state.order, change.key) });
+  const next = { ...state, cursors, markedUnread, order: touch(state.order, change.key) };
+  // The common change stays under the cap, so skip the full pass over every thread.
+  return cursors.size > MAX_TRACKED_THREADS ? limitState(next) : next;
 }
 
 function sameState(first: CursorState, second: CursorState): boolean {
   if (
+    first.baseline !== second.baseline ||
     first.cursors.size !== second.cursors.size ||
     first.markedUnread.size !== second.markedUnread.size
   ) {
@@ -132,21 +222,39 @@ function changedKeys(first: CursorState, second: CursorState): ReadonlySet<strin
   return changed;
 }
 
-function encode(state: CursorState): string {
+function encode(record: StoredRecord, hostId: string): string {
+  const { state } = record;
   return JSON.stringify({
-    version: 2,
-    cursors: Object.fromEntries(state.cursors),
-    markedUnread: [...state.markedUnread],
-    order: state.order,
+    version: 3,
+    hosts: {
+      ...record.otherHosts,
+      [hostId]: {
+        ...(state.seeded ? { baseline: state.baseline } : {}),
+        read: Object.fromEntries(state.cursors),
+        markedUnread: [...state.markedUnread],
+        order: state.order,
+      },
+    },
   });
 }
 
 export function createReadCursorStore<ThreadId>(options: {
   readonly storageKey: string;
-  readonly storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
+  /** The earlier, unscoped record this one replaces; read once, then removed. */
+  readonly legacyStorageKey?: string;
+  /** The host whose journal positions the cursors count. */
+  readonly hostId?: string;
+  readonly storage?: Storing | undefined;
+  /**
+   * Where this window's reads go so the host can keep them for its person. The
+   * local record is kept either way: it is the whole answer for a host that
+   * shares no read state.
+   */
+  readonly sync?: ReadCursorSync | undefined;
 }): ReadCursorStore<ThreadId> {
+  const hostId = options.hostId ?? DEFAULT_HOST_ID;
   const usesDefaultStorage = !("storage" in options);
-  const storage = (() => {
+  const storage: Storing | undefined = (() => {
     if ("storage" in options) return options.storage;
     try {
       return globalThis.localStorage;
@@ -155,8 +263,22 @@ export function createReadCursorStore<ThreadId>(options: {
     }
   })();
   let persistedRaw = readRaw(storage, options.storageKey);
-  let persistedState = parseState(persistedRaw);
-  let state = persistedState;
+  let persistedRecord: StoredRecord = parseRecord(persistedRaw, hostId);
+  if (persistedRaw === null && options.legacyStorageKey !== undefined) {
+    const legacyRaw = readRaw(storage, options.legacyStorageKey);
+    if (legacyRaw !== null) {
+      persistedRecord = { state: parseLegacy(legacyRaw), otherHosts: {} };
+      try {
+        const encoded = encode(persistedRecord, hostId);
+        storage?.setItem(options.storageKey, encoded);
+        persistedRaw = encoded;
+        storage?.removeItem?.(options.legacyStorageKey);
+      } catch {
+        // The record stays in memory, and the next launch migrates it again.
+      }
+    }
+  }
+  let state = persistedRecord.state;
   const pending: PendingChange[] = [];
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -174,12 +296,14 @@ export function createReadCursorStore<ThreadId>(options: {
       // payload we last wrote or restored, while still merging any external
       // write that landed before its async `storage` event reached this window.
       const latestRaw = storage.getItem(options.storageKey);
-      let persisted = latestRaw === persistedRaw ? persistedState : parseState(latestRaw);
+      const latest = latestRaw === persistedRaw ? persistedRecord : parseRecord(latestRaw, hostId);
+      let persisted = latest.state;
       for (const change of pending) persisted = applyChange(persisted, change);
-      const encoded = encode(persisted);
+      const record = { state: persisted, otherHosts: latest.otherHosts };
+      const encoded = encode(record, hostId);
       storage.setItem(options.storageKey, encoded);
       persistedRaw = encoded;
-      persistedState = persisted;
+      persistedRecord = record;
       state = persisted;
       pending.length = 0;
     } catch {
@@ -194,9 +318,16 @@ export function createReadCursorStore<ThreadId>(options: {
   const scheduleFlush = () => {
     if (timer === undefined) timer = setTimeout(settle, PERSIST_DELAY_MS);
   };
-  const record = (change: PendingChange, immediately: boolean) => {
+  // A Code coordinator's project-report cursor stays on this device.
+  const synced = (key: string): boolean => !key.startsWith("project-reports:");
+  // Threads this window has already told the host about. The first read of one
+  // posts even when the local cursor already covers it, because a Mark unread
+  // another window put on the host is cleared only by a post; later streamed
+  // frames post only when the cursor moves.
+  const announcedToHost = new Set<string>();
+  const record = (change: PendingChange, immediately: boolean): boolean => {
     const next = applyChange(state, change);
-    if (next === state) return;
+    if (next === state) return false;
     state = next;
     const existing = pending.findIndex((candidate) => candidate.key === change.key);
     if (existing !== -1) pending.splice(existing, 1);
@@ -211,13 +342,15 @@ export function createReadCursorStore<ThreadId>(options: {
       // write already does, while `getSnapshot` stays current between beats.
       scheduleFlush();
     }
+    return true;
   };
   const onStorage = (event: StorageEvent) => {
     if (event.key !== options.storageKey || event.storageArea !== storage) return;
     const incomingRaw = readRaw(storage, options.storageKey);
     if (incomingRaw === persistedRaw) return;
-    const incoming = parseState(incomingRaw);
-    const superseded = changedKeys(persistedState, incoming);
+    const incomingRecord = parseRecord(incomingRaw, hostId);
+    const incoming = incomingRecord.state;
+    const superseded = changedKeys(persistedRecord.state, incoming);
     if (superseded.size > 0) {
       const retained = pending.filter((change) => !superseded.has(change.key));
       pending.splice(0, pending.length, ...retained);
@@ -226,12 +359,18 @@ export function createReadCursorStore<ThreadId>(options: {
     for (const change of pending) next = applyChange(next, change);
     const changed = !sameState(state, next);
     persistedRaw = incomingRaw;
-    persistedState = incoming;
+    persistedRecord = incomingRecord;
     state = next;
     if (changed) announce();
   };
+  // The window is about to stop being the one reading, so what it still holds
+  // for the host goes out with what it holds for itself.
+  const settleAll = () => {
+    flush();
+    options.sync?.flush();
+  };
   const onVisibility = () => {
-    if (typeof document !== "undefined" && document.visibilityState === "hidden") flush();
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") settleAll();
   };
   /**
    * A read that never reached storage is a thread that comes back unread.
@@ -243,43 +382,71 @@ export function createReadCursorStore<ThreadId>(options: {
    * window stops being the one in front — the moment after which no further
    * reading can happen anyway.
    */
-  const onBlur = () => flush();
+  const onBlur = () => settleAll();
   let listening = false;
   const beginListening = () => {
     if (!usesDefaultStorage || storage === undefined || listening) return;
     listening = true;
     globalThis.addEventListener("storage", onStorage);
-    globalThis.addEventListener("pagehide", flush);
-    globalThis.addEventListener("beforeunload", flush);
+    globalThis.addEventListener("pagehide", settleAll);
+    globalThis.addEventListener("beforeunload", settleAll);
     globalThis.addEventListener("blur", onBlur);
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onVisibility);
       // The Page Lifecycle API dispatches `freeze` on the document; a window
       // listener never runs for it.
-      document.addEventListener("freeze", flush);
+      document.addEventListener("freeze", settleAll);
     }
   };
   const stopListening = () => {
     if (!listening) return;
     listening = false;
     globalThis.removeEventListener("storage", onStorage);
-    globalThis.removeEventListener("pagehide", flush);
-    globalThis.removeEventListener("beforeunload", flush);
+    globalThis.removeEventListener("pagehide", settleAll);
+    globalThis.removeEventListener("beforeunload", settleAll);
     globalThis.removeEventListener("blur", onBlur);
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", onVisibility);
-      document.removeEventListener("freeze", flush);
+      document.removeEventListener("freeze", settleAll);
     }
   };
   return {
     getSnapshot: () => state.cursors,
     getMarkedUnread: () => state.markedUnread,
-    mark: (threadId, sequence) => record({ kind: "mark", key: String(threadId), sequence }, true),
-    markDeferred: (threadId, sequence) =>
-      record({ kind: "mark", key: String(threadId), sequence }, false),
+    getBaseline: () => state.baseline,
+    seedBaseline: (sequence) => record({ kind: "seed", key: BASELINE_KEY, sequence }, true),
+    isUnread: (threadId, lastSequence) =>
+      state.markedUnread.has(String(threadId)) ||
+      lastSequence > readThrough(state.baseline, state.cursors, String(threadId)),
+    mark: (threadId, sequence) => {
+      const key = String(threadId);
+      record({ kind: "mark", key, sequence }, true);
+      // Opening a thread posts its read even when this window already had it,
+      // so a Mark unread another window put on the host is cleared.
+      if (synced(key)) {
+        announcedToHost.add(key);
+        options.sync?.moved(key, sequence);
+      }
+    },
+    markDeferred: (threadId, sequence) => {
+      const key = String(threadId);
+      const moved = record({ kind: "mark", key, sequence }, false);
+      if ((moved || !announcedToHost.has(key)) && synced(key)) {
+        announcedToHost.add(key);
+        options.sync?.moved(key, sequence);
+      }
+    },
     // Unlike a stream update, explicitly marking unread promises restart
     // visibility immediately, so it deliberately flushes synchronously.
-    unmark: (threadId) => record({ kind: "unmark", key: String(threadId) }, true),
+    unmark: (threadId) => {
+      const key = String(threadId);
+      record({ kind: "unmark", key }, true);
+      announcedToHost.delete(key);
+      if (synced(key)) options.sync?.markedUnread(key);
+    },
+    hostMarkedUnread: (threadId) => {
+      announcedToHost.delete(threadId);
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       beginListening();

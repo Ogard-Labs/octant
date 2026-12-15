@@ -1381,6 +1381,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 ::highlight(transcript-find) {

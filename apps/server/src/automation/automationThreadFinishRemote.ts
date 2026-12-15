@@ -1,6 +1,6 @@
 // Cross-host thread finish-wait target reads and target listings built directly
-// on the signed peer thread routes (`POST /api/hub/peer/threads` and
-// `POST /api/hub/peer/threads/state`). No peer route starts work and no new
+// on the signed peer thread routes (`POST /api/computers/threads` and
+// `POST /api/computers/threads/state`). No peer route starts work and no new
 // peer grant exists: the target computer decides its own thread state under
 // `readThreads`, and this computer decides whether to arm, wait, fire, or mark
 // the wait unavailable.
@@ -30,7 +30,7 @@ export const REMOTE_FINISH_WAIT_RATE_LIMITED_MESSAGE =
 
 /**
  * Proof from this host's route layer that a cross-host finish-wait target was
- * verified via `POST /api/hub/peer/threads/state` right before arming.
+ * verified via `POST /api/computers/threads/state` right before arming.
  */
 export interface VerifiedRemoteFinishWaitTarget {
   readonly memberId: string;
@@ -63,7 +63,7 @@ export type RemoteFinishWaitTargetRead =
     };
 
 /**
- * Queries another connected hub computer's `POST /api/hub/peer/threads/state`
+ * Queries another directly linked computer's `POST /api/computers/threads/state`
  * route for one watched thread and translates its closed-set answer into
  * `ThreadFinishTargetFacts` without touching any remote title or transcript.
  */

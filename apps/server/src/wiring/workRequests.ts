@@ -41,6 +41,8 @@ import { createActiveWorkRouteHandler } from "../activeWork/activeWorkRoutes";
 import { activeWorkProject, chatActiveWork, workActiveWork } from "../activeWork/activeWorkRow";
 import { ActiveWorkService } from "../activeWork/activeWorkService";
 import { createFleetActivityRouteHandler } from "../fleetActivityRoutes";
+import { createThreadListRouteHandler } from "../threadListRoutes";
+import { ThreadListService } from "../threadList/threadListService";
 import {
   FleetActivityService,
   runningThreadsFromNavigation,
@@ -113,6 +115,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "serviceOffers"
     | "routineProposalService"
     | "windowAuthorityStore"
+    | "threadReadPositionService"
   > &
   Pick<BrowserWiring, "browserToolApprovalService"> &
   Pick<WorkRequestStateWiring, "workRequestService"> &
@@ -577,11 +580,27 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const listCodeThreads = baseRouteCodeService.listSearchableThreads;
   const threadSearchRoutes = createThreadSearchRouteHandler({
     sources: {
-      search: (query, visible, limit) => persistence.searchThreads(query, visible, limit),
+      search: (query, visible, limit, order) =>
+        persistence.searchThreads(query, visible, limit, order),
       chat: () => chatService.listSearchableThreads(),
       work: (windowId) => workThreadService.listSearchableThreads(windowId),
       ...(listCodeThreads === undefined ? {} : { code: (windowId) => listCodeThreads(windowId) }),
     },
+    windowAuthorityStore,
+  });
+  // The phone's one-read list: the modes' own listing reads, composed once.
+  const threadListRoutes = createThreadListRouteHandler({
+    service: new ThreadListService({
+      now: Date.now,
+      chat: {
+        listSearchableThreads: () => chatService.listSearchableThreads(),
+        navigation: () => chatService.navigation(),
+        navigationRows: () => chatService.navigationRows(),
+      },
+      work: workThreadService,
+      code: routeCodeService,
+    }),
+    readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     windowAuthorityStore,
   });
   const observeWorkBoardRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {
@@ -722,11 +741,23 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     }),
     windowAuthorityStore,
   });
+  const archivedWorkThreads = workThreadServiceWithWorkflows.archivedThreads?.bind(
+    workThreadServiceWithWorkflows,
+  );
+  const readWorkThread = workThreadServiceWithWorkflows.thread?.bind(
+    workThreadServiceWithWorkflows,
+  );
   const workThreadRoutes = createWorkThreadRouteHandler({
+    readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     hubActScope: hubActScopeSlot.current,
     service: {
       bootstrap: (windowId) => workThreadServiceWithWorkflows.bootstrap(windowId),
       navigation: (windowId) => workThreadServiceWithWorkflows.navigation(windowId),
+      settings: () => workThreadServiceWithWorkflows.settings(),
+      // Without this the route answers 503 in the real app: the hook exposes the
+      // read, but only a service that names it here reaches the route.
+      ...(archivedWorkThreads === undefined ? {} : { archivedThreads: archivedWorkThreads }),
+      ...(readWorkThread === undefined ? {} : { thread: readWorkThread }),
       execute: (windowId, command, context) =>
         workThreadServiceWithWorkflows.execute(windowId, command, context),
       readCoordinator: (windowId, projectId) =>
@@ -856,6 +887,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workOverviewRoutes,
     workPromotionRoutes,
     workRequestRoutes,
+    threadListRoutes,
     threadSearchRoutes,
     workThreadRoutes,
   };

@@ -730,7 +730,7 @@ describe("owner devices administering a hub", () => {
     ).toEqual([phone.hostId]);
   });
 
-  it("lets the first owner make join codes and remove members with a fresh unlock, and refuses it without one", async () => {
+  it("lets owners remove old members with a fresh unlock while refusing new invitations", async () => {
     const { network, hub, spoke, phone, authenticator } = await startOwnerWorld();
     expect(hub.hub.listOwners().map((owner) => owner.name)).toEqual(["Phone"]);
 
@@ -759,8 +759,8 @@ describe("owner devices administering a hub", () => {
     });
 
     expect(without.json).toEqual({ status: "refused", kind: "unlock-required" });
-    expect(minted.status).toBe(200);
-    expect(minted.json).toMatchObject({ status: "minted", owner: false });
+    expect(minted.status).toBe(409);
+    expect(minted.json).toMatchObject({ status: "refused", kind: "pair-directly" });
     expect(removed.status).toBe(200);
     expect(hub.hub.status().roster?.roster.members.map((member) => member.name)).toEqual([
       "Mac mini",
@@ -770,7 +770,7 @@ describe("owner devices administering a hub", () => {
       hub.records
         .filter((entry) => entry.actingPrincipal.kind === "owner-unlock")
         .map((entry) => entry.change),
-    ).toEqual(["join-code-minted", "member-removed"]);
+    ).toEqual(["member-removed"]);
   });
 
   it("adds a new first owner with an owner code when every owner device is lost, keeping the list until a window removes the old ones", async () => {

@@ -1,3 +1,7 @@
+import {
+  settledCauseText,
+  type ThreadSettledByLike,
+} from "@octant/domain/thread-completion-policy";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ComposerNoticeItem } from "./ComposerNotice";
@@ -10,6 +14,8 @@ import type { ComposerNoticeItem } from "./ComposerNotice";
  */
 export function settledThreadNotice(input: {
   readonly settledAt: string | undefined;
+  /** Why it settled; a rule's cause follows the age. */
+  readonly settledBy?: ThreadSettledByLike | undefined;
   readonly busy?: boolean;
   readonly onUnsettle: (() => void) | undefined;
   readonly now?: number;
@@ -19,7 +25,12 @@ export function settledThreadNotice(input: {
   return {
     key: "settled",
     tone: "neutral",
-    text: age === undefined || age === "now" ? "Settled just now" : `Settled ${age} ago`,
+    text: [
+      age === undefined || age === "now" ? "Settled just now" : `Settled ${age} ago`,
+      settledCauseText(input.settledBy),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" · "),
     ...(input.onUnsettle === undefined
       ? {}
       : {

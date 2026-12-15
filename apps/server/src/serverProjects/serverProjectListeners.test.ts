@@ -48,8 +48,6 @@ function fixtureServer(environment = ""): {
   readonly scratch: string;
   readonly connection: ServerConnection;
 } {
-  // A server Project's folder is stored as `pwd -P` names it, and macOS reaches
-  // its temporary folder through a link.
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "octant-listeners-")));
   cleanups.push(() => rmSync(scratch, { recursive: true, force: true }));
   const executable = join(scratch, "ssh");

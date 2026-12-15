@@ -1,3 +1,4 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
   ComposerDesktopDestination,
@@ -40,7 +41,8 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { ProviderModelOptionValues, ThreadDocumentDelivery } from "@octant/contracts";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import {
@@ -257,7 +259,7 @@ import { useThreadFinishedReceipts } from "../finishedReceipts/FinishedReceiptPr
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
-import { approvalCallKind, approvalCallPreview } from "./codeControllerState";
+import { approvalCallKind, approvalCallPreview, readAllCodeTurnSteps } from "./codeControllerState";
 import type { ToolKind } from "../transcript/toolKinds";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
@@ -283,6 +285,7 @@ import {
   type RewindScope,
 } from "../transcript/RewindDialog";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
@@ -313,6 +316,7 @@ import { useAgentProfileName } from "../agentProfile/AgentProfileNames";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { providerFamilyForThread } from "../providers/providerFamily";
 import { useExtensionDraftSelections } from "../chat/useExtensionDraftSelections";
+import { useServerConnectorReach } from "../chat/useServerConnectorReach";
 import {
   ComposerSlashTypeahead,
   useComposerSlashCommands,
@@ -345,6 +349,9 @@ const UNAVAILABLE_ATTACHMENT_CLIENT: CodeAttachmentClient = {
 
 export interface CodeThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   readonly onOpenReview?: (request?: CodeReviewFileRequest) => void;
   /**
    * Opens a file a reply cited in this thread's Files view. Without it a
@@ -520,7 +527,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     readonly excerpt: string;
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
-  const readOnly = props.readOnly === true;
+  const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
   const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
@@ -719,7 +726,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       .then(() => codeClient.noteComposerActivity?.(threadId))
       .catch(() => undefined);
   }, [codeClient, draft, props.threadId]);
-  const compacting = useComposerCompacting();
+  // A compaction a person asked for holds Send; one a rule started takes the
+  // message into the queue, which sends it when the compaction ends.
+  const compactionSend = useComposerCompactionSend();
+  const returnCompaction = useComposerReturnCompaction();
   // A Code turn keeps the operation id its sender chose, which is how a turn
   // an outside agent sent is named for that agent. A fork's inherited turns,
   // however many forks back, are named under the thread that ran them.
@@ -732,10 +742,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     props.providerGroups,
     view?.thread.providerInstanceId,
   );
+  // A thread on a server is offered only connectors reached over an address.
+  const serverReach = useServerConnectorReach(props.extensionClient, serverCheckout);
   const extensionDraft = useExtensionDraftSelections({
-    ...(props.extensionClient === undefined || serverCheckout
-      ? {}
-      : { client: props.extensionClient }),
+    ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
+    ...(serverReach === undefined ? {} : { serverReach }),
     mode: "code",
     projectId: view?.thread.projectId ?? null,
     threadId: view === undefined ? props.threadId : view.thread.id,
@@ -1158,6 +1169,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       props.controller.setPendingDraft?.(next);
     },
     onResolveExtensionReference: extensionDraft.resolveReference,
+    serverReach,
     files: {
       open: pathMentionOpen,
       candidates: pathMentions.candidates,
@@ -1427,6 +1439,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     (props.controller.turnStatus === "waiting" && !parkedTurn && !releasedStop);
   const queueFollowUp =
     busy ||
+    compactionSend === "queues" ||
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||
     messageQueue.snapshot?.paused === true ||
     messageQueue.snapshot?.holdReason !== undefined;
@@ -1524,7 +1537,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const canSend =
     worktreeCleanup === undefined &&
     trimmed.length > 0 &&
-    !compacting &&
+    compactionSend !== "holds" &&
     !attachments.busy &&
     !atMenu.resolving &&
     !queuePreparing &&
@@ -1852,22 +1865,23 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   };
   // ⌘↩ (Ctrl+↩) sends this one message the opposite way to this client's
   // choice for messages sent while a turn runs.
-  async function submitFollowUp(toolCatalogHandoff = false, opposite = false) {
+  /** Whether the host took the message, for a send that goes on to the next thread. */
+  async function submitFollowUp(toolCatalogHandoff = false, opposite = false): Promise<boolean> {
     if (props.controller.draftReviewFindingReferencesInvalid) {
       setSendNotice(
         "A saved review reference is unreadable. Clear this draft and prepare the findings again from Review before sending.",
       );
-      return;
+      return false;
     }
     const reviewFindingReferences = props.controller.draftReviewFindingReferences ?? [];
     if (props.controller.draftSideChatReturnsInvalid) {
       setSendNotice(
         "The saved Side Chat reference is unreadable. Clear this draft and return the reply again before sending.",
       );
-      return;
+      return false;
     }
     const sideChatReturns = props.controller.draftSideChatReturns ?? [];
-    if (!canSend || queuePreparingRef.current) return;
+    if (!canSend || queuePreparingRef.current) return false;
     const retireStashRecovery = stashSubmission.current?.();
     const onQuoteSend = observeResultQuoteSend(typedScope, draft);
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
@@ -1880,7 +1894,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     setSendNotice(undefined);
     setImageSaveMessage(undefined);
     const originThreadKey = String(props.threadId);
-    if (queueFollowUp) {
+    // "Compact first" on a thread whose cache has expired: the message waits
+    // in the queue, which the host holds until the compaction ends.
+    const compactFirst =
+      !queueFollowUp &&
+      (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
+    if (queueFollowUp || compactFirst) {
+      let accepted = false;
       queuePreparingRef.current = true;
       setQueuePreparing(true);
       const captured = attachments.claimForQueue();
@@ -1889,7 +1909,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         const threadMentionIds = await threadMentions.resolveForSend();
         if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
           attachments.releaseQueueClaim(captured);
-          return;
+          return false;
         }
         // The choice is for messages sent while a turn runs; one queued on an
         // idle thread behind a paused or held queue keeps its default.
@@ -1916,7 +1936,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           });
           if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
             attachments.releaseQueueClaim(captured);
-            return;
+            return false;
           }
           const unchanged =
             (props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current) ===
@@ -1933,14 +1953,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               pathMentions.clear();
               extensionDraft.clear();
             }
-            return;
+            return true;
           }
           if (declined === "refused" || (declined === "declined" && !unchanged)) {
             attachments.releaseQueueClaim(captured);
             setSendNotice(
               declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
             );
-            return;
+            return false;
           }
         }
         await messageQueue.enqueue(
@@ -1960,6 +1980,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             ...typedClaimFor(typedScope, draft),
           },
           () => {
+            accepted = true;
             retireStashRecovery?.();
             attachments.acceptQueueClaim(captured);
             continuation.reset();
@@ -1986,7 +2007,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         queuePreparingRef.current = false;
         if (mountedRef.current) setQueuePreparing(false);
       }
-      return;
+      return accepted;
     }
     // The chips stay until the host accepts the turn: a refused or dropped send
     // must leave the message retryable with the same images, not just its text.
@@ -2030,6 +2051,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         extensionDraft.clear();
       }
     }
+    return sent === true;
   }
   /**
    * Attach dropped, pasted or chosen files. Any file may be attached; an
@@ -2063,6 +2085,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (pathMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (sendKeys.sendsAndGoesNext(event)) {
+      event.preventDefault();
+      // Only once the host has accepted the message: a refusal keeps the
+      // person here with the draft and the refusal shown.
+      void submitFollowUp().then((accepted) => {
+        if (accepted) openNextWaitingThread();
+      });
+      return;
+    }
     const intent = sendKeys.intentOf(event, draft);
     if (intent === undefined) return;
     event.preventDefault();
@@ -2455,6 +2486,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A refused send sets both messages from one failure; the turn callout in the
   // transcript already says it, so this one does not repeat the sentence.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.transfer?.notice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
     ...(connectionLost ||
     props.controller.errorMessage === undefined ||
     (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
@@ -2743,6 +2777,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 }}
                 key={String(props.threadId)}
                 {...(revealKey === undefined ? {} : { revealKey })}
+                hostFind={{
+                  mode: "code",
+                  threadId: String(props.threadId),
+                  loadedTurns: loadedOperationIds,
+                }}
                 {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
                 listClassName="code-thread-workspace__transcript thread-column"
                 {...(confirmingRestore === undefined
@@ -2750,6 +2789,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   : { pinnedKeys: [confirmingRestore.anchorId] })}
                 lead={
                   <>
+                    <PersonalMoveHistory transfer={props.transfer} />
                     <ImportedTerminalHistory
                       threadId={String(props.threadId)}
                       {...(props.terminalSessionClient === undefined
@@ -2824,6 +2864,22 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       : undefined;
                   const split = recorded === undefined ? undefined : splitTurnTasks(recorded);
                   const activity = split?.activity;
+                  const stepsOperationId = message.operationId;
+                  // An inherited turn's steps are journaled under the thread it came
+                  // from; read through the fork, the host does not find the turn.
+                  const stepsThreadId = message.sourceThreadId ?? thread.id;
+                  const loadAllSteps =
+                    activity?.truncated === true &&
+                    stepsOperationId !== undefined &&
+                    codeClient?.turnSteps !== undefined
+                      ? () =>
+                          readAllCodeTurnSteps(
+                            codeClient,
+                            stepsThreadId,
+                            stepsOperationId,
+                            activity,
+                          )
+                      : undefined;
                   const turnTasks = split?.tasks ?? [];
                   const markedCheckpoint =
                     message.operationId === undefined
@@ -3201,6 +3257,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   message.status === "interrupted"
                                 }
                                 {...subagentWindowProp(subagentWindows.get(message.id))}
+                                {...(loadAllSteps === undefined ? {} : { loadAllSteps })}
                                 // A message with no operation has no recorded
                                 // activity, so no row asks under this turn id.
                                 connectorApps={{
@@ -3240,6 +3297,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               ) : (
                                 <p>{busy ? "Thinking…" : ""}</p>
                               )}
+                              {message.assistantTruncated === true ? (
+                                <p className="turn-activity__truncated">
+                                  This reply was cut short: only its first parts are kept.
+                                </p>
+                              ) : null}
                               {turnTasks.length === 0 ? null : (
                                 <ThreadTasksPanel
                                   tasks={{
@@ -3609,7 +3671,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               nothing. */}
           <McpSignInNotice
             className="thread-column"
-            client={readOnly || serverCheckout ? undefined : props.extensionClient}
+            client={readOnly ? undefined : props.extensionClient}
             mode="code"
             onResolveReference={extensionDraft.resolveReference}
             receipts={extensionDraft.receipts}
@@ -3932,12 +3994,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       ? undefined
                       : "The conversation could not be moved. Nothing changed.";
                   }}
-                  onUsageLimitHandoffChange={async (providerInstanceId) => {
+                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
                       kind: "set-code-thread-usage-limit-handoff",
                       threadId: thread.id,
                       expectedVersion: thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
                     });
                     return result?.kind === "thread-updated"
                       ? undefined
@@ -4298,6 +4361,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               ...[
                 settledThreadNotice({
                   settledAt: view?.thread.completedAt,
+                  settledBy: view?.thread.settledBy,
                   onUnsettle: readOnly
                     ? undefined
                     : () => void props.controller.reopenThread(props.threadId),

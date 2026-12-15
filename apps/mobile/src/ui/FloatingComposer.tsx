@@ -3,7 +3,7 @@ import {
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
 import type { MobileMentionFileScope, MobileRemoteTransport } from "@octant/client-runtime";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -12,7 +12,7 @@ import {
   View,
   type TextInputKeyPressEvent,
 } from "react-native";
-import { Text, TextInput } from "./Text";
+import { Text, TextInput, type TextInputRef } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
@@ -62,6 +62,8 @@ export interface FloatingComposerProps {
   readonly editable?: boolean;
   /** Takes the keyboard as its page opens: a page opened to write its first message. */
   readonly autoFocus?: boolean;
+  /** Takes the keyboard each time this number changes: a Reply tapped on a notification. */
+  readonly focusRequest?: number;
   readonly testID?: string;
   readonly footerHint?: string | undefined;
   readonly busyLabel?: string;
@@ -166,6 +168,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
     [colors, lineBox],
   );
 
+  const inputRef = useRef<TextInputRef>(null);
+  useEffect(() => {
+    if (props.focusRequest !== undefined && props.focusRequest > 0) inputRef.current?.focus();
+  }, [props.focusRequest]);
   const [selectionEnd, setSelectionEnd] = useState<number | undefined>();
   // One line while the message fits one, beside its controls. Once it wraps
   // the controls move under it, and they stay there until the draft is empty:
@@ -361,6 +367,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
               <TextInput
                 accessibilityLabel={props.placeholder}
                 autoFocus={props.autoFocus === true}
+                ref={inputRef}
                 editable={editable}
                 multiline
                 onChangeText={(value) => {

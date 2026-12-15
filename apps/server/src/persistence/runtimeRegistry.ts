@@ -1,3 +1,8 @@
+import {
+  GitHandoverRecord,
+  PersonalMoveHistory,
+  PersonalMoveRecord,
+} from "@octant/contracts/thread-move-requests";
 import { CHANGE_NOTICE_DISMISSED, ChangeNoticeDismissed } from "@octant/contracts/access-activity";
 import {
   BROWSER_DOWNLOAD_PERMISSION_EVENT,
@@ -51,6 +56,10 @@ import {
   ThreadMessageQueueProjection,
 } from "../messageQueue/threadMessageQueuePersistence";
 import { registerThreadFolderEvents, ThreadFolderProjection } from "./threadFolderProjection";
+import {
+  registerThreadReadPositionEvents,
+  ThreadReadPositionProjection,
+} from "./threadReadPositionProjection";
 import { registerProviderCloudSessionEvents } from "../cloud/providerCloudSessionStore";
 import {
   CONTEXT_COMPACTION_EVENT_NAMES,
@@ -265,6 +274,8 @@ import {
   ExtensionToolGrantRevoked,
   EXTENSION_PROJECT_PIN_EVENT_NAMES,
   ExtensionProjectPinChanged,
+  EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES,
+  ExtensionNewThreadOfferChanged,
   BUNDLED_PLUGIN_SWITCH_EVENT_NAMES,
   BundledPluginSwitched,
   ProductFeedbackCaptured,
@@ -277,6 +288,12 @@ import {
   ProjectTerminalStarted,
   ProductFeedbackDiscarded,
   HUB_MEMBERSHIP_CHANGED,
+  COMPUTER_LINK_CHANGED,
+  ComputerLinkChanged,
+  COMPUTER_LINK_USED,
+  COMPUTER_ROUTES_ORDERED,
+  ComputerRoutesOrdered,
+  ComputerLinkUsed,
   HUB_THREADS_READ,
   HUB_THREAD_ACTION,
   HUB_THREAD_ACTIONS_GRANT_CHANGED,
@@ -299,6 +316,10 @@ import {
   REMOTE_SERVER_GRANT_OPENED,
   RemotePushDeliveryRecordedV1,
   RemotePushDeviceJoinedDeliveryRecordedV1,
+  RemotePushTestDeliveryRecordedV1,
+  REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES,
+  RemotePushSummaryDeliveryRecordedV1,
+  REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES,
   RemotePushRegistrationClearedV1,
   RemotePushRegistrationRecordedV1,
   RemotePortForwardClosedPayload,
@@ -524,6 +545,7 @@ import { ThemeProjection } from "./themeProjection";
 import { ExtensionProjection, EXTENSION_LIFECYCLE_EVENT } from "./extensionProjection";
 import { ExtensionToolGrantProjection } from "./extensionToolGrantProjection";
 import { ExtensionProjectPinProjection } from "./extensionProjectPinProjection";
+import { ExtensionNewThreadOfferProjection } from "./extensionNewThreadOfferProjection";
 import { BundledPluginSwitchProjection } from "./bundledPluginSwitchProjection";
 import { ThreadNativeSetupProjection } from "./threadNativeSetupProjection";
 import {
@@ -551,6 +573,8 @@ import {
   AgentGrantRevokedV1,
   AgentKeyEnrolledV1,
   AgentKeyRemovedV1,
+  AgentOAuthConnectedV1,
+  AgentOAuthDisconnectedV1,
   AgentThreadStartedV1,
   AgentTurnSentV1,
 } from "@octant/contracts/agent-access";
@@ -810,6 +834,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CONTEXT_COMPACTION_EVENT_NAMES.requested, 1, ContextCompactionRequested)
     .register(CONTEXT_COMPACTION_EVENT_NAMES.completed, 1, ContextCompactionCompleted)
     .register(CONTEXT_COMPACTION_EVENT_NAMES.failed, 1, ContextCompactionFailed)
+    .register("thread.personal-move@1", 1, PersonalMoveRecord)
+    .register("thread.git-handover@1", 1, GitHandoverRecord)
+    .register("thread.personal-history@1", 1, PersonalMoveHistory)
     .register("chat.settings-updated@1", 1, ChatSettingsUpdated)
     .register("chat.thread-created@1", 1, ChatThreadCreated)
     .register("chat.thread-updated@1", 1, ChatThreadUpdated)
@@ -1057,6 +1084,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded, 1, ExtensionToolGrantRecorded)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.revoked, 1, ExtensionToolGrantRevoked)
     .register(EXTENSION_PROJECT_PIN_EVENT_NAMES.changed, 1, ExtensionProjectPinChanged)
+    .register(EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES.changed, 1, ExtensionNewThreadOfferChanged)
     .register(BUNDLED_PLUGIN_SWITCH_EVENT_NAMES.switched, 1, BundledPluginSwitched)
     .register(THREAD_NATIVE_SETUP_EVENT_NAMES.changed, 1, ThreadNativeSetupChanged)
     .register(REMOTE_ACCESS_EVENT_NAMES.hostIdentityInitialized, 1, HostIdentityInitializedV1)
@@ -1085,6 +1113,12 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       1,
       RemotePushDeviceJoinedDeliveryRecordedV1,
     )
+    .register(REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES.recorded, 1, RemotePushTestDeliveryRecordedV1)
+    .register(
+      REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES.recorded,
+      1,
+      RemotePushSummaryDeliveryRecordedV1,
+    )
     .register(PRODUCT_FEEDBACK_CAPTURED, 1, ProductFeedbackCaptured)
     .register(PRODUCT_FEEDBACK_DISCARDED, 1, ProductFeedbackDiscarded)
     .register(PRODUCT_FEEDBACK_DELIVERED, 1, ProductFeedbackDelivered)
@@ -1112,6 +1146,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(OWNER_APPROVAL_AUDIT_EVENT, 1, OwnerApprovalAuditRecord)
     .register(HUB_THREADS_READ, 1, HubThreadsReadPayload)
     .register(HUB_THREAD_ACTION, 1, HubThreadActionPayload)
+    .register(COMPUTER_LINK_CHANGED, 1, ComputerLinkChanged)
+    .register(COMPUTER_LINK_USED, 1, ComputerLinkUsed)
+    .register(COMPUTER_ROUTES_ORDERED, 1, ComputerRoutesOrdered)
     .register(HUB_THREAD_ACTIONS_GRANT_CHANGED, 1, HubThreadActionsGrantChangedPayload)
     .register(THREAD_MEMBER_ACTION_SENT, 1, ThreadMemberActionSentPayload)
     .register(AGENT_ACCESS_EVENT_NAMES.grantCreated, 1, AgentGrantCreatedV1)
@@ -1122,6 +1159,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(AGENT_ACCESS_EVENT_NAMES.grantRevoked, 1, AgentGrantRevokedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.threadStarted, 1, AgentThreadStartedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.turnSent, 1, AgentTurnSentV1)
+    .register(AGENT_ACCESS_EVENT_NAMES.oauthConnected, 1, AgentOAuthConnectedV1)
+    .register(AGENT_ACCESS_EVENT_NAMES.oauthDisconnected, 1, AgentOAuthDisconnectedV1)
     .register(REMOTE_SERVER_GRANT_OPENED, 1, RemoteServerGrantOpenedPayload)
     .register(REMOTE_SERVER_GRANT_CLOSED, 1, RemoteServerGrantClosedPayload)
     .register(REMOTE_PORT_FORWARD_OPENED, 1, RemotePortForwardOpenedPayload)
@@ -1223,6 +1262,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerPullRequestReviewEvents(events);
   registerPullRequestGuideEvents(events);
   registerThreadFolderEvents(events);
+  registerThreadReadPositionEvents(events);
 
   const hostIdentityMigrations = createRuntimeHostIdentityMigrationRegistry(events);
   const agentRunProjection = new AgentRunProjection();
@@ -1277,6 +1317,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new ExtensionProjection())
       .register(new ExtensionToolGrantProjection())
       .register(new ExtensionProjectPinProjection())
+      .register(new ExtensionNewThreadOfferProjection())
       .register(new BundledPluginSwitchProjection())
       .register(new ThreadNativeSetupProjection())
       .register(new RemoteAccessProjection())
@@ -1296,6 +1337,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new SpendCeilingProjection())
       .register(new ThreadMessageQueueProjection())
       .register(new ThreadFolderProjection())
+      .register(new ThreadReadPositionProjection())
       .register(replicaMembershipProjection)
       .register(replicaArtifactProjection),
   };

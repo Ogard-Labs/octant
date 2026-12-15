@@ -35,6 +35,10 @@ import {
   CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE,
   CODE_LANGUAGE_SERVER_EVENT_NAMES,
 } from "@octant/contracts/code-language";
+import {
+  THREAD_READ_POSITION_AGGREGATE_TYPE,
+  THREAD_READ_POSITION_EVENT_NAMES,
+} from "@octant/contracts/thread-read-positions";
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
 import {
   THREAD_SECRET_AGGREGATE_TYPE,
@@ -234,6 +238,7 @@ describe("thread purge sweep", () => {
       expect(outcome).toMatchObject({ operation: "purge-threads" });
       if (!("retained" in outcome)) throw new Error("purge did not report retained scopes");
       for (const scope of outcome.retained) retained.add(scope);
+      expect(existsSync(join(harness.directory, "runtime-scratch", thread.id))).toBe(false);
     }
 
     const hits = scanHost(
@@ -729,6 +734,41 @@ describe("thread purge sweep", () => {
       .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
       .all(THREAD_SECRET_AGGREGATE_TYPE) as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
+  });
+
+  it("erases a purged thread's read position and keeps another thread's", async () => {
+    const harness = openHarness();
+    seedControlThread(harness);
+    seedCodeProjection(harness, threads.code.id);
+    for (const threadId of [threads.code.id, controlThreadId]) {
+      insertEvent(
+        harness.connection,
+        THREAD_READ_POSITION_AGGREGATE_TYPE,
+        threadId,
+        { mode: "code", threadId, sequence: 12 },
+        THREAD_READ_POSITION_EVENT_NAMES.readThrough,
+      );
+      harness.connection
+        .prepare(
+          `INSERT INTO thread_read_position_projection
+             (thread_id, mode, read_through, marked_unread, aggregate_version)
+           VALUES (?, 'code', 12, 0, 1)`,
+        )
+        .run(threadId);
+    }
+
+    await purgeThread(harness, "code", threads.code.id);
+
+    const journaled = harness.connection
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+      .all(THREAD_READ_POSITION_AGGREGATE_TYPE) as ReadonlyArray<{
+      readonly aggregate_id: string;
+    }>;
+    expect(journaled.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
+    const projected = harness.connection
+      .prepare(`SELECT thread_id FROM thread_read_position_projection`)
+      .all() as ReadonlyArray<{ readonly thread_id: string }>;
+    expect(projected.map((row) => row.thread_id)).toEqual([controlThreadId]);
   });
 
   it("keeps a Chat source's Claude resume identity when its branch is purged and erases it with the source", async () => {
@@ -1746,6 +1786,7 @@ function seedThreadTraces(harness: Harness, thread: SeededThread): void {
   seedGeneratedImage(harness.directory, thread);
   seedBrowserCapture(harness, thread);
   seedAgentRun(harness, thread);
+  seedRuntimeScratch(harness.directory, thread);
   if (thread.mode !== "code") seedToolCallRecord(harness, thread.mode, thread.id, thread.marker);
   seedCheckpoint(harness, thread);
   seedFollowUp(harness, thread);
@@ -2029,6 +2070,12 @@ function seedAgentRun(harness: Harness, thread: SeededThread): void {
   const scratch = join(harness.directory, "agent-run-scratch", runId);
   mkdirSync(scratch, { recursive: true });
   writeFileSync(join(scratch, "session.txt"), thread.marker);
+}
+
+function seedRuntimeScratch(directory: string, thread: SeededThread): void {
+  const session = join(directory, "runtime-scratch", thread.id, "claude-501", "session");
+  mkdirSync(session, { recursive: true });
+  writeFileSync(join(session, "output.txt"), thread.marker);
 }
 
 function seedCheckpoint(harness: Harness, thread: SeededThread): void {

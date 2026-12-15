@@ -99,7 +99,10 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   }> &
   Pick<ContextWiring, "windowCanOpenThread"> &
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
-  Pick<FoundationsWiring, "resolveThreadStrict" | "workArtifactProjection" | "workTurnProjection">;
+  Pick<
+    FoundationsWiring,
+    "resolveThreadStrict" | "resolveHostStrict" | "workArtifactProjection" | "workTurnProjection"
+  >;
 
 export function wireWorkFiles(deps: WorkFilesDependencies) {
   const {
@@ -221,6 +224,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     readVoiceSettings: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings()).voice,
     listInstances: () => persistence.readProviderInstances(),
+    readStrict: deps.resolveHostStrict,
     windowAuthorityStore,
     ...(credentialResolver === undefined ? {} : { credentialResolver }),
   });
@@ -301,10 +305,9 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
           return await saveGeneratedCodeImage({ ...input, view }, roots);
         }
         if (input.threadKind === "work-thread") {
-          const bootstrap = await workThreadService.bootstrap(input.windowId);
-          const thread = bootstrap.threads.find(
-            (candidate) => String(candidate.id) === String(input.scopeId),
-          );
+          const thread = await workThreadService
+            .thread(input.windowId, String(input.scopeId))
+            .catch(() => undefined);
           const project =
             thread === undefined ? undefined : persistence.readProject(thread.projectId);
           if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {

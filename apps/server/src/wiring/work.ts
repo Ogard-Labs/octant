@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
@@ -194,11 +195,13 @@ import {
   browserTransferLimits,
   chosenAutoReviewer,
   defaultShellSettings,
+  effectiveThreadSettleRules,
   enabledModes,
   isAgentRunActiveStatus,
   projectExtraFolderRoots,
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
+  chatTurnRunning,
   permissionModeOfWorkAccess,
   readsAsWorkCoordinator,
   workProjectNewThreadAccess,
@@ -271,8 +274,11 @@ import type { WorkRequestStateWiring } from "./workRequestState";
 import { workTurnToolLevel } from "../work/workTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type WorkDependencies = Pick<ServerStart, "persistence"> & {
+  /** Each thread's durable folder for its runtime's own scratch. */
+  readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** The network a chosen sandbox policy routes a terminal through. */
   readonly providerRuntimeNetwork?: ProviderRuntimeNetworkPort;
   /** The member's Act item, which holds a hub-introduced device's queued Code turns. */
@@ -398,6 +404,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "verifyModelToolsOnFirstUse"
     | "resolveSelectedExtensions"
     | "pinnedExtensionIds"
+    | "newThreadOfferIds"
   > &
   Pick<
     BrowserWiring,
@@ -438,6 +445,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "workTurnProjection"
     | "resolveThreadStrict"
     | "threadWakeups"
+    | "usageLimitHandoffContinuation"
   > & {
     /** Earliest wait time per Work thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
@@ -555,6 +563,7 @@ export function wireWork(deps: WorkDependencies) {
     windowAuthorityStore,
     windowHoldsProject,
     threadWakeups,
+    usageLimitHandoffContinuation,
     workArtifactProjection,
     workCoordinatorProjection,
     workAttachments,
@@ -656,12 +665,25 @@ export function wireWork(deps: WorkDependencies) {
           );
       }
     });
+    // Where each Work thread's latest turn event sits in the journal, for the
+    // read position clients compare with. Turns are written from several
+    // places (a person's send, a routine, a usage-limit resume, a fork), so the
+    // committed append is the one place that sees them all.
+    const unsubscribeWorkThreadActivity = persistence.journal.subscribeCommitted((append) => {
+      for (const event of append.events) {
+        if (event.aggregateType !== "work-turn") continue;
+        const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
+        if (typeof threadId === "string") {
+          workTurnProjection.noteActivity(threadId, event.globalSequence);
+        }
+      }
+    });
     // The ceiling a Work thread holds now: its Strict value, and the level its
     // running turn holds, or its own between turns.
     const workThreadCeilingNow = (threadId: string): WorkTerminalCeiling | undefined => {
       try {
         const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-        if (thread === undefined) return undefined;
+        if (thread === undefined || threadMoveHeld(persistence.journal, threadId)) return undefined;
         return {
           strict: resolveThreadStrict(threadId),
           executionPolicy: workThreadAccessOf(
@@ -717,6 +739,7 @@ export function wireWork(deps: WorkDependencies) {
       Effect.promise(async () => {
         unsubscribeWorkTerminalFolders();
         unsubscribeKeptWorkSessionTerms();
+        unsubscribeWorkThreadActivity();
         // A quit leaves the rows as a crash would; the next start marks them.
         restartCutOffWorkTasks.holdForShutdown();
         await outlivingWorkSessions.close();
@@ -766,10 +789,13 @@ export function wireWork(deps: WorkDependencies) {
       });
     };
     const workThreadService = new WorkThreadService({
+      newThreadOfferIds: deps.newThreadOfferIds,
+      moveHeld: (id) => threadMoveHeld(persistence.journal, id),
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).markedDone,
       unfinishedWork: threadUnfinishedWork,
       openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
       ...(deps.threadsWaitingSince === undefined
@@ -923,8 +949,12 @@ export function wireWork(deps: WorkDependencies) {
           input.callerAccess?.() ??
           workTurnService.runningTurnAccess(String(thread.id)) ??
           thread.access,
-        executeThreadCommand: async (windowId, command) => {
-          await workThreadServiceWithWorkflows.execute(windowId, command);
+        executeThreadCommand: async (windowId, command, context) => {
+          await workThreadServiceWithWorkflows.execute(
+            windowId,
+            command,
+            context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
+          );
         },
         createThread: async (windowId, thread) => {
           const project = persistence.readProject(thread.projectId);
@@ -1277,6 +1307,8 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      moveHeld: (id) => threadMoveHeld(persistence.journal, id),
+      runtimeScratch: deps.threadRuntimeScratch,
       restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,
       // A Work session hands its runtime's wake-ups to the host's schedule.
@@ -1480,7 +1512,17 @@ export function wireWork(deps: WorkDependencies) {
           },
         );
       },
-      onUsageLimitStop: (threadId) => workThreadService.handOffAfterUsageLimit(threadId),
+      onUsageLimitStop: async (threadId) => {
+        const handedOff = await workThreadService.handOffAfterUsageLimit(threadId);
+        if (handedOff === undefined) return;
+        usageLimitHandoffContinuation.continueAfter?.({
+          mode: "work",
+          threadId: String(threadId),
+          stopId: handedOff.stopId,
+          turnId: handedOff.stopId,
+          toProviderInstanceId: String(handedOff.toProviderInstanceId),
+        });
+      },
       // The turn that carries an approved plan out starts as a wake-up's
       // does: the host's own turn, through the ordinary admission, at the
       // level the thread returned to. Its outcome is not read, on purpose:
@@ -2587,8 +2629,9 @@ export function wireWork(deps: WorkDependencies) {
         },
         resolveWorkRoot: async (windowId, threadId) => {
           try {
-            const bootstrap = await workThreadService.bootstrap(windowId);
-            const thread = bootstrap.threads.find((candidate) => String(candidate.id) === threadId);
+            const thread = await workThreadService
+              .thread(windowId, threadId)
+              .catch(() => undefined);
             if (thread === undefined) return { kind: "not-found" };
             const project = persistence.readProject(thread.projectId);
             if (
@@ -2647,8 +2690,9 @@ export function wireWork(deps: WorkDependencies) {
           try {
             const id = decodeWorkThreadId(threadId);
             const turns = await workTurnService.turns(windowId, id);
-            const bootstrap = await workThreadService.bootstrap(windowId);
-            const thread = bootstrap.threads.find((candidate) => String(candidate.id) === threadId);
+            const thread = await workThreadService
+              .thread(windowId, threadId)
+              .catch(() => undefined);
             if (thread === undefined) return undefined;
             return { thread, turns };
           } catch {
@@ -3433,6 +3477,9 @@ export function wireWork(deps: WorkDependencies) {
         waitsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitsPerTurn,
+        waitLimitMs: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitLimitSeconds * 1_000,
       });
     };
     if (deps.workThreadActionsSlot !== undefined)
@@ -3495,12 +3542,12 @@ export function wireWork(deps: WorkDependencies) {
     });
     /**
      * Journals a message on the thread's running turn, as the transcript shows
-     * a steered one: the turn that took it is the thread's newest, or the Code
+     * a steered one: the turn that took it is the one running, or the Code
      * turn named. A decline reason the runtime took with its denial is shown
      * the same way, as its answerer's message, and is never marked as typed.
      */
     const recordMessageInTurn = (input: {
-      readonly mode: "work" | "code";
+      readonly mode: "chat" | "work" | "code";
       readonly threadId: string;
       readonly messageId: string;
       readonly body: string;
@@ -3509,14 +3556,19 @@ export function wireWork(deps: WorkDependencies) {
     }): boolean => {
       const turnKey =
         input.turnKey ??
-        (input.mode === "work"
-          ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
-          : persistence.journal.latestThreadEvents({
-              aggregateType: "code-operation",
-              threadId: input.threadId,
-              kind: "conversation-turn-started",
-              limit: 1,
-            })[0]?.aggregateId);
+        (input.mode === "chat"
+          ? // The turn holding the running attempt: Regenerate can run an older one.
+            chatTurnRunning(
+              persistence.readChatThreadView(decodeChatThreadId(input.threadId))?.turns ?? [],
+            )?.id
+          : input.mode === "work"
+            ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
+            : persistence.journal.latestThreadEvents({
+                aggregateType: "code-operation",
+                threadId: input.threadId,
+                kind: "conversation-turn-started",
+                limit: 1,
+              })[0]?.aggregateId);
       if (turnKey === undefined) return false;
       const record = journalThreadMessageSteered(persistence.journal, {
         mode: input.mode,
@@ -3601,10 +3653,8 @@ export function wireWork(deps: WorkDependencies) {
         liveTurn: (threadId) => liveTurns.answeringConnection(threadId),
         isPersonWindow: (windowId) =>
           !isPairedDeviceScope(windowId) && !isRoutineHostScope(windowId),
-        // The turn that took the message is the thread's newest: it was
-        // running when the runtime accepted it.
+        // The turn that took the message was running when the runtime accepted it.
         recordSteered: ({ scope, messageId, body, typedByPerson }) => {
-          if (scope.mode === "chat") return;
           const threadId = String(scope.threadId);
           const recorded = recordMessageInTurn({
             mode: scope.mode,
@@ -4147,8 +4197,9 @@ export function wireWork(deps: WorkDependencies) {
         );
       },
       enabled: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).finishedReport,
       settle: async (threadId) => {
         const id = decodeWorkThreadId(threadId);
         const thread = workThreadProjection.read(id);

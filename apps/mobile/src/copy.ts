@@ -121,6 +121,8 @@ export const MOBILE_COPY = {
   queueRemove: "Remove from queue",
   queueKeepsThreadModel:
     "The model you chose goes with a message sent after this turn. Send it when the turn ends.",
+  readAloud: "Read aloud",
+  readAloudStop: "Stop reading",
   queueEdit: "Edit",
   queueSave: "Save",
   queueCancelEdit: "Cancel",
@@ -140,6 +142,11 @@ export const MOBILE_COPY = {
   subagentsLiveTasks: (count: number): string =>
     `${count} background ${count === 1 ? "task" : "tasks"}`,
   subagentsBackgroundTasks: "Background tasks",
+  subagentNotePlaceholder: "Note for this subagent",
+  subagentNoteSend: "Send note",
+  subagentNoteSent: "Sent. The subagent reads it at its next step.",
+  subagentNoteTooLong: (over: number): string =>
+    `The note is ${over} ${over === 1 ? "character" : "characters"} over the limit.`,
   subagentLatest: "Latest",
   subagentReply: "Reply",
   subagentStop: "Stop",
@@ -237,6 +244,10 @@ export const MOBILE_COPY = {
   usageNoAccounts: "No provider accounts are set up on this computer.",
   usageLimitReached: "Limit reached",
   usageOld: "From the last successful read",
+  usageWidgetSection: "Home Screen widget",
+  usageWidgetSwitch: "Show usage in the Home Screen widget",
+  usageWidgetHint:
+    "The widget shows each account's provider and the name you gave it, never an email address. It updates when you open Octant.",
   todosNew: "Add a to-do",
   todosOpen: "Open",
   todosDone: "Done",
@@ -342,6 +353,12 @@ export const MOBILE_COPY = {
   attachFromLibrary: "Choose photo",
   attachFromFiles: "Choose file",
   needsAttention: "Needs you",
+  showOlderSettled: (count: number) => `Show older settled (${count.toLocaleString("en-US")})`,
+  archivedThreads: "Archived",
+  archivedNone: "Nothing archived here. The archive is read on the computer.",
+  archivedMore: "Load more",
+  archivedUnread: "The archive could not be read from a computer.",
+  archivedTryAgain: "Try again",
   toReview: "To review",
   placementHint: "New threads go to the computer marked “New threads go here”.",
   createModeChat: "Chat",
@@ -359,7 +376,9 @@ export const MOBILE_COPY = {
     "Read changes and checks, start tasks, and follow up here. Approvals and edits happen on your computer.",
   codeBrowseThreads: "Browse Code threads",
   transcriptEmpty: "No turns yet.",
-  codeEarlierTurns: "Showing the newest turns. Open the thread on the desktop for earlier ones.",
+  loadEarlierTurns: "Load earlier messages",
+  loadingEarlierTurns: "Loading earlier messages…",
+  loadEarlierTurnsFailed: "Could not load earlier messages. Tap to try again.",
   turnRunning: "Working on your computer…",
   queueWhileTurnRuns: "The turn is running. What you send now waits for the next turn.",
   queueKeepsAttachments:
@@ -453,6 +472,10 @@ export const MOBILE_COPY = {
   questionOther: "Other…",
   /** A thread row whose agent waits on a question. */
   rowWaitingInput: "Input",
+  rowLimited: "Limited",
+  rowFailed: "Failed",
+  rowFailedSpoken: "Turn failed",
+  rowWaiting: "Waiting",
   rowWaitingInputSpoken: "Waiting for your input",
   workQuestionComment: "Anything to add?",
   workQuestionSendAnswers: "Send answers",
@@ -565,6 +588,10 @@ export const MOBILE_COPY = {
   pullRequestsRefreshing: "Refreshing pull requests…",
   pullRequestsStale: "GitHub was not reached on the last read. Pull down to try again.",
   pullRequestsHostStale: "This computer is out of reach. Showing its last pull requests read-only.",
+  pullRequestsHostSaved:
+    "This computer is out of reach. Showing pull requests saved on this phone, read-only.",
+  /** Over a thread or pull request drawn from the page last read, while its computer is out of reach. */
+  savedPage: (when: string) => `Saved ${when}. Read-only until this computer answers.`,
   pullRequestsOutOfReach: (count: number): string =>
     count === 1
       ? "1 computer out of reach · showing its last pull requests"

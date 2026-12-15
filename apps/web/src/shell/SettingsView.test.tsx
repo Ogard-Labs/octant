@@ -6,7 +6,7 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ProviderInstance, SettingsDeepLink } from "@octant/contracts";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, useState } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -82,6 +82,8 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
   };
   return { props, ...render(<SettingsView {...props} />) };
 }
+
+const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
 
 function navigateTo(label: string) {
   fireEvent.click(screen.getByRole("button", { name: label }));
@@ -280,18 +282,197 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ completedThreadArchiveAfterDays: null });
   });
 
-  it("puts threads away when they're done by default and lets the person turn it off", async () => {
+  it("settles threads automatically by default and lets the person turn it off", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
-    const toggle = screen.getByRole("switch", { name: "Settle threads when they're done" });
+    const toggle = screen.getByRole("switch", { name: "Settle threads automatically" });
     expect(toggle).toBeChecked();
     await user.click(toggle);
     expect(props.onSettingsChange).toHaveBeenCalledWith({ putAwayThreadsWhenDone: false });
   });
 
-  it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
+  it("starts the merge rule on and the closed and keep-open rules off, and turning one off saves only that rule", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
+    expect(screen.getByRole("switch", { name: "When its pull request merges" })).toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "When its pull request closes without merging" }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Keep threads that have an open pull request" }),
+    ).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "When its pull request merges" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({
+      threadSettleRules: { afterInactiveDays: 7, whenPullRequestMerges: false },
+    });
+  });
+
+  it("settles quiet threads after a week on a new store and lets the person pick another window or Off", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings();
+    const select = screen.getByRole("combobox", { name: "Settle after no activity" });
+    expect(select).toHaveTextContent("After 7 days");
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "After 14 days" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({
+      threadSettleRules: { afterInactiveDays: 14 },
+    });
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "Off" }));
+    expect(props.onSettingsChange).toHaveBeenLastCalledWith({ threadSettleRules: {} });
+  });
+
+  it("holds every compaction rule on the Compaction page, and none on General or Providers & Models", () => {
+    const { unmount } = renderSettings(COMPACTION_PAGE);
+    const page = screen.getByRole("region", { name: "Compaction" });
+    for (const name of [
+      "Compact Octant threads",
+      "Compact runtime threads",
+      "Compact quiet threads",
+      "Claude threads after the cache expires",
+      "Compact near a usage limit",
+    ]) {
+      expect(within(page).getByRole("combobox", { name })).toBeVisible();
+    }
+    for (const name of ["Claude threads between scheduled runs", "Background compaction"]) {
+      expect(within(page).getByRole("switch", { name })).toBeVisible();
+    }
+    expect(
+      within(page)
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "When the window fills",
+      "When a thread goes quiet",
+      "Near a usage limit",
+      "Background compaction",
+    ]);
+    unmount();
+    renderSettings();
+    expect(screen.queryByRole("combobox", { name: "Compact quiet threads" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Background compaction" })).toBeNull();
+  });
+
+  it("saves an account's own choice, shows it on the account, and goes back to the default", async () => {
+    const user = userEvent.setup();
+    const claude = {
+      id: "71000000-0000-4000-8000-000000000001",
+      driverKind: "claude",
+      displayName: "Claude work",
+      enabled: true,
+    };
+    const codex = {
+      id: "71000000-0000-4000-8000-000000000002",
+      driverKind: "codex",
+      displayName: "Codex",
+      enabled: true,
+    };
+    const image = {
+      id: "71000000-0000-4000-8000-000000000003",
+      driverKind: "openai-image",
+      displayName: "Images",
+      enabled: true,
+    };
+    const providerController = {
+      ...providerControllerFixture(),
+      instances: [claude, codex, image],
+      observedByInstance: new Map([
+        [codex.id, { capabilities: { backgroundCompaction: "supported" } }],
+      ]),
+    } as never;
+    const settings = {
+      ...defaultShellSettings(),
+      accountCompaction: { [codex.id]: { autoCompactIdleMinutes: 60 } },
+    } as never;
+    const { props } = renderSettings({ ...COMPACTION_PAGE, providerController, settings });
+
+    const accounts = screen.getByRole("region", { name: "Each account" });
+    // An account that cannot compact (an image profile) is not offered.
+    expect(within(accounts).queryByText("Images")).toBeNull();
+    expect(within(accounts).getByRole("group", { name: "Codex setting" })).toHaveTextContent(
+      "1 own choice",
+    );
+    const claudeRow = within(accounts).getByRole("group", { name: "Claude work setting" });
+    expect(claudeRow).toHaveTextContent("Uses the defaults");
+
+    await user.click(within(claudeRow).getByRole("button", { name: "Claude work" }));
+    // Only the rules that apply to Claude Code: no Octant-kept share, no
+    // background switch its runtime does not take.
+    expect(
+      within(claudeRow)
+        .getAllByRole("combobox")
+        .map((select) => select.getAttribute("aria-label")),
+    ).toEqual([
+      "When the window fills for Claude work",
+      "When a thread goes quiet for Claude work",
+      "After the cache expires for Claude work",
+      "Between scheduled runs for Claude work",
+      "Near a usage limit for Claude work",
+    ]);
+    const quiet = within(claudeRow).getByRole("combobox", {
+      name: "When a thread goes quiet for Claude work",
+    });
+    expect(quiet).toHaveTextContent("Use default (Never)");
+    await user.click(quiet);
+    await user.click(await screen.findByRole("option", { name: "After 15 minutes" }));
+    expect(props.onSettingsChange).toHaveBeenLastCalledWith({
+      accountCompaction: {
+        [codex.id]: { autoCompactIdleMinutes: 60 },
+        [claude.id]: { autoCompactIdleMinutes: 15 },
+      },
+    });
+
+    const codexRow = within(accounts).getByRole("group", { name: "Codex setting" });
+    await user.click(within(codexRow).getByRole("button", { name: "Codex" }));
+    const codexQuiet = within(codexRow).getByRole("combobox", {
+      name: "When a thread goes quiet for Codex",
+    });
+    expect(codexQuiet).toHaveTextContent("After 1 hour");
+    expect(
+      within(codexRow).getByRole("combobox", { name: "Background compaction for Codex" }),
+    ).toHaveTextContent("Use default (Off)");
+    await user.click(codexQuiet);
+    await user.click(await screen.findByRole("option", { name: "Use default (Never)" }));
+    expect(props.onSettingsChange).toHaveBeenLastCalledWith({ accountCompaction: {} });
+  });
+
+  it("offers Background compaction to an account whose conversation Octant keeps", async () => {
+    const user = userEvent.setup();
+    // A model endpoint reports no runtime background preparation: Octant
+    // prepares its threads' summaries itself.
+    const endpoint = {
+      id: "71000000-0000-4000-8000-000000000004",
+      driverKind: "openai-compatible",
+      displayName: "Endpoint",
+      enabled: true,
+    };
+    const providerController = {
+      ...providerControllerFixture(),
+      instances: [endpoint],
+      observedByInstance: new Map([
+        [endpoint.id, { capabilities: { backgroundCompaction: "unsupported" } }],
+      ]),
+    } as never;
+    renderSettings({ ...COMPACTION_PAGE, providerController });
+
+    const accounts = screen.getByRole("region", { name: "Each account" });
+    const row = within(accounts).getByRole("group", { name: "Endpoint setting" });
+    await user.click(within(row).getByRole("button", { name: "Endpoint" }));
+    expect(
+      within(row)
+        .getAllByRole("combobox")
+        .map((select) => select.getAttribute("aria-label")),
+    ).toEqual([
+      "When the window fills for Endpoint",
+      "When a thread goes quiet for Endpoint",
+      "Near a usage limit for Endpoint",
+      "Background compaction for Endpoint",
+    ]);
+  });
+
+  it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings(COMPACTION_PAGE);
     const octant = screen.getByRole("combobox", { name: "Compact Octant threads" });
     const runtime = screen.getByRole("combobox", { name: "Compact runtime threads" });
     expect(octant).toHaveTextContent("At 85% full");
@@ -304,9 +485,46 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactOctantWindowPercent: null });
   });
 
+  it("shows each Claude account's own compaction settings under the runtime share", async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      ...COMPACTION_PAGE,
+      extensionClient: {
+        runtimeCompactionDefaults: async () => ({
+          claude: { autoCompact: true },
+          claudeAccounts: [
+            {
+              providerInstanceId: "71000000-0000-4000-8000-000000000001",
+              name: "Personal",
+              autoCompact: false,
+              idleCompaction: false,
+            },
+            {
+              providerInstanceId: "71000000-0000-4000-8000-000000000002",
+              name: "Work",
+              autoCompact: true,
+              autoCompactWindow: 180_000,
+              modelWindows: [{ model: "claude-opus-4-6", window: 233_000 }],
+              backgroundSummary: false,
+            },
+          ],
+          codex: {},
+        }),
+      } as never,
+    });
+
+    await user.click(screen.getByLabelText("More about Compact runtime threads"));
+
+    expect(
+      await screen.findByText(
+        /Your own settings: Personal has auto-compact off, idle compaction off; Work compacts by itself at 147K, claude-opus-4-6 at 200K, background summary off; Codex at its model's own limit\./,
+      ),
+    ).toBeVisible();
+  });
+
   it("leaves quiet threads alone by default and compacts them after the time the person picks", async () => {
     const user = userEvent.setup();
-    const { props } = renderSettings();
+    const { props } = renderSettings(COMPACTION_PAGE);
     const idle = screen.getByRole("combobox", { name: "Compact quiet threads" });
     expect(idle).toHaveTextContent("Never");
     await user.click(idle);
@@ -314,14 +532,48 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactIdleMinutes: 30 });
   });
 
+  it("offers to compact a Claude thread when the person returns by default, and saves the choice they pick", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings(COMPACTION_PAGE);
+    const rule = screen.getByRole("combobox", { name: "Claude threads after the cache expires" });
+    expect(rule).toHaveTextContent("When you return");
+    await user.click(rule);
+    await user.click(await screen.findByRole("option", { name: "Before the cache expires" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({
+      claudeQuietCompaction: "before-cache-expiry",
+    });
+    await user.click(rule);
+    await user.click(await screen.findByRole("option", { name: "Never" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeQuietCompaction: "never" });
+  });
+
+  it("shows an older record's Before cache expiry switch as that choice", () => {
+    renderSettings({
+      ...COMPACTION_PAGE,
+      settings: { ...defaultShellSettings(), claudeCacheCompaction: true },
+    });
+    expect(
+      screen.getByRole("combobox", { name: "Claude threads after the cache expires" }),
+    ).toHaveTextContent("Before the cache expires");
+  });
+
   it("leaves the limit rule off by default and turns it on at the share the person picks", async () => {
     const user = userEvent.setup();
-    const { props } = renderSettings();
+    const { props } = renderSettings(COMPACTION_PAGE);
     const limit = screen.getByRole("combobox", { name: "Compact near a usage limit" });
     expect(limit).toHaveTextContent("Never");
     await user.click(limit);
     await user.click(await screen.findByRole("option", { name: "At 90% used" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactLimitPercent: 90 });
+  });
+
+  it("leaves background compaction off by default and saves it when switched on", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings(COMPACTION_PAGE);
+    const background = screen.getByRole("switch", { name: "Background compaction" });
+    expect(background).not.toBeChecked();
+    await user.click(background);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ backgroundCompaction: true });
   });
 
   it("presents one section at a time, defaulting to General", () => {
@@ -400,22 +652,14 @@ describe("SettingsView", () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it("closes from its own corner when it floats over the app, and offers no way back to a place the person never left", async () => {
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    renderSettings({ onBack, presentation: "sheet" });
-
-    expect(screen.queryByRole("button", { name: "Back to app" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
-
-    expect(onBack).toHaveBeenCalledOnce();
-  });
-
-  it("keeps Back to app in a narrow sheet, where the sheet fills the window", () => {
-    renderSettings({ isNarrow: true, onBack: vi.fn(), presentation: "sheet" });
-
-    expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Close Settings" })).toBeNull();
+  it("keeps the selected section when the full page narrows and widens", async () => {
+    const { props, rerender } = renderSettings({ onBack: vi.fn() });
+    navigateTo("Appearance");
+    for (const isNarrow of [true, false]) {
+      rerender(<SettingsView {...props} isNarrow={isNarrow} />);
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
+    }
   });
 
   it("marks the active section in the navigator and switches on click", () => {
@@ -696,20 +940,20 @@ describe("SettingsView", () => {
     expect(search).toHaveFocus();
   });
 
-  it("clears the search on Escape without letting Escape close the Settings sheet", async () => {
+  it("clears the search on Escape without letting Escape leave Settings", async () => {
     const user = userEvent.setup();
     const { onSearchChange } = renderSettingsWithSearch("mode");
-    // The sheet dismisses on a document-level Escape, as Base UI's dialog does.
-    const sheetDismiss = vi.fn();
+    // The page closes on a document-level Escape, as Base UI's dialog does.
+    const pageDismiss = vi.fn();
     const onDocumentKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") sheetDismiss();
+      if (event.key === "Escape") pageDismiss();
     };
     document.addEventListener("keydown", onDocumentKeyDown);
     try {
       await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
       await user.keyboard("{Escape}");
       expect(onSearchChange).toHaveBeenLastCalledWith("");
-      expect(sheetDismiss).not.toHaveBeenCalled();
+      expect(pageDismiss).not.toHaveBeenCalled();
     } finally {
       document.removeEventListener("keydown", onDocumentKeyDown);
     }
@@ -1006,7 +1250,7 @@ describe("SettingsView", () => {
     await waitFor(() => expect(discoveryController.scan).toHaveBeenCalledTimes(1));
   });
 
-  it("keeps Chrome and both cache rules off until the person picks them", async () => {
+  it("keeps Chrome off until the person picks it", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
       providerController: providerControllerFixture(),
@@ -1017,20 +1261,17 @@ describe("SettingsView", () => {
     expect(chrome).not.toBeChecked();
     await user.click(chrome);
     expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeChrome: true });
-    const picker = screen.getByRole("combobox", { name: "Compact Claude threads" });
-    expect(picker).toHaveTextContent("Off");
-    for (const [name, expiry, schedule] of [
-      ["Before cache expiry", true, false],
-      ["Between scheduled runs", false, true],
-      ["Both", true, true],
-    ] as const) {
-      await user.click(picker);
-      await user.click(await screen.findByRole("option", { name }));
-      expect(props.onSettingsChange).toHaveBeenCalledWith({
-        claudeCacheCompaction: expiry,
-        claudeScheduleCompaction: schedule,
-      });
-    }
+    // The scheduled-run rule moved to the Compaction page with every other rule.
+    expect(screen.queryByRole("combobox", { name: "Compact Claude threads" })).toBeNull();
+  });
+
+  it("keeps the scheduled-run cache rule off until the person turns it on", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings(COMPACTION_PAGE);
+    const rule = screen.getByRole("switch", { name: "Claude threads between scheduled runs" });
+    expect(rule).not.toBeChecked();
+    await user.click(rule);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeScheduleCompaction: true });
   });
 
   it("cuts a silent turn off after 30 minutes by default and saves the limit or Off the person picks", async () => {
@@ -1472,37 +1713,21 @@ describe("SettingsView", () => {
     expect(styles).toContain("@supports");
     expect(styles).toContain("not (backdrop-filter: blur(1px))");
     expect(styles).toContain("not (-webkit-backdrop-filter: blur(1px))");
-    // Settings reads the window's own surfaces, which turn opaque on the shell
-    // under reduced transparency; the narrow drawer's blur goes with them.
-    expect(styles).toMatch(
-      /\.shell--material-translucent \.settings-view__sidebar\s*\{[^}]*background:\s*var\(--octant-float-glass\);[^}]*backdrop-filter:\s*none;/s,
-    );
-    expect(styles).toMatch(
-      /@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\.shell--material-translucent \.settings-view__sidebar\s*\{\s*backdrop-filter:\s*none;/,
-    );
   });
 
-  it("wears the window's ground and sheet, under Glass too, rather than an opaque page", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\s+/g, " ");
-
+  it("keeps the page on the opaque workspace base at both widths, including under Glass", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8").replace(
+      /\s+/g,
+      " ",
+    );
     expect(styles).toContain(
-      ".settings-view:not(.settings-view--narrow), .shell--material-translucent .settings-view:not(.settings-view--narrow) { background: var(--octant-window-surface); }",
+      ".settings-view:not(.settings-view--narrow) { background: var(--octant-panel-opaque, var(--octant-workspace-base));",
     );
-    // The page is the colour of the window's own sheet, one step over the ground
-    // it shares with it; the plain workspace colour is hardly off that ground.
-    expect(styles).toMatch(
-      /\.settings-view:not\(\.settings-view--narrow\) > \.settings-view__workspace \{[^}]*background: var\(--octant-panel-opaque\);/,
-    );
-    // The narrow page and its header lie on the stage rather than painting the
-    // page colour.
     expect(styles).toContain(
-      ".shell--material-translucent :is(.settings-view__workspace, .settings-view__mobile-header) { background: transparent; }",
+      ".octant-page .settings-view--narrow :is(.settings-view__workspace, .settings-view__mobile-header) { background: var(--octant-panel-opaque);",
     );
-    // A section card is a 2% wash of ink over the sheet, not a mix into the page.
-    expect(styles).toMatch(
-      /\.shell--material-translucent \.settings-view \{ --oct-settings-card-fill: color-mix\(in srgb, var\(--octant-text-strong\) 2%, transparent\); \}/,
+    expect(styles).toContain(
+      "--oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);",
     );
   });
 
@@ -1665,10 +1890,20 @@ describe("SettingsView", () => {
     );
   });
 
-  it("keeps sentence-case navigation groups visible inside the narrow drawer", () => {
+  it("keeps navigation groups visible and the narrow drawer clear of native window controls", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
     expect(styles).toMatch(/\.settings-view__drawer \.setnav-section\s*\{[^}]*display:\s*block/);
+    expect(styles).toMatch(
+      /html\[data-octant-native-host="true"\] \.octant-dialog__popup\.settings-view__drawer\s*\{[^}]*top:\s*var\(--oct-toolbar-h\)/,
+    );
+  });
+
+  it("opens a section directly from filtered navigation", () => {
+    const { onSearchChange } = renderSettingsWithSearch("dark mode");
+    navigateTo("Appearance");
+    expect(onSearchChange).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
   });
 
   it("keeps search and the existing mode-switcher mutation wired", async () => {
@@ -3031,7 +3266,6 @@ describe("SettingsView", () => {
       "Updates",
       "Files",
       "Threads",
-      "Compaction",
       "Desktop notifications",
       "Phone notifications",
       "Automation notifications",
@@ -3050,6 +3284,78 @@ describe("SettingsView", () => {
     // Appearance kept three sections when Background and Text left it.
     navigateTo("Appearance");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
+  });
+
+  it("moves whole section links into More and keeps them reachable by keyboard as the page resizes", async () => {
+    const user = userEvent.setup();
+    const resize = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(readonly changed: () => void) {}
+        observe(node: Element) {
+          resize.set(node, this.changed);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    try {
+      renderSettings();
+      const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+      const list = outline.getByRole("list");
+      const links = outline.getAllByRole("link");
+      const desktop = outline.getByRole("link", { name: "Desktop notifications" });
+      const target = document.getElementById(desktop.getAttribute("href")?.slice(1) ?? "");
+      if (!target) throw new Error("Missing notification section");
+      target.scrollIntoView = vi.fn();
+      const width = vi.spyOn(list, "getBoundingClientRect");
+      const gap = 4;
+      const chip = 96;
+      const trigger = 64;
+      list.style.columnGap = `${gap}px`;
+      for (const item of list.children) {
+        vi.spyOn(item, "getBoundingClientRect").mockReturnValue(
+          new DOMRect(0, 0, item.querySelector("button") ? trigger : chip, 24),
+        );
+      }
+      // Leave exactly enough room for More before Desktop notifications.
+      const visible = links.indexOf(desktop);
+      desktop.focus();
+      width.mockReturnValue(new DOMRect(0, 0, visible * (chip + gap) + trigger, 28));
+      act(() => resize.get(list)?.());
+      expect(outline.getAllByRole("link")).toEqual(links.slice(0, visible));
+      const more = outline.getByRole("button", { name: "More sections" });
+      expect(more).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      const menu = within(await screen.findByRole("menu", { name: "More sections" }));
+      expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(
+        links.slice(visible).map((link) => link.textContent),
+      );
+      const item = menu.getByRole("menuitem", { name: "Desktop notifications" });
+      expect(item).toHaveAttribute("href", `#${target.id}`);
+      await waitFor(() => expect(item).toHaveFocus());
+      await user.keyboard("{Enter}");
+      expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+      await waitFor(() => expect(more).toHaveFocus());
+      await user.keyboard("{Enter}{Escape}");
+      await waitFor(() => expect(more).toHaveFocus());
+      expect(more).toHaveAttribute("aria-expanded", "false");
+
+      // Resizing an open menu must not leave focus on a vanished control.
+      await user.keyboard("{ArrowUp}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Automation notifications" })).toHaveFocus(),
+      );
+      width.mockReturnValue(new DOMRect(0, 0, links.length * (chip + gap) - gap, 28));
+      act(() => resize.get(list)?.());
+      await waitFor(() => expect(screen.queryByRole("menu", { name: "More sections" })).toBeNull());
+      expect(outline.queryByRole("button", { name: "More sections" })).toBeNull();
+      expect(outline.getAllByRole("link")).toEqual(links);
+      expect(outline.getByRole("link", { name: "Automation notifications" })).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps search in view, focuses it from Cmd+F, and opens the top result with Enter", async () => {

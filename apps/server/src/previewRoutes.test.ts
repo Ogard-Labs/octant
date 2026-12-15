@@ -117,7 +117,6 @@ describe("Preview routes", () => {
   let route: ReturnType<typeof createRoute>;
 
   beforeEach(() => {
-    // A Project root is canonical, and macOS reaches its temporary folder through a link.
     root = realpathSync(mkdtempSync(join(tmpdir(), "preview-routes-")));
     records = new Map([["opaque-token-1", { relativePath: "notes.md", displayName: "notes.md" }]]);
     writeFileSync(join(root, "notes.md"), "# Title\nbody line\n");
@@ -361,7 +360,7 @@ describe("Preview routes", () => {
   });
 
   it("authorizes a thread-bound Code target only for the active Code thread", async () => {
-    const codeRoot = mkdtempSync(join(tmpdir(), "preview-code-routes-"));
+    const codeRoot = realpathSync(mkdtempSync(join(tmpdir(), "preview-code-routes-")));
     writeFileSync(join(codeRoot, "notes.md"), "# Code\n");
     const codeRecords = new Map([
       ["opaque-token-1", { relativePath: "notes.md", displayName: "notes.md" }],

@@ -1,5 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { EventActor } from "@octant/contracts";
+import { decodeComputerLinkCommand, type EventActor } from "@octant/contracts";
+import { parseRemoteSiblingThreadReference } from "@octant/domain";
+import type { DirectComputerLinks } from "../hub/directComputerLinks";
+import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
+import type { SharedPullRequests } from "../hub/sharedPullRequests";
 import {
   isDeviceAccessLevel,
   type DeviceAccessLevel,
@@ -102,6 +106,9 @@ export interface LocalDeviceAdministrationPort {
 }
 
 export interface LocalDeviceAdministrationRouteOptions {
+  readonly computerLinks?: Pick<DirectComputerLinks, "inventory" | "change" | "outgoing">;
+  readonly peerThreads?: Pick<RemoteThreadsPort, "list" | "read">;
+  readonly sharedPullRequests?: Pick<SharedPullRequests, "scope" | "execute">;
   readonly desktopBridgeSecret: string | undefined;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly control:
@@ -113,6 +120,7 @@ export interface LocalDeviceAdministrationRouteOptions {
 }
 
 const ROUTES = {
+  computerLinks: "/api/desktop/remote/devices/computer-links",
   tickets: "/api/desktop/remote/pairing-tickets",
   pending: "/api/desktop/remote/pairing-requests",
   approve: "/api/desktop/remote/pairing-requests/approve",
@@ -210,7 +218,10 @@ export function createLocalDeviceAdministrationRouteHandler(
         request: context?.abortSignal,
       };
     } else {
-      if (options.desktopBridgeSecret === undefined || control === undefined) {
+      if (
+        options.desktopBridgeSecret === undefined ||
+        (control === undefined && route !== ROUTES.computerLinks)
+      ) {
         return failure("unavailable", 503);
       }
       if (
@@ -239,6 +250,110 @@ export function createLocalDeviceAdministrationRouteHandler(
     const changedBy = asking?.actor ?? eventActorForPrincipal(undefined);
     const askingRequest = asking?.request === undefined ? {} : { askingRequest: asking.request };
 
+    if (route === ROUTES.computerLinks) {
+      const links = options.computerLinks;
+      if (!links) return failure("unavailable", 503);
+      const current = () => {
+        if (request.signal.aborted) return false;
+        if (asking)
+          return (
+            control !== undefined &&
+            !control.remoteAccessPaused() &&
+            asking.request?.aborted === false &&
+            control.deviceAccessLevel(asking.deviceId) === "full"
+          );
+        try {
+          options.windowAuthorityStore.authenticate(
+            request.headers.get("x-octant-window-capability") ?? "",
+            now(),
+          );
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      if (!current()) return failure("unauthorized", 401);
+      if (
+        request.method !== "POST" ||
+        request.headers.get("content-type")?.split(";", 1)[0]?.trim() !== "application/json"
+      )
+        return failure("invalid", 400);
+      const decoded = await readJson(request, maxBody);
+      if (decoded.kind !== "ok")
+        return failure("invalid", decoded.kind === "too-large" ? 413 : 400);
+      let command;
+      try {
+        command = decodeComputerLinkCommand(decoded.value);
+      } catch {
+        return failure("invalid", 400);
+      }
+      if (command.kind === "inspect")
+        return Response.json(
+          links.inventory(
+            command.includeRoutes === true,
+            command.includeRouteStatus === true,
+            !asking && command.includeRouteStatus === true,
+          ),
+        );
+      if (command.kind === "list-threads" || command.kind === "read-thread") {
+        // A paired device must connect to the computer it wants to read directly.
+        if (asking) return failure("unauthorized", 401);
+        const threads = options.peerThreads;
+        if (!control || !threads) return failure("unavailable", 503);
+        const { id, expectedVersion } = command;
+        const allowed = () =>
+          current() && !control.remoteAccessPaused() && links.outgoing(id, expectedVersion);
+        if (!allowed()) return failure("unauthorized", 401);
+        if (command.kind === "list-threads") {
+          const result = await threads.list(id);
+          if (!allowed()) return failure("unauthorized", 401);
+          if (result.status !== "listed") return failure("unavailable", 503);
+          return Response.json({
+            truncated: result.response.truncated,
+            threads: result.response.threads.map(
+              ({ reference, title, state, stateChangedAt, kind, projectTitle }) => ({
+                reference,
+                title,
+                state,
+                stateChangedAt,
+                kind,
+                projectTitle,
+              }),
+            ),
+          });
+        }
+        const target = parseRemoteSiblingThreadReference(command.reference);
+        if (!target || target.memberId !== id) return failure("invalid", 400);
+        const result = await threads.read(id, target.projectId, target.threadId);
+        if (!allowed()) return failure("unauthorized", 401);
+        return result.status === "read"
+          ? Response.json(result.response)
+          : failure("unavailable", 503);
+      }
+      if (command.kind === "pull-request-scope") {
+        const scope = await options.sharedPullRequests?.scope(command.projectId, request.signal);
+        if (!current()) return failure("unauthorized", 401);
+        return scope ? Response.json(scope) : failure("unavailable", 503);
+      }
+      if (command.kind === "pull-request") {
+        // Only an owned desktop window can ask its host to contact a peer.
+        if (asking || !current()) return failure("unauthorized", 401);
+        if (!control || control.remoteAccessPaused() || !options.sharedPullRequests)
+          return failure("unavailable", 503);
+        const result = await options.sharedPullRequests.execute(
+          command,
+          request.signal,
+          () => current() && !control.remoteAccessPaused(),
+        );
+        return Response.json(result);
+      }
+      if (command.kind === "ssh-route" && asking) return failure("unauthorized", 401);
+      if (command.kind !== "revoke" && (!control || control.remoteAccessPaused()))
+        return failure("unavailable", 503);
+      const result = await links.change(command, changedBy, current);
+      return Response.json(result, { status: result.status === "saved" ? 200 : 409 });
+    }
+    if (!control) return failure("unavailable", 503);
     if (route === ROUTES.pending) {
       if (request.method !== "GET") return failure("invalid", 400);
       return Response.json({ pending: control.listPendingPairings().map(toPending) });

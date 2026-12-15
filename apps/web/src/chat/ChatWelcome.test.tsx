@@ -367,7 +367,7 @@ describe("ChatWelcome", () => {
     await user.click(
       await screen.findByRole("button", { name: "Add attachment or thread action" }),
     );
-    expect(await screen.findByRole("menuitem", { name: "Stash draft" })).toHaveAttribute(
+    expect(await screen.findByRole("menuitem", { name: "Save draft" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -380,7 +380,7 @@ describe("ChatWelcome", () => {
       ).toHaveLength(1),
     );
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
-    expect(await screen.findByRole("menuitem", { name: "Stash draft" })).not.toHaveAttribute(
+    expect(await screen.findByRole("menuitem", { name: "Save draft" })).not.toHaveAttribute(
       "aria-disabled",
       "true",
     );

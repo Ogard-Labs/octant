@@ -870,11 +870,19 @@ export function useShellController(options: ShellControllerOptions) {
     await enqueueMutation({ kind: "workspace", intent: { kind: "open-code-surface", tab } });
   }
 
-  async function openProject(projectId: ProjectId, mode: OctantMode, title: string): Promise<void> {
+  async function openProject(
+    projectId: ProjectId,
+    mode: OctantMode,
+    title: string,
+  ): Promise<boolean> {
     if (authoritative?.workspace.activeMode !== mode) {
-      await enqueueMutation({ kind: "workspace", intent: { kind: "set-mode", mode } });
+      const changed = await enqueueMutation({
+        kind: "workspace",
+        intent: { kind: "set-mode", mode },
+      });
+      if (!changed) return false;
     }
-    await enqueueMutation({
+    return enqueueMutation({
       kind: "workspace",
       intent: { kind: "open-project", projectId, mode, title },
     });
@@ -919,7 +927,10 @@ export function useShellController(options: ShellControllerOptions) {
   }
 
   function openSettings(deepLink?: SettingsDeepLink): Promise<void> {
-    if (deepLink !== undefined) setPendingSettingsDeepLink(deepLink);
+    if (deepLink !== undefined) {
+      setSettingsSearch("");
+      setPendingSettingsDeepLink(deepLink);
+    }
     setSettingsOpen(true);
     return Promise.resolve();
   }

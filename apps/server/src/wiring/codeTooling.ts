@@ -112,7 +112,7 @@ import {
   createCodeOperationApprovalRouteHandler,
   createDeviceCodeOperationApprovalRouteHandler,
 } from "../codeOperationApprovalRoutes";
-import { suggestProjectActions } from "../code/projectActionSuggestions";
+import { suggestProjectActions, suggestRepositoryConfig } from "../code/projectActionSuggestions";
 import { ProjectTerminalService } from "../code/projectTerminalService";
 import { resolvePrintedPathTarget } from "../code/printedPathTarget";
 import { workThreadStillHoldsShell } from "../work/workThreadShellHold";
@@ -176,6 +176,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "agentRunPersistence"
     | "codeSessionAuthority"
     | "windowAuthorityStore"
+    | "threadReadPositionService"
     | "onWindowRevoked"
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
@@ -698,6 +699,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               };
             },
             suggestActions: suggestProjectActions,
+            suggestRepository: suggestRepositoryConfig,
             serverProject: (projectId) => {
               const project = serverProjectStore.project(String(projectId));
               if (project === undefined) return undefined;
@@ -1300,6 +1302,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
+      readPositions: (mode) => deps.threadReadPositionService.positions(mode),
       answeredElsewhere: deps.answeredElsewhere,
       ...(deps.proposeFindingLesson === undefined
         ? {}

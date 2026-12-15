@@ -15,6 +15,7 @@ import {
   IPC_CHANNELS,
   OCTANT_ONLY_BRIDGE_MEMBERS,
   createHostBridge,
+  createPairedClientBridge,
   decodeInitialProjectTarget,
   decodeProjectWindowCapability,
   decodeWindowIdArgument,
@@ -27,6 +28,56 @@ const projectWindowCapability = "C".repeat(43);
 const projectId = "00000000-0000-4000-8000-000000000203";
 
 describe("desktop preload bridge", () => {
+  it("exposes pairing and a next-launch setting without local Project or host authority", async () => {
+    const invoke = vi.fn(async () => false);
+    const client = createPairedClientBridge({ invoke, on: vi.fn(), removeListener: vi.fn() });
+    expect(Object.keys(client).sort()).toEqual([
+      "answerPairedComputerRelaySigning",
+      "checkForAppUpdate",
+      "downloadAppUpdate",
+      "forgetPairedComputer",
+      "installAppUpdate",
+      "listPairedComputers",
+      "localEnvironment",
+      "pairWithPairingCode",
+      "replyFilesClose",
+      "requestPairedComputer",
+      "setAppUpdateRing",
+      "setAutomaticAppUpdateChecks",
+      "setPairedComputerRelay",
+      "setPairedComputerRouteOrder",
+      "settlePairedComputer",
+      "subscribeAppUpdateState",
+      "subscribeFilesCloseRequest",
+    ]);
+    expect(await client.localEnvironment(false)).toBe(false);
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.localEnvironment, false);
+  });
+  it("shows a computer's route order and lets an owned window change only the order", async () => {
+    const origin = "https://100.100.2.3:8443";
+    const lan = "https://192.168.1.2:8443";
+    const computer = {
+      origin,
+      displayName: "Studio",
+      routeOrder: [lan, origin],
+      manualRouteOrder: false,
+      offlineRoutes: [lan],
+    };
+    const invoke = vi.fn(async (channel: string) =>
+      channel === IPC_CHANNELS.pairedComputerList ? [computer] : true,
+    );
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+    expect(await bridge.listPairedComputers?.()).toEqual([computer]);
+    expect(await bridge.setPairedComputerRouteOrder?.(origin, [origin, lan])).toBe(true);
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerRouteOrder, origin, [
+      origin,
+      lan,
+    ]);
+  });
+
   it("passes only the archive ticket to the native download channel", async () => {
     const invoke = vi.fn(async () => true);
     const bridge = createHostBridge(
@@ -991,6 +1042,7 @@ describe("desktop preload bridge", () => {
       "listPairedComputers",
       "listProviderApiKeys",
       "listRemotePairingRequests",
+      "localEnvironment",
       "maximizeOrRestore",
       "minimize",
       "mintRemotePairingTicket",
@@ -1050,6 +1102,7 @@ describe("desktop preload bridge", () => {
       "selectBrowserSurfacePoint",
       "selectLocalPluginFolder",
       "selectProjectRoot",
+      "selectProjectRoots",
       "selectRuntimeBinary",
       "selectSkillFolder",
       "selectWorktreeFolder",
@@ -1062,6 +1115,7 @@ describe("desktop preload bridge", () => {
       "setManagedToolAutomaticUpdates",
       "setMenuBarOpenThread",
       "setPairedComputerRelay",
+      "setPairedComputerRouteOrder",
       "setProviderCredential",
       "setQuitShortcutSecondPress",
       "setRemoteAccessPaused",
@@ -1096,6 +1150,7 @@ describe("desktop preload bridge", () => {
       "undoAccessChangeNotice",
       "updateBrowserSurfaceBounds",
       "updateCodeOperationApprovalAnchor",
+      "updateRemoteServerPreview",
       "windowChrome",
       "windowId",
       "zoomBrowserSurface",
@@ -1396,6 +1451,54 @@ describe("desktop preload bridge", () => {
     }
     invoke.mockResolvedValueOnce({ kind: "selected", receiptId, path: "/private/raw" });
     await expect(bridge.selectProjectRoot("work")).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it("asks for several folders on the same channel and passes on only their names and receipts", async () => {
+    const receiptId = "R".repeat(43);
+    const invoke = vi.fn().mockResolvedValue({
+      kind: "selected-several",
+      folders: [{ receiptId, displayName: "api" }],
+      unavailable: ["locked"],
+    });
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+
+    const selected = await bridge.selectProjectRoots("code");
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.selectProjectRoot, "code", "several");
+    expect(selected).toEqual({
+      kind: "selected-several",
+      folders: [{ receiptId, displayName: "api" }],
+      unavailable: ["locked"],
+    });
+    expect(Object.isFrozen(selected)).toBe(true);
+
+    for (const leaked of [
+      {
+        kind: "selected-several",
+        folders: [{ receiptId, displayName: "/private/api" }],
+        unavailable: [],
+      },
+      { kind: "selected-several", folders: [], unavailable: ["/private/locked"] },
+      {
+        kind: "selected-several",
+        folders: [{ receiptId, displayName: "api", path: "/x" }],
+        unavailable: [],
+      },
+    ]) {
+      invoke.mockResolvedValueOnce(leaked);
+      await expect(bridge.selectProjectRoots("code")).rejects.toBeInstanceOf(TypeError);
+    }
+
+    invoke.mockRejectedValueOnce(
+      new Error(
+        "Error invoking remote method 'octant:project:select-root': Error: Choose at most 64 folders at a time.",
+      ),
+    );
+    await expect(bridge.selectProjectRoots("code")).rejects.toThrow(
+      /^Choose at most 64 folders at a time\.$/,
+    );
   });
 
   it("restores allowlisted picker guidance across the IPC error boundary", async () => {

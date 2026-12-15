@@ -2,7 +2,98 @@
 
 [Architecture](../architecture.md#persistence) states the system boundary.
 
+## Personal thread ownership
+
+The latest `thread.personal-move@1` record projects ownership directly from
+the journal. Outgoing records use the source thread id on
+`personal-thread-move-out`. Incoming records use the unique move id on
+`personal-thread-move-in`. These streams are separate from historical moves.
+Only metadata and a digest enter the journal. Verified text waits under a
+new local content id in the receiving host's Chat content store, with no
+runnable thread. All move transitions use an outer transaction with SQLite
+`synchronous=FULL` or stronger, verified before the write and restored
+afterward. The private listener sends receipts after durable commit.
+
+1. Preparing blocks source mutations including late journal and queue writes.
+   Keep only a digest of the related source schedule revisions and armed
+   completion waits. Check it again before release, including after restart.
+   Also retain the reviewed presence of a running Project terminal.
+   The schedule and terminal checks stay local.
+   With untracked files the source records a digest of the ordered local
+   inventory and the selected positions. On retry, resolve positions only
+   after checking that digest. Neither file names nor file bodies enter
+   the journal. An older preparation without a selection cannot pick up
+   newly appearing files.
+   The destination records preparation with the staged text. A cancellation
+   records intent first, then waits for the destination's durable cancellation
+   and removal of staging. Expected versions exclude a delayed prepare reply.
+2. The source records release before asking the destination to activate.
+   From release onwards the source stays read-only even on timeout, restart
+   or revocation. A pending move must never be treated as safe to shut down.
+3. Activation commits the new thread, its outside-content mark, the receipt
+   and either staging removal (Chat) or history binding (Work and Code) together.
+   A Chat with text files stages each original once and binds its turn
+   references by position. Serialize activation for the destination thread
+   so an overlapping retry cannot purge the first import. Finalize files
+   under fresh local IDs before journaling the turns and file metadata.
+   Reused files belong to the thread with references on every sending turn.
+   When a Code move includes files or commits, staging holds the reviewed
+   history and file layers until the
+   destination verifies the restored worktree and index. The activation
+   transaction binds a conversation-only history record and discards staging.
+   The journal can record base, tip and count. Raw commits and file data
+   stay out of the journal and the provider history.
+   A retry of the same id returns the existing receipt. Only a matching receipt completes the source record.
+
+For an opted-in Code continuation, the activation transaction also records
+the initial thread version and managed checkout id. With selected new files,
+retain a digest of the expected destination inventory locally. Recheck it
+before reading untracked content for the first turn. Only fresh activation
+returns these to the confirming window. A separate, authorized turn records
+`moveContinuation` on its start. This consumes the single submission even
+if the host stops before recording a result. Neither operation replay nor
+restart recovery may launch that message again.
+
+For Work and Code the staged text becomes retained conversation history under the
+destination thread id. Its `thread.personal-history@1` record on
+`personal-thread-history` names the content id, digest and first-turn
+delivery state. Replay retains the read-only text after delivery while
+preventing repeated provider handoff. Purging that thread deletes the
+retained bytes.
+
+A signed [Git handover](code-worktrees.md#git-handover) records
+`thread.git-handover@1` in a separate `personal-git-handover` stream.
+The stable review ID binds the two hosts, receive grant revision, repository
+digest, commit and Plan restriction. The second event names the new thread
+and commits with its creation and purgeable history in one transaction.
+Neither note nor repository URL belongs in the journal. A repeated notice
+cannot reopen a continued handover or replace its origin.
+
 ## Persistence
+
+The latest `remote.computer-link-changed@1` event in each
+`direct-computer-link` stream is this host's decision for one other host.
+The stream key is the peer's host ID. Check its expected version on each
+change. Keep public endpoint identity, the local identity binding, scope,
+expiry and actor. A null grant ends access and prevents an earlier grant
+from returning on replay. Rebuild the in-memory index from journal heads and
+check the current key and time before using any entry. As with other remote
+authority records, another host cannot import these decisions.
+
+The peer-keyed `direct-computer-link-routes` stream stores the grant
+version and ordered verified origins in `remote.computer-routes-ordered@1`.
+Null restores automatic order. Check both stream versions on change.
+Ordering cannot grant access, renew an idle deadline or invalidate a
+reviewed move. Carry a manual order into a new grant in the same transaction
+only while the prior grant is active and the identity, certificate and
+verified address set match. Replay ignores an order for any older grant.
+Dial results are ephemeral.
+
+The direct reminder sender keeps one replaceable cache row per owner
+in `direct_wake_report`. The link version, report ticket, opaque times,
+optional LAN hardware address, expiry and last wake packet time survive
+restart outside the event journal. Only a current grant can use the row.
+The owner rebuilds its private mapping from local routines on restart.
 
 The host records a Code Project's lasting conversation with
 `code.project-conversation-bound@1` on the Project-keyed
@@ -27,9 +118,9 @@ flowchart LR
 
 - **Store.** One SQLite file under `OCTANT_DATA_DIR` (default
   `~/Library/Application Support/Octant`), created with owner-only permissions.
-  A single narrow SQLite port has two adapters — `bun:sqlite` in production
-  and `better-sqlite3` for the Node portability smoke — that pass the same
-  conformance suite. Journal, migration, and projection code depend only on
+  A single narrow SQLite port has two adapters — `better-sqlite3` under the
+  packaged desktop's Node and `bun:sqlite` under the CLI and in development —
+  that pass the same conformance suite. Journal, migration, and projection code depend only on
   the port. Both adapters run the store in WAL mode with `synchronous = NORMAL`,
   a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`: a Chat reply's and a
   Code turn's streamed deltas batch into one journal commit per short burst (a
@@ -43,7 +134,15 @@ flowchart LR
   2–15 ms per append, dozens of times a second with concurrent turns; the
   local-first store accepts losing the newest seconds on power loss for that.
   The size limit truncates the WAL after a checkpoint instead of leaving it at
-  its largest size. A burst is also
+  its largest size. The host also keeps the query planner's statistics current
+  as the store grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
+  open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
+  both adapters bundle 3.54), every six hours while no turn streams, and once
+  after a bulk import, instead of only when a connection closes. Chat
+  navigation over 6,000 threads took a median 4.6 s on statistics gathered at
+  100 threads and 30 ms on fresh ones, and the read runs on the host's event
+  loop. Each pass is bounded by the limit and its duration reaches the
+  slow-statement log. A burst is also
   bounded in size (256 Ki characters of Code text, merged into one event; 64
   Chat deltas, each its own event), so no single commit, including the one
   that settles a Stop, grows with how fast the provider streams: an unbounded Chat burst under a flood held nearly 600 deltas and
@@ -99,15 +198,21 @@ flowchart LR
   dependency that runs the journal's schemas), the registry's event names and
   versions, and the schema head. A source run (no bundle) or an unreadable build
   has no identity: it neither reads nor writes a watermark and scans
-  everything, and a start that migrated computes nothing. The first start of
+  everything. A start that migrated scans everything too, and records the
+  watermark once that scan has proved the journal, under a fingerprint taken
+  after its migrations (maintainer decision, 2026-12-13): the start after an
+  update that migrated used to pay a second full scan. The first start of
   every new build therefore runs one full scan; hashing the bundle costs about
-  10 ms. The next start of the same build decodes only rows after the watermark,
-  and its status inspection walks only those rows for version gaps and stale
-  aggregate heads (every stored head must still name a journal row) and skips
-  SQLite's `integrity_check`, which runs on every full scan; a tail that looks
-  wrong falls back to the full inspection, and a refused start clears the
+  10 ms. A full-scan start checks SQLite with `quick_check` (maintainer
+  decision, 2026-12-13), which walks pages and records but does not compare
+  indexes with their tables; diagnostics with `fresh`, `db:verify`, and
+  `db:rebuild` run the full `integrity_check`. The next start of the same build
+  decodes only rows after the watermark, and its status inspection walks only
+  those rows for version gaps and stale aggregate heads (every stored head must
+  still name a journal row) and skips SQLite's integrity check; a tail that
+  looks wrong falls back to the full inspection, and a refused start clears the
   watermark. A different fingerprint, a
-  migration in the same start, a missing, malformed or too-high watermark, or
+  migration in the same start (which scans, then records the watermark again), a missing, malformed or too-high watermark, or
   any rewrite or delete of a journal row (a trigger clears it in the same
   transaction, so purge, compaction and host-identity rewrites are covered;
   nothing deletes at run time except a purge, an erase the person asks for, or
@@ -150,6 +255,22 @@ flowchart LR
   Automations are also in memory; the host rebuilds them with their own
   hydration after catch-up instead, which leaves them empty and reported
   unloaded rather than partial when it cannot finish (see the next item).
+- **Read positions** (maintainer decision, 2026-12-13). `thread.read-through@1`
+  and `thread.marked-unread@1` are journaled on the `thread-read-position`
+  aggregate keyed by the thread id, with the device or local person as actor.
+  The host holds moves in memory and journals at most one event per thread
+  every 5 s (`READ_POSITION_FLUSH_MS`), in one transaction per flush, and
+  flushes on a graceful stop, so a crash loses at most the last 5 s of read
+  moves. A client's own store still holds those. A Mark unread is held the same
+  way, shows on list reads at once, and is journaled after the held move it
+  follows, so a device that alternates reads and marks cannot append more than
+  one pair of events per thread per flush. A move that does not advance the position and clears no mark journals
+  nothing. The `thread-read-positions` projection is derived. A thread purge
+  removes the aggregate, and an import from another Octant host leaves
+  positions behind, since a position is a sequence of the host that kept it.
+  Rationale: this is the option the maintainer chose over a host store outside
+  the journal, because the journal stays authoritative and replay restores the
+  positions. The write load is bounded by the 5 s coalescing.
 - **Authoritative projections and derived views.** Every projection applies
   inside the append's transaction. A projection is authoritative unless it
   declares `derived`: a failure in an authoritative projection rolls the
@@ -166,9 +287,11 @@ flowchart LR
   still reports the store invalid, and `db:rebuild` replays it (authoritative
   projections first as one unit, then each derived view on its own, reporting
   any that still fail as `held` with exit code 1). An authoritative
-  projection may not depend on a derived one. Today only `diagnostics-exports`
-  is derived: its incidents are journaled beside failing turns, and the export
-  that reads them refuses when one is missing. Rationale: usage
+  projection may not depend on a derived one. The derived views are
+  `diagnostics-exports`, `activity-history`, `code-transcript-search`,
+  `thread-search` and `thread-read-positions`. Take the export: its incidents
+  are journaled beside failing turns, and the export that reads them refuses
+  when one is missing. Rationale: usage
   (`usage`, `code-usage`) feeds spend-ceiling admission and product feedback
   enforces its note limit and lifecycle from its rows, so both stay
   authoritative; cache and latency statistics live in process memory, not in
@@ -219,7 +342,21 @@ flowchart LR
 - **Migrations.** Ordered, forward-only, checksum-verified, applied in
   transactions before the server reports ready. A changed checksum or an
   unknown newer migration fails closed; a store backup is taken before a
-  migration runs. Restart integration tests prove replay per feature.
+  migration runs, and only then: a start with no pending migration takes none.
+  On macOS the pre-migration snapshot is a copy-on-write clone of the main file
+  (taken after a `wal_checkpoint(TRUNCATE)`) checked with `quick_check` plus the
+  migration-history and journal-head checks, which takes about constant time
+  (maintainer decision, 2026-12-13). The tradeoff: `VACUUM INTO` rebuilds
+  indexes, so a clone can carry index-to-table damage into a restore; the
+  snapshot is transient, retired after a successful upgrade, and used only to
+  undo an interrupted migration, and that restore still runs the full
+  `integrity_check`. The host clones only a volume `df -T apfs` lists, because
+  `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
+  and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
+  check. While a start runs, the host writes a start-progress record beside its
+  host-info receipt (phase, done of total, at most twice a second; see
+  [host lifecycle](host-lifecycle.md#quit-and-host-startup)). Restart
+  integration tests prove replay per feature.
 
 ## Diagnostics, recovery, and reads
 
@@ -237,7 +374,8 @@ flowchart LR
   [Debugger session rules](debugger.md#debugger-session-rules).
 - **Host health over time.** Once a minute the host samples its own process:
   resident and heap memory, event-loop stalls and slow database statements
-  since the previous sample (count and worst), the journal database's size
+  since the previous sample (count and worst), the milliseconds of stall
+  split into database, projection, collection and unattributed time, the journal database's size
   (its main file, not the write-ahead log),
   and each host latency measurement's count, p50, p95 and maximum over the
   minute, plus the process start, which marks restarts. Samples are numbers
@@ -249,7 +387,18 @@ flowchart LR
   `POST /api/usage/host-health` reads a span as minutes, or as hours when the
   minutes would exceed 2,016 points (asked for minutes over a longer span, it
   returns the newest 2,016); an hour sums its minutes' counts and keeps their
-  worst memory, stall, and latency. A paired device may read it like the usage reads. A restart is a process start inside the span that replaced an earlier process, judged against the last sample before the span
+  worst memory, stall, and latency. A paired device may read it like the usage reads. The stall split comes from a fixed
+  ring of recent synchronous spans (statements and projection applies over 5
+  ms, and collection pauses where the runtime reports them: Node, not Bun, so
+  there collection time stays unattributed). The split is taken just after
+  the late tick, once Node has delivered the stall's collection pauses, which
+  it reports two check phases after they end. Routes in flight, including one
+  still waiting on its response, are noted in
+  the host log and never counted as the cause, because a route is asynchronous.
+  The log line for a stall names the slowest statement shape and projection;
+  those names never enter a sample. Slow-request lines keep route words and
+  replace ids, long mixed-case tokens, and percent-encoded or dotted segments
+  with `:id`. A restart is a process start inside the span that replaced an earlier process, judged against the last sample before the span
   and read from the minutes before any roll-up, so restarts inside one hour all count.
   Pruning runs on a host's first sample and then hourly, so a host that
   restarts often still forgets samples past 14 days. It names nothing Project-scoped, so
@@ -813,9 +962,10 @@ ls-remote` against the thread's remote and the GitHub reads they already
   whole, and its window read starts from the newest turns without scanning the
   thread; a fork's earlier pages continue into its source at the fork point.
   The forward Code conversation read is unchanged for export, forks, hand-off,
-  mentions, and the CLI's live feed. The phone and the CLI open a Code thread
-  on its newest window without Load earlier, and read the tail of the forward
-  read from a host without the window route.
+  mentions, and the CLI's live feed. The phone opens a Chat, Work or Code
+  thread on its newest window with Load earlier, the CLI opens a Code thread
+  on its newest window without it, and both read the tail of the forward read
+  from a host without the window route.
   The older whole-transcript route answers with the newest 64 turns of a longer
   thread, oldest first; export and `#thread` mentions read the whole thread on
   the host. One post-commit Machine change feed invalidates mode
@@ -840,8 +990,7 @@ ls-remote` against the thread's remote and the GitHub reads they already
   as recovery. Hidden windows stop recovery timers. In-memory approval
   services publish both creation and settlement, including expiry and
   cancellation; the notice carries no approval body or authority. A notice
-  arriving during a read earns one trailing read. Consumers without the
-  Machine feed retain their bounded polling fallback. A running turn's start time and latest step (a tool name and one
+  arriving during a read earns one trailing read. Consumers without the Machine feed retain their bounded polling fallback. A device the host says acts as its own person (a phone or browser it paired at Full) may follow the same feed over the remote listener (maintainer decision, 2026-12-13). The frames stay metadata only (topics, sequence and epoch, never a thread, Project or body), so they say nothing its own list reads would not. The stream ends with the device session (a revoke, expiry or lock) and when the client leaves the foreground. A host holds at most eight remote followers and answers a ninth busy (503), so local windows keep their slots. Every other device session and every agent grant is refused (403) and keeps its bounded polling. A paired device re-reads a list at most once per five seconds per computer while notices keep coming; the first notice is read at once. No answer is compressed. A running turn's start time and latest step (a tool name and one
   redacted, truncated argument, or a wait on approval or an answer) ride on the
   same Chat, Work, and Code navigation rows as `executing`, optional and absent
   together outside a live turn. They are held in memory by one process-local

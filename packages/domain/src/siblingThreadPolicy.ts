@@ -14,7 +14,7 @@ import {
   MAX_SIBLING_THREAD_LIST_ROWS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
-  MAX_SIBLING_THREAD_WAIT_MS,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
   decodeProjectId,
   decodeRemoteSiblingThreadReference,
   decodeSiblingThreadId,
@@ -517,10 +517,18 @@ export function decideSiblingThreadCall(input: {
   return { status: "admitted" };
 }
 
-/** How long one `wait` blocks: the caller's timeout within the bound, or the default. */
-export function siblingThreadWaitMs(requested: number | undefined): number {
-  if (requested === undefined || !Number.isFinite(requested)) return DEFAULT_SIBLING_THREAD_WAIT_MS;
-  return Math.min(Math.max(Math.trunc(requested), 0), MAX_SIBLING_THREAD_WAIT_MS);
+/**
+ * How long one `wait` blocks: the caller's timeout, or the default, within the
+ * person's wait limit.
+ */
+export function siblingThreadWaitMs(
+  requested: number | undefined,
+  limitMs: number = DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
+): number {
+  if (requested === undefined || !Number.isFinite(requested)) {
+    return Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, limitMs);
+  }
+  return Math.min(Math.max(Math.trunc(requested), 0), limitMs);
 }
 
 /**
@@ -569,6 +577,7 @@ export function threadsToolOperations(input: {
    * its Project. The person is asked every time, at every level.
    */
   readonly worktreeMoveOffered?: boolean;
+  readonly moveRequestOffered?: boolean;
   /**
    * Whether the host exposes extended thread lifecycle, queue, search,
    * pending-request, transfer, attachment, and worktree inspection operations.
@@ -600,6 +609,7 @@ export function threadsToolOperations(input: {
   if (input.profileAllowsRead && input.extendedLifecycleOffered === true && input.mode === "code") {
     operations.push("worktree-status", "worktree-list");
   }
+  if (input.profileAllowsRead && input.moveRequestOffered) operations.push("move");
   const writingLevel = input.coordinatorLevel ?? input.posture;
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
     operations.push("send", "acknowledge", "receipts");

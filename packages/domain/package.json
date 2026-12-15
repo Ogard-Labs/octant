@@ -103,6 +103,7 @@
     "./work-research-policy": "./src/workResearchPolicy.ts",
     "./event-policy": "./src/eventPolicy.ts",
     "./thread-retention-policy": "./src/threadRetentionPolicy.ts",
+    "./thread-read-policy": "./src/threadReadPolicy.ts",
     "./thread-completion-policy": "./src/threadCompletionPolicy.ts",
     "./finished-receipt-policy": "./src/finishedReceiptPolicy.ts",
     "./replayable-run-case-policy": "./src/replayableRunCasePolicy.ts",

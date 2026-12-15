@@ -1,10 +1,13 @@
 import type {
   AutomationDefinition,
+  ClaudeQuietCompaction,
+  ContextSubjectRef,
   ContextCompactionRecord,
   ProviderInstance,
   ProviderInstanceId,
   TurnUsage,
 } from "@octant/contracts";
+import { resolveClaudeQuietCompaction } from "@octant/domain/context-compaction";
 
 export interface PromptCache {
   readonly providerInstanceId: ProviderInstanceId;
@@ -74,4 +77,43 @@ export function compactedSince(
   if (latest.status === "running") return true;
   const at = latest.status === "completed" ? latest.receipt.completedAt : latest.failedAt;
   return Date.parse(String(at)) >= endedAt;
+}
+
+/**
+ * Which of the two background cache rules run. "Before the cache expires" is
+ * one of three choices for a quiet Claude thread, so it runs only when the
+ * person chose it (or an older record's switch meant it); "Between scheduled
+ * runs" is its own switch.
+ */
+export function promptCacheRules(settings: {
+  readonly claudeQuietCompaction?: ClaudeQuietCompaction | undefined;
+  readonly claudeCacheCompaction?: boolean | undefined;
+  readonly claudeScheduleCompaction?: boolean | undefined;
+}): { readonly expiry: boolean; readonly schedule: boolean } {
+  return {
+    expiry: resolveClaudeQuietCompaction(settings) === "before-cache-expiry",
+    schedule: settings.claudeScheduleCompaction === true,
+  };
+}
+
+/**
+ * Each thread's last turn end and the prompt cache it left, kept in memory
+ * while this host runs, so a window can be offered to compact a thread whose
+ * cache has probably expired. A turn that left no cache forgets the thread:
+ * its deadline is no longer known.
+ */
+export class PromptCacheAfterLastTurn {
+  readonly #threads = new Map<string, { readonly endedAt: string; readonly cache: PromptCache }>();
+
+  turnEnded(subject: ContextSubjectRef, endedAt: string, cache: PromptCache | undefined): void {
+    const key = `${String(subject.aggregateType)}:${String(subject.aggregateId)}`;
+    if (cache === undefined) this.#threads.delete(key);
+    else this.#threads.set(key, { endedAt, cache });
+  }
+
+  read(
+    subject: ContextSubjectRef,
+  ): { readonly endedAt: string; readonly cache: PromptCache } | undefined {
+    return this.#threads.get(`${String(subject.aggregateType)}:${String(subject.aggregateId)}`);
+  }
 }

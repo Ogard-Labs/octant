@@ -1847,7 +1847,7 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
         readonly actsForAnotherComputer?: boolean;
       } = {},
     ) => {
-      const computers: Array<{ memberId: string; name: string }> = [];
+      const computers: Array<{ memberId: string; name: string; version?: number }> = [];
       const recorded: Array<{ readonly outcome: string; readonly memberId?: unknown }> = [];
       const delivered: string[] = [];
       const forgotten: string[] = [];
@@ -1929,6 +1929,30 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       expect(links.answer({ thread, requestId, answer: "linked", memberId: "nobody" })).toBe(
         "not-joined",
       );
+    });
+
+    it("only accepts a fresh direct approval of the computer the agent named", async () => {
+      const { computers, links, call, delivered } = world();
+      const studio = { memberId: LINKED, name: "Studio", version: 1 };
+      computers.push(studio);
+      await call({ ...linkInput, memberId: LINKED });
+      const requestId = links.shown(thread)?.requestId;
+      if (!requestId) throw Error("Missing link request.");
+      const answer = { thread, requestId, answer: "linked", memberId: LINKED } as const;
+      const other = { memberId: "60000000-0000-4000-8000-000000000002", name: "Other", version: 1 };
+      computers.push(other);
+      expect(links.shown(thread)?.joined).toEqual([]);
+      expect(links.answer({ ...answer, memberId: other.memberId })).toBe("not-joined");
+      expect(links.answer(answer)).toBe("not-joined");
+      computers[0] = { ...studio, version: 2 };
+      expect(links.shown(thread)?.joined).toEqual([{ memberId: LINKED, name: "Studio" }]);
+      computers.shift();
+      expect(links.answer(answer)).toBe("not-joined");
+      expect(delivered).toEqual([]);
+      computers.push({ ...studio, version: 4 });
+      expect(links.answer(answer)).toBe("answered");
+      expect(links.answer(answer)).toBe("no-such-request");
+      expect(delivered).toHaveLength(1);
     });
 
     it("the agent is told the computer and level the person chose, or that the person declined", async () => {

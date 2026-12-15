@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * What a Work or Code message sent while a turn runs does by default on this
+ * What a Chat, Work or Code message sent while a turn runs does by default on this
  * client: steer that turn where its runtime steers, or wait for the next turn
  * (thread-view.md, Message queue and Stop). It is this client's own preference,
  * never the host's; the host only learns, per message, that one waits.

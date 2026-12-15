@@ -3,6 +3,16 @@ import { mobileThreadShelf } from "./threadArrangement";
 
 export type InboxWorkSectionId = "attention" | "working" | "review" | "recent";
 
+/**
+ * A Code thread whose own lifecycle the host records as `waiting` or
+ * `interrupted` needs the person, as the desktop's sidebar counts it
+ * (`attention`). These are the host's lifecycle values, matched whole: the
+ * text of a status is never searched for words like "fail" or "error".
+ */
+export function lifecycleNeedsPerson(status: string): boolean {
+  return status === "waiting" || status === "interrupted";
+}
+
 function sectionFor(
   status: string,
   reviewState?: MobileInboxRow["reviewState"],
@@ -14,34 +24,9 @@ function sectionFor(
   if (live === "needs-input") return "attention";
   if (reviewState === "changes-requested") return "attention";
   if (live === "working") return "working";
+  if (lifecycleNeedsPerson(status)) return "attention";
   if (reviewState === "pending" || reviewState === "approved") return "review";
-  const lower = status.toLowerCase();
-  if (
-    lower.includes("wait") ||
-    lower.includes("approval") ||
-    lower.includes("fail") ||
-    lower.includes("error") ||
-    lower.includes("interrupt") ||
-    lower.includes("block")
-  ) {
-    return "attention";
-  }
-  if (lower.includes("run") || lower.includes("progress") || lower.includes("working")) {
-    return "working";
-  }
   return "recent";
-}
-
-export function inboxWorkStatus(
-  status: string,
-  reviewState?: MobileInboxRow["reviewState"],
-  live?: MobileInboxRow["live"],
-): string {
-  const section = sectionFor(status, reviewState, live);
-  if (section === "attention") return "Needs attention";
-  if (section === "working") return "Working";
-  if (section === "review") return "In review";
-  return "Recent";
 }
 
 export interface InboxStatusCounts {

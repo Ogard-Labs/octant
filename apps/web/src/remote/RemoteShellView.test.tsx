@@ -18,6 +18,8 @@ import {
   ORIGIN,
   TICKET_ID,
 } from "../../../../packages/client-runtime/src/remoteConnectionFixtures";
+import { continuationLink } from "../continuity/continuationLink";
+import { RemotePairingView } from "./RemotePairingView";
 import { RemoteShellView } from "./RemoteShellView";
 import { canvasFixture } from "../canvas/test-fixtures";
 
@@ -127,6 +129,10 @@ function answerProduct(
   return (input: ProductRequest): Response => {
     seen.push(input);
     const { method, path, body } = input;
+    // The feed is refused so the test counts how many streams a browser asks for.
+    if (method === "GET" && path === "/api/machine/changes") {
+      return Response.json({ category: "unauthorized" }, { status: 403 });
+    }
     if (withBoundProjects && method === "GET" && path === "/api/projects/bootstrap") {
       return Response.json({
         active: [
@@ -649,10 +655,98 @@ async function readyBridge(
     listenerTrust: PLATFORM_LISTENER_TRUST,
   });
   await waitUntil(() => bridge.getState().kind === "ready");
-  return { bridge, server };
+  return { bridge, server, pairingStore, deviceKeyId, deviceId };
 }
 
 describe("RemoteShellView", () => {
+  it("opens a moved thread only in a paired browser and preserves its read-only access", async () => {
+    const seen: ProductRequest[] = [];
+    const { bridge, server, pairingStore, deviceId, deviceKeyId } = await readyBridge(
+      seen,
+      false,
+      false,
+      false,
+      true,
+      "read-only",
+    );
+    bridge.disconnect();
+    await pairingStore.updateMetadata(deviceKeyId, {
+      deviceId,
+      credentialGeneration: 1,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    const url = continuationLink(ORIGIN, "chat", chatThreadId);
+    if (!url) throw new Error("No continuation link.");
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/" + new URL(url).search);
+    const other = createRemoteSessionBridge({
+      fetch: server.fetch,
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+    });
+    const saved = createRemoteSessionBridge({ fetch: server.fetch, deviceKeyStore: pairingStore });
+    try {
+      const unpaired = render(<RemotePairingView baseUrl={ORIGIN} sessionClient={other} />);
+      expect(
+        await screen.findByRole("heading", { name: "Pair this browser with Octant" }),
+      ).toBeVisible();
+      expect(seen).toEqual([]);
+      expect(screen.queryByText(chatThread.title)).toBeNull();
+      unpaired.unmount();
+      const paired = render(<RemotePairingView baseUrl={ORIGIN} sessionClient={saved} />);
+      try {
+        expect(
+          await screen.findByRole("region", { name: "Conversation" }, { timeout: 10000 }),
+        ).toBeVisible();
+        expect(
+          seen.some((r) => r.method === "GET" && r.path === "/api/chat/threads/" + chatThreadId),
+        ).toBe(true);
+        expect(screen.queryByRole("textbox", { name: /message/i })).toBeNull();
+        expect(seen.some((r) => r.path === "/api/chat/commands")).toBe(false);
+      } finally {
+        paired.unmount();
+      }
+    } finally {
+      window.history.replaceState(null, "", before);
+      other.disconnect();
+      saved.disconnect();
+    }
+  }, 20000);
+
+  it("opens the paired desktop workspace without browser management controls", async () => {
+    const { bridge } = await readyBridge();
+    const page = render(
+      <RemoteShellView pairedDesktop bridge={bridge} origin={ORIGIN} onReset={vi.fn()} />,
+    );
+    try {
+      expect(
+        await screen.findByRole("navigation", { name: "Chat thread list" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "End remote session" })).toBeNull();
+      expect(screen.queryByRole("note", { name: "Only on that computer" })).toBeNull();
+    } finally {
+      page.unmount();
+      bridge.disconnect();
+    }
+  });
+
+  it("opens an app's sign-in approval from the sign-in page's link, which stays at the web app's root", async () => {
+    // The packaged web app loads its scripts relative to the page, so only a
+    // link at the root reaches a page that runs.
+    globalThis.history.replaceState(null, "", "/?appSignIn=AAAAAAAAAAAAAAAAAAAAAA");
+    const { bridge } = await readyBridge();
+    const page = render(<RemoteShellView bridge={bridge} origin={ORIGIN} onReset={vi.fn()} />);
+    try {
+      // This fake host keeps no sign-ins, so the screen says the one named is not waiting.
+      expect(await screen.findByText("This sign-in is not waiting")).toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "Chat thread list" })).toBeNull();
+    } finally {
+      page.unmount();
+      bridge.disconnect();
+      globalThis.history.replaceState(null, "", "/");
+    }
+  });
+
   it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
     // A browser's fetch hides why it failed, so the transport stages read unknown.
     const bridge = createRemoteSessionBridge({
@@ -787,6 +881,34 @@ describe("RemoteShellView", () => {
       ),
     );
   });
+
+  it("opens one change feed for a browser the host's own person paired and none for a read-only browser", async () => {
+    const feedRequests = (seen: ProductRequest[]) =>
+      seen.filter((request) => request.path === "/api/machine/changes").length;
+
+    const person: ProductRequest[] = [];
+    const personBridge = (await readyBridge(person, false, true)).bridge;
+    const personView = render(<RemoteShellView bridge={personBridge} onReset={() => undefined} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Active work" }));
+    await screen.findByRole("region", { name: "Waiting (1)" }, { timeout: 10_000 });
+    await waitFor(() => expect(feedRequests(person)).toBe(1), { timeout: 10_000 });
+    // The workspace, active work and change notices share that one stream, and
+    // a refused one is not asked for again.
+    await new Promise((settle) => setTimeout(settle, 800));
+    expect(feedRequests(person)).toBe(1);
+    personView.unmount();
+
+    const restricted: ProductRequest[] = [];
+    const restrictedBridge = (
+      await readyBridge(restricted, false, false, false, false, "read-only")
+    ).bridge;
+    render(<RemoteShellView bridge={restrictedBridge} onReset={() => undefined} />);
+    await user.click(await screen.findByRole("button", { name: "Active work" }));
+    await screen.findByRole("region", { name: "Active work" });
+    await new Promise((settle) => setTimeout(settle, 800));
+    expect(feedRequests(restricted)).toBe(0);
+  }, 30_000);
 
   it("keeps the open thread's workspace mounted when active work opens it again", async () => {
     const user = userEvent.setup();

@@ -1,4 +1,5 @@
 import { dispatchNativeWindowRequest } from "../nativeWindowRequest";
+import { stallAttribution } from "../stallAttribution";
 import { observedRpcLatency, slowRequestRoute, withServerTiming } from "../latencyStatsProjection";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { compareRemoteForwardListToClassifier } from "../remoteForwardListClassifierGate";
@@ -68,6 +69,7 @@ export type RoutesDependencies = {
     | "shellRoutes"
     | "themeRoutes"
     | "threadFolderRoutes"
+    | "threadReadPositionRoutes"
   > &
   Pick<ShipWiring, "shipRoutes"> &
   Pick<
@@ -173,6 +175,7 @@ export type RoutesDependencies = {
     | "workOverviewRoutes"
     | "workPromotionRoutes"
     | "workRequestRoutes"
+    | "threadListRoutes"
     | "threadSearchRoutes"
     | "workThreadRoutes"
   > &
@@ -300,6 +303,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     syncedArtifactRoutes,
     themeRoutes,
     threadFolderRoutes,
+    threadReadPositionRoutes,
     threadCheckpointRoutes,
     threadExportRoutes,
     threadHandOffRoutes,
@@ -318,6 +322,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     workRequestRoutes,
     workResearchRoutes,
     workspacePresetRoutes,
+    threadListRoutes,
     threadSearchRoutes,
     workThreadRoutes,
     workTurnRoutes,
@@ -458,6 +463,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["work"], handle: workRequestRoutes },
     { segments: ["pending-requests"], handle: pendingRequestRoutes },
     { segments: ["fleet-activity"], handle: fleetActivityRoutes },
+    { segments: ["thread-list"], handle: threadListRoutes },
     { segments: ["active-work"], handle: activeWorkRoutes },
     { segments: ["theme"], handle: sidebarBackgroundRoutes },
     { segments: ["zen"], handle: zenBackgroundRoutes },
@@ -484,6 +490,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["diagnostics"], handle: diagnosticsExportRoutes },
     { segments: ["threads"], handle: threadExportRoutes },
     { segments: ["threads"], handle: threadHandOffRoutes },
+    { segments: ["threads"], handle: threadReadPositionRoutes },
     { segments: ["computer-use"], handle: computerUseRoutes },
     { segments: ["extensions"], handle: extensionRoutes },
     {
@@ -509,12 +516,24 @@ export function wireRoutes(deps: RoutesDependencies) {
     const measurement = observedRpcLatency(url.pathname);
     if (measurement === undefined) return dispatchProductRoutes(request, url.pathname);
     const startedAt = performance.now();
-    const response = await dispatchProductRoutes(request, url.pathname);
+    // Named as in flight from now, so a stall detected while the route waits
+    // on I/O lists it; its span is recorded when it answers.
+    const routeEnded = stallAttribution.routeStarted(
+      startedAt,
+      () => `${request.method} ${slowRequestRoute(url.pathname)}`,
+    );
+    let response: Response | undefined;
+    try {
+      response = await dispatchProductRoutes(request, url.pathname);
+    } finally {
+      routeEnded(performance.now());
+    }
     if (response === undefined) return undefined;
     // This measures time to produce the response; a streaming route that
     // promptly returns its stream is not considered slow. Round once so the
     // dashboard slowCount and this warning agree on the same millisecond.
-    const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+    const endedAt = performance.now();
+    const durationMs = Math.max(0, Math.round(endedAt - startedAt));
     latencyStats.record(measurement, durationMs);
     const thresholdMs = latencyStats.slowThresholdMs(measurement);
     if (thresholdMs !== undefined && durationMs >= thresholdMs) {

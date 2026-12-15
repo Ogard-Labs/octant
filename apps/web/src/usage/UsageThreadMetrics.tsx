@@ -1,5 +1,6 @@
 import {
   turnDetail,
+  type TurnDetailRow,
   usageThreadColumns,
   usageThreadReading,
   type UsageThreadFigureKey,
@@ -8,14 +9,17 @@ import {
 import type { TurnMetricsRecord, TurnMetricsSummary } from "@octant/contracts";
 import { useId, useState } from "react";
 import { SurfaceSection } from "../surface/SurfaceHeader";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { formatDateTime } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { ChevronDown, ChevronUp } from "../ui/icons";
 import "../styles/usage.css";
 import { UsageName } from "./UsageName";
 
 const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
   input: "Input",
   output: "Output",
-  cache: "Cache",
+  cache: "Input cache hit",
   speed: "Speed",
   "first-token": "First token",
   cost: "Cost",
@@ -24,8 +28,7 @@ const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
 /**
  * Per-thread rows and the turn drill-in for a usage reading.
  *
- * The figures are the composer's: cache, speed, first token, and cost come
- * from the shared wording, and a column with nothing to say is left out.
+ * Shares readings with Thread info and omits columns no thread measured.
  */
 export function UsageThreadMetrics(props: {
   readonly summary: TurnMetricsSummary | undefined;
@@ -42,15 +45,15 @@ export function UsageThreadMetrics(props: {
   if (reading.rows.length === 0) return null;
   return (
     <SurfaceSection
-      className="usage-dashboard__section"
+      className="usage-dashboard__section usage-thread-section"
       label="Threads"
       note={
         reading.listedTurnsOnly
-          ? "Older turns are missing, so these figures cover only the turns listed."
-          : "Same figures as the line under the composer. Figures the provider did not report are left out."
+          ? "These figures cover only the turns listed."
+          : "Composer → + → Thread info → Turn details"
       }
     >
-      <div className="usage-table-scroll">
+      <div className="usage-thread-metrics-scroll">
         <table
           aria-label="Usage by thread"
           className={`usage-dashboard__table usage-thread-metrics${props.isNarrow === true ? " usage-dashboard__table--narrow" : ""}`}
@@ -100,28 +103,30 @@ function ThreadRows(props: {
   const kind = `${props.row.mode}-thread`;
   return (
     <>
-      <tr>
+      <tr className="usage-thread-metrics__summary">
         <th id={headingId} scope="row">
           <UsageName id={props.row.threadId} kind={kind} />
         </th>
         {props.columns.map((column) => {
           const stat = props.row.stats.find((candidate) => candidate.key === column);
+          if (stat === undefined) return <td key={column} />;
           return (
-            <td key={column}>
-              {stat === undefined ? null : (
-                <span
-                  aria-label={stat.label}
-                  {...(stat.hint === undefined ? {} : { title: stat.hint })}
-                >
-                  {stat.text}
-                </span>
-              )}
+            <td
+              key={column}
+              aria-label={stat.label}
+              className="usage-thread-metrics__reading"
+              title={stat.hint}
+            >
+              <span className="usage-thread-metrics__key" aria-hidden="true">
+                {COLUMN_LABEL[column]}
+              </span>
+              <span>{stat.value ?? stat.text}</span>
             </td>
           );
         })}
-        <td>
+        <td className="usage-thread-metrics__action">
           <OctantButton
-            aria-controls={panelId}
+            aria-controls={props.open ? panelId : undefined}
             aria-describedby={headingId}
             aria-expanded={props.open}
             onClick={props.onToggle}
@@ -130,6 +135,11 @@ function ThreadRows(props: {
             variant="ghost"
           >
             {props.open ? "Hide turns" : "Show turns"}
+            {props.open ? (
+              <ChevronUp aria-hidden="true" size={16} />
+            ) : (
+              <ChevronDown aria-hidden="true" size={16} />
+            )}
           </OctantButton>
         </td>
       </tr>
@@ -150,26 +160,25 @@ function ThreadRows(props: {
 
 function TurnDrill(props: { readonly turn: TurnMetricsRecord }) {
   const detail = turnDetail(props.turn);
-  const ended = new Date(props.turn.endedAt);
-  const when = Number.isNaN(ended.getTime())
-    ? props.turn.endedAt
-    : ended.toLocaleString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-        month: "short",
-        day: "numeric",
-      });
+  const when = formatDateTime(
+    props.turn.endedAt,
+    { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" },
+    useTimestampFormat(),
+  );
   return (
     <section
       aria-label={`Turn on ${String(props.turn.modelId)}`}
       className="usage-thread-metrics__turn"
     >
-      <h3 className="usage-workspace__subheading">
-        {String(props.turn.modelId)} · {when}
-      </h3>
-      {detail.tokens.length === 0 ? null : <DetailList rows={detail.tokens} title="Tokens" />}
-      <DetailList rows={detail.timing} title="Timing" />
-      {detail.cost === undefined ? null : <DetailList rows={[detail.cost]} title="Cost" />}
+      <header>
+        <h3>{String(props.turn.modelId)}</h3>
+        <time dateTime={props.turn.endedAt}>{when}</time>
+      </header>
+      <div className="usage-thread-metrics__details">
+        {detail.tokens.length === 0 ? null : <DetailList rows={detail.tokens} title="Tokens" />}
+        <DetailList rows={detail.timing} title="Timing" />
+        {detail.cost === undefined ? null : <DetailList rows={[detail.cost]} title="Cost" />}
+      </div>
       {detail.notes.map((note) => (
         <p className="usage-thread-metrics__note" key={note}>
           {note}
@@ -180,12 +189,7 @@ function TurnDrill(props: { readonly turn: TurnMetricsRecord }) {
 }
 
 function DetailList(props: {
-  readonly rows: ReadonlyArray<{
-    readonly key: string;
-    readonly label: string;
-    readonly value: string;
-    readonly hint?: string;
-  }>;
+  readonly rows: ReadonlyArray<TurnDetailRow>;
   readonly title: string;
 }) {
   return (
@@ -195,12 +199,10 @@ function DetailList(props: {
         {props.rows.map((row) => (
           <div key={row.key}>
             <dt>{row.label}</dt>
-            <dd>
-              {row.value}
-              {row.hint === undefined ? null : (
-                <span className="usage-thread-metrics__note"> {row.hint}</span>
-              )}
-            </dd>
+            <dd>{row.value}</dd>
+            {row.hint === undefined ? null : (
+              <dd className="usage-thread-metrics__note">{row.hint}</dd>
+            )}
           </div>
         ))}
       </dl>

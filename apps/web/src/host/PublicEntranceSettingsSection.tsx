@@ -46,6 +46,7 @@ export interface PublicEntranceSettingsSectionProps {
 }
 
 interface EntranceStatus {
+  readonly local: boolean;
   readonly hubOn: boolean;
   readonly member: boolean;
   readonly namedStandby: boolean;
@@ -60,13 +61,15 @@ interface EntranceStatus {
 
 function readEntranceStatus(body: unknown): EntranceStatus | undefined {
   const hubOn = field(field(body, "hub"), "enabled");
-  if (typeof hubOn !== "boolean") return undefined;
+  const local = field(field(body, "publicEntrance"), "role") === "local";
+  if (!local && typeof hubOn !== "boolean") return undefined;
   const spoke = field(body, "spoke");
   const member = field(spoke, "membership") === "member";
   const granted = list(field(field(spoke, "grant"), "items"));
   const entrance = readPublicEntrance(field(body, "publicEntrance"));
   return {
-    hubOn,
+    local,
+    hubOn: hubOn === true,
     member,
     namedStandby: member && field(spoke, "namedStandby") === true,
     publicGranted: granted.includes("public"),
@@ -155,17 +158,22 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
   if (present && status === undefined && loaded.error === undefined) {
     return <SettingsState kind="loading">Reading the public entrance…</SettingsState>;
   }
-  const shown = status !== undefined && (status.hubOn || status.member);
+  const local = status?.local === true;
+  const shown = status !== undefined && (local || status.hubOn || status.member);
   const entrance = shown ? status.entrance : undefined;
-  const unavailable = props.managedInOctant
-    ? "Managed in Octant. The public entrance is set up in the Octant app."
-    : !present
-      ? "Set this up in the Octant app or with octant hub public on the computer itself."
-      : status === undefined
-        ? "Octant could not read this computer's hub status."
-        : shown
-          ? "This computer has not reported it."
-          : "Turn on the hub role in Remote access, or join a hub, first.";
+  const services = shown && (!local || entrance?.enabled === true);
+  const unavailable =
+    local && !entrance?.enabled
+      ? "Turn on Public entrance on this computer first."
+      : props.managedInOctant
+        ? "Managed in Octant. The public entrance is set up in the Octant app."
+        : !present
+          ? "Set this up in the Octant app or with octant public on the computer itself."
+          : status === undefined
+            ? "Octant could not read this computer's hub status."
+            : shown
+              ? "This computer has not reported it."
+              : "This computer does not report standalone access, so check its version and previous settings.";
   const focused = (settingId: string) => props.focusedSetting === settingId;
   const clock = props.now === undefined ? {} : { now: props.now };
 
@@ -205,6 +213,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
         <HubPublicEntranceSection
           busy={action.busy}
           focusedSetting={props.focusedSetting}
+          local={local}
           namedStandby={status?.namedStandby === true}
           onEntrance={(on) =>
             void change(
@@ -247,12 +256,13 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
       {loaded.error === undefined ? null : (
         <SettingsState kind="error">{loaded.error}</SettingsState>
       )}
-      {shown && readVisitors(status.visitors) !== undefined ? (
+      {services && readVisitors(status.visitors) !== undefined ? (
         <SettingAnchor focused={focused("hub-visitor-links")} settingId="hub-visitor-links">
           <HubVisitorLinksSection
             body={status.visitors}
-            hubOn={status.hubOn}
-            member={status.member}
+            hubOn={status.hubOn || local}
+            local={local}
+            member={status.member || local}
             onChanged={refresh}
             request={stableRequest}
             threadTitles={props.threadTitles ?? NO_NAMES}
@@ -267,13 +277,14 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
           settingId="hub-visitor-links"
         />
       )}
-      {shown && readWebhooks(status.webhooks) !== undefined ? (
+      {services && readWebhooks(status.webhooks) !== undefined ? (
         <SettingAnchor focused={focused("hub-webhook-endpoints")} settingId="hub-webhook-endpoints">
           <HubWebhooksSection
             body={status.webhooks}
-            member={status.member}
+            local={local}
+            member={status.member || local}
             onChanged={refresh}
-            publicGranted={status.publicGranted}
+            publicGranted={local || status.publicGranted}
             request={stableRequest}
             {...clock}
           />
@@ -286,15 +297,18 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
           settingId="hub-webhook-endpoints"
         />
       )}
-      {shown && readRelay(status.relay) !== undefined ? (
+      {services && readRelay(status.relay) !== undefined ? (
         <SettingAnchor focused={focused("hub-device-relay")} settingId="hub-device-relay">
           <HubDeviceRelaySection
             body={status.relay}
             deviceNames={deviceNames}
-            hubOn={status.hubOn}
-            member={status.member}
+            hubOn={status.hubOn || local}
+            local={local}
+            member={status.member || local}
             onChanged={refresh}
-            relayGranted={status.relayGranted}
+            relayGranted={
+              local ? readRelay(status.relay)?.hub?.enabled === true : status.relayGranted
+            }
             request={stableRequest}
           />
         </SettingAnchor>

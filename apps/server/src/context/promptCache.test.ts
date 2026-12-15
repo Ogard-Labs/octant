@@ -4,7 +4,7 @@ import {
   decodeProviderInstance,
   decodeUtcTimestamp,
 } from "@octant/contracts";
-import { nextThreadRun, promptCacheAfterTurn } from "./promptCache";
+import { nextThreadRun, promptCacheAfterTurn, promptCacheRules } from "./promptCache";
 
 const id = "80000000-0000-4000-8000-000000000931";
 const now = "2026-12-13T10:00:00.000Z";
@@ -12,6 +12,23 @@ const soon = "2026-12-13T10:02:00.000Z";
 const later = decodeUtcTimestamp("2026-12-13T13:00:00.000Z");
 
 describe("compacting a warm Claude session", () => {
+  it("runs the before-expiry rule only when the person chose it", () => {
+    expect(promptCacheRules({})).toEqual({ expiry: false, schedule: false });
+    expect(promptCacheRules({ claudeQuietCompaction: "when-you-return" }).expiry).toBe(false);
+    expect(promptCacheRules({ claudeQuietCompaction: "never" }).expiry).toBe(false);
+    expect(promptCacheRules({ claudeQuietCompaction: "before-cache-expiry" }).expiry).toBe(true);
+    // An older record's switch keeps its meaning until the person picks again.
+    expect(promptCacheRules({ claudeCacheCompaction: true }).expiry).toBe(true);
+    expect(
+      promptCacheRules({ claudeCacheCompaction: true, claudeQuietCompaction: "when-you-return" })
+        .expiry,
+    ).toBe(false);
+    expect(promptCacheRules({ claudeScheduleCompaction: true })).toEqual({
+      expiry: false,
+      schedule: true,
+    });
+  });
+
   it("estimates a cache lifetime only after the account reports actual cache use", () => {
     const usage = { inputTokens: 30_000, outputTokens: 200 };
     for (const [authentication, minutes] of [

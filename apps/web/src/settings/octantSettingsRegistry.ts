@@ -21,7 +21,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.general,
       keywords:
-        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze compact compaction context window profile name email avatar gravatar initials colour color picture identity notifications notify alerts push phone waiting approval failure completion automation routines",
+        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity notifications notify alerts push phone waiting approval failure completion automation routines",
       settings: [
         {
           id: settingId("enable-chat"),
@@ -102,9 +102,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("put-away-when-done"),
-          label: "Settle threads when they're done",
+          label: "Settle threads automatically",
           scope: "host",
-          keywords: "finished merged pull request settle automatically mark shelf sidebar hide",
+          keywords:
+            "settle threads when they're done finished merged merges merging pull request settle automatically mark shelf sidebar hide mark done you report reports agent closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
         },
         {
           id: settingId("completed-thread-archive"),
@@ -112,34 +113,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "settle settled put away complete completed threads archive automatically days never snooze snoozed shelf sidebar",
-        },
-        {
-          id: settingId("auto-compact-octant"),
-          label: "Compact Octant threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
-        },
-        {
-          id: settingId("auto-compact-runtime"),
-          label: "Compact runtime threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
-        },
-        {
-          id: settingId("auto-compact-idle"),
-          label: "Compact quiet threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic idle inactive inactivity quiet minutes hours summary",
-        },
-        {
-          id: settingId("auto-compact-limit"),
-          label: "Compact near a usage limit",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic usage limit rate limit quota 5-hour weekly handover hand over switch provider model summary",
         },
         {
           id: settingId("app-update-automatic-checks"),
@@ -1047,13 +1020,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "background task command dev server watch monitor live tasks session kept after turn idle stop limit hours off",
         },
         {
-          id: settingId("claude-cache-compaction"),
-          label: "Compact Claude threads",
-          scope: "host",
-          keywords:
-            "claude prompt cache compaction expiry summarize cost schedule automation wake-up recurring",
-        },
-        {
           id: settingId("claude-in-chrome"),
           label: "Claude in Chrome",
           scope: "host",
@@ -1271,6 +1237,69 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Default model",
           scope: "app",
           keywords: "navigator default model provider conversation",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.compaction,
+      keywords:
+        "compact compaction auto-compact automatic context window full summary summarize quiet idle cache usage limit background account accounts",
+      settings: [
+        {
+          id: settingId("auto-compact-octant"),
+          label: "Compact Octant threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
+        },
+        {
+          id: settingId("auto-compact-runtime"),
+          label: "Compact runtime threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
+        },
+        {
+          id: settingId("auto-compact-idle"),
+          label: "Compact quiet threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic idle inactive inactivity quiet minutes hours summary",
+        },
+        {
+          id: settingId("claude-quiet-compaction"),
+          label: "Claude threads after the cache expires",
+          scope: "host",
+          keywords:
+            "claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
+        },
+        {
+          id: settingId("claude-cache-compaction"),
+          label: "Claude threads between scheduled runs",
+          scope: "host",
+          keywords:
+            "compact claude threads prompt cache compaction summarize cost schedule scheduled run automation wake-up recurring",
+        },
+        {
+          id: settingId("auto-compact-limit"),
+          label: "Compact near a usage limit",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic usage limit rate limit quota 5-hour weekly handover hand over switch provider model summary",
+        },
+        {
+          id: settingId("background-compaction"),
+          label: "Background compaction",
+          scope: "host",
+          keywords:
+            "compact compaction background ahead prepare precompute summary wait waiting held tokens spend claude code codex opencode",
+        },
+        {
+          id: settingId("account-compaction"),
+          label: "Each account",
+          scope: "host",
+          keywords:
+            "compact compaction account accounts provider instance per account own choice override use default claude code codex opencode endpoint",
         },
       ],
     },
@@ -1896,6 +1925,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "helper agent child subagent wait seconds limit timeout",
         },
         {
+          id: settingId("sibling-thread-wait-limit"),
+          label: "Longest wait for another thread",
+          scope: "host",
+          keywords: "thread sibling coordinator wait seconds limit timeout",
+        },
+        {
           id: settingId("shield-denials-in-a-row"),
           label: "Denials in a row before you decide",
           scope: "host",
@@ -2312,30 +2347,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "tailscale certificate https ts.net browser web app trusted certificate transparency hub",
         },
         {
-          id: settingId("hub-accept-thread-actions"),
-          label: "Agents from other computers",
-          scope: "host",
-          keywords: "hub start steer threads act ask first members on by default",
-        },
-        {
-          id: settingId("hub-peer-thread-actions"),
-          label: "Agents from other computers, per member",
-          scope: "host",
-          keywords: "hub members start steer threads projects level full access grant",
-        },
-        {
           id: settingId("hub-wake-service"),
           label: "Wake service",
           scope: "host",
           keywords:
             "hub wake service routines wake on lan magic packet nudge spokes sleeping computers hardware address",
-        },
-        {
-          id: settingId("hub-join"),
-          label: "Join a hub",
-          scope: "host",
-          keywords:
-            "hub join spoke code comparison grant leave roster introduce owners sign-in sign in request accept decline provider account",
         },
         {
           id: settingId("hub-paired-merge-unlock"),
@@ -2380,6 +2396,42 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "hub auto apply automatically offers proposals apply dismiss switch kind provisioning",
         },
         {
+          id: settingId("browser-computer-address"),
+          label: "Computer address",
+          scope: "app",
+          keywords: "pair another computer browser private HTTPS address",
+        },
+        {
+          id: settingId("desktop-local-environment"),
+          label: "Local environment",
+          scope: "app",
+          keywords: "local remote only paired computers desktop run agents",
+        },
+        {
+          id: settingId("direct-setup-offers"),
+          label: "Send setup offers",
+          scope: "host",
+          keywords: "configuration linked computers settings permissions",
+        },
+        {
+          id: settingId("placement-enabled"),
+          label: "Choose automatically",
+          scope: "app",
+          keywords: "load balancing computers CPU memory availability manual preference",
+        },
+        {
+          id: settingId("placement-project"),
+          label: "Link a Code Project",
+          scope: "app",
+          keywords: "load balancing matching repository computer project",
+        },
+        {
+          id: settingId("placement-forget"),
+          label: "Missing computers or Projects",
+          scope: "app",
+          keywords: "load balancing remove unused links",
+        },
+        {
           id: settingId("paired-computers-code"),
           label: "Pair with another computer",
           scope: "host",
@@ -2393,10 +2445,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "agent access grant bot outside agent another computer mcp connection code key fingerprint confirm direct key revoke started by",
         },
         {
-          id: settingId("browser-hub-code"),
-          label: "Join the hub as a guest",
+          id: settingId("agent-access-connect-an-app"),
+          label: "Connect an app",
           scope: "host",
-          keywords: "hub join guest browser code owner passkey comparison leave",
+          keywords:
+            "connect app agent mcp client setup oauth sign in address claude code codex opencode hermes openclaw bridge",
         },
       ],
     },

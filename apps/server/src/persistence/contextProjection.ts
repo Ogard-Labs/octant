@@ -8,6 +8,7 @@ import {
   REPO_LESSON_USAGE_AGGREGATE_TYPE,
   PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
   THREAD_TITLE_USAGE_AGGREGATE_TYPE,
+  BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE,
   WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE,
   PROVIDER_CLOUD_USAGE_AGGREGATE_TYPE,
   CONTEXT_COMPACTION_EVENT_NAMES,
@@ -104,6 +105,7 @@ export class ContextProjection implements Projection {
         event.aggregateType === REPO_LESSON_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === THREAD_TITLE_USAGE_AGGREGATE_TYPE ||
+        event.aggregateType === BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === PULL_REQUEST_REVIEW_USAGE_AGGREGATE_TYPE)
     ) {
@@ -839,8 +841,15 @@ export function readContextCompactions(
     } else if (row.event_name === CONTEXT_COMPACTION_EVENT_NAMES.completed) {
       const { receipt } = decodeProjection(() => decodeContextCompactionCompleted(payload));
       if (!sameSubject(receipt.subject, subject)) continue;
+      const requested = records.get(String(receipt.compactionId));
       records.delete(String(receipt.compactionId));
-      records.set(String(receipt.compactionId), { status: "completed", receipt });
+      records.set(String(receipt.compactionId), {
+        status: "completed",
+        receipt:
+          requested?.status === "running"
+            ? { ...receipt, requestedAt: requested.requestedAt }
+            : receipt,
+      });
     } else {
       const failed = decodeProjection(() => decodeContextCompactionFailed(payload));
       const requested = records.get(String(failed.compactionId));
@@ -855,6 +864,7 @@ export function readContextCompactions(
           ...(requested.cause === undefined ? {} : { cause: requested.cause }),
           reason: failed.reason,
           sessionMayHaveChanged: failed.sessionMayHaveChanged,
+          requestedAt: requested.requestedAt,
           failedAt: failed.failedAt,
         }),
       );

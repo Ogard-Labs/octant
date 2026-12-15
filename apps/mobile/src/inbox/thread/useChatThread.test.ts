@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { beforeEach, expect, it, vi } from "vitest";
+import { createSelectedThreadGuard } from "./selectedThreadGuard";
+import { useChatThread } from "./useChatThread";
+
+interface FakeView {
+  readonly thread: { readonly id: string };
+  readonly turns: ReadonlyArray<{ readonly id: string }>;
+  readonly lastSequence: number;
+}
+type Held = { readonly view: FakeView; readonly hasEarlier: boolean } | undefined;
+
+const runtimeMocks = vi.hoisted(() => ({
+  loadMobileChatTail: vi.fn(),
+  loadMobileEarlierChatTurns: vi.fn(),
+  runChatEventLoop: vi.fn(),
+}));
+
+vi.mock("@octant/client-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@octant/client-runtime")>()),
+  loadMobileChatTail: runtimeMocks.loadMobileChatTail,
+  loadMobileEarlierChatTurns: runtimeMocks.loadMobileEarlierChatTurns,
+  prependChatPage: (current: FakeView, page: FakeView): FakeView => ({
+    ...current,
+    turns: [...page.turns, ...current.turns],
+  }),
+  latestActiveChatAttempt: () => undefined,
+  latestRetryableChatAttempt: () => undefined,
+  latestUsageLimitedChatAttempt: () => undefined,
+}));
+
+vi.mock("./chatEventLoop", () => ({ runChatEventLoop: runtimeMocks.runChatEventLoop }));
+
+vi.mock("./useThreadAttachments", () => ({
+  useThreadAttachments: () => ({
+    pending: [],
+    attach: vi.fn(),
+    pasteImage: vi.fn(),
+    receiveStaged: vi.fn(),
+    sent: vi.fn(),
+  }),
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: vi.fn() };
+
+const view = (...ids: ReadonlyArray<string>): FakeView => ({
+  thread: { id: "chat-1" },
+  turns: ids.map((id) => ({ id })),
+  lastSequence: 1,
+});
+
+/**
+ * The newest window joined onto what the phone holds when the window arrives,
+ * as the client runtime joins it: earlier turns held stay above it. `held` is
+ * read the way the runtime reads it, so a snapshot taken at the request's
+ * start is what a stale join would use.
+ */
+function newestWindowJoinedOnto(newest: FakeView, newestHasEarlier: boolean) {
+  return (held: Held | (() => Held)) => {
+    const current = typeof held === "function" ? held() : held;
+    if (current === undefined) return { view: newest, hasEarlier: newestHasEarlier };
+    const newestIds = new Set(newest.turns.map((turn) => turn.id));
+    return {
+      view: {
+        ...newest,
+        turns: [...current.view.turns.filter((turn) => !newestIds.has(turn.id)), ...newest.turns],
+      },
+      hasEarlier: current.hasEarlier,
+      windowed: true,
+    };
+  };
+}
+
+function render(focusTurnId?: string) {
+  const guard = createSelectedThreadGuard();
+  guard.select("host:chat-1");
+  const latest: { current: ReturnType<typeof useChatThread> | undefined } = { current: undefined };
+  function Harness() {
+    latest.current = useChatThread({
+      transport,
+      target: { identity: "host:chat-1", hostId: "host", threadId: "chat-1", mode: "chat" },
+      guard,
+      ui: { setBusy: () => undefined, setError: () => undefined },
+      gate: { allowProductMutations: true, message: "" },
+      prompt: "",
+      typedScope: "thread:host:chat-1",
+      setPrompt: () => undefined,
+      modelOptions: [],
+      ...(focusTurnId === undefined ? {} : { focusTurnId }),
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  return { root, latest, mount: () => act(async () => root.render(createElement(Harness))) };
+}
+
+beforeEach(() => {
+  runtimeMocks.loadMobileChatTail.mockReset();
+  runtimeMocks.loadMobileEarlierChatTurns.mockReset();
+  runtimeMocks.runChatEventLoop.mockReset();
+  runtimeMocks.runChatEventLoop.mockReturnValue(new Promise(() => undefined));
+});
+
+it("pages earlier until a search hit's turn older than the newest window is on the phone", async () => {
+  const join = newestWindowJoinedOnto(view("e", "f"), true);
+  runtimeMocks.loadMobileChatTail.mockImplementation(
+    async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
+  );
+  runtimeMocks.loadMobileEarlierChatTurns.mockImplementation(
+    async (_transport: unknown, _threadId: string, before: string) =>
+      before === "e"
+        ? { page: view("c", "d"), hasEarlier: true }
+        : { page: view("a", "b"), hasEarlier: true },
+  );
+  const { root, latest, mount } = render("a");
+  await mount();
+
+  await act(async () => latest.current?.refresh());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  expect(latest.current?.view?.turns.map((turn) => turn.id)).toEqual([
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+  ]);
+  expect(runtimeMocks.loadMobileEarlierChatTurns).toHaveBeenCalledTimes(2);
+  act(() => root.unmount());
+});
+
+it("stops paging toward a search hit when an earlier page brings no turns", async () => {
+  const join = newestWindowJoinedOnto(view("e", "f"), true);
+  runtimeMocks.loadMobileChatTail.mockImplementation(
+    async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
+  );
+  // A host that answers an empty earlier page while still saying earlier turns exist.
+  runtimeMocks.loadMobileEarlierChatTurns.mockImplementation(async () => ({
+    page: view(),
+    hasEarlier: true,
+  }));
+  const { root, latest, mount } = render("a");
+  await mount();
+
+  await act(async () => latest.current?.refresh());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  expect(runtimeMocks.loadMobileEarlierChatTurns).toHaveBeenCalledTimes(1);
+  expect(latest.current?.view?.turns.map((turn) => turn.id)).toEqual(["e", "f"]);
+  act(() => root.unmount());
+});
+
+it("keeps a page loaded with Load earlier while a newest-window read from the stream was in flight", async () => {
+  runtimeMocks.loadMobileChatTail.mockImplementationOnce(async () => ({
+    view: view("c", "d"),
+    hasEarlier: true,
+    windowed: true,
+  }));
+  runtimeMocks.loadMobileEarlierChatTurns.mockResolvedValue({
+    page: view("a", "b"),
+    hasEarlier: false,
+  });
+  const { root, latest, mount } = render();
+  await mount();
+  await act(async () => latest.current?.refresh());
+  const loop = runtimeMocks.runChatEventLoop.mock.calls.at(-1)?.[0] as
+    | { readonly reread: () => Promise<FakeView> }
+    | undefined;
+  if (loop === undefined) throw new Error("The event loop did not start.");
+
+  // The stream asks for the newest window; it answers only after Load earlier lands.
+  let answer: () => void = () => undefined;
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const join = newestWindowJoinedOnto(view("c", "d", "e"), true);
+  runtimeMocks.loadMobileChatTail.mockImplementationOnce(
+    async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => {
+      await answered;
+      return join(held);
+    },
+  );
+  let reread: Promise<FakeView> | undefined;
+  await act(async () => {
+    reread = loop.reread();
+  });
+  await act(async () => latest.current?.loadEarlier());
+  expect(latest.current?.hasEarlier).toBe(false);
+  answer();
+  const next = await act(async () => reread);
+
+  expect(next?.turns.map((turn) => turn.id)).toEqual(["a", "b", "c", "d", "e"]);
+  expect(latest.current?.hasEarlier).toBe(false);
+  act(() => root.unmount());
+});

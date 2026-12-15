@@ -2,6 +2,7 @@ import {
   MAX_IMPORTED_PROVIDER_FOLDERS,
   decodeDiscoveredProviderFolderId,
   decodeProjectId,
+  decodeProviderInstanceId,
   type DiscoveredProviderFolderGroup,
   type DiscoveredProviderFolderId,
   type DiscoverySnapshot,
@@ -15,12 +16,14 @@ import {
 } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
+import { decodeCodeNativeSessionId, type FirstRunSessionList } from "@octant/contracts";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
 import { FirstRunOnboarding, type FirstRunOnboardingProps } from "./FirstRunOnboarding";
+import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { summarizeFirstRunReadiness } from "./firstRunReadinessModel";
 import {
   useFirstRunOnboardingController,
@@ -177,6 +180,60 @@ function readyHandoff(): Partial<FirstRunOnboardingProps> {
 }
 
 describe("FirstRunOnboarding", () => {
+  it("offers three first tasks for the chosen project and only fills a draft on Start", async () => {
+    const user = userEvent.setup();
+    const view = mount(readyHandoff());
+    await openHandoff(user);
+    await user.click(screen.getByText("Choose a first message"));
+    const choices = screen.getByRole("group", { name: "First message for octant" });
+    expect(within(choices).getAllByRole("button")).toHaveLength(3);
+    await user.click(within(choices).getByRole("button", { name: "Map the codebase" }));
+    expect(view.onStartThread).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({
+        projectId: codeProjectId,
+        mode: "code",
+        prompt: expect.stringContaining("entry points"),
+      }),
+    );
+  });
+
+  it("honours clearing a task while the last setup answer is saving", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<boolean>();
+    const view = mount({ ...readyHandoff(), onSetProviderEnabled: () => pending.promise });
+    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
+    await openHandoff(user);
+    await user.click(screen.getByText("Choose a first message"));
+    const task = screen.getByRole("button", { name: "Map the codebase" });
+    await user.click(task);
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await user.click(task);
+    pending.resolve(true);
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId }),
+    );
+  });
+
+  it("leaves the draft blank when the first task was chosen for another project", async () => {
+    const user = userEvent.setup();
+    const view = mount(readyHandoff());
+    await openHandoff(user);
+    await user.click(screen.getByText("Choose a first message"));
+    await user.click(screen.getByRole("button", { name: "Map the codebase" }));
+    const replacement = {
+      ...codeProject,
+      name: "Another",
+      id: decodeProjectId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"),
+    };
+    view.rerender({ projects: [replacement] });
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: replacement.id }),
+    );
+  });
+
   it("keeps capability discovery inside readiness and dismissal independent of starting", async () => {
     const user = userEvent.setup();
     const helpers = {
@@ -206,9 +263,12 @@ describe("FirstRunOnboarding", () => {
     expect(memory.read).not.toHaveBeenCalled();
     await openHandoff(user);
     expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
+    expect(screen.getByLabelText("Computer use status")).toBeVisible();
     expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
     expect(screen.getByRole("button", { name: "Start a thread" })).toBeVisible();
-    await user.click(screen.getByText("Memory and optional capabilities"));
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    expect(within(optional).getByLabelText("Computer use status")).toBeVisible();
+    await user.click(within(optional).getByText("Memory and capabilities"));
     expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
     expect(screen.getByLabelText("Explore capabilities")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
@@ -220,6 +280,7 @@ describe("FirstRunOnboarding", () => {
     expect(view.controller.complete).not.toHaveBeenCalled();
     expect(view.controller.skip).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
+    expect(screen.getByLabelText("Computer use status")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Your first thread" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
@@ -253,6 +314,47 @@ describe("FirstRunOnboarding", () => {
     await openHandoff(user);
 
     expect(screen.queryByRole("switch", { name: "Check for updates automatically" })).toBeNull();
+  });
+
+  it("offers Computer use directly and asks macOS only after the user starts setup and the host saves it", async () => {
+    const user = userEvent.setup();
+    const write = Promise.withResolvers<boolean>();
+    const onSettingsChange = vi.fn(() => write.promise);
+    const requestComputerUsePermissions = vi.fn();
+    mount({
+      ...readyHandoff(),
+      capabilities: {
+        helpers: { current: vi.fn().mockRejectedValue(new Error("unavailable")) },
+        memory: { read: vi.fn().mockRejectedValue(new Error("unavailable")) },
+        computerUse: { enabled: false, automaticUpdates: true },
+        onSettingsChange,
+        bridge: {
+          getComputerUseStatus: async () => ({
+            supported: true,
+            enabled: false,
+            automaticUpdates: true,
+            permissions: { accessibility: false, screenRecording: false },
+            driver: "stopped",
+            activeSessions: 0,
+            update: "idle",
+          }),
+          requestComputerUsePermissions,
+        },
+      },
+    });
+    await openHandoff(user);
+    expect(screen.getByLabelText("Computer use status")).toHaveTextContent("Off");
+    await user.click(screen.getByRole("button", { name: "Show setup for Computer use" }));
+    expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    expect(requestComputerUsePermissions).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Set up Computer use" }));
+    expect(onSettingsChange).toHaveBeenCalledExactlyOnceWith({
+      computerUse: { enabled: true, automaticUpdates: true, setupPending: true },
+    });
+    expect(requestComputerUsePermissions).not.toHaveBeenCalled();
+    await act(async () => write.resolve(true));
+    await waitFor(() => expect(requestComputerUsePermissions).toHaveBeenCalledOnce());
   });
 
   it("waits for a Computer use setup choice before recording the onboarding outcome", async () => {
@@ -299,6 +401,7 @@ describe("FirstRunOnboarding", () => {
     });
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up Computer use" })).toBeVisible();
+    expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
     expect(screen.getByRole("button", { name: "Skip for now" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
@@ -1098,5 +1201,360 @@ describe.each(HOSTS)("FirstRunOnboarding on a $hostPlatform host", (host) => {
     expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
     expect(railStep("Providers")).toHaveTextContent(host.computer);
     expect(railStep("Providers")).not.toHaveTextContent(host.elsewhere);
+  });
+});
+
+describe("FirstRunOnboarding bringing in past sessions", () => {
+  const session = (id: string, title: string, lastModified: number) => ({
+    providerInstanceId: instanceId,
+    nativeSessionId: decodeCodeNativeSessionId(id),
+    title,
+    lastModified,
+  });
+  const listed: FirstRunSessionList = {
+    kind: "first-run-sessions-listed",
+    accounts: [{ providerInstanceId: instanceId, displayName: "Ollama", driverKind: "ollama" }],
+    projects: [
+      {
+        projectId: codeProjectId,
+        sessions: [
+          session("session-a", "Fix the login", Date.parse("2026-12-01T10:00:00Z")),
+          session("session-b", "Add billing", Date.parse("2026-11-28T10:00:00Z")),
+          session("session-c", "Tidy the docs", Date.parse("2026-11-20T10:00:00Z")),
+        ],
+      },
+    ],
+  };
+  function fakeClient() {
+    const list = vi.fn<FirstRunSessionImportClient["list"]>(async () => listed);
+    const importSessions = vi.fn<FirstRunSessionImportClient["importSessions"]>(
+      async (request) => ({
+        kind: "first-run-sessions-imported" as const,
+        results: request.nativeSessionIds.map((nativeSessionId) => ({
+          kind: "code-native-session-imported" as const,
+          threadId: "95000000-0000-4000-8000-000000000001" as never,
+          nativeSessionId,
+        })),
+      }),
+    );
+    const bindProject = vi.fn<FirstRunSessionImportClient["bindProject"]>(async () => true);
+    return { client: { list, importSessions, bindProject }, list, importSessions, bindProject };
+  }
+
+  it("imports nothing when first run finishes without ticking a session", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    const view = mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    expect(within(optional).getByText("Bring in past sessions")).toBeVisible();
+    expect(within(optional).queryByText("Choose a first message")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
+    expect(list).not.toHaveBeenCalled();
+    expect(importSessions).not.toHaveBeenCalled();
+  });
+
+  it("keeps a pending session selection while opening and closing another setup option", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    const memory = screen.getByText("Memory");
+    await user.click(memory);
+    expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Fix the login" })).toBeChecked();
+    await user.click(memory);
+    expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(importSessions).not.toHaveBeenCalled();
+  });
+
+  it("lists the sessions in the chosen range with nothing ticked and imports exactly the ones ticked", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+
+    await screen.findByRole("checkbox", { name: "Fix the login" });
+    expect(list).toHaveBeenCalledWith(
+      { projectIds: [codeProjectId], withinDays: 30 },
+      expect.anything(),
+    );
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Select none in octant" })).toBeDisabled();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+
+    await user.click(screen.getByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("checkbox", { name: "Tidy the docs" }));
+    expect(screen.getByText("2 sessions selected")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Select none in octant" }));
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Select all in octant" }));
+    expect(screen.getByRole("button", { name: "Select all in octant" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
+    await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
+
+    await waitFor(() => expect(importSessions).toHaveBeenCalledOnce());
+    expect(importSessions).toHaveBeenCalledWith(
+      {
+        projectId: codeProjectId,
+        providerInstanceId: instanceId,
+        nativeSessionIds: ["session-a", "session-c"],
+      },
+      expect.anything(),
+    );
+    expect(await screen.findByText("2 imported · 0 skipped · 0 refused")).toBeVisible();
+  });
+
+  it("stops a running import when the person chooses Stop and says so", async () => {
+    const user = userEvent.setup();
+    const { client, importSessions } = fakeClient();
+    let signalSeen: AbortSignal | undefined;
+    importSessions.mockImplementation(
+      (_request, signal) =>
+        new Promise((_resolve, reject) => {
+          signalSeen = signal;
+          signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 session" }));
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+
+    expect(
+      await screen.findByText("Stopped. Sessions not yet brought in stay listed."),
+    ).toBeVisible();
+    expect(screen.getByText("0 imported · 0 skipped · 0 refused")).toBeVisible();
+    expect(signalSeen?.aborted).toBe(true);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Fix the login" })).toBeChecked();
+  });
+
+  it("explains each refusal and keeps those sessions selected for retry", async () => {
+    const user = userEvent.setup();
+    const { client, importSessions } = fakeClient();
+    importSessions.mockResolvedValueOnce({
+      kind: "first-run-sessions-imported",
+      results: [
+        { kind: "code-native-session-refused", message: "Refresh the session list." },
+        { kind: "code-native-session-refused", message: "Choose a model first." },
+      ],
+    });
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
+    await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
+
+    const result = await screen.findByText("0 imported · 0 skipped · 2 refused");
+    expect(result).toBeVisible();
+    expect(result).toAppearBefore(screen.getByRole("button", { name: "Retry 2 sessions" }));
+    const sessions = within(screen.getByRole("group", { name: "Session import" }));
+    expect(sessions.getByRole("status")).toContainElement(result);
+    expect(result).toAppearBefore(sessions.getByRole("button", { name: "Refresh list" }));
+    const login = sessions.getByRole("checkbox", { name: "Fix the login" });
+    const billing = sessions.getByRole("checkbox", { name: "Add billing" });
+    expect(login).toHaveAccessibleDescription("Refresh the session list.");
+    expect(billing).toHaveAccessibleDescription("Choose a model first.");
+    expect(login).toBeChecked();
+    expect(billing).toBeChecked();
+    await user.click(billing);
+    await user.click(sessions.getByRole("button", { name: "Retry 1 session" }));
+    expect(await screen.findByText("1 imported · 0 skipped · 0 refused")).toBeVisible();
+    expect(importSessions.mock.calls[1]?.[0].nativeSessionIds).toEqual(["session-a"]);
+    expect(billing).toHaveAccessibleDescription("Choose a model first.");
+    await user.click(screen.getByRole("button", { name: "Refresh list" }));
+    expect(
+      await screen.findByRole("checkbox", { name: "Add billing" }),
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it("says why an import failed instead of reporting zero imported", async () => {
+    const user = userEvent.setup();
+    const { client, importSessions } = fakeClient();
+    importSessions.mockRejectedValue(new Error("offline"));
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 session" }));
+
+    expect(
+      await screen.findByText(/Could not finish bringing in the selected sessions\./),
+    ).toBeVisible();
+  });
+
+  it("names the reason a lone provider account cannot be read and shows each session's size", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    list.mockResolvedValue({
+      kind: "first-run-sessions-listed",
+      accounts: [
+        {
+          providerInstanceId: instanceId,
+          displayName: "Claude Code",
+          driverKind: "claude",
+          unavailable: "Choose a Code model for this provider first.",
+        },
+      ],
+      projects: [],
+    });
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    expect(
+      await screen.findByText(/Claude Code: Choose a Code model for this provider first\./),
+    ).toBeVisible();
+
+    list.mockResolvedValue({
+      ...listed,
+      projects: [
+        {
+          projectId: codeProjectId,
+          sessions: [
+            { ...session("session-a", "Fix the login", 1_764_583_200_000), sizeBytes: 2_621_440 },
+          ],
+        },
+      ],
+    });
+    await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    expect(await screen.findByText(/2\.5 MB/)).toBeVisible();
+  });
+
+  it("clears selected sessions and retry messages when the last account is unchecked", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    list.mockResolvedValueOnce({
+      ...listed,
+      accounts: [
+        ...listed.accounts,
+        {
+          providerInstanceId: decodeProviderInstanceId("22222222-2222-4222-8222-222222222222"),
+          displayName: "Work",
+          driverKind: "codex",
+        },
+      ],
+    });
+    importSessions.mockResolvedValueOnce({
+      kind: "first-run-sessions-refused",
+      message: "Refresh the session list.",
+    });
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await user.click(await screen.findByRole("checkbox", { name: "Read Work" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 session" }));
+    expect(await screen.findByText("Refresh the session list.")).toBeVisible();
+
+    await user.click(screen.getByRole("checkbox", { name: "Read Ollama" }));
+    expect(screen.getByText("Choose an account to see its sessions.")).toBeVisible();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    expect(screen.queryByText("Refresh the session list.")).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole("checkbox", { name: "Read Ollama" }));
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).not.toBeChecked();
+  });
+
+  it("allows import only once a refreshed list confirms the selection", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+
+    const pending = Promise.withResolvers<FirstRunSessionList>();
+    list.mockReturnValueOnce(pending.promise);
+    await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    expect(screen.getByText("Looking for sessions…")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    pending.resolve({ kind: "first-run-sessions-refused", message: "Could not list sessions." });
+    expect(await screen.findByText("Could not list sessions.")).toBeVisible();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+
+    await user.click(screen.getByRole("radio", { name: "All time" }));
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Import 1 session" })).toBeEnabled();
+  });
+
+  it("asks again with the range the person picks", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await screen.findByRole("checkbox", { name: "Fix the login" });
+    await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(list).toHaveBeenLastCalledWith(
+      { projectIds: [codeProjectId], providerInstanceIds: [instanceId], withinDays: 7 },
+      expect.anything(),
+    );
+  });
+
+  it("brings a Project just added in first run into this window before listing its sessions", async () => {
+    const user = userEvent.setup();
+    const addedId = decodeProjectId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    const added = { ...codeProject, id: addedId, name: "billing" };
+    // Like the host: a window lists only the Projects it has bound.
+    const bound = new Set<string>();
+    const bindProject = vi.fn<FirstRunSessionImportClient["bindProject"]>(async (projectId) => {
+      bound.add(String(projectId));
+      return true;
+    });
+    const list = vi.fn<FirstRunSessionImportClient["list"]>(async (request) => ({
+      ...listed,
+      projects: request.projectIds
+        .filter((projectId) => bound.has(String(projectId)))
+        .map((projectId) => ({ projectId, sessions: listed.projects[0]?.sessions ?? [] })),
+    }));
+    const client = { ...fakeClient().client, list, bindProject };
+    const view = mount({ ...readyHandoff(), sessionImport: client });
+    // The folder chosen through Project create arrives while first run waits.
+    view.rerender({ projects: [codeProject, added] });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).toBeVisible();
+    expect(bindProject).toHaveBeenCalledWith(addedId, "billing");
+    expect(list).toHaveBeenCalledWith({ projectIds: [addedId], withinDays: 30 }, expect.anything());
+    expect(screen.queryByRole("group", { name: "Projects to look in" })).toBeNull();
+  });
+
+  it("says so and lists nothing when the window cannot take the Project", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    mount({
+      ...readyHandoff(),
+      sessionImport: { ...client, bindProject: vi.fn(async () => false) },
+    });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+
+    expect(await screen.findByText(/Could not open octant in this window/)).toBeVisible();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("offers no step when the host gave this window no way to import", async () => {
+    const user = userEvent.setup();
+    mount(readyHandoff());
+    await openHandoff(user);
+    expect(screen.queryByText("Bring in past sessions")).toBeNull();
   });
 });

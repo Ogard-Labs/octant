@@ -364,6 +364,25 @@ describe("WorkThreadWorkspace", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("opens a Work thread that the list leaves out, such as an archived one, by reading it by id", async () => {
+    const { threadClient, turnClient } = queuedWorkClients("completed");
+    vi.mocked(threadClient.bootstrap).mockResolvedValue({ threads: [], runtime: [] });
+    threadClient.thread = vi.fn(async () => workThread({ lifecycle: "archived" }));
+    render(
+      <WorkThreadWorkspace
+        threadClient={threadClient}
+        turnClient={turnClient}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+
+    expect(await screen.findByRole("log", { name: "Work transcript" })).toBeInTheDocument();
+    expect(screen.queryByText("This thread is no longer available.")).not.toBeInTheDocument();
+    expect(threadClient.thread).toHaveBeenCalledWith(String(threadId), expect.anything());
+    expect(threadClient.bootstrap).not.toHaveBeenCalled();
+  });
+
   it("shows a sent message's files as chips: its picture opens in the viewer, and a text file opens as text", async () => {
     const user = userEvent.setup();
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:work-picture");
@@ -1250,6 +1269,7 @@ describe("WorkThreadWorkspace", () => {
             starting: false,
             stateUnknown: false,
             compact: vi.fn(async () => undefined),
+            compactFirst: vi.fn(async () => "started" as const),
           },
           names: { provider: () => undefined, model: () => undefined },
         }}
@@ -4349,7 +4369,7 @@ describe("WorkThreadWorkspace", () => {
     await waitFor(() => expect(screen.getAllByText("Quick turn")).toHaveLength(1));
   });
 
-  it("holds a follow-up while the host compacts the session, from Enter and from the button", async () => {
+  it("holds a follow-up while a compaction the person asked for runs, from Enter and from the button", async () => {
     const user = userEvent.setup();
     const startFirstTurn = vi.fn();
     render(
@@ -4378,6 +4398,121 @@ describe("WorkThreadWorkspace", () => {
     await user.keyboard("{Enter}");
     expect(startFirstTurn).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Work prompt")).toHaveValue("Quick turn");
+  });
+
+  it("queues a follow-up sent while a rule compacts the session, for the host to send when it ends", async () => {
+    const user = userEvent.setup();
+    const startFirstTurn = vi.fn();
+    const host = queueTestHost();
+    render(
+      <WorkThreadWorkspace
+        changeRevision={0}
+        hostId={"local" as never}
+        initialThread={workThread()}
+        messageQueueClient={host}
+        threadClient={{ execute: vi.fn() } as unknown as WorkThreadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={
+          {
+            transcript: vi.fn(async () => ({ threadId, turns: [], liveCursor: 0 })),
+            subscribe: vi.fn(async function* () {}),
+            startFirstTurn,
+          } as never
+        }
+      />,
+      {
+        wrapper: ({ children }) => (
+          <CompactingThread cause={{ kind: "idle", idleMinutes: 45, thresholdMinutes: 30 }}>
+            {children}
+          </CompactingThread>
+        ),
+      },
+    );
+
+    await user.type(screen.getByLabelText("Work prompt"), "Quick turn");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "work", prompt: "Quick turn" },
+    });
+    expect(startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  it("sends what was in the composer at Send under Compact first, and keeps what the person typed while the host answered", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    let started: (outcome: "started") => void = () => undefined;
+    const compactFirst = vi.fn(
+      () =>
+        new Promise<"started">((resolve) => {
+          started = resolve;
+        }),
+    );
+    const controller = {
+      state: compactionStateFixture(contextFixture().subject, {
+        compaction: { status: "available" },
+        executor: {
+          kind: "runtime",
+          driverKind: "claude",
+          providerInstanceId: contextFixture().modelLimits.providerInstanceId,
+          modelId: "claude-test",
+        },
+        returnOffer: { cacheExpiresAt: "2026-07-18T19:00:00.000Z" },
+      }),
+      starting: false,
+      stateUnknown: false,
+      compact: vi.fn(async () => undefined),
+      compactFirst,
+    };
+    render(
+      <WorkThreadWorkspace
+        changeRevision={0}
+        hostId={"local" as never}
+        initialThread={workThread()}
+        messageQueueClient={host}
+        threadClient={{ execute: vi.fn() } as unknown as WorkThreadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={
+          {
+            transcript: vi.fn(async () => ({ threadId, turns: [], liveCursor: 0 })),
+            subscribe: vi.fn(async function* () {}),
+            startFirstTurn: vi.fn(),
+          } as never
+        }
+      />,
+      {
+        wrapper: ({ children }) => (
+          <ComposerContextMeterProvider
+            compaction={{
+              controller,
+              names: { provider: () => undefined, model: () => undefined },
+            }}
+            status="not-planned"
+            subjectKey="returning-thread"
+          >
+            <ComposerContextMeterGate enabled>{children}</ComposerContextMeterGate>
+          </ComposerContextMeterProvider>
+        ),
+      },
+    );
+
+    const prompt = screen.getByLabelText("Work prompt");
+    await user.type(prompt, "Quick turn");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(compactFirst).toHaveBeenCalledOnce());
+    await user.type(prompt, " and one more thing");
+    await act(async () => started("started"));
+
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "work", prompt: "Quick turn" },
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(prompt).toHaveValue("Quick turn and one more thing");
   });
 
   it("keeps a refused draft until the person explicitly continues with updated tools", async () => {

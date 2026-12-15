@@ -10,14 +10,34 @@ import { MobileThreadsProvider } from "./MobileThreadsContext";
 import { NewThreadProvider, useNewThread } from "./NewThreadContext";
 import { NewThreadScreen } from "./NewThreadScreen";
 
-const { listInbox, createChat, createWork, createCode, codeProjects, models } = vi.hoisted(() => ({
-  listInbox: vi.fn(),
-  createChat: vi.fn(),
-  createWork: vi.fn(),
-  createCode: vi.fn(),
-  codeProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
-  models: { options: [] as ReadonlyArray<unknown> },
+const { listInbox, createChat, createWork, createCode, codeProjects, models, phone } = vi.hoisted(
+  () => ({
+    listInbox: vi.fn(),
+    createChat: vi.fn(),
+    createWork: vi.fn(),
+    createCode: vi.fn(),
+    codeProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
+    models: { options: [] as ReadonlyArray<unknown> },
+    /** What the phone keeps through a restart. */
+    phone: { secure: new Map<string, string>(), files: new Map<string, string>() },
+  }),
+);
+// The phone's key store and files outlive a restart; the modules that read them do not.
+vi.mock("../hosts/expoSecureStorage", () => ({
+  createExpoSecureStringStorage: () => ({
+    getItem: async (key: string) => phone.secure.get(key) ?? null,
+    setItem: async (key: string, value: string) => void phone.secure.set(key, value),
+    deleteItem: async (key: string) => void phone.secure.delete(key),
+  }),
 }));
+vi.mock("../outbox/sealedFile", () => ({
+  sealedFile: (name: string) => ({
+    read: () => phone.files.get(name) ?? null,
+    write: (sealed: string) => void phone.files.set(name, sealed),
+    remove: () => void phone.files.delete(name),
+  }),
+}));
+vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("../outbox/OutboxContext", () => ({
   OutboxProvider: (props: { readonly children: unknown }) => props.children,
@@ -79,7 +99,12 @@ const standing = {
 };
 const permitted: MobileRemoteTransport = {
   hostId: hostA,
-  authenticatedFetch: vi.fn(async () => Response.json({ ...standing, accessLevel: "full" })),
+  // It names no thread Leave no trace, without which no new draft is kept.
+  authenticatedFetch: vi.fn(async ({ path }: { readonly path: string }) =>
+    path === "/api/person-memory"
+      ? Response.json({ kind: "person-memory", untracedThreads: [] })
+      : Response.json({ ...standing, accessLevel: "full" }),
+  ),
 };
 const watching: MobileRemoteTransport = {
   hostId: hostB,
@@ -88,8 +113,8 @@ const watching: MobileRemoteTransport = {
   ),
 };
 const hosts = [
-  { hostId: hostA, label: "Studio" },
-  { hostId: hostB, label: "Laptop" },
+  { hostId: hostA, label: "Studio", hostKeyFingerprint: "key-a", keyId: "device-key" },
+  { hostId: hostB, label: "Laptop", hostKeyFingerprint: "key-b", keyId: "device-key" },
 ];
 const session = {
   environment: { kind: "live" },
@@ -245,7 +270,10 @@ it("keeps the computer menu in New thread while the chosen computer is out of re
     );
   const menu = () =>
     container.querySelector<HTMLElement>('[data-testid="mobile-home-composer-host-label"]');
-  session.hosts = [...hosts, { hostId: offline, label: "Mini" }];
+  session.hosts = [
+    ...hosts,
+    { hostId: offline, label: "Mini", hostKeyFingerprint: "key-m", keyId: "device-key" },
+  ];
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   try {
     await render();
@@ -351,5 +379,133 @@ it("starts a Code thread from what the page shows, with no sheet between Send an
     container.remove();
     models.options = [];
     codeProjects.mockResolvedValue([]);
+  }
+});
+
+it("brings back an unsent New thread message for the same computer after a restart, and starts nothing until Send", async () => {
+  listInbox.mockResolvedValue({ rows: [], failures: [] });
+  for (const create of [createChat, createWork, createCode]) create.mockClear();
+  /** The app started afresh: none of the modules of the last run are left. */
+  async function launch() {
+    vi.resetModules();
+    const react = await import("react");
+    const { createRoot: createFreshRoot } = await import("react-dom/client");
+    const { ThemeProvider: Theme } = await import("../../design-system");
+    const { MobileThreadsProvider: Threads } = await import("./MobileThreadsContext");
+    const { NewThreadProvider: Provider } = await import("./NewThreadContext");
+    const { NewThreadScreen: Screen } = await import("./NewThreadScreen");
+    const { SafeAreaProvider: Safe } = await import("react-native-safe-area-context");
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createFreshRoot(container);
+    await react.act(async () =>
+      root.render(
+        react.createElement(Theme, {
+          preference: "light",
+          children: react.createElement(Threads, {
+            children: react.createElement(Safe, {
+              initialMetrics: {
+                frame: { x: 0, y: 0, width: 390, height: 844 },
+                insets: { top: 47, right: 0, bottom: 34, left: 0 },
+              },
+              children: react.createElement(Provider, {
+                onOpenPage: () => undefined,
+                onOpenThread: () => undefined,
+                children: react.createElement(Screen),
+              }),
+            }),
+          }),
+        }),
+      ),
+    );
+    const element = (testId: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+    return {
+      element,
+      act: react.act,
+      quit: () => react.act(() => root.unmount()),
+    };
+  }
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  const first = await launch();
+  await first.act(async () => first.element("mobile-home-composer-mode-work")?.click());
+  const typed = first.element("mobile-composer-input") as HTMLTextAreaElement;
+  await first.act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      typed,
+      "Plan the offsite",
+    );
+    typed.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await vi.waitFor(() => expect(phone.files.has("drafts.v1.sealed")).toBe(true), {
+    timeout: 20_000,
+  });
+  await first.quit();
+  expect([...phone.files.values()].join("")).not.toContain("offsite");
+
+  const later = await launch();
+  await vi.waitFor(
+    async () => {
+      await later.act(async () => wait(20));
+      const input = later.element("mobile-composer-input") as HTMLTextAreaElement;
+      expect(input.value).toBe("Plan the offsite");
+    },
+    { timeout: 20_000 },
+  );
+  // The chosen mode's label is the one set in bold.
+  expect(
+    later.element("mobile-home-composer-mode-work")?.firstElementChild?.getAttribute("style"),
+  ).toContain("font-weight: 600");
+  expect(createChat).not.toHaveBeenCalled();
+  expect(createWork).not.toHaveBeenCalled();
+  expect(createCode).not.toHaveBeenCalled();
+  await later.quit();
+}, 60_000);
+
+it("keeps the mode its words were written in when New is pressed again", async () => {
+  listInbox.mockResolvedValue({ rows: [], failures: [] });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const element = (testId: string) =>
+    container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const pressNew = () => act(async () => element("new")?.click());
+  const chosen = (mode: "chat" | "work") =>
+    element(`mobile-home-composer-mode-${mode}`)?.firstElementChild?.getAttribute("style");
+  const type = (words: string) =>
+    act(async () => {
+      const input = element("mobile-composer-input") as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        input,
+        words,
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  try {
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(MobileThreadsProvider, {
+            children: createElement(Opens, {
+              onOpenThread: () => undefined,
+              children: createElement(NewButton),
+            }),
+          }),
+        }),
+      ),
+    );
+    await pressNew();
+    await act(async () => element("mobile-home-composer-mode-work")?.click());
+    await type("Sort the scans");
+    await pressNew();
+    expect((element("mobile-composer-input") as HTMLTextAreaElement).value).toBe("Sort the scans");
+    expect(chosen("work")).toContain("font-weight: 600");
+
+    await type("");
+    await pressNew();
+    expect(chosen("chat")).toContain("font-weight: 600");
+  } finally {
+    act(() => root.unmount());
   }
 });

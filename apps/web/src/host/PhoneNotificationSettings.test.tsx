@@ -1,8 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
-import { PhoneNotificationSettings } from "./PhoneNotificationSettings";
+import { PhoneNotificationDevices, PhoneNotificationSettings } from "./PhoneNotificationSettings";
 
 const off = {
   enabled: false,
@@ -90,5 +90,142 @@ describe("PhoneNotificationSettings", () => {
   it("shows a host-only note when opened from a paired browser without the local desktop bridge", () => {
     render(<PhoneNotificationSettings />);
     expect(screen.getByText(/set up on the computer running Octant/i)).toBeTruthy();
+  });
+
+  it("starts the Apple key form with the Octant app's bundle ID and hints, without refusing, when an extension's ID is entered", async () => {
+    const user = userEvent.setup();
+    const { hub } = makeHub({ "push-sender-status": { status: 200, body: { pushSender: off } } });
+    render(<PhoneNotificationSettings hub={hub} />);
+
+    const bundle = (await screen.findByLabelText("Bundle ID")) as HTMLInputElement;
+    expect(bundle.value).toBe("app.octant.mobile");
+    expect(screen.queryByText(/not an extension's/)).toBeNull();
+
+    await user.clear(bundle);
+    await user.type(bundle, "app.octant.mobile.notification-service");
+    expect(screen.getByText(/Use the app's own Bundle ID, not an extension's/)).toBeTruthy();
+    expect(bundle.value).toBe("app.octant.mobile.notification-service");
+  });
+});
+
+describe("PhoneNotificationDevices", () => {
+  const deviceId = "22222222-2222-4222-8222-222222222222";
+  const failed = {
+    devices: [
+      {
+        deviceId,
+        label: "Ada's phone",
+        platform: "ios",
+        lastOutcome: "failed",
+        lastFailureCategory: "apns-wrong-environment",
+        lastAt: "2026-12-13T08:00:00.000Z",
+      },
+    ],
+  };
+
+  it("tells the person to turn Development build off when the last notification failed for the wrong environment", async () => {
+    const { hub } = makeHub({ "push-sender-deliveries": { status: 200, body: failed } });
+    render(<PhoneNotificationDevices hub={hub} />);
+    expect(await screen.findByText("Ada's phone")).toBeTruthy();
+    expect(screen.getByText(/turn Development build off/)).toBeTruthy();
+  });
+
+  it("stops one device's notifications and sends it a test, showing the host's answer", async () => {
+    const user = userEvent.setup();
+    const { hub, calls } = makeHub({
+      "push-sender-deliveries": { status: 200, body: failed },
+      "push-sender-device-stop": { status: 200, body: { result: "cleared" } },
+      "push-sender-test": {
+        status: 200,
+        body: { outcome: "failed", failureCategory: "apns-wrong-topic" },
+      },
+    });
+    render(<PhoneNotificationDevices hub={hub} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Send test notification to Ada's phone" }),
+    );
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "push-sender-test")?.body).toEqual({
+        deviceId,
+      }),
+    );
+    expect(await screen.findByText(/not this app's/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Stop notifications for Ada's phone" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "push-sender-device-stop")?.body).toEqual({
+        deviceId,
+      }),
+    );
+  });
+
+  it("shows the fallback sentence when the host answers a test with an outcome it does not know", async () => {
+    const user = userEvent.setup();
+    const { hub } = makeHub({
+      "push-sender-deliveries": { status: 200, body: failed },
+      "push-sender-test": { status: 200, body: { outcome: "queued-for-later" } },
+    });
+    render(<PhoneNotificationDevices hub={hub} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Send test notification to Ada's phone" }),
+    );
+    expect(await screen.findByText("Octant could not send the test notification.")).toBeTruthy();
+  });
+
+  it("draws each phone as a device row and says a test's answer in that row's own line, announced", async () => {
+    const user = userEvent.setup();
+    const { hub } = makeHub({
+      "push-sender-deliveries": { status: 200, body: failed },
+      "push-sender-test": { status: 200, body: { outcome: "delivered" } },
+    });
+    render(<PhoneNotificationDevices hub={hub} />);
+    const list = await screen.findByRole("list", { name: "Phones receiving notifications" });
+    const [row] = within(list).getAllByRole("listitem");
+    expect(row).toBeDefined();
+    if (row === undefined) return;
+    const status = within(row).getByRole("status");
+    expect(status.textContent).toBe("");
+
+    await user.click(
+      within(row).getByRole("button", { name: "Send test notification to Ada's phone" }),
+    );
+
+    await waitFor(() =>
+      expect(status.textContent).toBe("Test notification sent. It should arrive in a moment."),
+    );
+    expect(row.querySelector(".device-row__detail")?.contains(status)).toBe(true);
+  });
+
+  it("keeps a test's answer, naming the phone, when the phone leaves the list because its registration was gone", async () => {
+    const user = userEvent.setup();
+    const responses: Parameters<typeof makeHub>[0] = {
+      "push-sender-deliveries": { status: 200, body: failed },
+      "push-sender-test": { status: 200, body: { outcome: "destination-gone" } },
+    };
+    const { hub } = makeHub(responses);
+    const { container } = render(<PhoneNotificationDevices hub={hub} />);
+    const send = await screen.findByRole("button", {
+      name: "Send test notification to Ada's phone",
+    });
+    // Present and empty before the answer, so a screen reader announces it.
+    const departedLine = container.querySelector("p.settings-state--live");
+    expect(departedLine?.getAttribute("role")).toBe("status");
+    expect(departedLine?.textContent).toBe("");
+    // The host drops a registration it finds gone before it answers, so the
+    // list read after the test no longer has this phone.
+    responses["push-sender-deliveries"] = { status: 200, body: { devices: [] } };
+    await user.click(send);
+
+    expect(await screen.findByText(/No phone receives notifications/)).toBeTruthy();
+    expect(departedLine?.isConnected).toBe(true);
+    expect(departedLine?.textContent).toBe(
+      "Ada's phone: This phone no longer has a notification registration on this computer. Turn notifications on again on the phone.",
+    );
+  });
+
+  it("lists nothing when no device receives notifications", async () => {
+    const { hub } = makeHub({ "push-sender-deliveries": { status: 200, body: { devices: [] } } });
+    render(<PhoneNotificationDevices hub={hub} />);
+    expect(await screen.findByText(/No phone receives notifications/)).toBeTruthy();
   });
 });

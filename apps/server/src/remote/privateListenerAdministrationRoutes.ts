@@ -51,6 +51,12 @@ export interface PrivateListenerAdministrationRouteOptions {
    * the controller without forgetting it.
    */
   readonly setting?: Pick<PrivateListenerSettingPort, "load" | "save" | "clear">;
+  /**
+   * The person turned remote access off. Called once the listener's stop has
+   * finished or failed, and only from here: a server shutdown stops the
+   * listener without the person turning it off.
+   */
+  readonly onTurnedOff?: () => void;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
 }
@@ -109,7 +115,14 @@ export function createPrivateListenerAdministrationRouteHandler(
     try {
       if (route === ROUTES.disable) {
         await readNoBody(request);
-        const disabled = await control.disable();
+        let disabled: PrivateListenerHostStatus;
+        try {
+          disabled = await control.disable();
+        } finally {
+          // Even a stop that failed leaves agent access refused, and the
+          // person meant it off: what was made under the old listener ends.
+          options.onTurnedOff?.();
+        }
         options.setting?.clear();
         return statusResponse(disabled, options.setting);
       }
@@ -216,7 +229,7 @@ function transitionResponse(
           category: "unavailable",
           errorCode: result.code,
           message:
-            "Listener key activation is unavailable while this computer is an enabled hub or joined spoke. Disable the hub role and leave the hub before activation, then explicitly rejoin with the new key. Signed roster pins are never changed automatically.",
+            "Before activating the new key, leave the existing group or turn off this computer’s hub role. Then pair affected devices directly with the new key. Octant never changes a group’s saved pins automatically.",
         },
         { status: 503 },
       )

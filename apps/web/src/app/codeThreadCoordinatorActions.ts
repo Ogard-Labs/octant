@@ -18,6 +18,7 @@ export function codeThreadCoordinatorActions(
     | "setCodeThreadCoordinatorWake"
     | "setCodeThreadMessageWake"
     | "setCodeThreadRestartContinuation"
+    | "setCodeThreadAutoSettle"
     | "setWindowNotice"
   >,
 ): Required<ThreadCoordinatorActions> {
@@ -36,6 +37,10 @@ export function codeThreadCoordinatorActions(
     onSetCoordinatorWake: (threadId, wake) =>
       void actions
         .setCodeThreadCoordinatorWake(decodeCodeThreadId(threadId), wake)
+        .then(noteRefusal),
+    onSetAutoSettle: (threadId, autoSettle) =>
+      void actions
+        .setCodeThreadAutoSettle(decodeCodeThreadId(threadId), autoSettle)
         .then(noteRefusal),
     onSetRestartContinuation: (threadId, continueAfterRestart) =>
       void actions

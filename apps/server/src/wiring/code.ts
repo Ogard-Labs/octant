@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { codeThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
@@ -73,6 +74,7 @@ import {
 } from "@octant/contracts";
 import {
   defaultShellSettings,
+  effectiveThreadSettleRules,
   folderContainsPath,
   projectExtraFolderRoots,
   resolveStrict,
@@ -99,6 +101,8 @@ import {
   CodeService,
 } from "../code/codeService";
 import type { CompletedThreadArchiveInput } from "../completedThreadArchiveSweep";
+import type { InactiveSettleInput } from "../inactiveThreadSettleSweep";
+import { readCodeThreadActivityTime, readCodeThreadActivityTimes } from "../inactiveThreadActivity";
 import {
   pullRequestIdentitiesFromHistory,
   touchedIssuesFromHistory,
@@ -877,6 +881,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "probeProviderForThreads"
     | "providerFolderDiscoveryPorts"
     | "refreshStandaloneSkills"
+    | "newThreadOfferIds"
   > & {
     /** The model call behind Suggest name in the Code composer. */
     readonly worktreeBranchSuggestion: CodeWorktreeBranchSuggestionPort;
@@ -1560,7 +1565,9 @@ export function wireCode(deps: CodeDependencies) {
       const codeService =
         options.codeService ??
         new CodeService({
+          moveHeld: (id) => threadMoveHeld(persistence.journal, id),
           ...projectReportsReader(persistence.connection),
+          newThreadOfferIds: deps.newThreadOfferIds,
           threadStrict: (threadId) => resolveThreadStrict(String(threadId)),
           checkWorktreeLocation: async (location) => {
             const expanded = expandWorktreeLocation(location, homedir());
@@ -1588,8 +1595,9 @@ export function wireCode(deps: CodeDependencies) {
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
           putAwayWhenDone: () =>
-            (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-              .putAwayThreadsWhenDone,
+            effectiveThreadSettleRules(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).markedDone,
           gitHistory: new GitHistoryPort(),
           lineAttribution: {
             history: (threadId, checkoutId) =>
@@ -1892,7 +1900,20 @@ export function wireCode(deps: CodeDependencies) {
                 codeService.archiveCompletedThread(decodeCodeThreadId(threadId), input),
             }
           : undefined;
-      return { codeCompletedThreadSource, codeService };
+      // What the Code service lends the host's quiet-thread timer.
+      const codeInactiveThreadSource =
+        codeService instanceof CodeService
+          ? {
+              mode: "code" as const,
+              threads: () => persistence.readCodeThreads(),
+              lastActivity: () => readCodeThreadActivityTimes(persistence.connection),
+              lastActivityOf: (threadId: string) =>
+                readCodeThreadActivityTime(persistence.connection, threadId),
+              settle: (threadId: string, input: InactiveSettleInput) =>
+                codeService.settleInactiveThread(decodeCodeThreadId(threadId), input),
+            }
+          : undefined;
+      return { codeCompletedThreadSource, codeInactiveThreadSource, codeService };
     };
     const projectPullRequestPorts = createProjectPullRequestPorts(options.ghExecutable);
     // Host-wide on purpose: the snapshot cache is shared across windows, so

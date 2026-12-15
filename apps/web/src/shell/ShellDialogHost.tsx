@@ -26,7 +26,10 @@ const CodeSearchDialog = lazyOr<CodeSearchDialogProps>(
   () => null,
 );
 import { CommandPalette } from "../palette/CommandPalette";
-import type { ProjectCreateGithubSource } from "../projects/ProjectCreateDialog";
+import type {
+  ProjectCreateDialogProps,
+  ProjectCreateGithubSource,
+} from "../projects/ProjectCreateDialog";
 import { ProjectCreateDialog, WhatsNewAfterUpdate } from "./deferredSurfaces";
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import type { OctantHostBridge } from "./hostBridge";
@@ -51,6 +54,8 @@ export interface ShellDialogHostProps {
   readonly createInitialSource?: "folder" | "github";
   readonly createInitialGithubMode?: "single" | "bulk";
   readonly createInitialGithubRepository?: GithubRepositoryRow;
+  /** Opens Create Project on adding several folders at once. */
+  readonly createInitialSeveralFolders?: boolean;
   readonly folderBrowseClient: FolderBrowseClient;
   readonly github?: ProjectCreateGithubSource;
   readonly hostId: string;
@@ -69,6 +74,7 @@ export interface ShellDialogHostProps {
     name: string,
     options?: { readonly bulk?: boolean },
   ) => void;
+  readonly onAddCodeFolders?: ProjectCreateDialogProps["onAddCodeFolders"];
   readonly searchOpen: boolean;
   readonly searchQuery: string;
   readonly searchThreads: ReadonlyArray<ThreadSearchThread>;
@@ -140,6 +146,12 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               {...(props.createInitialGithubRepository === undefined
                 ? {}
                 : { initialGithubRepository: props.createInitialGithubRepository })}
+              {...(props.createInitialSeveralFolders === true
+                ? { initialSeveralFolders: true }
+                : {})}
+              {...(props.onAddCodeFolders === undefined
+                ? {}
+                : { onAddCodeFolders: props.onAddCodeFolders })}
               mode={props.mode}
               onClose={props.onCloseCreate}
               onCreate={props.onCreateProject}
@@ -159,7 +171,7 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               unfiledLabel="No Project"
               listing={props.searchListing}
               onQueryChange={props.onSearchQueryChange}
-              {...(props.mode === "chat" ? { archivedListing: props.searchArchivedListing } : {})}
+              archivedListing={props.searchArchivedListing}
               {...(props.searchContentHits === undefined
                 ? {}
                 : { contentHits: props.searchContentHits })}

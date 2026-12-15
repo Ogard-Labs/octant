@@ -2,13 +2,14 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler, createElement, type ComponentType } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   chats,
   client,
   codeShellBootstrap,
   codes,
+  codeThreadRows,
   codeThreadId,
   deferred,
   projectWindowCapability,
@@ -95,6 +96,57 @@ vi.mock("./shell/EnvironmentMark", async (importOriginal) => {
 vi.mock("./dockModules/EnvironmentModule", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./dockModules/EnvironmentModule")>();
   return { ...actual, default: profiled(actual.default, "dockTool") };
+});
+
+/**
+ * The Machine change feed, driven by the test. `notify` delivers one frame to
+ * the window's subscription; with nothing notified the stream idles.
+ */
+const machineFeed = vi.hoisted(() => {
+  const waiting: Array<(topics: ReadonlyArray<string>) => void> = [];
+  const backlog: Array<ReadonlyArray<string>> = [];
+  return {
+    notify(...topics: ReadonlyArray<string>) {
+      const next = waiting.shift();
+      if (next === undefined) backlog.push(topics);
+      else next(topics);
+    },
+    next(signal: AbortSignal): Promise<ReadonlyArray<string> | undefined> {
+      const queued = backlog.shift();
+      if (queued !== undefined) return Promise.resolve(queued);
+      return new Promise((resolve) => {
+        waiting.push(resolve);
+        // A closed window's subscription must not take the next window's frame.
+        signal.addEventListener(
+          "abort",
+          () => {
+            const index = waiting.indexOf(resolve);
+            if (index !== -1) waiting.splice(index, 1);
+            resolve(undefined);
+          },
+          { once: true },
+        );
+      });
+    },
+  };
+});
+vi.mock("@octant/client-runtime/machine-change-client", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@octant/client-runtime/machine-change-client")>();
+  return {
+    ...actual,
+    createMachineChangeClient: () => ({
+      subscribe: async function* (afterSequence: number, signal: AbortSignal) {
+        let sequence = afterSequence;
+        for (;;) {
+          const topics = await machineFeed.next(signal);
+          if (topics === undefined) return;
+          sequence += 1;
+          yield { kind: "changed", sequence, topics } as never;
+        }
+      },
+    }),
+  };
 });
 
 const STREAMED_EVENTS = 8;
@@ -233,4 +285,137 @@ describe("render fan-out of a streaming Code turn", () => {
     expect(fanOut.dock).toBe(0);
     expect(fanOut.dockTool).toBe(0);
   }, 30_000);
+});
+
+// The sidebar mounts every listed row, and jsdom ran out of memory and killed
+// its worker at 6,000 (2026-12-14), so the renderer budget is measured at 1,500.
+const LISTED_THREADS = 1_500;
+
+/**
+ * Renders the shell over a Code host that lists `LISTED_THREADS` threads, with
+ * the first one open, and returns the client whose navigation answer the test
+ * changes between reads.
+ */
+async function renderOverListedThreads() {
+  const base = codes();
+  const rows = await codeThreadRows(base, LISTED_THREADS);
+  const listed = rows();
+  let answer = listed.slice(0, 1);
+  const api: CodeClient = {
+    ...base,
+    navigation: vi.fn(async () => ({ threads: answer, activity: [] }) as never),
+  };
+  const initialTranscriptCommits = commits.transcript;
+  // Mount and measure on the same clock. Rendering 1,500 rows on a busy worker
+  // can otherwise let unrelated refresh timers fire during a single notice.
+  vi.useFakeTimers();
+  const { container } = render(
+    <App
+      chatClient={chats()}
+      codeClient={api}
+      isNarrow={false}
+      launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+      projectClient={projects()}
+      projectWindowCapability={projectWindowCapability}
+      providerClient={providers()}
+      shellClient={client(codeShellBootstrap())}
+    />,
+  );
+  await vi.waitFor(() => expect(commits.transcript).toBeGreaterThan(initialTranscriptCommits), {
+    timeout: 30_000,
+  });
+  expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
+  // Load the full list through the same feed as later changes. The first open
+  // also mounts lazy content, which is outside the cost of updating a listed row.
+  await act(() => vi.dynamicImportSettled());
+  answer = listed;
+  await readNavigationNotice(api);
+  expect(container.querySelectorAll("[data-thread-id]")).toHaveLength(LISTED_THREADS);
+  return {
+    api,
+    rows,
+    answerWith(next: ReturnType<typeof rows>) {
+      answer = next;
+    },
+  };
+}
+
+async function readNavigationNotice(api: CodeClient) {
+  const reads = vi.mocked(api.navigation).mock.calls.length;
+  // The navigation read starts in an effect of the revision change. Waiting for
+  // it inside the callback can block the very commit that starts the read.
+  await act(async () => {
+    machineFeed.notify("code-navigation");
+  });
+  expect(vi.mocked(api.navigation).mock.calls.length).toBeGreaterThan(reads);
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+}
+
+async function commitsAfterOneNotice(api: CodeClient) {
+  const before = snapshot();
+  await readNavigationNotice(api);
+  const after = snapshot();
+  return Object.fromEntries(
+    (Object.keys(commits) as ReadonlyArray<Region>).map((region) => [
+      region,
+      after[region] - before[region],
+    ]),
+  ) as Record<Region, number>;
+}
+
+// These are ceilings measured on 2026-12-14, not goals: every App render
+// re-renders the thread pane, because App passes it callbacks it creates
+// inline, so a notice commits the open thread even when no row changed. The
+// rule is the renderer budget's: a number goes up only by the maintainer's
+// decision, and an improvement lowers the ceiling beside it.
+describe(`render fan-out of a thread list change over ${LISTED_THREADS} listed threads`, () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("leaves the sidebar, window chrome and readers uncommitted when a navigation read returns the rows it already holds", async () => {
+    const { api, rows, answerWith } = await renderOverListedThreads();
+    answerWith(rows());
+
+    const fanOut = await commitsAfterOneNotice(api);
+
+    expect(fanOut.sidebar).toBe(0);
+    expect(fanOut.chrome).toBe(0);
+    expect(fanOut.readers).toBe(0);
+    expect(fanOut.dockTool).toBe(0);
+    expect(fanOut.threadPane).toBeLessThanOrEqual(1);
+    expect(fanOut.transcript).toBeLessThanOrEqual(1);
+    expect(fanOut.paneHeader).toBeLessThanOrEqual(1);
+    expect(fanOut.dock).toBeLessThanOrEqual(1);
+  }, 90_000);
+
+  it("commits the sidebar once when one listed thread changes, and not the window chrome or readers", async () => {
+    const { api, rows, answerWith } = await renderOverListedThreads();
+    answerWith(rows(1, { index: 1_200, title: "Renamed from elsewhere" }));
+
+    const fanOut = await commitsAfterOneNotice(api);
+
+    expect(fanOut.sidebar).toBe(1);
+    expect(fanOut.chrome).toBe(0);
+    expect(fanOut.readers).toBe(0);
+    expect(fanOut.dockTool).toBe(0);
+    expect(fanOut.threadPane).toBeLessThanOrEqual(5);
+    expect(fanOut.transcript).toBeLessThanOrEqual(5);
+    expect(fanOut.paneHeader).toBeLessThanOrEqual(2);
+    expect(fanOut.dock).toBeLessThanOrEqual(2);
+  }, 90_000);
+
+  it("reads the list at most twice for twenty-eight changes inside one coalescing window", async () => {
+    const { api } = await renderOverListedThreads();
+    const reads = vi.mocked(api.navigation).mock.calls.length;
+
+    await act(async () => {
+      for (let change = 0; change < 28; change += 1) machineFeed.notify("code-navigation");
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(600));
+
+    // The first notice of a burst is read at once and the rest merge into one more read.
+    expect(vi.mocked(api.navigation).mock.calls.length - reads).toBeGreaterThanOrEqual(1);
+    expect(vi.mocked(api.navigation).mock.calls.length - reads).toBeLessThanOrEqual(2);
+  }, 90_000);
 });

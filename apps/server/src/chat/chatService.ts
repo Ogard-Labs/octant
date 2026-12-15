@@ -19,6 +19,7 @@ import {
 } from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
 import {
+  chatTurnMessageWithSteered,
   describedImageText,
   questionnaireAnswerValues,
   validateQuestionnaireAnswer,
@@ -59,6 +60,7 @@ import {
   decodeChatAttempt,
   decodeChatAttemptResponseAppended,
   decodeChatAttemptUpdated,
+  decodeChatAttemptId,
   decodeChatCitation,
   decodeChatCitationId,
   decodeChatCommand,
@@ -75,6 +77,7 @@ import {
   decodeProviderAttachmentInput,
   decodeProviderInstanceId,
   personalSignInRefusals,
+  type ThreadUsageLimitContinuation,
   decodeProviderModelId,
   decodeProviderSessionId,
   MAX_PROVIDER_TOOLS,
@@ -89,6 +92,7 @@ import {
   type ChatAttachment,
   type ChatAttachmentMediaType,
   type ChatAttempt,
+  type ChatCitation,
   type AccountMoveSessionHandoff,
   type AccountMoveTextHandoffCause,
   type ChatAttemptHandoff,
@@ -108,6 +112,7 @@ import {
   type ChatSettings,
   type ChatThread,
   type ChatThreadId,
+  type ChatTurnId,
   type ChatThreadView,
   type ChatThreadWindow,
   type ChatThreadWindowRequest,
@@ -146,6 +151,7 @@ import {
   type UsageResumeRecord,
   type UsageResumeThreadState,
   type WindowId,
+  type ToolExtensionId,
 } from "@octant/contracts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import {
@@ -208,6 +214,7 @@ import {
 import { findTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import {
   completedThreadArchiveDue,
+  inactiveSettleDue,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -215,6 +222,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
   CompletedThreadArchiveOutcome,
@@ -231,7 +239,9 @@ import {
   decideUsageLimitHandoff,
   decideUsageLimitHandoffSetting,
   withUsageLimitHandoff,
+  withUsageLimitContinuation,
   withUsageLimitHandoffOutcome,
+  type UsageLimitHandedOff,
   defaultShellSettings,
   reapsStaleProviderSession,
   SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT,
@@ -307,7 +317,7 @@ import {
   writeChatContent,
 } from "../persistence/chatProjection";
 import { readUsageResumeState } from "../persistence/usageResumeProjection";
-import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ProviderDriver, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { carryModelContextWindowFacts } from "../providers/modelContextWindowFacts";
 import {
   modelEvidenceFromObservedState,
@@ -316,7 +326,9 @@ import {
 } from "../providers/providerContextFacts";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import type { ReviewedModelManifest } from "../providers/reviewedModelManifest";
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { createDiagnosticsFailureIncidentEvent } from "../diagnosticsExportService";
 import { ChatAttachmentStore } from "./chatAttachmentStore";
 import {
@@ -349,6 +361,7 @@ import {
   type ThreadWorkCommandResult,
 } from "./threadWorkService";
 import { MultiModelRouteService } from "./multiModelRouteService";
+import { pageOfArchivedThreads, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import {
   INHERITED_MARK_REFUSAL,
@@ -359,6 +372,7 @@ import {
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
 import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
 const DEFAULT_CHAT_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
@@ -755,6 +769,12 @@ export interface ChatServiceExecutionContext {
    */
   readonly limitRecovery?: boolean;
   /**
+   * Set only by the host's "and continue there" when it retries the stopped
+   * attempt: the retry runs on the account the thread was handed to, not the
+   * stopped attempt's limited one. Host-only: the wire commands cannot carry it.
+   */
+  readonly continuesOnThreadAccount?: true;
+  /**
    * Set only by the host's usage-limit defaults when the person's "Resume at
    * reset by default" setting arms a resume: the record says so. No wire
    * command carries it.
@@ -793,6 +813,8 @@ interface PreparedChatContent {
 }
 
 export interface ChatServiceOptions {
+  /** Gives each turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   readonly resolveSideChatReturns?: SideChatReturnResolver;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
@@ -813,6 +835,17 @@ export interface ChatServiceOptions {
   readonly awaitsHarnessApproval?: (threadId: string) => boolean;
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
+  /**
+   * Told, outside the thread's admission, when a usage-limit handoff moved a
+   * thread whose person asked to continue there. The host then sends the
+   * stopped turn once on the account the thread now runs on.
+   */
+  readonly onUsageLimitHandedOff?: (input: {
+    readonly threadId: ChatThreadId;
+    readonly turnId: ChatTurnId;
+    readonly stopId: string;
+    readonly toProviderInstanceId: ProviderInstanceId;
+  }) => void;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly connectorHistory?: ConnectorHistoryPolicy;
   /**
@@ -844,6 +877,7 @@ export interface ChatServiceOptions {
   readonly spendCeiling?: {
     readonly admit: import("../spendCeilingService").SpendCeilingService["admit"];
     readonly settle: import("../spendCeilingService").SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: import("../context/backgroundSummarySpend").RecordBackgroundSummaryUsage;
   };
   /** The notes connector apps left for the model, sent with each turn. */
   readonly connectorAppNotes?: ChatTurnRunnerOptions["connectorAppNotes"];
@@ -910,6 +944,12 @@ export interface ChatServiceOptions {
     readonly coordinationDepth?: number;
   }) => AppManagedToolSet | undefined;
   readonly resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
+  /**
+   * The connectors the person marked to be offered in every new thread. A new
+   * thread or a branch keeps the list it was created with, so a later change
+   * to the marks never alters a running thread's tools.
+   */
+  readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /**
    * Runs Verify tools for a direct-endpoint model nobody has verified yet,
    * where a turn starts. Never rejects: a model it could not verify takes the
@@ -1142,6 +1182,11 @@ export type ChatExtensionSelectionContextResolver = (input: {
   readonly thread: ChatThread;
   readonly selections: ReadonlyArray<ExtensionSelection>;
   readonly windowId?: WindowId;
+  /**
+   * Leave out the connectors the thread was created with: the turn's model
+   * cannot carry Octant's tools, so they are skipped rather than failing it.
+   */
+  readonly skipOffered?: true;
 }) => Promise<{
   readonly selections: ReadonlyArray<ExtensionSelection>;
   readonly entries: ReadonlyArray<ResolvedChatExtensionContextEntry>;
@@ -1194,6 +1239,10 @@ export interface MovedChatThreadImport {
       readonly modelId: ChatAttempt["modelId"];
       readonly contextManifestId: ChatAttempt["contextManifestId"];
       readonly responses: ReadonlyArray<string>;
+      readonly research?: string | undefined;
+      readonly citations?:
+        | ReadonlyArray<import("@octant/contracts/thread-move-requests").MovedCitation>
+        | undefined;
       readonly createdAt: ChatAttempt["createdAt"];
       readonly updatedAt: ChatAttempt["updatedAt"];
     }>;
@@ -1291,10 +1340,11 @@ const CHAT_SNOOZE_REFUSALS = {
  * dropped rather than stored as "not any more", so a thread that was never
  * put away and one that came back are the same record.
  */
-function withoutThreadRest<T extends Pick<ChatThread, "completedAt" | "snooze">>(
+function withoutThreadRest<T extends Pick<ChatThread, "completedAt" | "snooze" | "settledBy">>(
   thread: T,
-): Omit<T, "completedAt" | "snooze"> {
-  const { completedAt: _completedAt, snooze: _snooze, ...rest } = thread;
+): Omit<T, "completedAt" | "snooze" | "settledBy"> {
+  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
+  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
   return rest;
 }
 
@@ -1394,6 +1444,7 @@ export class ChatService {
   readonly #attachmentStore: ChatAttachmentStore;
   readonly #beforeAttachmentPurge: ChatServiceOptions["beforeAttachmentPurge"];
   readonly #scratchStore: ChatScratchStore;
+  readonly #runtimeScratch: Pick<ThreadRuntimeScratch, "forLaunch"> | undefined;
   readonly #turnRunner: ChatTurnRunner;
   readonly #liveTurns?: LiveTurnRegistry;
   readonly #runningSubagentCounts?: () => ReadonlyMap<string, number>;
@@ -1412,6 +1463,7 @@ export class ChatService {
   readonly #describeImages?: ChatServiceOptions["describeImages"];
   readonly #nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly #resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
+  readonly #newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   readonly #verifyModelToolsOnFirstUse: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly #resolveComputerUseTools?: ChatServiceOptions["resolveComputerUseTools"];
   readonly #resolveHostRunTools?: ChatServiceOptions["resolveHostRunTools"];
@@ -1420,6 +1472,7 @@ export class ChatService {
   readonly #octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly #hiddenThreadIds: () => ReadonlySet<string>;
   readonly #resolveSideChatReturns: SideChatReturnResolver | undefined;
+  readonly #onUsageLimitHandedOff: ChatServiceOptions["onUsageLimitHandedOff"];
   readonly #resolveSideChatSourceContext?: ChatServiceOptions["resolveSideChatSourceContext"];
   /**
    * The Side Chat source snapshot each sidecar last prepared, by sidecar
@@ -1474,6 +1527,7 @@ export class ChatService {
     this.#accountSessionCarrier = options.accountSessionCarrier;
     this.#beforeAttachmentPurge = options.beforeAttachmentPurge;
     this.#scratchStore = new ChatScratchStore(options.dataDirectory);
+    this.#runtimeScratch = options.runtimeScratch;
     if (options.liveTurns !== undefined) this.#liveTurns = options.liveTurns;
     if (options.runningSubagentCounts !== undefined) {
       this.#runningSubagentCounts = options.runningSubagentCounts;
@@ -1512,6 +1566,8 @@ export class ChatService {
     if (options.resolveExtensionSelectionContext !== undefined) {
       this.#resolveExtensionSelectionContext = options.resolveExtensionSelectionContext;
     }
+    if (options.newThreadOfferIds !== undefined)
+      this.#newThreadOfferIds = options.newThreadOfferIds;
     this.#verifyModelToolsOnFirstUse = options.verifyModelToolsOnFirstUse;
     if (options.resolveComputerUseTools !== undefined)
       this.#resolveComputerUseTools = options.resolveComputerUseTools;
@@ -1532,6 +1588,7 @@ export class ChatService {
     this.#stopConfirmationMs = options.stopConfirmationMs ?? STOP_CONFIRMATION_MS;
     this.#hiddenThreadIds = options.hiddenThreadIds ?? (() => EMPTY_HIDDEN_THREAD_IDS);
     this.#resolveSideChatReturns = options.resolveSideChatReturns;
+    this.#onUsageLimitHandedOff = options.onUsageLimitHandedOff;
     if (options.resolveSideChatSourceContext !== undefined) {
       this.#resolveSideChatSourceContext = options.resolveSideChatSourceContext;
     }
@@ -1812,16 +1869,29 @@ export class ChatService {
     };
   }
 
-  navigation(): ChatNavigation {
+  /**
+   * The newest page of the sidebar's rows, or the page before `before`. Only a
+   * reader that asks for pages is told the list was cut, so an older reader's
+   * answer does not change.
+   */
+  navigation(
+    options: { readonly pages?: boolean; readonly before?: ArchivedThreadsPosition } = {},
+  ): ChatNavigation {
     this.#assertReady();
-    const hidden = this.#hiddenThreadIds();
     const row = this.#navigationRows();
+    const page = pageOfArchivedThreads(
+      this.#persistence.readChatNavigation({
+        excludeIds: [...this.#hiddenThreadIds()],
+        ...(options.before === undefined ? {} : { before: options.before }),
+        limit: MAX_CHAT_NAVIGATION_THREADS + 1,
+      }),
+      MAX_CHAT_NAVIGATION_THREADS,
+    );
     return {
-      threads: this.#persistence
-        .readChatNavigation()
-        .filter((thread) => !hidden.has(String(thread.id)))
-        .slice(0, MAX_CHAT_NAVIGATION_THREADS)
-        .map(row),
+      threads: page.threads.map(row),
+      ...(options.pages !== true || page.nextCursor === undefined
+        ? {}
+        : { truncated: true, nextCursor: page.nextCursor }),
     };
   }
 
@@ -1836,11 +1906,12 @@ export class ChatService {
     readonly turnStartedAt?: string;
   }> {
     this.#assertReady();
-    const hidden = this.#hiddenThreadIds();
-    const rows = this.#persistence
-      .readChatNavigation()
-      .filter((thread) => !hidden.has(String(thread.id)))
-      .slice(0, MAX_CHAT_NAVIGATION_THREADS);
+    // A turn can still be running on a Chat older than the newest page, so this
+    // reads the running rows rather than the listing's.
+    const rows = this.#persistence.readChatNavigation({
+      excludeIds: [...this.#hiddenThreadIds()],
+      executingOnly: true,
+    });
     const running: Array<{
       readonly threadId: string;
       readonly title: string;
@@ -1848,7 +1919,6 @@ export class ChatService {
       readonly turnStartedAt?: string;
     }> = [];
     for (const thread of rows) {
-      if (!thread.executing) continue;
       if (this.#awaitsHarnessApproval?.(String(thread.id)) === true) continue;
       const live = this.#liveTurns?.read(String(thread.id));
       const turnStartedAt = live?.turnStartedAt ?? thread.turnStartedAt;
@@ -1869,9 +1939,20 @@ export class ChatService {
   navigationRow(threadId: ChatThreadId): ChatNavigationThread | undefined {
     this.#assertReady();
     const thread = this.#persistence
-      .readChatNavigation()
+      .readChatNavigation({ threadIds: [String(threadId)] })
       .find((candidate) => String(candidate.id) === String(threadId));
     return thread === undefined ? undefined : this.#navigationRows()(thread);
+  }
+
+  /** Every active, visible Chat's sidebar row, past the bound `navigation` keeps. */
+  navigationRows(): ReadonlyArray<ChatNavigationThread> {
+    this.#assertReady();
+    const hidden = this.#hiddenThreadIds();
+    const row = this.#navigationRows();
+    return this.#persistence
+      .readChatNavigation()
+      .filter((thread) => !hidden.has(String(thread.id)))
+      .map(row);
   }
 
   #navigationRows(): (thread: ChatNavigationThread) => ChatNavigationThread {
@@ -2247,6 +2328,8 @@ export class ChatService {
   ): Promise<ChatCommandResult | ThreadWorkCommandResult> {
     try {
       this.#assertChatEnabled();
+      const named = threadIdNamedBy(input);
+      if (named !== undefined) this.#assertNotMoving(named);
       if (this.#isThreadWorkCommand(input)) {
         return await this.#threadWork.execute(input);
       }
@@ -2267,6 +2350,7 @@ export class ChatService {
         case "move-chat-thread":
         case "change-chat-thread-lifecycle":
         case "complete-chat-thread":
+        case "set-chat-thread-auto-settle":
         case "reopen-chat-thread":
         case "snooze-chat-thread":
         case "wake-chat-thread":
@@ -2947,6 +3031,7 @@ export class ChatService {
       researchEnabled: settings.defaultResearchEnabled,
       researchRouting: settings.defaultResearchRouting,
       personalityInstructions: settings.defaultPersonalityInstructions,
+      offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
       createdAt: timestamp,
     });
     await this.#scratchStore.acquire(thread.id);
@@ -3306,12 +3391,24 @@ export class ChatService {
       next = {
         ...withoutThreadRest(current),
         completedAt: timestamp,
+        settledBy: "person",
+        version: (command.expectedVersion + 1) as AggregateVersion,
+        updatedAt: timestamp,
+      };
+    } else if (command.kind === "set-chat-thread-auto-settle") {
+      const { autoSettle: _lifted, ...withoutChoice } = current;
+      next = {
+        ...(command.autoSettle === "never"
+          ? { ...current, autoSettle: "never" as const }
+          : withoutChoice),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
     } else if (command.kind === "reopen-chat-thread" || command.kind === "wake-chat-thread") {
       next = {
         ...withoutThreadRest(current),
+        // The inactivity window restarts from the person's return.
+        unsettledAt: timestamp,
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -3468,6 +3565,16 @@ export class ChatService {
           decodeProviderInstanceId(current.providerInstanceId),
         ),
         to: target === undefined ? "off" : this.#persistence.readProviderInstance(target),
+        namedByHandoff:
+          target !== undefined &&
+          current.usageLimitHandoff !== undefined &&
+          String(current.usageLimitHandoff.providerInstanceId) === String(target),
+        ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
+        targetRefusesUnattendedRuns:
+          target === undefined
+            ? undefined
+            : personalSignInRefusals(this.#persistence.readProviderInstance(target))
+                ?.refusesUnattendedRuns,
       });
       if (decision.kind === "refused") {
         throw new ChatServiceError({
@@ -3476,7 +3583,7 @@ export class ChatService {
         });
       }
       next = decodeChatThread({
-        ...withUsageLimitHandoff(current, target),
+        ...withUsageLimitHandoff(current, target, command.continuesTurn),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       });
@@ -3631,7 +3738,9 @@ export class ChatService {
       // Resolve them before route gathering because a provider probe can touch
       // a CLI, credentials, or network.  Preparation reuses these approved
       // facts after route resolution rather than resolving them twice.
-      // With no selections there is nothing to check.
+      // With no selections there is nothing to check. The connectors a
+      // thread was created with are left to preparation, which knows whether
+      // the turn's model can carry their tools.
       const resolvedExtensions =
         command.extensionSelections === undefined || command.extensionSelections.length === 0
           ? undefined
@@ -3640,6 +3749,7 @@ export class ChatService {
               command.extensionSelections,
               "send",
               executionContext?.windowId,
+              "skipped",
             );
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
@@ -4461,6 +4571,12 @@ export class ChatService {
     // Each carried attempt's id in the source and in the branch: the apps
     // its connector calls named follow it to the branch.
     const carriedAttempts: Array<{ readonly from: string; readonly to: string }> = [];
+    // What the person said while each carried turn ran, with the branch's own
+    // turn it now belongs to.
+    const carriedSteered: Array<{
+      readonly turnKey: string;
+      readonly messages: NonNullable<ChatTurn["steeredMessages"]>;
+    }> = [];
     const omittedAttachmentCount = 0;
     for (const sourceTurn of carried) {
       const userContent = contentById.get(String(sourceTurn.userMessageRef.contentId));
@@ -4544,6 +4660,8 @@ export class ChatService {
           }),
         );
       }
+      if (sourceTurn.steeredMessages !== undefined && sourceTurn.steeredMessages.length > 0)
+        carriedSteered.push({ turnKey: String(turnId), messages: sourceTurn.steeredMessages });
       branchTurns.push(
         decodeChatTurn({
           id: turnId,
@@ -4591,6 +4709,9 @@ export class ChatService {
         omittedAttachmentCount,
         branchedAt: timestamp,
       },
+      // A branch starts a provider session of its own, so it takes the marks
+      // as they stand now, as any new thread does.
+      offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
       createdAt: timestamp,
     });
     const settled = decodeChatThread({
@@ -4612,31 +4733,53 @@ export class ChatService {
         }
       : undefined;
     await this.#scratchStore.acquire(branch.id);
+    // The branch, its turns and what the person steered into them commit as
+    // one unit: a steered record that fails to journal takes the branch back,
+    // so a retry with the same branch id can make the whole copy.
     this.#journalNewThread(branch.id, inheritedMark, () =>
-      this.#persistence.journal.append(
-        {
-          aggregate: { aggregateType: "chat-thread", aggregateId: branch.id },
-          expectedVersion: 0,
-          events: [
-            this.#pending("chat.thread-created@1", { kind: "thread-created", thread: branch }),
-            ...branchTurns.map((turn) =>
-              this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
-            ),
-            this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
-          ],
-        },
-        {
-          beforeEvents: (connection) => {
-            for (const content of copiedContent) this.#writePreparedContent(connection, content);
-            copyThreadConnectorApps(connection, {
-              mode: "chat",
-              fromThreadId: String(source.id),
-              toThreadId: String(branch.id),
-              turns: carriedAttempts,
-            });
+      this.#persistence.journal.transaction(() => {
+        this.#persistence.journal.append(
+          {
+            aggregate: { aggregateType: "chat-thread", aggregateId: branch.id },
+            expectedVersion: 0,
+            events: [
+              this.#pending("chat.thread-created@1", { kind: "thread-created", thread: branch }),
+              ...branchTurns.map((turn) =>
+                this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+              ),
+              this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+            ],
           },
-        },
-      ),
+          {
+            beforeEvents: (connection) => {
+              for (const content of copiedContent) this.#writePreparedContent(connection, content);
+              copyThreadConnectorApps(connection, {
+                mode: "chat",
+                fromThreadId: String(source.id),
+                toThreadId: String(branch.id),
+                turns: carriedAttempts,
+              });
+            },
+          },
+        );
+        // Journaled beside their turns, as records of the branch's own turns;
+        // without them the branch forgets what the person said while a carried
+        // turn ran, as a Work fork would.
+        for (const { turnKey, messages } of carriedSteered) {
+          for (const message of messages) {
+            journalThreadMessageSteered(this.#persistence.journal, {
+              mode: "chat",
+              threadId: String(branch.id),
+              turnKey,
+              messageId: message.messageId,
+              body: message.body,
+              steeredAt: message.steeredAt,
+              uuid: this.#uuid,
+              actor: { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
+            });
+          }
+        }
+      }),
     );
     return { kind: "thread-created", thread: settled };
   }
@@ -4644,12 +4787,23 @@ export class ChatService {
   /**
    * Opens a thread moved here from another of the person's computers, with
    * the conversation it carried as real turns, the way a branch carries its
-   * source's. The attempts keep the source's provider identifiers, so the next
-   * turn here sees another provider and hands the conversation over in the
-   * ordinary disclosed way; the provider's own session never moves. The
-   * caller holds the thread until the source commits the move.
+   * source's. Historical attempts carry fresh local references so that the next
+   * turn takes the normal cross-provider context handoff. The caller commits
+   * the thread and receipt in the same transaction after source release.
    */
-  async importMovedThread(input: MovedChatThreadImport): Promise<ChatThread> {
+  async importMovedThread(
+    input: MovedChatThreadImport,
+    commit: (write: () => void) => void = (write) => write(),
+  ): Promise<ChatThread> {
+    // Activation can be retried while files are staging. A losing import
+    // must see the winning thread before it can stage or purge its files.
+    return this.#withThreadAdmission(input.threadId, () => this.#importMovedThread(input, commit));
+  }
+
+  async #importMovedThread(
+    input: MovedChatThreadImport,
+    commit: (write: () => void) => void,
+  ): Promise<ChatThread> {
     this.#assertReady();
     if (input.projectId !== undefined) this.#assertActiveChatProject(input.projectId);
     const threadId = input.threadId;
@@ -4658,13 +4812,15 @@ export class ChatService {
     const timestamp = decodeTimestamp(this.#clock());
     const copiedContent: PreparedChatContent[] = [];
     const turns: ChatTurn[] = [];
-    const carried: Array<{
-      readonly turnId?: ChatTurn["id"];
-      readonly moved: MovedChatAttachment;
-    }> = (input.unsentAttachments ?? []).map((moved) => ({ moved }));
+    const citations: ChatCitation[] = [];
+    const carried = new Map<MovedChatAttachment, ChatTurn["id"] | undefined>();
+    for (const file of input.unsentAttachments ?? []) carried.set(file, undefined);
     for (const moved of input.turns) {
       const turnId = this.#uuid() as ChatTurn["id"];
-      for (const attachment of moved.attachments ?? []) carried.push({ turnId, moved: attachment });
+      // A file used in multiple turns has no single owning turn. Store
+      // it once and make it available in every transcript window.
+      for (const file of moved.attachments ?? [])
+        carried.set(file, carried.has(file) ? undefined : turnId);
       const userMessage = this.#prepareContent(threadId, "user", moved.userText);
       copiedContent.push(userMessage);
       const attempts = moved.attempts.map((attempt) => {
@@ -4672,19 +4828,41 @@ export class ChatService {
           this.#prepareContent(threadId, "assistant", text),
         );
         copiedContent.push(...responses);
+        const id = decodeChatAttemptId(this.#uuid());
+        const research =
+          attempt.research === undefined
+            ? undefined
+            : this.#prepareContent(threadId, "research", attempt.research);
+        if (research) copiedContent.push(research);
+        const citationIds = (attempt.citations ?? []).map(({ snippet, ...source }) => {
+          const citationId = decodeChatCitationId(this.#uuid());
+          const content =
+            snippet === undefined ? undefined : this.#prepareContent(threadId, "snippet", snippet);
+          if (content) copiedContent.push(content);
+          citations.push(
+            decodeChatCitation({
+              ...source,
+              citationId,
+              threadId,
+              turnId,
+              attemptId: id,
+              ...(content ? { snippetRef: content.reference } : {}),
+            }),
+          );
+          return citationId;
+        });
         return decodeChatAttempt({
-          id: this.#uuid(),
+          id,
           turnId,
           threadId,
           providerInstanceId: attempt.providerInstanceId,
-          // The source attempt's real identifiers, kept so the copy points at
-          // what actually happened, as a branch keeps them.
           providerSessionId: attempt.providerSessionId,
           modelId: attempt.modelId,
           contextManifestId: attempt.contextManifestId,
           outcome: "completed",
           responseRefs: responses.map((content) => content.reference),
-          citationIds: [],
+          citationIds,
+          ...(research ? { researchRef: research.reference } : {}),
           createdAt: attempt.createdAt,
           updatedAt: attempt.updatedAt,
         });
@@ -4705,7 +4883,7 @@ export class ChatService {
     // it is not, so no attachment exists here without the thread naming it.
     const attachments: ChatAttachment[] = [];
     try {
-      for (const { turnId, moved } of carried) {
+      for (const [moved, turnId] of carried) {
         const finalized = await this.#attachmentStore.finalize(
           await this.#attachmentStore.stage({
             chatThreadId: threadId,
@@ -4745,7 +4923,7 @@ export class ChatService {
     });
     const settled = decodeChatThread({
       ...created,
-      version: (turns.length + attachments.length + 2) as AggregateVersion,
+      version: (turns.length + attachments.length + citations.length + 2) as AggregateVersion,
       updatedAt: timestamp,
     });
     // What the thread read on its source is in its context from the first
@@ -4755,30 +4933,39 @@ export class ChatService {
       : undefined;
     try {
       await this.#scratchStore.acquire(threadId);
-      this.#journalNewThread(threadId, inheritedMark, () =>
-        this.#persistence.journal.append(
-          {
-            aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
-            expectedVersion: 0,
-            events: [
-              this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
-              ...turns.map((turn) =>
-                this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
-              ),
-              ...attachments.map((attachment) =>
-                this.#pending("chat.attachment-updated@1", {
-                  kind: "attachment-updated",
-                  attachment,
-                }),
-              ),
-              this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
-            ],
-          },
-          {
-            beforeEvents: (connection) => {
-              for (const content of copiedContent) this.#writePreparedContent(connection, content);
+      commit(() =>
+        this.#journalNewThread(threadId, inheritedMark, () =>
+          this.#persistence.journal.append(
+            {
+              aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+              expectedVersion: 0,
+              events: [
+                this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
+                ...turns.map((turn) =>
+                  this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+                ),
+                ...citations.map((citation) =>
+                  this.#pending("chat.citation-recorded@1", {
+                    kind: "citation-recorded",
+                    citation,
+                  }),
+                ),
+                ...attachments.map((attachment) =>
+                  this.#pending("chat.attachment-updated@1", {
+                    kind: "attachment-updated",
+                    attachment,
+                  }),
+                ),
+                this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+              ],
             },
-          },
+            {
+              beforeEvents: (connection) => {
+                for (const content of copiedContent)
+                  this.#writePreparedContent(connection, content);
+              },
+            },
+          ),
         ),
       );
     } catch (error) {
@@ -5015,8 +5202,13 @@ export class ChatService {
       let providerOwned = false;
       try {
         providerOwned =
-          this.#driver(decodeProviderInstanceId(attempt.providerInstanceId))
-            .conversationOwnership === "provider";
+          this.#driver(
+            decodeProviderInstanceId(
+              executionContext?.continuesOnThreadAccount === true
+                ? thread.providerInstanceId
+                : attempt.providerInstanceId,
+            ),
+          ).conversationOwnership === "provider";
       } catch {
         // Preserve the existing missing-provider failure from preparation below.
       }
@@ -5056,12 +5248,20 @@ export class ChatService {
           }),
         );
       }
-      const prompt = content.body;
-      const retryExecutionThread: ChatThread = {
-        ...thread,
-        providerInstanceId: attempt.providerInstanceId,
-        modelId: attempt.modelId,
-      };
+      // What the person said in the turn includes what they sent while it ran,
+      // so the retried session hears it too; a command stays alone so it is
+      // never extended into a longer one.
+      const prompt = content.body.trimStart().startsWith("/")
+        ? content.body
+        : chatTurnMessageWithSteered(content.body, turn.steeredMessages);
+      const retryExecutionThread: ChatThread =
+        executionContext?.continuesOnThreadAccount === true
+          ? thread
+          : {
+              ...thread,
+              providerInstanceId: attempt.providerInstanceId,
+              modelId: attempt.modelId,
+            };
       this.#admitHarnessTurn(retryExecutionThread);
       const prepared = await this.#prepareTurnExecution(
         retryExecutionThread,
@@ -5100,6 +5300,14 @@ export class ChatService {
         ...(prepared.sideChatSourceReceipt === undefined
           ? {}
           : { sideChatSourceReceipt: prepared.sideChatSourceReceipt }),
+        ...(executionContext?.continuesOnThreadAccount === true
+          ? {
+              onAccount: {
+                providerInstanceId: thread.providerInstanceId,
+                modelId: thread.modelId,
+              },
+            }
+          : {}),
         expectedVersion: command.expectedVersion,
         createdAt: timestamp,
       });
@@ -5144,6 +5352,7 @@ export class ChatService {
         releaseDrain();
         throw error;
       }
+      executionContext?.onTurnAccepted?.();
       return {
         thread: updatedThread,
         turn: updatedTurn,
@@ -5456,6 +5665,7 @@ export class ChatService {
           turn.extensionSelections,
           "resume",
           executionContext?.windowId,
+          "skipped",
         );
       }
       const timestamp = decodeTimestamp(this.#clock());
@@ -6233,14 +6443,21 @@ export class ChatService {
       computerTools === undefined && searchTools === undefined
         ? hostAppTools
         : combineAppManagedToolSets(searchTools, hostAppTools, computerTools);
+    // A model that cannot carry Octant's tools skips the connectors the
+    // thread was created with, as Work and Code do, so a mark never makes a
+    // Chat turn fail; a connector named with @ is still checked and refused.
+    const offers =
+      toolsSupported && (thread.offeredExtensionIds?.length ?? 0) > 0 ? "included" : "skipped";
     const resolvedExtensions =
-      preResolvedExtensions ??
-      (await this.#resolveExtensionContext(
-        thread,
-        extensionSelections,
-        extensionPhase,
-        executionContext?.windowId,
-      ));
+      preResolvedExtensions !== undefined && offers === "skipped"
+        ? preResolvedExtensions
+        : await this.#resolveExtensionContext(
+            thread,
+            extensionSelections,
+            extensionPhase,
+            executionContext?.windowId,
+            offers,
+          );
     let tools = this.#mergeToolSets(
       appManagedTools,
       resolvedExtensions.toolSet,
@@ -6368,6 +6585,18 @@ export class ChatService {
             "The saved session has different tools. Choose Continue with updated tools to start a fresh session with the conversation handed over as text. Your draft and saved conversation are preserved.",
         });
       }
+      // A summary a rule prepared in the background after an earlier turn is
+      // committed now, before the session decision reads it, when the part it
+      // summarized is unchanged; otherwise it is discarded. One still being
+      // written is left alone: this message never waits for it.
+      this.#contextHarness.usePreparedCompaction(
+        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: String(thread.id) }),
+        {
+          conversation: () => this.sessionCompactionConversation(thread.id),
+          providerInstanceId: thread.providerInstanceId,
+          modelId: thread.modelId,
+        },
+      );
       const sessionDecision = decideConversationSession({
         recipient: {
           providerInstanceId: String(thread.providerInstanceId),
@@ -7211,6 +7440,7 @@ export class ChatService {
     selections: ReadonlyArray<ExtensionSelection> | undefined,
     phase: "send" | "replay" | "resume" | "provider-handoff",
     windowId?: WindowId,
+    offers: "included" | "skipped" = "included",
   ): Promise<{
     readonly selections: ReadonlyArray<ExtensionSelection>;
     readonly entries: ReadonlyArray<ResolvedChatExtensionContextEntry>;
@@ -7228,14 +7458,19 @@ export class ChatService {
         message: "Selected extension context is unavailable.",
       });
     }
+    // The connectors the thread was created with are resolved from the thread
+    // itself on every phase, so a retry or resume offers what the send did.
+    const hasOffers = (thread.offeredExtensionIds?.length ?? 0) > 0;
+    const offered = offers === "included" && hasOffers;
     const resolved =
-      other.length === 0 || this.#resolveExtensionSelectionContext === undefined
+      (other.length === 0 && !offered) || this.#resolveExtensionSelectionContext === undefined
         ? { selections: other, entries: [] }
         : await this.#resolveExtensionSelectionContext({
             phase,
             thread,
             selections: other,
             ...(windowId === undefined ? {} : { windowId }),
+            ...(hasOffers && !offered ? { skipOffered: true as const } : {}),
           });
     const externalTools = "toolSet" in resolved ? resolved.toolSet : undefined;
     return {
@@ -8026,13 +8261,16 @@ export class ChatService {
       // carries both ahead of the person's message.
       const describedWords = describedWordsOf(turn, contentById);
       const attachedTexts = priorTurnAttachedTexts?.get(String(turn.id)) ?? [];
+      // What the person sent while the turn ran follows their message, so a
+      // rebuilt history holds the words the original runtime heard.
+      const message = chatTurnMessageWithSteered(stored.body, turn.steeredMessages);
       const userText =
         describedWords.length === 0 && attachedTexts.length === 0
-          ? stored.body
-          : [...describedWords, ...attachedTexts, stored.body].join("\n\n");
+          ? message
+          : [...describedWords, ...attachedTexts, message].join("\n\n");
       const userSource = { kind: "message", referenceId: String(stored.contentId) } as const;
       const userTokens = Math.max(16, Math.ceil(userText.length / 4));
-      const compactedUser = compactedEntry(userSource, stored.body, userTokens);
+      const compactedUser = compactedEntry(userSource, message, userTokens);
       const entries =
         compactedUser !== undefined
           ? [compactedUser]
@@ -8041,7 +8279,7 @@ export class ChatService {
                 this.#contextEntry(
                   thread,
                   "conversation",
-                  stored.body,
+                  message,
                   userTokens,
                   "compressible",
                   userSource,
@@ -8578,6 +8816,9 @@ export class ChatService {
             attemptId: attempt.id,
             ...(step === undefined ? {} : { toolStep: step }),
             ...(attempt.toolStepsTruncated === true ? { toolStepsTruncated: true } : {}),
+            ...(attempt.toolStepsSkipped === undefined
+              ? {}
+              : { toolStepsSkipped: attempt.toolStepsSkipped }),
             ...(attempt.reasoningMs === undefined ? {} : { reasoningMs: attempt.reasoningMs }),
             updatedAt: attempt.updatedAt,
           }),
@@ -8655,17 +8896,23 @@ export class ChatService {
 
     try {
       if (input.prepared.extensionSelections.length > 0) {
+        // Revalidates the turn's own selections; a mark is skipped, never refused.
         await this.#resolveExtensionContext(
           input.thread,
           input.prepared.extensionSelections,
           input.mode === "resume" ? "resume" : "provider-handoff",
           input.windowId,
+          "skipped",
         );
       }
       const providerInstanceId = decodeProviderInstanceId(input.thread.providerInstanceId);
       const driver = this.#driver(providerInstanceId);
       const scratchRoot = await this.#scratchStore.acquire(input.thread.id, {
         preserveContents: driver.conversationOwnership === "provider",
+      });
+      const runtimeScratch = await this.#runtimeScratch?.forLaunch({
+        mode: "chat",
+        threadId: String(input.thread.id),
       });
       const reservationId = decodeCapacityReservationId(this.#uuid());
 
@@ -8771,6 +9018,7 @@ export class ChatService {
                       }),
                   }),
               scratchRoot,
+              ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
               driver,
               providerInstanceId,
               serviceLimits: input.prepared.serviceLimits,
@@ -8983,9 +9231,17 @@ export class ChatService {
       this.#activeAttempts.delete(String(input.attempt.id));
       this.#activeThreadExecutions.delete(String(input.thread.id));
     }
-    await this.#withThreadAdmission(input.thread.id, () =>
+    const handedOff = await this.#withThreadAdmission(input.thread.id, () =>
       this.#handOffAfterUsageLimit(input.thread.id, input.attempt.id),
     ).catch(() => undefined);
+    // Outside the admission: continuing takes the thread's admission again.
+    if (handedOff !== undefined) {
+      this.#onUsageLimitHandedOff?.({
+        threadId: input.thread.id,
+        turnId: input.attempt.turnId,
+        ...handedOff,
+      });
+    }
   }
 
   /**
@@ -8996,13 +9252,17 @@ export class ChatService {
    * the thread naming both accounts. The stopped attempt is left as it is.
    * The caller holds the thread's admission, so no command lands in between.
    */
-  async #handOffAfterUsageLimit(threadId: ChatThreadId, attemptId: ChatAttempt["id"]) {
+  async #handOffAfterUsageLimit(
+    threadId: ChatThreadId,
+    attemptId: ChatAttempt["id"],
+  ): Promise<UsageLimitHandedOff | undefined> {
     // The thread row's version lags its stream, which turns also append to.
     const stored = this.#persistence.readChatThread(threadId);
     const current =
       stored === undefined ? undefined : withChatThreadHeadVersion(this.#persistence, stored);
     const handoff = current?.usageLimitHandoff;
-    if (current === undefined || handoff === undefined || current.lifecycle !== "active") return;
+    if (current === undefined || handoff === undefined || current.lifecycle !== "active")
+      return undefined;
     const attempt = this.#persistence
       .readChatThreadView(threadId)
       ?.turns.flatMap((turn) => turn.attempts)
@@ -9023,7 +9283,7 @@ export class ChatService {
       from: this.#persistence.readProviderInstance(fromId),
       to: this.#persistence.readProviderInstance(toId),
     });
-    if (decision.kind === "stays" || limitStopId === undefined) return;
+    if (decision.kind === "stays" || limitStopId === undefined) return undefined;
     const host: EventActor = { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) };
     let detail = decision.kind === "stopped" ? decision.message : undefined;
     if (decision.kind === "hands-off") {
@@ -9044,7 +9304,7 @@ export class ChatService {
       }
     }
     const latestStored = this.#persistence.readChatThread(threadId);
-    if (latestStored === undefined) return;
+    if (latestStored === undefined) return undefined;
     const latest = withChatThreadHeadVersion(this.#persistence, latestStored);
     const timestamp = decodeTimestamp(this.#clock());
     const next = decodeChatThread({
@@ -9069,6 +9329,45 @@ export class ChatService {
           {
             actor: host,
           },
+        ),
+      ],
+    });
+    // Continuing is the person's own opt-in, and only a handoff that moved
+    // the thread has anywhere to continue on.
+    return handoff.continuesTurn === true && detail === undefined
+      ? { stopId: limitStopId, toProviderInstanceId: toId }
+      : undefined;
+  }
+
+  /**
+   * Records what "and continue there" did for the stop a handoff acted on. A
+   * thread that is gone, or whose handoff has moved on to another stop, is
+   * left as it is.
+   */
+  recordUsageLimitContinuation(
+    threadId: ChatThreadId,
+    stopId: string,
+    continuation: ThreadUsageLimitContinuation,
+  ): void {
+    const stored = this.#persistence.readChatThread(threadId);
+    if (stored === undefined) return;
+    const current = withChatThreadHeadVersion(this.#persistence, stored);
+    const recorded = withUsageLimitContinuation(current, stopId, continuation);
+    if (recorded === current) return;
+    const timestamp = decodeTimestamp(this.#clock());
+    const next = decodeChatThread({
+      ...recorded,
+      version: (current.version + 1) as AggregateVersion,
+      updatedAt: timestamp,
+    });
+    this.#persistence.journal.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      expectedVersion: current.version,
+      events: [
+        this.#pending(
+          "chat.thread-updated@1",
+          { kind: "thread-updated", thread: next },
+          { actor: { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) } },
         ),
       ],
     });
@@ -9562,7 +9861,11 @@ export class ChatService {
                 source: { kind: "message", referenceId: String(user.contentId) },
                 role: "user",
                 exchangeKey,
-                content: [...describedWords, ...attachedTexts, user.body].join("\n\n"),
+                content: [
+                  ...describedWords,
+                  ...attachedTexts,
+                  chatTurnMessageWithSteered(user.body, turn.steeredMessages),
+                ].join("\n\n"),
               },
             ];
       const attempt = chatTurnAnsweredAttempt(turn);
@@ -9634,6 +9937,69 @@ export class ChatService {
       ],
     });
     return { status: "archived" };
+  }
+
+  /**
+   * Settle a quiet Chat thread on the host's behalf, for the inactivity rule.
+   * Chat's own Settle passes `awaitingInput: false` on purpose (its durable
+   * follow-up is the person's own mark as often as the agent's question), so
+   * the holds here are a running answer and unfinished side work; a queued
+   * message and an armed resume keep the thread too.
+   */
+  settleInactiveThread(threadId: ChatThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
+    const thread = this.#persistence.readChatThread(threadId);
+    if (thread === undefined) return { status: "skipped", reason: "not-found" };
+    if (
+      !inactiveSettleDue({
+        lifecycle: thread.lifecycle,
+        completedAt: thread.completedAt,
+        snooze: thread.snooze,
+        pinned: false,
+        autoSettle: thread.autoSettle,
+        lastActivityAt: input.readLastActivityAt(),
+        unsettledAt: thread.unsettledAt,
+        afterDays: input.afterDays,
+        now: input.now,
+      })
+    ) {
+      return { status: "skipped", reason: "not-due" };
+    }
+    if (threadMoveHeld(this.#persistence.journal, threadId))
+      return { status: "skipped", reason: "busy" };
+    if (thread.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
+    const decision = decideCompleteThread({
+      lifecycle: thread.lifecycle,
+      executing: this.isTurnActive(thread.id),
+      awaitingInput: false,
+      unfinishedWork: this.#unfinishedWork?.(String(thread.id)),
+    });
+    if (decision.status === "refused") {
+      return {
+        status: "skipped",
+        reason: decision.reason === "unfinished-work" ? "child-work" : "busy",
+      };
+    }
+    const current = this.#withAggregateHeadVersion(thread);
+    const updatedAt = decodeTimestamp(this.#clock());
+    const next = decodeChatThread({
+      ...withoutThreadRest(current),
+      completedAt: updatedAt,
+      settledBy: "inactivity",
+      version: (current.version + 1) as AggregateVersion,
+      updatedAt,
+    });
+    this.#persistence.journal.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      expectedVersion: current.version,
+      events: [
+        this.#pending(
+          "chat.thread-updated@1",
+          { kind: "thread-updated", thread: next },
+          { actorKind: "system" },
+        ),
+      ],
+    });
+    return { status: "settled" };
   }
 
   /** The turn a side task's report started here failed, so a person's snooze ends. */
@@ -9729,6 +10095,35 @@ export class ChatService {
     }
   }
 
+  #assertNotMoving(threadId: string): void {
+    if (threadMoveHeld(this.#persistence.journal, threadId))
+      throw new ChatServiceError({
+        category: "unavailable",
+        message: "This conversation is moving or has moved to another computer.",
+      });
+  }
+
+  idleForMove(threadId: string): boolean {
+    this.#assertChatEnabled();
+    return (
+      !this.#hiddenThreadIds().has(threadId) &&
+      !this.#threadAdmissions.has(threadId) &&
+      !this.#startingTurns.has(threadId)
+    );
+  }
+
+  providerForMove() {
+    this.#assertChatEnabled();
+    const settings = this.#requireChatSettings();
+    const instance = this.#persistence.readProviderInstance(settings.defaultProviderInstanceId);
+    if (!instance?.enabled) throw this.#unavailable();
+    return {
+      provider: settings.defaultProviderInstanceId,
+      providerName: instance.displayName,
+      model: settings.defaultModelId,
+    };
+  }
+
   async #withThreadAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
     const key = String(threadId);
     const previous = this.#threadAdmissions.get(key) ?? Promise.resolve();
@@ -9740,6 +10135,7 @@ export class ChatService {
     this.#threadAdmissions.set(key, queued);
     await previous;
     try {
+      this.#assertNotMoving(key);
       return await work();
     } finally {
       releaseCurrent?.();

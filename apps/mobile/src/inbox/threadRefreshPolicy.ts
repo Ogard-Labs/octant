@@ -15,3 +15,44 @@ export function nextMobileChatIdleRefreshDelay(input: {
 export function enteredMobileForeground(previous: string | null, next: string): boolean {
   return previous !== "active" && next === "active";
 }
+
+/** Failures in a row before a thread screen says it is reconnecting. */
+export const RECONNECTING_AFTER_FAILURES = 2;
+
+/** What one live re-read of a Work or Code thread found. */
+export type LiveRefreshOutcome = "changed" | "unchanged" | "failed";
+
+export interface LiveRefreshPace {
+  readonly delayMs: number;
+  /** Failed reads in a row. */
+  readonly failures: number;
+  readonly reconnecting: boolean;
+}
+
+export const INITIAL_LIVE_REFRESH_PACE: LiveRefreshPace = {
+  delayMs: MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
+  failures: 0,
+  reconnecting: false,
+};
+
+/**
+ * How soon a live Work or Code thread is read again. A fixed 750 ms read sent
+ * up to 80 failing requests a minute from a phone on a train and showed stale
+ * text with no notice. A read that changed the thread brings the short cadence
+ * back; one that found nothing new, or failed, doubles the wait up to the
+ * ceiling; a second failure in a row says the screen is reconnecting.
+ */
+export function nextLiveRefreshPace(
+  current: LiveRefreshPace,
+  outcome: LiveRefreshOutcome,
+): LiveRefreshPace {
+  const failures = outcome === "failed" ? current.failures + 1 : 0;
+  return {
+    delayMs: nextMobileChatIdleRefreshDelay({
+      currentDelayMs: current.delayMs,
+      receivedFrame: outcome === "changed",
+    }),
+    failures,
+    reconnecting: failures >= RECONNECTING_AFTER_FAILURES,
+  };
+}

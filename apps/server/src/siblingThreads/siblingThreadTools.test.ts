@@ -5,6 +5,8 @@ import { join } from "node:path";
 import {
   EventActor,
   GlobalSequence,
+  HubMemberId,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
   MAX_SIBLING_THREAD_WAIT_MS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
@@ -125,6 +127,7 @@ interface HarnessOptions {
   readonly askApproval?: Parameters<typeof createThreadsTools>[0]["askApproval"];
   readonly readsPerTurn?: () => number;
   readonly waitsPerTurn?: () => number;
+  readonly waitLimitMs?: () => number;
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
   readonly readPosture?: Parameters<typeof createThreadsTools>[0]["readPosture"];
   readonly workReads?: Parameters<typeof createThreadsTools>[0]["workReads"];
@@ -137,6 +140,7 @@ interface HarnessOptions {
   /** Which member's agent started each thread here. */
   readonly memberStart?: SiblingThreadSource["memberStart"];
   readonly memberActs?: SiblingThreadSource["memberActs"];
+  readonly requestMove?: SiblingThreadSource["requestMove"];
   readonly threadLevel?: SiblingThreadSource["threadLevel"];
   /** The caller is a helper standing for its parent thread. */
   readonly helper?: boolean;
@@ -203,6 +207,7 @@ function harness(options: HarnessOptions = {}) {
       : { widerView: true, remoteActions: options.remoteActions }),
     ...(options.memberStart === undefined ? {} : { memberStart: options.memberStart }),
     ...(options.memberActs === undefined ? {} : { memberActs: options.memberActs }),
+    ...(options.requestMove ? { requestMove: options.requestMove } : {}),
     ...(options.threadLevel === undefined ? {} : { threadLevel: options.threadLevel }),
   };
   const navigatorConversation = {
@@ -263,6 +268,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.askApproval === undefined ? {} : { askApproval: options.askApproval }),
       ...(options.readsPerTurn === undefined ? {} : { readsPerTurn: options.readsPerTurn }),
       ...(options.waitsPerTurn === undefined ? {} : { waitsPerTurn: options.waitsPerTurn }),
+      ...(options.waitLimitMs === undefined ? {} : { waitLimitMs: options.waitLimitMs }),
       ...(options.worktreeMove === undefined ? {} : { worktreeMove: options.worktreeMove }),
       ...(options.readPosture === undefined ? {} : { readPosture: options.readPosture }),
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
@@ -386,6 +392,44 @@ function unframe(result: unknown): Record<string, unknown> {
 }
 
 describe("the sibling threads tool", () => {
+  it("a delegated thread cannot discover, list, read or wait on a third computer", async () => {
+    const other = Schema.decodeUnknownSync(HubMemberId)(randomUUID());
+    const parent = randomUUID();
+    const sent: string[] = [];
+    const reject = async (member: string) => {
+      sent.push(member);
+      return { status: "refused" as const, kind: "unauthorized" as const };
+    };
+    const { call } = harness({
+      memberStart: () => ({ memberId: parent, fenced: true }),
+      memberActs: () => "full-access",
+      remote: {
+        members: () => [{ memberId: other, name: "Another computer" }],
+        captureLink: () => () => true,
+        reachable: async () => true,
+        grant: reject,
+        list: reject,
+        read: reject,
+        state: reject,
+        act: reject,
+      },
+    });
+    const reference = remoteSiblingThreadReference({
+      threadId: ids.caller,
+      memberId: other,
+      projectId: projectA,
+    });
+    const listed = await call({ operation: "list" });
+    expect(JSON.stringify(listed.result)).not.toContain("Another computer");
+    for (const entry of [
+      { operation: "list", member: other },
+      { operation: "read", reference },
+      { operation: "wait", reference, timeoutMs: 1 },
+    ] as const) {
+      expect((await call(entry)).isError).toBe(true);
+    }
+    expect(sent).toEqual([]);
+  });
   it("a list on a person's turn names each connected computer, whether it answered, and what this computer's agents may do there", async () => {
     const desk = "d0000000-0000-4000-8000-000000000001";
     const laptop = "d0000000-0000-4000-8000-000000000002";
@@ -396,6 +440,7 @@ describe("the sibling threads tool", () => {
           { memberId: laptop as never, name: "Laptop" },
         ],
         reachable: async (memberId) => String(memberId) === desk,
+        captureLink: () => () => true,
         grant: async (memberId) =>
           String(memberId) === desk
             ? {
@@ -663,9 +708,9 @@ describe("the sibling threads tool", () => {
     await call({
       operation: "wait",
       reference: referenceTo(ids.working),
-      timeoutMs: MAX_SIBLING_THREAD_WAIT_MS,
+      timeoutMs: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
     });
-    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(MAX_SIBLING_THREAD_WAIT_MS);
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS);
 
     const beyond = await call({
       operation: "wait",
@@ -673,6 +718,46 @@ describe("the sibling threads tool", () => {
       timeoutMs: MAX_SIBLING_THREAD_WAIT_MS + 1,
     });
     expect(beyond.result).toMatchObject({ status: "refused", reason: "policy" });
+  });
+
+  it("blocks a 300 second wait until the thread leaves working when the person's wait limit is 600 seconds", async () => {
+    const { call, slept, threads, setOnSleep } = harness({ waitLimitMs: () => 600_000 });
+    setOnSleep(() => {
+      if (slept.reduce((total, ms) => total + ms, 0) >= 200_000) {
+        threads.set(String(ids.working), snapshot(ids.working, { state: "idle" }));
+      }
+    });
+
+    const { result } = await call({
+      operation: "wait",
+      reference: referenceTo(ids.working),
+      timeoutMs: 300_000,
+    });
+
+    expect(result).toEqual({
+      status: "waited",
+      reference: referenceTo(ids.working),
+      state: "idle",
+    });
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBeGreaterThan(120_000);
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBeLessThan(300_000);
+  });
+
+  it("clamps a wait to the person's wait limit and answers working when that time runs out", async () => {
+    const { call, slept } = harness({ waitLimitMs: () => 45_000 });
+
+    const { result } = await call({
+      operation: "wait",
+      reference: referenceTo(ids.working),
+      timeoutMs: 300_000,
+    });
+
+    expect(result).toEqual({
+      status: "waited",
+      reference: referenceTo(ids.working),
+      state: "working",
+    });
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(45_000);
   });
 
   it("refuses a listed thread once it is completed, archived, deleted, or moved", async () => {
@@ -1194,6 +1279,7 @@ describe("starting workers through the threads tool", () => {
     const options: HarnessOptions = {
       remote: {
         members: () => [],
+        captureLink: () => () => false,
         reachable: async () => false,
         grant: async () => ({ status: "refused", kind: "unreachable" }),
         list: async () => ({ status: "refused", kind: "unreachable" }),
@@ -1394,6 +1480,46 @@ describe("moving the caller's own thread into a worktree through the threads too
       | undefined;
     return schema?.properties.operation.enum ?? [];
   };
+  it("only proposes moving the calling thread and cannot preapprove a turn", async () => {
+    const requestMove = vi.fn(() => true);
+    const member = randomUUID();
+    const move = { operation: "move", reason: "Run the build on the desktop.", member };
+    for (const deny of [
+      { helper: true },
+      { deviceRestricted: true },
+      { memberStart: () => ({ memberId: member, fenced: true }) },
+      { navigator: true },
+    ]) {
+      const blocked = harness({ ...deny, requestMove });
+      expect(operationsOf(blocked.tools)).not.toContain("move");
+      expect((await blocked.call(move)).isError).toBe(true);
+    }
+    for (const mode of ["work", "code"] as const) {
+      const own = harness({ requestMove, mode, readPosture: () => "plan" });
+      expect(operationsOf(own.tools)).toContain("move");
+      for (const invalid of [
+        { reference: "another" },
+        { continueCode: true },
+        { member: "other" },
+        { reason: " " },
+      ])
+        expect((await own.call({ ...move, ...invalid })).isError).toBe(true);
+      expect(requestMove).not.toHaveBeenCalled();
+      expect(await own.call(move)).toMatchObject({
+        result: { status: "proposed" },
+        isError: false,
+      });
+      expect(requestMove).toHaveBeenCalledExactlyOnceWith({
+        thread: { mode, threadId: String(ids.caller) },
+        memberId: member,
+        reason: move.reason,
+      });
+      requestMove.mockClear();
+    }
+    requestMove.mockReturnValue(false);
+    expect((await harness({ requestMove }).call(move)).isError).toBe(true);
+  });
+
   it("schedules the move after the turn, says whether the person was asked, and refuses Plan, offering the operation only where the host can", async () => {
     const plain = harness();
     expect(operationsOf(plain.tools)).not.toContain("move-to-worktree");
@@ -1442,6 +1568,8 @@ describe("acting on another computer's threads", () => {
     strict?: {
       readonly askApproval: NonNullable<HarnessOptions["askApproval"]>;
       readonly readsPerTurn: number;
+      readonly linkVersion?: () => number;
+      readonly callerAccess?: NonNullable<HarnessOptions["callerAccess"]>;
     },
   ) {
     const asked: Array<{ readonly memberId: string; readonly request: unknown }> = [];
@@ -1456,9 +1584,13 @@ describe("acting on another computer's threads", () => {
           }),
       // A send or launch needs the caller's own thread actions to be on offer.
       lifecycle: {} as never,
-      callerAccess: () => "auto",
+      callerAccess: strict?.callerAccess ?? (() => "auto"),
       remoteActions: {
         members: () => [],
+        captureLink: () => {
+          const version = strict?.linkVersion?.();
+          return () => strict?.linkVersion?.() === version;
+        },
         grant: async () => ({ status: "refused", kind: "unsupported" }),
         act: async (memberId, request) => {
           asked.push({ memberId: String(memberId), request });
@@ -1581,6 +1713,31 @@ describe("acting on another computer's threads", () => {
     expect(capped.isError).toBe(true);
     expect(summaries).toHaveLength(asks);
     expect(h.asked).toHaveLength(2);
+  });
+
+  it("refuses a pending approval when the link or the caller's access changes", async () => {
+    let version = 1;
+    let access: WorkAccess = "ask-first";
+    const h = remoteHarness(
+      { status: "acted", response: { result: { status: "sent" }, isError: false } },
+      undefined,
+      {
+        linkVersion: () => version,
+        callerAccess: () => access,
+        askApproval: async () => {
+          if (version === 1) version += 1;
+          else access = "full-access";
+          return "approved";
+        },
+        readsPerTurn: 1,
+      },
+    );
+    const send = () => h.call({ operation: "send", reference, message: "Run the tests." });
+    expect((await send()).isError).toBe(true);
+    expect((await send()).isError).toBe(true);
+    expect(h.asked).toHaveLength(0);
+    expect((await send()).isError).toBe(false);
+    expect(h.asked).toHaveLength(1);
   });
 
   it("starts threads on the computer a launch names, and fails at once when it does not answer", async () => {

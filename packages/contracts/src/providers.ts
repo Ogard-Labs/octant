@@ -2104,6 +2104,14 @@ export const ProviderCapabilities = Schema.Struct({
    * unsupported: only the host's between-turn rule applies.
    */
   compactionPoint: Schema.optional(ProviderCapabilitySupport),
+  /**
+   * Whether the runtime takes the person's Background compaction switch for a
+   * session it opens: on, it may prepare a compaction's summary before the
+   * compaction is due; off, Octant keeps that preparation off where the
+   * runtime lets it. `unavailable` when this install is too old for the
+   * setting. Absent or unsupported: the runtime does what it does by itself.
+   */
+  backgroundCompaction: Schema.optional(ProviderCapabilitySupport),
   citations: ProviderCapabilitySupport,
   harnessAutoReview: ProviderCapabilitySupport,
   /**
@@ -2814,7 +2822,10 @@ export const ProviderFailure = Schema.Struct({
   ),
   /**
    * Present only when the provider's own protocol signal says this stop is a
-   * usage limit. Message-text matching never produces it.
+   * usage limit, or when a stop the protocol leaves ambiguous (Google
+   * Antigravity's ACP `refusal`) is confirmed by the provider's own structured
+   * quota reading taken right after it (maintainer decision, 2026-12-13).
+   * Message-text matching never produces it.
    */
   usageLimit: Schema.optional(ProviderUsageLimit),
 });
@@ -3299,6 +3310,11 @@ export const ProviderRuntimeEvent = Schema.Union([
     ...ProviderRuntimeEventFields,
     kind: Schema.Literal("context-compacted"),
     trigger: Schema.Literals(["requested", "automatic"]),
+    /**
+     * The summary was written beside the turn's steps and swapped in at a
+     * step boundary, so no step waited for it. Absent on every other one.
+     */
+    background: Schema.optional(Schema.Literal(true)),
     tokensBefore: Schema.optional(NonNegativeInt),
     tokensAfter: Schema.optional(NonNegativeInt),
   }),

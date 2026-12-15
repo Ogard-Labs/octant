@@ -8,7 +8,7 @@ import { queuedMessageToSendNow } from "./ThreadMessageQueue";
 import type { ThreadMessageQueue } from "./useThreadMessageQueue";
 
 /**
- * The composer chords that reach a Work or Code thread's queue: send the first
+ * The composer chords that reach a Chat, Work or Code thread's queue: send the first
  * queued message now, and edit the last one. Each does what its button does,
  * through the same change; with nothing to act on the key does what it did.
  */

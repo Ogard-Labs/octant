@@ -2,6 +2,7 @@ import type { SettingsSectionId } from "@octant/contracts";
 import {
   Puzzle,
   Brain,
+  ChevronsDownUp,
   ChartNoAxesColumnIncreasing,
   Code,
   Database,
@@ -46,10 +47,11 @@ export interface SettingsNavigationProps {
 
 /* Six groups, each one question a person brings to Settings. General is who
    you are and what Octant tells you; Look & feel is how it looks and is
-   driven; AI is which model answers and how each mode starts; Tools is what a
-   running agent may reach; Safety is what an agent may touch, reach and
-   remember, and how far it runs unattended; Data & devices is what this
-   computer stores and the other machines it talks to.
+   driven; AI is which model answers, how its threads are compacted and how
+   each mode starts; Tools is what a running agent may reach; Safety is what
+   an agent may touch, reach and remember, and how far it runs unattended;
+   Data & devices is what this computer stores and the other machines it
+   talks to.
 
    Privacy & data had grown to seven pages that answered three different
    questions (permissions, storage, other devices), Modes stood apart from the
@@ -80,6 +82,7 @@ const SETTINGS_PAGE_PLACES = {
   keybindings: { group: "Look & feel", icon: Keyboard },
   providers: { group: "AI", icon: Plug },
   harness: { group: "AI", icon: Hexagon },
+  compaction: { group: "AI", icon: ChevronsDownUp },
   voice: { group: "AI", icon: Mic },
   "chat-work": { group: "AI", icon: MessagesSquare },
   code: { group: "AI", icon: Code },

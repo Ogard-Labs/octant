@@ -162,11 +162,11 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   recipient closed or left the Project is refused at the sender's next send,
   so it stops holding a slot.
 - **Across a person's computers.** An agent's thread reads, starts,
-  messages, steers and stops Work and Code threads on another member of its
-  hub with the same `octant_threads` actions, under the grant that member
-  gave this computer: its Projects, its level (nothing runs above the lower
-  of the caller's level and the grant) and, below Full access, a fence to
-  threads this computer's agents started there. A member that does not
+  messages, steers and stops Work and Code threads on a directly linked
+  computer with the same `octant_threads` actions. Both computers must
+  approve the direction. The destination enforces its own Projects and
+  the lower of the caller's level and the grant. Below Full access the
+  caller may act only on threads its agents started there. A computer that does not
   answer returns `unreachable` at once and nothing waits. A coordinator
   [starting a linked worker](coordinator-threads.md#workers-on-linked-computers)
   uses these same actions and needs permission to read replies. The rules are in
@@ -394,8 +394,9 @@ worker thread under the rules in
   never a secret one), and `attach` (files from the caller's folder, up to
   10 MiB each, sent with one turn as Work attachments). `pin`, `unpin`,
   `mark-unread`, `merge-back` and the worktree reads refuse in Work with
-  "Not available in Work.": a Work thread has no pinned or unread state and
-  no worktree.
+  "Not available in Work.": a Work thread has no pinned state and no
+  worktree, and mark-unread opens a follow-up that Work does not have (the
+  sidebar's own Mark as unread only moves this device's read cursor).
   - **Asks.** Plan refuses every action and keeps the reads. Under Strict
     every action asks the person, and a decline changes nothing. Otherwise no
     action asks, `settle` and `archive` included, except a `launch` that names
@@ -572,8 +573,10 @@ worker thread under the rules in
   enforces the [hard line on where data goes](../architecture.md#overview-and-principles) at
   every level. For hub reads, see [Messaging between members](hub-and-spokes.md#messaging-between-members).
   `wait` returns when the target leaves `working`, or after the caller's
-  timeout, 30 seconds by default and at most 120,
-  with the state only; `working` in its answer means the time ran out.
+  timeout, 30 seconds by default and at most the person's thread wait limit
+  (120 seconds by default, up to an hour, in Settings under Limits), with the
+  state only; a provider's own tool-call ceiling still applies, so a longer
+  setting does not outlast it; `working` in its answer means the time ran out.
 - **References and journaling.** A local reference is
   `<thread id>@<project id>` (used by `read`, `wait`, and `send`); a remote
   reference is `<thread id>@<project id>@<member id>` (accepted by `read` and

@@ -1,7 +1,24 @@
-import type { ProviderAuthenticationAttempt, ProviderInstanceId } from "@octant/contracts";
+import type {
+  ProviderAuthenticationAttempt,
+  ProviderInstance,
+  ProviderInstanceId,
+} from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+
+/**
+ * A Claude Code subscription account or a Codex account: the host signs it in
+ * with the account's own CLI command. API-key Claude accounts have no sign-in.
+ */
+export function signsInWithOwnCli(instance: ProviderInstance): boolean {
+  if (instance.driverKind === "codex") return true;
+  return (
+    instance.driverKind === "claude" &&
+    "authentication" in instance.configuration &&
+    instance.configuration.authentication === "subscription"
+  );
+}
 
 /** How often the card asks whether the person finished signing in. */
 const CHECK_INTERVAL_MS = 2_000;
@@ -30,6 +47,7 @@ export function AccountSignIn(props: {
     attemptId: ProviderAuthenticationAttempt["attemptId"],
     code?: string,
   ) => Promise<"completed" | "pending" | "failed">;
+  readonly onWaitingChange?: (waiting: boolean) => void;
   readonly onSignedIn: () => void;
   readonly onOpenExternalUrl?: (url: string) => void;
 }) {
@@ -59,6 +77,8 @@ export function AccountSignIn(props: {
 
   useEffect(() => {
     if (attempt === undefined) return undefined;
+    const waitingChanged = latest.current.onWaitingChange;
+    waitingChanged?.(true);
     let stopped = false;
     let checking = false;
     const check = async () => {
@@ -76,6 +96,7 @@ export function AccountSignIn(props: {
     return () => {
       stopped = true;
       clearInterval(timer);
+      waitingChanged?.(false);
     };
   }, [attempt, props.instanceId]);
 
@@ -148,7 +169,7 @@ export function AccountSignIn(props: {
             autoComplete="off"
             className="settings-view__text-input"
             onChange={(event) => setCode(event.target.value)}
-            placeholder="Code from the sign-in page"
+            placeholder="Sign-in code"
             spellCheck={false}
             value={code}
           />

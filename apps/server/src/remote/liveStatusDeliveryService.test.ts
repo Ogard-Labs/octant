@@ -53,6 +53,50 @@ function makeRow(
 }
 
 describe("LiveStatusDeliveryService", () => {
+  it("withdraws a delayed live update after the phone replaces its activity token", async () => {
+    const { store, cleanup } = makeStore();
+    const register = (activityToken: string) =>
+      store.registerLiveStatus({
+        hostId,
+        deviceId,
+        platform: "ios",
+        activityToken,
+        threadTitles: true,
+        now: "2026-11-28T12:00:00.000Z",
+      });
+    register("1122334455667788");
+    const admission: Array<boolean | undefined> = [];
+    const service = new LiveStatusDeliveryService({
+      registrations: store,
+      transport: {
+        providerDelivery: () => "available",
+        send: async ({ current }) => {
+          admission.push(current?.());
+          register("9988776655443322");
+          admission.push(current?.());
+          return { kind: "destination-gone" };
+        },
+      },
+      hasStanding: () => true,
+      readSnapshot: () => ({
+        counts: { needsYou: 1, failed: 0, working: 0, done: 0 },
+        rows: [makeRow("active", "approval-needed")],
+      }),
+      computerLabel: () => "Laptop",
+      readHeldSecrets: async () => ({ status: "ready", values: [] }),
+      now: Date.now,
+    });
+    try {
+      service.refreshAll();
+      await service.flush();
+      expect(admission).toEqual([true, false]);
+      expect(store.getLiveStatus({ hostId, deviceId })?.activityToken).toBe("9988776655443322");
+    } finally {
+      service.stop();
+      cleanup();
+    }
+  });
+
   it("drops planted active and remembered secrets from live-status payloads and fails closed when keyring is unreadable", async () => {
     const { store, cleanup } = makeStore();
     try {

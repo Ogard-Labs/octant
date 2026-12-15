@@ -8,7 +8,7 @@ import {
   composerTextWasTyped,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import {
   composerStashLocationKey,
   composerStashRecoveryKey,
@@ -51,13 +51,8 @@ export interface ComposerStashBinding {
   readonly readCaret?: () => number | undefined;
   readonly unavailable?: string | undefined;
   readonly submission?: RefObject<ComposerStashSubmission | undefined>;
-  /**
-   * New thread's draft. Its words are followed from the first one, so they
-   * outlive a restart, and `save` (set by the stash's controls) is Save draft.
-   */
-  readonly newThreadDraft?:
-    | (NewThreadDraftBinding & { readonly save: MutableRefObject<(() => void) | undefined> })
-    | undefined;
+  /** Only the window's New thread draft is followed from the first word. */
+  readonly newThreadDraft?: NewThreadDraftBinding | undefined;
   readonly prepare: (
     draft: ComposerStashDraft,
     current: ComposerStashDraft,
@@ -487,6 +482,8 @@ export function useComposerStash(
       if (mounted.current) setBusy(false);
     }
   }
+
+  useImperativeHandle(binding.newThreadDraft?.saveActive, () => () => void move());
 
   // A Draft row in the sidebar opens New thread with that draft to take in.
   // The window kept what the composer held before it opened, so the draft is

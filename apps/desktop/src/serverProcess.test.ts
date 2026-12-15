@@ -12,6 +12,7 @@ import {
 } from "@octant/host-runtime";
 import {
   AutomaticHostStartupDisabled,
+  DESKTOP_HOST_READY_MAX_WAIT_MS,
   DESKTOP_HOST_READY_TIMEOUT_MS,
   ServerExitedBeforeReady,
   ServerReadyTimeout,
@@ -848,6 +849,101 @@ describe("waitForStorageReady", () => {
     expect(failure).toBeInstanceOf(ServerReadyTimeout);
     expect((failure as Error).message).toContain(`within ${DESKTOP_HOST_READY_TIMEOUT_MS}ms`);
     expect(now).toBe(DESKTOP_HOST_READY_TIMEOUT_MS);
+  });
+
+  it("keeps waiting past the stall window while the host reports advancing start progress", async () => {
+    let now = 0;
+    const listensAt = 5 * 60_000;
+    const fetch = vi.fn(async () => {
+      if (now < listensAt) throw new Error("connection refused");
+      return Response.json({
+        product: "Octant",
+        status: "ok",
+        instanceId: "desktop-child",
+        storage: "ready",
+      });
+    });
+
+    await expect(
+      waitForStorageReady({
+        serverUrl: "http://127.0.0.1:43123/",
+        instanceId: "desktop-child",
+        fetch,
+        child: { exitCode: null, signalCode: null, kill: vi.fn() },
+        timeoutMs: DESKTOP_HOST_READY_TIMEOUT_MS,
+        maxWaitMs: DESKTOP_HOST_READY_MAX_WAIT_MS,
+        readProgress: () => `verifying:${Math.floor(now / 10_000)}`,
+        now: () => now,
+        sleep: async (milliseconds) => {
+          now += milliseconds;
+        },
+      }),
+    ).resolves.toBeUndefined();
+    expect(now).toBeGreaterThanOrEqual(listensAt);
+  });
+
+  it("stops a host whose start progress has not advanced for the stall window", async () => {
+    let now = 0;
+    const failure = await waitForStorageReady({
+      serverUrl: "http://127.0.0.1:43123/",
+      instanceId: "desktop-child",
+      fetch: vi.fn().mockRejectedValue(new Error("connection refused")),
+      child: { exitCode: null, signalCode: null, kill: vi.fn() },
+      timeoutMs: DESKTOP_HOST_READY_TIMEOUT_MS,
+      maxWaitMs: DESKTOP_HOST_READY_MAX_WAIT_MS,
+      readProgress: () => (now < 90_000 ? `verifying:${Math.floor(now / 10_000)}` : "verifying:8"),
+      now: () => now,
+      sleep: async (milliseconds) => {
+        now += milliseconds;
+      },
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ServerReadyTimeout);
+    expect(now).toBeGreaterThanOrEqual(DESKTOP_HOST_READY_TIMEOUT_MS + 80_000);
+    expect(now).toBeLessThan(DESKTOP_HOST_READY_TIMEOUT_MS + 100_000);
+  });
+
+  it("stops a host that keeps reporting progress once the hard cap is reached", async () => {
+    let now = 0;
+    const failure = await waitForStorageReady({
+      serverUrl: "http://127.0.0.1:43123/",
+      instanceId: "desktop-child",
+      fetch: vi.fn().mockRejectedValue(new Error("connection refused")),
+      child: { exitCode: null, signalCode: null, kill: vi.fn() },
+      timeoutMs: DESKTOP_HOST_READY_TIMEOUT_MS,
+      maxWaitMs: DESKTOP_HOST_READY_MAX_WAIT_MS,
+      readProgress: () => `verifying:${Math.floor(now / 1_000)}`,
+      now: () => now,
+      sleep: async (milliseconds) => {
+        now += milliseconds;
+      },
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ServerReadyTimeout);
+    expect(now).toBe(DESKTOP_HOST_READY_MAX_WAIT_MS);
+  });
+
+  it("ends the wait at once when the host exits while it was still reporting progress", async () => {
+    let now = 0;
+    const child = { exitCode: null as number | null, signalCode: null, kill: vi.fn() };
+    const failure = await waitForStorageReady({
+      serverUrl: "http://127.0.0.1:43123/",
+      instanceId: "desktop-child",
+      fetch: vi.fn().mockRejectedValue(new Error("connection refused")),
+      child,
+      lastOutput: () => "the disk is full",
+      timeoutMs: DESKTOP_HOST_READY_TIMEOUT_MS,
+      maxWaitMs: DESKTOP_HOST_READY_MAX_WAIT_MS,
+      readProgress: () => `verifying:${Math.floor(now / 1_000)}`,
+      now: () => now,
+      sleep: async (milliseconds) => {
+        now += milliseconds;
+        if (now >= 30_000) child.exitCode = 1;
+      },
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ServerExitedBeforeReady);
+    expect(now).toBeLessThan(31_000);
   });
 
   it("keeps the one-argument ServerReadyTimeout constructor compatible", () => {

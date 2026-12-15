@@ -27,6 +27,7 @@ import {
   isSelf,
   publicCopyTargets,
   servingRosterMembers,
+  localPublicHost,
   type OwnPublicServices,
 } from "./publicStandIn";
 import { grantConfirmTimeoutMs } from "./pushService";
@@ -61,7 +62,16 @@ export function spokeRelayHubPort(
         .map((target) => target.memberId)
         .join(",")}@${copyEpoch(deps.state.load().link)}`,
     sendDevices: async (update: HubRelayDevicesUpdate) => {
-      const link = deps.state.load().link;
+      const state = deps.state.load();
+      const local = localPublicHost(state, deps.identity);
+      if (local) {
+        const receipt = deps.own?.().relay?.receiveDevices(local, update);
+        return receipt
+          ? { taken: true, ...(receipt.relay ? { relay: receipt.relay } : {}) }
+          : { taken: false };
+      }
+      if (state.publicEntrance?.localHostId) return { taken: false };
+      const link = state.link;
       if (link === undefined || link.removed === true) return { taken: false };
       const targets = publicCopyTargets(link, standbyGranted());
       if (targets.length === 0) return { taken: false };

@@ -1,6 +1,11 @@
 /* The rail stays in the dialog's left margin. In a narrow window it
    scrolls with the answers to leave room for navigation and save failures. */
 .octant-dialog__popup.first-run {
+  --setup-secondary: color-mix(
+    in srgb,
+    var(--octant-text-secondary) 70%,
+    var(--octant-text-primary)
+  );
   --octant-dialog-width: 58rem;
   --octant-dialog-height: min(92dvh, 48rem);
   --setup-inset: var(--oct-space-8);
@@ -8,10 +13,17 @@
   container: first-run / inline-size;
   display: flex;
   flex-direction: column;
+  /* Borrow up to 12px from each outer gutter before wrapping the footer. */
+  min-inline-size: min(19rem, calc(100vw - 24px));
   block-size: var(--octant-dialog-height);
   padding: 0;
   overflow-y: auto;
   background: var(--oct-bg);
+}
+
+/* Show a single set of steps and actions while adding an account. */
+.first-run[data-nested-dialog-open] {
+  visibility: hidden;
 }
 
 .first-run__body {
@@ -20,6 +32,44 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block: var(--oct-space-4);
+}
+
+.first-run__body[data-handoff] {
+  container-type: scroll-state;
+}
+
+/* Reveal the newly opened section without animating navigation between steps. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-octant-reduced-motion="true"]) .first-run__body[data-handoff] {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Mark the edge without painting over a control or the next option's text. */
+.first-run__body:not([data-handoff])::after {
+  content: "";
+  display: block;
+  position: sticky;
+  inset-block-end: 0;
+  block-size: var(--oct-space-6);
+  margin-block-start: calc(-1 * var(--oct-space-6));
+  margin-inline-start: var(--setup-rail-width);
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--octant-float));
+}
+
+@container scroll-state(scrollable: bottom) {
+  .first-run__body[data-handoff]::after {
+    content: "";
+    display: block;
+    position: sticky;
+    inset-block-end: 0;
+    block-size: 1px;
+    margin-block-start: -1px;
+    margin-inline-start: var(--setup-rail-width);
+    background: var(--oct-hairline);
+    pointer-events: none;
+  }
 }
 
 .first-run__rail {
@@ -53,7 +103,7 @@
 
 .first-run__welcome {
   display: block;
-  color: var(--oct-muted);
+  color: var(--setup-secondary);
   font: var(--oct-weight-medium) var(--oct-text-xs) / var(--oct-line-detail) var(--oct-font-display);
   letter-spacing: normal;
 }
@@ -108,7 +158,7 @@
 }
 
 .first-run__rail-step[data-progress="pending"] .first-run__rail-title {
-  color: var(--oct-fg-2);
+  color: var(--setup-secondary);
 }
 
 .first-run__landscape {
@@ -150,7 +200,7 @@
 }
 
 .first-run__step-count {
-  color: var(--oct-muted);
+  color: var(--setup-secondary);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -208,6 +258,7 @@
   }
 
   .first-run__panel,
+  .first-run__body,
   .first-run__actions,
   .octant-dialog__popup.first-run > .first-run__notice {
     --setup-inset: var(--oct-space-5);
@@ -232,6 +283,12 @@
 
   .first-run__rail-title {
     font-size: var(--oct-text-xs);
+  }
+}
+
+@container first-run (width < 19rem) {
+  .first-run__panel {
+    --setup-inset: var(--oct-space-4);
   }
 }
 
@@ -264,6 +321,12 @@
 
 .first-run__intro p {
   margin: 0;
+}
+
+.first-run__provider-step
+  :is(.first-run__intro, .setrow-more, .setrow-hint, .provider-card__guidance),
+.first-run__provider-step .prov-state:not([data-tone]) {
+  color: var(--setup-secondary);
 }
 
 .first-run__readiness {
@@ -315,31 +378,40 @@
 
 .first-run__summary-detail {
   grid-column: 2;
-  font-size: var(--oct-text-xs);
+  color: var(--setup-secondary);
+  font-size: var(--oct-text-sm);
 }
 
-/* Providers sit directly on the dialog surface with clean hairline dividers
-   rather than inside a nested rounded card box; readiness summary rows in the
-   handoff step keep their `.settings-card-section--open > .setgroup` card. */
 .first-run__providers {
+  container: provider-list / inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.first-run__providers--flat {
-  border-top: 1px solid var(--oct-hairline);
-}
-
 .first-run__providers--flat > .first-run__provider {
   display: grid;
+  align-content: center;
   align-items: center;
   row-gap: 2px;
   min-height: 3.75rem;
-  padding: var(--oct-space-2);
-  margin-inline: calc(-1 * var(--oct-space-2));
-  border-bottom: 1px solid var(--oct-hairline);
-  border-radius: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 0;
+  border-radius: var(--oct-radius-md);
+  position: relative;
+}
+
+.first-run__providers--flat > .first-run__provider + .first-run__provider::before {
+  content: "";
+  position: absolute;
+  inset-inline: var(--oct-space-3);
+  inset-block-start: 0;
+  border-block-start: 1px solid var(--oct-hairline);
+}
+
+.first-run__providers--flat > .first-run__provider:is(:hover, [data-managing])::before,
+.first-run__providers--flat > .first-run__provider:is(:hover, [data-managing]) + li::before {
+  visibility: hidden;
 }
 
 .first-run__providers--flat > .first-run__provider--with-glyph {
@@ -347,14 +419,82 @@
   column-gap: var(--oct-space-3);
 }
 
-.first-run__providers--flat > .first-run__provider:hover {
+/* Keep the footer in one place across steps. Give a short list more of
+   the available height without stretching an expanded list. */
+@media (min-height: 680px) {
+  @container first-run (width >= 46rem) {
+    .first-run__readiness {
+      gap: var(--oct-space-4);
+    }
+
+    .first-run__providers--flat > .first-run__provider {
+      min-block-size: 4.625rem;
+    }
+
+    .first-run__providers--flat:not(:has(> :nth-child(5))) > .first-run__provider {
+      min-block-size: 5.875rem;
+    }
+  }
+}
+
+.first-run__providers--flat .setrow-label {
+  font-size: var(--oct-text-sm);
+}
+
+.first-run__providers--flat .prov-state {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.first-run__providers--flat > .first-run__provider:is(:hover, [data-managing]) {
   background: var(--oct-wash-hover);
 }
 
 .first-run__fold {
-  justify-self: start;
-  margin-block: 0;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
+  margin-inline-start: auto;
+}
+
+.first-run__choices {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin-block-start: var(--oct-space-2);
+}
+
+.first-run__choices [role="status"] {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-body);
+}
+
+.first-run__choices [role="status"]:empty {
+  display: none;
+}
+
+@container first-run (width < 32rem) {
+  .first-run__provider-step .first-run__intro:not(:has([open])) {
+    display: block;
+  }
+
+  .first-run__provider-step .first-run__intro > p {
+    display: inline;
+  }
+
+  .first-run__provider-step .setrow-more:not([open]) {
+    display: inline-block;
+    margin-inline-start: var(--oct-space-2);
+  }
+
+  .first-run__provider-step .first-run__button-row > button {
+    padding-inline: var(--oct-space-2);
+  }
+
+  .first-run__providers--flat > .first-run__provider {
+    padding-inline: var(--oct-space-2);
+  }
+
+  .first-run__fold {
+    margin-inline-start: 0;
+  }
 }
 
 .first-run .settings-card-section--open > .setgroup > .first-run__provider {
@@ -382,13 +522,22 @@
   color: var(--oct-fg-2);
 }
 
-.first-run__provider[data-state="ready"] > .first-run__provider-glyph--status {
+.first-run__facts li[data-state="ready"] > svg {
   color: var(--oct-provider-ready, var(--octant-success-text));
 }
 
-.first-run__provider[data-state="disabled"] > .first-run__provider-glyph,
+.first-run__provider[data-state="disabled"]:not([data-installation="installed"])
+  > .first-run__provider-glyph,
 .first-run__provider[data-state="missing"] > .first-run__provider-glyph {
   opacity: 0.55;
+}
+
+/* Pale marks need some of the label ink against a light dialog. */
+html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
+  .first-run__provider[data-installation="installed"]:not([data-state="missing"])
+  .first-run__provider-glyph
+  > svg.provider-glyph:not([data-ink-mark]) {
+  color: color-mix(in srgb, var(--provider-glyph-color) 80%, var(--oct-fg-strong));
 }
 
 .first-run__provider--with-glyph > .setrow-label {
@@ -398,23 +547,91 @@
   overflow-wrap: anywhere;
 }
 
+.first-run__version {
+  margin-inline-start: var(--oct-space-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
 .first-run__provider--with-glyph > .setrow-hint {
   grid-column: 2;
   grid-row: 2;
   margin: 0;
 }
 
-/* Install on a missing Claude Code or Codex sits under the name and state,
-   with the sentence that says what runs before its button. */
+/* A pending sign-in, expanded checks and installation instructions each
+   get their own line below the account. */
+.first-run__provider--with-glyph > .first-run__connection,
 .first-run__provider--with-glyph > .first-run__install {
-  grid-column: 2;
-  grid-row: 3;
-  grid-column-end: -1;
+  grid-column: 2 / -1;
+  grid-row: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   padding-block: var(--oct-space-1);
+}
+
+.first-run__provider .first-run__manage {
+  margin-inline-start: var(--oct-space-1);
+  padding-inline: var(--oct-space-1);
+  min-height: 24px;
+  font: inherit;
+  vertical-align: middle;
+  gap: var(--oct-space-1);
+}
+
+.first-run__provider--with-glyph > .first-run__connection-result {
+  grid-column: 2 / -1;
+  grid-row: auto;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.first-run__connection {
+  min-width: 0;
+}
+
+.first-run__connection > .account-sign-in {
+  min-width: 0;
+  flex-basis: 100%;
+}
+
+.first-run__sign-in > button {
+  min-height: 28px;
+  padding-inline: var(--oct-space-3);
+}
+
+/* Use the actual list width. The rail can leave less space than a narrow
+   dialog, and the browser prompt needs the whole line even on desktop. */
+@container provider-list (width >= 30rem) {
+  .first-run__provider:has(> .first-run__sign-in > button:only-child) {
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  }
+
+  .first-run__provider > .first-run__sign-in:has(> button:only-child) {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    padding-block: 0;
+  }
+}
+
+.first-run__sign-in .account-sign-in > button {
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+}
+
+.first-run__sign-in .account-sign-in__code {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.first-run__sign-in .account-sign-in__code > input {
+  flex: 1 1 9rem;
+  min-width: 0;
 }
 
 .first-run__install > .setrow-hint {
@@ -423,7 +640,7 @@
 }
 
 .first-run__provider--with-glyph > .setrow-control {
-  grid-column: 3;
+  grid-column: -2;
   grid-row: 1 / 3;
   margin: 0;
 }
@@ -466,10 +683,116 @@ button.first-run__fact-action {
   padding-inline: var(--oct-space-3);
 }
 
-.first-run__optional > summary {
-  min-height: 32px;
+.first-run__body[data-handoff] .first-run__panel {
+  padding-block: var(--oct-space-5);
+}
+
+.first-run__body[data-handoff] .first-run__step {
+  gap: var(--oct-space-3);
+}
+
+@container first-run (width < 20rem) {
+  .first-run__body[data-handoff] .first-run__panel {
+    padding-block-start: var(--oct-space-3);
+  }
+
+  .first-run__body[data-handoff] .first-run__step {
+    gap: var(--oct-space-2);
+  }
+}
+
+.first-run__facts li {
+  display: grid;
+  grid-template-columns: 16px 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--oct-space-3);
+  min-block-size: 32px;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  overflow-wrap: anywhere;
+}
+
+.first-run__fact-label,
+.first-run__computer .setrow-label {
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
+}
+
+.first-run__fact-detail {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-sm);
+}
+
+@container first-run (width < 32rem) {
+  .first-run__facts li {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+
+  .first-run__fact-detail {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    font-size: var(--oct-text-xs);
+  }
+}
+
+.first-run__facts > h2,
+.first-run__options > h2 {
+  margin-block: 0 var(--oct-space-1);
+  font: var(--oct-weight-strong) var(--oct-text-xs) / var(--oct-line-detail) var(--oct-font-body);
+  color: var(--oct-muted);
+}
+
+.first-run__options > :is(section, details) + details {
+  border-block-start: 1px solid var(--oct-hairline);
+}
+
+/* Leave the next choice readable above the footer when there is room. */
+.first-run__options > details:has(+ details) {
+  scroll-margin-block-end: max(var(--oct-space-8), 4.5em);
+}
+
+.first-run__optional > summary,
+.first-run__computer .first-run__provider {
+  min-block-size: 40px;
+  padding: var(--oct-space-2);
+  column-gap: var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.first-run__optional > summary > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.first-run__optional > summary > svg {
+  flex: none;
+  color: var(--oct-muted);
+}
+
+.first-run__optional > summary:hover,
+.first-run__optional[open] > summary {
+  background: var(--oct-wash-hover);
+}
+
+.first-run__optional[open] > summary > svg:first-child {
+  color: var(--oct-fg);
+}
+
+.first-run__optional[open] {
+  padding-block-end: var(--oct-space-3);
+}
+
+.first-run__computer .first-run__provider {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: 0;
+}
+
+.first-run__computer .first-run__provider-glyph {
+  width: 16px;
+  color: var(--oct-muted);
 }
 
 .first-run__optional > .first-run__caveat {
@@ -513,9 +836,61 @@ button.first-run__fact-action {
   margin-inline-end: auto;
 }
 
+@container first-run (width < 26rem) {
+  .first-run__buttons[data-handoff] {
+    gap: var(--oct-space-1);
+  }
+
+  .first-run__buttons[data-handoff] > button {
+    padding-inline: var(--oct-space-2);
+  }
+
+  .first-run__buttons[data-handoff] .first-run__back > svg {
+    display: none;
+  }
+}
+
+/* Keep setup beside its status whenever both labels fit. */
+@container first-run (width < 17rem) {
+  .first-run__computer .first-run__provider {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+
+  .first-run__computer .first-run__provider > .setrow-control {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+  }
+
+  .first-run__computer .setrow-control:not(:empty) {
+    margin-block-start: var(--oct-space-1);
+  }
+}
+
 @container first-run (width < 22rem) {
+  .first-run__computer .first-run__provider {
+    column-gap: var(--oct-space-2);
+    padding-inline-end: var(--oct-space-1);
+  }
+
+  .first-run__select-prefix {
+    display: none;
+  }
+
+  .first-run__session-tools > button > span::first-letter {
+    text-transform: uppercase;
+  }
+
+  .first-run__actions:has([data-handoff]) {
+    padding-inline: var(--oct-space-3);
+  }
+
+  .first-run__computer .setrow-control > button,
   .first-run__buttons > button {
     padding-inline: var(--oct-space-2);
+  }
+  .first-run__buttons[data-handoff] > button:not(:last-child) {
+    padding-inline: var(--oct-space-1);
   }
   .first-run__buttons > button > svg {
     display: none;
@@ -666,4 +1041,223 @@ button.first-run__fact-action {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-3);
+}
+
+.first-run__session-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.first-run__session-scope > legend,
+.first-run__session-accounts > span {
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  color: var(--oct-muted);
+}
+
+.first-run__session-scope > legend {
+  margin-block-end: var(--oct-space-1);
+}
+
+.first-run__session-scope [role="radiogroup"] {
+  display: grid;
+  inline-size: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.first-run__session-scope [role="radio"] {
+  block-size: auto;
+  min-block-size: 28px;
+  padding-inline: var(--oct-space-1);
+  white-space: normal;
+}
+
+@container first-run (width < 22rem) {
+  .first-run__session-scope [role="radiogroup"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.first-run__session-accounts,
+.first-run__session-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-3);
+}
+
+.first-run__session-accounts > label,
+.first-run__session-list label {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-inline-size: 0;
+  min-block-size: 28px;
+}
+
+.first-run__session-selection {
+  margin-block-start: var(--oct-space-3);
+}
+
+.first-run__session-selection:has(> .first-run__session-project) {
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-settings-card-fill);
+}
+
+.first-run__session-header {
+  column-gap: var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  border-block-end: 1px solid var(--oct-hairline);
+}
+
+.first-run__session-header > .first-run__discovered-title {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  min-inline-size: 0;
+}
+
+.first-run__session-total {
+  position: relative;
+  flex: none;
+  min-inline-size: 1.5em;
+  padding-inline: var(--oct-space-1);
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-fill-3);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  text-align: center;
+}
+
+.first-run__session-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+  margin-inline-start: auto;
+}
+
+.first-run__session-selection button {
+  min-block-size: 28px;
+}
+
+.first-run__session-tools > button {
+  padding-inline: var(--oct-space-1);
+}
+
+.first-run__session-tools > button:disabled {
+  color: var(--oct-muted);
+}
+
+.first-run__session-list {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: var(--oct-space-1);
+  list-style: none;
+}
+
+.first-run__session-list label {
+  align-items: flex-start;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  line-height: var(--oct-leading-snug);
+}
+
+.first-run__session-list input {
+  margin-block-start: 2px;
+}
+
+.first-run__session-list label:hover {
+  background: var(--oct-wash-hover);
+}
+
+.first-run__session-project > .first-run__caveat {
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.first-run__session-actions,
+.first-run__session-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.first-run__session-actions {
+  justify-content: space-between;
+  column-gap: var(--oct-space-2);
+}
+
+.first-run__session-project + .first-run__session-actions {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-block-start: 1px solid var(--oct-hairline);
+}
+
+.first-run__session-actions > .first-run__caveat {
+  flex: 1 1 6rem;
+  font-size: var(--oct-text-xs);
+}
+
+.first-run__session-reason {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-detail);
+  color: var(--oct-fg);
+  overflow-wrap: anywhere;
+}
+
+.first-run__session-result {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+}
+
+.first-run__session-result:has(+ .first-run__caveat) {
+  flex-basis: 100%;
+}
+
+.first-run__session-result > p {
+  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.first-run__computer-guide {
+  container: computer-guide / inline-size;
+  padding-block-start: var(--oct-space-4);
+}
+
+.first-run__computer-guide .settings-view__actions {
+  align-items: center;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+/* The setup rail can leave less room here than the window width suggests. */
+@container computer-guide (width < 34rem) {
+  .first-run__computer-guide .setrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .first-run__computer-guide .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-block-start: var(--oct-space-2);
+  }
+
+  .first-run__computer-guide .settings-view__actions button {
+    max-inline-size: 100%;
+    block-size: auto;
+    white-space: normal;
+    text-wrap: balance;
+  }
 }

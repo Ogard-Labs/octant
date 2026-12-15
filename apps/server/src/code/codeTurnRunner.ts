@@ -1,7 +1,7 @@
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
-import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
+import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import type { ProviderContextBlock, Questionnaire } from "@octant/contracts";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import type { StalledTurnScope } from "../providers/turnBudget";
@@ -56,6 +56,7 @@ import type {
   ProviderAcquireInput,
   ProviderConnection,
   ProviderSessionHandle,
+  ProviderBackgroundSummarySpend,
   ProviderWakeupSchedule,
 } from "@octant/provider-sdk/driver";
 import { summarizeTurnEnd, type TurnEndSummary } from "../metrics/turnEnd";
@@ -285,6 +286,8 @@ export interface CodeTurnRunnerInput {
   readonly extraFolders?: ReadonlyArray<string>;
   /** The thread's attachments folder, which the session reads and never writes. */
   readonly attachmentsFolder?: string;
+  /** Where the thread's runtime keeps its own scratch. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /** The server a server Project's runtime runs on, for a runtime that runs there. */
   readonly serverPlacement?: ProviderServerPlacement;
   readonly prompt: string;
@@ -338,6 +341,8 @@ export interface CodeTurnRunnerInput {
   readonly prediction?: NativePromptPrediction | undefined;
   /** The host's schedule for this thread's wake-ups; absent offers the runtime none. */
   readonly wakeups?: ProviderWakeupSchedule;
+  /** The thread's spend ceiling for a summary the runtime prepares ahead of time. */
+  readonly backgroundSummarySpend?: ProviderBackgroundSummarySpend;
   /**
    * The runtime started this turn by itself in the thread's kept session
    * (a background task ended or a watch reported). The turn attaches to what
@@ -603,6 +608,7 @@ export class CodeTurnRunner {
           ...(input.attachmentsFolder === undefined
             ? {}
             : { attachmentsFolder: input.attachmentsFolder }),
+          ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
           ...(input.serverPlacement === undefined
             ? {}
             : { serverPlacement: input.serverPlacement }),
@@ -645,6 +651,9 @@ export class CodeTurnRunner {
         ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
         ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
         ...(input.wakeups === undefined ? {} : { wakeups: input.wakeups }),
+        ...(input.backgroundSummarySpend === undefined
+          ? {}
+          : { backgroundSummarySpend: input.backgroundSummarySpend }),
         // The host answers the runtime's own asks to plan or to leave Plan.
         levelChanges: true,
         // The driver still offers its artifact tool only where it would name

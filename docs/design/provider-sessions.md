@@ -22,7 +22,16 @@ provider-declared `resetsAt` instant when one exists. Only an explicit protocol
 signal — Codex's `turn.error.codexErrorInfo`, Claude's assistant `error` and
 result `terminalReason`, a rejected rate-limit message — produces the fact;
 message-text matching never does, and account usage telemetry alone does not
-prove this turn stopped. Providers without such a signal keep their ordinary
+prove this turn stopped. One protocol stop is ambiguous on its own. On the
+personal Google sign-in, Google Antigravity ends a turn with ACP `refusal` both
+when the account's quota is spent and when it declines a request. For that
+stop only, the host reads the CLI's own `agy usage --json` once, waiting at
+most 5 seconds. It journals `exhausted` when a five-hour or weekly bucket of
+the turn's model family (Gemini, or Claude and GPT) reads empty, with the later
+`resetsAt` of the empty buckets. A refusal with quota left, a reading that
+fails or times out, a model of neither family, and every Gemini API key, Agent
+Platform or Separate Google account instance keep the plain failure. The fact
+marks that turn only, never the account (maintainer decision, 2026-12-13). Providers without such a signal keep their ordinary
 honest failure. An unknown reset stays unknown: the notice states the provider
 did not say when the limit clears rather than fabricating a countdown, and a
 billing stop gets no reset line at all. The fact is bound to the single
@@ -177,7 +186,10 @@ seam, so a runtime-owned Chat or Work conversation and a Code thread compact
 through their runtime where its adapter claims `sessionCompaction`, with the
 same send block on Code turns; and the window: the **Compact session** button in
 the context popover and the inspector, its confirm, the running state, the
-result line, and the composer's held send, read from a per-thread compaction
+result line, and the composer's held send (a compaction a rule started queues
+the message instead; see
+[Automatic compaction](automatic-compaction.md#compacting-a-session-by-a-rule)),
+read from a per-thread compaction
 state every thread kind answers, Code included; and the Chat, Work and Code turn
 runners journal a runtime's own compactions on the same ledger, which, with the
 requested ones, now decide when a Code window breakdown stops counting Octant's
@@ -308,7 +320,16 @@ summary planned from the earlier state can never undo that edit; the person can
 compact again. Automatic maintenance (`maintainContext`) holds the same
 guard: a pin, an exclusion, or a new plan between the ledger read and the
 summary's return ends the pass with the typed result `context-changed`, commits
-no summary, and leaves the turn on its deterministic reduction.
+no summary, and leaves the turn on its deterministic reduction. With background
+compaction on, a rule's summary is written before anything is journaled, and
+its guard is the summarized prefix rather than the ledger version: it records
+each earlier summary and message it covers, by source, with its text and
+whether it may be summarized, and commits at the thread's next request only if
+the conversation still begins with exactly that prefix on the same provider
+and model. New entries after the prefix leave it valid; a pin, an exclusion,
+an edit or a rewind inside it discards it, and so does the thread being
+archived, deleted or marked Done
+([Automatic compaction](automatic-compaction.md#background-compaction)).
 
 _Authority._ Compaction is a command on the thread, not a tool call, and the
 server checks it before any side effect:
@@ -323,7 +344,13 @@ server checks it before any side effect:
   its subject. The subject's mode must be enabled.
 - It needs no tool approval. It reads only the thread's own conversation, sends
   it to the provider and model the thread already uses, and writes no files and
-  runs no commands. The confirm dialog is the person's consent.
+  runs no commands. The confirm dialog is the person's consent, or their
+  **Compact first** when the composer offered to compact a Claude Code thread
+  whose prompt cache had expired. That request carries `occasion: "returned"`;
+  the server judges the offer again and, while it holds, records the cause
+  `returned` with the minutes since the estimated deadline on the request and
+  the receipt. It is still a requested compaction
+  ([Claude prompt cache](automatic-compaction.md#claude-prompt-cache)).
 - The thread's provider must pass the rule a turn on that thread passes before
   it sends anything. For Work that is the Project's provider policy, judged by
   the same function a Work turn uses (`isProviderAllowedByProjectPolicy`): an
@@ -912,7 +939,10 @@ Chat Completions maps `finish_reason` `length` to `max-tokens` and
 way. The Messages protocol maps `stop_reason` `max_tokens`, and `refusal`
 (its safety classifier stopping the reply) to `content-filter`; an ACP prompt
 result's `refusal` names the agent declining to continue, not a filter, so it
-leaves the field absent. Claude's result
+leaves the field absent; Google Antigravity's refusal, when the CLI's quota
+reading confirms a spent quota, is a usage-limit failure instead ([Interrupted
+and usage-limited turns](#interrupted-and-usage-limited-turns); maintainer
+decision, 2026-12-13). Claude's result
 `stop_reason`, Pi's assistant `stopReason` of `length`, OpenCode's step
 `finish` of `length`, and an ACP prompt result that names one of those
 strings, map when the protocol reports them. A local runtime's `done_reason`

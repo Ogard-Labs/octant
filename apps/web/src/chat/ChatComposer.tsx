@@ -1,5 +1,6 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { SentPrompt } from "../composer/sentPrompts";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import {
   ComposerAtTypeahead,
   composerProviderMentions,
@@ -153,7 +154,20 @@ export interface ChatComposerProps {
   readonly onResearchEnabledChange: (enabled: boolean) => void;
   readonly onResearchRoutingChange: (routing: ChatComposerResearchRouting) => void;
   /** Returns true only when the caller's authoritative send operation succeeded. */
-  readonly onSend: (draft: string) => Promise<boolean> | boolean;
+  /**
+   * `opposite` is true when the other send key sent it: while a reply runs,
+   * that does the opposite of the While a turn runs setting for this message.
+   */
+  readonly onSend: (draft: string, opposite?: boolean) => Promise<boolean> | boolean;
+  /**
+   * What a message sent now does by default on this client, given only while
+   * a turn runs: streaming, or waiting on the person's answer. It names the
+   * send button and the composer's status; absent, both keep the plain
+   * send or queue wording.
+   */
+  readonly whileTurnRuns?: "steer" | "queue";
+  /** A queue chord the composer's key handler hands to the thread's queue; true when it acted. */
+  readonly onQueueKey?: (event: KeyboardEvent<ComposerInputElement>) => boolean;
   readonly onStop?: () => void;
   /** Set once a Stop did not end the response and the provider can kill it alone. */
   readonly onForceStop?: () => void;
@@ -328,7 +342,8 @@ export function ChatComposer(props: ChatComposerProps) {
     props.sendDisabledReason ??
     (trimmedDraft.length === 0 ? "Enter a message before sending." : undefined);
   const [sendPending, setSendPending] = useState(false);
-  const compacting = useComposerCompacting();
+  // A compaction the person asked for holds Send; one a rule started queues it.
+  const sendHeld = useComposerCompactionSend() === "holds";
   const [attachmentNotice, setAttachmentNotice] = useState<string>();
   const [sendError, setSendError] = useState<string | undefined>(undefined);
   const sendDisabledReason = extensionResolving
@@ -376,6 +391,7 @@ export function ChatComposer(props: ChatComposerProps) {
         : undefined),
     stopDisabledReason,
     isSending: props.isSending,
+    ...(props.whileTurnRuns === undefined ? {} : { whileTurnRuns: props.whileTurnRuns }),
     ...(props.threadMentions?.statusMessage === undefined
       ? {}
       : { mentionMessage: props.threadMentions.statusMessage }),
@@ -411,19 +427,24 @@ export function ChatComposer(props: ChatComposerProps) {
     props.onCaretIndexChange?.(caretIndex);
   }
 
-  function send() {
-    if (sendDisabledReason !== undefined || compacting) return;
+  function send(opposite = false, goNext = false) {
+    if (sendDisabledReason !== undefined || sendHeld) return;
     markInteraction("renderer", "send-requested");
     setSendPending(true);
     setSendError(undefined);
     void (async () => {
       try {
-        const sent = await props.onSend(props.draft);
+        const sent = opposite
+          ? await props.onSend(props.draft, true)
+          : await props.onSend(props.draft);
         if (!sent) {
           setSendError("Message could not be sent. Your draft is still here; try again.");
         } else {
           markInteraction("renderer", "send-acknowledged");
           markInteractionAfterPaint("send");
+          // Only once the host has accepted the message: a refusal keeps the
+          // person here with the draft and the sentence above.
+          if (goNext) openNextWaitingThread();
         }
       } catch {
         setSendError("Message could not be sent. Your draft is still here; try again.");
@@ -524,7 +545,9 @@ export function ChatComposer(props: ChatComposerProps) {
     if (commandListbox.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
-    const intent = sendKeys.intentOf(event, props.draft);
+    if (props.onQueueKey?.(event) === true) return;
+    const goesNext = sendKeys.sendsAndGoesNext(event);
+    const intent = goesNext ? "send" : sendKeys.intentOf(event, props.draft);
     if (extensionResolving) {
       if (intent !== undefined) event.preventDefault();
       return;
@@ -532,7 +555,7 @@ export function ChatComposer(props: ChatComposerProps) {
     if (intent === undefined) return;
     event.preventDefault();
     if (await resolveExtensionReference(props.draft)) return;
-    send();
+    send(intent === "send-other", goesNext);
   }
 
   /**
@@ -1016,9 +1039,15 @@ export function ChatComposer(props: ChatComposerProps) {
           sending: props.isSending,
           send: {
             ariaLabel:
-              props.queueing === true || props.isSending ? "Queue message" : "Send message",
+              props.whileTurnRuns !== undefined
+                ? props.whileTurnRuns === "queue"
+                  ? "Queue for the next turn"
+                  : "Send into the running turn"
+                : props.queueing === true || props.isSending
+                  ? "Queue message"
+                  : "Send message",
             disabledReason: sendDisabledReason,
-            onSend: send,
+            onSend: () => send(),
           },
           stop: {
             ariaLabel: props.stopping === true ? "Stopping response…" : "Stop response",
@@ -1080,6 +1109,7 @@ function composeStatus(input: {
   readonly sendPending: boolean;
   readonly statusMessage?: string | undefined;
   readonly stopDisabledReason?: string | undefined;
+  readonly whileTurnRuns?: "steer" | "queue";
 }): {
   readonly text: string;
   readonly notices: ReadonlyArray<ComposerNoticeItem>;
@@ -1125,7 +1155,12 @@ function composeStatus(input: {
   } else if (input.isSending) {
     // The Stop control already says a response is running.
     progress = {
-      text: "Response is streaming. Sending adds your message to the queue.",
+      text:
+        input.whileTurnRuns === "steer"
+          ? "Response is streaming. Sending puts your message into the running turn."
+          : input.whileTurnRuns === "queue"
+            ? "Response is streaming. Sending queues your message for the next turn."
+            : "Response is streaming. Sending adds your message to the queue.",
       quiet: true,
     };
   } else if (input.sendDisabledReason !== undefined) {

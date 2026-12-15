@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { AggregateVersion, UtcTimestamp } from "./events";
+import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
+import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
@@ -23,6 +24,7 @@ import { ProviderNativeSessionId } from "./providerNativeSession";
 import { UsageResumeThreadState } from "./usageResume";
 import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
 import { BrowserProfileChoice } from "./projectBrowser";
+import { OfferedExtensionIds } from "./extensionIdentity";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
 import { FinishedReceiptId } from "./finishedReceipt";
 import { AutoReviewer } from "./shield";
@@ -191,6 +193,13 @@ export const WorkThread = Schema.Struct({
   documentDelivery: Schema.optional(ThreadDocumentDelivery),
   /** A person's default for this task's new Browser pages; a profile choice grants no access. */
   browserTaskProfile: Schema.optional(BrowserProfileChoice),
+  /**
+   * The connectors the person had marked to be offered in every new thread
+   * when this thread was created. Each turn offers them, beside the turn's own
+   * selections, while they stay effective and Agent access is not Off; a later
+   * change to the marks leaves this thread alone. Absent means none.
+   */
+  offeredExtensionIds: Schema.optional(OfferedExtensionIds),
   /** Present on a fork: the thread and turn its carried conversation came from. */
   forkedFrom: Schema.optional(WorkThreadForkOrigin),
   /**
@@ -308,6 +317,13 @@ export const CompleteWorkThreadCommand = Schema.Struct({
   ...WorkThreadCommandFields,
 });
 export type CompleteWorkThreadCommand = typeof CompleteWorkThreadCommand.Type;
+/** Choose whether the host may settle this thread on its own. `default` lifts Never. */
+export const SetWorkThreadAutoSettleCommand = Schema.Struct({
+  kind: Schema.Literal("set-work-thread-auto-settle"),
+  ...WorkThreadCommandFields,
+  autoSettle: Schema.Literals(["default", "never"]),
+});
+export type SetWorkThreadAutoSettleCommand = typeof SetWorkThreadAutoSettleCommand.Type;
 export const ReopenWorkThreadCommand = Schema.Struct({
   kind: Schema.Literal("reopen-work-thread"),
   ...WorkThreadCommandFields,
@@ -408,6 +424,8 @@ export const SetWorkThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: Schema.Literal("set-work-thread-usage-limit-handoff"),
   ...WorkThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
+  /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+  continuesTurn: Schema.optional(Schema.Boolean),
 });
 export type SetWorkThreadUsageLimitHandoffCommand =
   typeof SetWorkThreadUsageLimitHandoffCommand.Type;
@@ -597,6 +615,7 @@ export const WorkThreadCommand = Schema.Union([
   RenameWorkThreadCommand,
   ChangeWorkThreadLifecycleCommand,
   CompleteWorkThreadCommand,
+  SetWorkThreadAutoSettleCommand,
   ReopenWorkThreadCommand,
   SnoozeWorkThreadCommand,
   SnoozeWorkThreadAtUsageResetCommand,
@@ -724,8 +743,34 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   runningTerminalCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
   ),
+  /**
+   * The journal position of the thread's latest turn event, which a client
+   * compares with how far it has read the thread. Optional so an older host's
+   * payload still decodes; absent leaves the thread without read state, as it
+   * was before the field.
+   */
+  lastSequence: Schema.optional(GlobalSequence),
+  /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
 });
 export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Type;
+
+/** How far a Work thread's own turns have advanced, as a journal position. */
+export const WorkThreadActivity = Schema.Struct({
+  threadId: WorkThreadId,
+  lastSequence: GlobalSequence,
+  /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
+});
+export type WorkThreadActivity = typeof WorkThreadActivity.Type;
 
 export const WorkThreadBootstrap = Schema.Struct({
   threads: Schema.Array(WorkThread),
@@ -743,6 +788,12 @@ export const WorkThreadBootstrap = Schema.Struct({
    * Optional so older hosts and clients decode unchanged.
    */
   coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
+  /**
+   * One entry per listed thread that has journaled turn activity, filtered by
+   * the same access as `threads`. Optional so an older host's payload still
+   * decodes; absent leaves Work threads without read state.
+   */
+  activity: Schema.optional(Schema.Array(WorkThreadActivity)),
 });
 export type WorkThreadBootstrap = typeof WorkThreadBootstrap.Type;
 
@@ -758,11 +809,27 @@ export const WorkThreadNavigation = Schema.Struct({
 });
 export type WorkThreadNavigation = typeof WorkThreadNavigation.Type;
 
+/** One page of archived Work threads, newest first; see `CodeArchivedThreads`. */
+export const WorkArchivedThreads = Schema.Struct({
+  threads: Schema.Array(WorkThread).check(Schema.isMaxLength(100)),
+  nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+});
+export type WorkArchivedThreads = typeof WorkArchivedThreads.Type;
+
+/** One Work thread by id, archived or not; a list read leaves archived threads out. */
+export const WorkThreadView = Schema.Struct({ thread: WorkThread });
+export type WorkThreadView = typeof WorkThreadView.Type;
+
 export const decodeWorkSettingsUpdated = Schema.decodeUnknownSync(
   WorkSettingsUpdated,
   STRICT_DECODE_OPTIONS,
 );
 
+export const decodeWorkThreadView = Schema.decodeUnknownSync(WorkThreadView, STRICT_DECODE_OPTIONS);
+export const decodeWorkArchivedThreads = Schema.decodeUnknownSync(
+  WorkArchivedThreads,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeWorkThreadId = Schema.decodeUnknownSync(WorkThreadId, STRICT_DECODE_OPTIONS);
 export const decodeWorkThread = Schema.decodeUnknownSync(WorkThread, STRICT_DECODE_OPTIONS);
 export const decodeWorkThreadCommand = Schema.decodeUnknownSync(

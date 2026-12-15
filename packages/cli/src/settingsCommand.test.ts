@@ -11,6 +11,8 @@ function host(options: { refuse?: boolean } = {}) {
     windowId: "11111111-1111-4111-8111-111111111111",
     send: async (request) => {
       seen.push(request);
+      // A host from before the settings reads.
+      if (request.path.endsWith("/settings")) return { status: 404, body: {} };
       if (request.path === "/api/code/bootstrap") {
         return {
           status: 200,

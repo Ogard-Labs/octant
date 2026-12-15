@@ -100,6 +100,8 @@ export function mentionChipsFromDraft(chips: ReadonlyArray<NewTaskMentionChip>):
 }
 
 export interface NewTaskDrafts {
+  /** Drafts' + uses the active composer so it saves linked selections too. */
+  readonly saveActive: React.RefObject<(() => void) | null>;
   readonly windowId: string | undefined;
   readonly read: (scope: string) => string;
   readonly write: (scope: string, text: string) => void;
@@ -179,6 +181,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   };
   return {
     windowId,
+    saveActive: { current: null },
     read: (scope) => drafts.get(scope) ?? "",
     write: (scope, text) => {
       const current = drafts.get(scope) ?? "";

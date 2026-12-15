@@ -25,6 +25,8 @@ function shellActions() {
     snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadPin: vi.fn(async () => ({ status: "ok" as const })),
+    setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
+    setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
     tryWorkRestCommand: vi.fn(async () => ({ status: "ok" as const })),
     setWindowNotice: vi.fn(),
@@ -87,10 +89,31 @@ describe("the commands for the thread in front", () => {
   const snoozeTitles = () =>
     resolveSnoozePresets(new Date()).map((preset) => `Snooze · ${preset.label}`);
 
+  it.each(["code", "work", "chat"] as const)(
+    "opens the computer review only for a %s thread with a local move action",
+    (mode) => {
+      const onReviewMove = vi.fn();
+      const commands = buildOctantCommands(
+        sources({
+          activeMode: mode,
+          frontThread: {
+            thread: { threadId: IDS[mode], title: "Draft" },
+            actions: threadRestRowActions(shellActions())[mode],
+            onReviewMove,
+          },
+        }),
+      );
+      expect(titles(frontCommands(mode))).not.toContain("Move thread to another computer…");
+      expect(onReviewMove).not.toHaveBeenCalled();
+      run(commands, "Move thread to another computer…");
+      expect(onReviewMove).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each([
-    ["code", ["Pin", "Settle"]],
-    ["work", ["Settle"]],
-    ["chat", ["Settle"]],
+    ["code", ["Pin", "Settle", "Never settle automatically"]],
+    ["work", ["Settle", "Never settle automatically"]],
+    ["chat", ["Settle", "Never settle automatically"]],
   ] as const)("offers an open %s thread what its row menu offers", (mode, first) => {
     expect(titles(frontCommands(mode))).toEqual([...first, ...snoozeTitles()]);
   });
@@ -101,6 +124,7 @@ describe("the commands for the thread in front", () => {
       expect(titles(frontCommands(mode, { snooze: SNOOZE }))).toEqual([
         ...(mode === "code" ? ["Pin"] : []),
         "Settle",
+        "Never settle automatically",
         "Wake",
       ]);
     },
@@ -125,6 +149,16 @@ describe("the commands for the thread in front", () => {
     const offered = titles(frontCommands("code", { pinned: true }));
     expect(offered).toContain("Unpin");
     expect(offered).not.toContain("Pin");
+  });
+
+  it("offers to lift Never from a thread that is set to it, and sets Never on one that is not", () => {
+    const shell = shellActions();
+    const never = frontCommands("code", { autoSettle: "never" }, shell);
+    expect(titles(never)).toContain("Settle automatically by default");
+    run(never, "Settle automatically by default");
+    expect(shell.setCodeThreadAutoSettle).toHaveBeenCalledWith(CODE_ID, "default");
+    run(frontCommands("code", {}, shell), "Never settle automatically");
+    expect(shell.setCodeThreadAutoSettle).toHaveBeenLastCalledWith(CODE_ID, "never");
   });
 
   it("offers nothing when no thread is in front", () => {

@@ -3148,6 +3148,111 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 128,
+    name: "keep_push_failure_category_in_recent_deliveries",
+    // The receipt already carried why a notification failed; the projection
+    // dropped it. Rows made before this are rebuilt from the journal.
+    sql: `
+      ALTER TABLE push_delivery_recent ADD COLUMN failure_category TEXT
+        CHECK(failure_category IS NULL OR length(trim(failure_category)) > 0);
+      DELETE FROM projection_checkpoints WHERE projection_name = 'push-delivery-recent';
+    `,
+  },
+  {
+    version: 129,
+    name: "keep_last_push_delivery_without_a_thread",
+    // A test notification and the held-back summary name no thread, so the
+    // phone's Inbox never lists them, but they are a device's last result on
+    // the desktop: without them a phone tested after registering read "No
+    // notification sent yet". One row per device; rebuilt from the journal.
+    sql: `
+      CREATE TABLE push_delivery_last_without_thread (
+        host_id TEXT NOT NULL CHECK(length(trim(host_id)) > 0),
+        device_id TEXT NOT NULL CHECK(length(trim(device_id)) > 0),
+        outcome TEXT NOT NULL CHECK(outcome IN ('delivered', 'failed', 'rate-limited')),
+        failure_category TEXT CHECK(failure_category IS NULL OR length(trim(failure_category)) > 0),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0),
+        PRIMARY KEY (host_id, device_id)
+      ) STRICT;
+      DELETE FROM projection_checkpoints WHERE projection_name = 'push-delivery-recent';
+    `,
+  },
+  {
+    version: 130,
+    name: "keep_direct_wake_reports",
+    sql: `
+      CREATE TABLE direct_wake_report (
+        peer_id TEXT PRIMARY KEY,
+        link_version INTEGER NOT NULL CHECK(link_version > 0),
+        ticket TEXT NOT NULL,
+        report_json TEXT NOT NULL CHECK(json_valid(report_json)),
+        last_packet_at INTEGER
+      ) STRICT;
+    `,
+  },
+  {
+    version: 131,
+    name: "create_thread_read_position_projection",
+    sql: `
+      CREATE TABLE thread_read_position_projection (
+        thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0),
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        read_through INTEGER NOT NULL CHECK(read_through >= 0),
+        marked_unread INTEGER NOT NULL CHECK(marked_unread IN (0, 1)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version >= 1)
+      ) STRICT;
+      CREATE INDEX thread_read_position_projection_mode_idx
+        ON thread_read_position_projection (mode);
+    `,
+  },
+  {
+    version: 133,
+    name: "create_extension_new_thread_offer_projection",
+    sql: `
+      CREATE TABLE extension_new_thread_offer_projection (
+        extension_id TEXT PRIMARY KEY CHECK(length(trim(extension_id)) > 0),
+        offered INTEGER NOT NULL CHECK(offered IN (0, 1)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0)
+      ) STRICT;
+    `,
+  },
+  {
+    version: 134,
+    name: "create_agent_access_oauth_connection_store",
+    // Apps signed in to an agent grant with OAuth, beside the direct keys'
+    // hashes. A store, not a projection: the token hashes are in no event.
+    // The registration (name and return addresses) is kept with the sign-in
+    // that used it, so the app need not register again while signed in.
+    sql: `
+      CREATE TABLE agent_access_oauth_connection_store (
+        connection_id TEXT PRIMARY KEY CHECK(length(connection_id) = 32),
+        grant_id TEXT NOT NULL CHECK(length(grant_id) = 36),
+        generation INTEGER NOT NULL CHECK(generation >= 1),
+        client_id TEXT NOT NULL CHECK(length(client_id) = 32),
+        client_name TEXT NOT NULL CHECK(length(client_name) BETWEEN 1 AND 80),
+        redirect_uris_json TEXT NOT NULL CHECK(json_valid(redirect_uris_json)),
+        return_address TEXT NOT NULL CHECK(length(return_address) > 0),
+        origin TEXT NOT NULL CHECK(length(origin) > 0),
+        origin_kind TEXT NOT NULL CHECK(origin_kind IN ('this-computer', 'tailscale')),
+        salt TEXT NOT NULL CHECK(length(salt) = 32),
+        hash TEXT NOT NULL CHECK(length(hash) = 64),
+        signed_in_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        last_used_at TEXT,
+        last_source_class TEXT CHECK(
+          last_source_class IS NULL OR
+          last_source_class IN ('loopback', 'lan-private', 'tailscale')
+        )
+      ) STRICT;
+      CREATE INDEX agent_access_oauth_connection_grant_idx
+        ON agent_access_oauth_connection_store(grant_id);
+      CREATE INDEX agent_access_oauth_connection_client_idx
+        ON agent_access_oauth_connection_store(client_id);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {
@@ -3217,6 +3322,7 @@ export function applyMigrations(
   connection: SqliteConnection,
   migrations: ReadonlyArray<Migration>,
   clock: () => string,
+  onApplied?: (applied: number, pending: number) => void,
 ): MigrationStatus {
   assertMigrationsApplicable(connection, migrations);
 
@@ -3231,6 +3337,7 @@ export function applyMigrations(
     INSERT INTO schema_migrations (version, name, checksum, applied_at)
     VALUES (?, ?, ?, ?)
   `);
+  const pending = orderedMigrations.filter((migration) => !appliedByVersion.has(migration.version));
 
   for (const migration of orderedMigrations) {
     if (appliedByVersion.has(migration.version)) {
@@ -3247,6 +3354,7 @@ export function applyMigrations(
     }
 
     appliedVersions.push(migration.version);
+    onApplied?.(appliedVersions.length, pending.length);
   }
 
   return {

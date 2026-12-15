@@ -40,6 +40,44 @@ const landing = (settingId: string) =>
   document.querySelector<HTMLElement>(`[data-setting-id="${settingId}"]`);
 
 describe("Public entrance settings", () => {
+  it("lets an independent computer host its own services without offering standby roles", async () => {
+    let enabled = false;
+    const { calls } = renderEntrance({
+      status: () => ({
+        status: 200,
+        body: {
+          hub: { enabled: false },
+          spoke: { membership: "none" },
+          publicEntrance: {
+            role: "local",
+            enabled,
+            listening: enabled,
+            funnel: { enabled: false },
+          },
+          visitors: {
+            hub: { enabled: false, grants: 0, streams: 0 },
+            spoke: { links: [], published: true },
+          },
+          webhooks: { spoke: { endpoints: [], log: [], published: true } },
+          relay: { hub: { enabled: false, hosts: 0, tunnels: 0 }, devices: [] },
+        },
+      }),
+      public: () => {
+        enabled = true;
+        return { status: 200, body: { status: "changed", enabled: true } };
+      },
+    });
+    const toggle = await screen.findByRole("switch", { name: "Public entrance" });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByRole("switch", { name: "Serve the public entrance" })).toBeNull();
+    expect(document.body).not.toHaveTextContent(/hub|standby/i);
+    await userEvent.click(toggle);
+    expect(await screen.findByRole("switch", { name: "Visitor links" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Device relay" })).not.toBeChecked();
+    expect(screen.getByLabelText("Name")).toBeEnabled();
+    expect(document.body).not.toHaveTextContent(/hub|standby/i);
+    expect(calls.find((c) => c.operation === "public")?.body).toEqual({ enabled: true });
+  });
   const hubWithEntrance = (publicEntrance: unknown) => ({
     hub: {
       enabled: true,
@@ -207,7 +245,7 @@ describe("Public entrance settings", () => {
 
 describe("Public entrance settings found by search", () => {
   it.each(ROWS)(
-    "has a row for %s on a computer in no hub, saying why it is unavailable",
+    "keeps the %s row when an older host does not report standalone support",
     async (settingId) => {
       renderEntrance(
         {
@@ -216,7 +254,7 @@ describe("Public entrance settings found by search", () => {
         { focusedSetting: settingId },
       );
       await waitFor(() => expect(landing(settingId)).not.toBeNull());
-      expect(landing(settingId)).toHaveTextContent("join a hub");
+      expect(landing(settingId)).toHaveTextContent("does not report standalone access");
       await waitFor(() => expect(landing(settingId)).toHaveFocus());
     },
   );

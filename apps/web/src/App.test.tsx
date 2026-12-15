@@ -47,6 +47,7 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
 import type { OctantHostBridge } from "./shell/hostBridge";
+import { openNextWaitingThread } from "./shell/nextWaitingNavigation";
 import { App } from "./App";
 import { RENDERER_OVERLAY_SELECTOR } from "./browser/rendererOverlaySelector";
 import { clearInteractionMarks, readInteractionMarks } from "./polling/interactionTrace";
@@ -55,6 +56,7 @@ import {
   filesCloseScope,
   registerFilesCloseEntry,
 } from "./code/filesCloseGuard";
+import { createCodeReadCursorStore } from "./code/codeControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";
@@ -1402,6 +1404,7 @@ describe("App", () => {
       settings: { ...initialShell.settings, firstRunOnboarding: "pending" },
     });
 
+    const projectCatalog = projectBootstrap();
     render(
       <App
         codeClient={codeClient}
@@ -1409,7 +1412,13 @@ describe("App", () => {
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
+        projectClient={projects({
+          ...projectCatalog,
+          active: projectCatalog.active.map((project) => ({
+            ...project,
+            repositoryHost: "github.com",
+          })),
+        })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providerClient}
         shellClient={shellClient}
@@ -1423,10 +1432,14 @@ describe("App", () => {
     await user.click(within(onboarding).getByRole("button", { name: "Back" }));
     await user.click(within(onboarding).getByRole("button", { name: "Back" }));
     await user.click(within(onboarding).getByRole("button", { name: "Set up a provider" }));
+    const account = await screen.findByRole("dialog", { name: "Add provider account" });
+    await user.click(within(account).getByRole("button", { name: "Cancel" }));
+    await user.click(await within(onboarding).findByLabelText("More about providers"));
+    await user.click(await within(onboarding).findByRole("button", { name: "Provider settings" }));
     await user.click(await screen.findByRole("button", { name: "Code" }));
     await user.click(screen.getByRole("button", { name: "Default Code provider and model" }));
     await user.click(await screen.findByRole("option", { name: /Model B/ }));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
 
     const returnedOnboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
@@ -1434,9 +1447,24 @@ describe("App", () => {
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByText("Check capabilities"));
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    // A fallback host is also present on repositories with no remotes.
+    expect(screen.getByText("Git remote").nextElementSibling).toHaveTextContent("Not reported");
+    await user.click(await screen.findByText("Choose a first message"));
+    await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     await user.click(await screen.findByRole("button", { name: "Start a thread" }));
     await act(() => vi.dynamicImportSettled());
     const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() =>
+      expect(prompt).toHaveValue(
+        "Map this codebase. Show the main entry points, how the parts fit together and which files to read first.",
+      ),
+    );
+    expect(execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "create-code-thread" }),
+    );
+    await user.clear(prompt);
     await user.type(prompt, "Use the updated default");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
@@ -3799,7 +3827,7 @@ describe("App", () => {
         "false",
       ),
     );
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
 
     const freshWelcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(freshWelcome).getByRole("textbox", { name: "First message" }), "Hi");
@@ -4712,7 +4740,7 @@ describe("App", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() =>
       expect(
         within(screen.getByRole("button", { name: /Controller foundation/ })).queryByText(
@@ -4731,7 +4759,7 @@ describe("App", () => {
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Show Branch" }));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() =>
       expect(
         within(screen.getByRole("button", { name: /Controller foundation/ })).getByText(
@@ -6952,7 +6980,7 @@ describe("App", () => {
 
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
 
     expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect(
@@ -6965,6 +6993,7 @@ describe("App", () => {
     const projectApi = projects({ ...projectBootstrap(), availability: [] });
     render(
       <App
+        codeClient={await projectConversationCodes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -6980,7 +7009,16 @@ describe("App", () => {
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep my unsent draft");
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    // A send can finish and ask to open the next waiting thread after Settings opens.
+    act(() => {
+      expect(openNextWaitingThread()).toBe(false);
+    });
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search settings" }), {
+      key: "H",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    await user.keyboard("{Escape}");
 
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
       "Keep my unsent draft",
@@ -7007,6 +7045,9 @@ describe("App", () => {
       "Keep my unsent draft",
     );
     expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
+    act(() => {
+      expect(openNextWaitingThread()).toBe(true);
+    });
   });
 
   it.each(["command palette", "thread search", "menu-bar Start new agent"] as const)(
@@ -7131,6 +7172,8 @@ describe("App", () => {
     const shell = codeShellBootstrap();
     const key = `octant.code.project-destination.${projectId}`;
     localStorage.removeItem(key);
+    // A host seen for the first time reads as read; the thread moved after.
+    createCodeReadCursorStore().seedBaseline(0);
     try {
       render(
         <App
@@ -7856,8 +7899,10 @@ describe("App", () => {
     }
 
     await openSettingsFromSidebar(user);
-    // Settings is a sheet over the shell, which keeps its frame and material.
+    // The page owns the window. The workspace keeps its draft and material.
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    expect(screen.queryByTestId("octant-sheet-backdrop")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Back to app" })).toBeVisible();
     expect(document.querySelector(".shell")).toHaveClass(
       "shell-frame",
       "shell--sidebar-translucent",
@@ -7878,14 +7923,14 @@ describe("App", () => {
       }),
     );
     await waitFor(() => expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("opaque"));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     expect(document.querySelector(".shell")).toHaveClass("shell--material-opaque");
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "This computer" }));
     await user.click(await screen.findByRole("button", { name: "Reset native window bounds" }));
     expect(hostBridge.resetBounds).toHaveBeenCalledOnce();
-    // The shell stays mounted under the sheet with live regions of its own,
+    // The shell stays mounted under the page with live regions of its own,
     // so the announcement is looked for inside Settings.
     const settings = screen.getByRole("dialog", { name: "Settings" });
     await waitFor(() =>
@@ -8801,7 +8846,13 @@ describe("App", () => {
     const directory = document.querySelector<HTMLElement>(".projects-directory");
     if (directory === null) throw new Error("Expected the Projects directory.");
     await user.click(within(directory).getByRole("button", { name: "Add Project" }));
-    await user.click(await screen.findByRole("button", { name: "Choose a folder" }));
+    // The creation dialog loads on demand after the directory opens.
+    const dialog = await screen.findByRole(
+      "dialog",
+      { name: "Create Project" },
+      { timeout: 5_000 },
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Choose a folder" }));
 
     await waitFor(() => expect(hostBridge.selectProjectRoot).toHaveBeenCalledWith("code"));
     expect(projectApi.executeProject).not.toHaveBeenCalled();
@@ -8871,7 +8922,7 @@ describe("App", () => {
     expect(screen.getByRole("switch", { name: "Enable Work" })).toBeVisible();
     expect(providerApi.bootstrap).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     expect(screen.queryByRole("region", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: /Workspace pane:/ })).toHaveAttribute(
       "data-workspace-pane-id",
@@ -8911,7 +8962,7 @@ describe("App", () => {
     const modeSwitcher = screen.getByRole("group", { name: "Mode switcher" });
     await user.click(within(modeSwitcher).getByRole("button", { name: "Buttons" }));
     await user.click(within(modeSwitcher).getByRole("button", { name: "Dropdown" }));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     expect(await screen.findByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
     await openSettingsFromSidebar(user);
     // The rail shows an icon until search is asked for.

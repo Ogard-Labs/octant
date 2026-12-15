@@ -39,3 +39,24 @@ button.environment-move__row:hover {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.environment-move__review {
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--environment-row-inset);
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  overflow-wrap: anywhere;
+}
+
+.environment-move__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+.personal-move-history p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

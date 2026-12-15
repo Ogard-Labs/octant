@@ -323,6 +323,11 @@ beforeAll(async () => {
     }
     // A frame on the server's other name is on another site, in its own process.
     const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+    if (path === "/away") {
+      response.writeHead(302, { location: `${other}/blue` });
+      response.end();
+      return;
+    }
     const body = pages[path];
     response.writeHead(body === undefined ? 404 : 200, { "content-type": "text/html" });
     response.end(body?.replaceAll("{{other}}", other) ?? "missing");
@@ -641,9 +646,16 @@ async function surface(
   if (page === undefined || view === undefined) throw new Error("No page.");
   let next = 0;
   const encoded: string[] = [];
+  // A test may hold the encoder back, so a recording stays starting meanwhile.
+  let encoderHeld: Promise<void> | undefined;
+  let encoderAsked = false;
   const host = createBrowserSurfaceHost({
     ...(downloadRoot === undefined ? {} : { downloadRoot }),
-    openRecordingEncoder: () => recordingEncoder(encoded),
+    openRecordingEncoder: async () => {
+      encoderAsked = true;
+      await encoderHeld;
+      return recordingEncoder(encoded);
+    },
     createView: () => {
       const created = pool[next]?.view;
       next += 1;
@@ -680,6 +692,13 @@ async function surface(
     contentsEvent: pool[0]?.contentsEvent ?? (() => undefined),
     owner,
     encoded,
+    holdEncoder: () => {
+      let release = () => undefined as void;
+      encoderHeld = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return { asked: () => encoderAsked, release };
+    },
   };
 }
 
@@ -783,6 +802,75 @@ function onlyTheFirstFrame(
     screencastStarted: () => started,
     release: () => {
       held = false;
+      for (const deliver of waiting.splice(0)) deliver();
+    },
+  };
+}
+
+/**
+ * Tell the host a main-page load started, or was redirected, as Electron does
+ * before the new page commits; this stand-in view emits none by itself.
+ */
+function mainNavigation(
+  contentsEvent: (event: string, ...args: ReadonlyArray<unknown>) => void,
+  event: "did-start-navigation" | "did-redirect-navigation",
+  url: string,
+): void {
+  contentsEvent(event, { url, isMainFrame: true, isSameDocument: false }, url, false, true);
+}
+
+/** How many screencast frames the host has finished with (acknowledged). */
+function framesLooked(view: BrowserSurfaceViewPort): () => number {
+  const port = view.webContents.debugger;
+  const { sendCommand } = port;
+  let looked = 0;
+  port.sendCommand = async (method, parameters, sessionId) => {
+    const answer = await sendCommand(method, parameters, sessionId);
+    if (method === "Page.screencastFrameAck") looked += 1;
+    return answer;
+  };
+  return () => looked;
+}
+
+/**
+ * Hold back the screencast frames that arrive while `hold` is on, and hand
+ * them to the listeners still registered on `release`, as frames the page
+ * sent before a navigation but the host heard of only after it would arrive.
+ */
+function heldFrames(view: BrowserSurfaceViewPort): {
+  readonly hold: () => void;
+  readonly held: () => number;
+  readonly release: () => void;
+} {
+  const port = view.webContents.debugger;
+  const { on, removeListener } = port;
+  const gated = new Map<SurfaceProtocolListener, SurfaceProtocolListener>();
+  let holding = false;
+  const waiting: Array<() => void> = [];
+  port.on = (event, listener) => {
+    const gate: SurfaceProtocolListener = (sent, method, params, sessionId) => {
+      if (method === "Page.screencastFrame" && holding) {
+        waiting.push(() => {
+          if (gated.get(listener) === gate) listener(sent, method, params, sessionId);
+        });
+        return;
+      }
+      listener(sent, method, params, sessionId);
+    };
+    gated.set(listener, gate);
+    on?.(event, gate);
+  };
+  port.removeListener = (event, listener) => {
+    removeListener?.(event, gated.get(listener) ?? listener);
+    gated.delete(listener);
+  };
+  return {
+    hold: () => {
+      holding = true;
+    },
+    held: () => waiting.length,
+    release: () => {
+      holding = false;
       for (const deliver of waiting.splice(0)) deliver();
     },
   };
@@ -1944,19 +2032,21 @@ describe.skipIf(chrome === undefined)(
       await page.close();
     });
 
-    it("keeps no frame of a page the person took to a site the thread did not approve", async () => {
-      const { host, contextId, page, encoded } = await surface("/red");
+    it("ends a recording where the person takes the view to a site the thread did not approve", async () => {
+      const { host, contextId, page, view, contentsEvent, encoded } = await surface("/red");
       const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+      const looked = framesLooked(view);
       await host.act(contextId, { kind: "record-start" });
-      await page.waitForTimeout(600);
+      await expect.poll(looked, { timeout: 10_000 }).toBeGreaterThan(0);
       // The person takes the agent's own view to another site and back.
+      mainNavigation(contentsEvent, "did-start-navigation", `${other}/blue`);
       await page.goto(`${other}/blue`);
-      await page.waitForTimeout(900);
+      mainNavigation(contentsEvent, "did-start-navigation", `${origin}/red`);
       await page.goto(`${origin}/red`);
-      await page.waitForTimeout(600);
       const stopped = await host.act(contextId, { kind: "record-stop" });
       const recording = stopped.recording;
       if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
+      expect(recording).toMatchObject({ truncated: "unapproved-page", url: `${origin}/red` });
       const corners = await frameCorners(encoded);
       expect(corners.length).toBe(recording.frames);
       expect(corners.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
@@ -1964,8 +2054,95 @@ describe.skipIf(chrome === undefined)(
       await page.close();
     });
 
+    it("keeps no frame of another site that reaches the host after the view came back", async () => {
+      const { host, contextId, page, view, contentsEvent, encoded } = await surface("/red");
+      const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+      const frames = heldFrames(view);
+      const ended: string[] = [];
+      host.onRecordingEnded((_context, reason) => ended.push(reason));
+      await host.act(contextId, { kind: "record-start" });
+      // Every frame from here on reaches the host only once the view is back
+      // on the approved page, as frames still in flight at that moment would.
+      frames.hold();
+      mainNavigation(contentsEvent, "did-start-navigation", `${other}/blue`);
+      await page.goto(`${other}/blue`);
+      await expect
+        .poll(() => frames.held() > 0 || ended.length > 0, { timeout: 10_000 })
+        .toBe(true);
+      mainNavigation(contentsEvent, "did-start-navigation", `${origin}/red`);
+      await page.goto(`${origin}/red`);
+      frames.release();
+      const stopped = await host.act(contextId, { kind: "record-stop" });
+      const recording = stopped.recording;
+      if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
+      const corners = await frameCorners(encoded);
+      expect(corners.filter(([red, , blue]) => blue > 180 && red < 80)).toEqual([]);
+      expect(corners.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
+      expect(recording).toMatchObject({ truncated: "unapproved-page", url: `${origin}/red` });
+      expect(ended).toEqual(["unapproved-page"]);
+      await page.close();
+    });
+
+    it("ends a recording the person took to a site the thread did not approve while it was starting", async () => {
+      const { host, contextId, page, contentsEvent, encoded, holdEncoder } = await surface("/red");
+      const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+      const ended: string[] = [];
+      host.onRecordingEnded((_context, reason) => ended.push(reason));
+      const encoder = holdEncoder();
+      const starting = host.act(contextId, { kind: "record-start" });
+      await expect.poll(encoder.asked, { timeout: 10_000 }).toBe(true);
+      // While the recording is still starting, the person goes to another
+      // site and back; the way back is a load between approved pages.
+      mainNavigation(contentsEvent, "did-start-navigation", `${other}/blue`);
+      await page.goto(`${other}/blue`);
+      mainNavigation(contentsEvent, "did-start-navigation", `${origin}/red`);
+      await page.goto(`${origin}/red`);
+      encoder.release();
+      await starting;
+      await host.act(contextId, { kind: "record-stop" });
+      expect(ended).toEqual(["unapproved-page"]);
+      const corners = await frameCorners(encoded);
+      expect(corners.filter(([red, , blue]) => blue > 180 && red < 80)).toEqual([]);
+      await page.close();
+    });
+
+    it("ends a recording started while the page was already loading a site the thread did not approve", async () => {
+      const { host, contextId, page, contentsEvent } = await surface("/red");
+      const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+      const ended: string[] = [];
+      host.onRecordingEnded((_context, reason) => ended.push(reason));
+      // The load has started and not yet committed: the address still reads
+      // as the approved page.
+      mainNavigation(contentsEvent, "did-start-navigation", `${other}/blue`);
+      await host.act(contextId, { kind: "record-start" });
+      await host.act(contextId, { kind: "record-stop" });
+      expect(ended).toEqual(["unapproved-page"]);
+      await page.close();
+    });
+
+    it("ends a recording when an approved address redirects to a site the thread did not approve", async () => {
+      const { host, contextId, page, contentsEvent, encoded } = await surface("/red");
+      const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+      await host.act(contextId, { kind: "record-start" });
+      // The load starts on the approved origin; only its redirect leaves it.
+      mainNavigation(contentsEvent, "did-start-navigation", `${origin}/away`);
+      mainNavigation(contentsEvent, "did-redirect-navigation", `${other}/blue`);
+      await page.goto(`${origin}/away`);
+      expect(page.url()).toBe(`${other}/blue`);
+      // The stop acts on the page, which it does only on an approved one.
+      mainNavigation(contentsEvent, "did-start-navigation", `${origin}/red`);
+      await page.goto(`${origin}/red`);
+      const stopped = await host.act(contextId, { kind: "record-stop" });
+      const recording = stopped.recording;
+      if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
+      expect(recording).toMatchObject({ truncated: "unapproved-page", url: `${origin}/red` });
+      const corners = await frameCorners(encoded);
+      expect(corners.filter(([red, , blue]) => blue > 180 && red < 80)).toEqual([]);
+      await page.close();
+    });
+
     it("outside Strict keeps every frame of the recorded tab, another site's too", async () => {
-      const { host, contextId, page, encoded } = await surface("/red");
+      const { host, contextId, page, contentsEvent, encoded } = await surface("/red");
       const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
       await host.act(contextId, {
         kind: "record-start",
@@ -1973,13 +2150,16 @@ describe.skipIf(chrome === undefined)(
       });
       await page.waitForTimeout(600);
       // The person takes the agent's own view to another site and back.
+      mainNavigation(contentsEvent, "did-start-navigation", `${other}/blue`);
       await page.goto(`${other}/blue`);
       await page.waitForTimeout(900);
+      mainNavigation(contentsEvent, "did-start-navigation", `${origin}/red`);
       await page.goto(`${origin}/red`);
       await page.waitForTimeout(600);
       const stopped = await host.act(contextId, { kind: "record-stop" });
       const recording = stopped.recording;
       if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
+      expect(recording.truncated).toBeUndefined();
       const corners = await frameCorners(encoded);
       expect(corners.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
       expect(corners.some(([red, , blue]) => blue > 180 && red < 80)).toBe(true);

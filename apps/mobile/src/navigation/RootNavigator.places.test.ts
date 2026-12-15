@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,9 +37,35 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileWorkProjects: async () => [],
   fetchMobileCodeProjects: async () => [],
 }));
+// The virtualized list measures what is on screen, which jsdom cannot; here it
+// draws every row, so what the lists hold can be read.
+vi.mock("@legendapp/list/react-native", () => ({
+  LegendList: (props: {
+    readonly data: ReadonlyArray<unknown>;
+    readonly renderItem: (info: { readonly item: unknown; readonly index: number }) => ReactNode;
+    readonly keyExtractor: (item: unknown, index: number) => string;
+    readonly ListHeaderComponent?: ReactNode;
+    readonly ListFooterComponent?: ReactNode;
+    readonly testID?: string;
+  }) =>
+    createElement(
+      "div",
+      { "data-testid": props.testID },
+      props.ListHeaderComponent,
+      props.data.map((item, index) =>
+        createElement(
+          Fragment,
+          { key: props.keyExtractor(item, index) },
+          props.renderItem({ item, index }),
+        ),
+      ),
+      props.ListFooterComponent,
+    ),
+}));
 // Its native views have no browser build the test can load.
 vi.mock("react-native-screens", () => ({}));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("../../design-system", async () => ({
@@ -255,6 +281,7 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => root.unmount());
   document.body.replaceChildren();
 });
@@ -337,6 +364,31 @@ describe("the phone's navigation", () => {
       // The wordmark closes the thread and shows the overview again.
       await press("mobile-sidebar-brand");
       expect(seen("mobile-stage-overview")).toBeDefined();
+    } finally {
+      resize(width);
+    }
+  });
+
+  it("opens the archived threads on an iPad's stage from the foot of its sidebar list", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    resize(1024);
+    try {
+      await render();
+      expect(
+        seen("mobile-pad-sidebar")?.querySelector('[data-testid="mobile-threads-open-archived"]'),
+      ).not.toBeNull();
+      await press("mobile-threads-open-archived");
+      expect(seen("mobile-archived-threads")).toBeDefined();
+      // Its back button names the place it returns to, not the stage's route.
+      const backLabels = [...container.querySelectorAll<HTMLElement>("[aria-label]")]
+        .map((element) => element.getAttribute("aria-label") ?? "")
+        .filter((label) => /back$/i.test(label));
+      expect(backLabels).toEqual(["Threads, back"]);
     } finally {
       resize(width);
     }
@@ -526,11 +578,18 @@ describe("the phone's navigation", () => {
     // What the computer had already finished when the phone first saw it is read.
     expect(seen("mobile-thread-row-unread-code-turn")).toBeUndefined();
     context.rows = [row("turn", { lastSequence: 9 })];
+    // A return within ten seconds of a read reads nothing, so time passes.
+    const later = (ms: number) => {
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + ms);
+    };
+    later(11_000);
     await press("mobile-tab-inbox");
     await press("mobile-tab-threads");
     expect(seen("mobile-thread-row-unread-code-turn")).toBeDefined();
     await press("mobile-home-thread-row-code-turn");
     context.rows = [row("turn", { lastSequence: 15 })];
+    later(22_000);
     await back();
     expect(seen("mobile-home-thread-row-code-turn")).toBeDefined();
     expect(seen("mobile-thread-row-unread-code-turn")).toBeUndefined();

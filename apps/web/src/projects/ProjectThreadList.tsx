@@ -3,14 +3,18 @@ import {
   memo,
   Suspense,
   useCallback,
+  cloneElement,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { threadRowShortAge } from "./threadRowShortAge";
+import { SidebarSelectionContext } from "./sidebarSelection";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -678,6 +682,12 @@ const DeferredThreadRowMenu = lazy(() =>
   import("./ThreadRowMenuItems").then((module) => ({ default: module.ThreadRowMenu })),
 );
 
+const DeferredSidebarSelectionMenu = lazy(() =>
+  import("./SidebarSelectionMenu").then((module) => ({ default: module.SidebarSelectionMenu })),
+);
+
+const NO_SUBSCRIPTION = () => () => {};
+
 interface ProjectThreadRowProps {
   readonly actions: ThreadRowActions;
   readonly activeThreadId?: string;
@@ -817,6 +827,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         waitingSince: props.thread.waitingSince,
         awaitingKind: props.thread.awaitingKind,
         limited: props.thread.limited,
+        failed: props.thread.latestTurnFailed === true,
         shelf: props.thread.shelf,
         updatedAt: props.thread.updatedAt,
         now,
@@ -1001,14 +1012,28 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     overscan: THREAD_ROW_OVERSCAN,
     rangeExtractor: (range) => {
       const indexes = defaultRangeExtractor(range);
+      if (!virtualized) return indexes;
       const pinned = new Set(indexes);
+      // Next and previous thread read the rows that are drawn. The open row's
+      // neighbours and this list's first and last row stay mounted, so a step
+      // from a row far down a long list still finds the row below it, and one
+      // off either end reaches the next list; unmounted, the step skipped past
+      // them to another Project or wrapped round.
+      const last = threads.length - 1;
       for (const id of [renamingThreadId, props.activeThreadId]) {
         if (id === undefined) continue;
         const index = threads.findIndex(
           (thread) => (thread.navigationId ?? thread.threadId) === id,
         );
-        if (index >= 0) pinned.add(index);
+        if (index < 0) continue;
+        pinned.add(index);
+        if (id === props.activeThreadId) {
+          pinned.add(Math.max(0, index - 1));
+          pinned.add(Math.min(last, index + 1));
+        }
       }
+      pinned.add(0);
+      pinned.add(last);
       if (pinned.size === indexes.length) return indexes;
       return [...pinned].sort((left, right) => left - right);
     },
@@ -1161,16 +1186,99 @@ export function ThreadRowContextMenu(props: {
   const [wanted, setWanted] = useState(false);
   // Each opening, so a menu that failed to load says so again when reopened.
   const [asked, setAsked] = useState(0);
+  const selection = useContext(SidebarSelectionContext);
+  const element = useRef<HTMLDivElement>(null);
+  const rowId = props.thread.threadId;
+  // The selection reads the row's latest thread and commands without
+  // registering again on every list refresh, which would drop the row's place.
+  const latest = useRef({ thread: props.thread, actions: props.actions });
+  latest.current = { thread: props.thread, actions: props.actions };
+  useEffect(
+    () =>
+      selection?.register(rowId, {
+        get thread() {
+          return latest.current.thread;
+        },
+        get actions() {
+          return latest.current.actions;
+        },
+        element: () => element.current,
+      }),
+    [rowId, selection],
+  );
+  const selected = useSyncExternalStore(
+    selection?.subscribe ?? NO_SUBSCRIPTION,
+    () => selection?.isSelected(rowId) === true,
+    () => false,
+  );
+  const inSelection = useSyncExternalStore(
+    selection?.subscribe ?? NO_SUBSCRIPTION,
+    () => selection !== null && selection.isSelected(rowId) && selection.count() > 1,
+    () => false,
+  );
+  const pointerPressed = useRef(false);
+  const row = selected
+    ? cloneElement(props.row as ReactElement<{ "aria-label"?: string; "data-selected"?: string }>, {
+        "data-selected": "true",
+        "aria-label": `Selected, ${(props.row as ReactElement<{ "aria-label"?: string; "data-selected"?: string }>).props["aria-label"] ?? props.thread.title}`,
+      })
+    : props.row;
   return (
     <div
       className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}
       data-has-actions={props.inlineActions ? "true" : undefined}
       data-has-lineage={props.leading === undefined ? undefined : "true"}
+      onClickCapture={
+        selection === null
+          ? undefined
+          : (event) => {
+              pointerPressed.current = false;
+              if (
+                !(event.target instanceof Element) ||
+                event.target.closest("button[data-thread-id]") === null
+              ) {
+                return;
+              }
+              // A press with a modifier selects the row instead of opening it;
+              // a plain one opens it as it always did, and drops the selection.
+              if (event.shiftKey) {
+                event.preventDefault();
+                event.stopPropagation();
+                selection.extendTo(rowId);
+              } else if (event.metaKey || event.ctrlKey) {
+                event.preventDefault();
+                event.stopPropagation();
+                selection.toggle(rowId);
+              } else {
+                selection.clear();
+                selection.setAnchor(rowId);
+              }
+            }
+      }
+      onFocusCapture={
+        selection === null
+          ? undefined
+          : () => {
+              // A run starts from the row the keyboard last reached; a pointer
+              // press moves focus too, and must not move the start under a click.
+              if (!pointerPressed.current) selection.setAnchor(rowId);
+              pointerPressed.current = false;
+            }
+      }
+      onPointerDownCapture={
+        selection === null
+          ? undefined
+          : () => {
+              pointerPressed.current = true;
+            }
+      }
+      ref={element}
     >
       {props.leading}
       <OctantContextMenuRoot
         onOpenChange={(next) => {
           setOpen(next);
+          if (next && selection !== null && !selection.isSelected(rowId)) selection.clear();
           if (next) {
             setWanted(true);
             setAsked((count) => count + 1);
@@ -1186,7 +1294,7 @@ export function ThreadRowContextMenu(props: {
           thread={props.thread}
           {...(props.threadInView === true ? { threadInView: true } : {})}
         >
-          <OctantContextMenuTrigger aria-expanded={open} aria-haspopup="menu" render={props.row} />
+          <OctantContextMenuTrigger aria-expanded={open} aria-haspopup="menu" render={row} />
         </ThreadRowInfoPopup>
         {props.inlineActions ? (
           <ThreadRowActionsGutter actions={props.actions} thread={props.thread} />
@@ -1194,17 +1302,24 @@ export function ThreadRowContextMenu(props: {
         {wanted ? (
           <LazyPartBoundary asked={asked} what="this thread's menu">
             <Suspense fallback={null}>
-              <DeferredThreadRowMenu
-                actions={props.actions}
-                {...(threadCoordinatorMenuOffers(props.thread, props.actions)
-                  ? {
-                      coordinatorItems: (
-                        <ThreadCoordinatorMenuItems actions={props.actions} thread={props.thread} />
-                      ),
-                    }
-                  : {})}
-                thread={props.thread}
-              />
+              {inSelection && selection !== null ? (
+                <DeferredSidebarSelectionMenu store={selection} />
+              ) : (
+                <DeferredThreadRowMenu
+                  actions={props.actions}
+                  {...(threadCoordinatorMenuOffers(props.thread, props.actions)
+                    ? {
+                        coordinatorItems: (
+                          <ThreadCoordinatorMenuItems
+                            actions={props.actions}
+                            thread={props.thread}
+                          />
+                        ),
+                      }
+                    : {})}
+                  thread={props.thread}
+                />
+              )}
             </Suspense>
           </LazyPartBoundary>
         ) : null}

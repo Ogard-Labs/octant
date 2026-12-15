@@ -40,6 +40,11 @@ function hasTool(name: string): boolean {
 const canRunSwift = process.platform === "darwin" && hasTool("swiftc");
 const canRunKotlin = hasTool("kotlinc") && hasTool("java");
 const requireKotlin = process.env.OCTANT_REQUIRE_KOTLINC === "1";
+/**
+ * Each Kotlin case compiles its sources with `kotlinc` first. A cold compiler on
+ * a CI runner took longer than the default 30 seconds on 2026-12-14.
+ */
+const KOTLIN_COMPILE_TIMEOUT_MS = 120_000;
 
 describe("phone native direct v2 push parsers", () => {
   it.skipIf(!canRunSwift)(
@@ -62,7 +67,7 @@ describe("phone native direct v2 push parsers", () => {
             input: JSON.stringify(input),
             encoding: "utf8",
           }).trim(),
-        ) as Record<string, string>;
+        ) as Record<string, unknown>;
 
       const message = buildPushAlert({
         source: "thread",
@@ -100,6 +105,7 @@ describe("phone native direct v2 push parsers", () => {
         title: "Approval needed: Ship release",
         body: "On Studio Mac",
         deepLink: `octant://hosts/${hostId}/threads/code/${threadId}`,
+        category: "review",
       });
 
       // Forgotten host is hidden behind generic placeholder.
@@ -165,6 +171,7 @@ describe("phone native direct v2 push parsers", () => {
         title: "Automation failed: Nightly check",
         body: "On Studio Mac",
         deepLink: `octant://hosts/${hostId}`,
+        category: "",
       });
 
       // Device-joined and move-waiting deep links.
@@ -182,6 +189,98 @@ describe("phone native direct v2 push parsers", () => {
           body: "To Studio Mac",
         }),
       ).toMatchObject({ status: "parsed", deepLink: `octant://hosts/${hostId}/moves` });
+
+      // A test notification opens the computer's page and names no thread.
+      const testMessage = buildPushAlert({
+        source: "test",
+        hostId,
+        computerLabel: "Studio Mac",
+        collapseId,
+        sequence: 3,
+        occurredAt,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      if (testMessage.type !== "alert") throw new Error("expected alert");
+      expect(
+        run({
+          octant: { v: 2, kind: "test", hostId },
+          title: testMessage.alert.title,
+          body: testMessage.alert.body,
+        }),
+      ).toEqual({
+        status: "parsed",
+        hostId,
+        kind: "test",
+        title: "Test notification",
+        body: "On Studio Mac",
+        deepLink: `octant://hosts/${hostId}`,
+        category: "",
+      });
+      expect(
+        run({
+          octant: { v: 2, kind: "test", hostId, threadId },
+          title: "Test notification",
+          body: "On Studio Mac",
+        }),
+      ).toEqual({ status: "placeholder" });
+
+      // The held-completions summary opens the Inbox and names no thread.
+      const summary = buildPushAlert({
+        source: "held-summary",
+        hostId,
+        computerLabel: "Studio Mac",
+        count: 7,
+        collapseId,
+        sequence: 5,
+        occurredAt,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      if (summary.type !== "alert") throw new Error("expected alert");
+      expect(
+        run({
+          octant: { v: 2, kind: "held-summary", hostId },
+          title: summary.alert.title,
+          body: summary.alert.body,
+        }),
+      ).toEqual({
+        status: "parsed",
+        hostId,
+        kind: "held-summary",
+        title: "More threads finished",
+        body: "7 more · On Studio Mac",
+        deepLink: "octant://inbox",
+        category: "",
+      });
+      expect(
+        run({
+          octant: { v: 2, kind: "held-summary", hostId, threadId },
+          title: "More threads finished",
+          body: "7 more · On Studio Mac",
+        }),
+      ).toEqual({ status: "placeholder" });
+
+      // Waiting and completed alerts offer Reply, a failure offers nothing, and
+      // the phone knows an alert is about the thread already on screen.
+      const categoryOf = (kind: string) =>
+        run({
+          octant: { v: 2, kind, hostId, threadId, mode: "work" },
+          title: "Thread",
+          body: "On Studio Mac",
+        })["category"];
+      expect(categoryOf("waiting")).toBe("reply");
+      expect(categoryOf("completion")).toBe("reply");
+      expect(categoryOf("failure")).toBe("");
+      const about = (deepLink: string, thread: string) =>
+        run({
+          octant: {},
+          title: "x",
+          body: "x",
+          isAbout: { deepLink, hostId, threadId: thread },
+        })["about"];
+      expect(about(`octant://hosts/${hostId}/threads/work/${threadId}`, threadId)).toBe(true);
+      expect(about(`octant://hosts/${hostId}/threads/${threadId}`, threadId)).toBe(true);
+      expect(about(`octant://hosts/${hostId}/threads/work/${threadId}`, "other")).toBe(false);
+      expect(about(`octant://hosts/other/threads/work/${threadId}`, threadId)).toBe(false);
     },
   );
 
@@ -232,6 +331,7 @@ describe("phone native direct v2 push parsers", () => {
         title: "Waiting for you",
         body: "On Studio Mac",
         deepLink: `octant://hosts/${hostId}/threads/work/${threadId}`,
+        category: "reply",
       });
 
       expect(
@@ -249,6 +349,7 @@ describe("phone native direct v2 push parsers", () => {
 
       expect(run(["v=1", "ek=abc", "ct=def"])).toEqual({ status: "placeholder" });
     },
+    KOTLIN_COMPILE_TIMEOUT_MS,
   );
 
   it.skipIf(!canRunSwift)(
@@ -281,6 +382,44 @@ describe("phone native direct v2 push parsers", () => {
         removed: true,
         excludedAfterRemove: true,
         remainingHosts: 0,
+      });
+    },
+  );
+
+  it.skipIf(!canRunSwift)(
+    "stores the iOS usage widget snapshot in Library/Caches with isExcludedFromBackup on every write, never writes an email-like account label, and deletes it when turned off",
+    () => {
+      const binary = join(scratch, "usage-widget-snapshot-swift");
+      execFileSync(
+        "swiftc",
+        [
+          join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
+          join(pushModuleRoot, "ios", "UsageWidgetSnapshot.swift"),
+          join(pushModuleRoot, "test", "ios", "usage_widget_main.swift"),
+          "-o",
+          binary,
+        ],
+        { stdio: "pipe" },
+      );
+      const output = JSON.parse(execFileSync(binary, [], { encoding: "utf8" }).trim()) as Record<
+        string,
+        unknown
+      >;
+      expect(output).toEqual({
+        relativePath: "/Library/Caches/octant-usage-widget-snapshot.json",
+        savedFirst: true,
+        excludedAfterFirst: true,
+        savedSecond: true,
+        excludedAfterSecond: true,
+        emailOnDisk: false,
+        labels: ["Work", "(none)", "(none)", "@handle"],
+        otherVersionSaved: false,
+        garbageSaved: false,
+        currentWindows: ["5-hour"],
+        removed: true,
+        existsAfterRemove: false,
+        removedAgain: true,
+        loadedAfterRemove: false,
       });
     },
   );
@@ -384,5 +523,6 @@ describe("phone native direct v2 push parsers", () => {
       ) as Record<string, unknown>;
       expect(forgotten).toEqual({ status: "dropped" });
     },
+    KOTLIN_COMPILE_TIMEOUT_MS,
   );
 });

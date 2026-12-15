@@ -2,6 +2,7 @@ import { threadLimitHolds, type ChatThreadNavigationItem } from "../shell/naviga
 import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
 import { limitResetsInWords } from "../projects/threadRowState";
 import { threadRest } from "../shell/shellModeRouting";
+import type { FailedWaitingThread } from "./nextWaitingThread";
 import type { ThreadAttentionSignal, ThreadStopSignal } from "./threadAttention";
 
 export interface ThreadAttentionSources {
@@ -217,4 +218,62 @@ export function collectThreadStops(
     );
   }
   return stops;
+}
+
+/**
+ * Every thread whose row reads Failed: the host reports the latest turn failed
+ * and nothing stronger or resting holds the row. Unlike a stop, which is raised
+ * once while unread, this is the standing state the row shows until a later
+ * turn replaces it, so the jump visits it after the threads with questions.
+ */
+export function collectFailedThreads(
+  sources: Pick<ThreadAttentionSources, "chatThreads" | "workThreads" | "codeThreads">,
+  now: number = Date.now(),
+): ReadonlyArray<FailedWaitingThread> {
+  const at = new Date(now);
+  const failed: FailedWaitingThread[] = [];
+  const consider = (
+    row: {
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId?: string | undefined;
+      readonly limited?: ChatThreadNavigationItem["limited"] | undefined;
+      readonly latestTurnFailed?: true | undefined;
+      readonly completedAt?: string | undefined;
+      readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
+      readonly executing?: boolean | undefined;
+      readonly activity?: ChatThreadNavigationItem["activity"] | undefined;
+    },
+    source: FailedWaitingThread["source"],
+    awaitingInput: boolean,
+  ) => {
+    if (row.latestTurnFailed !== true || threadLimitHolds({ limited: row.limited }, now)) return;
+    // A running or asking thread reads Working or Needs you, not Failed.
+    if (awaitingInput || row.executing === true || row.activity === "working") return;
+    if (threadRest(row, { now: at, awaitingInput }).shelf !== undefined) return;
+    failed.push({
+      threadId: row.threadId,
+      title: row.title,
+      source,
+      ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
+    });
+  };
+  for (const thread of sources.chatThreads) {
+    consider(thread, "chat", thread.activity === "attention");
+  }
+  for (const thread of sources.workThreads) {
+    consider(thread, "work", thread.activity === "attention");
+  }
+  for (const thread of sources.codeThreads) {
+    consider(
+      {
+        ...thread,
+        threadId: String(thread.threadId),
+        projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+      },
+      "code",
+      thread.awaitingInput === true,
+    );
+  }
+  return failed;
 }

@@ -2,6 +2,168 @@
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
+## Moving an idle Code conversation
+
+A [personal move](hub-and-spokes.md#moving-a-personal-conversation) keeps the
+source checkout intact. The computer running the thread checks the local
+window, inspects the branch and exports the completed conversation. The
+destination must have an eligible, active single-root Code Project
+with the same origin digest and an eligible base, an allowed provider and a current
+binding. When several qualify, the person chooses one before reviewing
+the move. No checkout path, repository address, file content, provider
+session or standing approval travels in the checkout description.
+
+When the destination has no eligible matching repository, a fresh preview
+can offer **Add Project** from the desktop window's direct owner pairing.
+Open the existing clone dialog with this local Project and that computer
+fixed. If either disappears, never substitute a different one. Cloning
+requires a separate explicit action and a new or empty folder. Closing
+the dialog cannot start a move. On success, recheck the destination and
+show a fresh review if the original review is still open. Keep the cloned
+Project even if the person decides to stay here. The source remains
+writable throughout setup.
+
+To avoid competing writers or lost context, refuse active work, waiting
+approvals, live thread terminals, debug sessions, provider tasks, pending
+saves, missing evidence, unsupported attachments,
+artifacts, unsupported edits, detached heads, unresolved matches
+and stale reviews. A Project conversation, coordinator, worker, profile,
+fork, alternate folder or linked checkout also stays here because a new
+checkout cannot recreate those dependencies or restrictions. These checks
+apply with Strict off. The source rechecks its branch and conversation
+before release. The destination validates managed creation before accepting
+the text and rechecks the Project before activation. A shared Project
+terminal stays on the source and is disclosed in the move review.
+[Sent files](thread-lifecycle.md#moving-a-personal-work-conversation)
+belong to messages. Restoring the checkout never writes these files into
+the repository.
+
+Preflight reads Git metadata, the index, commit and working status locally
+without fetching, invoking checkout filters or refreshing the index. It blocks
+unresolved Git operations, locked or incomplete checkouts, hidden index
+changes, nested untracked repositories, submodules, repository-defined
+filters and Git LFS rules or pointers. These cases can omit work, execute
+a repository program or create an incomplete checkout even with Strict off.
+Ignored files stay on the original computer. A clean destination is required.
+For working changes the destination also runs a confined Git index check
+during review and again before accepting files. If the Git sandbox cannot
+start, the source remains writable.
+
+The source lists untracked paths locally with nothing selected. Show the
+number of excluded entries without exposing sensitive names. Enumerating
+the choices reads file metadata only. The person can select ordinary
+non-executable text files. Each change obtains a new review and verifies
+the selected contents. Confirmation repeats the exact selection, even
+when empty. To prevent work being silently omitted, the review binds the
+inventory and selection as well as the content digest. A changed inventory
+or selected file blocks release even with Strict off. Never stage a new
+file on either computer. The destination writes it only to the working
+tree and verifies that it remains untracked at the reviewed path.
+
+Review lists each changed relative path, whether edits or deletions are
+staged or unstaged, and total encoded bytes. Staged and unstaged versions
+of the same file travel separately. The signed readiness request carries
+the file-support requirement, size and optional continuation capability
+alongside the checkout description.
+The complete content digest binds every version and deletion to the
+confirmation. An edit during preparation invalidates the review.
+
+To prevent disclosure or silent conversion even with Strict off, transfer
+only ordinary UTF-8 text without secret or private path matches. Reject
+unsafe or sensitive paths, links, collisions, mode changes, automatic
+line-ending conversion and unsupported Git attributes. Recheck paths and
+modes against the local base tree before accepting the data. Large text
+changes use the [signed parts of a personal move](hub-and-spokes.md#moving-a-personal-conversation).
+An unsupported change stops the whole move. A staged file is measured
+before reading the Git object. Decode UTF-8 across pipe boundaries so a
+character split between reads arrives intact.
+
+Prefer an exact commit match. If the destination is behind, it can report
+its clean HEAD as a possible base. The source checks that this is an
+ancestor along a linear chain of ordinary, unsigned text commits. Show the
+range, subjects and paths in order and disclose that author information,
+full messages and committed changes will travel. Review binds the base,
+count, tip and exact content. Check every intermediate change and commit
+message, including changes later removed. To prevent disclosure, corruption
+or silent loss of metadata even with Strict off, refuse sensitive text,
+merges, signatures, unsupported headers and unsupported file changes.
+
+Before accepting, reconstruct each tree and commit in temporary object
+storage using the destination's base and local file modes. Verify the
+parents, tree ids, final commit id and any additional file layers. Only
+after source release may activation install the verified objects. Recheck
+the complete chain before an opted-in first turn. No branch is pushed,
+merged or reset. A different branch name or lack of a tracking branch
+alone does not block the move. The
+destination checks its managed worktree location and estimates space from
+the local committed file sizes. Neither file names nor Git diagnostics are
+sent back. It rechecks before accepting the conversation and again before
+activation.
+
+Activation creates a new managed worktree from the exact local commit on a
+fresh branch without fetching, pushing, committing or running hooks. Build
+the reviewed trees with a temporary index. Restore and check the real index
+and raw working files before binding the thread. An interruption between
+checkout creation and activation can reuse only the matching managed receipt,
+branch and commit. Refuse an unexpected edit without overwriting it. The destination
+starts with Strict on to preserve protections across different host defaults.
+Plan stays Plan. Other conversations start with approvals required. The
+person can change permissions there. Earlier conversation text is available
+to read on the new thread. Its next accepted message carries up to the last
+12,000 characters of framed history once to limit context consumption. The
+review discloses this limit. The original remains readable under
+[personal thread ownership](journal-and-replay.md#personal-thread-ownership).
+
+**Move and pause** is the default. With a ready direct pairing and a
+destination that supports continuation and needs no setup, the person can
+choose **Move and continue**, type one message and confirm the destination
+Project, provider, model and possible charge. The private move carries no
+prompt or permission to run a provider. After a fresh activation receipt,
+the confirming window submits the message through the ordinary authenticated
+Code turn route. The move id identifies this operation and its new session.
+
+To prevent an unintended provider run or an edit in a different checkout
+even with Strict off, the destination checks the original thread version,
+managed checkout and ownership receipt, Project binding and version, provider
+version, model, managed branch, commit and restored edits. A temporary
+permission must not widen the reviewed access. The host checks again
+after provider preparation and before accepting the turn. It requires no
+previous turn or pending setup and never runs a setup recipe during the
+move. A failed submission leaves the move intact. An ambiguous receipt,
+retry or interrupted first message waits for the person to check the
+destination before sending again.
+
+## Git handover
+
+If a Code move is refused, the owner of an idle, independent thread can
+choose **Hand over with Git**. This is a distinct publication. The thread,
+conversation, index and checkout stay here. Show the exact origin, base,
+new branch, final tracked changes, selected new files, exclusions and the
+person's note. Ignored files and intermediate staged versions stay behind.
+The move file checks also apply to the files and note. The note becomes the
+commit message and is visible to everyone with repository access. No
+automatic summary or provider request is involved.
+
+Review and cancellation write nothing. **Commit and push** requires a fresh
+local window and the same thread revision, send grant, file inventory,
+selection, contents, author and note. Publish from a branch tip already on
+origin so a commit cannot leak unreviewed history. Refuse a rewritten
+address or separate push URL. Build the final tree in a temporary index.
+Create a new `octant/handover/` branch for the reviewed snapshot without
+switching branches. Never force a push. Retain that branch on failure.
+Identical retries use the same commit and branch. Report local creation,
+remote publication and direct notice delivery separately.
+
+After publication send the receiving computer a signed notice with a
+repository digest, branch identity, commit and Plan restriction. Require a
+current receive grant. An endpoint requiring phone approval refuses this
+notice. The local owner picks a matching Project on
+[Home](start-screen.md#handovers) before a fetch. Check the exact branch tip
+and fetch only the pinned commit into the chosen repository. Preserve Plan,
+create a new strict thread in a managed worktree using the local provider,
+and treat the note as external content. Wait for the person's next message.
+No ownership change or remote deletion follows.
+
 ## Saved file review
 
 From a file in current Changes a person can inspect retained final turn
@@ -79,7 +241,16 @@ and records relative paths only, reading no file; an unnameable or refused
 path marks the record truncated, and a host that cannot watch records
 nothing. A Code turn compares the checkout tree to tree at start and settle
 and journals at most 32 paths with lines added and removed and a binary flag;
-a rename is both paths. With no starting capture (Plan, an unreadable
+a rename is both paths. When HEAD moved because commits from the branch's
+upstream (or the remote's default branch) came in by a merge, a rebase or a
+pull, a file whose whole difference from the start is that incoming change is
+left out of the record and the review, and the review says how many commits it
+left out. A file the turn also edited stays, labelled as including the incoming
+commits, and so does a commit the agent wrote. One it pushed does not count as
+incoming: Git logs that move of the remote-tracking branch as a push, apart from
+a fetch, and the review skips it. With
+no upstream known the full comparison is shown. Reading trees and commits Git
+already holds, it needs no newer Git. With no starting capture (Plan, an unreadable
 checkout) or no change it records nothing. Recording never fails or delays a
 turn. [Line attribution](workspace.md#file-editing) uses those
 recorded comparisons to infer the turn window in which surviving lines changed.
@@ -957,6 +1128,23 @@ rather than being presented as proof that nothing changed.
   2026-12-11; restricted, read-only, and hub-introduced sessions are refused).
   Suggestions from package scripts and Makefile targets remain read-only until
   confirmed. Running first previews the host-resolved folder and branch.
+
+  A repository may also check in `.octant/project.json`: `{ "version": 1,
+"actions": [...], "hooks": [...], "setupAction": "<action name>" }`, at most
+  64 KiB, read from the Project folder (never through a symlink) and decoded
+  strictly with the bounds of saved actions and hooks. An unknown field, a
+  version this host does not read, an oversized or malformed file offers
+  nothing and the overview says why. Its contents appear as suggestions marked
+  "From the repository", each command shown in full. Nothing is saved or run
+  until the person adds it and saves; a pushed commit can change the file, so
+  an edit leaves saved actions as they are and the overview says the
+  repository's suggestions changed, offering the new commands for the same
+  review; a suggested command under a saved name replaces that row on request instead of adding a duplicate, and a hook already saved is not offered again. No setting applies the file automatically. Hooks are offered only in
+  a local Project window, never to a paired device, and are added turned off
+  with a prompt hook's text shown in full. A Work Project is not offered a
+  before-commit hook, which only a Code Project can save. `setupAction` only labels one
+  suggested action: the review-and-enable step under Worktree setup still
+  happens on the local host.
   A task with a recorded working-folder choice defaults to that approved folder
   and relative subdirectory; a legacy Code thread defaults to its active checkout.
   The Project folder and approved extra folders remain explicit choices. A selected extra folder

@@ -17,6 +17,8 @@ export function ThreadGroup(props: {
   readonly selectedKey?: string | undefined;
   readonly inset?: boolean | undefined;
   readonly testID?: string;
+  /** A row's action took, for a list that holds rows of its own. */
+  readonly onChanged?: (() => void) | undefined;
 }) {
   const { label, onToggle, rows } = props;
   const folded = props.folded === true;
@@ -49,6 +51,7 @@ export function ThreadGroup(props: {
                 inset={props.inset}
                 key={key}
                 last={index === rows.length - 1 || nextSelected}
+                onChanged={props.onChanged}
                 onOpen={props.onOpen}
                 row={row}
                 selected={props.selectedKey !== undefined && props.selectedKey === key}

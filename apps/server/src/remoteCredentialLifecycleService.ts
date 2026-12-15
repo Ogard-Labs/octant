@@ -86,6 +86,8 @@ export interface RemoteCredentialLifecycleServiceOptions {
   readonly onSessionsInvalidated?: (
     input: SessionInvalidationNotification,
   ) => SessionCancellationOutcome;
+  /** Told once a host identity recovery is applied, so what trusted the old identity ends too. */
+  readonly onHostKeyRecovered?: () => void;
 }
 
 export interface RemoteCredentialOperationReceipt {
@@ -104,6 +106,7 @@ export class RemoteCredentialLifecycleService {
   readonly #onSessionsInvalidated:
     | ((input: SessionInvalidationNotification) => SessionCancellationOutcome)
     | undefined;
+  readonly #onHostKeyRecovered: (() => void) | undefined;
 
   constructor(options: RemoteCredentialLifecycleServiceOptions) {
     this.#connection = options.connection;
@@ -112,6 +115,7 @@ export class RemoteCredentialLifecycleService {
     this.#uuid = options.uuid;
     this.#clock = options.clock;
     this.#onSessionsInvalidated = options.onSessionsInvalidated;
+    this.#onHostKeyRecovered = options.onHostKeyRecovered;
   }
 
   rotateDevice(input: {
@@ -363,7 +367,7 @@ export class RemoteCredentialLifecycleService {
     const devices = readDeviceRegistrations(this.#connection).filter(
       (device) => device.host_id === input.hostId && device.state !== "revoked",
     );
-    return this.#mutate({
+    const receipt = this.#mutate({
       commandId: input.commandId,
       hostId: input.hostId,
       reasonCode: "host-key-recovered",
@@ -398,6 +402,8 @@ export class RemoteCredentialLifecycleService {
         },
       ],
     });
+    if (receipt.result === "applied") this.#onHostKeyRecovered?.();
+    return receipt;
   }
 
   /**

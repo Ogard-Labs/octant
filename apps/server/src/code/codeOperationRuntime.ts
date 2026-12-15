@@ -1,10 +1,11 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
 import type {
   ConnectorAppCapture,
   ConnectorAppKeeper,
 } from "../persistence/threadConnectorAppStore";
-import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
+import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { strictKeptForLaunch } from "../strictResolution";
 import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/turnBudget";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
@@ -47,6 +48,7 @@ import type { ExternalLinkedWorktreeStore } from "./externalLinkedWorktreeStore"
 import {
   findMergedListedSession,
   listMergedNativeSessionsPage,
+  type MergedListedSessionMatch,
   type NativeSessionScanTarget,
   type NativeSessionTargetLister,
 } from "./nativeSessionMerge";
@@ -61,6 +63,7 @@ import {
   MAX_CODE_OPERATION_FAILURE_MESSAGE_BYTES,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   MAX_CODE_OPERATION_TEXT_BYTES,
+  DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationApprovalConfirmation,
   decodeCodeCheckoutId,
@@ -80,7 +83,13 @@ import {
   type CodeNativeSessionId,
   type CodeNativeSessions,
   type CodeNativeSessionsBefore,
+  type FirstRunSession,
+  type FirstRunSessionAccount,
+  type FirstRunSessionList,
   type ImportCodeNativeSessionResult,
+  type ImportFirstRunSessions,
+  type ImportFirstRunSessionsResult,
+  type ListFirstRunSessions,
   MAX_CODE_THREAD_TITLE_LENGTH,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
@@ -91,6 +100,7 @@ import {
   type CodeConversationPage,
   type CodeTurnReviewCapture,
   type CodeTurnReviewPreview,
+  type CodeConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeForkMergeBackOutcome,
   type ProviderSessionId,
@@ -163,6 +173,7 @@ import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
   type CodeConversationWindowRead,
+  type CodeTurnStepsRead,
   type CodeOperationEventAuthor,
 } from "./codeOperationEventStore";
 import { chooseCodeForkPoint, codeThreadTurns } from "./codeForkPoint";
@@ -356,6 +367,11 @@ import {
   type PlanApprovalOutcome,
   type RecordedThreadPlanRef,
 } from "../plan/planProposalTools";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import {
+  backgroundSummarySpend,
+  type RecordBackgroundSummaryUsage,
+} from "../context/backgroundSummarySpend";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -368,7 +384,21 @@ export const UNCONFIRMED_STEP_SETTLEMENT_CONCURRENCY = 3;
 /** How long one unconfirmed step's reads may take before it is left unconfirmed. */
 const UNCONFIRMED_STEP_TIMEOUT_MS = 20_000;
 /** One page of outside sessions, as every driver offers it. */
+export interface FirstRunSessionSource {
+  readonly instance: ProviderInstance;
+  readonly nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>;
+  readonly modelId: CodeThread["modelId"] | undefined;
+  /**
+   * Whether an Octant thread holds the session now. Every driver's list leaves
+   * held sessions out, so a session that has dropped out since the person's
+   * listing is told apart here: brought in meanwhile is a skip, not a refusal.
+   */
+  readonly holdsSession: (nativeSessionId: string) => Promise<boolean>;
+}
 const MAX_LISTED_NATIVE_SESSIONS = 50;
+/** Pages first run reads per Project and account, so a very large history cannot hold the step open. */
+const FIRST_RUN_SESSION_PAGES = 4;
+const FIRST_RUN_SESSIONS_PER_PROJECT = 200;
 
 interface RuntimePersistence extends ReviewFindingPersistencePort {
   readonly readCodeRuntimeWorkAggregateVersion: (id: CodeRuntimeWorkId) => number;
@@ -456,6 +486,7 @@ export interface CodeOperationRuntimeOptions {
     readonly changed: boolean;
   }) => Promise<void>;
   readonly connectorHistory?: ConnectorHistoryPolicy;
+  readonly inspectMovedTurn?: CodeOperationServiceOptions["inspectMovedTurn"];
   readonly prepareWorktree?: CodeOperationServiceOptions["prepareWorktree"];
   readonly checkoutObserved?: CodeOperationServiceOptions["checkoutObserved"];
   /** How long a Stop waits for the runtime to confirm it; defaults to {@link STOP_CONFIRMATION_MS}. */
@@ -636,6 +667,8 @@ export interface CodeOperationRuntimeOptions {
   readonly evidence: CodeOperationEvidencePort;
   /** The images Code threads have staged for their next turn. */
   readonly attachments?: CodeAttachmentStore;
+  /** Gives each local turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly approvalValidator?: CodeApprovalValidationPort;
   readonly approvalStore?: CodeOperationApprovalStore;
@@ -1096,6 +1129,7 @@ export interface CodeOperationRuntimeOptions {
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: RecordBackgroundSummaryUsage;
   };
   /** The harness around a turn: stable instructions in front, the reply observed after. */
   /**
@@ -1244,6 +1278,13 @@ export interface CodeOperationRuntimeOptions {
    * folder (never a linked worktree).
    */
   readonly isMainProjectCheckout?: (thread: CodeThread, checkout: CodeCheckoutIdentity) => boolean;
+  /**
+   * The provider accounts first run may bring outside sessions in from: each
+   * enabled instance whose driver keeps sessions, with the model a thread
+   * imported from it starts with (absent when the person has chosen none for
+   * that provider). First run has no asking thread to take them from.
+   */
+  readonly firstRunSessionAccounts?: () => ReadonlyArray<FirstRunSessionSource>;
   /** Archives a thread an import made and could not complete. */
   readonly archiveThread?: (windowId: WindowId, thread: CodeThread) => Promise<void>;
   /** Marks a thread whose runtime read outside content with its own tools. */
@@ -1477,6 +1518,17 @@ export interface CodeOperationRuntime {
     request: CodeConversationWindowRequest,
   ): Promise<CodeConversationWindowRead>;
   /**
+   * One page of a turn's kept steps, past the 64 the conversation page
+   * carries, under the same two checks as the conversation reads. An operation
+   * that is not a turn of the thread is a value, not a failure.
+   */
+  turnSteps(
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    request: CodeConversationTurnStepsRequest,
+  ): Promise<CodeTurnStepsRead>;
+  /**
    * Merge a fork's conversation back into the thread it was forked from, for
    * that thread's next turn to carry. Refusals are values.
    */
@@ -1681,6 +1733,22 @@ export interface CodeOperationRuntime {
       /** The session the client listed just before it: where to look first. */
       before?: CodeNativeSessionsBefore,
     ) => Promise<ImportCodeNativeSessionResult>;
+    /**
+     * First run's import, with no asking thread: it lists a Project's own
+     * folder through each account and imports only the ids named, each as a
+     * thread of the Project on the account that holds it.
+     */
+    readonly firstRun?: {
+      readonly list: (
+        windowId: WindowId,
+        request: ListFirstRunSessions,
+      ) => Promise<FirstRunSessionList>;
+      readonly import: (
+        windowId: WindowId,
+        request: ImportFirstRunSessions,
+        actor?: EventActor,
+      ) => Promise<ImportFirstRunSessionsResult>;
+    };
   };
   close(): Promise<void>;
   reconcile?: () => Promise<void>;
@@ -1747,7 +1815,11 @@ export function createCodeOperationRuntime(
     Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>
   >();
   const authority: CodeOperationAuthorityPort = {
-    readThread: (threadId) => options.persistence.readCodeThread(threadId),
+    readHistoryThread: (threadId) => options.persistence.readCodeThread(threadId),
+    readThread: (threadId) =>
+      threadMoveHeld(options.persistence.journal, threadId)
+        ? undefined
+        : options.persistence.readCodeThread(threadId),
     effectiveThread: (windowId, thread) =>
       options.sessionAuthority?.effectiveThread(windowId, thread) ?? thread,
     readCheckout: (checkoutId) => options.persistence.readCodeCheckout(checkoutId),
@@ -2125,6 +2197,9 @@ export function createCodeOperationRuntime(
         );
     },
     ...(approvalValidator === undefined ? {} : { approvals: approvalValidator }),
+    ...(options.inspectMovedTurn === undefined
+      ? {}
+      : { inspectMovedTurn: options.inspectMovedTurn }),
     ...(options.prepareWorktree === undefined ? {} : { prepareWorktree: options.prepareWorktree }),
     ...(options.checkoutObserved === undefined
       ? {}
@@ -2176,6 +2251,7 @@ export function createCodeOperationRuntime(
     turns,
     evidence: options.evidence,
     ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
+    ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options.supportsAttachments === undefined
       ? {}
       : { supportsAttachments: options.supportsAttachments }),
@@ -2485,26 +2561,20 @@ export function createCodeOperationRuntime(
     }
     return true;
   };
-  const nativeSessionScanTargets = async (target: {
-    readonly thread: CodeThread;
-    readonly projectRoot: string;
-  }): Promise<ReadonlyArray<NativeSessionScanTarget>> => {
+  const linkedWorktreeScanTargets = async (
+    projectRoot: string,
+    expectedRepositoryId: string | undefined,
+  ): Promise<ReadonlyArray<NativeSessionScanTarget>> => {
     const mainTarget: NativeSessionScanTarget = {
       kind: "project-main",
-      canonicalPath: target.projectRoot,
+      canonicalPath: projectRoot,
     };
-    const checkout = options.persistence.readCodeCheckout(target.thread.checkoutId);
-    if (
-      options.discoverExternalLinkedWorktrees === undefined ||
-      !isMainProjectFolderThread(target.thread, checkout)
-    ) {
-      return [mainTarget];
-    }
+    if (options.discoverExternalLinkedWorktrees === undefined) return [mainTarget];
     const discovered = await options
       .discoverExternalLinkedWorktrees(
         {
-          projectRoot: target.projectRoot,
-          expectedRepositoryId: String(target.thread.repositoryId),
+          projectRoot,
+          ...(expectedRepositoryId === undefined ? {} : { expectedRepositoryId }),
         },
         new AbortController().signal,
       )
@@ -2523,16 +2593,26 @@ export function createCodeOperationRuntime(
       ),
     ];
   };
-  const nativeSessionTargetLister =
-    (target: {
-      readonly thread: CodeThread;
-      readonly nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>;
-    }): NativeSessionTargetLister =>
+  const nativeSessionScanTargets = async (target: {
+    readonly thread: CodeThread;
+    readonly projectRoot: string;
+  }): Promise<ReadonlyArray<NativeSessionScanTarget>> => {
+    const checkout = options.persistence.readCodeCheckout(target.thread.checkoutId);
+    if (!isMainProjectFolderThread(target.thread, checkout)) {
+      return [{ kind: "project-main", canonicalPath: target.projectRoot }];
+    }
+    return linkedWorktreeScanTargets(target.projectRoot, String(target.thread.repositoryId));
+  };
+  const instanceTargetLister =
+    (
+      instanceId: CodeThread["providerInstanceId"],
+      nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>,
+    ): NativeSessionTargetLister =>
     async (scanTarget, before) => {
       const listed = await Effect.runPromise(
         Effect.result(
-          target.nativeSessions.list({
-            instanceId: target.thread.providerInstanceId,
+          nativeSessions.list({
+            instanceId,
             projectRoot: scanTarget.canonicalPath,
             ...(before === undefined ? {} : { before }),
           }),
@@ -2542,6 +2622,11 @@ export function createCodeOperationRuntime(
         ? { status: "failed", message: listed.failure.message }
         : { status: "ok", page: listed.success };
     };
+  const nativeSessionTargetLister = (target: {
+    readonly thread: CodeThread;
+    readonly nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>;
+  }): NativeSessionTargetLister =>
+    instanceTargetLister(target.thread.providerInstanceId, target.nativeSessions);
   const importNativeSession = async (
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -2581,11 +2666,54 @@ export function createCodeOperationRuntime(
     if (found.status === "failed") return refused(found.message);
     if (found.status === "unreached") return refused(unreached);
     if (found.status === "absent") return skipped;
-    const title = importedThreadTitle(found.title, nativeSessionId);
-    const model = {
-      providerInstanceId: target.thread.providerInstanceId,
-      modelId: target.thread.modelId,
+    return importFoundSession({
+      windowId,
+      found,
+      nativeSessionId,
+      hint,
+      importingActor,
+      startProjectThread,
+      projectId: target.thread.projectId,
+      model: {
+        providerInstanceId: target.thread.providerInstanceId,
+        modelId: target.thread.modelId,
+      },
+      // The asking thread sits on the Project's own folder, so a thread made there shares its checkout.
+      isProjectFolderThread: (created) =>
+        String(created.checkoutId) === String(target.thread.checkoutId),
+    });
+  };
+  /**
+   * Starts the thread for a session the host just listed and adopts the
+   * session into it, from an asking thread (Import all) or from a Project
+   * alone (first run). The thread is checked to sit where the listing found
+   * the session, and archived if the adoption does not complete.
+   */
+  const importFoundSession = async (input: {
+    readonly windowId: WindowId;
+    readonly found: Extract<MergedListedSessionMatch, { readonly status: "listed" }>;
+    readonly nativeSessionId: CodeNativeSessionId;
+    readonly hint: CodeNativeSessionsBefore | undefined;
+    readonly importingActor: EventActor | undefined;
+    readonly startProjectThread: NonNullable<typeof options.startProjectThread>;
+    readonly projectId: CodeThread["projectId"];
+    readonly model: {
+      readonly providerInstanceId: CodeThread["providerInstanceId"];
+      readonly modelId: CodeThread["modelId"];
     };
+    /** Whether a thread the host just made sits on the Project's own folder. */
+    readonly isProjectFolderThread: (created: CodeThread) => boolean;
+  }): Promise<ImportCodeNativeSessionResult> => {
+    const { windowId, found, nativeSessionId, hint, importingActor, model } = input;
+    const refused = (message: string): ImportCodeNativeSessionResult => ({
+      kind: "code-native-session-refused",
+      message,
+    });
+    const skipped: ImportCodeNativeSessionResult = {
+      kind: "code-native-session-skipped",
+      nativeSessionId,
+    };
+    const title = importedThreadTitle(found.title, nativeSessionId);
     const started =
       found.target.kind === "linked-worktree"
         ? options.startLinkedWorktreeImportThread === undefined
@@ -2596,15 +2724,15 @@ export function createCodeOperationRuntime(
           : await options.startLinkedWorktreeImportThread(
               windowId,
               {
-                projectId: target.thread.projectId,
+                projectId: input.projectId,
                 title,
                 model,
                 linkedWorktreePath: found.target.canonicalPath,
               },
               importingActor,
             )
-        : await startProjectThread(windowId, {
-            projectId: target.thread.projectId,
+        : await input.startProjectThread(windowId, {
+            projectId: input.projectId,
             title,
             model,
           });
@@ -2616,16 +2744,10 @@ export function createCodeOperationRuntime(
         found.target.kind === "linked-worktree"
           ? "The linked worktree changed during the import. Try again."
           : "The Project's folder changed during the import. Try again.";
-      if (
-        found.target.kind === "project-main" &&
-        String(created.checkoutId) !== String(target.thread.checkoutId)
-      ) {
+      if (found.target.kind === "project-main" && !input.isProjectFolderThread(created)) {
         return refused(changed);
       }
-      if (
-        found.target.kind === "linked-worktree" &&
-        String(created.checkoutId) === String(target.thread.checkoutId)
-      ) {
+      if (found.target.kind === "linked-worktree" && input.isProjectFolderThread(created)) {
         return refused(changed);
       }
       const createdTarget = await adoptionTarget(windowId, created.id);
@@ -2657,6 +2779,180 @@ export function createCodeOperationRuntime(
           () => undefined,
         );
     }
+  };
+  const firstRunProject = async (windowId: WindowId, projectId: CodeThread["projectId"]) => {
+    if (!(await options.windowAccess.canAccessProject(windowId, projectId))) return undefined;
+    const project = options.readProject?.(projectId);
+    return project?.type === "code" && project.lifecycle === "active" ? project : undefined;
+  };
+  const firstRunListed = async (
+    windowId: WindowId,
+    request: ListFirstRunSessions,
+  ): Promise<FirstRunSessionList> => {
+    const wanted = request.providerInstanceIds?.map(String);
+    const accounts = (options.firstRunSessionAccounts?.() ?? []).filter(
+      (account) => wanted === undefined || wanted.includes(String(account.instance.id)),
+    );
+    const since =
+      request.withinDays === undefined
+        ? undefined
+        : Date.parse(options.clock()) - request.withinDays * 24 * 60 * 60 * 1_000;
+    const unavailable = new Map<string, string>();
+    for (const account of accounts) {
+      if (account.modelId === undefined)
+        unavailable.set(
+          String(account.instance.id),
+          "Choose a Code model for this provider first, so its sessions have one to start with.",
+        );
+    }
+    const projects: Array<{
+      readonly projectId: CodeThread["projectId"];
+      readonly sessions: ReadonlyArray<FirstRunSession>;
+      readonly more?: true;
+    }> = [];
+    for (const projectId of request.projectIds) {
+      const project = await firstRunProject(windowId, projectId);
+      if (project === undefined) continue;
+      const targets = await linkedWorktreeScanTargets(project.binding.canonicalRoot, undefined);
+      const sessions: FirstRunSession[] = [];
+      let more = false;
+      for (const account of accounts) {
+        if (unavailable.has(String(account.instance.id))) continue;
+        const listTarget = instanceTargetLister(account.instance.id, account.nativeSessions);
+        let before: CodeNativeSessionsBefore | undefined;
+        for (let pages = 0; ; pages += 1) {
+          if (pages === FIRST_RUN_SESSION_PAGES) {
+            more = true;
+            break;
+          }
+          const page = await listMergedNativeSessionsPage({
+            targets,
+            before,
+            pageSize: MAX_LISTED_NATIVE_SESSIONS,
+            listTarget,
+          });
+          if (page.status === "failed") {
+            unavailable.set(String(account.instance.id), page.message.slice(0, 512));
+            break;
+          }
+          if (page.status === "unreached") break;
+          // Newest first: the first session older than the range ends this account's list.
+          const inRange =
+            since === undefined
+              ? page.sessions
+              : page.sessions.filter((entry) => entry.session.lastModified >= since);
+          for (const entry of inRange)
+            sessions.push({
+              providerInstanceId: account.instance.id,
+              ...entry.session,
+              ...(entry.target.kind === "linked-worktree"
+                ? { worktreeBranch: entry.target.worktreeBranch }
+                : {}),
+            });
+          const last = page.sessions.at(-1);
+          if (!page.more || last === undefined || inRange.length < page.sessions.length) break;
+          before = {
+            lastModified: last.session.lastModified,
+            nativeSessionId: last.session.nativeSessionId,
+          };
+        }
+      }
+      sessions.sort((left, right) => right.lastModified - left.lastModified);
+      projects.push({
+        projectId,
+        sessions: sessions.slice(0, FIRST_RUN_SESSIONS_PER_PROJECT),
+        ...(more || sessions.length > FIRST_RUN_SESSIONS_PER_PROJECT
+          ? { more: true as const }
+          : {}),
+      });
+    }
+    return {
+      kind: "first-run-sessions-listed",
+      accounts: accounts.map(
+        (account): FirstRunSessionAccount => ({
+          providerInstanceId: account.instance.id,
+          displayName: account.instance.displayName.slice(0, 200),
+          driverKind: account.instance.driverKind,
+          ...(unavailable.has(String(account.instance.id))
+            ? { unavailable: unavailable.get(String(account.instance.id)) ?? "" }
+            : {}),
+        }),
+      ),
+      projects,
+    };
+  };
+  const firstRunImported = async (
+    windowId: WindowId,
+    request: ImportFirstRunSessions,
+    importingActor?: EventActor,
+  ): Promise<ImportFirstRunSessionsResult> => {
+    const refusedAll = (message: string): ImportFirstRunSessionsResult => ({
+      kind: "first-run-sessions-refused",
+      message,
+    });
+    const startProjectThread = options.startProjectThread;
+    if (startProjectThread === undefined) return refusedAll("This host cannot import sessions.");
+    const project = await firstRunProject(windowId, request.projectId);
+    if (project === undefined) return refusedAll("This Project is unavailable.");
+    const account = options
+      .firstRunSessionAccounts?.()
+      .find((candidate) => String(candidate.instance.id) === String(request.providerInstanceId));
+    if (account === undefined) return refusedAll("This provider account cannot bring in sessions.");
+    if (account.modelId === undefined)
+      return refusedAll("Choose a Code model for this provider first.");
+    const model = { providerInstanceId: account.instance.id, modelId: account.modelId };
+    const listTarget = instanceTargetLister(account.instance.id, account.nativeSessions);
+    const results: ImportCodeNativeSessionResult[] = [];
+    // One session at a time, as Import all does: each is listed again from the
+    // Project's own folder, so an id the host did not list is refused and no
+    // client-named path or session reaches a provider home.
+    for (const nativeSessionId of request.nativeSessionIds) {
+      const targets = await linkedWorktreeScanTargets(project.binding.canonicalRoot, undefined);
+      const found = await findMergedListedSession({
+        targets,
+        nativeSessionId,
+        pageSize: MAX_LISTED_NATIVE_SESSIONS,
+        listTarget,
+      });
+      if (found.status === "failed") {
+        results.push({ kind: "code-native-session-refused", message: found.message });
+        continue;
+      }
+      if (found.status === "absent" && (await account.holdsSession(nativeSessionId))) {
+        results.push({
+          kind: "code-native-session-skipped",
+          nativeSessionId: decodeCodeNativeSessionId(nativeSessionId),
+        });
+        continue;
+      }
+      if (found.status !== "listed") {
+        results.push({
+          kind: "code-native-session-refused",
+          message:
+            found.status === "unreached"
+              ? "Octant stopped before this session in the provider's list."
+              : "This session is not listed for this Project and account.",
+        });
+        continue;
+      }
+      results.push(
+        await importFoundSession({
+          windowId,
+          found,
+          nativeSessionId: decodeCodeNativeSessionId(nativeSessionId),
+          hint: undefined,
+          importingActor,
+          startProjectThread,
+          projectId: project.id,
+          model,
+          isProjectFolderThread: (created) => {
+            const checkout = options.persistence.readCodeCheckout(created.checkoutId);
+            return checkout !== undefined && isMainProjectFolderThread(created, checkout);
+          },
+        }),
+      );
+    }
+    return { kind: "first-run-sessions-imported", results };
   };
   const runtime: CodeOperationRuntime = {
     ownerApprovals: () => turns.ownerApprovals(),
@@ -3454,6 +3750,7 @@ export function createCodeOperationRuntime(
       },
       import: (windowId, threadId, nativeSessionId, actor, before) =>
         importNativeSession(windowId, threadId, nativeSessionId, before, actor),
+      firstRun: { list: firstRunListed, import: firstRunImported },
     },
     subscribe: (windowId, threadId, operationId, afterCursor, limit) =>
       service.subscribe(windowId, threadId, operationId, afterCursor, limit),
@@ -3508,6 +3805,26 @@ export function createCodeOperationRuntime(
         ...(request.through === undefined ? {} : { through: request.through }),
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
+      });
+    },
+    turnSteps: async (windowId, threadId, operationId, request) => {
+      const thread = options.persistence.readCodeThread(threadId);
+      if (thread === undefined || thread.id !== threadId) {
+        throw new CodeOperationServiceError("invalid");
+      }
+      if (!(await options.windowAccess.canAccessProject(windowId, thread.projectId))) {
+        throw new CodeOperationServiceError("unauthorized");
+      }
+      return events.turnSteps({
+        threadId,
+        operationId,
+        after: request.after,
+        limit: request.limit,
+        // Where the host has no setting to read, a turn below Full access keeps
+        // the default and Full access keeps every call.
+        toolStepLimit:
+          options.toolStepLimit ??
+          ((fullAccess) => (fullAccess ? undefined : DEFAULT_THREAD_TOOL_STEPS_PER_TURN)),
       });
     },
     mergeForkContext: (windowId, forkThreadId, throughOperationId, contextInputPolicy) =>
@@ -4253,6 +4570,8 @@ interface ActiveTurn {
   readonly extraFolders: ReadonlyArray<string>;
   /** The thread's attachments folder, read at every level and written at none. */
   readonly attachmentsFolder?: string;
+  /** Where the thread's runtime keeps its own scratch. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /** A kept session's terms, from the Project as it stood when `extraFolders` was read. */
   readonly sessionTerms?: string;
   /** The runtime started this turn by itself; it attaches to the kept session and sends nothing. */
@@ -5351,8 +5670,6 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
       if (bound.status === "bound") serverTools = bound.tools;
       else serverPlacement = bound.placement;
-      // Extensions' tools act on this host; the server tool set is the turn's whole set.
-      await input.extensionTools?.close?.().catch(() => undefined);
     }
     const providerRoot = input.providerRoot ?? input.checkoutRoot;
     const threadExtraFolders =
@@ -5400,6 +5717,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     // Driver, credentials, and fork preparation may outlive the host's admission.
     if (
+      (input.recheckMovedCheckout && !(await input.recheckMovedCheckout())) ||
       input.folderCurrent?.() === false ||
       input.admissionCurrent?.() === false ||
       inputGuards.some((current) => !current())
@@ -5555,14 +5873,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           : {}),
       ...(forkMerges.records.length === 0 ? {} : { pendingForkMerges: forkMerges.records }),
       ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
-      ...(input.extensionTools === undefined || remoteThread
-        ? {}
-        : { extensionTools: input.extensionTools }),
+      ...(input.extensionTools === undefined ? {} : { extensionTools: input.extensionTools }),
       // A server thread's runtime runs on its server, where this host's
       // attachments folder is not.
       ...(input.attachmentsFolder === undefined || remoteThread
         ? {}
         : { attachmentsFolder: input.attachmentsFolder }),
+      ...(input.runtimeScratch === undefined || remoteThread
+        ? {}
+        : { runtimeScratch: input.runtimeScratch }),
       ...(serverTools === undefined ? {} : { serverTools }),
       ...(serverPlacement === undefined ? {} : { serverPlacement }),
       ...(command.extensionSelections === undefined || command.extensionSelections.length === 0
@@ -8293,12 +8612,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.routineRun === undefined &&
       isCoordinatorHostTurn(active.windowId, thread);
     if (active.serverTools !== undefined || active.serverPlacement !== undefined) {
-      // The server tools and the few sets that touch only this host's
-      // records: every other set reads or acts on a folder or a device of
-      // this host. The runner closes them when the turn ends. A runtime on
-      // the server brings its own tools there, so only the latter join it.
+      // The server tools, the few sets that touch only this host's records,
+      // and the connectors reached over an address the turn was resolved
+      // with: every other set reads or acts on a folder or a device of this
+      // host. The runner closes them when the turn ends. A runtime on the
+      // server brings its own tools there, so only the latter two join it.
       const tools = combineAppManagedToolSets(
         active.serverTools,
+        active.extensionTools,
         this.#options.serverTurnTools?.({
           windowId: active.windowId,
           thread: active.thread,
@@ -9004,6 +9325,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const harnessAutoReviewEnabled = this.resolveHarnessAutoReview(active.thread);
     const nativeSetup = this.#options.resolveProviderNativeSetup?.(active.thread);
     const wakeups = this.#options.resolveThreadWakeups?.(active.thread);
+    const spendCeiling = this.#options.spendCeiling;
+    const summarySpend = backgroundSummarySpend(
+      spendCeiling,
+      {
+        threadId: String(active.thread.id),
+        threadType: "code-thread",
+        projectId: String(active.thread.projectId),
+        providerInstanceId: active.thread.providerInstanceId,
+      },
+      this.#options.uuid,
+    );
     // Read once as the turn launches: the session starts with it, and the
     // journal records what it kept beside the session it opened.
     const launchStrict = this.#strict(active.thread.id);
@@ -9133,6 +9465,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(active.attachmentsFolder === undefined
             ? {}
             : { attachmentsFolder: active.attachmentsFolder }),
+          ...(active.runtimeScratch === undefined ? {} : { runtimeScratch: active.runtimeScratch }),
           ...(active.serverPlacement === undefined
             ? {}
             : { serverPlacement: active.serverPlacement }),
@@ -9202,6 +9535,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           strict: launchStrict,
           ...(nativeSetup === undefined ? {} : { nativeSetup }),
           ...(wakeups === undefined ? {} : { wakeups }),
+          ...(summarySpend === undefined ? {} : { backgroundSummarySpend: summarySpend }),
           ...(active.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
           signal: active.abort.signal,
           provider: {
@@ -9230,6 +9564,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                         acquireInput.projectRoot,
                         acquireInput.extraFolders ?? [],
                         acquireInput.permissionPersistence,
+                        // A kept runtime holds the folder it started with, so
+                        // a change (Leave no trace marked) starts a new one.
+                        acquireInput.runtimeScratch ?? null,
                       ]),
                       active.driver.acquire(driverInput),
                       active.sessionTerms,
@@ -10187,6 +10524,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         checkoutId: String(active.thread.checkoutId),
         checkoutRoot: active.checkoutRoot,
         from: source.checkpoint.worktree,
+        ...(source.checkpoint.head === undefined ? {} : { startHead: source.checkpoint.head }),
         includeDiff: true,
         captureCurrent: authorized,
         resolveExecutionPolicy: () =>
@@ -10221,13 +10559,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       changedFiles: turnChangedFiles(result.changes) ?? { files: [], total: 0, truncated: false },
       capturedAt: this.#options.clock(),
       final,
+      ...(result.incoming === undefined ? {} : { incoming: result.incoming }),
     });
     if (!current()) return identityCurrent() ? "unavailable" : undefined;
+    const incomingNote =
+      result.incoming === undefined
+        ? ""
+        : ` ${result.incoming.excluded ? "Leaves out" : "Includes"} ${result.incoming.commits} ${result.incoming.commits === 1 ? "commit" : "commits"} pulled in during this turn.`;
     this.#publishReview(active, {
       status: "ready",
       capture,
-      explanation:
-        "Checkout changes since this turn’s starting capture, possibly including other writers. Later edits may be uncaptured; viewing does not verify the changes.",
+      explanation: `Checkout changes since this turn’s starting capture, possibly including other writers. Later edits may be uncaptured; viewing does not verify the changes.${incomingNote}`,
     });
     if (final) active.reviewFinalCaptured = true;
   }
@@ -10360,10 +10702,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         const started = replay.frames.find(
           (frame) => frame.event.kind === "conversation-turn-started",
         );
-        const from =
+        const startCheckpoint =
           started?.event.kind === "conversation-turn-started"
-            ? started.event.checkpoint?.worktree
+            ? started.event.checkpoint
             : undefined;
+        const from = startCheckpoint?.worktree;
         if (from === undefined) return;
         const resolveExecutionPolicy = () =>
           this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
@@ -10372,6 +10715,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           checkoutId: String(active.thread.checkoutId),
           checkoutRoot: active.checkoutRoot,
           from,
+          ...(startCheckpoint?.head === undefined ? {} : { startHead: startCheckpoint.head }),
           executionPolicy: resolveExecutionPolicy(),
           resolveExecutionPolicy,
         });

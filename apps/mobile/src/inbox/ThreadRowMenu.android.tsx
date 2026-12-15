@@ -8,7 +8,7 @@ import { OPEN_BESIDE_ACTION, OpenBesideContext, openBesideFor } from "./openBesi
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
-import { useThreadRowAction } from "./useThreadRowAction";
+import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
 
 const PROMOTE_SCRATCH_ACTION = "promote-scratch";
 
@@ -23,13 +23,19 @@ function item(action: ThreadRowAction): MenuAction {
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const { scheme } = useTheme();
   const [open, setOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const watchOnly = useRowWatchOnly(props.row);
   const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
-  const offers = threadRowActions(props.row, new Date());
+  const offers = threadRowActions(props.row, new Date(), { watchOnly });
   const { busy, run } = useThreadRowAction({
     row: props.row,
     transport: props.transport,
     onDone: props.onChanged,
     onFailed: (message) => Alert.alert(formatScreenshotSafeLabel(props.row.title), message),
+    onAskTitle: () => {
+      setRenaming(true);
+      setOpen(true);
+    },
   });
 
   return (
@@ -79,7 +85,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
             Alert.alert(refused.label, refused.reason);
             return;
           }
-          const action = threadRowActions(props.row, new Date())
+          const action = threadRowActions(props.row, new Date(), { watchOnly })
             .flatMap((offer) =>
               offer.kind === "refused"
                 ? []
@@ -98,8 +104,12 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
       {open ? (
         <ThreadRowActionsSheet
           onChanged={props.onChanged}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            setRenaming(false);
+          }}
           onPromoteScratch={props.onPromoteScratch}
+          renaming={renaming}
           row={props.row}
           transport={props.transport}
         />

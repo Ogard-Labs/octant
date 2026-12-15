@@ -1,5 +1,6 @@
 import type { WindowsSqliteStores } from "@octant/host-runtime";
-import { win32 } from "node:path";
+import { dirname, win32 } from "node:path";
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, renameSync, rmSync, statSync } from "node:fs";
 import {
   BackupVerificationFailed,
@@ -25,10 +26,20 @@ export interface OpenBackupConnection {
   (path: string): SqliteConnection;
 }
 
+/**
+ * How much of the store a verification proves. A manual backup, an import and a
+ * restore prove everything (`integrity_check`). A transient pre-migration
+ * snapshot only has to undo an interrupted migration, and a clone copies the
+ * pages as they are, so it is checked structurally (`quick_check`): that does
+ * not compare indexes with their tables, which `VACUUM INTO` would have rebuilt.
+ */
+export type BackupCheck = "full" | "quick";
+
 export interface BackupCommonInput {
   readonly windowsFiles?: WindowsSqliteStores;
   readonly dataDirectory: string;
   readonly openConnection?: OpenBackupConnection;
+  readonly check?: BackupCheck;
 }
 
 /**
@@ -41,6 +52,9 @@ export function createStoreBackup(
   input: BackupCommonInput & {
     readonly connection: SqliteConnection;
     readonly backupPath: string;
+    /** `clone-when-possible` is for the transient pre-migration snapshot only. */
+    readonly method?: "vacuum-into" | "clone-when-possible";
+    readonly cloneFile?: (from: string, to: string) => void;
   },
 ): StoreBackupReceipt {
   if (!isPathWithinDirectory(input.dataDirectory, input.backupPath)) {
@@ -51,11 +65,17 @@ export function createStoreBackup(
   const temporaryPath = temporaryBackupPath(input.backupPath, input.windowsFiles);
   assertNativeFile(input, temporaryPath);
   removeQuietly(temporaryPath, input.windowsFiles);
-  try {
-    input.connection.exec(`VACUUM main INTO '${escapeSqlPath(temporaryPath)}'`);
-  } catch {
-    removeQuietly(temporaryPath, input.windowsFiles);
-    throw new StoreBackupFailed({ operation: "create" });
+  const cloned =
+    input.method === "clone-when-possible" &&
+    input.windowsFiles === undefined &&
+    tryCloneStore(input.connection, temporaryPath, input.cloneFile ?? cloneFileOnWrite);
+  if (!cloned) {
+    try {
+      input.connection.exec(`VACUUM main INTO '${escapeSqlPath(temporaryPath)}'`);
+    } catch {
+      removeQuietly(temporaryPath, input.windowsFiles);
+      throw new StoreBackupFailed({ operation: "create" });
+    }
   }
 
   let verification: { readonly migrationVersion: number; readonly journalHead: number };
@@ -63,6 +83,7 @@ export function createStoreBackup(
     verification = verifyStoreBackup({
       dataDirectory: input.dataDirectory,
       backupPath: temporaryPath,
+      check: cloned ? "quick" : "full",
       ...(input.openConnection === undefined ? {} : { openConnection: input.openConnection }),
       ...(input.windowsFiles === undefined ? {} : { windowsFiles: input.windowsFiles }),
     });
@@ -126,7 +147,11 @@ export function verifyStoreBackup(input: BackupCommonInput & { readonly backupPa
   let connection: SqliteConnection | undefined;
   try {
     connection = open(input.backupPath);
-    if (connection.pragma("integrity_check", { simple: true }) !== "ok") {
+    if (
+      connection.pragma(input.check === "quick" ? "quick_check" : "integrity_check", {
+        simple: true,
+      }) !== "ok"
+    ) {
       throw new BackupVerificationFailed({ reason: "integrity-check-failed" });
     }
     if (!hasTable(connection, "event_journal")) {
@@ -231,6 +256,54 @@ export function restoreStoreBackup(
     journalHead: verification.journalHead,
     byteLength: byteLength(input.databasePath),
   };
+}
+
+/**
+ * A copy-on-write clone of the main file takes about constant time on APFS,
+ * where `VACUUM INTO` plus a full integrity check grew with the store. Only
+ * macOS qualifies; every other platform, a volume without cloning and a store
+ * whose WAL cannot be folded in fall back to `VACUUM INTO`.
+ */
+function tryCloneStore(
+  connection: SqliteConnection,
+  temporaryPath: string,
+  cloneFile: (from: string, to: string) => void,
+): boolean {
+  if (process.platform !== "darwin") return false;
+  try {
+    // The host is the only writer at startup, so truncating the WAL leaves the
+    // main file holding every committed row. A busy checkpoint means a reader
+    // pins frames in the WAL and the main file alone would miss them.
+    const checkpoint = connection.pragma("wal_checkpoint(TRUNCATE)") as ReadonlyArray<{
+      readonly busy: number;
+    }>;
+    if (checkpoint[0]?.busy !== 0) return false;
+    const mainPath = connection.pragma("database_list") as ReadonlyArray<{
+      readonly name: string;
+      readonly file: string;
+    }>;
+    const main = mainPath.find((entry) => entry.name === "main")?.file;
+    if (main === undefined || main === "") return false;
+    cloneFile(main, temporaryPath);
+    return true;
+  } catch {
+    removeQuietly(temporaryPath);
+    return false;
+  }
+}
+
+// `cp -c` calls clonefile(2) but, on a volume that cannot clone (HFS+, exFAT,
+// SMB), quietly falls back to copyfile(2): a full byte copy that keeps index
+// damage and would be checked only by quick_check. `df -T apfs` lists a path
+// only when it sits on APFS, so a volume that cannot clone is refused here and
+// the caller takes `VACUUM INTO` instead. Node's copyFileSync with
+// COPYFILE_FICLONE_FORCE answers ENOSYS on macOS (observed on Node 24), so the
+// system tools are the portable route.
+function cloneFileOnWrite(from: string, to: string): void {
+  for (const path of [from, dirname(to)]) {
+    execFileSync("/bin/df", ["-T", "apfs", path], { stdio: "ignore" });
+  }
+  execFileSync("/bin/cp", ["-c", from, to], { stdio: "ignore" });
 }
 
 export function backupPathFor(databasePath: string, label: string): string {

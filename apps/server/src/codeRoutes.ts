@@ -1,3 +1,6 @@
+import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   decodeCodeLineAttributionQuery,
   decodeCodeLineAttributionResult,
@@ -27,6 +30,7 @@ import {
   type AttachmentPictures,
   type AttachmentPictureSize,
 } from "./image/attachmentPicture";
+import { DEFAULT_ARCHIVED_THREADS_PAGE, isArchivedThreadsLimit } from "./archivedThreadsPage";
 import {
   refusesTerminalSessionImport,
   TERMINAL_SESSION_LOCAL_ONLY,
@@ -104,6 +108,8 @@ import {
   decodeProjectTerminalResult,
   decodeCodeConversationPage,
   decodeCodeConversationWindow,
+  decodeCodeConversationTurnSteps,
+  decodeCodeConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   MAX_CODE_SEARCH_QUERY_LENGTH,
   decodeCodeFileChangeNotice,
@@ -183,6 +189,8 @@ import {
   type ProjectTerminalCommand,
   type CodeConversationPage,
   type CodeConversationWindow,
+  type CodeConversationTurnSteps,
+  type CodeConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeFileChangeNotice,
   type CodeSearchResult,
@@ -199,6 +207,7 @@ import {
   type CodeThreadId,
   type CodeThreadView,
   type WindowId,
+  decodeCodeArchivedThreads,
   decodeCodeTranscriptSearch,
   type CodeThread,
   type CodeTranscriptSearch,
@@ -348,6 +357,11 @@ export type CodeConversationWindowAnswer =
   | { readonly status: "ok"; readonly window: CodeConversationWindow }
   | { readonly status: "anchor-not-found" };
 
+/** A turn steps read's answer: the page, or the refusal of an operation that is not a turn of the thread. */
+export type CodeTurnStepsAnswer =
+  | { readonly status: "ok"; readonly steps: CodeConversationTurnSteps }
+  | { readonly status: "not-found" };
+
 export type PullRequestPairedSession = ProjectTerminalDeviceBinding & {
   readonly sessionNow?: () => number;
 };
@@ -355,6 +369,7 @@ export type PullRequestPairedSession = ProjectTerminalDeviceBinding & {
 export interface CodeRouteService {
   /** Starts a thread in a Code Project on what New thread gives there; see `CodeService`. */
   readonly startProjectThread?: CodeService["startProjectThread"];
+  readonly settings: CodeService["settings"];
   /** Running Code threads for lightweight fleet/status polling; see `CodeService`. */
   readonly runningThreads?: CodeService["runningThreads"];
   readonly providerFileReview?: (
@@ -381,6 +396,8 @@ export interface CodeRouteService {
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<CodeNavigation> | CodeNavigation;
+  /** One page of archived threads, newest first; see `CodeService`. */
+  readonly archivedThreads?: CodeService["archivedThreads"];
   readonly read: (
     authenticatedWindowId: WindowId,
     threadId: CodeThreadId,
@@ -429,6 +446,16 @@ export interface CodeRouteService {
     threadId: CodeThreadId,
     request: CodeConversationWindowRequest,
   ) => Promise<CodeConversationWindowAnswer> | CodeConversationWindowAnswer;
+  /**
+   * One page of a turn's kept steps past the conversation page's 64. An
+   * operation the thread does not hold as a turn answers 409 `stale`.
+   */
+  readonly turnSteps?: (
+    authenticatedWindowId: WindowId,
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    request: CodeConversationTurnStepsRequest,
+  ) => Promise<CodeTurnStepsAnswer> | CodeTurnStepsAnswer;
   readonly queryBoard?: (
     authenticatedWindowId: WindowId,
     query: CodeBoardQuery,
@@ -704,6 +731,11 @@ export interface CodeRouteService {
 }
 
 export interface CodeRouteDependencies {
+  /**
+   * How far the host's own person has read each thread. Rows go out with it
+   * only to that person's windows and devices.
+   */
+  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
   /**
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers its approval or question, before the turn takes it.
@@ -983,12 +1015,27 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       return hubActRefusal(scope, projectId, action);
     };
 
+    const withCodeReadState = <T extends { readonly activity: ReadonlyArray<CodeThreadActivity> }>(
+      answer: T,
+    ): T => ({
+      ...answer,
+      activity: withReadStateForRequest(
+        request,
+        answer.activity,
+        (entry) => String(entry.threadId),
+        () => dependencies.readPositions?.("code"),
+      ),
+    });
+
     try {
       switch (route.kind) {
+        case "settings":
+          requireMethodAndEmptyQuery(request, url, "GET");
+          return jsonResponse(dependencies.service.settings(), 200, origin);
         case "bootstrap":
           requireMethodAndEmptyQuery(request, url, "GET");
           return jsonResponse(
-            await dependencies.service.bootstrap(authenticatedWindowId),
+            withCodeReadState(await dependencies.service.bootstrap(authenticatedWindowId)),
             200,
             origin,
           );
@@ -1016,10 +1063,27 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "navigation":
           requireMethodAndEmptyQuery(request, url, "GET");
           return jsonResponse(
-            await dependencies.service.navigation(authenticatedWindowId),
+            withCodeReadState(await dependencies.service.navigation(authenticatedWindowId)),
             200,
             origin,
           );
+        case "archived": {
+          const request_ = archivedPageRequest(request, url);
+          if (dependencies.service.archivedThreads === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Archived Code threads are unavailable." },
+              503,
+              origin,
+            );
+          }
+          return jsonResponse(
+            decodeCodeArchivedThreads(
+              await dependencies.service.archivedThreads(authenticatedWindowId, request_),
+            ),
+            200,
+            origin,
+          );
+        }
         case "thread": {
           // A client built before the thread view named a cleaned-up worktree
           // refuses a view with a key it does not know, so the field is sent
@@ -2018,6 +2082,29 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
             { "cache-control": "no-store" },
           );
+        }
+        case "operation-steps": {
+          if (request.method !== "GET" || dependencies.service.turnSteps === undefined) {
+            throw new CodeRouteRejected("Code turn steps are unavailable.", 503);
+          }
+          const threadId = decodePathThreadId(route.threadId);
+          const operationId = decodePathOperationId(route.operationId);
+          const read = await dependencies.service.turnSteps(
+            authenticatedWindowId,
+            threadId,
+            operationId,
+            decodeTurnStepsQuery(url),
+          );
+          if (read.status === "not-found") {
+            return failureResponse(
+              { category: "stale", message: "That Code turn is no longer in this thread." },
+              409,
+              origin,
+            );
+          }
+          return jsonResponse(decodeCodeConversationTurnSteps(read.steps), 200, origin, {
+            "cache-control": "no-store",
+          });
         }
         case "follow-up": {
           const threadId = decodePathThreadId(route.threadId);
@@ -3335,6 +3422,8 @@ type MatchedRoute =
       kind:
         | "bootstrap"
         | "navigation"
+        | "archived"
+        | "settings"
         | "transcript-search"
         | "commands"
         | "terminal-inspection"
@@ -3389,6 +3478,7 @@ type MatchedRoute =
       threadId: string;
     }>
   | Readonly<{ kind: "operation-events"; threadId: string; operationId: string }>
+  | Readonly<{ kind: "operation-steps"; threadId: string; operationId: string }>
   | Readonly<{
       kind: "checkout-submodules" | "checkout-submodules-init";
       threadId: string;
@@ -3542,6 +3632,8 @@ function readAttachmentIdentity(url: URL): {
 function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/bootstrap") return { kind: "bootstrap" };
   if (pathname === "/api/code/navigation") return { kind: "navigation" };
+  if (pathname === "/api/code/settings") return { kind: "settings" };
+  if (pathname === "/api/code/archived") return { kind: "archived" };
   if (pathname === "/api/code/transcript-search") return { kind: "transcript-search" };
   if (pathname === "/api/code/commands") return { kind: "commands" };
   if (pathname === "/api/code/terminals/inspect") return { kind: "terminal-inspection" };
@@ -3652,6 +3744,16 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
       kind: "operation-events",
       threadId: operationEvents[1]!,
       operationId: operationEvents[2]!,
+    };
+  }
+  const operationSteps = /^\/api\/code\/threads\/([^/]+)\/operations\/([^/]+)\/steps$/.exec(
+    pathname,
+  );
+  if (operationSteps?.[1] !== undefined && operationSteps[2] !== undefined) {
+    return {
+      kind: "operation-steps",
+      threadId: operationSteps[1],
+      operationId: operationSteps[2],
     };
   }
   const operationContent =
@@ -3796,6 +3898,28 @@ function decodeConversationPageQuery(url: URL): {
  * client that asked for an earlier page must never be handed the newest one
  * in its place.
  */
+function decodeTurnStepsQuery(url: URL): CodeConversationTurnStepsRequest {
+  const after = url.searchParams.getAll("after");
+  const limit = url.searchParams.getAll("limit");
+  if (
+    [...url.searchParams.keys()].some((key) => key !== "after" && key !== "limit") ||
+    after.length > 1 ||
+    limit.length > 1 ||
+    !/^(0|[1-9][0-9]{0,3})$/.test(after[0] ?? "0") ||
+    !/^[1-9][0-9]{0,2}$/.test(limit[0] ?? "256")
+  ) {
+    throw new CodeRouteRejected("Code turn steps query is invalid.", 400);
+  }
+  try {
+    return decodeCodeConversationTurnStepsRequest({
+      after: Number(after[0] ?? "0"),
+      limit: Number(limit[0] ?? "256"),
+    });
+  } catch {
+    throw new CodeRouteRejected("Code turn steps query is invalid.", 400);
+  }
+}
+
 function decodeConversationWindowQuery(url: URL): CodeConversationWindowRequest {
   const anchors = ["before", "through"] as const;
   const limit = url.searchParams.getAll("limit");
@@ -4058,6 +4182,26 @@ function boundedIdentity(value: string): string {
     throw new Error("invalid identity");
   }
   return value;
+}
+
+/** The archive read's `limit` (default 50, at most 100) and opaque `before` cursor. */
+function archivedPageRequest(
+  request: Request,
+  url: URL,
+): { readonly limit: number; readonly before?: string } {
+  if (
+    request.method !== "GET" ||
+    [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before")
+  ) {
+    throw new CodeRouteRejected("Code request is invalid.", 400);
+  }
+  const rawLimit = url.searchParams.get("limit");
+  const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
+  if (!/^\d*$/.test(rawLimit ?? "") || !isArchivedThreadsLimit(limit)) {
+    throw new CodeRouteRejected("Code request is invalid.", 400);
+  }
+  const before = url.searchParams.get("before");
+  return before === null || before === "" ? { limit } : { limit, before };
 }
 
 function requireMethodAndEmptyQuery(request: Request, url: URL, method: string): void {

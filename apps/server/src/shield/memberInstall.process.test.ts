@@ -51,7 +51,6 @@ import { createHeadlessBuilds, type HeadlessBuildFeed } from "./headlessBuilds";
 import {
   MemberInstallService,
   MemberServerWork,
-  type MemberInstallHub,
   type MemberInstallRequester,
 } from "./memberInstall";
 import { createMemberInstallRouteHandler, MEMBER_INSTALL_PATH } from "./memberInstallRoutes";
@@ -86,8 +85,7 @@ const decodeMemberInstallResult = Schema.decodeUnknownSync(MemberInstallResult);
 /**
  * The stand-in Octant CLI the build carries. It records each call in
  * `$HOME/octant-calls.log` and does what the real one would to the login's
- * folders, and its `hub join` prints a comparison code and waits for this
- * computer's approval, which the stand-in hub writes as `$HOME/approved`.
+ * folders. The listener reports the address the installer selected.
  * Its `server upgrade` swaps the `current` link, and when `$HOME/unhealthy`
  * exists it fails its health check and puts the previous version back, as
  * the real one does. Its `server drain --wait` says `drained`, or
@@ -104,7 +102,6 @@ const STAND_IN_CLI = `#!/bin/sh
 if [ "$1" = --help ]; then
   echo "Usage:"
   [ -f "$HOME/old-cli" ] || echo "  octant server disable --remove-service"
-  [ -f "$HOME/old-cli" ] || echo "  octant hub join <code|-> [--items <list>]"
   exit 0
 fi
 printf '%s\\n' "$*" >> "$HOME/octant-calls.log"
@@ -165,19 +162,8 @@ case "$1 $2" in
   "listener enable")
     [ -f "$HOME/listen-fails" ] && { echo "Port $6 is in use." >&2; exit 1; }
     echo "listening on $4:$6" ;;
-  "hub join")
-    # The real CLI reads the code from standard input when given a dash.
-    if [ "$3" = "-" ]; then IFS= read -r code; else code=$3; fi
-    printf '%s\\n' "$code" > "$HOME/join-code-received"
-    echo "Hub Test hub"
-    echo "Comparison code ${COMPARISON_CODE}"
-    echo "Approve on the hub only if the comparison code matches. Waiting for approval..."
-    n=0
-    while [ ! -f "$HOME/approved" ]; do
-      n=$((n+1)); [ "$n" -gt 100 ] && { echo "The hub did not approve." >&2; exit 1; }
-      sleep 0.05
-    done
-    echo "Joined Test hub." ;;
+  "listener status")
+    if [ -f "$HOME/replaced" ];then echo "different listener";else echo "listening on 100.101.102.103:8443";fi ;;
   *) echo "unknown command: $*" >&2; exit 2 ;;
 esac
 `;
@@ -308,34 +294,6 @@ function openJournal() {
 }
 
 /**
- * The hub on this computer as the install sees it: it mints one code for one
- * ticket, and holds a claim on that ticket whose comparison code is
- * `claimCode`, as the pairing service would derive it.
- */
-function standInHub(
-  home: string,
-  claimCode: string | undefined = COMPARISON_CODE,
-  recordsIdentity = true,
-) {
-  const decisions: Array<{ readonly ticketId: string; readonly decision: string }> = [];
-  const hub: MemberInstallHub = {
-    readiness: () => ({ status: "ready", hubName: "Studio" }),
-    mintJoinCode: () => ({ status: "minted", code: JOIN_CODE, ticketId: TICKET_ID }),
-    pendingComparisonCode: (ticketId) => (ticketId === TICKET_ID ? claimCode : undefined),
-    approve: (ticketId) => {
-      decisions.push({ ticketId, decision: "approved" });
-      writeFileSync(join(home, "approved"), "");
-      return true;
-    },
-    deny: (ticketId) => {
-      decisions.push({ ticketId, decision: "denied" });
-    },
-    memberAt: () => (recordsIdentity ? MEMBER_ID : undefined),
-  };
-  return { hub, decisions };
-}
-
-/**
  * The hub as an update and a removal see it. The member's signed hello names
  * the version its `current` link points at, with the protocol range the test
  * sets, unless the test makes it unreachable or unproven.
@@ -386,7 +344,7 @@ function standInUpkeepHub(state: string, home: string) {
 function setUp(
   options: {
     readonly addresses?: ReadonlyArray<string>;
-    readonly claimCode?: string;
+    readonly unproven?: boolean;
     readonly trusted?: boolean;
     /** The build the person placed on this computer, or none. */
     readonly placed?: "1.2.3" | "none";
@@ -423,7 +381,11 @@ function setUp(
     principal: "local-window",
   });
   const serverId = String(store.servers()[0]?.serverId);
-  const { hub, decisions } = standInHub(server.home, options.claimCode, options.recordsIdentity);
+  const direct = {
+    hostId: MEMBER_ID,
+    pin: "sha256-" + "A".repeat(43),
+    fingerprint: "a".repeat(64),
+  };
   const headlessBuilds = createHeadlessBuilds({
     folder: builds,
     trustedKeys: {
@@ -442,13 +404,13 @@ function setUp(
     connection: server.connection,
     builds: headlessBuilds,
     work,
-    hub,
+    identify: async (input) =>
+      !options.unproven && input.output.includes("listening on " + input.address + ":" + input.port)
+        ? direct
+        : undefined,
     journal: store,
     uuid: randomUUID,
     now: Date.now,
-    sleep: (milliseconds) => new Promise((done) => setTimeout(done, Math.min(milliseconds, 50))),
-    joinClaimMs: 10_000,
-    joinFinishMs: 10_000,
   };
   const service = new MemberInstallService(serviceOptions);
   const upkeepHub = standInUpkeepHub(server.state, server.home);
@@ -457,6 +419,9 @@ function setUp(
     connection: server.connection,
     builds: headlessBuilds,
     hub: upkeepHub.hub,
+    verifyDirect: async (listener, output) =>
+      listener.direct?.hostId === MEMBER_ID &&
+      output.includes("listening on " + listener.address + ":" + listener.port),
     journal: store,
     work,
     protocolVersion: 1,
@@ -481,7 +446,7 @@ function setUp(
     store,
     serviceOptions,
     serverId,
-    decisions,
+    recordsIdentity: options.recordsIdentity !== false,
     records,
     builds,
     otherKey,
@@ -560,7 +525,26 @@ async function settled(setup: ReturnType<typeof setUp>, installId: string) {
 }
 
 describe("making a registered server an Octant computer over SSH", () => {
-  it("installs, starts and joins a computer over SSH after one confirmation", async () => {
+  it("installs and updates an independent computer after proving its identity without a group", async () => {
+    const setup = setUp();
+    setup.upkeepHub.roster.roleOn = false;
+    const { plan, progress } = await installOver(setup);
+    expect(plan.joins).toEqual({ kind: "direct" });
+    expect(progress.state).toBe("installed");
+    expect(setup.server.calls()).not.toContain("hub ");
+    for (let pass = 0; pass < 2; pass++) {
+      setup.store.load();
+      expect(setup.store.memberComputer(setup.serverId)).toMatchObject({
+        direct: { hostId: MEMBER_ID, fingerprint: "a".repeat(64) },
+      });
+    }
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
+    expect((await updateOver(setup)).progress.state).toBe("updated");
+    expect((await removeOver(setup, false)).progress.state).toBe("removed");
+    expect(setup.server.calls()).not.toContain("hub ");
+    expect(setup.upkeepHub.removed).toEqual([]);
+  });
+  it("installs, starts and verifies a computer over SSH after one confirmation", async () => {
     const setup = setUp();
     const plan = planOf(await setup.service.prepare(setup.serverId, person));
     // Preparing reads the server and changes nothing on it.
@@ -583,7 +567,7 @@ describe("making a registered server an Octant computer over SSH", () => {
         { address: "192.168.1.20", network: "lan-private" },
       ],
       listenPort: 8443,
-      joins: { kind: "hub", hubName: "Studio" },
+      joins: { kind: "direct" },
     });
 
     const confirmed = await setup.service.confirm(
@@ -593,14 +577,14 @@ describe("making a registered server an Octant computer over SSH", () => {
     expect(confirmed.kind).toBe("member-install-progress");
     if (confirmed.kind !== "member-install-progress") return;
     const progress = await settled(setup, String(confirmed.progress.installId));
-    expect(progress?.state).toBe("joined");
+    expect(progress?.state).toBe("installed");
     expect(progress?.steps.map((step) => [step.step, step.state])).toEqual([
       ["copy", "succeeded"],
       ["verify", "succeeded"],
       ["install", "succeeded"],
       ["start", "succeeded"],
       ["listen", "succeeded"],
-      ["join", "succeeded"],
+      ["identify", "succeeded"],
     ]);
     const root = `${setup.server.state}/install`;
     expect(setup.server.calls().trim().split("\n")).toEqual([
@@ -608,15 +592,10 @@ describe("making a registered server an Octant computer over SSH", () => {
       "server enable",
       "server start",
       "listener enable --hostname 100.101.102.103 --port 8443",
-      // The code reaches the CLI on standard input, never as an argument.
-      "hub join - --items roster,introduce,owners",
     ]);
     expect(setup.server.calls()).not.toContain(JOIN_CODE);
     expect(existsSync(join(root, "current", "bin", "octant"))).toBe(true);
-    expect(readFileSync(join(setup.server.home, "join-code-received"), "utf8").trim()).toBe(
-      JOIN_CODE,
-    );
-    expect(setup.decisions).toEqual([{ ticketId: TICKET_ID, decision: "approved" }]);
+    expect(setup.server.calls()).not.toContain("hub join");
     // The confirmation was spent: the same sheet cannot run twice.
     expect(
       await setup.service.confirm(
@@ -633,7 +612,7 @@ describe("making a registered server an Octant computer over SSH", () => {
     expect(first.progress.state).toBe("failed");
     rmSync(join(setup.server.home, "listen-fails"));
     const retry = await installOver(setup);
-    expect(retry.progress.state).toBe("joined");
+    expect(retry.progress.state).toBe("installed");
     expect(
       setup.server
         .calls()
@@ -644,7 +623,7 @@ describe("making a registered server an Octant computer over SSH", () => {
 
   it("leaves a server that already runs this build untouched on a first attempt", async () => {
     const setup = setUp();
-    expect((await installOver(setup)).progress.state).toBe("joined");
+    expect((await installOver(setup)).progress.state).toBe("installed");
     // A second hub window, or this one after a restart, has no failed attempt
     // of its own here, so the CLI's refusal to install twice stands.
     const fresh = new MemberInstallService(setup.serviceOptions);
@@ -707,18 +686,12 @@ describe("making a registered server an Octant computer over SSH", () => {
     );
   });
 
-  it("refuses to join with a build whose CLI cannot read the join code on standard input", async () => {
-    const setup = setUp();
-    // The stand-in reads the old-build marker when asked for its usage.
-    mkdirSync(setup.server.home, { recursive: true });
-    writeFileSync(join(setup.server.home, "old-cli"), "");
+  it("requires proof of the installed listener even after a successful SSH install", async () => {
+    const setup = setUp({ unproven: true });
     const { progress } = await installOver(setup);
     expect(progress.state).toBe("failed");
-    expect(progress.steps.find((step) => step.step === "join")?.message).toContain(
-      "cannot take a join code on standard input",
-    );
-    expect(setup.server.calls()).not.toContain("hub join");
-    expect(setup.decisions).toEqual([]);
+    expect(progress.steps.at(-1)).toMatchObject({ step: "identify", state: "failed" });
+    expect(setup.store.memberComputer(setup.serverId)).toBeUndefined();
   });
 
   it("refuses an artifact whose signature does not verify, and changes nothing on the server", async () => {
@@ -755,19 +728,26 @@ describe("making a registered server an Octant computer over SSH", () => {
     expect(setup.server.calls()).toBe("");
   });
 
-  it("a join approved from the sheet is bound to the comparison code read over SSH", async () => {
-    const mismatched = setUp({ claimCode: "111111" });
-    const { progress } = await installOver(mismatched);
-    expect(progress?.state).toBe("failed");
-    expect(progress?.steps.at(-1)).toMatchObject({ step: "join", state: "failed" });
-    expect(progress?.steps.at(-1)?.message).toContain(COMPARISON_CODE);
-    // The claim whose code differs is refused, never approved.
-    expect(mismatched.decisions).toEqual([{ ticketId: TICKET_ID, decision: "denied" }]);
-    expect(existsSync(join(mismatched.server.home, "approved"))).toBe(false);
-
-    const matched = setUp();
-    await installOver(matched);
-    expect(matched.decisions).toEqual([{ ticketId: TICKET_ID, decision: "approved" }]);
+  it("refuses maintenance when the server at the saved address has changed", async () => {
+    const setup = setUp();
+    await installOver(setup);
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
+    const update = updatePlanOf(await setup.upkeep.prepareUpdate(setup.serverId, person));
+    const removal = removalPlanOf(await setup.upkeep.prepareRemoval(setup.serverId, person));
+    writeFileSync(join(setup.server.home, "replaced"), "");
+    expect(
+      await setup.upkeep.confirmUpdate(
+        { planId: update.planId, drain: { kind: "stop-now" } },
+        person,
+      ),
+    ).toMatchObject({ reason: "not-a-member" });
+    const result = setup.upkeep.confirmRemoval(
+      { planId: removal.planId, deleteData: false },
+      person,
+    );
+    if (result.kind !== "member-removal-progress") throw Error("No progress.");
+    expect((await settledRemoval(setup, result.progress.removalId)).state).toBe("failed");
+    expect(setup.server.calls()).not.toMatch(/server (?:upgrade|disable|uninstall)/);
   });
 
   it("the request and each step are journaled with the actor", async () => {
@@ -794,7 +774,7 @@ describe("making a registered server an Octant computer over SSH", () => {
     );
     if (confirmed.kind !== "member-install-progress") throw new Error(JSON.stringify(confirmed));
     const progress = await settled(setup, String(confirmed.progress.installId));
-    expect(progress.state).toBe("joined");
+    expect(progress.state).toBe("installed");
     const records = setup.records().filter((envelope) => envelope.eventName.includes("member"));
     const deviceActor = decodeEventActor({
       kind: "remote-device",
@@ -813,7 +793,7 @@ describe("making a registered server an Octant computer over SSH", () => {
       ring: "preview",
       listenAddress: "100.101.102.103",
       listenPort: 8443,
-      joins: "hub",
+      joins: "direct",
     });
     expect(
       steps.map((envelope) => {
@@ -827,7 +807,7 @@ describe("making a registered server an Octant computer over SSH", () => {
       ["install", "succeeded"],
       ["start", "succeeded"],
       ["listen", "succeeded"],
-      ["join", "succeeded"],
+      ["identify", "succeeded"],
     ]);
     // No join code, ticket or comparison code is ever journaled.
     const journaled = JSON.stringify(records);
@@ -835,13 +815,13 @@ describe("making a registered server an Octant computer over SSH", () => {
     expect(journaled).not.toContain(TICKET_ID);
     expect(journaled).not.toContain(COMPARISON_CODE);
     // A failed step is journaled with its reason, and nothing after it runs.
-    const failing = setUp({ claimCode: "111111" });
+    const failing = setUp({ unproven: true });
     await installOver(failing);
     const last = failing.records().at(-1);
     expect(decodeMemberInstallStepRecordedPayload(last?.payload)).toMatchObject({
-      step: "join",
+      step: "identify",
       outcome: "failed",
-      failure: "comparison-mismatch",
+      failure: "identity-unproven",
     });
   });
 
@@ -878,7 +858,6 @@ describe("making a registered server an Octant computer over SSH", () => {
     );
     expect(setup.server.calls()).toBe("");
     expect(setup.records()).toEqual([]);
-    expect(setup.decisions).toEqual([]);
     const paired = await ask(PERSON_PAIRED);
     expect(paired.status).toBe(200);
     expect(await paired.json()).toMatchObject({ kind: "member-install-plan" });
@@ -888,7 +867,33 @@ describe("making a registered server an Octant computer over SSH", () => {
 /** Makes the stand-in server a member at 1.2.3; the calls it has seen so far. */
 async function memberAt123(setup: ReturnType<typeof setUp>): Promise<number> {
   const { progress } = await installOver(setup);
-  if (progress.state !== "joined") throw new Error(JSON.stringify(progress));
+  if (progress.state !== "installed") throw new Error(JSON.stringify(progress));
+  // Replay an earlier group installation. Only those records may use a roster for teardown.
+  const recorded = decodeMemberInstallRequestedPayload(setup.records()[0]?.payload);
+  const legacy = decodeMemberInstallRequestedPayload({
+    ...recorded,
+    installId: randomUUID(),
+    joins: "hub",
+  });
+  const actor = { kind: "local-user" as const, actorId: OCTANT_LOCAL_ACTOR_ID };
+  expect(setup.store.recordMemberInstall({ event: "requested", payload: legacy }, actor)).toBe(
+    true,
+  );
+  expect(
+    setup.store.recordMemberInstall(
+      {
+        event: "step",
+        payload: {
+          serverId: legacy.serverId,
+          installId: legacy.installId,
+          step: "join",
+          outcome: "succeeded",
+          ...(setup.recordsIdentity ? { memberId: MEMBER_ID } : {}),
+        },
+      },
+      actor,
+    ),
+  ).toBe(true);
   return setup.server.calls().length;
 }
 
@@ -1142,7 +1147,7 @@ describe("updating a member and removing Octant from it over SSH", () => {
     expect(unanswered.progress.steps.at(-1)).toMatchObject({
       step: "roll-back",
       state: "failed",
-      message: expect.stringContaining("did not answer this hub after the roll-back"),
+      message: expect.stringContaining("did not answer after the roll-back"),
     });
 
     // The restored build answers with an unsigned/unproven hello.
@@ -1837,7 +1842,7 @@ describe("downloading the build from this computer's ring", () => {
 
     const { plan, progress } = await installOver(setup);
     expect(plan).toMatchObject({ artifactVersion: "1.2.3", ring: "candidate" });
-    expect(progress.state).toBe("joined");
+    expect(progress.state).toBe("installed");
     expect(currentVersion(setup)).toBe("1.2.3");
   });
 

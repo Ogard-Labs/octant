@@ -538,6 +538,14 @@ Project, the same records that place the thread's own rows. The same event
 gives the run its parent's mode, so a mode filter or breakdown counts child
 usage with its parent thread's.
 
+**Summaries prepared on a second process.** A compaction summary a runtime's
+driver prepares ahead of time outside any turn (Pi's
+[Background compaction](automatic-compaction.md#background-compaction)) is
+the thread's spend with no context plan. It is journaled as a planless
+`context.usage-reconciled@1` (request shape `background-summary`) on a
+per-thread `background-summary-usage` aggregate, priced as a thread title is,
+and recorded under the thread whether or not the summary is used.
+
 **Turn speed and full usage, for every provider.** Every runner that watches a
 provider's events (Chat, Work, Code) feeds each normalized runtime event to one
 pure policy in `@octant/domain` (`turnMetricsPolicy`); no driver measures
@@ -579,7 +587,9 @@ measured turn was. The cache hit rate is `cacheReadInputTokens` over
 `inputTokens`, which already counts cache reads and writes; it is hidden when no
 cache figure was reported, when nothing was sent, or when the read exceeds the
 input (a provider that counts input another way), and a partial hit is never
-rounded to a full one.
+rounded to a full one. This applies to the model comparison in Turn health too.
+Requests also reports the **read share** of cache traffic, which divides reads
+by reads plus writes. Uncached input is outside that denominator.
 
 One `turn-metrics-recorded` frame is journaled on the thread's own aggregate
 when each turn ends, whether it completed, failed, was cancelled, or was left
@@ -590,8 +600,17 @@ identical to the live ones, and a thread purge erases them with the thread. The
 usage query (`POST /api/usage/query`) returns them as `turnMetrics`: totals
 over every matching turn plus the most recent fifty, within the same Project
 scope as the ledger rows. The usage page and Settings usage read that field for
-per-thread rows and the turn drill-in, and word them with the same module as the
-composer line. It is left out when the query filters on a dimension
+per-thread rows and the turn drill-in. They share formatting with **Thread info**
+and its **Turn details**, reached through **+** in the composer. In **Requests**,
+the Input and Output headings carry the direction, so each cell shows just the
+compact count and gives assistive technology the exact token count. A missing
+figure leaves its cell blank on wide screens and takes no room on narrow ones.
+**Show turns** reveals the newest turn first, with the model and time above
+aligned token, timing and cost readings. Explanations sit below the reading
+they qualify. On a narrow Usage page, **Range** and **Mode** remain visible.
+**More filters** holds the provider, model and computer IDs. Its count includes
+only active ID filters. Closing the disclosure leaves them in force.
+The query omits `turnMetrics` when it filters on a dimension
 only the ledger carries (request shape, category, host, quality). A harness
 turn record carries the same usage, timing, start and stop reason, and the
 session's `usage` and `metrics` totals fold them, so a Code turn on a direct
@@ -871,16 +890,36 @@ cancellation before provider completion, journal write failure, and restart
 interruption — abandons the reservation so capacity never leaks. The existing
 in-thread cost confirmation card remains independent.
 
-**Combined plan limits across paired computers and hub members.** When a host
-is paired with other computers or belongs to a hub (as hub or spoke), the
-Usage limits view and Home plan-usage widget aggregate readings across this
-computer, directly paired computers, and connected hub members. On the hub,
-loopback `GET /api/desktop/hub/usage` reads `GET /api/hub/usage` from each
-spoke that ticked `Usage` (never running on a standing-in standby, caching
-the last verified reading per member identity key for honest `stale` display
-while offline, and clearing cached entries immediately on refusal or removal).
-On any member window, directly paired computers and authorized hub members are
-read via `GET /api/provider-usage-limits` and `GET /api/providers/bootstrap`,
-deduplicating computers present in both sources by host identifier while
-keeping per-member filtering and honest stale, offline, or usage-sharing-off
-indicators without ever inventing zero for unread members.
+**Combined plan limits across computers.** The Usage limits view and Home
+widget combine this computer's readings with the window's own authorized
+pairings and the computer's separately approved plan-limit links. A personal
+pairing reads `GET /api/provider-usage-limits` and `GET /api/providers/bootstrap`
+under that device's existing access. One computer appears once even when
+both paths are available. Accounts remain keyed by computer and provider
+instance. A live authorized response wins. A refusal takes precedence over
+any stale fallback.
+
+The person can share plan limits in either direction between two independent
+computers. Each direction defaults off and requires both a local request and
+an offer from the reporting computer. Neither permission grants access to
+threads, Projects, moves or provider credentials. The requester signs
+`GET /api/computers/usage` and uses the approved private listener and pin.
+The receiver verifies the sender and checks its current offer. It returns
+only the limits snapshot and names and driver kinds of the provider instances
+in that snapshot. No costs, credentials or threads travel with it.
+
+The existing desktop and Full paired-device aggregate reads include these
+direct links without a hub. Existing memberships still use `GET /api/hub/usage`
+only on the acting hub for members that granted Usage. A direct decision
+supersedes the same computer's earlier membership permission even after
+expiry or revocation. A standby never exercises the former hub's grant. The
+phone's Usage page reads the same routes for each paired computer and the
+computers shared with it, and on iOS, when the person turns it on, a Home
+Screen widget shows a copy of that page's windows without email addresses
+([Mobile maturity: Usage](mobile-maturity.md#exists-today)).
+
+Keep only the last verified reading for each computer and authority. A changed
+key, changed approval, failed listener verification, removal or refusal discards it. Recheck access before
+displaying a result that arrived while access changed. Show a cached reading
+as stale while offline. Without one, show unavailable or sharing off. Never
+invent a zero reading.

@@ -14,8 +14,6 @@ import { MAX_HOME_CARDS } from "@octant/contracts/shell";
 import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
-import { useEnvironmentCardHost } from "../../shell/environmentCardHost";
 import { IconButton } from "../../shell/IconButton";
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -76,12 +74,11 @@ export interface HomeWidgetGalleryProps {
 /**
  * The widgets a person can put on Home: Yours (personal widgets and pinned
  * Canvas blocks), Octant's own, and those enabled plugins offer, found by name.
- * It floats where Environment does and, like it, stays open until it is closed:
+ * It floats below the Customize header and stays open until it is closed:
  * adding a widget leaves it open for the next one. A widget already on the
  * board says so in place of Add.
  */
 export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
-  const host = useEnvironmentCardHost();
   const titleId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -152,7 +149,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
       widgets={yoursShown}
     />
   );
-  const gallery = (
+  return (
     <section
       aria-labelledby={titleId}
       className="home-gallery"
@@ -221,7 +218,6 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
       </div>
     </section>
   );
-  return host === null ? gallery : createPortal(gallery, host);
 }
 
 function YoursSection(props: {
@@ -310,7 +306,7 @@ function YoursSection(props: {
   );
 }
 
-const READ_OPTIONS = HOME_WIDGET_READS.filter((read) => read !== "handovers").map((read) => ({
+const READ_OPTIONS = HOME_WIDGET_READS.map((read) => ({
   id: read,
   label: HOME_WIDGET_READ_DESCRIPTIONS[read].label,
 }));

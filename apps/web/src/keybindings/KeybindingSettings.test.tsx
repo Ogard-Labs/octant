@@ -37,6 +37,14 @@ describe("KeybindingSettings", () => {
     }
   });
 
+  it("shows the numbered thread jumps as Not set in a browser, where the browser keeps Mod+digit for tabs", () => {
+    renderSettings(memoryStore());
+
+    expect(
+      screen.getByRole("button", { name: "Change the chord for Open visible thread 1" }),
+    ).toHaveTextContent("Not set");
+  });
+
   it("keeps raw JSON behind an advanced disclosure", () => {
     renderSettings(memoryStore());
 

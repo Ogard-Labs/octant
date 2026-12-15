@@ -1113,6 +1113,36 @@ describe("createChatThreadMentionDirectory", () => {
     ]);
   });
 
+  it("a #thread mention of a Chat thread carries what the person steered into its turns", async () => {
+    const chat = createChatThreadMentionDirectory({
+      bootstrap: async () => ({ threads: [] }),
+      read: () => ({
+        turns: [
+          {
+            ...chatView().turns[0]!,
+            steeredMessages: [
+              {
+                messageId: "m1",
+                body: "skip the appendix",
+                steeredAt: "2026-08-14T10:00:02.000Z" as UtcTimestamp,
+              },
+            ],
+          },
+        ],
+        contents: chatView().contents,
+      }),
+    });
+
+    expect(await chat.readTranscript(windowId, chatThreadId)).toEqual([
+      {
+        role: "user",
+        text: "what changed in /src/app.ts?",
+        occurredAt: "2026-08-14T10:00:00.000Z",
+      },
+      { role: "user", text: "skip the appendix", occurredAt: "2026-08-14T10:00:02.000Z" },
+    ]);
+  });
+
   it("mentions the active conversation, never a superseded turn and its reply", async () => {
     const chat = createChatThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),

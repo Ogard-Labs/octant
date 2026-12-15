@@ -10,6 +10,7 @@ import { hostHealthTone } from "../hosts/hostHealthTone";
 import type { CountedThreads } from "../navigation/routes";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
+import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { CountTile } from "../ui/CountTile";
 import { GroupHeading } from "../ui/GroupHeading";
@@ -17,6 +18,7 @@ import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { useFollowThreadList } from "./useFollowThreadList";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
@@ -46,13 +48,14 @@ const STAGE_RECENT_LIMIT = 3;
 export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
   const { colors } = useTheme();
-  const { hosts, hostsLoaded, health } = useMobileSession();
-  const { rows, loading, refresh } = useMobileThreads();
+  const { hosts, hostsLoaded, health, transports } = useMobileSession();
+  const { rows, loading, refreshIfStale } = useMobileThreads();
+  useFollowThreadList();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });
   useFocusEffect(
     useCallback(() => {
-      void refresh();
-    }, [refresh]),
+      void refreshIfStale();
+    }, [refreshIfStale]),
   );
   const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
   // Where a thread row's state moves under its title, three tiles side by
@@ -204,6 +207,9 @@ export function HomeScreen(props: HomeScreenProps) {
       >
         <View style={embedded ? styles.stageColumn : undefined}>
           <ThreadListNotices />
+          {transports.map((transport) => (
+            <IncomingMoveCards key={transport.hostId} transport={transport} />
+          ))}
           {emptyState !== undefined ? (
             <View style={styles.firstRun} testID="mobile-home-first-run">
               <Text style={styles.firstRunTitle}>{emptyState.title}</Text>

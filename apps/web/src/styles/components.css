@@ -222,6 +222,20 @@ html[data-octant-increased-contrast="true"] .octant-card {
   outline-offset: -1px;
 }
 
+/* Desktop windows cannot blur text behind a menu. Even the dense fill
+   lets a large start heading or the Home toolbar show through the choices. */
+html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    .home-gallery,
+    .chat-composer__command-typeahead,
+    .thread-mention__typeahead,
+    .palette
+  ),
 html[data-octant-reduced-transparency="true"]
   :is(
     .octant-dialog__popup,
@@ -1644,9 +1658,18 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__truncated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--oct-space-2);
   margin: 0 0 2px;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+/* The status stays mounted to be announced; empty, it must not take a gap. */
+.turn-activity__truncated > [role="status"]:empty {
+  position: absolute;
 }
 
 .turn-activity__empty-detail {

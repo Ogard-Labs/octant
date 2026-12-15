@@ -1,8 +1,11 @@
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   CHAT_ATTACHMENT_MEDIA_TYPES,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   type ChatAttempt,
+  type OctantMode,
   type ChatTurn,
   decodeChatAttachmentId,
   decodeChatCitedFileRequest,
@@ -29,6 +32,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
+import { decodeArchivedThreadsCursor, type ArchivedThreadsPosition } from "./archivedThreadsPage";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
@@ -96,6 +100,11 @@ export interface ChatRouteDependencies {
   readonly homeDirectory?: string;
   /** Window-scoped process-local staging for read-only cited host files opened from Chat replies. */
   readonly citedHostContent?: CitedHostContentStore;
+  /**
+   * How far the host's own person has read each thread. Rows go out with it
+   * only to that person's windows and devices.
+   */
+  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
 }
 
 /* Bun closes a response that has sent nothing for 10 seconds, so an idle
@@ -280,14 +289,28 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         return jsonResponse(await dependencies.service.bootstrap(), 200, origin);
       }
       if (isNavigation) {
-        if (request.method !== "GET" || url.search !== "") {
+        const navigationRead = readNavigationQuery(url.searchParams);
+        if (request.method !== "GET" || navigationRead === undefined) {
           return failureResponse(
             { category: "invalid", message: "Chat request is invalid." },
             400,
             origin,
           );
         }
-        return jsonResponse(dependencies.service.navigation(), 200, origin);
+        const navigation = dependencies.service.navigation(navigationRead);
+        return jsonResponse(
+          {
+            ...navigation,
+            threads: withReadStateForRequest(
+              request,
+              navigation.threads,
+              (thread) => String(thread.id),
+              () => dependencies.readPositions?.("chat"),
+            ),
+          },
+          200,
+          origin,
+        );
       }
       if (isSearch) {
         if (request.method !== "GET") {
@@ -1385,4 +1408,22 @@ export function imagesCurrentFor(
     return { imagesCurrent: () => false };
   }
   return { imagesCurrent: retainRouteAdmissionCurrent({ request, context, store, now }) };
+}
+
+/**
+ * The words a navigation read accepts: none, or `reads=pages` with the cursor
+ * of an earlier page. Anything else is refused rather than ignored, so a client
+ * can tell a host that does not page.
+ */
+function readNavigationQuery(
+  query: URLSearchParams,
+): { readonly pages?: true; readonly before?: ArchivedThreadsPosition } | undefined {
+  const names = [...query.keys()];
+  if (names.length === 0) return {};
+  if (new Set(names).size !== names.length || query.get("reads") !== "pages") return undefined;
+  if (names.some((name) => name !== "reads" && name !== "before")) return undefined;
+  const cursor = query.get("before");
+  if (cursor === null) return { pages: true };
+  const before = decodeArchivedThreadsCursor(cursor);
+  return before === undefined ? undefined : { pages: true, before };
 }

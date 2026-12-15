@@ -6,6 +6,7 @@ import {
   readMobilePushStatus,
   registerMobileLiveStatusToken,
   registerMobilePushToken,
+  sendMobilePushTest,
 } from "./mobilePushTokenClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -152,5 +153,44 @@ describe("mobilePushTokenClient", () => {
       "PUT /api/remote/auth/live-status-token",
       "DELETE /api/remote/auth/live-status-token",
     ]);
+  });
+});
+
+describe("sendMobilePushTest", () => {
+  const transportOf = (
+    respond: (init: { method: string; path: string; body?: unknown }) => Response,
+  ): MobileRemoteTransport => ({
+    hostId: "11111111-1111-4111-8111-111111111111",
+    authenticatedFetch: (async (init: { method: string; path: string; body?: unknown }) =>
+      respond(init)) as unknown as MobileRemoteTransport["authenticatedFetch"],
+  });
+
+  it("asks the host for a test to this phone only, with no device named, and reads why one failed", async () => {
+    const seen: Array<{ method: string; path: string; body?: unknown }> = [];
+    const result = await sendMobilePushTest(
+      transportOf((init) => {
+        seen.push(init);
+        return Response.json({ outcome: "failed", failureCategory: "apns-wrong-environment" });
+      }),
+    );
+    expect(result).toEqual({
+      status: "sent",
+      result: { outcome: "failed", failureCategory: "apns-wrong-environment" },
+    });
+    expect(seen).toEqual([
+      { method: "POST", path: "/api/remote/auth/push-token/test", body: "{}" },
+    ]);
+  });
+
+  it("tells an older computer from a refusal and from one that cannot be reached", async () => {
+    expect(await sendMobilePushTest(transportOf(() => new Response("", { status: 404 })))).toEqual({
+      status: "update-host",
+    });
+    expect(await sendMobilePushTest(transportOf(() => new Response("", { status: 403 })))).toEqual({
+      status: "rejected",
+    });
+    expect(await sendMobilePushTest(transportOf(() => new Response("", { status: 500 })))).toEqual({
+      status: "unavailable",
+    });
   });
 });

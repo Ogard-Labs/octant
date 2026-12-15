@@ -178,6 +178,11 @@ import { useMinuteClock } from "./minuteClock";
 import { SidebarThreadRowContent, sidebarThreadRowLabel } from "./SidebarThreadRowContent";
 import { threadRowMenuIsEmpty, type ThreadRowActions } from "./ThreadRowMenu";
 import {
+  createSidebarSelectionStore,
+  SidebarSelectionContext,
+  sidebarSelectionKeyDown,
+} from "./sidebarSelection";
+import {
   morePullRequestsThanTheFirst,
   NO_THREAD_ROW_COUNTS,
   threadRowCounts,
@@ -502,7 +507,18 @@ function moveActivityFocus(event: KeyboardEvent<HTMLElement>): void {
   next.focus();
 }
 
+/** The sidebar's list, with the selection its rows share. */
 export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
+  const [selection] = useState(createSidebarSelectionStore);
+  return (
+    <SidebarSelectionContext.Provider value={selection}>
+      <ProjectSidebarList {...props} />
+    </SidebarSelectionContext.Provider>
+  );
+}
+
+function ProjectSidebarList(props: ProjectSidebarSectionProps) {
+  const selection = useContext(SidebarSelectionContext);
   const drag = useContext(SidebarThreadDragContext);
   const [projectSort, setProjectSort] = useState<ProjectSort>("manual");
   const [collapsedProjects, setCollapsedProjects] = useState<ReadonlySet<ProjectId>>(
@@ -1028,6 +1044,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         waitingSince: thread.waitingSince,
         awaitingKind: thread.awaitingKind,
         limited: thread.limited,
+        failed: thread.latestTurnFailed === true,
         shelf: thread.shelf,
         updatedAt: thread.updatedAt,
         now,
@@ -1276,7 +1293,10 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
             className="project-nav window-no-drag"
             data-activity-feed={feedLayout === undefined ? undefined : "true"}
             data-sidebar-row-drop="list"
-            onKeyDown={showLiveDock ? moveActivityFocus : undefined}
+            onKeyDown={(event) => {
+              if (selection !== null) sidebarSelectionKeyDown(selection, event);
+              if (showLiveDock) moveActivityFocus(event);
+            }}
           >
             <div className="project-nav__list">
               {/* Views sort and filter Projects; with none yet the row only said
@@ -2420,6 +2440,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         waitingSince: props.thread.waitingSince,
         awaitingKind: props.thread.awaitingKind,
         limited: props.thread.limited,
+        failed: props.thread.latestTurnFailed === true,
         shelf: props.thread.shelf,
         updatedAt: props.thread.updatedAt,
         now,

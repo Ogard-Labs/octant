@@ -4,6 +4,7 @@ import {
   decodeProviderSessionId,
   type ProviderModelId,
   type ProviderFailure,
+  type ProviderResumeCursor,
   type ProviderRuntimeEvent,
   type ProviderToolDefinition,
 } from "@octant/contracts";
@@ -16,12 +17,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { Effect, Exit, Scope, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import type { ProviderBackgroundSummarySpent } from "@octant/provider-sdk/driver";
 import { appToolHostLines } from "./appToolHostLines";
-import { makePiDriver, type PiClientPort } from "./piDriver";
-import { piToolCatalogAttestation, type PiProcessPort, type PiRpcConnection } from "./piProcess";
+import { makePiDriver, piPreparesCompaction, type PiClientPort } from "./piDriver";
+import {
+  PREPARED_COMPACTION_CHECK,
+  piToolCatalogAttestation,
+  type PiProcessPort,
+  type PiRpcConnection,
+} from "./piProcess";
 import { createPiManagedToolsBridge, type PiManagedToolsBridge } from "./piManagedTools";
 import type { PiRpcEvent } from "./piRpcClient";
 import {
@@ -41,6 +48,8 @@ class FakeClient implements PiClientPort {
   readonly responses: Array<{ id: string; response: Record<string, unknown> }> = [];
   attestedTools: ReadonlyArray<ProviderToolDefinition> = [];
   attestation = true;
+  /** Answers `compact` in place of the default reply, as the process it went to would. */
+  compactReply: (() => Readonly<Record<string, unknown>> | undefined) | undefined;
   availableModels: ReadonlyArray<Record<string, unknown>> = [
     {
       provider: "anthropic",
@@ -87,6 +96,10 @@ class FakeClient implements PiClientPort {
     }
     if (type === "set_model") {
       expect(fields).toEqual({ provider: "anthropic", modelId: "claude-sonnet" });
+    }
+    const compacted = type === "compact" ? this.compactReply?.() : undefined;
+    if (compacted !== undefined) {
+      return { type: "response" as const, command: type, success: true, data: compacted };
     }
     if (type === "compact") {
       return {
@@ -2192,4 +2205,282 @@ it("restores running process state for surviving healthy Pi sessions once a cras
     await Effect.runPromise(Scope.close(scopeA, Exit.void));
     await Effect.runPromise(Scope.close(scopeB, Exit.void));
   }
+});
+
+describe("Pi background compaction", () => {
+  const forkSummary = "## Goal\nKeep going.";
+
+  /**
+   * A Pi 1.6.0 session whose first reply reached 70% of Pi's own compaction
+   * point (200,000 less Pi's default reserve of 16,384). A second process
+   * that forks the session and compacts it writes the fork as Pi does, its
+   * last entry the compaction.
+   */
+  async function crossing(options: {
+    readonly backgroundCompaction: boolean;
+    readonly refuse?: boolean;
+  }) {
+    const piHome = mkdtempSync(join(tmpdir(), "octant-pi-background-"));
+    mkdirSync(join(piHome, "sessions"));
+    const history = [
+      { type: "message", id: "e1", parentId: null },
+      { type: "message", id: "e2", parentId: "e1" },
+      { type: "message", id: "e3", parentId: "e2" },
+    ];
+    // The thread's own session, which the preparation only reads.
+    const ownSession = join(piHome, "sessions", `2026-12-15T05-00-00-000Z_${sessionId}.jsonl`);
+    writeFileSync(
+      ownSession,
+      `${[{ type: "session", version: 3, id: String(sessionId), cwd: root }, ...history]
+        .map((entry) => JSON.stringify(entry))
+        .join("\n")}\n`,
+    );
+    const pi = fixture("1.6.0", new ProviderRuntimeRegistry(), piHome);
+    pi.client.compactReply = () => {
+      const launch = pi.starts.at(-1);
+      if (typeof launch?.forkSessionId === "string") {
+        const forkId = String(launch.sessionId);
+        writeFileSync(
+          join(piHome, "sessions", `2026-12-15T06-00-00-000Z_${forkId}.jsonl`),
+          `${[
+            { type: "session", version: 3, id: forkId, cwd: root, parentSession: ownSession },
+            ...history,
+            // What Pi 1.6.0 appends to a fork as it starts and takes its model.
+            { type: "thinking_level_change", id: "f1", parentId: "e3", thinkingLevel: "off" },
+            { type: "model_change", id: "f2", parentId: "f1" },
+            {
+              type: "compaction",
+              id: "c1",
+              parentId: "f2",
+              summary: forkSummary,
+              firstKeptEntryId: "e2",
+              tokensBefore: 130_000,
+            },
+          ]
+            .map((entry) => JSON.stringify(entry))
+            .join("\n")}\n`,
+        );
+        return {
+          summary: forkSummary,
+          firstKeptEntryId: "e2",
+          tokensBefore: 130_000,
+          details: { readFiles: ["a.ts"], modifiedFiles: [] },
+          usage: { input: 1_000, output: 200, cacheRead: 0, cacheWrite: 0 },
+        };
+      }
+      return undefined;
+    };
+    await Effect.runPromise(Effect.scoped(pi.driver.probe({ instanceId })));
+    const reserved: number[] = [];
+    const settled: ProviderBackgroundSummarySpent[] = [];
+    const spend = {
+      reserve: (upperBoundTokens: number) => {
+        reserved.push(upperBoundTokens);
+        return options.refuse === true
+          ? ({ status: "refused" } as const)
+          : ({
+              status: "reserved",
+              settle: (spent: ProviderBackgroundSummarySpent) => {
+                settled.push(spent);
+              },
+            } as const);
+      },
+    };
+    const scope = Effect.runSync(Scope.make());
+    const connection = await Effect.runPromise(
+      pi.driver.acquire({ instanceId, projectRoot: root, mode: "code" }).pipe(Scope.provide(scope)),
+    );
+    await Effect.runPromise(
+      connection.start({
+        sessionId,
+        modelId,
+        executionPolicy: "approval-gated",
+        backgroundCompaction: options.backgroundCompaction,
+        backgroundSummarySpend: spend,
+      }),
+    );
+    const launches = pi.starts.length;
+    let cursor: ProviderResumeCursor | undefined;
+    // Each turn after the first resumes the settled session, as a turn runner does.
+    const turn = async (compactsAfterReply = false) => {
+      if (cursor !== undefined) {
+        await Effect.runPromise(connection.stop(sessionId));
+        await Effect.runPromise(
+          connection.resume({
+            sessionId,
+            resumeCursor: cursor,
+            executionPolicy: "approval-gated",
+            backgroundCompaction: options.backgroundCompaction,
+            backgroundSummarySpend: spend,
+          }),
+        );
+      }
+      const collected = terminal(Stream.unwrap(connection.subscribe));
+      await Effect.runPromise(
+        connection.send({ sessionId, prompt: "go on", attachments: [], tools: [] }),
+      );
+      pi.client.emit({
+        type: "message_end",
+        message: {
+          role: "assistant",
+          usage: { input: 128_000, output: 600, cacheRead: 0, cacheWrite: 0 },
+        },
+      });
+      if (compactsAfterReply)
+        pi.client.emit({
+          type: "compaction_end",
+          reason: "threshold",
+          result: { summary: forkSummary, firstKeptEntryId: "e2", tokensBefore: 180_000 },
+        });
+      pi.client.emit({ type: "agent_settled" });
+      const completed = (await collected).find((event) => event.kind === "completed");
+      if (completed?.kind !== "completed" || completed.resumeCursor === undefined)
+        throw new Error("the turn did not complete with a cursor");
+      cursor = completed.resumeCursor;
+    };
+    /** The launches after the probe: the thread's own first, then any preparation. */
+    const started = () => pi.starts.slice(launches - 1);
+    const askForSummary = (id: string) => {
+      pi.client.emit({
+        type: "extension_ui_request",
+        id,
+        method: "input",
+        title: "Octant prepared compaction",
+        placeholder: "",
+      });
+      return pi.client.responses.find((response) => response.id === id)?.response;
+    };
+    const close = async () => {
+      await Effect.runPromise(connection.stop(sessionId));
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    };
+    return { ...pi, piHome, ownSession, reserved, settled, turn, started, askForSummary, close };
+  }
+
+  function bridgeCheck() {
+    return new Function(`${PREPARED_COMPACTION_CHECK}\nreturn preparedCompaction;`)() as (
+      raw: unknown,
+      branch: ReadonlyArray<Record<string, unknown>>,
+    ) => Record<string, unknown> | undefined;
+  }
+
+  it("hands Pi a prepared summary at its own compaction point, and falls back when the branch changed", async () => {
+    const pi = await crossing({ backgroundCompaction: true });
+    expect(pi.started()[0]).toMatchObject({ backgroundCompaction: true });
+    await pi.turn();
+    // Settled with the usage the fork reported, which the host journals under
+    // the thread: cache reads and writes are part of the input.
+    await vi.waitFor(() =>
+      expect(pi.settled).toEqual([
+        {
+          status: "reported",
+          modelId,
+          usage: {
+            inputTokens: 1_000,
+            outputTokens: 200,
+            cacheReadInputTokens: 0,
+            cacheWriteInputTokens: 0,
+          },
+        },
+      ]),
+    );
+    // One summary call, reserved before it ran: the reply's context plus Pi's reserve.
+    expect(pi.reserved).toEqual([128_600 + 16_384]);
+    expect(pi.started()).toHaveLength(2);
+    expect(pi.started()[1]).toMatchObject({
+      forkSessionId: String(sessionId),
+      executionPolicy: "approval-gated",
+      mode: "code",
+    });
+    expect(String(pi.started()[1]?.sessionId)).toMatch(/^octant-prepare-/u);
+    expect(pi.started()[1]).not.toHaveProperty("backgroundCompaction");
+    // The fork Pi wrote is gone; the thread's own session was never touched.
+    expect(readdirSync(join(pi.piHome, "sessions"))).toEqual([basename(pi.ownSession)]);
+    expect(readFileSync(pi.ownSession, "utf8").trim().split("\n")).toHaveLength(4);
+
+    // A later turn passes Pi's compaction point; the bridge asks once.
+    const answer = pi.askForSummary("ui-1");
+    const handoff = answer?.value;
+    if (typeof handoff !== "string") throw new Error("no prepared summary was handed over");
+    expect(JSON.parse(handoff)).toEqual({
+      summary: forkSummary,
+      firstKeptEntryId: "e2",
+      leafId: "e3",
+      details: { readFiles: ["a.ts"], modifiedFiles: [] },
+      usage: { input: 1_000, output: 200, cacheRead: 0, cacheWrite: 0 },
+    });
+    // Handed over once: a second ask in the same crossing gets nothing.
+    expect(pi.askForSummary("ui-2")).toEqual({ cancelled: true });
+
+    // The bridge hands it to Pi only while the summarized part is unchanged.
+    const check = bridgeCheck();
+    const path = [
+      { type: "message", id: "e1" },
+      { type: "message", id: "e2" },
+      { type: "message", id: "e3" },
+    ];
+    expect(check(handoff, [...path, { type: "message", id: "e4" }])).toEqual({
+      summary: forkSummary,
+      firstKeptEntryId: "e2",
+      details: { readFiles: ["a.ts"], modifiedFiles: [] },
+      usage: { input: 1_000, output: 200, cacheRead: 0, cacheWrite: 0 },
+    });
+    // Rewound past the leaf, compacted since, or an earlier message edited:
+    // Pi compacts as it would have.
+    expect(check(handoff, path.slice(0, 2))).toBeUndefined();
+    expect(check(handoff, [...path, { type: "compaction", id: "c9" }])).toBeUndefined();
+    expect(
+      check(handoff, [...path, { type: "context_edit", id: "x1", targetId: "e1" }]),
+    ).toBeUndefined();
+    expect(check("not json", path)).toBeUndefined();
+
+    // Pi's compaction ends the crossing. The turn it compacted in prepares
+    // nothing, since its last reply's context is gone; the next crossing may.
+    await pi.turn(true);
+    expect(pi.reserved).toHaveLength(1);
+    await pi.turn();
+    await vi.waitFor(() => expect(pi.settled).toHaveLength(2));
+    await pi.close();
+  });
+
+  it("prepares nothing while background compaction is off", async () => {
+    const pi = await crossing({ backgroundCompaction: false });
+    expect(pi.started()[0]).not.toHaveProperty("backgroundCompaction");
+    await pi.turn();
+    await pi.turn();
+    expect(pi.reserved).toEqual([]);
+    expect(pi.started()).toHaveLength(1);
+    expect(pi.client.request).not.toHaveBeenCalledWith(
+      "compact",
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(pi.askForSummary("ui-1")).toEqual({ cancelled: true });
+    await pi.close();
+  });
+
+  it("reserves the preparation against the spend ceiling and prepares nothing when it refuses", async () => {
+    const pi = await crossing({ backgroundCompaction: true, refuse: true });
+    await pi.turn();
+    expect(pi.reserved).toEqual([128_600 + 16_384]);
+    // Once per crossing: a refused crossing does not ask again.
+    await pi.turn();
+    expect(pi.reserved).toHaveLength(1);
+    expect(pi.started()).toHaveLength(1);
+    expect(pi.settled).toEqual([]);
+    expect(pi.askForSummary("ui-1")).toEqual({ cancelled: true });
+    await pi.close();
+  });
+
+  it("claims background compaction only for the Pi release whose hook Octant read", async () => {
+    const probed = async (version: string) => {
+      const { driver } = fixture(version);
+      return (await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })))).capabilities
+        .backgroundCompaction;
+    };
+    expect(await probed("1.6.0")).toBe("supported");
+    expect(await probed("1.6.1")).toBe("unsupported");
+    expect(await probed("1.5.2")).toBe("unsupported");
+    expect(piPreparesCompaction("1.6.0", true)).toBe(false);
+  });
 });

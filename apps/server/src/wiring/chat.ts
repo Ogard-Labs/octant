@@ -127,6 +127,7 @@ import type { CodeWiring } from "./code";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { HarnessWiring } from "./harness";
 import type { CanvasWiring } from "./canvas";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 /**
  * Largest Work file a Side Chat will read. The tool returns at most a few
@@ -136,6 +137,8 @@ import type { CanvasWiring } from "./canvas";
 const SIDE_CHAT_WORK_READ_MAX_BYTES = 2 * 1024 * 1024;
 
 export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  /** Each thread's durable folder for its runtime's own scratch. */
+  readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly hubActScopeSlot: HubActScopeSlot;
@@ -150,6 +153,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "isRestrictedDeviceScope"
     | "liveTurns"
     | "machineChangeFeed"
+    | "threadReadPositionService"
     | "onWindowRevoked"
     | "windowAuthorityStore"
     | "personMemoryAccess"
@@ -192,6 +196,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   Pick<WorkRequestStateWiring, "workRequestRuntime"> &
   Pick<CodeWiring, "environmentService"> &
   Partial<Pick<FoundationsWiring, "browserAuthority">> &
+  Pick<FoundationsWiring, "usageLimitHandoffContinuation"> &
   Partial<Pick<AuthorityWiring, "browserModelBindings">> &
   Partial<Pick<BrowserWiring, "browserAutomationService" | "browserToolApprovalService">> &
   Pick<
@@ -210,6 +215,8 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "reviewedModelManifest"
     | "skillDiscoveryService"
     | "verifyModelToolsOnFirstUse"
+    | "newThreadOfferIds"
+    | "connectorOff"
   > &
   Pick<CodeRuntimeWiring, "codeService" | "routeCodeService"> &
   Pick<CanvasWiring, "canvasAgentToolPort"> &
@@ -273,6 +280,7 @@ export function wireChat(deps: ChatDependencies) {
     linearIssueContextService,
     liveTurns,
     machineChangeFeed,
+    threadReadPositionService,
     nativeHarnessComposition,
     nativeHarnessHooks,
     options,
@@ -512,7 +520,9 @@ export function wireChat(deps: ChatDependencies) {
       },
     });
     const chatService = new ChatService({
+      runtimeScratch: deps.threadRuntimeScratch,
       connectorHistory: deps.connectorHistory,
+      newThreadOfferIds: deps.newThreadOfferIds,
       connectorAppNotes: (threadId) =>
         connectorAppNotesContext(
           persistence.connection,
@@ -626,6 +636,14 @@ export function wireChat(deps: ChatDependencies) {
             ),
         }),
       spendCeiling,
+      onUsageLimitHandedOff: (input) =>
+        deps.usageLimitHandoffContinuation.continueAfter?.({
+          mode: "chat",
+          threadId: String(input.threadId),
+          turnId: String(input.turnId),
+          stopId: input.stopId,
+          toProviderInstanceId: String(input.toProviderInstanceId),
+        }),
       persistence,
       issueContext: githubIssueContextService,
       linearIssueContext: linearIssueContextService,
@@ -982,8 +1000,8 @@ export function wireChat(deps: ChatDependencies) {
         snapshot: () => extensionApiService.snapshot(),
         resolveEffectiveState: (snapshot, query) =>
           extensionActivationService.resolve(snapshot, query),
-        reconcileEffectiveState: async (effective) => {
-          await agentPluginMcpSessionManager.reconcile(effective);
+        reconcileEffectiveState: async (effective, placed) => {
+          await agentPluginMcpSessionManager.reconcile(effective, placed);
           return agentPluginMcpSessionManager.projectEffectiveState(effective);
         },
         providerFamily: (thread) => {
@@ -997,6 +1015,7 @@ export function wireChat(deps: ChatDependencies) {
         }),
         toolExecution:
           options.extensionToolExecution ?? agentPluginMcpSessionManager.createToolExecutionPort(),
+        connectorOff: deps.connectorOff,
       }),
     });
     const projectMentionLabel = (projectId: string) =>
@@ -1231,6 +1250,7 @@ export function wireChat(deps: ChatDependencies) {
       hubActScope: deps.hubActScopeSlot.current,
       resolveStrict: deps.resolveThreadStrict,
       citedHostContent: chatCitedHostContent,
+      readPositions: (mode) => threadReadPositionService.positions(mode),
     });
     // Checkpoints span Chat and Code, so the service owns only the marker and
     // delegates every thread it produces to the mode that owns the authority

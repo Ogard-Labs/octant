@@ -113,6 +113,7 @@ jobs:
           src/process/macosSandboxScopeProcess.test.ts src/process/macosSandboxSupervisorProcess.test.ts
           src/process/sandboxLaunchPolicyProcess.test.ts src/process/claudeApprovalProcess.test.ts
           src/projectHooks/projectHookRunner.process.test.ts
+          src/environment/personalCodeMoves.integration.test.ts
 
   # One machine ran every step below in a row and took about 28 minutes, 25 of
   # them in the web and server suites. The jobs now run side by side, and the
@@ -205,7 +206,12 @@ jobs:
           if (Test-Path -LiteralPath $octantVerification) { throw 'Verification dependency folder already exists' }
           if (Test-Path -LiteralPath node_modules) { throw 'Checkout dependency folder already exists' }
           [void](New-Item -ItemType Directory -Path $octantVerification)
-          npm install --prefix $octantVerification --no-save --package-lock=false --ignore-scripts --no-audit --no-fund "electron@$octantElectronVersion" "vitest@$octantVitestVersion"
+          # Only the two pins are exact; their own dependencies resolve fresh.
+          # On 2026-12-15 vite 8.4.4 was published at 11:32:38Z and this install
+          # asked for it at 11:35, before the registry served its tarball (404).
+          # Nothing published in the last hour is chosen; a pin that new waits.
+          $octantResolvedBefore = [DateTime]::UtcNow.AddHours(-1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+          npm install --prefix $octantVerification --no-save --package-lock=false --ignore-scripts --no-audit --no-fund "--before=$octantResolvedBefore" "electron@$octantElectronVersion" "vitest@$octantVitestVersion"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [void](New-Item -ItemType Junction -Path (Join-Path $pwd 'node_modules') -Target (Join-Path $octantVerification 'node_modules'))
       - name: Prove actual Windows held-child cancellation and recovery boundaries

@@ -225,6 +225,9 @@ describe("shell settings policy", () => {
       // A completed thread rests a week before the host archives it.
       completedThreadArchiveAfterDays: 7,
       putAwayThreadsWhenDone: true,
+      // A new store settles a thread after a week without activity; a store
+      // saved before the rule has no such field and never does.
+      threadSettleRules: { afterInactiveDays: 7 },
       autoCompactOctantWindowPercent: 85,
       autoCompactRuntimeWindowPercent: null,
       autoCompactIdleMinutes: null,
@@ -251,6 +254,7 @@ describe("shell settings policy", () => {
       browserRecordingFrameRate: 30,
       browserRecordingSizeLimitMegabytes: 50,
       childRunWaitLimitSeconds: 120,
+      siblingThreadWaitLimitSeconds: 120,
       shieldDenialsInARow: 3,
       shieldDenialsPerThread: 20,
       followUpLatenessLimitHours: 24,
@@ -3024,5 +3028,24 @@ describe("home card activity preservation", () => {
     };
     const replacement: ShellSettings = defaultShellSettings();
     expect(replaceShellSettings(current, replacement).sidebarRowLayouts).toEqual(savedLayouts);
+  });
+});
+
+describe("replacing the settle rules", () => {
+  it("keeps the stored rules when a client that does not know them replaces the settings", () => {
+    const current = {
+      ...defaultShellSettings(),
+      threadSettleRules: { whenPullRequestMerges: false },
+    };
+    const { threadSettleRules: _unknown, ...fromOlderClient } = current;
+    expect(replaceShellSettings(current, fromOlderClient).threadSettleRules).toEqual({
+      whenPullRequestMerges: false,
+    });
+    expect(
+      replaceShellSettings(current, {
+        ...fromOlderClient,
+        threadSettleRules: { whenPullRequestMerges: true },
+      }).threadSettleRules,
+    ).toEqual({ whenPullRequestMerges: true });
   });
 });

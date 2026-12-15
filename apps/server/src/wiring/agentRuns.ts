@@ -128,6 +128,7 @@ import { AgentRunSessionStore } from "../agentRun/agentRunSessionStore";
 import { createAgentRunClaudeResumeIdentityPort } from "../agentRun/agentRunClaudeResumeIdentity";
 import { AgentRunLiveConversationStore } from "../agentRun/agentRunLiveConversationStore";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { backgroundSummaryUsageRecorder } from "../context/backgroundSummarySpend";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { SpendCeilingService } from "../spendCeilingService";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
@@ -177,6 +178,7 @@ import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktree
 import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 /**
  * Whether the child's thread has Full access now. Read for each attempt, so
@@ -422,7 +424,7 @@ export function authorizeAgentRunParentThread(input: {
  * stores: its mode and Project, when that Project is still active here. A
  * Chat outside any Project counts, as the sidebar lists it.
  */
-function devicePartOfAgentRunParent(input: {
+export function devicePartOfAgentRunParent(input: {
   readonly persistence: PersistenceService;
   readonly workThreadProjection: WorkThreadProjection;
   readonly parentThreadId: string;
@@ -856,6 +858,8 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "workTurnProjection"
     | "resolveThreadStrict"
   > & {
+    /** Each thread's durable folder for its runtime's own scratch. */
+    readonly threadRuntimeScratch: ThreadRuntimeScratch;
     /** Wired by wireProviders; read only after startup. */
     readonly configuredDriverOptions: () => ConfiguredProviderDriverOptions;
     /** The level a Work thread's running turn holds; wired later, read per call. */
@@ -1096,6 +1100,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       spendService().settle(input)) as SpendCeilingService["settle"],
     abandon: ((input: Parameters<SpendCeilingService["abandon"]>[0]) =>
       spendService().abandon(input)) as SpendCeilingService["abandon"],
+    // A summary a runtime's driver prepared ahead of time on a second process
+    // is the thread's spend, recorded where its ceilings read committed spend.
+    recordBackgroundSummaryUsage: backgroundSummaryUsageRecorder({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      clock: () => new Date().toISOString(),
+      uuid: randomUUID,
+    }),
   };
   const agentRunSessionStore = new AgentRunSessionStore({
     connection: persistence.connection,
@@ -1534,6 +1546,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           (item) => item.status === "omitted" || inputSource.current(item.input),
         ),
       uuid: randomUUID,
+      runtimeScratch: (run) =>
+        deps.threadRuntimeScratch.forLaunch({
+          mode: run.routingReceipt.mode,
+          threadId: String(run.parentThreadId),
+        }),
       scratchRoot: (run) => {
         const root = join(persistence.dataDirectory, "agent-run-scratch", String(run.id));
         mkdirSync(root, { recursive: true, mode: 0o700 });

@@ -49,8 +49,12 @@ function fixture(options: {
     >
   >;
   readonly cachedMerges?: Readonly<Record<string, ReadonlyArray<MergedPullRequest>>>;
+  readonly cachedClosed?: Readonly<Record<string, ReadonlyArray<MergedPullRequest>>>;
+  readonly openDelivering?: ReadonlyArray<string>;
   readonly decisionPending?: ReadonlyArray<string>;
   readonly enabled?: boolean;
+  readonly merge?: boolean;
+  readonly closed?: boolean;
 }) {
   const putAway = vi.fn(
     (
@@ -81,11 +85,17 @@ function fixture(options: {
     projectExists: () => true,
     metadata: { project },
     cachedMerges: (thread) => options.cachedMerges?.[String(thread.id)] ?? [],
+    cachedClosed: (thread) => options.cachedClosed?.[String(thread.id)] ?? [],
+    deliversOpenPullRequest: (thread) =>
+      options.openDelivering?.includes(String(thread.id)) === true,
     decisionPending: (thread) => options.decisionPending?.includes(String(thread.id)) === true,
     samePullRequest: (_projectId, left, right) =>
       left.number === right.number && left.baseRepository === right.baseRepository,
     putAway,
-    enabled: () => options.enabled ?? true,
+    rules: () => ({
+      merge: (options.enabled ?? true) && (options.merge ?? true),
+      closed: (options.enabled ?? true) && (options.closed ?? false),
+    }),
   });
   return { pass, putAway, project };
 }
@@ -306,6 +316,95 @@ describe("merged thread put-away", () => {
     });
 
     expect(await pass.pass()).toEqual([]);
+    expect(putAway).not.toHaveBeenCalled();
+  });
+
+  it("leaves a merged thread in the list while the merge rule is off, though Mark done settles it elsewhere", async () => {
+    const { pass, putAway } = fixture({
+      threads: [codeThread("merged")],
+      evidence: { merged: { linkedPullRequest: merged } },
+      merge: false,
+    });
+
+    expect(await pass.pass()).toEqual([]);
+    expect(putAway).not.toHaveBeenCalled();
+  });
+
+  it("settles a thread whose only pull request closed without merging when the closed rule is on, and leaves it when off", async () => {
+    const closedPullRequest = {
+      baseRepository: "acme/app",
+      number: 43,
+      outcome: "closed" as const,
+    };
+    const on = fixture({
+      threads: [codeThread("abandoned")],
+      evidence: { abandoned: { linkedPullRequest: { ...merged, number: 43, state: "closed" } } },
+      cachedClosed: { abandoned: [closedPullRequest] },
+      merge: false,
+      closed: true,
+    });
+    expect(await on.pass.pass()).toEqual(["abandoned"]);
+    expect(on.putAway).toHaveBeenCalledWith("abandoned", [closedPullRequest], expect.any(Function));
+
+    const off = fixture({
+      threads: [codeThread("abandoned")],
+      evidence: { abandoned: { linkedPullRequest: { ...merged, number: 43, state: "closed" } } },
+      cachedClosed: { abandoned: [closedPullRequest] },
+    });
+    expect(await off.pass.pass()).toEqual([]);
+    expect(off.putAway).not.toHaveBeenCalled();
+  });
+
+  it("does not settle again for a closed pull request the person already un-settled, nor while another delivering pull request is open", async () => {
+    const closedPullRequest = {
+      baseRepository: "acme/app",
+      number: 43,
+      outcome: "closed" as const,
+    };
+    const { pass, putAway } = fixture({
+      threads: [
+        codeThread("taken-back", { putAwayForPullRequests: [closedPullRequest] }),
+        codeThread("replaced"),
+      ],
+      evidence: {
+        "taken-back": { linkedPullRequest: { ...merged, number: 43, state: "closed" } },
+        replaced: { linkedPullRequest: { ...merged, number: 43, state: "closed" } },
+      },
+      cachedClosed: { "taken-back": [closedPullRequest], replaced: [closedPullRequest] },
+      openDelivering: ["replaced"],
+      closed: true,
+    });
+
+    expect(await pass.pass()).toEqual([]);
+    expect(putAway).not.toHaveBeenCalled();
+  });
+
+  it("settles for a merge of a pull request the thread was earlier put away for only because it closed", async () => {
+    const closedPullRequest = {
+      baseRepository: "acme/app",
+      number: 43,
+      outcome: "closed" as const,
+    };
+    const { pass, putAway } = fixture({
+      threads: [codeThread("reopened", { putAwayForPullRequests: [closedPullRequest] })],
+      evidence: { reopened: { linkedPullRequest: { ...merged, number: 43 } } },
+      closed: true,
+    });
+
+    expect(await pass.pass()).toEqual(["reopened"]);
+    expect(putAway).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads nothing while both pull request rules are off", async () => {
+    const { pass, putAway, project } = fixture({
+      threads: [codeThread("merged")],
+      evidence: { merged: { linkedPullRequest: merged } },
+      merge: false,
+      closed: false,
+    });
+
+    expect(await pass.pass()).toEqual([]);
+    expect(project).not.toHaveBeenCalled();
     expect(putAway).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changeMobileDefaultLevel,
+  loadMobileDefaultLevels,
   changeMobileProjectLevel,
   changeMobileThreadLevel,
   mobileDefaultLevel,
@@ -155,12 +156,14 @@ const codeSettings = {
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   defaultAutoApprove: true,
+  updatedAt: "2026-07-19T12:00:00.000Z",
 } as const;
 const workSettings = {
   version: 5,
   defaultAccess: "ask-first",
   defaultProviderInstanceId: "30000000-0000-4000-8000-000000000001",
   defaultModelId: "model-a",
+  updatedAt: "2026-07-19T12:00:00.000Z",
 } as const;
 
 describe("the Project and default levels on the phone", () => {
@@ -221,6 +224,41 @@ describe("the Project and default levels on the phone", () => {
       },
     ]);
   });
+
+  it.each(["code", "work"] as const)(
+    "reads the %s default level from the settings route, and from the bootstrap on a host without it",
+    async (mode) => {
+      const settings = mode === "code" ? codeSettings : workSettings;
+      const listPath = mode === "code" ? "/api/code/bootstrap" : "/api/work/threads/bootstrap";
+      for (const hasRoute of [true, false]) {
+        const paths: string[] = [];
+        const levels = await loadMobileDefaultLevels({
+          mode,
+          projectId: "project",
+          transport: {
+            hostId: "host",
+            authenticatedFetch: async ({ path }: { readonly path: string }) => {
+              paths.push(path);
+              if (path === "/api/projects/bootstrap")
+                return Response.json({ active: [], archived: [], availability: [], memory: [] });
+              if (path === `/api/${mode}/settings`)
+                return hasRoute
+                  ? Response.json(settings)
+                  : new Response("missing", { status: 404 });
+              return Response.json(
+                mode === "code"
+                  ? { settings, threads: [], checkouts: [] }
+                  : { settings, threads: [], runtime: [] },
+              );
+            },
+          },
+        });
+
+        expect(levels?.defaults).toMatchObject({ mode, settings: { version: settings.version } });
+        expect(paths.includes(listPath)).toBe(!hasRoute);
+      }
+    },
+  );
 
   it("sets Code's default to Full access against the settings version it read", async () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });

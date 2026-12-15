@@ -127,11 +127,18 @@ async function send(
   } catch {
     throw new TodoClientFailure(fallback, response.status);
   }
-  if (!response.ok && !isRefusal(body)) {
+  // Reads have no refusal variant. Keep the HTTP status so a window can
+  // distinguish loss of access from a temporary connection failure.
+  if (!response.ok && (init.method === "GET" || !isRefusal(body))) {
     const message =
       typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
         ? body.error
-        : fallback;
+        : typeof body === "object" &&
+            body !== null &&
+            "message" in body &&
+            typeof body.message === "string"
+          ? body.message
+          : fallback;
     throw new TodoClientFailure(message, response.status);
   }
   return body;

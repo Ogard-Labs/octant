@@ -262,9 +262,30 @@ checks never change registry/configuration or journal state.
   the server, or in a Code Project on a provider runtime that runs on the
   server itself ([Providers running on the server](#providers-running-on-the-server)).
   Every other runtime is refused before it launches, naming why: its own tools
-  act on this host's files. Delegation, Browser, Computer, connectors, and forks are not
+  act on this host's files. Delegation, Browser, Computer, and forks are not
   offered there, since each acts on this host. The routine tools are offered,
   since they act only on this host's routine records ([Routines](#routines)).
+- **Connectors on a server.** A thread there may use connectors reached over
+  an address (hosted MCP servers): named with `@` or pinned to the Project,
+  on the Octant Harness and on Claude Code or Codex running on the server
+  (maintainer decision, 2026-12-14). The call runs from this computer, through
+  the same supervised session, sign-in, approvals and Agent access as a
+  thread on this computer; nothing of this host runs on the server and no
+  secret goes there. The tool's answer goes to the runtime on the server, which
+  may keep it in its own session history there. Connectors that run a program
+  on this computer, skills, and other plugin parts stay refused: a named one
+  refuses the turn, saying which kinds are refused and why, and a pinned one
+  is skipped, as is one the thread was created with because the person marked
+  it **Offer in every new thread** ([Connectors](connectors.md)): a mark never
+  makes a server turn fail. The host decides, from the installed server entry (an address,
+  not a command); the composer's `@` list only mirrors it, showing the others
+  as unavailable. _Rationale:_ a hosted service is the same service from
+  either machine, so the old reason, that it acts on this host, does not hold
+  for it. A command connector's program and the files it reads are on this
+  computer, not where the thread works, so offering it would claim a
+  capability the thread does not have; the refusal holds the hard line that
+  providers report capabilities honestly and fail closed
+  ([Hard lines](../architecture.md#hard-lines)).
 - **Providers running on the server.** A provider runtime that reports
   `serverPlacement: "supported"` runs a Code turn on the server with no Octant
   installed there (maintainer decisions, 2026-11-19 and 2026-11-20). Built for
@@ -384,10 +405,12 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
     walked from here for a protected file. A worktree Claude Code makes is held
     only when its call names its path, or when it lands inside the Project's
     folder.
-  - The thread gets none of this host's checkout tools, extensions,
-    attachments folder, Browser, Computer or forks. It gets the routine tools
-    that act on this host's records and, where managed tools are supported,
-    `octant_ask_user`. Files a person submits with a written answer travel in
+  - The thread gets none of this host's checkout tools, skills, command
+    connectors, attachments folder, Browser, Computer or forks. It gets the
+    routine tools that act on this host's records, the hosted connectors the
+    turn selected or the Project pins ([Connectors on a server](#threads)),
+    and, where managed tools are supported, `octant_ask_user`; each rides the
+    protocol as Octant's other tools do. Files a person submits with a written answer travel in
     the waiting tool reply over the existing connection. The runtime can
     retain them in its own history on the server. Checkpoints and change
     observation stay off, as for any server thread.
@@ -691,9 +714,11 @@ Octant's window on their own computer. This placement is available in Code Proje
   same access levels and approvals, every command asking again below Full
   access, every command journaled as `shield-remote-commands.ran@1`, and no
   delegation. No tool of this host is offered: no Browser, Computer, side
-  task, Canvas, or extension, and a turn that selects an extension is
-  refused. The routine tools are the exception, since they act only on this
-  host's routine records ([Routines](#routines)). Nothing watches the folder for written files, and the Project's
+  task, Canvas, skill, or connector that runs a program here, and a turn that
+  names one is refused. The routine tools are an exception, since they act
+  only on this host's routine records ([Routines](#routines)), and so are
+  connectors reached over an address, named or pinned, which run from this
+  computer as on a Code thread there ([Threads](#threads)). Nothing watches the folder for written files, and the Project's
   status file and extra folders are not read, since each is a folder of this
   host. A turn that cannot bind (a removed server, a runtime other than the
   Octant Harness) is refused before it starts, and a call that cannot reach
@@ -718,9 +743,10 @@ Octant's window on their own computer. This placement is available in Code Proje
 - **Views.** Settings › Permissions › Servers binds one with **Project kind: Work**.
   The Work sidebar lists it under **On your servers** with its threads; the
   Work composer offers it, with only Octant Harness models choosable and no
-  extension, issue, or terminal session to start from; and its thread view
-  names its server and folder and offers no Browser, extension, image
-  generation, or file mention. Its dock keeps only Side chat, Document,
+  issue or terminal session to start from; and its thread view names its
+  server and folder and offers no Browser, image generation, or file mention.
+  Both composers list only hosted connectors in `@`, the others shown as
+  unavailable. Its dock keeps only Side chat, Document,
   Canvas, Plan, Agents, and Files. Files names the server location and explains
   that it shows names and sizes only. The person's server Project terminal opens
   only from the bound Settings row above; the general dock tools still have no
@@ -817,8 +843,9 @@ Project's connection, under the same levels, approvals, and journal.
   resolved to its real path on the server and refused there before any byte
   travels when it is outside the folder or protected
   ([Threads](#threads)). A listing names only real folders and files, never
-  a link, skips `.git` and `node_modules` as a local listing does, and leaves
-  out protected paths; it keeps the local listing's entry and depth
+  a link, skips `.git` and `node_modules` as a local listing does (the server's
+  `@` listing is not yet built from Git's own view over SSH, as a local
+  Git checkout's is), and leaves out protected paths; it keeps the local listing's entry and depth
   bounds. A file's identity is its real path on the server, and a save is
   refused as a conflict when the file's content changed since it was opened,
   compared by digest. Saving is the person's own action, so it asks no

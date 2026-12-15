@@ -1,4 +1,4 @@
-import { AGENT_PROOF_HEADER } from "@octant/contracts";
+import { AGENT_OAUTH_ROUTES, AGENT_OAUTH_SCOPE, AGENT_PROOF_HEADER } from "@octant/contracts";
 import {
   agentToolList,
   callAgentTool,
@@ -105,13 +105,23 @@ export function createAgentAccessListenerRouteHandler(
         : unauthorized();
     }
 
+    const proof = request.headers.get(AGENT_PROOF_HEADER);
+    const authorization = request.headers.get("authorization");
+    // A client with no credential at all is told where to sign in (RFC 9728).
+    // Every failed credential still gets the same bare `unauthorized`.
+    if (proof === null && authorization === null) {
+      return unauthorized({
+        "www-authenticate": `Bearer resource_metadata="${url.origin}${AGENT_OAUTH_ROUTES.protectedResource}", scope="${AGENT_OAUTH_SCOPE}"`,
+      });
+    }
     const authenticated = options.service.authenticate({
       method: request.method,
       pathWithQuery: `${url.pathname}${url.search}`,
       body: bytes,
-      proof: request.headers.get(AGENT_PROOF_HEADER),
-      authorization: request.headers.get("authorization"),
+      proof,
+      authorization,
       sourceClass,
+      origin: url.origin,
     });
     if (authenticated.kind === "limited") {
       return Response.json(
@@ -316,8 +326,8 @@ function rpc(message: JsonObject): Response {
   return Response.json(message, { status: 200, headers: { "cache-control": "no-store" } });
 }
 
-function unauthorized(): Response {
-  return Response.json({ error: "unauthorized" }, { status: 401 });
+function unauthorized(headers: Readonly<Record<string, string>> = {}): Response {
+  return Response.json({ error: "unauthorized" }, { status: 401, headers });
 }
 
 function result(id: string | number, value: JsonObject): JsonObject {

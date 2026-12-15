@@ -34,6 +34,10 @@ export function assistantTranscript(
     const user = contentById.get(String(turn.userMessageRef.contentId));
     if (user !== undefined)
       messages.push({ role: "user", text: user.body, createdAt: turn.createdAt });
+    // What the person said while the turn ran is theirs too; the surface
+    // briefs on it whether or not the turn went on to finish.
+    for (const steered of turn.steeredMessages ?? [])
+      messages.push({ role: "user", text: steered.body, createdAt: steered.steeredAt });
     // The refs join into a single assistant message, so an unfinished attempt
     // would contribute a whole message the assistant reads as the reply; after
     // a retry it would see the abandoned one and the answer with nothing to

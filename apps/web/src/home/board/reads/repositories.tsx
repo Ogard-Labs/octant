@@ -25,7 +25,7 @@ export function useYourRepositoriesReading(
   const source = sources.repositories;
   const now = useMinuteNow(sources.now);
   const loaded = useLoaded(shared.repositories);
-  const { availability, client, localRepositoryKeys, onClone } = source;
+  const { availability, client, localRepositoryKeys, onClone, onOpenAll } = source;
   return useMemo(() => {
     if (availability.status === "loading") return LOADING;
     if (availability.status === "unavailable") return availability;
@@ -81,8 +81,11 @@ export function useYourRepositoriesReading(
         sentence: result.hasMore
           ? "Your most recent repositories are already on this computer."
           : "All of your repositories are already on this computer.",
+        ...(result.hasMore && onOpenAll !== undefined
+          ? { action: { label: "Browse repositories", onSelect: onOpenAll } }
+          : {}),
       });
     }
     return readyReading(rows);
-  }, [availability, client, loaded, localRepositoryKeys, now, onClone]);
+  }, [availability, client, loaded, localRepositoryKeys, now, onClone, onOpenAll]);
 }

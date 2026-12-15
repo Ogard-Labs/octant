@@ -12,6 +12,7 @@ import { CompactingThread } from "../context/compactionTestSupport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
 import { writeComposerSendKey } from "../composer/composerSendKey";
+import { registerNextWaitingOpener } from "../shell/nextWaitingNavigation";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import type { OctantCommand } from "../palette/commandModel";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
@@ -134,7 +135,7 @@ describe("ChatComposer", () => {
     createObjectURL.mockRestore();
   });
 
-  it("holds a send while the host compacts the session, from Enter and from the button", async () => {
+  it("holds a send while a compaction the person asked for runs, from Enter and from the button", async () => {
     const user = userEvent.setup();
     const onSend = vi.fn(async () => true);
     renderComposer({ draft: "Reply", onSend }, CompactingThread);
@@ -145,6 +146,23 @@ describe("ChatComposer", () => {
     await user.click(screen.getByLabelText("Message"));
     await user.keyboard("{Enter}");
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("sends a message while a rule compacts the session, for the queue to hold until it ends", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => true);
+    renderComposer({ draft: "Reply", onSend }, ({ children }) => (
+      <CompactingThread cause={{ kind: "idle", idleMinutes: 45, thresholdMinutes: 30 }}>
+        {children}
+      </CompactingThread>
+    ));
+
+    const send = screen.getByRole("button", { name: "Send message" });
+    expect(send).toBeEnabled();
+    expect(send).not.toHaveAccessibleDescription("Compacting session");
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledWith("Reply");
   });
 
   it("offers dictation in the composer's box only when transcription is ready, and appends the words to the draft", async () => {
@@ -309,6 +327,55 @@ describe("ChatComposer", () => {
     expect(onSend).toHaveBeenCalledWith("Reply");
   });
 
+  describe("send and go to the next thread that needs you", () => {
+    const pressSendAndNext = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByLabelText("Message"));
+      await user.keyboard("{Meta>}{Alt>}{Enter}{/Alt}{/Meta}");
+    };
+
+    it("sends, and opens the next waiting thread once the host accepts the send", async () => {
+      const user = userEvent.setup();
+      const open = vi.fn(() => true);
+      const unregister = registerNextWaitingOpener(open);
+      const onSend = vi.fn(async () => true);
+      renderComposer({ draft: "Reply", onSend });
+
+      await pressSendAndNext(user);
+
+      expect(onSend).toHaveBeenCalledWith("Reply");
+      await waitFor(() => expect(open).toHaveBeenCalledOnce());
+      unregister();
+    });
+
+    it("keeps the person in the thread, with the draft and the refusal shown, when the host refuses the send", async () => {
+      const user = userEvent.setup();
+      const open = vi.fn(() => true);
+      const unregister = registerNextWaitingOpener(open);
+      const onSend = vi.fn(async () => false);
+      renderComposer({ draft: "Reply", onSend });
+
+      await pressSendAndNext(user);
+
+      expect(
+        await screen.findByText("Message could not be sent. Your draft is still here; try again."),
+      ).toBeInTheDocument();
+      expect(open).not.toHaveBeenCalled();
+      unregister();
+    });
+
+    it("sends and stays when no other thread waits", async () => {
+      const user = userEvent.setup();
+      const unregister = registerNextWaitingOpener(() => false);
+      const onSend = vi.fn(async () => true);
+      renderComposer({ draft: "Reply", onSend });
+
+      await pressSendAndNext(user);
+
+      expect(onSend).toHaveBeenCalledOnce();
+      unregister();
+    });
+  });
+
   it("with ⌘↩ always, Enter sends nothing and ⌘↩ sends", async () => {
     writeComposerSendKey("mod-enter");
     const user = userEvent.setup();
@@ -376,6 +443,25 @@ describe("ChatComposer", () => {
       "Response is streaming. Sending adds your message to the queue.",
     );
     expect(document.querySelector(".chat-composer--running")).not.toBeNull();
+  });
+
+  it("tells assistive technology what Send does while a turn runs, as the send button does", () => {
+    const { unmount } = renderComposer({
+      isSending: true,
+      onStop: vi.fn(),
+      whileTurnRuns: "steer",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Response is streaming. Sending puts your message into the running turn.",
+    );
+    expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeVisible();
+    unmount();
+
+    renderComposer({ isSending: true, onStop: vi.fn(), whileTurnRuns: "queue" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Response is streaming. Sending queues your message for the next turn.",
+    );
+    expect(screen.getByRole("button", { name: "Queue for the next turn" })).toBeVisible();
   });
 
   it("says why Send is held in the prompt's description when no turn is running", () => {

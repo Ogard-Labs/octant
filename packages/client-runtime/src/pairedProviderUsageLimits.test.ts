@@ -172,6 +172,44 @@ describe("paired-computer limits", () => {
     });
   });
 
+  it("shows linked readings without a membership and never revives stale rows after a refusal", async () => {
+    let online = true;
+    let refused = false;
+    const read = createPairedProviderUsageLimits({
+      registry: { list: async () => [paired] },
+      transports: {
+        get: () => undefined,
+        remoteTransportFor: () =>
+          online
+            ? {
+                hostId: String(paired.hostId),
+                authenticatedFetch: async ({ path }) =>
+                  Response.json(path === "/api/provider-usage-limits" ? snapshot : catalog),
+              }
+            : undefined,
+      },
+      readHubMembersUsage: async () => [
+        {
+          memberId: String(paired.hostId),
+          name: paired.displayName,
+          through: "direct",
+          freshness: refused ? "refused" : "ready",
+          limits: snapshot,
+          providers: [{ id, displayName: "Personal", driverKind: "codex" }],
+        },
+      ],
+    });
+    expect((await read())[0]?.accounts).toHaveLength(1);
+    online = false;
+    expect(await read()).toMatchObject([
+      { through: "direct", freshness: "ready", accounts: [{ stale: false }] },
+    ]);
+    refused = true;
+    expect(await read()).toMatchObject([
+      { through: "direct", freshness: "unauthorized", accounts: [] },
+    ]);
+  });
+
   it("keeps an offline computer’s last reading and drops it when access is refused or the pairing changes", async () => {
     let registration = paired;
     let status = 200;

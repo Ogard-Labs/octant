@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal, resolveLocalWindowPrincipal } from "./clientPrincipal";
 import type { HubGrant } from "@octant/contracts";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore, WINDOW_AUTHORITY_TTL_MS } from "./windowAuthorityStore";
 import {
@@ -159,6 +160,50 @@ describe("Code routes", () => {
     expect(readLineAttribution).not.toHaveBeenCalled();
   });
 
+  it("adds the host person's read position to Code bootstrap activity for their own window and gives a hub guest neither field", async () => {
+    const threadId = "00000000-0000-4000-8000-000000000321";
+    const bootstrap = vi.fn(async () => ({
+      settings: settings(),
+      threads: [],
+      checkouts: [],
+      activity: [{ threadId, lastSequence: 9 }],
+    }));
+    const route = routeFixture(
+      { bootstrap },
+      undefined,
+      undefined,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      () => new Map([[threadId, { readThrough: 5, markedUnread: true }]]),
+    );
+
+    const own = await route(request("/api/code/bootstrap"));
+    expect(await own?.json()).toMatchObject({
+      activity: [{ threadId, lastSequence: 9, readThrough: 5, markedUnread: true }],
+    });
+
+    const guest = request("/api/code/bootstrap");
+    bindPrincipalRouteContext(guest, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: "00000000-0000-4000-8000-000000000322" as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        admittedBy: "hub-roster",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000323" as never,
+      }),
+      scopeId: "00000000-0000-4000-8000-000000000322" as never,
+      abortSignal: new AbortController().signal,
+    });
+    const refused = await (await route(guest))?.json();
+    expect(refused.activity[0]).not.toHaveProperty("readThrough");
+    expect(refused.activity[0]).not.toHaveProperty("markedUnread");
+  });
+
   it("passes only the authenticated window identity to bootstrap", async () => {
     const bootstrap = vi.fn(async () => ({ settings: settings(), threads: [], checkouts: [] }));
     const route = routeFixture({ bootstrap });
@@ -167,6 +212,39 @@ describe("Code routes", () => {
 
     expect(response?.status).toBe(200);
     expect(bootstrap).toHaveBeenCalledWith(windowId);
+  });
+
+  it("answers Code settings to a window and a paired device without the thread list, and refuses a query", async () => {
+    const readSettings = vi.fn(() => settings());
+    const bootstrap = vi.fn();
+    const route = routeFixture({ settings: readSettings, bootstrap });
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    const remote = request("/api/code/settings");
+    bindPrincipalRouteContext(remote, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000916" as never,
+      }),
+      scopeId: deviceId as never,
+      abortSignal: new AbortController().signal,
+    });
+
+    for (const asked of [request("/api/code/settings"), remote]) {
+      const response = await route(asked);
+      expect(response?.status).toBe(200);
+      expect(await response?.json()).toEqual(settings());
+    }
+    expect((await route(request("/api/code/settings?include=threads")))?.status).toBe(400);
+    expect((await route(new Request("http://127.0.0.1/api/code/settings")))?.status).toBe(401);
+    expect(readSettings).toHaveBeenCalledTimes(2);
+    expect(bootstrap).not.toHaveBeenCalled();
   });
 
   it("passes only the authenticated window identity to navigation", async () => {
@@ -179,6 +257,32 @@ describe("Code routes", () => {
     expect(response?.status).toBe(200);
     expect(navigation).toHaveBeenCalledWith(windowId);
     expect(bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("pages archived threads through the archive read and refuses a limit above 100 or a stray query", async () => {
+    const archivedThreads = vi.fn(async () => ({ threads: [thread], nextCursor: "next" }));
+    const route = routeFixture({ archivedThreads });
+
+    const page = await route(request("/api/code/archived?limit=100&before=cursor-1"));
+    const defaulted = await route(request("/api/code/archived"));
+
+    expect(page?.status).toBe(200);
+    expect(await page?.json()).toMatchObject({ nextCursor: "next" });
+    expect(archivedThreads).toHaveBeenNthCalledWith(1, windowId, {
+      limit: 100,
+      before: "cursor-1",
+    });
+    expect(defaulted?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenNthCalledWith(2, windowId, { limit: 50 });
+    for (const refused of [
+      "/api/code/archived?limit=101",
+      "/api/code/archived?limit=0",
+      "/api/code/archived?limit=x",
+      "/api/code/archived?extra=1",
+    ]) {
+      expect((await route(request(refused)))?.status).toBe(400);
+    }
+    expect(archivedThreads).toHaveBeenCalledTimes(2);
   });
 
   it("answers branches-to-push only for an authenticated local window and refuses remote, paired, and agent callers", async () => {
@@ -3062,6 +3166,49 @@ describe("Code routes", () => {
     expect((await routeFixture({})(request(`${path}?limit=20`)))?.status).toBe(503);
   });
 
+  it("reads a turn's steps a page at a time, refuses a foreign operation as stale, and rejects a loose query", async () => {
+    const steps = {
+      steps: [
+        {
+          kind: "tool" as const,
+          toolCallId: "10000000-0000-4000-8000-0000000000c1",
+          toolName: "Read",
+          state: "completed" as const,
+        },
+      ],
+      nextCursor: 1,
+      truncated: false,
+    };
+    const foreign = "10000000-0000-4000-8000-0000000000aa";
+    const turnSteps = vi.fn(async (_windowId: unknown, _threadId: unknown, operation: unknown) =>
+      operation === foreign
+        ? ({ status: "not-found" } as const)
+        : ({ status: "ok", steps } as const),
+    );
+    const route = routeFixture({ turnSteps });
+    const path = `/api/code/threads/${threadId}/operations/${operationId}/steps`;
+
+    const response = await route(request(`${path}?after=256&limit=10`));
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+    await expect(response?.json()).resolves.toEqual(steps);
+    expect(turnSteps).toHaveBeenCalledWith(windowId, threadId, operationId, {
+      after: 256,
+      limit: 10,
+    });
+
+    const stale = await route(request(`/api/code/threads/${threadId}/operations/${foreign}/steps`));
+    expect(stale?.status).toBe(409);
+    await expect(stale?.json()).resolves.toMatchObject({ category: "stale" });
+
+    turnSteps.mockClear();
+    for (const query of ["?limit=0", "?limit=257", "?after=-1", "?after=1&after=2", "?cursor=1"]) {
+      expect((await route(request(`${path}${query}`)))?.status, query).toBe(400);
+    }
+    expect(turnSteps).not.toHaveBeenCalled();
+    expect((await routeFixture({})(request(path)))?.status).toBe(503);
+  });
+
   it("rejects cursor gaps and overlong replay lines instead of skipping them", async () => {
     const gapRoute = routeFixture({
       subscribe: vi.fn(async function* () {
@@ -5221,6 +5368,7 @@ function routeFixture(
   },
   debug?: Readonly<Record<"configurations" | "approve" | "start" | "session", unknown>>,
   authority?: { readonly store: WindowAuthorityStore; readonly now: () => number },
+  readPositions?: (mode: string) => ReadonlyMap<string, ThreadReadState>,
 ) {
   const store = authority?.store ?? new WindowAuthorityStore();
   if (authority === undefined) store.register({ windowId, capability, now: 0 });
@@ -5237,6 +5385,7 @@ function routeFixture(
   const service = {
     bootstrap: vi.fn(async () => ({ settings: settings(), threads: [], checkouts: [] })),
     navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
+    archivedThreads: vi.fn(async () => ({ threads: [] })),
     read: vi.fn(() => ({ thread, checkout, lastSequence: 0 })),
     execute: vi.fn(),
     executeOperation: vi.fn(),
@@ -5264,5 +5413,6 @@ function routeFixture(
     ...(projectTerminals === undefined ? {} : { projectTerminals: projectTerminals as never }),
     ...(language === undefined ? {} : { language: language as never }),
     ...(debug === undefined ? {} : { debug: debug as never }),
+    ...(readPositions === undefined ? {} : { readPositions: readPositions as never }),
   });
 }

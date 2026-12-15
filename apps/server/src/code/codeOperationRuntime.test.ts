@@ -1,3 +1,5 @@
+import { PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
+import { OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
 import { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { ThreadPlanAggregate } from "@octant/domain";
@@ -81,6 +83,7 @@ import {
   decodeDesktopLeaseId,
   decodeProjectId,
   decodeProviderInstanceId,
+  type ProviderInstance,
   decodeProviderModelId,
   decodeProviderSessionId,
   decodeCodeNativeSessionId,
@@ -113,6 +116,8 @@ import type {
   ProviderSessionForkRequest,
   ProviderSessionStart,
   ProviderInPlaceLevelChange,
+  ProviderAcquireInput,
+  ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { COMPUTER_TOOL_HOST_LINE, computerUseSelection } from "@octant/plugin-host/computer-use";
@@ -247,6 +252,79 @@ afterEach(() => {
 });
 
 describe("CodeOperationRuntime", () => {
+  it("keeps source conversation evidence readable during a move and checks Project access on each read", async () => {
+    const fixture = runtimeFixture({});
+    try {
+      const operation = operationId(40);
+      const prompt = storedEvidence(40, "Implement this.");
+      fixture.appendOperationEvent({
+        threadId,
+        operationId: operation,
+        expectedCursor: 0,
+        event: decodeCodeOperationEvent({
+          kind: "conversation-turn-started",
+          providerInstanceId: thread().providerInstanceId,
+          modelId: thread().modelId,
+          sessionId,
+          prompt,
+          checkoutId,
+        }),
+      });
+      fixture.appendOperationEvent({
+        threadId,
+        operationId: operation,
+        expectedCursor: 1,
+        event: decodeCodeOperationEvent({ kind: "operation-state", state: "completed" }),
+      });
+      fixture.journal.append({
+        aggregate: { aggregateType: OUTGOING_MOVE, aggregateId: threadId },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "thread.personal-move@1",
+            eventVersion: 1,
+            actor,
+            correlationId: randomUUID(),
+            occurredAt: now,
+            payload: {
+              phase: "preparing",
+              move: {
+                sendVersion: 1,
+                receiveVersion: 1,
+                threadId,
+                source: randomUUID(),
+                destination: randomUUID(),
+                moveId: randomUUID(),
+                provider: randomUUID(),
+                model: "model-a",
+                revision: 1,
+                digest: "d".repeat(64),
+              },
+            },
+          },
+        ],
+      });
+      const read = () =>
+        fixture.runtime.readEvidence(windowId, threadId, operation, prompt.contentId);
+      const batch = () =>
+        fixture.runtime.readEvidenceBatch?.(windowId, {
+          threadId,
+          items: [{ operationId: operation, contentId: prompt.contentId }],
+        });
+      expect(new TextDecoder().decode((await read()).bytes)).toBe("Implement this.");
+      expect(await batch()).toMatchObject({ items: [{ text: "Implement this." }] });
+      expect(
+        await fixture.runtime.readEvidenceForHostExport?.(threadId, operation, prompt.contentId),
+      ).toMatchObject({ digest: prompt.digest });
+      fixture.access.mockResolvedValue(false);
+      await expect(read()).rejects.toThrow();
+      await expect(batch()).rejects.toThrow();
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("refuses a Windows Strict terminal before it can start", async () => {
     const fixture = runtimeFixture({});
     fixture.setThread(decodeCodeThread({ ...thread(), strict: true }));
@@ -2205,6 +2283,47 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("holds the first message when the moved checkout changes during credential preparation", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    let changed = false;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+      inspectMovedTurn: async () => (changed ? undefined : () => true),
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        resolve: async () => {
+          changed = true;
+          return "credential-value";
+        },
+      },
+    });
+    try {
+      const command = {
+        kind: "start-provider-turn",
+        operationId: operationId(13),
+        threadId,
+        checkoutId,
+        sessionId: operationId(13),
+        prompt: fixture.prompt,
+        typedByPerson: true,
+        expectedFirstTurn: { threadVersion: 1 },
+      } as const;
+      const outcome = await fixture.runtime.execute(windowId, command, {
+        initiator: "user",
+        typedByPerson: true,
+        admissionCurrent: () => true,
+      });
+      expect(changed).toBe(true);
+      expect(outcome).toMatchObject({ admission: "refused" });
+      expect(connection.send).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("keeps feedback images pending through refused credentials and sends them once on retry", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -3052,6 +3171,74 @@ describe("CodeOperationRuntime", () => {
       );
       await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalledOnce());
       expect(execute).toHaveBeenCalledOnce();
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("offers a server Project's turn its hosted connector beside the server's tools, and runs the call from this computer", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const starts: Array<ProviderSessionStart> = [];
+    const connection = providerConnection(queue, starts);
+    const connectorCall = vi.fn(async () => ({ result: "framed notes" }));
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      holdsServerThread: () => true,
+      serverCodeTurn: () => ({
+        status: "bound",
+        tools: {
+          definitions: [
+            { name: "read", description: "Read a file.", inputSchema: { type: "object" } },
+          ],
+          execute: async () => ({ result: {} }),
+        },
+      }),
+      resolveSelectedExtensions: async () => ({
+        kind: "resolved",
+        context: [],
+        tools: {
+          definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+          execute: connectorCall,
+        },
+      }),
+    });
+    try {
+      fixture.bindCheckoutToRemoteFolder();
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(1465),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        extensionSelections: [
+          {
+            kind: "plugin",
+            extensionId: "94000000-0000-4000-8000-000000000011",
+            packageId: "94000000-0000-4000-8000-000000000012",
+            componentId: "notes-server",
+            packageVersion: "1.0.0",
+            packageDigest: `sha256:${"a".repeat(64)}`,
+            catalogEpoch: `sha256:${"b".repeat(64)}`,
+            origin: { kind: "draft", reference: "notes" },
+          },
+        ] as never,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(1));
+      expect(starts.at(-1)?.tools?.map((tool) => tool.name)).toEqual(["read", "notes_search"]);
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "server-notes-1",
+            toolName: "notes_search",
+            inputJson: "{}",
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalledOnce());
+      expect(connectorCall).toHaveBeenCalledOnce();
     } finally {
       fixture.close();
     }
@@ -4124,6 +4311,54 @@ describe("CodeOperationRuntime", () => {
     } finally {
       fixture.close();
     }
+  });
+
+  it("starts a new kept session when the thread's runtime scratch changes", async () => {
+    const turn = async (scratch: ProviderRuntimeScratch) => {
+      const provider = providerConnection(
+        Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()),
+        [],
+      );
+      const acquired: Array<ProviderAcquireInput> = [];
+      const keys: Array<string> = [];
+      const fixture = runtimeFixture({
+        provider: {
+          acquire: (input: ProviderAcquireInput) => {
+            acquired.push(input);
+            return Effect.succeed(provider);
+          },
+        } as unknown as ProviderDriver,
+        runtimeScratch: { forLaunch: async () => scratch },
+        outlivingSessions: {
+          acquire: (_key, acquiredFor, open) => {
+            keys.push(acquiredFor);
+            return open as never;
+          },
+          stopThread: async () => false,
+        },
+      });
+      try {
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: operationId(77),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        });
+        await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce());
+        expect(acquired[0]?.runtimeScratch).toEqual(scratch);
+        return keys[0];
+      } finally {
+        fixture.close();
+      }
+    };
+
+    const kept = await turn({ kind: "thread", folder: "/octant-data/runtime-scratch/thread" });
+    const marked = await turn({ kind: "launch" });
+
+    expect(kept).toBeDefined();
+    expect(marked).not.toEqual(kept);
   });
 
   it("tells the model to deliver kept work as a Canvas only when Code offers the Canvas tool", async () => {
@@ -9038,12 +9273,15 @@ describe("CodeOperationRuntime", () => {
         readonly nativeSessionId: string;
         readonly lastModified: number;
         readonly title?: string;
+        readonly sizeBytes?: number;
       }>;
       readonly adopt?: NonNullable<ProviderDriver["nativeSessions"]>["adopt"];
       readonly held?: Set<string>;
       /** A driver whose own pages these are, in place of paging `listed`. */
       readonly page?: NonNullable<ProviderDriver["nativeSessions"]>["list"];
       readonly archiveFails?: true;
+      /** First run's import: the Project is read from its own folder, with no asking thread. */
+      readonly firstRun?: { readonly withModel: boolean };
     }) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const held = input.held ?? new Set<string>();
@@ -9108,6 +9346,7 @@ describe("CodeOperationRuntime", () => {
           return { status: "started" as const, thread: next };
         },
       );
+      const firstRun = input.firstRun;
       const fixture = runtimeFixture({
         provider,
         recordExternalContentIngestion,
@@ -9116,6 +9355,46 @@ describe("CodeOperationRuntime", () => {
           archived.push(String(next.id));
           if (input.archiveFails === true) throw new Error("The journal refused the archive.");
         },
+        ...(firstRun === undefined
+          ? {}
+          : {
+              readProject: () =>
+                decodeProject({
+                  id: thread().projectId,
+                  type: "code",
+                  name: "Project",
+                  lifecycle: "active",
+                  pinned: false,
+                  rank: "0/1",
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                  binding: { canonicalRoot: "/private/exact" },
+                  bindingHistory: [
+                    {
+                      revisionId: thread().bindingRevisionId,
+                      revision: 1,
+                      currentBinding: { canonicalRoot: "/private/exact" },
+                      actor: { kind: "local-user", actorId: windowId },
+                      changedAt: now,
+                    },
+                  ],
+                  codeAccessPersistence: "current-session",
+                }),
+              firstRunSessionAccounts: () => [
+                {
+                  instance: {
+                    id: thread().providerInstanceId,
+                    displayName: "Codex",
+                    driverKind: "codex",
+                    enabled: true,
+                  } as ProviderInstance,
+                  nativeSessions: { list, adopt },
+                  modelId: firstRun.withModel ? thread().modelId : undefined,
+                  holdsSession: async (nativeSessionId) => held.has(nativeSessionId),
+                },
+              ],
+            }),
       });
       addThread = (next) => fixture.setOtherThread(next);
       return {
@@ -9165,6 +9444,170 @@ describe("CodeOperationRuntime", () => {
       } finally {
         imported.fixture.close();
       }
+    });
+
+    describe("from first run, with no asking thread", () => {
+      const first = decodeCodeNativeSessionId("outside-session-1");
+      const second = decodeCodeNativeSessionId("outside-session-2");
+      const third = decodeCodeNativeSessionId("outside-session-3");
+      const old = decodeCodeNativeSessionId("outside-session-old");
+      const day = 24 * 60 * 60 * 1_000;
+      const request = (ids: ReadonlyArray<typeof first>) => ({
+        kind: "import-first-run-sessions" as const,
+        projectId: thread().projectId,
+        providerInstanceId: thread().providerInstanceId,
+        nativeSessionIds: ids as unknown as [typeof first, ...Array<typeof first>],
+      });
+
+      it("imports each ticked session as its own thread of the Project and reports each one", async () => {
+        const imported = importFixture({
+          listed: [
+            { nativeSessionId: first, lastModified: 30, title: "Login" },
+            { nativeSessionId: second, lastModified: 20, title: "Billing" },
+            { nativeSessionId: third, lastModified: 10, title: "Not ticked" },
+          ],
+          firstRun: { withModel: true },
+        });
+        try {
+          const answer = await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+            windowId,
+            request([first, second]),
+          );
+          expect(answer).toMatchObject({
+            kind: "first-run-sessions-imported",
+            results: [
+              { kind: "code-native-session-imported", nativeSessionId: first },
+              { kind: "code-native-session-imported", nativeSessionId: second },
+            ],
+          });
+          expect(imported.created.map((made) => made.title)).toEqual(["Login", "Billing"]);
+          expect(imported.startProjectThread).toHaveBeenCalledWith(windowId, {
+            projectId: thread().projectId,
+            title: "Login",
+            model: { providerInstanceId: thread().providerInstanceId, modelId: thread().modelId },
+          });
+          expect(imported.archived).toEqual([]);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
+      it("refuses an id the host did not list for the Project and account, and starts no thread for it", async () => {
+        const imported = importFixture({
+          listed: [{ nativeSessionId: first, lastModified: 30 }],
+          firstRun: { withModel: true },
+        });
+        try {
+          const answer = await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+            windowId,
+            request([third, first]),
+          );
+          expect(answer).toMatchObject({
+            kind: "first-run-sessions-imported",
+            results: [
+              { kind: "code-native-session-refused" },
+              { kind: "code-native-session-imported", nativeSessionId: first },
+            ],
+          });
+          expect(imported.created).toHaveLength(1);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
+      it("skips a session a thread came to hold after the person's listing instead of refusing it", async () => {
+        const held = new Set<string>([second]);
+        const imported = importFixture({
+          listed: [
+            { nativeSessionId: first, lastModified: 30 },
+            { nativeSessionId: second, lastModified: 20 },
+          ],
+          held,
+          firstRun: { withModel: true },
+        });
+        try {
+          const answer = await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+            windowId,
+            request([second, first]),
+          );
+          expect(answer).toMatchObject({
+            kind: "first-run-sessions-imported",
+            results: [
+              { kind: "code-native-session-skipped", nativeSessionId: second },
+              { kind: "code-native-session-imported", nativeSessionId: first },
+            ],
+          });
+          expect(imported.created).toHaveLength(1);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
+      it("refuses an account that has no model to start threads with before reading its sessions", async () => {
+        const imported = importFixture({
+          listed: [{ nativeSessionId: first, lastModified: 30 }],
+          firstRun: { withModel: false },
+        });
+        try {
+          imported.list.mockClear();
+          expect(
+            await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+              windowId,
+              request([first]),
+            ),
+          ).toMatchObject({ kind: "first-run-sessions-refused" });
+          expect(imported.list).not.toHaveBeenCalled();
+          expect(imported.created).toHaveLength(0);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
+      it("lists only the sessions inside the chosen time range and leaves out held ones", async () => {
+        const at = Date.parse(now);
+        const held = new Set<string>([second]);
+        const imported = importFixture({
+          listed: [
+            {
+              nativeSessionId: first,
+              lastModified: at - 2 * day,
+              title: "Login",
+              sizeBytes: 4096,
+            },
+            { nativeSessionId: second, lastModified: at - 3 * day },
+            { nativeSessionId: old, lastModified: at - 40 * day, title: "Old" },
+          ],
+          held,
+          firstRun: { withModel: true },
+        });
+        try {
+          const firstRun = imported.fixture.runtime.nativeSessions!.firstRun!;
+          const scope = {
+            kind: "list-first-run-sessions" as const,
+            projectIds: [thread().projectId] as const,
+          };
+          const month = await firstRun.list(windowId, { ...scope, withinDays: 30 });
+          expect(month).toMatchObject({
+            kind: "first-run-sessions-listed",
+            accounts: [{ providerInstanceId: thread().providerInstanceId }],
+            projects: [{ projectId: thread().projectId }],
+          });
+          const monthSessions =
+            month.kind === "first-run-sessions-listed" ? month.projects[0]?.sessions : [];
+          expect(monthSessions?.map((session) => session.nativeSessionId)).toEqual([first]);
+          expect(monthSessions?.[0]?.sizeBytes).toBe(4096);
+          const all = await firstRun.list(windowId, scope);
+          const allSessions =
+            all.kind === "first-run-sessions-listed" ? all.projects[0]?.sessions : [];
+          expect(allSessions?.map((session) => session.nativeSessionId)).toEqual([first, old]);
+          const week = await firstRun.list(windowId, { ...scope, withinDays: 7 });
+          expect(
+            week.kind === "first-run-sessions-listed" ? week.projects[0]?.sessions : [],
+          ).toHaveLength(1);
+        } finally {
+          imported.fixture.close();
+        }
+      });
     });
 
     it("names an imported thread after the session's own title, or a host-made one when it has none", async () => {
@@ -13804,6 +14247,7 @@ describe("CodeOperationRuntime", () => {
         service: {
           bootstrap: unused,
           navigation: unused,
+          settings: unused,
           read: unused,
           execute: unused,
           subscribe: unused,
@@ -17242,6 +17686,7 @@ function runtimeFixture(options: {
   canvas?: Parameters<typeof createCodeOperationRuntime>[0]["canvas"];
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
   projectMemoryEntries?: Parameters<typeof createCodeOperationRuntime>[0]["projectMemoryEntries"];
+  inspectMovedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["inspectMovedTurn"];
   restartCutOffNotes?: Parameters<typeof createCodeOperationRuntime>[0]["restartCutOffNotes"];
   recordDeclineReason?: Parameters<typeof createCodeOperationRuntime>[0]["recordDeclineReason"];
   octantInstructionBlocks?: Parameters<
@@ -17328,6 +17773,8 @@ function runtimeFixture(options: {
     input: Parameters<GitObservationPort["readDiff"]>[0],
   ) => Promise<GitScopedDiffResult>;
   gitTreeDiff?: GitObservationPort["readTreeDiff"];
+  /** Commits that came in during the turn. Setting it gives the starting capture a HEAD. */
+  gitIncoming?: GitObservationPort["readIncoming"];
   liveGit?: { readonly observation: GitObservationPort; readonly mutation: GitMutationPort };
   /**
    * What differs between a turn's starting capture and the checkout when it
@@ -17370,6 +17817,7 @@ function runtimeFixture(options: {
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
   onPlanApproved?: Parameters<typeof createCodeOperationRuntime>[0]["onPlanApproved"];
   outlivingSessions?: Parameters<typeof createCodeOperationRuntime>[0]["outlivingSessions"];
+  runtimeScratch?: Parameters<typeof createCodeOperationRuntime>[0]["runtimeScratch"];
   readonly resolveProviderDriver?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveProviderDriver"];
@@ -17378,6 +17826,9 @@ function runtimeFixture(options: {
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
   readProject?: Parameters<typeof createCodeOperationRuntime>[0]["readProject"];
+  firstRunSessionAccounts?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["firstRunSessionAccounts"];
   compactionRunning?: (threadId: CodeThreadId) => boolean;
   sessionCompactions?: Parameters<typeof createCodeOperationRuntime>[0]["sessionCompactions"];
   spendCeiling?: Parameters<typeof createCodeOperationRuntime>[0]["spendCeiling"];
@@ -17442,6 +17893,7 @@ function runtimeFixture(options: {
         options.onFeedbackDelivered?.();
     },
     registry: new EventRegistry()
+      .register("thread.personal-move@1", 1, PersonalMoveRecord)
       .register(CODE_OPERATION_EVENT_RECORDED, 1, CodeOperationEventFrame)
       .register(CODE_RUNTIME_WORK_UPDATED, 1, CodeRuntimeWorkUpdated)
       .register("code.review-finding-updated@1", 1, CodeReviewFindingUpdated)
@@ -17648,6 +18100,7 @@ function runtimeFixture(options: {
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
+    ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options.verifyModelToolsOnFirstUse === undefined
       ? {}
       : { verifyModelToolsOnFirstUse: options.verifyModelToolsOnFirstUse }),
@@ -17789,6 +18242,9 @@ function runtimeFixture(options: {
     ...(options.recordDeclineReason === undefined
       ? {}
       : { recordDeclineReason: options.recordDeclineReason }),
+    ...(options.inspectMovedTurn === undefined
+      ? {}
+      : { inspectMovedTurn: options.inspectMovedTurn }),
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),
@@ -17931,6 +18387,9 @@ function runtimeFixture(options: {
       ? {}
       : { readProjectExtraFolders: options.readProjectExtraFolders }),
     ...(options.readProject === undefined ? {} : { readProject: options.readProject }),
+    ...(options.firstRunSessionAccounts === undefined
+      ? {}
+      : { firstRunSessionAccounts: options.firstRunSessionAccounts }),
     ...(options.isProviderModelAllowed === undefined
       ? {}
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
@@ -17994,6 +18453,7 @@ function runtimeFixture(options: {
         : { branchWorktree: options.gitBranchWorktree }),
       ...(options.gitReadDiff === undefined ? {} : { readDiff: options.gitReadDiff }),
       ...(options.gitTreeDiff === undefined ? {} : { readTreeDiff: options.gitTreeDiff }),
+      ...(options.gitIncoming === undefined ? {} : { readIncoming: options.gitIncoming }),
       ...(options.gitTreeChanges === undefined
         ? {}
         : {
@@ -18018,7 +18478,11 @@ function runtimeFixture(options: {
           ? { status: "failed" as const }
           : {
               status: "captured" as const,
-              snapshot: { worktree: "d".repeat(40), index: "e".repeat(40) },
+              snapshot: {
+                worktree: "d".repeat(40),
+                index: "e".repeat(40),
+                ...(options.gitIncoming === undefined ? {} : { head: "a".repeat(40) }),
+              },
               anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",
             };
       },
@@ -23204,6 +23668,57 @@ it.each([
   },
 );
 
+it.each([
+  { excluded: true, label: "Leaves out 2 commits pulled in during this turn." },
+  { excluded: false, label: "Includes 2 commits pulled in during this turn." },
+])("labels a turn review that $label", async ({ excluded, label }) => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const readIncoming = vi.fn(async () => ({
+    status: "found" as const,
+    head: "9".repeat(40),
+    commits: 2,
+    exclude: new Set(excluded ? ["incoming.txt"] : []),
+  }));
+  const f = runtimeFixture({
+    provider: providerDriver(connection),
+    gitObservation: readyGitObservation([]),
+    gitTreeChanges: [{ path: "src/app.ts", insertions: 1, deletions: 1, binary: false }],
+    gitTreeDiff: async () => ({
+      status: "ready" as const,
+      paths: ["src/app.ts"],
+      diff: { text: "diff --git a/src/app.ts b/src/app.ts\n", byteLength: 36, truncated: false },
+    }),
+    gitIncoming: readIncoming,
+  });
+  try {
+    await f.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operationId(1600),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: f.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed", sequence: 1 })));
+    await vi.waitFor(
+      () => expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+      { timeout: 3_000 },
+    );
+    const preview = f.conversation().turns[0]?.reviewPreview;
+    expect(readIncoming).toHaveBeenCalledWith(
+      expect.objectContaining({ startHead: "a".repeat(40) }),
+      expect.anything(),
+    );
+    expect(preview?.capture?.incoming).toEqual({ head: "9".repeat(40), commits: 2, excluded });
+    expect(preview?.explanation).toContain(label);
+  } finally {
+    await f.runtime.close();
+    f.close();
+  }
+});
+
 it("captures typed edit bursts during a running turn, never on text or metadata polls, then retains the final version", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);
@@ -24091,6 +24606,7 @@ it.each(
         {
           bootstrap: unused,
           navigation: unused,
+          settings: unused,
           read: unused,
           execute: unused,
           subscribe: async function* () {},

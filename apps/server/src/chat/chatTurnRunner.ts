@@ -81,7 +81,7 @@ import {
   turnRuntimeEventBudget,
 } from "@octant/domain";
 import { answerChatTurnQuestion, transitionChatAttempt } from "@octant/domain/chat-policy";
-import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ProviderDriver, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { Cause, Deferred, Effect, Fiber, Option, Schema, Scope, Stream } from "effect";
 import type { ContextHarnessService } from "../context/contextHarnessService";
 import { TurnCompactions } from "../context/automaticCompaction";
@@ -119,6 +119,10 @@ import {
   STREAMED_OUTPUT_TRUNCATION_MARKER,
 } from "../providers/turnBudget";
 import type { ResearchRouteDecision, ResearchRouter } from "./research/researchRouter";
+import {
+  backgroundSummarySpend,
+  type RecordBackgroundSummaryUsage,
+} from "../context/backgroundSummarySpend";
 
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
@@ -325,6 +329,7 @@ export interface ChatTurnRunnerOptions {
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: RecordBackgroundSummaryUsage;
   };
   /**
    * The notes connector apps left for the model in a thread, framed as
@@ -410,6 +415,8 @@ export interface ChatTurnRunnerInput {
   readonly prompt: string;
   readonly context?: ReadonlyArray<ProviderContextBlock>;
   readonly scratchRoot: string;
+  /** Where the thread's runtime keeps its own scratch. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   readonly driver: ProviderDriver;
   readonly providerInstanceId: ProviderInstanceId;
   readonly serviceLimits: ProviderServiceLimits;
@@ -744,6 +751,9 @@ export class ChatTurnRunner {
               : {
                   steps: currentAttempt.toolSteps,
                   truncated: currentAttempt.toolStepsTruncated === true,
+                  ...(currentAttempt.toolStepsSkipped === undefined
+                    ? {}
+                    : { skipped: currentAttempt.toolStepsSkipped }),
                 };
           const after = fold(before);
           if (after === undefined || after === before) return;
@@ -751,10 +761,16 @@ export class ChatTurnRunner {
             ...currentAttempt,
             toolSteps: after.steps,
             ...(after.truncated ? { toolStepsTruncated: true } : {}),
+            ...(after.skipped === undefined ? {} : { toolStepsSkipped: after.skipped }),
             updatedAt: updatedAt(),
           };
+          const changed = changedThreadToolStep(before, after);
+          // A call past the limit only raises the skipped count. Journaling each
+          // one would write a record per call of a 300-call turn; the count rides
+          // on the next whole attempt that is journaled, so it is still kept.
+          if (changed === undefined && after.truncated === (before?.truncated === true)) return;
           if (input.persistToolStep === undefined) yield* input.persistAttempt(currentAttempt);
-          else yield* input.persistToolStep(currentAttempt, changedThreadToolStep(before, after));
+          else yield* input.persistToolStep(currentAttempt, changed);
         });
       // The row of a call whose result brought outside content carries the
       // Watcher's tag, with what it found, on the attempt's own tool steps.
@@ -923,6 +939,7 @@ export class ChatTurnRunner {
         .acquire({
           instanceId: input.providerInstanceId,
           projectRoot: input.scratchRoot,
+          ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
           mode: "chat",
         })
         .pipe(
@@ -1228,9 +1245,22 @@ export class ChatTurnRunner {
         Object.keys(input.thread.modelOptionValues).length > 0
           ? { modelOptionValues: input.thread.modelOptionValues }
           : {};
+      const summarySpend = backgroundSummarySpend(
+        spendCeiling,
+        {
+          threadId: String(input.thread.id),
+          threadType: "chat-thread",
+          ...(input.thread.projectId === undefined
+            ? {}
+            : { projectId: String(input.thread.projectId) }),
+          providerInstanceId: input.attempt.providerInstanceId,
+        },
+        randomUUID,
+      );
       const nativeSetup = {
         ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
         ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
+        ...(summarySpend === undefined ? {} : { backgroundSummarySpend: summarySpend }),
       };
       const startHandle = yield* (
         input.resumeCursor !== undefined

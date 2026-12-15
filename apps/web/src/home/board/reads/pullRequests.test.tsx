@@ -228,6 +228,8 @@ describe("Your pull requests on Home", () => {
 
     expect(await screen.findByText("Pull requests have not been checked yet.")).toBeVisible();
     expect(screen.queryByText(/No open pull requests/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull();
+    expect(within(await findWidget("Your pull requests")).queryByText("0")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Open Pull requests" }));
     expect(onOpenAll).toHaveBeenCalledTimes(1);
   });
@@ -301,6 +303,18 @@ describe("Your pull requests on Home", () => {
 });
 
 describe("CI failures on Home", () => {
+  it("keeps unchecked failures distinct from a refresh that found none", async () => {
+    renderWidget(
+      "ci-failures",
+      "wide",
+      failingChecks({ ...pullRequestView([]), freshness: { status: "empty" } }),
+    );
+    const tile = await findWidget("CI failures");
+    expect(await within(tile).findByText("Checks have not been read yet.")).toBeVisible();
+    expect(within(tile).queryByText("0")).toBeNull();
+    expect(within(tile).queryByRole("button", { name: /^See all/ })).toBeNull();
+  });
+
   it("offers the automation already at work on the branch beside Start a fix", async () => {
     const onOpenRoutine = vi.fn();
     const onStartFix = vi.fn();

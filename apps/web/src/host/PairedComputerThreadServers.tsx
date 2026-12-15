@@ -19,7 +19,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 
 /**
  * The servers a thread on another computer has running, where the person
- * follows that thread from this window. Each opens in Octant's own window or
+ * follows that thread from this window. Each opens in a local preview or
  * the default browser through a grant that computer gives for that thread's
  * listing, so the host re-observes the row and the thread's authority there
  * decides (maintainer decision, 2026-11-20). The page never opens as one of
@@ -35,6 +35,7 @@ export function PairedComputerThreadServers(props: {
    */
   readonly inOwnWorktree: boolean;
   readonly hostName: string;
+  readonly onPreview?: (source: RemoteServerGrantSource, port: number) => void;
   readonly open?: (
     source: RemoteServerGrantSource,
     mode: RemoteOpenMode,
@@ -111,20 +112,18 @@ export function PairedComputerThreadServers(props: {
         ? undefined
         : `This server runs in the Project folder, not this thread's own worktree, so it opens only on ${props.hostName}.`;
 
+  const source = (listener: LocalServerListener): RemoteServerGrantSource => ({
+    surface: "local-servers",
+    threadId: props.threadId,
+    projectId: props.projectId,
+    listenerId: listener.listenerId,
+  });
   const open = async (listener: LocalServerListener, mode: RemoteOpenMode) => {
     if (props.open === undefined) return;
     setBusy(String(listener.listenerId));
     setMessage(undefined);
     try {
-      const outcome = await props.open(
-        {
-          surface: "local-servers",
-          threadId: props.threadId,
-          projectId: props.projectId,
-          listenerId: listener.listenerId,
-        },
-        mode,
-      );
+      const outcome = await props.open(source(listener), mode);
       setMessage(outcome.kind === "refused" ? outcome.message : outcome.notice);
     } finally {
       setBusy(undefined);
@@ -194,14 +193,26 @@ export function PairedComputerThreadServers(props: {
                   ) : props.open === undefined ? null : (
                     <>
                       <OctantButton
-                        aria-label={`Open ${name} in Octant`}
+                        aria-label={
+                          props.onPreview === undefined
+                            ? `Open ${name} in Octant`
+                            : `Preview ${name} in this thread`
+                        }
                         disabled={busy !== undefined}
-                        onClick={() => void open(listener, "octant-browser")}
+                        onClick={() =>
+                          props.onPreview === undefined
+                            ? void open(listener, "octant-browser")
+                            : props.onPreview(source(listener), listener.port)
+                        }
                         size="sm"
                         type="button"
                         variant="ghost"
                       >
-                        {working ? "Opening…" : "Open in Octant"}
+                        {props.onPreview !== undefined
+                          ? "Preview"
+                          : working
+                            ? "Opening…"
+                            : "Open in Octant"}
                       </OctantButton>
                       <OctantButton
                         aria-label={`Open ${name} in your default browser`}

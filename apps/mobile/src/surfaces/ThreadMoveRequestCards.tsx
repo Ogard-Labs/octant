@@ -6,7 +6,9 @@ import type { MovedThreadReference } from "@octant/contracts";
 import type { ThreadMoveRequestCommand } from "@octant/contracts/thread-move-requests";
 import { radii, useTheme } from "../../design-system";
 import { usePolledResource } from "../runtime/usePolledResource";
-import type { BiometricAuthenticator } from "../security/BiometricGate";
+import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
+import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
+import { decodeMovePhoneCards, MOVE_PHONE_PATH } from "@octant/contracts/thread-move-requests";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
 import { AskCard, AskCardHead } from "./AskCard";
@@ -65,7 +67,9 @@ export function ThreadMoveRequestCards(props: {
         <Text style={text}>{link.reason}</Text>
         <Text style={text}>
           {link.joined.length === 0
-            ? "Link it with a hub join code in Settings › Remote access on your computer, then say which it was here."
+            ? link.memberName
+              ? "Review and save this computer’s link in Settings › Remote access on the requesting computer."
+              : "On the requesting computer, pair the computer and review its link in Settings › Remote access. Then confirm it here."
             : "Say which computer you linked."}
         </Text>
         {note === undefined ? null : <Text style={text}>{note}</Text>}
@@ -111,12 +115,96 @@ export function ThreadMoveRequestCards(props: {
   );
 }
 
+/** Each host shows only decisions assigned to this phone. */
+export function IncomingMoveCards({
+  transport,
+  authenticator,
+}: {
+  readonly transport: MobileRemoteTransport;
+  readonly authenticator?: BiometricAuthenticator;
+}) {
+  const { colors } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const load = useCallback(async () => {
+    const response = await transport.authenticatedFetch({ method: "GET", path: MOVE_PHONE_PATH });
+    return response.ok ? decodeMovePhoneCards(await response.json()) : [];
+  }, [transport]);
+  const cards = usePolledResource(load, { intervalMs: 10000 });
+  async function decide(requestId: string, approve: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const send = () =>
+        transport.authenticatedFetch({
+          method: "POST",
+          path: MOVE_PHONE_PATH,
+          contentType: "application/json",
+          body: JSON.stringify({ requestId, approve }),
+        });
+      const result = approve
+        ? await decideWithConfirmation({
+            authenticator: authenticator ?? createExpoBiometricAuthenticator(),
+            reason: "approve",
+            send,
+          })
+        : { status: "sent" as const, value: await send() };
+      if (result.status === "blocked") {
+        setNotice(result.message);
+        return;
+      }
+      if (!result.value.ok) setNotice("This request changed. Check the source computer.");
+      void cards.reload();
+    } catch {
+      setNotice("Couldn’t confirm the answer. Check the move on the source computer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!cards.value?.length) return null;
+  return (
+    <AskSlot>
+      {cards.value.map((card) => (
+        <AskCard key={card.requestId}>
+          <AskCardHead kind="permission" label="Incoming thread" />
+          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+            {card.source} → {card.destination}
+          </Text>
+          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.title}</Text>
+          <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
+            {card.mode} · {card.threadId.slice(0, 8)} · Expires{" "}
+            {new Date(card.expiresAt).toLocaleTimeString()}. Approval allows this transfer only.
+            Confirm the move on {card.source}.
+          </Text>
+          {notice && <Text style={{ color: colors.textSecondary }}>{notice}</Text>}
+          {[false, true].map((approve) => {
+            const label = approve ? "Approve move" : "Decline move";
+            return (
+              <Pressable
+                accessibilityLabel={label}
+                accessibilityRole="button"
+                disabled={busy}
+                key={label}
+                style={[styles.button, { borderColor: colors.border }, busy ? styles.busy : null]}
+                onPress={() => void decide(card.requestId, approve)}
+              >
+                <Text style={{ color: colors.textPrimary }}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </AskCard>
+      ))}
+    </AskSlot>
+  );
+}
+
 function refusalNote(reason: string): string {
   switch (reason) {
     case "no-such-request":
       return "That request is no longer waiting.";
     case "not-joined":
-      return "That computer was linked before the agent asked.";
+      return "Check that the link is active and was approved after the request.";
     default:
       return "That computer refused the answer.";
   }

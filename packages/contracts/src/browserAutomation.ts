@@ -869,8 +869,9 @@ export const MAX_BROWSER_RECORDING_BYTES = 200 * 1024 * 1024;
  * Why a recording stopped taking frames before the call it covered ended. A
  * new recording ends early at `size-limit`, `viewport-changed`, `tab-changed`,
  * a hand-off of the page to the person (`sign-in`, `taken-over`), the end of
- * the agent's turn (`turn-ended`), or a video encoder that failed part way
- * (`encoder-failed`). The duration and frame-count reasons stay so recordings
+ * the agent's turn (`turn-ended`), a video encoder that failed part way
+ * (`encoder-failed`), or, under Strict, the recorded tab starting to load a
+ * page the thread's approval does not cover (`unapproved-page`). The duration and frame-count reasons stay so recordings
  * kept under the earlier bounds still read.
  */
 export const BrowserRecordingTruncation = Schema.Literals([
@@ -883,6 +884,7 @@ export const BrowserRecordingTruncation = Schema.Literals([
   "taken-over",
   "turn-ended",
   "encoder-failed",
+  "unapproved-page",
 ]);
 export type BrowserRecordingTruncation = typeof BrowserRecordingTruncation.Type;
 

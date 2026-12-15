@@ -22,6 +22,7 @@ export const MOBILE_KEYBOARD_SHORTCUTS: ReadonlyArray<MobileKeyboardShortcutDesc
   { id: "tab-inbox", key: "⌘4", title: "Inbox" },
   { id: "stop-turn", key: "⌘.", title: "Stop turn" },
   { id: "toggle-inspector", key: "⌘I", title: "Toggle inspector" },
+  { id: "next-waiting-thread", key: "⇧⌘J", title: "Next thread that needs you" },
   { id: "send", key: "⌘↩", title: "Send message" },
 ];
 
@@ -45,6 +46,8 @@ export function phonePlace(place: MobilePlaceId): MobilePlaceId {
 
 export interface ThreadShortcutActions {
   readonly toggleInspector?: (() => void) | undefined;
+  /** Opens the next thread that waits on the person; absent when nothing else waits. */
+  readonly nextWaitingThread?: (() => void) | undefined;
   readonly stopTurn?: (() => void) | undefined;
   readonly send?: (() => void) | undefined;
 }
@@ -107,6 +110,7 @@ export function KeyboardShortcutsProvider(props: {
           return;
         }
         if (id === "toggle-inspector") threadActionsRef.current.toggleInspector?.();
+        else if (id === "next-waiting-thread") threadActionsRef.current.nextWaitingThread?.();
         else if (id === "stop-turn") threadActionsRef.current.stopTurn?.();
         else if (id === "send") threadActionsRef.current.send?.();
       },
@@ -138,6 +142,7 @@ export function useThreadKeyboardShortcuts(actions: ThreadShortcutActions, enabl
     if (bus === undefined || !enabled) return;
     return bus.registerThread({
       toggleInspector: () => latest.current.toggleInspector?.(),
+      nextWaitingThread: () => latest.current.nextWaitingThread?.(),
       stopTurn: () => latest.current.stopTurn?.(),
       send: () => latest.current.send?.(),
     });

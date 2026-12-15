@@ -180,8 +180,9 @@ authorize a Strict launch.
   with optional choices and a free answer. Questions about secrets stay out
   of this ordinary message path. An answer confers no tool permissions.
   The person submits all answers together through the authenticated message
-  queue. A running Work or Code turn can take them as steering when eligible.
-  Otherwise they wait for a turn of their own, including in Chat. Dismiss
+  queue. A running turn can take them as steering when eligible, in Chat as
+  in Work and Code (maintainer decision, 2026-12-13). Otherwise they wait for
+  a turn of their own. Dismiss
   sends nothing and leaves the turn running. A stale card cannot send a
   second answer or dismiss a newer ask. The shortcut belongs to the thread,
   mode and account and lasts until answered, dismissed, interrupted, the next
@@ -347,7 +348,10 @@ Codex sessions in its folder, under the same rules as a Claude Code session
 the person adopts, the host journals it and marks the thread as carrying
 outside content, and a claim the thread cannot record is given back.
 Octant's Codex runs on the account's own Codex home, so the person's sessions
-and Octant's share Codex's thread store. The driver's `nativeSessions`
+and Octant's share Codex's thread store. First run's optional
+[Bring in past sessions](start-screen.md#first-run-bring-in-past-sessions) step
+lists and imports Codex sessions per Codex account the same way, each on the
+account whose home holds it. The driver's `nativeSessions`
 (`codexNativeSessions.ts`) lists them with `thread/list` on a catalog
 app-server, filtered to the thread's folder (`cwd`), newest first by
 `updated_at`, at most 50, from the `cli`, `vscode`, `exec` and `appServer`
@@ -416,6 +420,21 @@ about 780 KB. Every `thread/resume` asks for `excludeTurns` from `0.143.0`
 (measured there and on 0.172.0), because Octant reads none of the stored
 turns and a thread whose history held such an image could not be resumed
 again. An older release is not asked, and resumes as before.
+
+**Codex background compaction** (built). With the person's Background
+compaction switch on, a thread on codex-cli 0.177.4 or later carries
+`features.async_compaction = true` and `suppress_unstable_features_warning =
+true` in its config on `thread/start` and every `thread/resume`, beside
+`model_auto_compact_token_limit`; off, or on an older release, neither is sent
+and Codex compacts as before (`backgroundCompaction` reads `unavailable`
+there). Both keys were read from the 0.177.4 binary and its `features list`.
+Its source (`core/src/session/async_compaction.rs`, rust-v0.177.4) prepares a
+summary only where the backend offers remote compaction v2, so on any other
+backend the flag changes nothing. A thread Codex still holds idle, with no
+other client subscribed, is shut down and loaded again with the config a
+resume restates (`thread_processor.rs`); one still subscribed keeps the flag
+it was loaded with until it is next loaded. The same Codex thread carries on
+either way.
 
 **Codex skills and plugins in `@`** (maintainer requests, 2026-11-18 and 2026-11-19; built).
 The composer's `@` menu lists Codex's own skills and plugins after Octant's,

@@ -1,14 +1,19 @@
 import type { ReactNode } from "react";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { Check, CircleDashed } from "../ui/icons";
+import { FirstRunOption } from "./FirstRunOption";
+import { Brain, Check, CircleDashed, MessageSquare } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { FirstRunHandoff, FirstRunHandoffSetupTarget } from "./firstRunHandoffModel";
 
 export interface FirstRunReadinessStepProps {
   readonly handoff: FirstRunHandoff;
+  readonly prompt: string | undefined;
+  readonly onChoosePrompt: (prompt: string | undefined) => void;
+  readonly options: ReactNode;
   readonly children: ReactNode;
-  readonly resumeComputerUse: boolean;
+  readonly computerUse: ReactNode;
+  /** The optional step that brings in past provider sessions; absent hides it. */
+  readonly sessionImport?: ReactNode;
   readonly onSetup: (target: FirstRunHandoffSetupTarget) => void;
   /**
    * The one first-run question about updates. Absent in a window that updates
@@ -27,6 +32,48 @@ const MODE_COPY: Record<FirstRunHandoff["mode"], string> = {
   work: "Work",
   code: "Code",
 };
+
+function taskSuggestions(handoff: FirstRunHandoff) {
+  if (handoff.mode === "work")
+    return [
+      {
+        label: "Explore the folder",
+        prompt: "Summarize what is in this folder and explain which documents to read first.",
+      },
+      {
+        label: "Find open questions",
+        prompt: "Read the project notes and list open questions. Link each one to its source.",
+      },
+      {
+        label: "Plan next steps",
+        prompt:
+          "Use the files in this folder to draft a short plan with priorities and dependencies.",
+      },
+    ];
+  return [
+    {
+      label: "Map the codebase",
+      prompt:
+        "Map this codebase. Show the main entry points, how the parts fit together and which files to read first.",
+    },
+    {
+      label: "Find test commands",
+      prompt:
+        "Read the project docs and configuration. Show how to run a focused test and the full suite without running either.",
+    },
+    handoff.project?.gitRemoteObserved
+      ? {
+          label: "Review recent changes",
+          prompt:
+            "Review this repository’s recent commits. Summarize what changed and point out any gaps in the tests.",
+        }
+      : {
+          label: "Check setup",
+          prompt:
+            "Check the project’s setup instructions against its configuration. Flag missing steps without changing files.",
+        },
+  ];
+}
 
 const FACT_TARGET: Record<FirstRunHandoff["facts"][number]["id"], FirstRunHandoffSetupTarget> = {
   provider: "providers",
@@ -71,24 +118,15 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           : "Skip setup to write a draft. You can finish setup before sending."}
       </p>
 
-      <section aria-label={heading} className="settings-card-section settings-card-section--open">
+      <section aria-label={heading} className="first-run__facts">
         <h2>{heading}</h2>
-        <ul className="setgroup first-run__providers" role="list">
+        <ul className="first-run__providers" role="list">
           {props.handoff.facts.map((fact) => {
             const Icon = fact.ready ? Check : CircleDashed;
             return (
-              <li
-                className="setrow first-run__provider first-run__provider--with-glyph"
-                data-state={fact.ready ? "ready" : "missing"}
-                key={fact.id}
-              >
-                <span
-                  aria-hidden="true"
-                  className="first-run__provider-glyph first-run__provider-glyph--status"
-                >
-                  <Icon size={16} />
-                </span>
-                <span className="setrow-label">
+              <li data-state={fact.ready ? "ready" : "missing"} key={fact.id}>
+                <Icon aria-hidden="true" size={16} />
+                <span className="first-run__fact-label">
                   {fact.ready ? (
                     fact.label
                   ) : (
@@ -102,16 +140,65 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
                     </OctantButton>
                   )}
                 </span>
-                <p className="setrow-hint">{fact.detail}</p>
-                <div className="setrow-control">
-                  <span className="first-run__provider-state">
-                    {fact.ready ? "Ready" : "Needed"}
-                  </span>
-                </div>
+                <span className="first-run__fact-detail">{fact.detail}</span>
+                {fact.ready ? (
+                  <span className="sr-only">Ready</span>
+                ) : (
+                  <span className="first-run__provider-state">Needed</span>
+                )}
               </li>
             );
           })}
         </ul>
+      </section>
+
+      {props.handoff.ready && props.handoff.project ? (
+        <FirstRunOption
+          icon={props.prompt ? Check : MessageSquare}
+          label={props.prompt ? "First message selected" : "Choose a first message"}
+        >
+          <div
+            className="first-run__choices"
+            role="group"
+            aria-label={`First message for ${props.handoff.project.name}`}
+          >
+            <p className="first-run__caveat">
+              Start with a draft for {props.handoff.project.name}. Select again to clear it.
+            </p>
+            <div className="first-run__button-row">
+              {taskSuggestions(props.handoff).map(({ label, prompt }) => (
+                <OctantButton
+                  key={label}
+                  aria-pressed={props.prompt === prompt}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => props.onChoosePrompt(props.prompt === prompt ? undefined : prompt)}
+                >
+                  {props.prompt === prompt ? <Check aria-hidden="true" size={16} /> : null}
+                  {label}
+                </OctantButton>
+              ))}
+            </div>
+            <p role="status">{props.prompt}</p>
+          </div>
+        </FirstRunOption>
+      ) : null}
+
+      <section aria-label="Optional setup" className="first-run__options">
+        <h2>Optional setup</h2>
+        {props.computerUse}
+        {props.options}
+        {props.sessionImport}
+        <FirstRunOption
+          icon={Brain}
+          label={props.children === null ? "Memory" : "Memory and capabilities"}
+        >
+          <p className="first-run__caveat" role="note">
+            {FIRST_RUN_MEMORY_NOTICE}
+          </p>
+          {props.children}
+        </FirstRunOption>
       </section>
 
       {props.updateChecks === undefined ? null : (
@@ -135,17 +222,6 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           </ul>
         </section>
       )}
-
-      <OctantCollapsible
-        className="first-run__optional"
-        open={props.resumeComputerUse}
-        summary={props.children === null ? "Memory" : "Memory and optional capabilities"}
-      >
-        <p className="first-run__caveat" role="note">
-          {FIRST_RUN_MEMORY_NOTICE}
-        </p>
-        {props.children}
-      </OctantCollapsible>
     </div>
   );
 }

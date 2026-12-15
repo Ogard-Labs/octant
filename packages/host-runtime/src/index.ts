@@ -10,6 +10,14 @@ export {
   type HostRuntimePaths,
 } from "./paths";
 export {
+  createHostStartProgressWriter,
+  HOST_START_PROGRESS_FILE,
+  readHostStartProgressToken,
+  type HostStartPhase,
+  type HostStartProgress,
+  type HostStartProgressWriter,
+} from "./hostStartProgress";
+export {
   decodeOwnerReceipt,
   encodeOwnerReceipt,
   HostRuntimeReceiptError,

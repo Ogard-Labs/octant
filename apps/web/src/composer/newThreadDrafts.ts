@@ -31,6 +31,7 @@ type DraftMode = "chat" | "work" | "code";
 
 /** What the window's draft composer needs beyond what any new-task composer has. */
 export interface NewThreadDraftBinding {
+  readonly saveActive?: NewTaskDrafts["saveActive"] | undefined;
   /** Closes the draft. The composer asks first when the draft holds anything. */
   readonly onDiscard: () => void;
   /** A saved draft to take into this composer once it is ready; `onSettled` follows either way. */

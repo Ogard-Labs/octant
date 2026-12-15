@@ -1293,8 +1293,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     (`octant_ask_thread`), eight sibling-thread reads, and four sibling-thread
     waits apply under Strict only (no limit outside Strict; under Strict they
     are host settings with defaults 3, 8, and 4; maintainer decision,
-    2026-11-19; built), and a child run's `wait` limit (120 seconds by default,
-    up to an hour).
+    2026-11-19; built), and a child run's `wait` limit and a sibling-thread
+    `wait` limit (each 120 seconds by default, up to an hour).
   - **Browser.** A wait's 10 minutes applies under Strict only (no limit
     outside Strict; under Strict it is a host setting with default 10 minutes,
     up to an hour, and the host refuses a wait past the setting; a Claude Code
@@ -1372,7 +1372,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   actor. Native-only hardware acts stay local-window-only (`/api/desktop/*`,
   `/api/secret-stores/*`, Keychain browser cookie import,
   Finder/external-editor Preview handoff,
-  host-speaker read-aloud, native file-picker receipts, and desktop Browser
+  native file-picker receipts, and desktop Browser
   pane mouse input). The paired browser offers the Project terminal and
   Private page under **Project tools** in Work and Code, as a list of the
   Project's own tools with the Project's running terminals to pick up, and
@@ -1986,7 +1986,18 @@ approval-gated` command that undoes it. The terminal shows no one-time
   transitions and a Chat attempt's question are journaled, a Code request's ask,
   answer, and turn end are journaled stream events, and a Code tool ask that
   is withdrawn or abandoned — which journals nothing — publishes
-  `code-navigation` itself. A subagent's or a routine run's request or state change, and a thread session's pause or resume (which holds or releases its subagents), publishes all three navigation topics, since each can move the work lists while its thread journals nothing.
+  `code-navigation` itself. A subagent's or a routine run's request or state change, and a thread session's pause or resume (which holds or releases its subagents), publishes navigation topics, since each can move the work lists while its thread journals nothing.
+
+  Where one of those, or a harness approval, belongs to a Work or Code thread,
+  only that mode's navigation topic is published, so the other modes' windows
+  do not re-read their lists. The mode comes from the event, or from the
+  request or session start this process saw earlier; all three topics are
+  published when neither names it, and always for a Chat thread, whose own
+  topic the window's pending-request read does not follow. A decision's second
+  opinion publishes `work-navigation` and `code-navigation`, since only Work
+  and Code threads close a turn with one. A deferred question names no mode
+  and publishes all three.
+
 - **Fleet activity.** `GET /api/fleet-activity` returns the threads that need
   the calling window's person and the threads that are running, needs you
   first, at most 64 with a `truncated` flag, each naming its mode, title,

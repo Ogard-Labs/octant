@@ -101,17 +101,20 @@ function createTransport(input: {
           : undefined;
       calls.push({ method: request.method, path: request.path, body: parsedBody });
 
-      if (request.method === "GET" && request.path === "/api/code/bootstrap") {
+      // The phone reads the one thread through its own route, never the
+      // bootstrap that lists every Code thread.
+      if (request.method === "GET" && request.path === `/api/code/threads/${THREAD_ID}`) {
         return Response.json({
-          settings: {
-            version: 1,
-            defaultExecutionPolicy: "approval-gated",
-            defaultPermissionPersistence: "current-session",
-            defaultAutoApprove: false,
-            updatedAt: NOW,
+          thread: codeThread,
+          checkout: {
+            id: CHECKOUT_ID,
+            repositoryId: codeThread.repositoryId,
+            kind: "existing-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "fix/auth-gate", oid: "a".repeat(40) },
+            observedAt: NOW,
           },
-          threads: [codeThread],
-          checkouts: [],
+          lastSequence: 0,
         });
       }
 

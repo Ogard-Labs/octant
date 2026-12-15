@@ -35,8 +35,8 @@ import {
 import { readTailscaleName, type TailscaleExec } from "./tailscaleCliDaemon";
 import { createTailscaleFunnel, type TailscaleFunnel } from "./tailscaleFunnel";
 
-/** Whether this host acts as the hub, is a member that forwards to it, or is in no hub at all. */
-export type PublicEntranceHostRole = "hub" | "member" | "none";
+/** A standalone entrance never forwards requests to another computer. */
+export type PublicEntranceHostRole = "local" | "hub" | "member" | "none";
 
 export interface PublicEntranceServiceOptions {
   readonly state: HubStatePort;
@@ -46,7 +46,8 @@ export interface PublicEntranceServiceOptions {
   readonly remoteAccessPaused: () => boolean;
   /** The private listener's port, when it runs; Funnel must not shadow it. */
   readonly privateListenerPort: () => number | undefined;
-  readonly role: () => PublicEntranceHostRole;
+  readonly role: () => Exclude<PublicEntranceHostRole, "local">;
+  readonly hostId?: () => string;
   /** The features that plug into the route table; absent ones answer 404. */
   readonly handlers?: () => PublicEntranceHandlers;
   /** Hands a request to the acting hub over the pinned private transport. */
@@ -174,6 +175,29 @@ export class PublicEntranceService {
     this.#funnel = createTailscaleFunnel({ exec: options.exec, platform: options.platform });
   }
 
+  #role(): PublicEntranceHostRole {
+    const state = this.#options.state.load();
+    const owner = state.publicEntrance?.localHostId;
+    if (owner)
+      return !state.link && !state.hub && owner === this.#options.hostId?.() ? "local" : "none";
+    // Losing a membership must never reopen a previous listener or expose retained copies.
+    if (
+      this.#options.hostId &&
+      !state.link &&
+      !state.hub &&
+      !state.publicEntrance?.enabled &&
+      !state.webhookHub &&
+      !state.webhooks &&
+      !state.visitorHub &&
+      !state.visitors &&
+      !state.relayHub &&
+      !state.relays?.deviceIds.length &&
+      !state.relays?.address
+    )
+      return "local";
+    return this.#options.role();
+  }
+
   status(): PublicEntranceStatus {
     const saved = this.#saved();
     const port = this.#entrance?.port ?? saved?.port;
@@ -182,7 +206,7 @@ export class PublicEntranceService {
     return {
       enabled: saved?.enabled === true,
       listening: this.#entrance !== undefined,
-      role: this.#options.role(),
+      role: this.#role(),
       paused: this.#options.remoteAccessPaused(),
       ...(port === undefined ? {} : { port }),
       ...(port === undefined || origin === undefined ? {} : { address: `${origin}:${port}` }),
@@ -231,7 +255,7 @@ export class PublicEntranceService {
     principal: AuditActingPrincipal,
   ): Promise<PublicEntranceSwitchOutcome> {
     return this.#serially(async () => {
-      if (enabled && this.#options.role() === "none") {
+      if (enabled && this.#role() === "none") {
         return { status: "refused", kind: "not-in-a-hub" } as const;
       }
       // Saving the switch on while paused would let the next resume open an
@@ -369,7 +393,7 @@ export class PublicEntranceService {
     if (
       state.publicEntrance?.funnel === undefined ||
       state.publicEntrance.ownFrontOrigin !== undefined ||
-      state.hub?.enabled !== true ||
+      (state.hub?.enabled !== true && this.#role() !== "local") ||
       (state.relayHub?.enabled !== true && state.visitorHub?.enabled !== true)
     ) {
       return;
@@ -392,7 +416,7 @@ export class PublicEntranceService {
   /** A request another member's entrance forwarded; only the acting hub with its entrance on runs it. */
   async dispatchForwarded(envelope: PublicForwardEnvelope): Promise<PublicForwardAnswer> {
     const entrance = this.#entrance;
-    if (entrance === undefined || this.#entranceRole() !== "serve") {
+    if (entrance === undefined || this.#role() === "local" || this.#entranceRole() !== "serve") {
       return { status: 404, headers: {}, body: "" };
     }
     return entrance.dispatchForwarded(envelope);
@@ -412,7 +436,7 @@ export class PublicEntranceService {
     if (this.#closed) return false;
     const saved = this.#saved();
     const paused = this.#options.remoteAccessPaused();
-    const role = this.#options.role();
+    const role = this.#role();
     const open = !this.#closed && saved?.enabled === true && !paused && role !== "none";
     if (saved?.funnel === undefined) this.#funnelOffOwed = false;
     if (!open && saved?.funnel !== undefined && (paused || role === "none")) {
@@ -539,15 +563,15 @@ export class PublicEntranceService {
       !this.#closed &&
       this.#saved()?.enabled === true &&
       !this.#options.remoteAccessPaused() &&
-      this.#options.role() !== "none"
+      this.#role() !== "none"
     );
   }
 
   /** Read on every request, so a pause or a lost role closes the door before the listener does. */
   #entranceRole(): PublicEntranceRole {
     if (this.#saved()?.enabled !== true || this.#options.remoteAccessPaused()) return "closed";
-    const role = this.#options.role();
-    return role === "hub" ? "serve" : role === "member" ? "forward" : "closed";
+    const role = this.#role();
+    return role === "hub" || role === "local" ? "serve" : role === "member" ? "forward" : "closed";
   }
 
   #now(): number {
@@ -569,12 +593,16 @@ export class PublicEntranceService {
     readonly fronts?: PublicEntranceState["fronts"] | undefined;
   }): void {
     const state = this.#options.state.load();
+    const localHostId =
+      state.publicEntrance?.localHostId ??
+      (next.enabled && this.#role() === "local" ? this.#options.hostId?.() : undefined);
     const serve = state.publicEntrance?.serveWhileStandingIn;
     const ownFrontOrigin = state.publicEntrance?.ownFrontOrigin;
     this.#options.state.save({
       ...state,
       publicEntrance: {
         enabled: next.enabled,
+        ...(localHostId ? { localHostId } : {}),
         ...(next.port === undefined ? {} : { port: next.port }),
         ...(next.funnel === undefined ? {} : { funnel: next.funnel }),
         ...(serve === undefined ? {} : { serveWhileStandingIn: serve }),

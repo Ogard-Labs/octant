@@ -19,6 +19,7 @@ import {
   ProjectActionDirectory,
   ProjectId,
 } from "./projects";
+import { ProjectRepositorySuggestion } from "./projectRepositoryConfig";
 import { WindowId } from "./shell";
 import { AgentRunRequestId } from "./agentRun";
 
@@ -355,6 +356,8 @@ export const ProjectTerminalResult = Schema.Union([
     kind: Schema.Literal("project-action-suggestions"),
     projectId: ProjectId,
     suggestions: Schema.Array(ProjectActionSuggestion).check(Schema.isMaxLength(24)),
+    /** What the repository's own `.octant/project.json` suggests; absent when it has none or the host does not read it. */
+    repository: Schema.optional(ProjectRepositorySuggestion),
   }),
   Schema.Struct({
     kind: Schema.Literal("project-shells-running"),

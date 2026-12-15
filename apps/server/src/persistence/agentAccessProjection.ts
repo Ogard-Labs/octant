@@ -104,6 +104,15 @@ export class AgentAccessProjection implements Projection {
       bumpVersion(connection, event, String(started.grantId));
       return;
     }
+    // An app's sign-in changes no grant fact; its rows live in the OAuth
+    // connection store, so only the stream's version moves.
+    if (
+      name === AGENT_ACCESS_EVENT_NAMES.oauthConnected ||
+      name === AGENT_ACCESS_EVENT_NAMES.oauthDisconnected
+    ) {
+      bumpVersion(connection, event, String(event.aggregateId));
+      return;
+    }
     const prior = readAgentGrant(connection, String(event.aggregateId));
     if (prior === undefined) return;
     if (name === AGENT_ACCESS_EVENT_NAMES.grantChanged) {

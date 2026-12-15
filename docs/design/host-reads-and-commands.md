@@ -15,6 +15,71 @@ Each mode keeps its sidebar current with a projection-only navigation read:
 `GET /api/code/navigation`. The behavior rule is in
 [Workspace: navigation and Projects](workspace.md#navigation-and-projects).
 
+Chat navigation answers at most 1,000 rows, newest first, cut in SQL. A reader
+that sends `reads=pages` is told the list was cut with `truncated` and
+`nextCursor`, and `?reads=pages&before=<cursor>` answers the next 1,000. Any
+other query is refused, and a reader that does not ask gets the rows alone. The
+running-thread read lists a running Chat of any age. The desktop sidebar takes
+its Chat rows from the Chat bootstrap and their activity marks from the newest
+page alone, so a Chat past the first 1,000 stays listed without a mark. A new,
+retried or resumed turn moves a Chat to the top of that order as it starts. The
+reply arriving or finishing does not move it again, so an unread or waiting Chat
+falls past the cut only when 1,000 other Chats changed after it last moved.
+
+Code navigation, Code bootstrap and the running-thread read list threads that
+are not archived, and the Work bootstrap does the same, so a list stops growing
+with history and a paired device stays under its answer cap. Archived threads
+page newest first through `GET /api/code/archived` and
+`GET /api/work/threads/archived`, each answering `{threads, nextCursor?}`;
+`?limit=` defaults to 50 and is refused above 100, `?before=` is the opaque
+cursor of the previous page, and any other query is refused. Both are admitted
+through the same prefixes as the other Code and Work reads. A page cuts the
+stored rows before the browse rule runs, so it can hold fewer threads than its
+limit and still carry a cursor. Work's gain is answer size: its threads are in
+memory, while Code's list read no longer decodes archived rows. A thread
+archived while a window or phone has it open is read through its own thread
+route, not found in a list: `GET /api/code/threads/:id` for Code and
+`GET /api/work/threads/:id` for Work, which answers `{thread}` for a thread the
+window may use, archived or not, and refuses a query. Opening an archived Work
+thread from the Archive page or search, the phone, the thread's environment
+panel, its files and the command line read it there, and a window never
+discards an unsent draft because a list lacks the thread. A host that predates
+the archive routes answers 404, and a client then shows no archived Code or Work
+threads rather than failing its page; one that predates the Work thread route
+answers 404 and the client reads the Work bootstrap, which still lists every
+thread (maintainer decision, 2026-12-13).
+
+A running reply grows on the phone without a thread read. Chat asks its event
+stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
+from each frame with the applier the desktop uses (`chatStreamFrames`, shared in
+`packages/client-runtime`); it reads the newest window again only when a frame
+cannot be applied (a settled attempt, an attempt or turn the view does not
+hold, a missing body), when the stream fails, and on returning to the
+foreground. A Code turn is followed through its operation events, read after a
+cursor on the live cadence: the host answers at once with at most 100 frames and
+the provider text inline (the route does not park), so the reply grows from the
+frames and the conversation window is read again only when a frame changed
+something the frames do not carry (a tool step, an approval, changed files),
+when a reply frame arrives without its text (the reply then stops growing from
+frames for that turn, since what follows no longer extends the whole reply, and
+each later reply frame asks for a read), when the turn ends, when the host answers 409 (the replay cannot continue), and
+on returning to the foreground; a host without the route is read on the window
+cadence as before. A Work turn is read on the window cadence, newest window
+only, with the turns the phone already shows kept when they read the same
+(everything a row draws is compared, including tool-step status and tasks). The
+phone's request channel can hold a request open, as its Chat events stream
+does, so following the Work stream is possible; it is not done yet, and the
+window cadence stands until it is.
+
+## Settings reads
+
+`GET /api/code/settings` and `GET /api/work/settings` answer the Code and Work
+settings alone, the same values each bootstrap carries, under the same window
+authority as that bootstrap. Both refuse a query string. The command line and
+the phone read them when they need no thread list: a default model, a default
+access level, or the branch prefix. A host that predates a route answers 404,
+and the client reads that mode's bootstrap instead.
+
 ## Pending requests
 
 Every Needs you surface (Home's Needs you widget, Board cards, the command
@@ -73,6 +138,20 @@ model and the turn keeps running, however many denials it has had, so the
 answer reports the turn `running`; a bare `interrupted` still counts as
 answered. Home's Needs you, the command palette, and the open Code thread
 all read Code answers this way.
+
+## Thread list for paired devices
+
+`GET /api/thread-list` is the person's own read of one computer's threads across
+Chat, Work and Code, for a person-paired device (maintainer decision,
+2026-12-13). With no query it returns every active and snoozed thread, a settled
+thread that runs or waits on the person included, by the same `threadShelf`
+policy. It adds the newest 300 settled threads plus every thread settled in the
+last 48 hours, and `olderSettled` (the count left and a cursor).
+`shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time,
+newest first. `modes=` narrows to some modes. Runtime, review and pull request
+facts are filled for the current shelf only. More than 20,000 current rows
+answers the newest with `truncated`. The read composes the modes' own listing
+reads on the host, so it saves bytes and round trips, not host time.
 
 ## Stopping a Code turn
 
@@ -169,13 +248,38 @@ Review page reads a Code thread's last turn as a one-turn newest window, so its
 cost does not walk the forward pages; against a host with no window route it
 walks them as before.
 
-The phone and the CLI open a Code thread on its newest window and offer no
-Load earlier. The phone asks 20 turns and resolves their text in one evidence
+The phone opens a Chat, Work or Code thread on its newest window and offers
+**Load earlier messages** above the oldest turn it shows, which reads the page
+`before` that turn and puts it above the turns held, so the reader stays where
+they were; a newest read that follows joins onto the earlier pages loaded by
+the time it arrives (a page that lands while it is read stays) when its first
+turn is one of them, and otherwise replaces them (maintainer decision,
+2026-12-13). A message search hit in a turn older than the newest window reads
+earlier pages until that turn is held (Code reads the page `through` it
+instead), so the hit still lands on its turn. Chat asks 30 turns through its window route
+(a host without one answers 404 and the phone reads the whole thread), Work
+asks 30 through `/api/work/turns/window/:threadId` (a host without it is read
+through the whole transcript, which has no Load earlier), and Code asks 20.
+The CLI opens a Code thread on its newest window and offers no Load earlier.
+The Code phone resolves each page's text in one evidence
 batch, keeping turns newest first while their references fit it, so the
 newest turn always shows (a very long one its first parts) and an older turn
-is left out rather than shown blank; it says when earlier turns exist. The CLI
+is left out rather than shown blank; it says when earlier turns exist. A read of the same thread again does not request the text of a part it already shows unless its turn still runs or waits, and the parts it already shows still count toward the page's 64-item bound, so the page kept is the same. The CLI
 asks 50, and while earlier turns exist its footer counts the turns shown as
 `newest 50 turns`.
+
+A Code turn's conversation page carries its first 64 steps and sets
+`stepsTruncated` when it made more. `GET /api/code/threads/:threadId/operations/:operationId/steps?after=&limit=`
+reads the turn's kept steps from the operation's own journal, in arrival order:
+`after` is the count of steps already read (default 0) and `limit` is at most
+256 (default 256), so a reader pages with `nextCursor` and a turn answers at
+most 4,096 steps in all, fewer when Settings › Limits › Tool steps keeps fewer
+(0 at Full access keeps every call, up to that ceiling). The answer holds
+`steps`, an optional `nextCursor` and `truncated` (the turn made more steps than
+the setting keeps), with `cache-control: no-store`. It authorizes like the
+conversation window, an operation that is not a turn of the thread answers 409
+`stale`, and a host without the route answers 404, which leaves the turn showing
+the steps its page carried. Paired computers forward it.
 
 A host without a window route answers 404, and the client reads the thread's
 whole-transcript route instead and shows it as fully loaded. For Code the phone
@@ -206,8 +310,9 @@ A read lists the threads its mode's sidebar and Archived group list, filtered
 on the host before the cap, so `truncated` counts only matches the caller may
 see: Chat leaves out deleted threads and hidden Side Chat sidecars; Work leaves
 out threads being deleted and threads whose Project is gone or not an active
-Work Project; Code lists the threads its bootstrap lists by the same browse
-rule. Each hit carries the thread, its title, `active` or `archived` (a waiting
+Work Project; Code lists the threads it browses by the same rule, archived
+ones too: search keeps archived threads even though bootstrap no longer lists
+them. Each hit carries the thread, its title, `active` or `archived` (a waiting
 or interrupted Code thread reads `active`), its Project, and the turn holding
 the match: `turnId` for Chat and Work, the provider turn's `operationId` for
 Code. Work and Code answer one hit per turn, the prompt's match before the
@@ -257,6 +362,17 @@ holds the most terms, a prompt before a reply before tool text on a tie. A
 Canvas matches as a whole. Title matches come first, then message and Canvas
 matches, then tool matches, each newest
 thread first and newest turn first within a thread.
+
+`GET /api/search?q=&thread=<mode>:<id>` searches one thread, for the transcript's
+Find. It takes no `scope` or `project`, and a thread the caller does not list
+(or that does not exist) answers 404 `invalid`, so the answer never confirms a
+thread that is not theirs. It answers the same hits, one per turn, ranked as
+above, up to 500 with `truncated`, in a `ThreadFind` answer that differs from
+`ThreadSearch` only in that cap and in its order: the kept hits come oldest
+turn first, so Find steps through the thread. A host that predates the parameter refuses the
+key with 400, which a client reads as "unavailable". Code reply text past the
+256 parts the conversation keeps is not indexed, so a long reply may hold
+words the host does not report.
 
 The `thread-search` projection holds a trigram full-text index, so any run of
 three or more characters matches without reading every row; a shorter term is

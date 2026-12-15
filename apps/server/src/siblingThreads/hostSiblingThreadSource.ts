@@ -1,5 +1,5 @@
 // Unified same-host and asked-host thread readers for `octant_threads` and
-// `/api/hub/peer/threads{,/read,/state}`. Both reuse the shared `activeWorkRow`
+// `/api/computers/threads{,/read,/state}`. Both reuse the shared `activeWorkRow`
 // builder so status rows stay in lockstep with Active work and never carry
 // pull-request or issue titles.
 
@@ -77,6 +77,7 @@ export interface HostSiblingThreadsSlot {
 
 /** The journal side of thread actions between members, and whether a member's grant still covers a Project. */
 export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
+  readonly requestMove?: SiblingThreadSource["requestMove"];
   readonly linkedWorkers?: LinkedWorkerPort;
   readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
 };
@@ -151,6 +152,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       ? undefined
       : {
           members: actingRemote.members,
+          captureLink: actingRemote.captureLink,
           grant: actingRemote.grant,
           act: actingRemote.act,
           recordSent: actionsRecord.recordSent,
@@ -220,6 +222,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     ...(actionsRecord === undefined
       ? {}
       : {
+          ...(actionsRecord.requestMove ? { requestMove: actionsRecord.requestMove } : {}),
           memberStart: actionsRecord.startedBy,
           memberActs: actionsRecord.threadActionsLevel,
         }),

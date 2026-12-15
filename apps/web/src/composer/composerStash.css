@@ -1,19 +1,160 @@
-.composer-stash-list {
-  display: grid;
-  gap: var(--oct-space-2);
-  max-height: min(50vh, 24rem);
-  overflow: auto;
-  margin-block: var(--oct-space-3);
-  padding: 0;
-  list-style: none;
+.composer-draft-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
 }
-.composer-stash-list__entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+.composer-draft-tools:empty {
+  display: none;
+}
+.composer-draft-tools button {
+  min-width: var(--oct-composer-cell);
+  color: var(--octant-text-secondary);
+}
+.composer-draft-tools button:not(:has(span)) {
+  padding-inline: 0;
+}
+.composer-draft-tools button[data-variant="secondary"] {
+  color: var(--oct-fg);
+  background: var(--oct-fg-soft);
+}
+.composer-draft-tools button[data-variant="secondary"]:hover {
+  background: var(--oct-fill-1);
+}
+@container composer-under (max-width: 570px) {
+  .composer-draft-tools button {
+    padding-inline: 0;
+  }
+  .composer-draft-tools button span {
+    display: none;
+  }
+}
+/* At phone width the actions have their own row. Keep Send in place
+   through the first keystroke and use the extra room to name the action. */
+@container composer-under (max-width: 336px) {
+  .composer-row:has(.composer-draft-tools) .composer-row__leading {
+    flex-basis: 100%;
+  }
+}
+@container composer-under (min-width: 20rem) and (max-width: 336px) {
+  .composer-draft-tools button:has(span) {
+    padding-inline: var(--oct-space-2);
+  }
+  .composer-draft-tools button span {
+    display: inline;
+  }
+}
+.saved-drafts {
+  --octant-dialog-width: 508px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  container-type: inline-size;
+}
+.saved-drafts__header,
+.saved-drafts__list li,
+.saved-drafts__hint,
+.saved-drafts__search {
+  display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  overflow-wrap: anywhere;
 }
-.composer-stash-list__entry :is(small, p) {
+.saved-drafts__header {
+  justify-content: space-between;
+}
+.saved-drafts__search {
+  position: relative;
+}
+.saved-drafts__search > svg {
+  position: absolute;
+  inset-inline-start: var(--oct-space-3);
   color: var(--oct-meta);
+  pointer-events: none;
+}
+.saved-drafts__search input {
+  padding-inline-start: 32px;
+  height: max(34px, 2.4rem);
+}
+.saved-drafts__search input::placeholder {
+  color: var(--octant-text-secondary);
+}
+.saved-drafts__list {
+  min-height: min(6rem, 28vh);
+  max-height: min(48vh, 26rem);
+  list-style: none;
+  overflow: auto;
+  padding: 0;
+  margin: 0;
+  overscroll-behavior: contain;
+}
+.saved-drafts__list li {
+  border-radius: var(--oct-radius-md);
+  padding-inline-end: var(--oct-space-1);
+}
+.saved-drafts__list li:is(:hover, :focus-within) {
+  background: var(--oct-fg-soft);
+}
+.saved-drafts__list .saved-drafts__open {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+  justify-content: space-between;
+  text-align: start;
+  padding: var(--oct-space-3) var(--oct-space-2);
+  gap: var(--oct-space-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  font-weight: var(--oct-weight-regular);
+}
+.saved-drafts__copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+.saved-drafts__preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--oct-text-sm);
+}
+.saved-drafts__hint,
+.saved-drafts__action,
+.saved-drafts__details,
+.saved-drafts__empty {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--octant-text-secondary);
+}
+.saved-drafts__details svg {
+  display: inline;
+  vertical-align: middle;
+}
+.saved-drafts__reason {
+  font-size: var(--oct-text-xs);
+}
+.saved-drafts__action {
+  flex: none;
+  font-weight: var(--oct-weight-medium);
+}
+.saved-drafts__open:is(:hover, :focus-visible) .saved-drafts__action {
+  color: var(--oct-fg-strong);
+}
+.saved-drafts__hint {
+  padding-block-start: var(--oct-space-3);
+  border-block-start: 1px solid var(--oct-hairline);
+}
+.saved-drafts__hint svg {
+  flex: none;
+}
+.saved-drafts__empty {
+  padding-block: var(--oct-space-4);
+  text-align: center;
+}
+@container (max-width: 24rem) {
+  .saved-drafts__list .saved-drafts__open {
+    flex-direction: column;
+    align-items: start;
+    gap: var(--oct-space-1);
+  }
 }

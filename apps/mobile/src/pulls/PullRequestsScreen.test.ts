@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { MobileInboxRow } from "@octant/client-runtime";
+import {
+  listMobilePullRequests,
+  loadMobilePullRequestDetail,
+  type MobileInboxRow,
+} from "@octant/client-runtime";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Alert, AppState } from "react-native";
@@ -25,7 +29,12 @@ const context = vi.hoisted(() => {
       disconnect() {}
     },
   });
-  return { session: undefined as unknown, rows: [] as ReadonlyArray<unknown> };
+  return {
+    session: undefined as unknown,
+    rows: [] as ReadonlyArray<unknown>,
+    // The pages the phone saved: the demo keeps none, so a test supplies them.
+    kept: undefined as unknown,
+  };
 });
 
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
@@ -34,6 +43,13 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileWorkProjects: async () => [],
   fetchMobileCodeProjects: async () => [],
 }));
+vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../inbox/MobileThreadsContext")>();
+  return {
+    ...actual,
+    useMobileThreads: () => ({ ...actual.useMobileThreads(), keptPages: context.kept }),
+  };
+});
 vi.mock("react-native-screens", () => ({}));
 vi.mock("@legendapp/list/react-native", () => ({
   LegendList: (props: {
@@ -55,6 +71,7 @@ vi.mock("@legendapp/list/react-native", () => ({
       props.ListFooterComponent as never,
     ),
 }));
+vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
@@ -1149,7 +1166,75 @@ describe("pull request task-list toggle helper", () => {
   });
 });
 
+describe("pull requests saved on the phone", () => {
+  it("opens a saved pull request's detail and diff read-only while its computer is out of reach", async () => {
+    const transport = scenario.transports[0];
+    if (transport === undefined) throw new Error("the sample has a computer");
+    const list = await listMobilePullRequests(transport);
+    const row =
+      list.status === "ready" ? list.rows.find((entry) => entry.number === 812) : undefined;
+    if (row === undefined) throw new Error("the sample lists #812");
+    const read = await loadMobilePullRequestDetail(transport, {
+      projectId: row.projectId,
+      repositoryOwner: row.repositoryOwner,
+      repositoryName: row.repositoryName,
+      number: row.number,
+    });
+    if (read.status !== "ready") throw new Error("the sample answers #812");
+    const asked: string[] = [];
+    context.kept = {
+      noteThreadPage: async () => undefined,
+      notePullRequestPage: async () => undefined,
+      threadPage: async () => undefined,
+      pullRequestRows: (hostId: string) => (hostId === studio ? [row] : []),
+      forgetPullRequestPage: async () => undefined,
+      whenLoaded: async () => undefined,
+      pullRequestPage: async (hostId: string) => {
+        asked.push(hostId);
+        return {
+          page: { view: read.view, row },
+          savedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+        };
+      },
+    };
+    // The phone is opened again with no computer in reach.
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    context.session = {
+      ...(context.session as object),
+      health: scenario.hosts.map((host) => ({ hostId: String(host.hostId), kind: "unavailable" })),
+      transport: undefined,
+      transports: [],
+      transportForHost: () => undefined,
+    };
+    await mount();
+    await press("mobile-pr-row-812");
+    expect(asked).toEqual([studio]);
+    expect(seen("mobile-pull-request-saved-page")?.textContent).toContain("Read-only until");
+    expect(seen("mobile-pr-detail")?.textContent).toContain(row.title);
+    expect(seen("mobile-pr-merge-open")).toBeUndefined();
+    context.kept = undefined;
+  });
+});
+
 describe("host pull request reconciliation", () => {
+  it("lists a computer's saved pull requests read-only when it is out of reach after a restart", () => {
+    const studioHost = "11111111-1111-4111-8111-111111111111";
+    const saved = { number: 812, title: "Saved" } as never;
+    const reconciled = reconcileHostPullRequestLists({
+      previous: new Map(),
+      hostIds: [studioHost],
+      health: [{ hostId: studioHost, kind: "unavailable" } as never],
+      incoming: [],
+      savedRows: (hostId) => (hostId === studioHost ? [saved] : []),
+    });
+    const snapshot = reconciled.get(studioHost);
+    expect(snapshot?.rows).toEqual([saved]);
+    expect(snapshot?.state).toBe("stale");
+    expect(snapshot?.outOfReach).toBe(true);
+    expect(snapshot?.notice).toContain("saved on this phone");
+  });
+
   it("keeps a reached computer's own failure in view rather than folding it out of reach", () => {
     // A computer whose pull request service answers 503 was reached; its notice
     // names the real failure, so it stays out of the "out of reach" line.

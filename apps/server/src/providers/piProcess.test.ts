@@ -22,6 +22,7 @@ import {
 } from "@octant/domain/guardrail-policy";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  PREPARED_COMPACTION_HANDOFF,
   READ_ROOTS_CHECK,
   makePiConfinementLive,
   makePiProcessLive,
@@ -1604,5 +1605,99 @@ describe("Pi's unasked reads without Octant's sandbox", () => {
     // Where Octant's sandbox bounds the reads, no roots are set and nothing changes.
     expect((await readCheck(undefined, project))({ input: { path: "/etc/hosts" } })).toBe(true);
     fs.rmSync(base, { recursive: true, force: true });
+  });
+});
+
+describe("Pi's bridge at its own compaction point", () => {
+  type Handler = (event: object, ctx: object) => Promise<unknown>;
+  function bridge(environment: Record<string, string>) {
+    const handlers = new Map<string, Handler>();
+    new Function("pi", "process", `${PREPARED_COMPACTION_HANDOFF}\nhandOffPreparedCompaction(pi);`)(
+      { on: (name: string, handler: Handler) => handlers.set(name, handler) },
+      { env: environment },
+    );
+    return handlers.get("session_before_compact");
+  }
+  const branchEntries = [
+    { type: "message", id: "e1" },
+    { type: "message", id: "e2" },
+    { type: "message", id: "e3" },
+    { type: "message", id: "e4" },
+  ];
+  const prepared = JSON.stringify({ summary: "s", firstKeptEntryId: "e2", leafId: "e3" });
+
+  it("hands Pi the prepared summary at its threshold with the tokens Pi counts now, and leaves the rest to Pi", async () => {
+    const handler = bridge({ OCTANT_PI_BACKGROUND_COMPACTION: "on" });
+    if (handler === undefined) throw new Error("the bridge registered no compaction hook");
+    const asked: unknown[] = [];
+    const ctx = (answer: string | undefined | Error) => ({
+      hasUI: true,
+      ui: {
+        input: async (...args: unknown[]) => {
+          asked.push(args);
+          if (answer instanceof Error) throw answer;
+          return answer;
+        },
+      },
+    });
+    const event = (reason: string) => ({
+      reason,
+      branchEntries,
+      preparation: { tokensBefore: 181_000, firstKeptEntryId: "e4" },
+      signal: new AbortController().signal,
+    });
+    expect(await handler(event("threshold"), ctx(prepared))).toEqual({
+      compaction: { summary: "s", firstKeptEntryId: "e2", tokensBefore: 181_000 },
+    });
+    expect(asked[0]).toEqual([
+      "Octant prepared compaction",
+      "",
+      expect.objectContaining({ timeout: 5000 }),
+    ]);
+    // Nothing prepared, a dismissed ask, or a failing one: Pi summarizes itself.
+    expect(await handler(event("overflow"), ctx(undefined))).toBeUndefined();
+    expect(await handler(event("threshold"), ctx(new Error("closed")))).toBeUndefined();
+    // A compaction the person asked for is Pi's own; the host is not asked.
+    expect(await handler(event("manual"), ctx(prepared))).toBeUndefined();
+    expect(asked).toHaveLength(3);
+  });
+
+  it("registers no compaction hook while background compaction is off", () => {
+    expect(bridge({})).toBeUndefined();
+    for (const source of [
+      piExtensionSource([]),
+      piExtensionSource([
+        { name: "octant_browser", inputSchema: { type: "object", properties: {} } },
+      ]),
+    ])
+      expect(source).toContain("handOffPreparedCompaction(pi);");
+  });
+
+  it("forks a session with Pi's own --fork under a new id rather than opening it", () => {
+    expect(
+      piArguments(
+        "/bridge.ts",
+        "/sessions",
+        "octant-prepare-1",
+        "code",
+        "approval-gated",
+        [],
+        undefined,
+        undefined,
+        undefined,
+        [],
+        false,
+        "/sessions/2026_source.jsonl",
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        "--session-dir",
+        "/sessions",
+        "--fork",
+        "/sessions/2026_source.jsonl",
+        "--session-id",
+        "octant-prepare-1",
+      ]),
+    );
   });
 });

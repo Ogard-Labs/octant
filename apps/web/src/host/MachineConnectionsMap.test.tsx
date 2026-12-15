@@ -1,9 +1,23 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { createHostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
+import { createHostReadModelCache } from "@octant/client-runtime/host-federation-merged-reads";
+import {
+  createClientHostRegistry,
+  createInMemoryClientHostRegistryStorage,
+} from "@octant/client-runtime/host-federation-registry";
+import { createHostFederationTransports } from "@octant/client-runtime/host-federation-transports";
+import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
+import { decodeComputerLinkCommand } from "@octant/contracts";
+import { decodeHostId } from "@octant/contracts/host";
 import type { MachineConnectionMapInput } from "@octant/domain";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
+import { MoveLinkReview } from "./MoveLinkReview";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
+import { HOST_ID, ORIGIN, readyPairedBridge } from "./pairedComputerTestBridge.test-support";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
+import { HostFederationStackContext } from "./useHostFederationLifecycle";
 
 const FIXTURE: MachineConnectionMapInput = {
   local: {
@@ -84,16 +98,6 @@ function hubBridge() {
     hubAdministrationRequest: vi.fn(
       async (operation: HubAdministrationOperation, body?: unknown) => {
         calls.push({ operation, body });
-        if (operation === "join-code") {
-          return {
-            status: 200,
-            body: {
-              status: "minted",
-              code: "octant-join-map-123",
-              expiresAt: Date.now() + 300_000,
-            },
-          };
-        }
         return { status: 200, body: {} };
       },
     ),
@@ -102,6 +106,705 @@ function hubBridge() {
 }
 
 describe("MachineConnectionsMap", () => {
+  it("lets the local owner revoke a server link even after the paired device disappears", async () => {
+    const user = userEvent.setup();
+    const peer = {
+      name: "Travel computer",
+      id: "22222222-2222-4222-8222-222222222222",
+      origin: "https://192.168.0.2:13774",
+      pin: "c".repeat(64),
+      fingerprint: "d".repeat(64),
+    };
+    const access = {
+      incoming: "view",
+      inactivityDays: 30,
+      offerWake: "nudge",
+      useWake: "lan",
+      offerPush: true,
+      usePush: true,
+      outgoing: false,
+      projects: "all",
+      sendMoves: false,
+      receiveMoves: false,
+    };
+    const writes: unknown[] = [];
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: async (operation, body) => {
+        if (operation === "status") return { status: 200, body: {} };
+        if (decodeComputerLinkCommand(body).kind === "inspect")
+          return {
+            status: 200,
+            body: {
+              endpoint: null,
+              links: [
+                {
+                  peer,
+                  version: 7,
+                  access: writes.length ? null : access,
+                  lastUsedAt: "2026-12-01T11:30:00.000Z",
+                },
+              ],
+              projects: [],
+            },
+          };
+        writes.push(body);
+        return { status: 200, body: { status: "saved", version: 8 } };
+      },
+    };
+    render(<MachineConnectionsMap hub={hub} />);
+    expect(await screen.findByText(/Last used/)).toHaveTextContent("30 days without use");
+    expect(screen.getByRole("heading", { name: "Links saved on this computer (1)" })).toBeVisible();
+    expect(screen.getByText(/Last used/)).toHaveTextContent("Send automation reminders");
+    expect(screen.getByText(/Last used/)).toHaveTextContent("Receive Wake on LAN and reminders");
+    expect(screen.getByText(/Last used/)).toHaveTextContent(
+      "Send phone notifications for Travel computer",
+    );
+    expect(screen.getByText(/Last used/)).toHaveTextContent(
+      "Use Travel computer for phone notifications",
+    );
+    expect(writes).toHaveLength(0);
+    await user.click(
+      await screen.findByRole("button", { name: "Revoke Travel computer on this computer" }),
+    );
+    expect(await screen.findByText(/Access revoked on this computer\./)).toHaveTextContent(
+      /offline.*wake packet/i,
+    );
+    expect(writes).toEqual([{ kind: "revoke", id: peer.id, expectedVersion: 7 }]);
+  });
+  it("reorders verified paths without reconnecting to the other computer or changing access", async () => {
+    const user = userEvent.setup();
+    const lan = "https://192.168.0.2:13774",
+      vpn = "https://100.64.0.2:13774";
+    let dialled = false;
+    const peer = {
+      name: "Workstation",
+      id: "22222222-2222-4222-8222-222222222222",
+      origin: vpn,
+      routes: [lan],
+      pin: "c".repeat(64),
+      fingerprint: "d".repeat(64),
+    };
+    const writes: unknown[] = [];
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: async (operation, body) => {
+        if (operation === "status") return { status: 200, body: {} };
+        const command = decodeComputerLinkCommand(body);
+        if (command.kind === "inspect") {
+          const manual = writes.length === 1;
+          const link = {
+            peer,
+            version: 7,
+            access: {
+              incoming: "off",
+              outgoing: true,
+              projects: "all",
+              sendMoves: false,
+              receiveMoves: false,
+            },
+            ...(command.includeRouteStatus && command.includeRoutes
+              ? {
+                  routing: {
+                    version: 3 + writes.length,
+                    ssh: { name: "studio", binding: "a".repeat(64), enabled: writes.length === 3 },
+                    manual,
+                    paths: (manual ? [vpn, lan] : [lan, vpn]).map((origin) => ({
+                      origin,
+                      state: !dialled ? "untried" : origin === lan ? "unreachable" : "last-used",
+                    })),
+                  },
+                }
+              : {}),
+          };
+          return { status: 200, body: { endpoint: null, projects: [], links: [link] } };
+        }
+        writes.push(body);
+        return { status: 200, body: { status: "saved", version: 3 + writes.length } };
+      },
+    };
+    render(<MachineConnectionsMap hub={hub} />);
+    const heading = await screen.findByText("Routes from this computer to Workstation");
+    dialled = true;
+    await user.click(heading);
+    const routes = screen.getByRole("list", { name: "Routes from this computer to Workstation" });
+    const rows = () => within(routes).getAllByRole("listitem");
+    await vi.waitFor(() => expect(rows()[0]).toHaveTextContent(/Last attempt failed.*192.168/));
+    expect(rows()[1]).toHaveTextContent(/Last used.*100.64/);
+    await user.click(within(routes).getByRole("button", { name: "Move " + vpn + " up" }));
+    const reset = await screen.findByRole("button", { name: "Use automatic order" });
+    expect(rows()[0]).toHaveTextContent(vpn);
+    await user.click(reset);
+    expect(await screen.findByText("Automatic · LAN first")).toBeVisible();
+    expect(rows()[0]).toHaveTextContent(lan);
+    expect(writes).toEqual([
+      {
+        kind: "order-routes",
+        id: peer.id,
+        expectedVersion: 7,
+        expectedOrderVersion: 3,
+        order: [vpn, lan],
+      },
+      {
+        kind: "order-routes",
+        id: peer.id,
+        expectedVersion: 7,
+        expectedOrderVersion: 4,
+        order: null,
+      },
+    ]);
+    await user.click(screen.getByRole("button", { name: "Verify and use SSH via studio" }));
+    expect(await screen.findByRole("button", { name: "Stop using SSH" })).toBeEnabled();
+    expect(writes[2]).toEqual({
+      kind: "ssh-route",
+      id: peer.id,
+      expectedVersion: 7,
+      expectedOrderVersion: 5,
+      binding: "a".repeat(64),
+    });
+    await user.click(screen.getByRole("button", { name: "Stop using SSH" }));
+    await vi.waitFor(() =>
+      expect(writes[3]).toMatchObject({
+        kind: "ssh-route",
+        expectedOrderVersion: 6,
+        binding: null,
+      }),
+    );
+  });
+  it.each([
+    "Settings",
+    "Move",
+    "phone notifications",
+    "sign-in requests",
+    "setup",
+    "routes",
+  ] as const)("reviews both computers for %s and reports a partial refusal", async (entry) => {
+    const user = userEvent.setup();
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const deviceKeyStore = createInMemoryDeviceKeyStore();
+    const transports = createHostFederationTransports({ registry, deviceKeyStore });
+    const cache = createHostReadModelCache();
+    const lifecycle = createHostFederationLifecycle({
+      registry,
+      deviceKeyStore,
+      transports,
+      cache,
+    });
+    const id = decodeHostId("22222222-2222-4222-8222-222222222222");
+    const laptop = {
+      name: "Laptop",
+      id: "11111111-1111-4111-8111-111111111111",
+      origin: "https://192.168.0.1:13774",
+      routes: entry === "routes" ? ["https://100.64.0.1:13774"] : [],
+      pin: "a".repeat(64),
+      fingerprint: "b".repeat(64),
+    };
+    const studio = {
+      name: "Studio",
+      id,
+      origin: "https://192.168.0.2:13774",
+      routes: ["https://100.64.0.2:13774"],
+      pin: "c".repeat(64),
+      fingerprint: "d".repeat(64),
+    };
+    vi.spyOn(lifecycle, "list").mockReturnValue([
+      {
+        hostId: id,
+        kind: "remote",
+        displayName: "Studio",
+        origin: studio.origin,
+        state: "ready",
+        health: "healthy",
+        actions: { canReconnect: false, canRemove: true, canRevoke: true },
+      },
+    ]);
+    const writes: unknown[] = [];
+    const localLinks: unknown[] = [];
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: async (operation, body) => {
+        if (operation === "status") return { status: 200, body: {} };
+        expect(operation).toBe("computer-links");
+        if (body && typeof body === "object" && "kind" in body && body.kind === "inspect")
+          return {
+            status: 200,
+            body: {
+              endpoint: laptop,
+              links: localLinks,
+              projects: [],
+              movePhones: [{ id: "22550000-0000-4000-8000-000000000002", name: "My phone" }],
+            },
+          };
+        const command = decodeComputerLinkCommand(body);
+        if (command.kind === "approve" && (command.access.useWake || command.access.usePush)) {
+          localLinks.push({ peer: studio, version: 1, access: command.access });
+        }
+        writes.push(body);
+        return { status: 200, body: { status: "saved", version: 1 } };
+      },
+    };
+    vi.spyOn(transports, "remoteTransportFor").mockReturnValue({
+      hostId: id,
+      authenticatedFetch: async (input) => {
+        expect(input.path).toBe("/api/remote/devices/computer-links");
+        const body = JSON.parse(String(input.body));
+        if (body.kind === "inspect") {
+          if (entry === "Settings" && body.includeRouteStatus)
+            return new Response(null, { status: 400 });
+          if (entry === "routes") {
+            const link = {
+              peer: laptop,
+              version: 4,
+              access: {
+                incoming: "view",
+                outgoing: true,
+                projects: "all",
+                sendMoves: false,
+                receiveMoves: false,
+              },
+              routing: {
+                version: 2,
+                manual: false,
+                paths: [
+                  { origin: laptop.origin, state: "untried" },
+                  { origin: "https://100.64.0.1:13774", state: "standby" },
+                ],
+              },
+            };
+            return Response.json({ endpoint: studio, links: [link], projects: [] });
+          }
+          if (entry === "Move") {
+            if (body.includeRoutes) return new Response(null, { status: 400 });
+            const { routes: _routes, ...legacy } = studio;
+            return Response.json({ endpoint: legacy, links: [], projects: [] });
+          }
+          const links =
+            entry === "phone notifications"
+              ? [
+                  {
+                    peer: {
+                      ...laptop,
+                      id: "33333333-3333-4333-8333-333333333333",
+                      name: "Office",
+                      fingerprint: "e".repeat(64),
+                    },
+                    version: 2,
+                    access: {
+                      incoming: "off",
+                      outgoing: false,
+                      projects: "all",
+                      sendMoves: false,
+                      receiveMoves: false,
+                      usePush: true,
+                    },
+                  },
+                ]
+              : [];
+          return Response.json({ endpoint: studio, links, projects: [] });
+        }
+        writes.push(body);
+        return Response.json({ status: "refused", message: "Access changed." }, { status: 409 });
+      },
+    });
+    render(
+      <HostFederationStackContext.Provider
+        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+      >
+        {entry === "Move" ? (
+          <MoveLinkReview
+            hub={hub}
+            available={[]}
+            onReady={() => {
+              throw new Error("Partial link");
+            }}
+          />
+        ) : (
+          <MachineConnectionsMap hub={hub} />
+        )}
+      </HostFederationStackContext.Provider>,
+    );
+    if (entry === "Move") {
+      await user.click(screen.getByRole("button", { name: "Allow moves to Studio…" }));
+      expect(writes).toEqual([]);
+      await user.click(await screen.findByRole("button", { name: "Approve link" }));
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      for (const write of writes) expect(write).not.toHaveProperty("peer.routes");
+      expect(writes).toMatchObject([
+        { access: { incoming: "off", outgoing: true, sendMoves: true } },
+        { access: { incoming: "off", outgoing: false, receiveMoves: true } },
+      ]);
+      return;
+    }
+    await user.click(screen.getByRole("button", { name: "List" }));
+    await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
+    const approve = await screen.findByRole("button", { name: "Approve link" });
+    expect(screen.getByText(/100\.64\.0\.2:13774/)).toBeVisible();
+    if (entry === "routes") {
+      await user.click(screen.getByLabelText("Allow memory sync"));
+      await user.click(screen.getByText("Routes from Studio to Laptop"));
+      await user.click(screen.getByRole("button", { name: "Move " + laptop.origin + " down" }));
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(screen.getByLabelText("Allow memory sync")).toBeChecked();
+      expect(screen.queryByText("Manual order")).toBeNull();
+      expect(writes).toEqual([
+        {
+          kind: "order-routes",
+          id: laptop.id,
+          expectedVersion: 4,
+          expectedOrderVersion: 2,
+          order: ["https://100.64.0.1:13774", laptop.origin],
+        },
+      ]);
+      return;
+    }
+    if (entry === "sign-in requests") {
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+        "Thread reads and actions off",
+      );
+      expect(approve).toBeDisabled();
+      await user.click(screen.getByLabelText("Allow Laptop to ask Studio to sign in"));
+      await user.click(approve);
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toMatchObject([
+        { access: { incoming: "off", outgoing: false, requestSignIn: true } },
+        { access: { incoming: "off", outgoing: false, receiveSignIn: true } },
+      ]);
+      expect(writes[0]).not.toHaveProperty("access.receiveSignIn");
+      expect(writes[1]).not.toHaveProperty("access.requestSignIn");
+      return;
+    }
+    if (entry === "setup") {
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+        "Thread reads and actions off",
+      );
+      expect(approve).toBeDisabled();
+      await user.click(screen.getByLabelText("Allow Laptop to offer setup to Studio"));
+      await user.click(
+        screen.getByLabelText("Automatically install untrusted plugins from Laptop"),
+      );
+      await user.click(approve);
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toMatchObject([
+        { access: { incoming: "off", outgoing: false, offerSetup: true } },
+        {
+          access: {
+            incoming: "off",
+            outgoing: false,
+            receiveSetup: true,
+            autoApplySetup: ["plugin"],
+          },
+        },
+      ]);
+      expect(writes[0]).not.toHaveProperty("access.receiveSetup");
+      expect(writes[1]).not.toHaveProperty("access.offerSetup");
+      return;
+    }
+    if (entry === "phone notifications") {
+      const viaStudio = { name: "Phone notifications from Laptop via Studio" };
+      const choice = screen.getByRole("combobox", viaStudio);
+      expect(choice).toHaveTextContent("Off");
+      expect(
+        screen.getByRole("combobox", { name: "Phone notifications from Studio via Laptop" }),
+      ).toBeDisabled();
+      expect(screen.getByText(/Studio already uses Office/)).toBeVisible();
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+        "Thread reads and actions off",
+      );
+      expect(approve).toBeDisabled();
+      await chooseSelectFieldOption(user, choice, "Send via Studio");
+      expect(screen.getByText(/phone token/i)).toHaveTextContent(/Studio.*own credentials/);
+      expect(screen.getByText(/phone token/i)).toHaveTextContent(/only if.*unsent/i);
+      expect(writes).toEqual([]);
+      await user.click(approve);
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toMatchObject([
+        { access: { incoming: "off", outgoing: false, usePush: true } },
+        { access: { incoming: "off", outgoing: false, offerPush: true } },
+      ]);
+      expect(writes[0]).not.toHaveProperty("access.offerPush");
+      expect(writes[1]).not.toHaveProperty("access.usePush");
+      const partial = await screen.findByRole("combobox", viaStudio);
+      expect(partial).toHaveTextContent("Different choices");
+      await chooseSelectFieldOption(user, partial, "Off");
+      await user.click(screen.getByLabelText("Allow memory sync"));
+      writes.length = 0;
+      await user.click(screen.getByRole("button", { name: "Approve link" }));
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toHaveLength(2);
+      for (const write of writes) {
+        expect(write).toHaveProperty("access.syncMemory", true);
+        expect(write).not.toHaveProperty("access.offerPush");
+        expect(write).not.toHaveProperty("access.usePush");
+      }
+      return;
+    }
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Inactivity limit on Studio" }),
+      "7 days without use",
+    );
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Expiry on Studio" }),
+      "24 hours",
+    );
+    expect(writes).toEqual([]);
+    await user.click(approve);
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toEqual([
+      expect.objectContaining({
+        peer: studio,
+        access: expect.objectContaining({ incoming: "off", outgoing: true, sendMoves: false }),
+      }),
+      expect.objectContaining({
+        peer: laptop,
+        access: expect.objectContaining({
+          incoming: "view",
+          inactivityDays: 7,
+          expiresAt: expect.any(String),
+          outgoing: false,
+          receiveMoves: false,
+        }),
+      }),
+    ]);
+    for (const write of writes) {
+      expect(write).not.toHaveProperty("access.syncMemory");
+      expect(write).not.toHaveProperty("access.offerUsage");
+      expect(write).not.toHaveProperty("access.useUsage");
+      expect(write).not.toHaveProperty("access.offerWake");
+      expect(write).not.toHaveProperty("access.useWake");
+      expect(write).not.toHaveProperty("access.offerPush");
+      expect(write).not.toHaveProperty("access.usePush");
+    }
+    expect(screen.queryByText("Computers linked.")).toBeNull();
+    writes.length = 0;
+    await user.click(await screen.findByLabelText("Share plan limits from Studio with Laptop"));
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+      "Thread reads and actions off",
+    );
+    await user.click(screen.getByRole("button", { name: "Approve link" }));
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toMatchObject([
+      { access: { incoming: "off", outgoing: false, useUsage: true } },
+      { access: { incoming: "off", outgoing: false, offerUsage: true } },
+    ]);
+    expect(writes[0]).not.toHaveProperty("access.offerUsage");
+    expect(writes[1]).not.toHaveProperty("access.useUsage");
+    writes.length = 0;
+    await user.click(await screen.findByLabelText("Allow memory sync"));
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+      "Thread reads and actions off",
+    );
+    await user.click(screen.getByRole("button", { name: "Approve link" }));
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toMatchObject([
+      { access: { incoming: "off", outgoing: false, syncMemory: true } },
+      { access: { incoming: "off", outgoing: false, syncMemory: true } },
+    ]);
+    writes.length = 0;
+    await user.click(await screen.findByLabelText("Allow thread moves to Studio"));
+    await user.click(await screen.findByLabelText("Allow thread moves to Laptop"));
+    const phone = screen.getByRole("combobox", { name: "Confirm incoming moves on Laptop" });
+    await chooseSelectFieldOption(user, phone, "My phone");
+    await user.click(screen.getByRole("button", { name: "Approve link" }));
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toMatchObject([
+      {
+        access: {
+          incoming: "off",
+          sendMoves: true,
+          movePhone: "22550000-0000-4000-8000-000000000002",
+        },
+      },
+      { access: { incoming: "view", receiveMoves: true } },
+    ]);
+    writes.length = 0;
+    const reminders = { name: "Automation reminders from Studio to Laptop" };
+    const choice = await screen.findByRole("combobox", reminders);
+    expect(choice).toHaveTextContent("Off");
+    await chooseSelectFieldOption(user, choice, "Send a reminder");
+    expect(screen.getByText(/Laptop shares its next run times/)).toBeVisible();
+    expect(screen.queryByText(/hardware address/)).toBeNull();
+    await chooseSelectFieldOption(user, choice, "Wake on LAN and remind");
+    expect(screen.getByText(/hardware address/)).toHaveTextContent(/same local network/);
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+      "Thread reads and actions off",
+    );
+    expect(writes).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Approve link" }));
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toMatchObject([
+      { access: { incoming: "off", outgoing: false, useWake: "lan" } },
+      { access: { incoming: "off", outgoing: false, offerWake: "lan" } },
+    ]);
+    expect(writes[0]).not.toHaveProperty("access.offerWake");
+    expect(writes[1]).not.toHaveProperty("access.useWake");
+    const partial = await screen.findByRole("combobox", reminders);
+    expect(partial).toHaveTextContent("Different choices");
+    await chooseSelectFieldOption(user, partial, "Off");
+    await user.click(screen.getByLabelText("Allow memory sync"));
+    writes.length = 0;
+    await user.click(screen.getByRole("button", { name: "Approve link" }));
+    expect(await screen.findByText(/Access changed/)).toBeVisible();
+    expect(writes).toHaveLength(2);
+    for (const write of writes) {
+      expect(write).not.toHaveProperty("access.useWake");
+      expect(write).not.toHaveProperty("access.offerWake");
+    }
+  });
+
+  it("disconnects this window in Map and reconnects in List without forgetting the pairing", async () => {
+    const user = userEvent.setup();
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const deviceKeyStore = createInMemoryDeviceKeyStore();
+    const bridge = await readyPairedBridge([]);
+    const transports = createHostFederationTransports({
+      registry,
+      deviceKeyStore,
+      factory: { createRemoteBridge: () => bridge },
+    });
+    const cache = createHostReadModelCache();
+    const lifecycle = createHostFederationLifecycle({
+      registry,
+      deviceKeyStore,
+      transports,
+      cache,
+    });
+    const hostId = decodeHostId(HOST_ID);
+    await registry.upsertRemote({
+      hostId,
+      kind: "remote",
+      displayName: "Studio",
+      origin: ORIGIN,
+      enabled: true,
+      credential: {
+        keyId: "key-1",
+        credentialGeneration: 1,
+        hostKeyFingerprint: "a".repeat(64),
+        deviceId: "device-1",
+      },
+    });
+    await lifecycle.sync();
+    const { unmount } = render(
+      <HostFederationStackContext.Provider
+        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+      >
+        <MachineConnectionsMap />
+      </HostFederationStackContext.Provider>,
+    );
+    try {
+      await waitFor(() => expect(transports.remoteTransportFor(hostId)).toBeDefined());
+      const disconnect = { name: "Disconnect from Studio in this window" };
+      await user.click(await screen.findByRole("button", disconnect));
+      await act(() => lifecycle.sync());
+      expect(transports.remoteTransportFor(hostId)).toBeUndefined();
+      expect(await registry.get(hostId)).toMatchObject({ enabled: true, origin: ORIGIN });
+      await user.click(screen.getByRole("button", { name: "List" }));
+      const reconnect = screen.getByRole("button", { name: "Reconnect to Studio" });
+      reconnect.focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(transports.remoteTransportFor(hostId)).toBeDefined());
+      expect(screen.getByRole("button", disconnect)).toBeVisible();
+    } finally {
+      unmount();
+      lifecycle.dispose?.();
+      bridge.disconnect();
+    }
+  });
+
+  it("retries only the chosen computer and explains when a new pairing is needed", async () => {
+    const user = userEvent.setup();
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const deviceKeyStore = createInMemoryDeviceKeyStore();
+    const transports = createHostFederationTransports({ registry, deviceKeyStore });
+    const cache = createHostReadModelCache();
+    const lifecycle = createHostFederationLifecycle({
+      registry,
+      deviceKeyStore,
+      transports,
+      cache,
+    });
+    const laptop = decodeHostId("11111111-1111-4111-8111-111111111111");
+    vi.spyOn(lifecycle, "list").mockReturnValue([
+      {
+        hostId: laptop,
+        kind: "remote",
+        displayName: "Laptop",
+        state: "stale",
+        health: "stale",
+        actions: { canReconnect: true, canRemove: true, canRevoke: false },
+      },
+      {
+        hostId: decodeHostId("22222222-2222-4222-8222-222222222222"),
+        kind: "remote",
+        displayName: "Studio",
+        state: "unauthorized",
+        health: "unauthorized",
+        reasonCode: "host-changed",
+        actions: { canReconnect: false, canRemove: true, canRevoke: false },
+      },
+    ]);
+    const reconnect = vi.spyOn(lifecycle, "reconnect").mockResolvedValue({
+      ok: false,
+      hostId: laptop,
+      reason: "Laptop is unreachable.",
+    });
+    render(
+      <HostFederationStackContext.Provider
+        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+      >
+        <MachineConnectionsMap />
+      </HostFederationStackContext.Provider>,
+    );
+    expect(screen.getByText(/identity changed/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Reconnect to Studio" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reconnect to Laptop" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "List" }));
+    expect(reconnect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reconnect to Laptop" }));
+    expect(reconnect).toHaveBeenCalledExactlyOnceWith(laptop);
+    expect(await screen.findByText("Laptop is unreachable.")).toBeVisible();
+    expect(screen.getByText(/identity changed/)).toBeVisible();
+  });
+
+  it("finds computers by name or address and preserves the selected pair between views", async () => {
+    const user = userEvent.setup();
+    const { hub, calls } = hubBridge();
+    render(<MachineConnectionsMap fixture={FIXTURE} hub={hub} />);
+
+    const search = screen.getByRole("searchbox", { name: "Find a computer" });
+    await user.type(search, "office");
+    expect(screen.queryByLabelText("Studio map node")).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Select Office Mac" }));
+    await user.clear(search);
+    await user.type(search, "102.105");
+    await user.click(screen.getByRole("button", { name: "List" }));
+    const list = screen.getByRole("list", { name: "Connections list" });
+    expect(list).not.toHaveTextContent("Office Mac");
+    await user.click(within(list).getByRole("checkbox", { name: "Select Studio" }));
+    await user.click(screen.getByRole("button", { name: "Link selected (2)" }));
+    expect(screen.getByRole("region", { name: "Planned computer links" })).toHaveTextContent(
+      "Office Mac ↔ Studio",
+    );
+    expect(calls).toEqual([]);
+    await user.clear(search);
+    await user.type(search, "missing host");
+    expect(screen.getByText("No matching computers")).toBeVisible();
+    await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "Map" }));
+    expect(screen.getByRole("checkbox", { name: "Select Studio" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Office Mac" })).toBeChecked();
+  });
+
   it("shows LAN, Tailscale, hub-introduced, waiting confirmation, unconfirmed, offline, and unmeasured peer labels", () => {
     render(<MachineConnectionsMap fixture={FIXTURE} />);
 
@@ -126,6 +829,7 @@ describe("MachineConnectionsMap", () => {
       "Not connected",
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
     expect(list).toHaveTextContent("Both in the hub (from roster; not a measured connection)");
   });
@@ -149,8 +853,7 @@ describe("MachineConnectionsMap", () => {
     );
   });
 
-  it("starts the existing hub join-code flow when dragging this hub onto a paired computer outside the hub", async () => {
-    const user = userEvent.setup();
+  it("keeps a direct pairing independent even on an existing hub", () => {
     const { hub, calls } = hubBridge();
     render(<MachineConnectionsMap fixture={FIXTURE} hub={hub} />);
 
@@ -161,13 +864,8 @@ describe("MachineConnectionsMap", () => {
     fireEvent.drop(lanNode);
 
     const planRegion = screen.getByRole("region", { name: "Planned computer links" });
-    await user.click(
-      within(planRegion).getByRole("button", { name: "Make hub join code for Office Mac" }),
-    );
-    expect(await within(planRegion).findByLabelText("Hub join code")).toHaveTextContent(
-      "octant-join-map-123",
-    );
-    expect(calls).toEqual([{ operation: "join-code", body: { owner: false } }]);
+    expect(planRegion).toHaveTextContent("already paired directly");
+    expect(calls).toEqual([]);
   });
 
   it("never starts a remote join when dragging between two other computers", () => {
@@ -188,7 +886,7 @@ describe("MachineConnectionsMap", () => {
     fireEvent.drop(lanNode);
 
     const planRegion = screen.getByRole("region", { name: "Planned computer links" });
-    expect(planRegion).toHaveTextContent("Only a computer itself joins a hub or pairs directly.");
+    expect(planRegion).toHaveTextContent("Pair each computer directly to review this link.");
     expect(within(planRegion).queryByRole("button")).toBeNull();
     expect(calls).toEqual([]);
     expect(onStartDirectPairing).not.toHaveBeenCalled();
@@ -212,6 +910,7 @@ describe("MachineConnectionsMap", () => {
     await user.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(screen.queryByRole("region", { name: "Planned computer links" })).toBeNull();
 
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
     await user.click(within(list).getByRole("button", { name: "Link Mac mini with Studio" }));
     expect(screen.getByRole("region", { name: "Planned computer links" })).toHaveTextContent(
@@ -284,6 +983,7 @@ describe("MachineConnectionsMap", () => {
         }}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
     await vi.waitFor(() => {
       const hubItem = within(list)

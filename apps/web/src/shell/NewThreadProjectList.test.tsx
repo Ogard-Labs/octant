@@ -72,6 +72,21 @@ describe("NewThreadProjectList", () => {
     expect(onPick).toHaveBeenCalledWith(decodeProjectId("00000000-0000-4000-8000-000000000003"));
   });
 
+  it("keeps Mod+1 for its first Project, and Mod+9 from the thread jumps behind it, even with no ninth Project", () => {
+    const { onPick } = renderList();
+    const box = screen.getByRole("combobox", { name: "Search Projects" });
+
+    // fireEvent answers false when the press was prevented, which is what the
+    // window-level thread jumps read before they act.
+    expect(fireEvent.keyDown(box, { key: "1", metaKey: true, ctrlKey: true })).toBe(false);
+    expect(onPick).toHaveBeenLastCalledWith(
+      decodeProjectId("00000000-0000-4000-8000-000000000002"),
+    );
+    onPick.mockClear();
+    expect(fireEvent.keyDown(box, { key: "9", metaKey: true, ctrlKey: true })).toBe(false);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
   it("starts a thread with no folder from No project or Alt+Mod+N", async () => {
     const user = userEvent.setup();
     const { onPick } = renderList();

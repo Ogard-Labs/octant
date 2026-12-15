@@ -1,11 +1,12 @@
-import type {
-  MobileLiveTask,
-  MobileProviderDirectoryEntry,
-  MobileSubagent,
+import {
+  MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS,
+  type MobileLiveTask,
+  type MobileProviderDirectoryEntry,
+  type MobileSubagent,
 } from "@octant/client-runtime";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "../ui/Text";
+import { Text, TextInput } from "../ui/Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -86,7 +87,8 @@ export function SubagentsPill(props: {
 /**
  * Every subagent of the thread, one row each: what it was asked, how it
  * stands, how long it ran, where it runs and its latest line. A row opens the
- * subagent, with Stop while the computer offers it.
+ * subagent, with Stop while the computer offers it and, while it runs and its
+ * runtime takes a note, a field that sends it one.
  */
 export function SubagentsSheet(props: {
   readonly visible: boolean;
@@ -99,12 +101,21 @@ export function SubagentsSheet(props: {
   /** Absent where this device may not stop anything. */
   readonly onStop?: ((subagent: MobileSubagent) => Promise<string | undefined>) | undefined;
   readonly onStopLiveTasks?: (() => Promise<string | undefined>) | undefined;
+  /** Absent where this device may not steer; resolves to the computer's refusal, if any. */
+  readonly onSteer?:
+    | ((subagent: MobileSubagent, message: string) => Promise<string | undefined>)
+    | undefined;
 }) {
   const { colors } = useTheme();
   const toneColour = useToneColour();
   const [openId, setOpenId] = useState<string>();
   const [stopping, setStopping] = useState(false);
   const [notice, setNotice] = useState<string>();
+  // The unsent note belongs to the subagent that is open and to this sheet's
+  // visit; it is not kept for the next one.
+  const [note, setNote] = useState("");
+  const [noteSending, setNoteSending] = useState(false);
+  const [noteSent, setNoteSent] = useState(false);
   const ordered = useMemo(() => orderedSubagents(props.subagents), [props.subagents]);
   const open = ordered.find((subagent) => subagent.id === openId);
   const now = useNow(
@@ -117,6 +128,28 @@ export function SubagentsSheet(props: {
       setNotice(undefined);
     }
   }, [props.visible]);
+
+  useEffect(() => {
+    setNote("");
+    setNoteSent(false);
+  }, [openId, props.visible]);
+
+  const sendNote = (subagent: MobileSubagent, onSteer: NonNullable<typeof props.onSteer>) => {
+    const message = note.trim();
+    if (message.length === 0 || note.length > MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS) return;
+    setNoteSending(true);
+    setNotice(undefined);
+    setNoteSent(false);
+    void onSteer(subagent, message).then((refusal) => {
+      setNoteSending(false);
+      setNotice(refusal);
+      // The draft stays while the computer refuses, so nothing typed is lost.
+      if (refusal === undefined) {
+        setNote("");
+        setNoteSent(true);
+      }
+    });
+  };
 
   const confirm = (title: string, action: () => Promise<string | undefined>) =>
     Alert.alert(title, MOBILE_COPY.subagentStopBody, [
@@ -185,6 +218,8 @@ export function SubagentsSheet(props: {
     const route = subagentRouteLabel(subagent, props.providerDirectory);
     const time = subagentRunTime(subagent, now);
     const onStop = props.onStop;
+    const onSteer = props.onSteer;
+    const over = note.length - MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS;
     return (
       <View testID="mobile-subagent-detail">
         <Pressable
@@ -221,6 +256,56 @@ export function SubagentsSheet(props: {
             </Text>
           </>
         )}
+        {subagent.steerable && onSteer !== undefined ? (
+          <View style={styles.note}>
+            <TextInput
+              accessibilityLabel={MOBILE_COPY.subagentNotePlaceholder}
+              editable={!noteSending}
+              multiline
+              onChangeText={(value) => {
+                setNote(value);
+                setNoteSent(false);
+              }}
+              placeholder={MOBILE_COPY.subagentNotePlaceholder}
+              placeholderTextColor={colors.textTertiary}
+              style={[
+                styles.noteField,
+                typography.body,
+                { borderColor: colors.hairline, color: colors.textPrimary },
+              ]}
+              testID="mobile-subagent-note"
+              value={note}
+            />
+            {over > 0 ? (
+              <Text style={[styles.meta, { color: colors.danger }]}>
+                {MOBILE_COPY.subagentNoteTooLong(over)}
+              </Text>
+            ) : null}
+            {noteSent ? (
+              <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                {MOBILE_COPY.subagentNoteSent}
+              </Text>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: noteSending || note.trim().length === 0 || over > 0 }}
+              disabled={noteSending || note.trim().length === 0 || over > 0}
+              onPress={() => sendNote(subagent, onSteer)}
+              style={[
+                styles.noteSend,
+                {
+                  backgroundColor: colors.send,
+                  opacity: noteSending || note.trim().length === 0 || over > 0 ? 0.5 : 1,
+                },
+              ]}
+              testID="mobile-subagent-note-send"
+            >
+              <Text style={[typography.body, { color: colors.sendLabel, fontWeight: "600" }]}>
+                {MOBILE_COPY.subagentNoteSend}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
         {subagent.stoppable && onStop !== undefined ? (
           <Pressable
             accessibilityRole="button"
@@ -360,4 +445,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   notice: { ...typography.detail, marginBottom: space.sm },
+  note: { marginTop: space.lg, gap: space.xs },
+  noteField: {
+    minHeight: 72,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    textAlignVertical: "top",
+  },
+  noteSend: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderRadius: radii.sm,
+  },
 });

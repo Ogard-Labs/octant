@@ -1,4 +1,10 @@
+import { threadMoveHeld } from "./threadMoveOwnership";
 import {
+  CANVAS_AGGREGATE_TYPE,
+  CANVAS_CREATED,
+  CANVAS_VERSION_APPENDED,
+  decodeCanvasCreated,
+  decodeCanvasVersionAppended,
   AppendEventsRequest,
   EventActor,
   EventEnvelope as EventEnvelopeSchema,
@@ -29,6 +35,7 @@ import {
   type Projection,
   ProjectionApplicationFailed,
   ProjectionRegistry,
+  applyTimed,
   recordQuarantine,
 } from "./projection";
 import { replayAggregateTypesInOrder } from "./journalHydration";
@@ -305,8 +312,9 @@ export class Journal {
     // grouping by aggregate made the planner prefer the aggregate's own index,
     // which walked every row of the type on the host and parsed each payload:
     // 176 ms for a 40-turn thread among a million Code rows, 0.07 ms on the
-    // thread-kind index for the same rows. The host never runs ANALYZE, so
-    // the planner has nothing better to go on.
+    // thread-kind index for the same rows. The host now gathers statistics
+    // (plannerStatistics.ts), but the hint stays: the better choice must not
+    // depend on a refresh having run or on what a sample of 400 rows showed.
     const threadKindIndex = eventJournalHasIndex(options.connection, THREAD_KIND_INDEX)
       ? `INDEXED BY ${THREAD_KIND_INDEX}`
       : "";
@@ -486,6 +494,46 @@ export class Journal {
     let committed: CommittedAppend;
     try {
       committed = this.#connection.transaction(() => {
+        // Canvas versions have their own aggregate, but a pending or released
+        // thread cannot gain a new version after its content was reviewed.
+        if (request.aggregate.aggregateType === CANVAS_AGGREGATE_TYPE) {
+          for (const { eventName, payload } of request.events) {
+            const version =
+              eventName === CANVAS_CREATED
+                ? decodeCanvasCreated(payload).version
+                : eventName === CANVAS_VERSION_APPENDED
+                  ? decodeCanvasVersionAppended(payload).version
+                  : undefined;
+            if (version && threadMoveHeld(this, version.definition.provenance.threadId))
+              throw new JournalInputInvalid({ operation: "append" });
+          }
+        }
+        // Fence writes here too: background work can arrive after UI admission.
+        if (
+          [
+            "chat-thread",
+            "code-thread",
+            "work-thread",
+            "thread-work-list",
+            "thread-follow-up",
+          ].includes(request.aggregate.aggregateType) &&
+          threadMoveHeld(this, request.aggregate.aggregateId)
+        ) {
+          throw new JournalInputInvalid({ operation: "append" });
+        }
+        if (
+          (request.aggregate.aggregateType === "code-operation" ||
+            request.aggregate.aggregateType === "work-turn") &&
+          request.events.some(
+            ({ payload }) =>
+              typeof payload === "object" &&
+              payload !== null &&
+              "threadId" in payload &&
+              typeof payload.threadId === "string" &&
+              threadMoveHeld(this, payload.threadId),
+          )
+        )
+          throw new JournalInputInvalid({ operation: "append" });
         const head = this.#selectHead.get(
           request.aggregate.aggregateType,
           request.aggregate.aggregateId,
@@ -632,7 +680,7 @@ export class Journal {
           for (const projection of authoritative) {
             try {
               if (projection.holdsStateInMemory === true) touchedInMemory.add(projection);
-              projection.apply(this.#connection, event);
+              applyTimed(projection, this.#connection, event);
             } catch (error) {
               if (isSqliteStorageFailure(error)) throw error;
               throw new ProjectionApplicationFailed({
@@ -785,7 +833,7 @@ export class Journal {
         for (const projection of live) {
           applying = projection;
           if (projection.holdsStateInMemory === true) touchedInMemory.add(projection);
-          projection.apply(this.#connection, event);
+          applyTimed(projection, this.#connection, event);
         }
         this.#connection.exec("RELEASE octant_derived_views");
         return;
@@ -858,7 +906,7 @@ export class Journal {
         if (projection.aggregateTypes !== undefined) {
           for (const event of replayAggregateTypesInOrder(this, projection.aggregateTypes)) {
             if (event.globalSequence > head) break;
-            projection.apply(this.#connection, event);
+            applyTimed(projection, this.#connection, event);
           }
           continue;
         }
@@ -868,7 +916,7 @@ export class Journal {
           if (batch.length === 0) break;
           for (const event of batch) {
             if (event.globalSequence > head) break;
-            projection.apply(this.#connection, event);
+            applyTimed(projection, this.#connection, event);
             afterSequence = event.globalSequence;
           }
         }
@@ -1353,7 +1401,11 @@ export class Journal {
    * reports the first one that no longer decodes. A caller passes a non-zero
    * `verifiedThrough` only for rows an earlier scan already found compatible.
    */
-  inspectCompatibility(batchSize = 100, verifiedThrough = 0): JournalCompatibility {
+  inspectCompatibility(
+    batchSize = 100,
+    verifiedThrough = 0,
+    onProgress?: (decodedThrough: number, journalHead: number) => void,
+  ): JournalCompatibility {
     const limit =
       Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 1000 ? batchSize : 100;
     const journalHead = this.headSequence();
@@ -1384,6 +1436,7 @@ export class Journal {
       const lastEvent = committed.at(-1);
       if (lastEvent === undefined) break;
       afterSequence = lastEvent.globalSequence;
+      onProgress?.(afterSequence, journalHead);
     }
 
     return { compatible: true };

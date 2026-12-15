@@ -8,7 +8,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { SettingRow } from "./primitives";
 
 /**
- * What a Work or Code message sent while a turn runs does on this client.
+ * What a Chat, Work or Code message sent while a turn runs does on this client.
  * Kept on this client only; the other send (⌘↩, or ⌘⇧↩ while ⌘↩ sends) does
  * the other for one message.
  */
@@ -19,7 +19,7 @@ export function TurnSendSettings(props: { readonly focused: boolean }) {
   const other = sendKeys.hintsFor("\n").other;
   return (
     <SettingRow
-      description="In Work and Code, a message you send while a turn runs steers that turn or waits for the next one."
+      description="In Chat, Work and Code, a message you send while a turn runs steers that turn or waits for the next one."
       more={`Steer offers it to the running turn where its model can take it.${other === undefined ? "" : ` ${other} does the other for one message.`} Kept on this device only.`}
       focused={props.focused}
       label="While a turn runs"

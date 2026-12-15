@@ -1,3 +1,7 @@
+import {
+  createThreadReadPositionClient,
+  type ThreadReadPositionClient,
+} from "@octant/client-runtime/thread-read-position-client";
 import { createServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import {
   createNewDeviceAlertsClient,
@@ -245,6 +249,7 @@ export interface LaunchedShellClients {
   readonly agentRunClient: AgentRunClient;
   readonly agentRunSettingsClient: AgentRunSettingsClient;
   readonly agentMessageClient: AgentMessageClient;
+  readonly threadReadPositionClient: ThreadReadPositionClient;
   readonly nativeHarnessClient: NativeHarnessClient;
   readonly appleToolchainClient: AppleToolchainClient;
   readonly androidToolchainClient: AndroidToolchainClient;
@@ -312,6 +317,8 @@ export interface LaunchedShellClients {
   readonly spendCeilingClient: SpendCeilingClient;
   readonly pullRequestReviewClient: PullRequestReviewClient;
   readonly agentGrantClient: AgentGrantClient;
+  /** The local server this window talks to, which Agent access gives an app to sign in at. */
+  readonly serverUrl?: string;
   readonly protectedFilesClient: ProtectedFilesClient;
   readonly newDeviceAlertsClient: NewDeviceAlertsClient;
   /** Access activity's clients are made where they are shown, in their own chunks. */
@@ -468,6 +475,7 @@ export function createLaunchedShellClients(
     sideTaskClient: createSideTaskClient(port),
     finishedReceiptClient: createFinishedReceiptClient(port),
     threadNotesClient: createThreadNotesClient(port),
+    threadReadPositionClient: createThreadReadPositionClient(port),
     goalLoopClient: createLazyGoalLoopClient(port),
     hostClient: options.hostClient ?? createHostClient({ baseUrl: options.serverUrl, fetch }),
     hostResourceClient: createHostResourceClient({
@@ -504,6 +512,7 @@ export function createLaunchedShellClients(
     spendCeilingClient: createLazySpendCeilingClient(port),
     pullRequestReviewClient: createLazyPullRequestReviewClient(port),
     agentGrantClient: createLazyAgentGrantClient(port),
+    serverUrl: options.serverUrl,
     protectedFilesClient: createLazyProtectedFilesClient(port),
     newDeviceAlertsClient: createNewDeviceAlertsClient(port),
     accessActivityPort: port,

@@ -71,7 +71,7 @@ export default function VisitorShareDialog(props: {
       const reply = await request("visitor-list");
       const view = reply.status === 200 ? readVisitors(field(reply.body, "visitors")) : undefined;
       if (view === undefined) {
-        failed("This computer is not set up for visitor links. Join a hub and tick Public first.");
+        failed("This computer is not set up for visitor links. Check Public entrance in Settings.");
         return;
       }
       // Only this thread's links.
@@ -197,7 +197,7 @@ export default function VisitorShareDialog(props: {
           <p className="setrow-hint">
             {whole
               ? "Send this link to your visitor now. The part after # is its secret; Octant does not show it again."
-              : "This is the link's path, not a whole link. Put your hub's public address in front of it and send the whole link now. The part after # is its secret; Octant does not show it again."}
+              : "This is the link's path, not a whole link. Put your public address in front of it and send the whole link now. The part after # is its secret; Octant does not show it again."}
           </p>
           <code className="hub-entrance__secret">{shared.url}</code>
           <div className="host-settings__controls">

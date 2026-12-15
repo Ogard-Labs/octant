@@ -23,6 +23,8 @@ import {
   decodeWorkspaceLayoutReplaced,
   decodeWorkspaceSurfaceCatalog,
   decodeWorkspaceTab,
+  isOpenInApplicationOrder,
+  knownOpenInApplications,
   MAX_THREAD_REPLY_DETAILS,
   SidebarDestinationCustomization,
 } from "./shell";
@@ -132,6 +134,7 @@ const settings = {
   pickComponentPropertyReads: 32,
   pickComponentDepth: 8,
   childRunWaitLimitSeconds: 120,
+  siblingThreadWaitLimitSeconds: 120,
   shieldDenialsInARow: 3,
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
@@ -245,6 +248,45 @@ describe("default folder paths", () => {
 });
 
 describe("shell bootstrap contracts", () => {
+  it("reads an older settings record's cache rule as the choice it meant", () => {
+    // Written before the three-way choice existed: only the switch is there,
+    // and it decodes unchanged so `resolveClaudeQuietCompaction` can read it.
+    const older = decodeShellSettings({ ...settings, claudeCacheCompaction: true });
+    expect(older.claudeCacheCompaction).toBe(true);
+    expect(older.claudeQuietCompaction).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, claudeQuietCompaction: "when-you-return" })
+        .claudeQuietCompaction,
+    ).toBe("when-you-return");
+    expect(() => decodeShellSettings({ ...settings, claudeQuietCompaction: "always" })).toThrow();
+  });
+
+  it("reads a settings record with no account choices as every account using the default", () => {
+    const older = decodeShellSettings(settings);
+    expect(older.accountCompaction).toBeUndefined();
+    expect(older).toEqual(decodeShellSettings({ ...settings }));
+    const account = "11111111-1111-4111-8111-111111111111";
+    // An account's own choice keeps `null` (never) apart from no choice at all.
+    const chosen = decodeShellSettings({
+      ...settings,
+      accountCompaction: {
+        [account]: { autoCompactIdleMinutes: null, backgroundCompaction: true },
+      },
+    });
+    expect(chosen.accountCompaction).toEqual({
+      [account]: { autoCompactIdleMinutes: null, backgroundCompaction: true },
+    });
+    expect(() =>
+      decodeShellSettings({
+        ...settings,
+        accountCompaction: { [account]: { autoCompactRuntimeWindowPercent: 10 } },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeShellSettings({ ...settings, accountCompaction: { "not-an-account": {} } }),
+    ).toThrow();
+  });
+
   it("defaults the picker's property reads to 32 and depth to 8 and refuses values outside their range", () => {
     const { pickComponentPropertyReads: _reads, pickComponentDepth: _depth, ...saved } = settings;
     expect(decodeShellSettings(saved)).toMatchObject({
@@ -266,6 +308,41 @@ describe("shell bootstrap contracts", () => {
       expect(() => decodeShellSettings({ ...settings, pickComponentDepth: value })).toThrow();
   });
 
+  it("keeps a 120 second thread wait limit for a store saved before the setting, and lets a person choose up to an hour", () => {
+    const { siblingThreadWaitLimitSeconds: _omitted, ...saved } = settings;
+    expect(decodeShellSettings(saved).siblingThreadWaitLimitSeconds).toBe(120);
+    expect(
+      decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: 3_600 })
+        .siblingThreadWaitLimitSeconds,
+    ).toBe(3_600);
+    for (const value of [0, 3_601, 1.5])
+      expect(() =>
+        decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: value }),
+      ).toThrow();
+  });
+
+  it("decodes the host's settings when they name an Open in application this client does not know", () => {
+    const saved = { ...settings, openInApplications: ["future-editor", "zed", "vscode"] };
+    expect(decodeShellSettings(saved).openInApplications).toEqual([
+      "future-editor",
+      "zed",
+      "vscode",
+    ]);
+    expect(knownOpenInApplications(decodeShellSettings(saved).openInApplications)).toEqual([
+      "zed",
+      "vscode",
+    ]);
+  });
+  it("keeps an Open in application this client does not know when settings are read, changed and written back", () => {
+    const read = decodeShellSettings({ ...settings, openInApplications: ["future-editor", "zed"] });
+    const written = decodeShellSettingsReplacement({
+      expectedVersion: 1,
+      settings: { ...read, transcriptTextSize: "large" },
+    });
+    expect(written.settings.openInApplications).toEqual(["future-editor", "zed"]);
+    expect(isOpenInApplicationOrder(written.settings.openInApplications)).toBe(false);
+    expect(isOpenInApplicationOrder(["zed", "vscode"])).toBe(true);
+  });
   it("keeps 200 Browser captures a thread for a store saved before the setting, and lets a person choose 1 to 500", () => {
     const { browserCapturesPerThread: _omitted, ...saved } = settings;
     expect(decodeShellSettings(saved).browserCapturesPerThread).toBe(200);
@@ -275,6 +352,14 @@ describe("shell bootstrap contracts", () => {
     for (const value of [0, 501, 1.5]) {
       expect(() => decodeShellSettings({ ...settings, browserCapturesPerThread: value })).toThrow();
     }
+  });
+
+  it("reads a store saved before the settle rules as having none, so each takes its default", () => {
+    expect(decodeShellSettings(settings).threadSettleRules).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, threadSettleRules: { whenPullRequestMerges: false } })
+        .threadSettleRules,
+    ).toEqual({ whenPullRequestMerges: false });
   });
 
   it("keeps tool-call records for a store saved before the setting, until a person turns them off", () => {

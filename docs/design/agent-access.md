@@ -8,7 +8,13 @@ Owner: maintainer · Started: 2026-11-11
 Build status: all six slices are built: grants, the endpoint, the bridge,
 direct keys, visibility (Settings › Remote access › Agent access, "Started
 by" on threads and in Needs you, push labels, and the paired-device view and
-revoke), with each turn an agent sent named for it, and local MCP clients. The built rules live here, in
+revoke), with each turn an agent sent named for it, and local MCP clients.
+OAuth sign-in (the fourth way to connect) is built on the host: its routes,
+sign-in codes, the sign-in page, tokens and the paired-browser approval
+routes; Settings › Agent access's **Sign in an app**, signed-in apps and
+**Connect an app**, the web app's approval screen and
+`octant agent-access sign-in-code` are built on top of it.
+The built rules live here, in
 [Architecture: Security and authority](../architecture.md#security-and-authority),
 and in [Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing).
 
@@ -28,6 +34,8 @@ is a bot's permission ([Bots](bots.md)). This design uses:
 | Outside agent | A program on another machine that calls Octant on the person's behalf. It is never the person.                         |
 | Agent grant   | What one outside agent may do: which Projects, which modes, the highest access level, which tools, limits, and expiry. |
 | Agent key     | The credential that proves a request comes from the agent a grant was issued to.                                       |
+| Sign-in code  | A one-time code made in Octant for one grant, typed on an app's sign-in page to approve that app's OAuth sign-in.      |
+| Signed-in app | An MCP client that signed in to a grant with OAuth; it holds a token bound to that grant, address and endpoint.        |
 | Agent access  | The Settings section and CLI command group that create, show, change, and revoke agent grants.                         |
 
 ## 2. Requirements
@@ -103,6 +111,19 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
    bridge secret. Loopback grants it nothing the grant does not. The existing
    `octant agent mcp` with no connection file stays the local CLI path under
    the bridge secret, which never answers an approval or starts at Full access.
+4. **Sign in with OAuth (maintainer decision, 2026-12-14).** Any MCP client
+   that speaks OAuth 2.1 signs in the standard way: it finds the sign-in from
+   the endpoint's 401, registers itself, and opens Octant's sign-in page. The
+   person approves there with a one-time sign-in code made in Octant for the
+   grant they choose, or from a browser paired to Octant as its person at
+   Full. The app receives a token bound to that grant, that address and the
+   agent endpoint. Sign-in works on this computer's loopback server and on the
+   listener's Tailscale name with the Tailscale certificate (H14); from
+   another computer the address is
+   `https://<computer>.<tailnet>.ts.net:<port>/api/agent-access/mcp`. Everything
+   a grant does applies unchanged: Projects, modes, models, highest level and
+   limits, outside-content marking, approvals in Needs you, expiry and
+   revocation.
 
 ### Enrolling an agent
 
@@ -125,6 +146,21 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
    bearer key once (`oak_<grant>_<secret>`, 256 random bits). Only a salted hash
    is kept, in a host store beside the remote session store, never in the
    journal. **Rotate** issues a new key and voids the old one at once.
+5. For an app that signs in with OAuth, the person chooses **Sign in an app**
+   on a grant (or makes one as the last step of a new grant), or runs
+   `octant agent-access sign-in-code <grant>` headless. Octant shows a one-time
+   sign-in code such as `K7QM-4TZP-2WXR`: twelve characters in groups of four
+   from an alphabet without look-alikes (no 0, 1, I or O; about 60 bits). It is
+   made only by the principals that make grants (a local window, the loopback
+   CLI, or a device the host's own person paired, over
+   `/api/agent-grants/commands`, command `issue-sign-in-code`), works once, for
+   that grant only, within five minutes, and ends early at any step that voids
+   the grant's credentials. Wrong tries are counted per sign-in page (five end
+   that page) and per source address (ten in fifteen minutes), never against
+   the person's code: a wrong guess names no code, so counting it against open
+   codes would let anyone who can open a sign-in page end them. Under those
+   budgets a 60-bit code stays out of reach of guessing. The host keeps only
+   its SHA-256 hash, in memory.
 
 ## 4. Logical design
 
@@ -150,18 +186,32 @@ that no device holds, so nothing addressed to a device reaches an agent.
 
 An agent grant records:
 
-| Field         | Values                                                                                                                       | Default                    |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Name          | Shown on its threads and in Needs you                                                                                        | Required                   |
-| Projects      | An explicit list of active Projects                                                                                          | Required for Work and Code |
-| Modes         | Any of Chat, Work, Code; Chat threads it starts are filed under no Project unless one is named                               | The listed Projects' types |
-| Highest level | Ask first, Accept edits, Auto, Plan, or Full access when the person chooses it for this grant; never above the Project's own | Ask first                  |
-| Threads       | Its own threads only, or every thread in its Projects                                                                        | Its own                    |
-| Tools         | `start_work`, `send_message`, `read_thread`, `answer_question`, `stop_turn`, `list_threads`, `list_waiting`                  | All but `answer_question`  |
-| Models        | Any the host offers, or a named list                                                                                         | Any                        |
-| Limits        | Running turns at once; turns per day; requests per minute                                                                    | 2; 50; 60                  |
-| Expiry        | 30 days idle and at most 90 days absolute, as a paired device                                                                | 30 / 90 days               |
-| Connection    | Bridge, direct, or both                                                                                                      | Bridge                     |
+| Field         | Values                                                                                                                                                             | Default                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Name          | Shown on its threads and in Needs you                                                                                                                              | Required                                                           |
+| Projects      | An explicit list of active Projects                                                                                                                                | Required for Work and Code                                         |
+| Modes         | Any of Chat, Work, Code; Chat threads it starts are filed under no Project unless one is named                                                                     | The listed Projects' types                                         |
+| Highest level | Ask first, Accept edits, Auto, Plan, or Full access when the person chooses it for this grant; never above the Project's own                                       | Ask first                                                          |
+| Threads       | Its own threads only, or every thread in its Projects                                                                                                              | Its own                                                            |
+| Tools         | `start_work`, `send_message`, `read_thread`, `answer_question`, `stop_turn`, `list_projects`, `list_threads`, `list_waiting`, `archive_thread`, `set_thread_model` | All but `answer_question`, `archive_thread` and `set_thread_model` |
+| Models        | Any the host offers, or a named list                                                                                                                               | Any                                                                |
+| Limits        | Running turns at once; turns per day; requests per minute                                                                                                          | 2; 50; 60                                                          |
+| Expiry        | 30 days idle and at most 90 days absolute, as a paired device                                                                                                      | 30 / 90 days                                                       |
+| Connection    | Bridge, direct, or both; any grant also takes OAuth sign-ins the person approves                                                                                   | Bridge                                                             |
+
+`archive_thread` and `set_thread_model` are the person's to tick for a grant;
+a new grant leaves them out, and an existing grant keeps the tools it has.
+`archive_thread` archives one thread the grant may manage, by the same rule as
+`send_message` and `stop_turn` (its own threads, or every thread in its
+Projects when the grant says so); the person restores it in Octant, and an
+agent never restores one. `set_thread_model` sets the model the thread's next
+turn runs on, only to a model within the grant's models and only on a thread
+the grant may manage; a turn already running keeps its model. `start_work`
+with a model needs no `set_thread_model`: a Chat thread is created on the
+host's default and then set to the chosen model before it takes any turn, a
+step the grant allows only on its own new thread and only within its models.
+There is no
+rename tool: an agent names a thread in `start_work`.
 
 There is no `add_project`: binding a folder is a local-host action. A Project
 leaving the list, archived, or rebound drops out of the grant at once.
@@ -314,6 +364,147 @@ v1.<grant>.<time>.<nonce>.<signature>`, a P-256 signature over the method,
 - **Direct:** `Authorization: Bearer oak_…` over TLS. The host compares the
   hash in constant time and answers every failure with the same
   `unauthorized`, whatever the reason.
+- **Signed-in app:** `Authorization: Bearer oat_<connection>_<secret>`, a
+  256-bit secret. It is looked up by its connection id, compared by salted
+  hash in constant time, and checked against the grant's generation; it works
+  only on `POST /api/agent-access/mcp` and only on the origin it was issued
+  for (`http://127.0.0.1:<port>` and `http://localhost:<port>` are separate
+  origins). It lasts 30 days from sign-in and never past the grant's expiry,
+  with no refresh token. Each sign-in is a row in a host store beside the
+  direct keys' hashes: connection id, grant id, generation, client id and the
+  name and return addresses it registered, the return address used, origin,
+  signed-in time, expiry, last use and where from, and the token's salted
+  hash.
+- **No credential:** a request with neither header answers 401 with
+  `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/api/agent-access/mcp", scope="agent"`,
+  so a client can find the sign-in. A credential that fails still answers the
+  bare `unauthorized`.
+
+### OAuth sign-in
+
+Built on the host (maintainer decision, 2026-12-14). Every path is relative to
+the address the request came in on, and each answers only on a **known
+origin**: the loopback server as `http://127.0.0.1:<port>` and
+`http://localhost:<port>` (each its own issuer), and the listener's `*.ts.net`
+name while it serves the Tailscale certificate (H14). The issuer and resource
+come only from that list, never from a `Host` header alone. On any other origin
+(a LAN address with the listener's own certificate, plain `http`, an unknown
+host) every route refuses with "Turn on Tailscale HTTPS to sign in from
+another computer." With remote access off every route refuses, loopback
+included, as the endpoint does.
+
+| Path                                                                             | Method | What it does                                                                                                                                            |
+| -------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/.well-known/oauth-protected-resource/api/agent-access/mcp` (and the root form) | GET    | RFC 9728: resource `<origin>/api/agent-access/mcp`, authorization server `<origin>`, header bearer only, scope `agent`                                  |
+| `/.well-known/oauth-authorization-server`                                        | GET    | RFC 8414: the endpoints below, `code` only, `authorization_code` only, `S256` only, `none` client authentication only, `iss` in the response (RFC 9207) |
+| `/oauth/agent-access/register`                                                   | POST   | RFC 7591, public clients only                                                                                                                           |
+| `/oauth/agent-access/authorize`                                                  | GET    | The sign-in page; the only agent route that takes a query                                                                                               |
+| `/oauth/agent-access/authorize`                                                  | POST   | The page's answer: a sign-in code, or Deny                                                                                                              |
+| `/oauth/agent-access/token`                                                      | POST   | The authorization code grant, form-encoded                                                                                                              |
+| `/oauth/agent-access/revoke`                                                     | POST   | RFC 7009, for an app signing itself out                                                                                                                 |
+
+- **Registration.** Public clients only (`token_endpoint_auth_method: none`)
+  and the `authorization_code` grant only; a request that also lists
+  `refresh_token` is registered without it. Return addresses: loopback `http`
+  on any port (RFC 8252), or exact `https` addresses; app schemes are refused.
+  `client_name` loses control and format characters (so a bidirectional
+  override cannot reorder the page), is capped at 80 characters, and is
+  always shown as "calls itself …". A registration lives in memory, at most
+  256 for 24 hours and 16 per source address, until a sign-in that uses it
+  finishes; then it is kept with that sign-in's row, until the app's last
+  sign-in ends. Per source, 20 registrations a minute.
+- **Authorize** checks, in order: the client is registered; the return
+  address is registered and allowed; PKCE uses `S256`; `resource` equals this
+  address's endpoint; `scope`, when given, is `agent`. A failure before the
+  return address is checked shows on the page and is never redirected; later
+  ones return to the app with the OAuth error. A valid request is held in
+  memory for five minutes (client, return address, PKCE challenge, resource,
+  origin and `state`); at most 5 are open per source address and 20 in all.
+  The page carries the request's id and a random page secret in its form.
+- **The page.** Server-rendered, it works without JavaScript and loads
+  nothing from anywhere. It shows the name the app gives itself and the return
+  address, and marks one that is not on this computer: "It returns to
+  another website, not to an app on this computer". It has a sign-in code
+  field, Approve and Deny. On the Tailscale origin it also links to the web
+  app's approval screen (`/?appSignIn=<id>`), carrying the
+  request id and never the page secret. Everything from the client is
+  HTML-escaped; the page's policy is `default-src 'none'` with its one style
+  by hash, `frame-ancestors 'none'` (and `X-Frame-Options: DENY`), and
+  `form-action 'self'` plus the return address's origin, because a browser
+  checks a form's redirect against `form-action`; the listener keeps only a
+  policy of that exact form.
+- **The page's answer** needs the page secret. A right sign-in code finishes
+  the sign-in for its grant; a wrong one shows again, five wrong codes end
+  the sign-in, and per source at most ten wrong codes in fifteen minutes.
+  Deny returns `error=access_denied`.
+- **A paired browser's approval** is a signed paired-device request, as the
+  web app's other actions are: `POST /api/agent-grants/sign-in-requests/read`
+  and `.../deny` from any device the host's own person paired (Read only
+  included: reading changes nothing and denying only refuses authority,
+  catalogued as `settings.read-non-secret` and `agent-access.revoke`), and
+  `.../approve` with a chosen grant only from one at Full (no catalogued
+  action). Each takes the request id in a JSON body and answers the address
+  the browser follows back to the app. A local window, a device the hub's
+  roster introduced and an outside agent are refused.
+- **The approval screen** is the web app's root with `?appSignIn=<id>`,
+  opened in a browser paired to Octant. It stays at the root because the
+  packaged web app loads its scripts relative to the page, so from a deeper
+  path none load and the screen never opens. It reads the request and shows the name
+  the app calls itself, the return address (marked clearly when it is not a
+  loopback address), and the origin it signs in at. A device at Full as the
+  host's person picks one of the person's active grants, with **Approve** and
+  **Deny**, or **New grant…**, which leaves for Agent access to make one. A
+  Read only device shows only **Deny**; the host refuses an approval from it
+  regardless. After an answer the browser goes to the address the host
+  returns. An expired or unknown request shows the host's short reason and no
+  buttons.
+- **Connect an app** in Settings › Agent access lists the clients that sign in
+  with OAuth, each with the client's own documented command or config for a
+  remote Streamable HTTP server: Claude Code (`claude mcp add --transport http`,
+  `claude mcp login`), Codex (`codex mcp add --url`, `codex mcp login`),
+  OpenCode (a `remote` entry under `mcp.servers`, `opencode mcp auth`),
+  Hermes Agent (`hermes mcp add --url … --auth oauth`) and OpenClaw
+  (`openclaw mcp set` with `transport` `streamable-http` and `auth` `oauth`,
+  `openclaw mcp login`). Other MCP client gives the address and "sign in with
+  OAuth"; Bridge (no OAuth) gives the `octant agent-access join` and
+  `octant agent mcp --connection` setup. The address is this computer's
+  loopback address and, when the listener serves its Tailscale name with the
+  Tailscale certificate, `https://<name>.ts.net:<port>/api/agent-access/mcp`;
+  no other address is offered, since sign-in is refused elsewhere. A client's
+  setup follows its documentation and is updated when that changes. Hosted
+  cloud apps are not listed.
+- On approval the page or the browser goes to the return address with
+  `code`, `state` and `iss`. The authorization code is 256 random bits, single
+  use, lives 60 seconds, and is bound to the client, return address, PKCE
+  challenge, resource, origin and grant.
+- **Token.** The endpoint checks the code, verifier, return address, client,
+  origin and resource, spends the code on its first use, right or wrong, and
+  returns `access_token` (`oat_…`), `token_type: Bearer`, `expires_in` (at most
+  30 days, never past the grant's expiry) and `scope: agent`. Every failure
+  answers `invalid_grant`. Per source 30 requests a minute; a registered or
+  signed-in client 10 a minute from each source, since a client id is no
+  secret and another address must not spend the app's own budget. An
+  unknown client id gets no budget of its own, so it leaves nothing behind.
+  The authorization code carries the grant's generation; a step that voids
+  the grant's credentials before the exchange refuses it.
+
+**Rationale.** No refresh tokens: a refresh token would let a sign-in outlive
+the 30 days the person saw, and an app that signs in again goes back through
+the page, where the person sees it. Dynamic registration only, with no client
+metadata documents: Octant never fetches an address a client names during
+sign-in, so the host makes no outbound request an unauthenticated page could
+point. Approval on the page itself, by a code made in Octant or the person's
+own paired browser: only someone who already holds Octant's authority can
+finish a sign-in, and the code ties the approval to the page it was typed
+into, so a sign-in someone else started on the network never completes on
+its own. These refusals apply with Strict off: plain `http` and origins with
+the listener's own certificate, unregistered return addresses, PKCE `plain`,
+confidential clients, and wrong or spent sign-in codes protect the hard line
+"Authority is checked on the host before any side effect; a phone or web
+client never exceeds what the person allowed on the host"; redacting `oat_`
+protects "never journals a secret value, and redacts secrets from logs, the
+journal, and exports"
+([principles](../architecture.md#overview-and-principles)).
 
 ### What an outside agent sees
 
@@ -341,9 +532,12 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
 ### Visibility
 
 - Settings › Remote access › Agent access lists each grant: name, scope,
-  connection kinds, enrolled key fingerprints, last use with where it came
+  connection kinds (bridge, direct, and `oauth` when an app is signed in),
+  enrolled key fingerprints, last use with where it came
   from (this computer, the LAN, or Tailscale),
-  threads started, and turns today. Change and Revoke are there; any paired
+  threads started, turns today, and its signed-in apps (`signIns` in the
+  grant view: the name each calls itself, when it signed in, its last use and
+  where from, the return host, and when it expires), each with **Sign out**. Change and Revoke are there; any paired
   device, a Read only one included, sees the list and can revoke, since
   revoking only reduces authority (`GET /api/agent-grants`,
   `POST /api/agent-grants/revoke`, action `agent-access.revoke`, journaled as
@@ -370,7 +564,19 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
 
 Revoke, expiry, a Project leaving the grant, rotation, the listener turning
 off, and a host identity rotation each void the grant's credentials in one
-journaled step (generation + 1). Open MCP sessions end and in-flight requests
+journaled step (generation + 1). The listener turning off (the person's
+disable, not a server shutdown) and a host identity rotation are journaled for
+each active grant as `grant-changed@1` with its name and scope unchanged, by
+the host; enrolled bridge keys and a direct key stay, as at any grant change.
+Every such step also ends the grant's open sign-in codes and its open MCP
+sessions and event streams. Every app's OAuth sign-in to the grant ends
+at that step too (journaled `oauth-disconnected@1`, reason `grant-ended`), and
+a token whose sign-in recorded an older generation is refused even if its row
+survived; any other grant change that raises the generation (a rename, a
+narrowed scope, a key removed) signs its apps out too, so they sign in again
+under what the grant now allows. One sign-in also ends when the person
+chooses **Sign out** on it (command `sign-out-app`), when the app revokes its
+own token (RFC 7009), or when its 30 days run out. Open MCP sessions end and in-flight requests
 are cancelled through the remote request registry, as device revocation does.
 Turns already running keep running, since they are the person's threads; the
 revoke dialog offers **Also stop its running turns**. A Read only device does
@@ -399,41 +605,58 @@ the agent ran one on, not only the threads it started.
 Aggregate `agent-access-grant`, one stream per grant:
 `agent-access.grant-created@1`, `grant-changed@1`, `key-enrolled@1`,
 `key-removed@1`, `direct-key-rotated@1`, `grant-revoked@1` (by the person, at
-expiry, or after 30 idle days), `thread-started@1`, and `turn-sent@1`. Events
-carry the grant id, name, scope, key fingerprints, thread and turn ids, and
-the deciding principal, never a key or a hash. The product events an agent's
+expiry, or after 30 idle days), `thread-started@1`, `turn-sent@1`,
+`oauth-connected@1` (grant id, connection id, the name the app gives itself,
+the return address's host, origin kind `this-computer` or `tailscale`, and how
+it was approved, `sign-in-code` or `paired-browser`; its actor is the person
+who made the code or approved), and `oauth-disconnected@1` (connection id and
+reason: `signed-out`, `revoked-by-app`, `expired`, or `grant-ended`; its actor
+is the person when a person did it). Events carry the grant id, name, scope,
+key fingerprints, thread and turn ids, and the deciding principal, never a key
+or a hash. Tokens, their hashes, authorization codes, sign-in codes, PKCE
+values and page secrets are never journaled, and a denied or expired sign-in
+is not journaled at all. The product events an agent's
 requests cause are journaled under the paired-device principal whose device
 id is the grant's scope id.
 
 ## 5. Threat model
 
-| Threat                                     | Control                                                                                                                                                                                                                | Residual risk                                                                                                                                             |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A stolen bearer key is replayed            | Private-network source classes only; scope; limits; expiry; last use and source shown; one-step rotate and revoke. Bridge mode carries no replayable secret.                                                           | Whoever holds a direct key can act within its grant until it is revoked.                                                                                  |
-| A compromised agent sends harmful prompts  | Full access only where the person chose it for the grant; below it the person answers approvals and marked-thread rules apply; prompts are outside content at every level; Projects named explicitly; spend limits.    | It can spend turns and read replies of its own threads within the limits; on a Full access grant its prompts run unasked, which is what the person chose. |
-| Prompt injection exfiltrates through reads | Reads cover only threads in scope and only replies, questions, and waiting rows; no files, diffs, or terminal output.                                                                                                  | A reply the agent itself caused can contain what the thread read.                                                                                         |
-| The agent widens its own authority         | Grants are created and widened only by the person (a local window, the loopback CLI, or a device the host's own person paired); no administrative route is on the agent's surface; identity in the payload is refused. | None known.                                                                                                                                               |
-| Host impersonation                         | Bridge pins the listener certificate from the connection code; direct mode relies on the Tailscale certificate.                                                                                                        | Direct mode trusts the tailnet name's public certificate.                                                                                                 |
-| Guessing keys or tickets                   | 256-bit keys; five-minute single-use tickets with five failures; per-source budgets like pairing; one `unauthorized` for every failure.                                                                                | None known.                                                                                                                                               |
-| A local process uses the loopback endpoint | It needs a key the person confirmed for a grant and a fresh signed proof, as a bridge does; the claim is served only on the listener; loopback adds nothing to the grant.                                              | Any local process that can read the connection file acts within its grant; the file is written owner-only.                                                |
-| Approval flooding                          | Running turns and turns per day are capped per grant; each pending request names the agent, and revoking it stops new ones.                                                                                            | The person still sees the requests already raised.                                                                                                        |
+| Threat                                                             | Control                                                                                                                                                                                                                                 | Residual risk                                                                                                                                             |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A stolen bearer key is replayed                                    | Private-network source classes only; scope; limits; expiry; last use and source shown; one-step rotate and revoke. Bridge mode carries no replayable secret.                                                                            | Whoever holds a direct key can act within its grant until it is revoked.                                                                                  |
+| A compromised agent sends harmful prompts                          | Full access only where the person chose it for the grant; below it the person answers approvals and marked-thread rules apply; prompts are outside content at every level; Projects named explicitly; spend limits.                     | It can spend turns and read replies of its own threads within the limits; on a Full access grant its prompts run unasked, which is what the person chose. |
+| Prompt injection exfiltrates through reads                         | Reads cover only threads in scope and only replies, questions, and waiting rows; no files, diffs, or terminal output.                                                                                                                   | A reply the agent itself caused can contain what the thread read.                                                                                         |
+| The agent widens its own authority                                 | Grants are created and widened only by the person (a local window, the loopback CLI, or a device the host's own person paired); no administrative route is on the agent's surface; identity in the payload is refused.                  | None known.                                                                                                                                               |
+| Host impersonation                                                 | Bridge pins the listener certificate from the connection code; direct mode relies on the Tailscale certificate.                                                                                                                         | Direct mode trusts the tailnet name's public certificate.                                                                                                 |
+| Guessing keys or tickets                                           | 256-bit keys; five-minute single-use tickets with five failures; per-source budgets like pairing; one `unauthorized` for every failure.                                                                                                 | None known.                                                                                                                                               |
+| A local process uses the loopback endpoint                         | It needs a key the person confirmed for a grant and a fresh signed proof, as a bridge does; the claim is served only on the listener; loopback adds nothing to the grant.                                                               | Any local process that can read the connection file acts within its grant; the file is written owner-only.                                                |
+| Approval flooding                                                  | Running turns and turns per day are capped per grant; each pending request names the agent, and revoking it stops new ones.                                                                                                             | The person still sees the requests already raised.                                                                                                        |
+| Someone on the network starts a sign-in and hopes it gets approved | A sign-in finishes only with a one-time code the person made in Octant for a chosen grant, typed on that page, or with an approval from the person's own paired browser at Full                                                         | A person who types their code into a page someone else opened gives that app the grant                                                                    |
+| Guessing a sign-in code                                            | About 60 bits; single use; five minutes; five wrong tries end the page they were typed on; ten wrong tries per source address in fifteen minutes; wrong tries never end the person's code                                               | None known                                                                                                                                                |
+| A crafted sign-in link sends the code elsewhere                    | Return addresses must be registered exactly. The page marks any address that isn't loopback. PKCE ties the code to the client that started. Codes are single use and live 60 seconds. The token endpoint is on the private network only | Approving a sign-in that returns to an unknown `https` host gives that host the grant, if it can reach this computer                                      |
+| A stolen OAuth token is replayed                                   | Bound to one origin and the endpoint; private source classes; hash only; at most 30 days and never past the grant; last use and address shown; Sign out                                                                                 | A stolen token works within its grant until it expires or is signed out, as a direct key does                                                             |
+| The open sign-in routes are flooded                                | Private source classes only; per-source and total caps; small bodies; bounded, memory-only state; rate budgets only for sources and known clients                                                                                       | A flood from inside the private network can delay real sign-ins                                                                                           |
+| A request names a host Octant doesn't serve                        | The issuer and resource come only from known origins                                                                                                                                                                                    | None known                                                                                                                                                |
+| An OAuth token is used for something else                          | Bound to the agent endpoint; refused on every other route                                                                                                                                                                               | None known                                                                                                                                                |
+| Tokens leak into transcripts or logs                               | `oat_` is in both redaction lists. Tokens appear only in the token response and the `Authorization` header                                                                                                                              | As for redaction today: a key split across two streamed chunks is not caught                                                                              |
 
 ## 6. Decisions
 
-| ID    | Decision                                                                                                                                                                                                                                                                                        | Status   |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| AA-1  | An outside agent is its own principal, found and journaled by its grant; product routes see it as a paired-device principal with the grant's scope id.                                                                                                                                          | Approved |
-| AA-2  | Its authority is an agent grant: named Projects, modes, highest level (Full access when the person chooses it for the grant; maintainer decision, 2026-11-12), tools, models, limits, and expiry, inside the clamps of a restricted device session. Its prompts stay marked as outside content. | Approved |
-| AA-3  | Grants are created and widened from a local window, the loopback CLI, or a device the host's own person paired (maintainer decision, 2026-11-12; built: such a device sends grant commands over `/api/agent-grants/commands`, journaled as the device).                                         | Approved |
-| AA-4  | The only route an outside agent reaches is `POST /api/agent-access/mcp` on a new listener surface; the tools run in process under the principal.                                                                                                                                                | Approved |
-| AA-5  | The bridge (`octant agent mcp --connection`) is the recommended connection: a key pair made on the agent's machine, signed requests, pinned TLS.                                                                                                                                                | Approved |
-| AA-6  | Direct Streamable HTTP with a bearer key is opt-in per grant and needs the listener's Tailscale certificate.                                                                                                                                                                                    | Approved |
-| AA-7  | No `add_project` and no approvals: binding folders and answering approvals stay with the person.                                                                                                                                                                                                | Approved |
-| AA-8  | Prompts from an outside agent are outside content; its threads are marked from the first turn.                                                                                                                                                                                                  | Approved |
-| AA-9  | Revocation voids credentials at once and ends sessions and in-flight requests; running turns continue unless the person also stops them.                                                                                                                                                        | Approved |
-| AA-10 | Spend limits per grant: running turns at once, turns per day, requests per minute.                                                                                                                                                                                                              | Approved |
-| AA-11 | Reach stays on the person's own network; hosted bots on the public internet are not supported.                                                                                                                                                                                                  | Approved |
-| AA-12 | An MCP client on the host's own computer uses an agent grant, joined and confirmed as a bridge is, over the loopback server with the bridge's signed requests (maintainer decision, 2026-11-14).                                                                                                | Approved |
+| ID    | Decision                                                                                                                                                                                                                                                                                                                                                                                                      | Status   |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| AA-1  | An outside agent is its own principal, found and journaled by its grant; product routes see it as a paired-device principal with the grant's scope id.                                                                                                                                                                                                                                                        | Approved |
+| AA-2  | Its authority is an agent grant: named Projects, modes, highest level (Full access when the person chooses it for the grant; maintainer decision, 2026-11-12), tools, models, limits, and expiry, inside the clamps of a restricted device session. Its prompts stay marked as outside content.                                                                                                               | Approved |
+| AA-3  | Grants are created and widened from a local window, the loopback CLI, or a device the host's own person paired (maintainer decision, 2026-11-12; built: such a device sends grant commands over `/api/agent-grants/commands`, journaled as the device).                                                                                                                                                       | Approved |
+| AA-4  | The only route an outside agent reaches is `POST /api/agent-access/mcp` on a new listener surface; the tools run in process under the principal.                                                                                                                                                                                                                                                              | Approved |
+| AA-5  | The bridge (`octant agent mcp --connection`) is the recommended connection: a key pair made on the agent's machine, signed requests, pinned TLS.                                                                                                                                                                                                                                                              | Approved |
+| AA-6  | Direct Streamable HTTP with a bearer key is opt-in per grant and needs the listener's Tailscale certificate.                                                                                                                                                                                                                                                                                                  | Approved |
+| AA-7  | No `add_project` and no approvals: binding folders and answering approvals stay with the person.                                                                                                                                                                                                                                                                                                              | Approved |
+| AA-8  | Prompts from an outside agent are outside content; its threads are marked from the first turn.                                                                                                                                                                                                                                                                                                                | Approved |
+| AA-9  | Revocation voids credentials at once and ends sessions and in-flight requests; running turns continue unless the person also stops them.                                                                                                                                                                                                                                                                      | Approved |
+| AA-10 | Spend limits per grant: running turns at once, turns per day, requests per minute.                                                                                                                                                                                                                                                                                                                            | Approved |
+| AA-11 | Reach stays on the person's own network; hosted bots on the public internet are not supported.                                                                                                                                                                                                                                                                                                                | Approved |
+| AA-12 | An MCP client on the host's own computer uses an agent grant, joined and confirmed as a bridge is, over the loopback server with the bridge's signed requests (maintainer decision, 2026-11-14).                                                                                                                                                                                                              | Approved |
+| AA-13 | Any MCP client signs in with OAuth 2.1 (dynamic registration, PKCE `S256`, public clients), approved on the sign-in page with a one-time sign-in code made in Octant or from the person's paired browser at Full; one 30-day token per sign-in, never past its grant, no refresh token; loopback and the Tailscale name only (maintainer decision, 2026-12-14; rationale in [OAuth sign-in](#oauth-sign-in)). | Approved |
 
 ### AA-11: reach from the public internet (decided: option 1)
 
@@ -474,6 +697,11 @@ maintainer decision and its own threat review.
    grants), push labels.
 6. **Local MCP clients:** the agent endpoint on the loopback server and
    `octant agent mcp --connection <file> --local`.
+7. **OAuth sign-in:** the host side (metadata, registration, the sign-in page,
+   token and revocation, sign-in codes, the paired-browser approval routes,
+   tokens on the endpoint, ending sign-ins with the grant's credentials), then
+   Settings' **Sign in an app**, signed-in apps and **Connect an app**, the
+   web app's approval screen, and `octant agent-access sign-in-code`.
    Option 2 of AA-11 is not planned.
 
 ## 8. Verification (per slice)

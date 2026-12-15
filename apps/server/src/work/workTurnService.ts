@@ -147,6 +147,7 @@ import type {
   ProviderDriver,
   ProviderSessionHandle,
   ProviderWakeupSchedule,
+  ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -234,6 +235,12 @@ import type { WorkExternalInputReceipt } from "@octant/contracts/work-turns";
 import { WorkTurnLiveStore } from "./workTurnLiveStore";
 import { WorkTurnUsageStore } from "./workTurnUsageStore";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import {
+  backgroundSummarySpend,
+  backgroundSummarySpendOption,
+  type RecordBackgroundSummaryUsage,
+} from "../context/backgroundSummarySpend";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -412,6 +419,7 @@ export interface ServerWorkTurns {
 }
 
 export interface WorkTurnServiceDependencies {
+  readonly moveHeld?: (threadId: string) => boolean;
   /**
    * The host's schedule for a thread's wake-ups, read at each session start;
    * absent, or answering undefined, offers the runtime no wake-up tool.
@@ -434,6 +442,10 @@ export interface WorkTurnServiceDependencies {
       modelId: WorkThread["modelId"],
     ) => ProviderModel | undefined;
     readonly journal: {
+      readonly latestAggregateEvent?: (input: {
+        readonly aggregateType: string;
+        readonly aggregateId: string;
+      }) => { readonly aggregateVersion: number } | undefined;
       append: (request: {
         readonly aggregate: {
           readonly aggregateType: string;
@@ -516,6 +528,8 @@ export interface WorkTurnServiceDependencies {
    */
   readonly restartCutOffNotes?: RestartCutOffNotes;
   readonly attachments?: WorkAttachmentStore;
+  /** Gives each local turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   /**
    * Whether a provider can carry its native session on to another of its
    * models. Absent or false keeps refusing a follow-up whose model differs
@@ -686,6 +700,7 @@ export interface WorkTurnServiceDependencies {
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: RecordBackgroundSummaryUsage;
   };
   /**
    * The person-memory block for this thread's turn, or undefined when the
@@ -892,6 +907,7 @@ export type RunningWorkTurnAccess = Map<
 >;
 
 export class WorkTurnService {
+  readonly #moveHeld: WorkTurnServiceDependencies["moveHeld"];
   /** Turns being prepared, per thread, until they are accepted or refused. */
   readonly #startingTurns = new Map<string, number>();
   /**
@@ -921,6 +937,7 @@ export class WorkTurnService {
   readonly #workingDirectories: WorkTurnServiceDependencies["workingDirectories"];
   readonly #resolveDriver: WorkTurnServiceDependencies["resolveDriver"];
   readonly #attachments: WorkAttachmentStore | undefined;
+  readonly #runtimeScratch: Pick<ThreadRuntimeScratch, "forLaunch"> | undefined;
   readonly #conversationInputTransfer: WorkTurnServiceDependencies["conversationInputTransfer"];
   readonly #connectorHistory: ConnectorHistoryPolicy | undefined;
   readonly #accountSessionCarrier: WorkTurnServiceDependencies["accountSessionCarrier"];
@@ -997,6 +1014,7 @@ export class WorkTurnService {
   readonly #platform: NodeJS.Platform | undefined;
 
   constructor(dependencies: WorkTurnServiceDependencies) {
+    this.#moveHeld = dependencies.moveHeld;
     this.#platform = dependencies.platform;
     this.#wakeupsForThread = dependencies.wakeupsForThread;
     this.#runningAccess = dependencies.runningAccess ?? new Map();
@@ -1010,6 +1028,7 @@ export class WorkTurnService {
     this.#workingDirectories = dependencies.workingDirectories;
     this.#resolveDriver = dependencies.resolveDriver;
     this.#attachments = dependencies.attachments;
+    this.#runtimeScratch = dependencies.runtimeScratch;
     this.#conversationInputTransfer = dependencies.conversationInputTransfer;
     this.#connectorHistory = dependencies.connectorHistory;
     this.#accountSessionCarrier = dependencies.accountSessionCarrier;
@@ -1440,6 +1459,8 @@ export class WorkTurnService {
   ): Promise<WorkTurnAdmission> {
     this.#assertReady();
     const command = decodeStartWorkThreadTurnCommand(input);
+    if (this.#moveHeld?.(command.threadId))
+      throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const existing = this.#projection.lookup(command.requestId);
     if (existing !== undefined && command.delivery === undefined) {
       return this.#lookupMatching(
@@ -1563,6 +1584,17 @@ export class WorkTurnService {
     return owed;
   }
 
+  busyForMove(threadId: WorkThreadId) {
+    return (
+      this.isTurnStarting(threadId) ||
+      this.isTurnActive(threadId) ||
+      this.#adoptingThreads.has(threadId) ||
+      this.#contextHarness?.compactionRunning(
+        decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
+      ) === true
+    );
+  }
+
   /** Whether a turn on this thread is being prepared and not yet accepted. */
   isTurnStarting(threadId: WorkThreadId): boolean {
     return this.#startingTurns.has(String(threadId));
@@ -1642,6 +1674,11 @@ export class WorkTurnService {
     nativeSessionId: ProviderNativeSessionId,
     actor?: EventActor,
   ): Promise<AdoptWorkNativeSessionResult> {
+    if (this.#moveHeld?.(threadId))
+      return {
+        kind: "work-native-session-refused",
+        message: "This thread is moving or has moved to another computer.",
+      };
     const key = String(threadId);
     if (this.#adoptingThreads.has(key))
       return {
@@ -1861,6 +1898,31 @@ export class WorkTurnService {
     };
   }
 
+  // A Work turn has its own aggregate. Even an unchanged thread version
+  // can have an intervening turn, including a turn since rewound.
+  #requireFirstTurn(command: StartWorkThreadTurnCommand, thread: WorkThread | undefined) {
+    const expected = command.expectedFirstTurn;
+    if (!expected) return;
+    if (
+      thread?.version !== expected.threadVersion ||
+      this.#persistence.journal.latestAggregateEvent?.({
+        aggregateType: "work-thread",
+        aggregateId: command.threadId,
+      })?.aggregateVersion !== expected.threadVersion ||
+      this.#persistence.readProject(command.authority.projectId)?.version !==
+        expected.projectVersion ||
+      this.#persistence.readProviderInstance(command.authority.providerInstanceId)?.version !==
+        expected.providerVersion ||
+      this.#projection.latestForThread(command.threadId) !== undefined ||
+      this.#projection.rewoundSinceLatest(command.threadId) ||
+      this.#moveHeld?.(command.threadId)
+    )
+      throw this.#failure(
+        "stale",
+        "The Work thread, Project or provider changed. Review the thread before sending.",
+      );
+  }
+
   async #admitTurn(
     authenticatedWindowId: WindowId,
     command: StartWorkThreadTurnCommand,
@@ -1945,6 +2007,7 @@ export class WorkTurnService {
     if (!accessible) {
       throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
     }
+    this.#requireFirstTurn(command, thread);
     if (server?.status === "refused") throw this.#failure("unavailable", server.message);
     // A person's Done mark locks the thread for every turn: a typed message,
     // a queued follow-up, a usage-limit continuation, a child's result, a
@@ -2206,13 +2269,15 @@ export class WorkTurnService {
       thread === undefined ? [] : (this.#pinnedExtensionIds?.(String(thread.projectId)) ?? []);
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
-    if (server !== undefined && (selections.length > 0 || pinnedExtensionIds.length > 0)) {
-      throw this.#failure(
-        "unsupported",
-        "Extensions act on this computer, so a thread in a Project on a server does not use them.",
-      );
-    }
-    if (selections.length > 0 || pinnedExtensionIds.length > 0) {
+    // A thread on a server is offered only connectors reached over an
+    // address; the resolver refuses a named selection of anything else and
+    // skips such a pin. Their calls run from this computer, as the Harness does.
+    // The connectors the thread was created with ride on the thread itself.
+    if (
+      selections.length > 0 ||
+      pinnedExtensionIds.length > 0 ||
+      (thread?.offeredExtensionIds?.length ?? 0) > 0
+    ) {
       const resolved =
         thread === undefined
           ? undefined
@@ -2224,6 +2289,7 @@ export class WorkTurnService {
               thread: { ...thread, access: turnAccess },
               selections,
               pinnedExtensionIds,
+              ...(server === undefined ? {} : { onServer: true as const }),
               windowId: authenticatedWindowId,
             }).catch(() => undefined);
       if (resolved === undefined || resolved.kind === "unavailable") {
@@ -2250,6 +2316,7 @@ export class WorkTurnService {
       server !== undefined &&
       (command.computerUseDestination !== undefined || command.computerUseSelection !== undefined)
     ) {
+      await extensionTools?.close?.().catch(() => undefined);
       throw this.#failure(
         "unsupported",
         "Browser and Computer act on this computer, so a thread in a Project on a server does not offer them. Send the message without them.",
@@ -2378,6 +2445,21 @@ export class WorkTurnService {
           "Only a person can choose to replace a native session's tools.",
         );
       }
+      // A summary a rule prepared in the background after an earlier turn is
+      // committed now, before the session decision reads it, when the part it
+      // summarized is unchanged; otherwise it is discarded. One still being
+      // written is left alone: this message never waits for it.
+      this.#contextHarness?.usePreparedCompaction(
+        decodeContextSubjectRef({
+          aggregateType: "work-thread",
+          aggregateId: String(command.threadId),
+        }),
+        {
+          conversation: () => this.sessionCompactionConversation(command.threadId),
+          providerInstanceId: command.authority.providerInstanceId,
+          modelId: command.authority.modelId,
+        },
+      );
       const sessionDecision = decideConversationSession({
         recipient: {
           providerInstanceId: String(command.authority.providerInstanceId),
@@ -2903,6 +2985,10 @@ export class WorkTurnService {
         throw this.#failure("unauthorized", "Work turn admission is no longer current.");
       }
 
+      // From this check through spend admission and journal append there is
+      // no await. A competing turn cannot claim the first send in between.
+      this.#requireFirstTurn(command, thread);
+
       // A drain that began while the turn was prepared refuses it here; from
       // here the drain counts it, before its provider reports a start.
       const acceptance =
@@ -3090,6 +3176,13 @@ export class WorkTurnService {
       // thread's runtime is on its server, where this folder is not.
       const attachmentsFolder =
         server === undefined ? this.#attachments?.threadFolder(command.threadId) : undefined;
+      const runtimeScratch =
+        server === undefined
+          ? await this.#runtimeScratch?.forLaunch({
+              mode: "work",
+              threadId: String(command.threadId),
+            })
+          : undefined;
       const hookRound =
         options?.projectHookRound ?? (isRoutineHostScope(authenticatedWindowId) ? undefined : 0);
       const hookRoot = project?.binding.canonicalRoot;
@@ -3115,6 +3208,7 @@ export class WorkTurnService {
         // A server thread's runtime runs on its server, where this host's
         // attachments folder is not.
         ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
+        ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
         ...(server === undefined ? {} : { serverTools: server.tools }),
         driver,
         ...(preparedTools === undefined ? {} : { preparedTools }),
@@ -3210,6 +3304,8 @@ export class WorkTurnService {
   ): Promise<WorkThreadRewindResult> {
     this.#assertReady();
     const command = decodeRewindWorkThreadCommand(input);
+    if (this.#moveHeld?.(command.threadId))
+      throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
     if (thread === undefined) {
       throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
@@ -3571,6 +3667,9 @@ export class WorkTurnService {
               : {
                   toolSteps: liveSteps.steps,
                   ...(liveSteps.truncated ? { toolStepsTruncated: true } : {}),
+                  ...(liveSteps.skipped === undefined
+                    ? {}
+                    : { toolStepsSkipped: liveSteps.skipped }),
                 }),
             ...(liveReasoningMs === undefined ? {} : { reasoningMs: liveReasoningMs }),
             ...(liveTasks === undefined ? {} : { tasks: liveTasks }),
@@ -3643,6 +3742,8 @@ export class WorkTurnService {
     readonly extraFolders: ReadonlyArray<string>;
     /** The thread's attachments folder, read at every level and written at none. */
     readonly attachmentsFolder?: string;
+    /** Where the thread's runtime keeps its own scratch. */
+    readonly runtimeScratch?: ProviderRuntimeScratch;
     /**
      * A server Work thread's tools, all acting on the server. Its folder is a
      * path there, so nothing watches it here and no host tool is offered.
@@ -3897,6 +3998,18 @@ export class WorkTurnService {
           ),
         ),
         ...wakeupsOption(this.#wakeupsForThread?.(String(input.command.threadId))),
+        ...backgroundSummarySpendOption(
+          backgroundSummarySpend(
+            this.#spendCeiling,
+            {
+              threadId: String(input.command.threadId),
+              threadType: "work-thread",
+              projectId: String(input.command.authority.projectId),
+              providerInstanceId: input.command.authority.providerInstanceId,
+            },
+            this.#uuid,
+          ),
+        ),
         ...(input.resumeCursor === undefined ? {} : { resumeCursor: input.resumeCursor }),
         ...(input.driver.conversationOwnership !== "provider" &&
         input.driver.conversationOwnership !== "host-resumable"
@@ -3924,6 +4037,7 @@ export class WorkTurnService {
         ...(input.attachmentsFolder === undefined
           ? {}
           : { attachmentsFolder: input.attachmentsFolder }),
+        ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
         driver: input.driver,
         signal: input.signal,
         ...(input.thread?.modelOptionValues === undefined
@@ -4171,10 +4285,17 @@ export class WorkTurnService {
           // Streamed as the one step that changed. The whole list is read
           // from the transcript, which a view that falls behind is sent to.
           const step = changedThreadToolStep(before, toolSteps);
-          if (step === undefined && toolSteps.truncated === (before?.truncated === true)) return;
+          if (
+            step === undefined &&
+            toolSteps.truncated === (before?.truncated === true) &&
+            toolSteps.skipped === before?.skipped
+          ) {
+            return;
+          }
           this.#liveUpdates.appendToolStep(input.command.threadId, input.command.requestId, {
             ...(step === undefined ? {} : { step: withoutPublishedSnapshot(step) }),
             truncated: toolSteps.truncated,
+            ...(toolSteps.skipped === undefined ? {} : { skipped: toolSteps.skipped }),
           });
         },
         onReasoningMs: (reasoningMs) => {
@@ -4183,6 +4304,7 @@ export class WorkTurnService {
           this.#liveReasoningMs.set(String(input.command.requestId), reasoningMs);
           this.#liveUpdates.appendToolStep(input.command.threadId, input.command.requestId, {
             truncated: this.#liveToolSteps.get(String(input.command.requestId))?.truncated === true,
+            ...skippedOf(this.#liveToolSteps.get(String(input.command.requestId))),
             reasoningMs,
           });
         },
@@ -4825,7 +4947,11 @@ export class WorkTurnService {
       update.toolSteps ??
       (latest.toolSteps === undefined
         ? undefined
-        : { steps: latest.toolSteps, truncated: latest.toolStepsTruncated === true });
+        : {
+            steps: latest.toolSteps,
+            truncated: latest.toolStepsTruncated === true,
+            ...(latest.toolStepsSkipped === undefined ? {} : { skipped: latest.toolStepsSkipped }),
+          });
     const transcript = [
       { role: "user" as const, text: latest.prompt },
       ...(response === undefined && update.status === "running"
@@ -4857,6 +4983,7 @@ export class WorkTurnService {
           : {
               toolSteps: toolSteps.steps,
               ...(toolSteps.truncated ? { toolStepsTruncated: true } : {}),
+              ...(toolSteps.skipped === undefined ? {} : { toolStepsSkipped: toolSteps.skipped }),
             }),
         ...(update.reasoningMs === undefined ? {} : { reasoningMs: update.reasoningMs }),
         ...(update.strictKept === undefined ? {} : { strictKept: update.strictKept }),
@@ -5246,6 +5373,10 @@ function withoutPublishedSnapshot(step: ThreadToolStep): ThreadToolStep {
   if (step.published?.snapshot === undefined) return step;
   const { snapshot: _settled, ...page } = step.published;
   return { ...step, published: page };
+}
+
+function skippedOf(toolSteps: ThreadToolSteps | undefined): { readonly skipped?: number } {
+  return toolSteps?.skipped === undefined ? {} : { skipped: toolSteps.skipped };
 }
 
 function withoutPublishedSnapshots(toolSteps: ThreadToolSteps): ThreadToolSteps {
