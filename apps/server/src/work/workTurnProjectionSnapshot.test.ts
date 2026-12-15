@@ -23,7 +23,11 @@ import {
 } from "../messageQueue/threadMessageSteeredRecord";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { hydrateWorkTurnProjectionFromJournal, WorkTurnProjection } from "./workTurnProjection";
+import {
+  hydrateWorkTurnProjectionFromJournal,
+  settleWorkTurnsCutOffByRestart,
+  WorkTurnProjection,
+} from "./workTurnProjection";
 import {
   keepWorkTurnSnapshots,
   readWorkTurnSnapshot,
@@ -366,6 +370,63 @@ describe("the Work turn snapshot", () => {
       expect(seen.every((sequence) => sequence > through)).toBe(true);
       expect(reads(projection), `snapshot after ${k} rows`).toEqual(expected);
     }
+  });
+
+  it("restores what a full rebuild reads when it was saved from memory after a restart settled a turn", () => {
+    // A start journals its restart settlements after hydration, so a snapshot
+    // saved later carries them from memory, not from a replay.
+    const settledRows: Array<Row> = [...journalRows];
+    const live = rebuild(journalRows);
+    const settled = settleWorkTurnsCutOffByRestart({
+      projection: live,
+      journal: {
+        append: (request) => {
+          const { expectedVersion, events } = request as {
+            readonly expectedVersion: number;
+            readonly events: ReadonlyArray<{
+              readonly eventName: string;
+              readonly eventVersion: number;
+              readonly payload: Record<string, unknown>;
+            }>;
+          };
+          for (const event of events) {
+            settledRows.push({
+              globalSequence: head + settledRows.length - journalRows.length + 1,
+              aggregateType: "work-turn",
+              aggregateVersion: expectedVersion + 1,
+              eventName: event.eventName,
+              eventVersion: event.eventVersion,
+              payload: event.payload,
+            });
+          }
+          return { lastSequence: settledRows.at(-1)?.globalSequence ?? head };
+        },
+      },
+      settledAt: later,
+      uuid: () => id("7"),
+      actorId: id("8"),
+    });
+    expect(settled.length).toBeGreaterThan(0);
+    const through = settledRows.at(-1)?.globalSequence ?? head;
+    const connection = migratedStore();
+    writeWorkTurnSnapshot(connection, {
+      fingerprint,
+      throughSequence: through,
+      projection: live,
+      writtenAt: later,
+    });
+
+    const snapshot = readWorkTurnSnapshot(connection, fingerprint, through);
+    expect(snapshot).toBeDefined();
+    const restored = new WorkTurnProjection();
+    expect(
+      hydrateWorkTurnProjectionFromJournal({
+        replay: replayOf(settledRows),
+        projection: restored,
+        ...(snapshot === undefined ? {} : { snapshot }),
+      }),
+    ).toBe("ok");
+    expect(reads(restored)).toEqual(reads(rebuild(settledRows)));
   });
 
   it("is cleared when a row the projection is built from is rewritten or deleted", () => {

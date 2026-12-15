@@ -387,6 +387,11 @@ export function startOctantServer(
       resolveProjectStrict,
       resolveHostStrict,
     } = wireFoundations({ latencyStats, options, persistence });
+    // Closed on every exit, a failed start included: a keeper left subscribed
+    // with its timer pending could save this start's memory under a later
+    // start's journal head. A clean stop closes it earlier; a second close
+    // saves nothing.
+    yield* Effect.addFinalizer(() => Effect.sync(() => workTurnSnapshots.close()));
     // The member's Act item, which bounds what a device only the hub
     // introduced may do in a Project here. The routes that read it are built
     // before the hub side, which binds it once its spoke link exists.
@@ -4319,7 +4324,8 @@ export function startOctantServer(
           } catch (error) {
             shutdownFailure ??= error;
           }
-          // A clean stop saves the Work turns so the next start replays none.
+          // A clean stop saves the Work turns, so the next start replays only
+          // what the rest of the stop journals.
           workTurnSnapshots.close();
           stopArtifactSync();
           stopPublicShareSweep();

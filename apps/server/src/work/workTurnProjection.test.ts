@@ -265,7 +265,7 @@ describe("a Work turn's steered child results and messages", () => {
     });
   });
 
-  it("journals restart settlements before mutating in-memory turns so a failed append leaves memory intact", () => {
+  it("journals restart settlements before mutating in-memory turns so a failed append leaves memory intact, and moves the thread's read position to the settlement", () => {
     const firstRow = rows[0];
     if (firstRow === undefined) throw new Error("Expected accepted row");
     const projection = new WorkTurnProjection();
@@ -291,7 +291,7 @@ describe("a Work turn's steered child results and messages", () => {
       journal: {
         append: (input) => {
           appended.push(input);
-          return [] as never;
+          return { lastSequence: 9 };
         },
       },
       actorId: ids.provider,
@@ -304,6 +304,7 @@ describe("a Work turn's steered child results and messages", () => {
       status: "failed",
       version: 2,
     });
+    expect(projection.lastSequenceOf(decodeWorkThreadId(ids.thread))).toBe(9);
   });
 
   it("clears partial in-memory turn state and fails closed on malformed steered events or scan cap", () => {

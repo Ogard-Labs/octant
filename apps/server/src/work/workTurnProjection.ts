@@ -673,7 +673,7 @@ export interface WorkTurnCutOffByRestart {
  */
 export function settleWorkTurnsCutOffByRestart(input: {
   readonly projection: WorkTurnProjection;
-  readonly journal: { readonly append: (request: unknown) => unknown };
+  readonly journal: { readonly append: (request: unknown) => { readonly lastSequence: number } };
   readonly settledAt: string;
   readonly uuid: () => string;
   readonly actorId: string;
@@ -682,7 +682,7 @@ export function settleWorkTurnsCutOffByRestart(input: {
   const settled: WorkTurnCutOffByRestart[] = [];
   for (const turn of candidates) {
     try {
-      input.journal.append({
+      const committed = input.journal.append({
         aggregate: { aggregateType: "work-turn", aggregateId: String(turn.requestId) },
         expectedVersion: turn.journaledVersion,
         events: [
@@ -698,6 +698,11 @@ export function settleWorkTurnsCutOffByRestart(input: {
         ],
       });
       input.projection.apply(turn.settlement, { aggregateVersion: turn.journaledVersion + 1 });
+      // The listener that notes later turn events subscribes after this start
+      // settles, so the settlement notes its own position, as a rebuild would.
+      // Left at the turn's earlier row, a snapshot saved after it kept that
+      // stale position at every later start.
+      input.projection.noteActivity(String(turn.threadId), committed.lastSequence);
       settled.push(turn);
     } catch {
       // Left unjournaled, memory stays at the journaled state so the stream
