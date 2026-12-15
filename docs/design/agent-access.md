@@ -426,7 +426,7 @@ included, as the endpoint does.
   address, and marks one that is not on this computer: "It returns to
   another website, not to an app on this computer". It has a sign-in code
   field, Approve and Deny. On the Tailscale origin it also links to the web
-  app's approval screen (`/agent-access/sign-in?request=<id>`), carrying the
+  app's approval screen (`/?appSignIn=<id>`), carrying the
   request id and never the page secret. Everything from the client is
   HTML-escaped; the page's policy is `default-src 'none'` with its one style
   by hash, `frame-ancestors 'none'` (and `X-Frame-Options: DENY`), and
@@ -446,8 +446,10 @@ included, as the endpoint does.
   action). Each takes the request id in a JSON body and answers the address
   the browser follows back to the app. A local window, a device the hub's
   roster introduced and an outside agent are refused.
-- **The approval screen** is the web app's `/agent-access/sign-in?request=<id>`,
-  opened in a browser paired to Octant. It reads the request and shows the name
+- **The approval screen** is the web app's root with `?appSignIn=<id>`,
+  opened in a browser paired to Octant. It stays at the root because the
+  packaged web app loads its scripts relative to the page, so from a deeper
+  path none load and the screen never opens. It reads the request and shows the name
   the app calls itself, the return address (marked clearly when it is not a
   loopback address), and the origin it signs in at. A device at Full as the
   host's person picks one of the person's active grants, with **Approve** and

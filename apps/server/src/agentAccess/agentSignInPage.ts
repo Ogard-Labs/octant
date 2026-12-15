@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { AGENT_OAUTH_ROUTES, AGENT_OAUTH_WEB_APPROVAL_PATH } from "@octant/contracts";
+import { AGENT_OAUTH_ROUTES, AGENT_OAUTH_WEB_APPROVAL_PARAM } from "@octant/contracts";
 import type { AgentSignInPageFacts } from "./agentOAuthService";
 
 /**
@@ -54,7 +54,7 @@ export function signInPage(
   const pairedLink =
     page.origin.kind === "tailscale"
       ? `<p>In a browser paired to Octant, you can <a href="${escapeHtml(
-          `${AGENT_OAUTH_WEB_APPROVAL_PATH}?request=${encodeURIComponent(page.requestId)}`,
+          `/?${AGENT_OAUTH_WEB_APPROVAL_PARAM}=${encodeURIComponent(page.requestId)}`,
         )}">approve it there</a> instead.</p>`
       : "";
   const body = `<h1>Sign in to Octant</h1>

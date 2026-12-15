@@ -540,10 +540,13 @@ export const AGENT_OAUTH_ROUTES = {
 } as const;
 
 /**
- * Where the sign-in page sends a paired browser: the web app's approval
- * screen, carrying only the request id, never the page's secret.
+ * The query parameter on the web app's root address that opens its approval
+ * screen for a sign-in, carrying only the request id, never the page's
+ * secret. The link stays at the root because the packaged web app loads its
+ * scripts relative to the page: from a deeper path they are not found, and
+ * the screen never opens.
  */
-export const AGENT_OAUTH_WEB_APPROVAL_PATH = "/agent-access/sign-in";
+export const AGENT_OAUTH_WEB_APPROVAL_PARAM = "appSignIn";
 
 export const AgentOAuthRequestId = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/)),

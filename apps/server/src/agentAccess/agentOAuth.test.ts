@@ -436,8 +436,8 @@ describe("OAuth sign-in to Agent access", () => {
     const { deviceId, send: fromDevice } = pairedBrowser(h);
 
     const watching = await openSignIn(h, TAILSCALE);
-    expect(watching.html).toContain(`/agent-access/sign-in?request=${watching.requestId}`);
-    expect(watching.html).not.toContain(`request=${watching.pageSecret}`);
+    expect(watching.html).toContain(`href="/?appSignIn=${watching.requestId}"`);
+    expect(watching.html).not.toContain(`appSignIn=${watching.pageSecret}`);
     const read = await fromDevice(
       AGENT_GRANT_ROUTES.signInRead,
       { requestId: watching.requestId },

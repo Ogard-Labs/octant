@@ -34,7 +34,7 @@ import {
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import { AgentSignInApproval } from "../agentAccess/AgentSignInApproval";
-import { AGENT_OAUTH_WEB_APPROVAL_PATH } from "@octant/contracts";
+import { AGENT_OAUTH_WEB_APPROVAL_PARAM } from "@octant/contracts";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
@@ -72,10 +72,8 @@ const STANDING_REFRESH_INTERVAL_MS = 10_000;
 /** The pending app sign-in a link from its sign-in page names, if this address is one. */
 function readSignInRequest(): string | undefined {
   const location = globalThis.location;
-  if (location === undefined || location.pathname !== AGENT_OAUTH_WEB_APPROVAL_PATH) {
-    return undefined;
-  }
-  const requestId = new URLSearchParams(location.search).get("request");
+  if (location === undefined) return undefined;
+  const requestId = new URLSearchParams(location.search).get(AGENT_OAUTH_WEB_APPROVAL_PARAM);
   return requestId === null || requestId === "" ? undefined : requestId;
 }
 
