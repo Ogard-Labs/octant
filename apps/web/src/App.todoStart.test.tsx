@@ -143,7 +143,9 @@ describe("starting a thread from a to-do", () => {
       await user.click(await within(draft).findByRole("button", { name: "Draft actions" }));
       await user.click(await screen.findByRole("menuitem", { name: "Saved drafts" }));
       const list = await screen.findByRole("dialog", { name: "Saved drafts" });
-      await user.click(within(list).getByRole("button", { name: "Restore" }));
+      await user.click(
+        within(list).getByRole("button", { name: /^Restore .*Review the edited launch post/ }),
+      );
       await waitFor(() => expect(input).toHaveValue(prompt));
       expect(await within(draft).findByText("From to-do")).toBeVisible();
     } finally {

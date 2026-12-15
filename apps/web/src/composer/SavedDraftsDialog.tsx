@@ -1,17 +1,23 @@
-import { useId, useRef, useState } from "react";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { useContext, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
+import { projectNamesWithNoProject } from "../projects/scratchProject";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantInput } from "../ui/base/OctantInput";
-import { FileStack, Paperclip, Search, Trash2, X } from "../ui/icons";
+import { Paperclip, Search, Trash2, X } from "../ui/icons";
+import type { ComposerStashLocation } from "./composerStashDraft";
 import { planComposerStashRestore } from "./composerStashRestore";
 import type { SavedComposerDraft } from "./composerStashStore";
+import { PromptLinkScopeContext } from "./promptLinkProjects";
 import type { ComposerStashBinding } from "./useComposerStash";
 
-function preview(entry: SavedComposerDraft, query: string) {
+const modeNames = { chat: "Chat", work: "Work", code: "Code" };
+
+function preview(entry: SavedComposerDraft, query: string, project?: string) {
   const { text, files } = entry.draft;
   const words = text.trim().replace(/\s+/g, " ");
   const index = words.toLowerCase().indexOf(query);
@@ -19,7 +25,8 @@ function preview(entry: SavedComposerDraft, query: string) {
   if (index >= 0 && words) return words.slice(0, 120);
   const file = files.find((file) => file.name.toLowerCase().includes(query));
   if (file) return file.name;
-  if (!entry.source.mode.includes(query)) return undefined;
+  if (!entry.source.mode.includes(query) && !project?.toLowerCase().includes(query))
+    return undefined;
   return words.slice(0, 120) || files[0]?.name || "Draft with selected context";
 }
 
@@ -33,13 +40,28 @@ export function SavedDraftsDialog(props: {
   readonly onClose: () => void;
 }) {
   const titleId = useId();
+  const hintId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const [filter, setFilter] = useState("");
-  const [removing, setRemoving] = useState<SavedComposerDraft>();
+  const [removing, setRemoving] = useState<{
+    readonly entry: SavedComposerDraft;
+    readonly name: string;
+  }>();
+  const { projects } = useContext(PromptLinkScopeContext);
+  const names = useMemo(() => projectNamesWithNoProject(projects), [projects]);
+  function projectName(location: ComposerStashLocation) {
+    // The window's catalog cannot identify a Project on a paired computer.
+    if (location.host !== LOCAL_HOST_ID || location.projectId === null) return undefined;
+    return names.get(location.projectId);
+  }
+  const destination = props.binding.target.location;
+  const targetProject = projectName(destination);
   const now = useMinuteTick().getTime();
   const query = filter.trim().replace(/\s+/g, " ").toLowerCase();
   const results = props.entries.flatMap((entry) => {
-    const label = preview(entry, query);
+    const project = projectName(entry.source);
+    const label = preview(entry, query, project);
     if (label === undefined) return [];
     const plan = planComposerStashRestore(
       entry.source,
@@ -52,13 +74,40 @@ export function SavedDraftsDialog(props: {
     const add =
       plan.kind === "ready" &&
       (plan.draft.text !== entry.draft.text || props.binding.draft.files.length > 0);
-    return [{ entry, label, reason, action: add ? "Add to draft" : "Restore" }];
+    return [{ entry, label, project, reason, action: add ? "Add to draft" : "Restore" }];
   });
+
+  function onDraftKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape" && filter) {
+      event.preventDefault();
+      event.stopPropagation();
+      setFilter("");
+      input.current?.focus();
+    } else if (event.key === "Enter" && (event.currentTarget === input.current || event.repeat)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const [only] = results;
+      if (!event.repeat && !props.busy && results.length === 1 && only && !only.reason)
+        props.onRestore(only.entry);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      const actions = Array.from(
+        list.current?.querySelectorAll<HTMLElement>(".saved-drafts__open:enabled") ?? [],
+      );
+      const index = actions.indexOf(event.currentTarget);
+      if (event.key === "ArrowUp" && index === 0) input.current?.focus();
+      else actions[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+    }
+  }
+
   return (
     <OctantDialog
       className="saved-drafts"
       label="Saved drafts"
       labelledBy={titleId}
+      describedBy={hintId}
       initialFocus={input}
       onClose={props.onClose}
       open
@@ -77,7 +126,7 @@ export function SavedDraftsDialog(props: {
         </OctantAlert>
       )}
       {props.entries.length === 0 ? (
-        <p className="saved-drafts__empty">
+        <p className="saved-drafts__empty" id={hintId}>
           Save a message before sending it to keep it here on this device.
         </p>
       ) : (
@@ -87,30 +136,11 @@ export function SavedDraftsDialog(props: {
             <OctantInput
               type="search"
               aria-label="Search drafts"
-              placeholder="Search drafts…"
+              placeholder="Search drafts or projects…"
               ref={input}
               value={filter}
               onChange={(e) => setFilter(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Escape" && filter) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setFilter("");
-                } else if (e.key === "Enter") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const [only] = results;
-                  if (!e.repeat && !props.busy && results.length === 1 && only && !only.reason)
-                    props.onRestore(only.entry);
-                } else if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  e.currentTarget
-                    .closest(".saved-drafts")
-                    ?.querySelector<HTMLButtonElement>(".saved-drafts__open:enabled")
-                    ?.focus();
-                }
-              }}
+              onKeyDown={onDraftKeyDown}
             />
           </div>
           {results.length === 0 ? (
@@ -118,9 +148,10 @@ export function SavedDraftsDialog(props: {
               No matching drafts
             </p>
           ) : (
-            <ul className="saved-drafts__list">
-              {results.map(({ entry, label, reason, action }) => {
+            <ul className="saved-drafts__list" ref={list}>
+              {results.map(({ entry, label, project, reason, action }) => {
                 const id = titleId + entry.id;
+                const name = project ? `“${label}” from ${project}` : `“${label}”`;
                 const count = entry.draft.files.length;
                 return (
                   <li key={entry.id}>
@@ -128,39 +159,48 @@ export function SavedDraftsDialog(props: {
                       type="button"
                       variant="bare"
                       className="saved-drafts__open"
-                      aria-label={action}
-                      aria-describedby={id}
+                      aria-label={`${action} ${name}`}
+                      aria-describedby={reason ? `${id} ${id}-reason` : id}
                       disabled={props.busy || reason !== undefined}
                       onClick={() => props.onRestore(entry)}
+                      onKeyDown={onDraftKeyDown}
                     >
-                      <span id={id} className="saved-drafts__copy">
+                      <span className="saved-drafts__copy">
                         <span className="saved-drafts__preview">{label}</span>
                         <span className="saved-drafts__details">
-                          {{ chat: "Chat", work: "Work", code: "Code" }[entry.source.mode]}
-                          {entry.savedAt > 0 && (
-                            <span title={absoluteTimeFormatter.format(entry.savedAt)}>
-                              {" "}
-                              · {relativeTimeLabel(new Date(entry.savedAt).toISOString(), now)}
-                            </span>
-                          )}
-                          {count > 0 && (
+                          {project && <span className="saved-drafts__project">{project}</span>}
+                          <span className="saved-drafts__facts" id={id}>
                             <span>
-                              {" "}
-                              · <Paperclip aria-hidden="true" size={12} /> {count}{" "}
-                              {count === 1 ? "file" : "files"}
-                            </span>
-                          )}
+                              {modeNames[entry.source.mode]}{" "}
+                              {entry.savedAt > 0 && (
+                                <span title={absoluteTimeFormatter.format(entry.savedAt)}>
+                                  · {relativeTimeLabel(new Date(entry.savedAt).toISOString(), now)}
+                                </span>
+                              )}
+                            </span>{" "}
+                            {count > 0 && (
+                              <span>
+                                <Paperclip aria-hidden="true" size={12} /> {count}{" "}
+                                {count === 1 ? "file" : "files"}
+                              </span>
+                            )}
+                          </span>
                         </span>
-                        {reason && <span className="saved-drafts__reason">{reason}</span>}
+                        {reason && (
+                          <span id={`${id}-reason`} className="saved-drafts__reason">
+                            {reason}
+                          </span>
+                        )}
                       </span>
                       {!reason && <span className="saved-drafts__action">{action}</span>}
                     </OctantButton>
                     <OctantIconButton
-                      label={`Remove saved draft ${label}`}
+                      label={`Remove saved draft ${name}`}
+                      aria-describedby={id}
                       title="Remove saved draft"
                       disabled={props.busy}
                       type="button"
-                      onClick={() => setRemoving(entry)}
+                      onClick={() => setRemoving({ entry, name })}
                     >
                       <Trash2 size={16} />
                     </OctantIconButton>
@@ -169,9 +209,9 @@ export function SavedDraftsDialog(props: {
               })}
             </ul>
           )}
-          <p className="saved-drafts__hint">
-            <FileStack aria-hidden="true" size={16} />
-            Choosing a draft moves it to the composer without sending.
+          <p className="saved-drafts__hint" id={hintId}>
+            Drafts move to this {modeNames[destination.mode]} composer
+            {targetProject ? ` in ${targetProject}` : ""} without sending.
           </p>
         </>
       )}
@@ -182,11 +222,11 @@ export function SavedDraftsDialog(props: {
           destructive
           onCancel={() => setRemoving(undefined)}
           onConfirm={() => {
-            props.onRemove(removing);
+            props.onRemove(removing.entry);
             setRemoving(undefined);
           }}
         >
-          {preview(removing, "")}
+          {removing.name}
         </OctantConfirmDialog>
       )}
     </OctantDialog>

@@ -338,19 +338,99 @@ describe("New thread's drafts", () => {
     const list = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
     const search = list.getByRole("searchbox", { name: "Search drafts" });
     await user.type(search, "OSLO");
-    expect(list.getAllByRole("button", { name: "Restore" })).toHaveLength(1);
+    expect(list.getByRole("button", { name: /^Restore .*Book Oslo/ })).toBeVisible();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(prompt).toHaveValue(text));
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toEqual(["Another plan"]);
     await user.click(welcome.getByRole("button", { name: "Saved drafts" }));
     const picker = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
-    await user.click(picker.getByRole("button", { name: "Remove saved draft Another plan" }));
+    await user.click(picker.getByRole("button", { name: /Remove saved draft .*Another plan/ }));
     const confirm = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
-    await user.click(await picker.findByRole("button", { name: "Add to draft" }));
+    await user.click(await picker.findByRole("button", { name: /^Add to draft .*Another plan/ }));
     await waitFor(() => expect(prompt).toHaveValue(text + "\n\nAnother plan"));
     expect(disk.saved.size).toBe(0);
     expect(everythingSent([chatApi])).not.toContain("Book Oslo");
+  });
+
+  it("distinguishes identical drafts by Project and moves between compatible drafts by keyboard", async () => {
+    const user = userEvent.setup();
+    const savedAt = Date.now();
+    for (const id of [planningProjectId, "missing-project", siteProjectId]) {
+      disk.saved.set(id, {
+        id,
+        source: { host: "local", mode: "chat", projectId: id, composerId: "draft", threadId: null },
+        draft: {
+          text: "Review launch",
+          caret: 13,
+          files: id === "missing-project" ? [new File(["notes"], "brief.md")] : [],
+          context: id === "missing-project" ? [{ kind: "file", value: "notes.md" }] : [],
+        },
+        savedAt,
+      });
+    }
+    render(
+      <App
+        chatClient={chats()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects(twoChatProjects())}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New chat");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Planning/,
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Saved drafts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Saved drafts" });
+    const list = within(dialog);
+    const search = list.getByRole("searchbox", { name: "Search drafts" });
+    const first = list.getByRole("button", { name: /^Restore .*Review launch.*Planning/ });
+    const last = list.getByRole("button", { name: /^Restore .*Review launch.*Site/ });
+    expect(first).toHaveTextContent("Planning");
+    expect(last).toHaveTextContent("Site");
+    expect(
+      list.getByRole("button", { name: "Restore “Review launch”" }),
+    ).toHaveAccessibleDescription(/Chat .*1 file.*file mention/i);
+    expect(dialog).not.toHaveTextContent("missing-project");
+    expect(dialog).toHaveAccessibleDescription(/composer in Planning without sending/);
+    await waitFor(() => expect(search).toHaveFocus());
+    await user.keyboard("{Enter}{ArrowDown}");
+    expect(first).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(last).toHaveFocus();
+    await user.tab();
+    const remove = list.getByRole("button", { name: /^Remove saved draft .*Site/ });
+    expect(remove).toHaveFocus();
+    await user.keyboard("{Enter}");
+    const removal = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
+    expect(removal).toHaveTextContent("Site");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(remove).toHaveFocus());
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowUp}");
+    expect(first).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(search).toHaveFocus();
+    await user.keyboard("missing-project{Enter}");
+    expect(list.getByText("No matching drafts")).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    await user.keyboard("brief.md{Enter}");
+    expect(list.getByRole("button", { name: /^Restore .*brief.md/ })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await user.keyboard("sITe");
+    expect(list.getAllByRole("listitem")).toHaveLength(1);
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Review launch"),
+    );
+    expect([...disk.saved.keys()]).toEqual([planningProjectId, "missing-project"]);
   });
 
   it("keeps a draft and lists it until it is sent", async () => {

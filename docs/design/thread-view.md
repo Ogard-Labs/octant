@@ -1610,13 +1610,20 @@ draft was last saved or revised, including entries recovered from a closed
 window. Both actions are separate from send and the host's message queue. The
 list asks before removing an individual saved draft.
 
-Search matches the whole message, file names and mode. Each row shows
-a matching preview, mode, age and file count where available. The full
-row offers **Restore**, **Add to draft** when content would be combined,
-or the reason the draft cannot move. From search, Down focuses the first
-available action, Enter takes a single compatible result when it is the
-only match, and Escape clears a query before closing the dialog. A new
-task waits to move an oversized attachment until it fits the composer.
+Search matches the whole message, file names, mode and source Project name.
+Each row shows a matching preview, then the Project, mode, age and file count
+where available. These details wrap in narrow windows. Use only display names
+already known for that computer, never a Project id. The dialog identifies
+the current composer as the destination, with its mode and Project when known.
+
+The row offers **Restore**, **Add to draft** when content would be combined,
+or the reason the draft cannot move. The accessible action names and removal
+confirmation identify the draft by its preview and known Project. From search,
+Enter takes a compatible result only when it is the sole match. Down focuses
+the first available draft. Up and Down move between available drafts, skipping
+Remove, and Up from the first returns to search. Tab reaches Remove. Escape
+clears a query before closing the dialog. A new task waits to move an oversized
+attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well
 as the menu row and ⌘S: the draft is kept, listed in the sidebar's Drafts, and
