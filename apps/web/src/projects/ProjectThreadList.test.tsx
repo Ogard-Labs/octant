@@ -2027,6 +2027,15 @@ describe("completing and snoozing from a thread row", () => {
 
     await userEvent.click(overflow);
     await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+    const chooser = await screen.findByRole("dialog", { name: "Snooze" });
+    const first = within(chooser).getByRole("button", { name: /^In 1 hour/ });
+    await waitFor(() => expect(first).toHaveFocus());
+    await userEvent.click(within(chooser).getByRole("button", { name: "Close snooze" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Snooze" })).toBeNull());
+    expect(onSnoozeThread).not.toHaveBeenCalled();
+
+    await userEvent.click(overflow);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
     await userEvent.click(await screen.findByRole("button", { name: /^Tomorrow/ }));
     expect(onSnoozeThread).toHaveBeenCalledTimes(1);
     expect(Date.parse((onSnoozeThread.mock.calls[0] as [string, string])[1])).toBeGreaterThan(

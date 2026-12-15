@@ -1809,8 +1809,8 @@ is costly to render mounts only while open.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
   returns as the exit starts (`useLeavingFocus`).
-- **Do** declare a wider dialog with `--octant-dialog-width`. **Don't** give a
-  dialog its own width, title size or answer height.
+- **Do** use `--octant-dialog-width` for wider dialogs and the compact Snooze
+  chooser. **Don't** override the shared viewport clamp, title size or answer height.
 
 ### OctantDialogPresence
 

@@ -1,22 +1,24 @@
 import { threadSnoozeChoices } from "@octant/domain/thread-completion-policy";
-import { useId, useState } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 import { localInputFromUtcInstant, utcInstantFromLocalInput } from "../lib/localDateTime";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { SnoozeRequest } from "./ThreadSnooze";
 import { OctantInput } from "../ui/base/OctantInput";
-import { Clock } from "../ui/icons";
+import { Calendar, Clock, X } from "../ui/icons";
 import "../styles/thread-snooze.css";
 
 export function SnoozeChoices(props: {
   readonly now: Date;
+  readonly firstChoiceRef?: RefObject<HTMLButtonElement | null>;
   readonly onSnooze: (until: string) => void;
   readonly onCustom: () => void;
 }) {
   return (
     <div className="thread-snooze__choices" role="group" aria-label="Snooze until">
-      {threadSnoozeChoices(props.now).map((preset) => (
+      {threadSnoozeChoices(props.now).map((preset, index) => (
         <OctantButton
+          ref={index === 0 ? props.firstChoiceRef : undefined}
           className="thread-snooze__choice"
           type="button"
           variant="ghost"
@@ -37,6 +39,7 @@ export function SnoozeChoices(props: {
         onClick={props.onCustom}
       >
         Custom…
+        <Calendar aria-hidden="true" className="thread-snooze__when" size={16} />
       </OctantButton>
     </div>
   );
@@ -50,6 +53,7 @@ export function SnoozeDialog({
   readonly onClose: () => void;
 }) {
   const [choosing, setChoosing] = useState(request.choosePreset === true);
+  const firstChoice = useRef<HTMLButtonElement>(null);
   const label = choosing ? "Snooze" : "Snooze until";
   const heading = useId();
   const description = useId();
@@ -59,29 +63,35 @@ export function SnoozeDialog({
   }
   return (
     <OctantDialog
-      className="thread-snooze"
+      className={choosing ? "thread-snooze thread-snooze--choosing" : "thread-snooze"}
+      {...(choosing ? { initialFocus: firstChoice } : {})}
       open
       label={label}
       labelledBy={heading}
       describedBy={description}
       onClose={onClose}
     >
-      <h2 className="octant-dialog__title" id={heading}>
-        <Clock aria-hidden="true" size={16} />
-        {label}
-      </h2>
+      <div className="octant-dialog__head">
+        <h2 className="octant-dialog__title" id={heading}>
+          <Clock aria-hidden="true" size={16} />
+          {label}
+        </h2>
+        {choosing && (
+          <OctantIconButton label="Close snooze" type="button" onClick={onClose}>
+            <X aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
+      </div>
       <p className="thread-snooze__subject" id={description} title={request.title}>
         {request.title}
       </p>
       {choosing ? (
-        <>
-          <SnoozeChoices now={new Date()} onSnooze={submit} onCustom={() => setChoosing(false)} />
-          <div className="octant-dialog__actions">
-            <OctantButton type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </OctantButton>
-          </div>
-        </>
+        <SnoozeChoices
+          now={new Date()}
+          firstChoiceRef={firstChoice}
+          onSnooze={submit}
+          onCustom={() => setChoosing(false)}
+        />
       ) : (
         <CustomSnoozeTime onClose={onClose} onSubmit={submit} />
       )}
@@ -178,7 +188,7 @@ function CustomSnoozeTime(props: {
         {summary}
       </p>
       <div className="octant-dialog__actions">
-        <OctantButton variant="ghost" type="button" onClick={props.onClose}>
+        <OctantButton variant="outline" type="button" onClick={props.onClose}>
           Cancel
         </OctantButton>
         <OctantButton type="submit" disabled={value.until === undefined}>

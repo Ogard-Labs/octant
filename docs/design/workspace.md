@@ -975,7 +975,10 @@ Settling drops the pin and any snooze.
 **Choosing a snooze.** On desktop and web the row and selection menus share
 one **Snooze** submenu. The compact ⋯ menu puts **Snooze…** in one row and
 keeps Archive last, apart. The compact chooser and Review's **Z** offer
-the same choices. Show times in local chronological order with a single
+the same choices. The chooser uses a compact 320px dialog with the thread
+name under its heading and a close button in the header. Focus the first
+choice. Use 32px rows with a pointer and 44px targets on touchscreens,
+including in narrow windows. Show times in local chronological order with a single
 clock at the entry point. Align times on the right, include the weekday
 when a relative choice crosses midnight, and show just one choice per
 minute. The relative choice wins over **This evening**.

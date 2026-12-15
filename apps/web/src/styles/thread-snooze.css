@@ -1,3 +1,10 @@
+.thread-snooze--choosing {
+  --octant-dialog-width: 320px;
+}
+.thread-snooze--choosing .octant-dialog__head {
+  align-items: center;
+  margin-inline-end: calc(-1 * var(--oct-space-1));
+}
 .thread-snooze .octant-dialog__title {
   display: flex;
   align-items: center;
@@ -11,17 +18,27 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.thread-snooze--choosing .thread-snooze__subject {
+  margin-block: 0 var(--oct-space-2);
+}
+.thread-snooze--choosing .thread-snooze__choices {
+  margin-inline: calc(-1 * var(--oct-menu-row-inset));
+}
+.thread-snooze--choosing .thread-snooze__divider {
+  margin-inline: var(--oct-menu-row-inset);
+}
 .thread-snooze__choices {
   display: grid;
   min-width: 0;
 }
 .thread-snooze__choice.thread-snooze__choice {
   width: 100%;
+  padding-inline: var(--oct-menu-row-inset);
   justify-content: space-between;
   gap: var(--oct-space-4);
   white-space: normal;
   text-align: left;
-  min-height: var(--oct-menu-row-h);
+  min-height: calc(var(--oct-menu-row-h) + var(--oct-space-1));
   height: auto;
 }
 .thread-snooze__when {
@@ -64,8 +81,11 @@
 .thread-snooze__summary[data-invalid="true"] {
   color: var(--oct-danger-fg);
 }
-@media (pointer: coarse), (max-width: 560px) {
+@media (pointer: coarse) {
   .thread-snooze__choices .thread-snooze__choice {
     min-height: var(--oct-menu-row-two-h);
+  }
+  .thread-snooze--choosing .octant-dialog__head {
+    --oct-rail-button-h: var(--oct-menu-row-two-h);
   }
 }
