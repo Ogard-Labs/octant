@@ -364,7 +364,11 @@ into. The interface changes additively only, and a capability value a host
 does not know is ignored, so an adapter built for a newer Octant still works
 with what this host knows. Stored third-party adapters stay host-prohibited
 until an out-of-process worker class exists; only bundled plugins register
-adapters.
+adapters. Not built yet, since no plugin registers a forge adapter so far: the
+single-call sign-in reference; hiding an action by `viewer-permissions`, whose
+policy exists but which nothing reads; and dropping a result that names
+another host or repository from any method but listing, the only adapter
+result the host reads today.
 
 Preserve the sequence: establish a provider-neutral port and renderer seam
 before moving a feature behind them, and keep that work separate from unrelated
