@@ -53,17 +53,16 @@ export function ServiceOfferCard(props: {
   return (
     <>
       {offers.map((offer) => (
-        <AskSlot key={String(offer.offerId)}>
-          <OfferCard
-            authenticator={authenticator}
-            client={client}
-            inProject={inProject}
-            offer={offer}
-            profiles={resource.value?.imageProfiles}
-            reload={resource.reload}
-            stale={resource.error !== undefined}
-          />
-        </AskSlot>
+        <OfferCard
+          key={String(offer.offerId)}
+          authenticator={authenticator}
+          client={client}
+          inProject={inProject}
+          offer={offer}
+          profiles={resource.value?.imageProfiles}
+          reload={resource.reload}
+          stale={resource.error !== undefined}
+        />
       ))}
     </>
   );
@@ -210,7 +209,7 @@ function OfferCard(props: {
     offer.kind === "generate" || offer.kind === "video-generate"
       ? offer.prompt
       : offer.relativePath;
-  return (
+  const card = (
     <AskCard testID="mobile-service-offer">
       <AskCardHead kind="proposal" />
       <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
@@ -291,8 +290,8 @@ function OfferCard(props: {
         </Text>
       ) : offer.kind === "transcribe" ? (
         <Text style={text}>
-          {offer.sizeBytes.toLocaleString()} bytes · Sent to {offer.endpointName} ({offer.modelId}).
-          Your provider may charge for transcription.
+          {offer.sizeBytes.toLocaleString()} bytes · Sent to {offer.endpointName} ({offer.modelId}
+          ). Your provider may charge for transcription.
         </Text>
       ) : offer.kind === "narrate" ? (
         <>
@@ -407,6 +406,7 @@ function OfferCard(props: {
       ) : null}
     </AskCard>
   );
+  return <AskSlot>{card}</AskSlot>;
 }
 
 type VideoOptionField = keyof VideoClipOptions;

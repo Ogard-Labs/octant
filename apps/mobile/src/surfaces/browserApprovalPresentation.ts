@@ -110,7 +110,7 @@ function browserApprovalViewOf(
       profile,
       files: [],
       context: approval.pageTool.arguments,
-      answers: [once("Call once"), deny("Cancel")],
+      answers: [deny("Cancel"), once("Call once")],
     };
   }
   if (approval.script !== undefined) {
@@ -123,7 +123,7 @@ function browserApprovalViewOf(
       profile,
       files: [],
       context: approval.script.source,
-      answers: [once("Run once"), deny("Cancel")],
+      answers: [deny("Cancel"), once("Run once")],
     };
   }
   if (approval.signIn !== undefined) {
@@ -137,7 +137,7 @@ function browserApprovalViewOf(
       profile,
       files: [],
       ...(approval.signIn.reason === undefined ? {} : { reason: approval.signIn.reason }),
-      answers: [once("Continue"), deny("Cancel")],
+      answers: [deny("Cancel"), once("Continue")],
     };
   }
   if (approval.download !== undefined) {
@@ -157,7 +157,7 @@ function browserApprovalViewOf(
       files: [
         `${approval.download.name} (${formatBrowserDownloadSize(approval.download.sizeBytes)})`,
       ],
-      answers: [once("Save once"), ...always, deny("Deny")],
+      answers: [deny("Deny"), ...always, once("Save once")],
     };
   }
   if (approval.upload !== undefined) {
@@ -173,7 +173,7 @@ function browserApprovalViewOf(
       profile,
       direction: "upload",
       files,
-      answers: [once("Upload once"), ...always, deny("Deny")],
+      answers: [deny("Deny"), ...always, once("Upload once")],
     };
   }
   // A terminal's grant reaches Private pages only, so a Code thread's site ask
@@ -189,7 +189,7 @@ function browserApprovalViewOf(
       site,
       profile,
       files: [],
-      answers: [once("Approve once"), ...always, deny("Deny")],
+      answers: [deny("Deny"), ...always, once("Approve once")],
     };
   }
   const signedIn = approval.profile !== undefined;
@@ -210,7 +210,7 @@ function browserApprovalViewOf(
     profile,
     files: [],
     answers: [
-      once("Approve once"),
+      deny("Deny"),
       ...always,
       ...(options.actsAsHostPerson && signedIn
         ? [
@@ -221,7 +221,7 @@ function browserApprovalViewOf(
             },
           ]
         : []),
-      deny("Deny"),
+      once("Approve once"),
     ],
   };
 }

@@ -631,6 +631,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     gap: mobileSpacing.sm,

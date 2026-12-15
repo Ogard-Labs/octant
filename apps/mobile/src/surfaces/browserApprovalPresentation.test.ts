@@ -24,11 +24,11 @@ describe("the phone's Browser approval", () => {
       files: ["report.pdf (12 KB)"],
       summary: "Let the agent upload report.pdf (12 KB) to https://example.com?",
     });
-    expect(labels(person)).toEqual(["Upload once", "Always allow", "Deny"]);
+    expect(labels(person)).toEqual(["Deny", "Always allow", "Upload once"]);
     expect(person.answers[1]?.decision).toEqual({ decision: "approved", remember: true });
     expect(labels(browserApprovalView(upload, { actsAsHostPerson: false }))).toEqual([
-      "Upload once",
       "Deny",
+      "Upload once",
     ]);
   });
 
@@ -52,7 +52,7 @@ describe("the phone's Browser approval", () => {
       direction: "download",
       files: ["data.csv (2 KB)"],
     });
-    expect(labels(view)).toEqual(["Save once", "Always allow", "Deny"]);
+    expect(labels(view)).toEqual(["Deny", "Always allow", "Save once"]);
   });
 
   it("names the profile of a signed-in site and offers the whole profile only for it", () => {
@@ -61,16 +61,16 @@ describe("the phone's Browser approval", () => {
     expect(view.profile).toBe("Personal");
     expect(view.summary).toBe("Let the agent use https://example.com in the Personal profile?");
     expect(labels(view)).toEqual([
-      "Approve once",
+      "Deny",
       "Always allow",
       "Allow all sites in this profile",
-      "Deny",
+      "Approve once",
     ]);
     expect(view.answers[2]?.decision).toEqual({ decision: "approved", rememberProfile: true });
     expect(labels(browserApprovalView(approval({}), { actsAsHostPerson: true }))).toEqual([
-      "Approve once",
-      "Always allow",
       "Deny",
+      "Always allow",
+      "Approve once",
     ]);
   });
 
@@ -81,17 +81,17 @@ describe("the phone's Browser approval", () => {
     );
     expect(signIn.detail).not.toContain("Sign in on the Browser page");
     expect(signIn).toMatchObject({ kind: "sign-in", reason: "Log in to the vendor portal" });
-    expect(labels(signIn)).toEqual(["Continue", "Cancel"]);
+    expect(labels(signIn)).toEqual(["Cancel", "Continue"]);
     const script = browserApprovalView(approval({ script: { source: "document.title" } }), {
       actsAsHostPerson: true,
     });
     expect(script).toMatchObject({ kind: "script", context: "document.title" });
-    expect(labels(script)).toEqual(["Run once", "Cancel"]);
+    expect(labels(script)).toEqual(["Cancel", "Run once"]);
     const tool = browserApprovalView(
       approval({ pageTool: { name: "fill_form", arguments: '{"a":1}' } }),
       { actsAsHostPerson: true },
     );
-    expect(labels(tool)).toEqual(["Call once", "Cancel"]);
+    expect(labels(tool)).toEqual(["Cancel", "Call once"]);
   });
 
   it("says plainly when another client settled it first or the host refused", () => {
@@ -109,7 +109,7 @@ describe("the phone's Browser approval", () => {
     const whole = browserApprovalView(approval({ script: { source: "a".repeat(8192) } }), {
       actsAsHostPerson: true,
     });
-    expect(labels(whole)).toEqual(["Run once", "Cancel"]);
+    expect(labels(whole)).toEqual(["Cancel", "Run once"]);
     const tooLong = browserApprovalView(approval({ script: { source: "a".repeat(8193) } }), {
       actsAsHostPerson: true,
     });
@@ -133,10 +133,10 @@ describe("the phone's Browser approval", () => {
       detail:
         "Asked by a program in a terminal of “Fix the login page”, not by this thread's agent",
     });
-    expect(labels(terminal)).toEqual(["Approve once", "Always allow", "Deny"]);
+    expect(labels(terminal)).toEqual(["Deny", "Always allow", "Approve once"]);
     expect(
       labels(browserApprovalView(approval({ mode: "code" }), { actsAsHostPerson: false })),
-    ).toEqual(["Approve once", "Deny"]);
+    ).toEqual(["Deny", "Approve once"]);
     expect(
       browserApprovalView(approval({ mode: "code", profile: { kind: "personal" } }), {
         actsAsHostPerson: true,

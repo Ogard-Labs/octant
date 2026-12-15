@@ -21,7 +21,7 @@ const request = (id: string, requestedAt: string, detail: unknown) =>
   });
 
 describe("which card a Work request draws on the phone", () => {
-  it("draws a tool call as the desktop's provider approval, and a level change as the Plan block", () => {
+  it("draws a tool call as its action and description, and a level change as the Plan block", () => {
     expect(
       workRequestCard(
         request("11111111", "2026-11-18T10:00:00.000Z", {
@@ -32,8 +32,8 @@ describe("which card a Work request draws on the phone", () => {
       ),
     ).toEqual({
       kind: "tool-approval",
-      label: "Provider approval",
-      summary: "Run command: npm test",
+      label: "Run command",
+      summary: "npm test",
     });
     expect(
       workRequestCard(

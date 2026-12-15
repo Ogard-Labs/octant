@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const keyboard = vi.hoisted(() => ({ height: 0 }));
+vi.mock("../ui/KeyboardRoom", () => ({ useKeyboardHeight: () => keyboard.height }));
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
@@ -53,11 +55,14 @@ const questionnaire = {
 };
 
 const roots: Root[] = [];
+const reportFocus = vi.fn();
 let sends: Array<unknown>;
 
 // Each test starts without a chosen layout. Supply browser storage explicitly
 // because newer Node versions can shadow the jsdom storage global.
 beforeEach(() => {
+  reportFocus.mockClear();
+  keyboard.height = 0;
   vi.resetModules();
   const stored = new Map<string, string>();
   vi.stubGlobal("localStorage", {
@@ -80,6 +85,8 @@ afterEach(() => {
 
 async function render(draftKey = "request-1") {
   const { QuestionnaireCard } = await import("./QuestionnaireCard");
+  const { WaitingAsks } = await import("./WaitingAsks");
+  const { AskSlot } = await import("./AskSlot");
   const { ThemeProvider } = await import("../../design-system");
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -90,15 +97,20 @@ async function render(draftKey = "request-1") {
       createElement(ThemeProvider, {
         preference: "light",
         surfaceStyle: "flat",
-        children: createElement(QuestionnaireCard, {
-          draftKey,
-          title: "Venue · Extras · Time",
-          ask: { kind: "questionnaire", questionnaire },
-          watchingOnly: false,
-          onSend: async (answer) => {
-            sends.push(answer);
-            return undefined;
-          },
+        children: createElement(WaitingAsks, {
+          onAnswerFocus: reportFocus,
+          children: createElement(AskSlot, {
+            children: createElement(QuestionnaireCard, {
+              draftKey,
+              title: "Venue · Extras · Time",
+              ask: { kind: "questionnaire", questionnaire },
+              watchingOnly: false,
+              onSend: async (answer) => {
+                sends.push(answer);
+                return undefined;
+              },
+            }),
+          }),
         }),
       }),
     );
@@ -130,8 +142,9 @@ async function press(element: HTMLElement) {
 describe("a question set on the phone", { timeout: 30_000 }, () => {
   it("shows one question at a time and sends the whole set from the last step", async () => {
     const container = await render();
-    expect(container.textContent).toContain("3 questions");
-    expect(container.textContent).toContain("1 of 3");
+    expect(container.textContent).not.toContain("3 questions");
+    expect(container.textContent).toContain("Question 1 of 3");
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(container.textContent).toContain("Which venue?");
     expect(container.textContent).not.toContain("Which extras?");
     expect(container.querySelector('[data-testid="mobile-questionnaire-submit"]')).toBeNull();
@@ -166,6 +179,7 @@ describe("a question set on the phone", { timeout: 30_000 }, () => {
   it("marks which questions still need an answer and steps straight to one", async () => {
     const container = await render();
     await press(byLabel(container, "radio", "Hall A"));
+    await press(byLabel(container, "button", "Question 1 of 3"));
     expect(
       byLabel(container, "tab", "Question 1 of 3, Venue, answered").getAttribute("aria-selected"),
     ).toBe("true");
@@ -176,7 +190,7 @@ describe("a question set on the phone", { timeout: 30_000 }, () => {
 
   it("shows every question at once when chosen, and remembers it on this phone", async () => {
     const first = await render();
-    await press(byText(first, "tab", "All at once"));
+    await press(byText(first, "button", "Show all"));
     expect(first.textContent).toContain("Which venue?");
     expect(first.textContent).toContain("Which extras?");
     expect(first.textContent).toContain("When?");
@@ -199,9 +213,14 @@ describe("a question set on the phone", { timeout: 30_000 }, () => {
   it("opens Other… into a field that stands in for the options, and keeps it across steps", async () => {
     const container = await render();
     expect(container.querySelector('[aria-label="Your own answer for Venue"]')).toBeNull();
+    keyboard.height = 320;
     await press(byText(container, "button", "Other…"));
     const field = container.querySelector('[aria-label="Your own answer for Venue"]');
     if (!(field instanceof HTMLTextAreaElement)) throw new Error("Expected the written field.");
+    await act(async () => field.focus());
+    expect(container.textContent).toContain("Which venue?");
+    expect(container.textContent).not.toContain("Hall B");
+    expect(reportFocus).toHaveBeenLastCalledWith("keyboard");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
         field,
@@ -210,8 +229,17 @@ describe("a question set on the phone", { timeout: 30_000 }, () => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await press(byLabel(container, "button", "Next"));
+    expect(reportFocus).toHaveBeenLastCalledWith(undefined);
     await press(byLabel(container, "button", "Back"));
+    expect(container.textContent).toContain("Hall B");
     const kept = container.querySelector('[aria-label="Your own answer for Venue"]');
     expect(kept instanceof HTMLTextAreaElement ? kept.value : undefined).toBe("The rooftop");
+    keyboard.height = 0;
+    if (!(kept instanceof HTMLTextAreaElement)) throw new Error("Missing saved answer.");
+    await act(async () => kept.focus());
+    expect(reportFocus).toHaveBeenLastCalledWith("field");
+    expect(container.textContent).toContain("Hall B");
+    await act(async () => kept.blur());
+    expect(reportFocus).toHaveBeenLastCalledWith(undefined);
   });
 });

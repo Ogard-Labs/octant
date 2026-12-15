@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
+import { WaitingAsks } from "./WaitingAsks";
 import { ServiceOfferCard } from "./ServiceOfferCard";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -14,6 +15,7 @@ vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
   ...(await import("../../design-system/GlassSurface")),
 }));
 
@@ -430,15 +432,17 @@ async function renderOffers(
       root.render(
         createElement(ThemeProvider, {
           preference: "light",
-          children: createElement(ServiceOfferCard, {
-            transport: { hostId: "studio", authenticatedFetch },
-            authenticator: {
-              hasDeviceCredential: async () => true,
-              authenticate: async () => "confirmed" as const,
-            },
-            threadId: waitingThreadId,
-            threadKind: "work-thread",
-            inProject: true,
+          children: createElement(WaitingAsks, {
+            children: createElement(ServiceOfferCard, {
+              transport: { hostId: "studio", authenticatedFetch },
+              authenticator: {
+                hasDeviceCredential: async () => true,
+                authenticate: async () => "confirmed" as const,
+              },
+              threadId: waitingThreadId,
+              threadKind: "work-thread",
+              inProject: true,
+            }),
           }),
         }),
       ),
@@ -475,4 +479,21 @@ it("shows and answers the next waiting offer when the phone refuses the first", 
       ]);
     },
   );
+});
+
+it("advances to the next request even when the offer list still includes a settled one", async () => {
+  const next = {
+    ...waitingOffer,
+    offerId: "00000000-0000-4000-8000-000000000024",
+    excerpt: "Follow-up",
+  };
+  await renderOffers([waitingOffer, next], async (node, answers) => {
+    expect(node.querySelector('[aria-label="1 of 2 waiting on you"]')).not.toBeNull();
+    const decline = node.querySelector<HTMLElement>(`[aria-label="Don't narrate"]`);
+    await act(async () => decline?.click());
+    expect(answers).toHaveLength(1);
+    expect(node.querySelector('[data-testid="mobile-thread-ask-aside"]')).toBeNull();
+    expect(node.querySelector('[data-testid="mobile-thread-asks-pager"]')).toBeNull();
+    expect(node.textContent).toContain("Follow-up");
+  });
 });

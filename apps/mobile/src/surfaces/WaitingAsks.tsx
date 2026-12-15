@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
-import { space, typography, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
+import { mobileTypography } from "../theme/tokens";
 import { MOBILE_COPY } from "../copy";
 import { IconButton } from "../ui/IconButton";
-import { AskStackContext } from "./AskSlot";
+import { AskStackContext, type AnswerFocus } from "./AskSlot";
 
 /**
  * What waits on the person in a thread, one ask at a time with a count. Each
@@ -15,7 +16,10 @@ import { AskStackContext } from "./AskSlot";
  * while another is looked at; the oldest shows first, a newer one never takes
  * its place, and answering one shows the next.
  */
-export function WaitingAsks(props: { readonly children: ReactNode }) {
+export function WaitingAsks(props: {
+  readonly children: ReactNode;
+  readonly onAnswerFocus?: ((focus: AnswerFocus) => void) | undefined;
+}) {
   const { colors } = useTheme();
   // The ask in view is held by name, not by its place in the line: a place
   // left pointing past the end, after the last ask was answered, was taken by
@@ -45,60 +49,57 @@ export function WaitingAsks(props: { readonly children: ReactNode }) {
   );
   const { ids, shown } = waiting;
   const at = Math.max(0, shown === undefined ? 0 : ids.indexOf(shown));
-  const step = (to: number) => setWaiting((held) => ({ ...held, shown: held.ids[to] }));
-  const stack = useMemo(() => ({ enter, leave, shown }), [enter, leave, shown]);
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        pager: {
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingLeft: space.md,
-          paddingRight: space.sm,
-        },
-        count: {
-          color: colors.textSecondary,
-          fontSize: typography.section.fontSize,
-          fontWeight: typography.section.fontWeight,
-          fontVariant: ["tabular-nums"],
-        },
-        steps: { flexDirection: "row", alignItems: "center" },
-      }),
-    [colors],
-  );
-  return (
-    <AskStackContext.Provider value={stack}>
-      {ids.length < 2 ? null : (
+  const stack = useMemo(() => {
+    const step = (to: number) => {
+      const next = ids[to];
+      if (next === undefined) return;
+      Keyboard.dismiss();
+      setWaiting((held) => (held.ids.includes(next) ? { ...held, shown: next } : held));
+      AccessibilityInfo.announceForAccessibility(MOBILE_COPY.asksWaiting(to + 1, ids.length));
+    };
+    const pager =
+      ids.length < 2 ? null : (
         <View style={styles.pager} testID="mobile-thread-asks-pager">
-          <Text accessibilityLiveRegion="polite" style={styles.count}>
-            {MOBILE_COPY.asksWaiting(at + 1, ids.length)}
+          <IconButton
+            accessibilityLabel={MOBILE_COPY.asksPrevious}
+            disabled={at === 0}
+            iconSize={17}
+            name="chevron-back"
+            onPress={() => step(at - 1)}
+            size={44}
+            testID="mobile-thread-asks-previous"
+            variant="ghost"
+          />
+          <Text
+            accessibilityLabel={MOBILE_COPY.asksWaiting(at + 1, ids.length)}
+            style={[mobileTypography.caption, styles.count, { color: colors.textSecondary }]}
+          >
+            {MOBILE_COPY.requestPosition(at + 1, ids.length)}
           </Text>
-          <View style={styles.steps}>
-            <IconButton
-              accessibilityLabel={MOBILE_COPY.asksPrevious}
-              disabled={at === 0}
-              iconSize={18}
-              name="chevron-back"
-              onPress={() => step(at - 1)}
-              size={44}
-              testID="mobile-thread-asks-previous"
-              variant="ghost"
-            />
-            <IconButton
-              accessibilityLabel={MOBILE_COPY.asksNext}
-              disabled={at === ids.length - 1}
-              iconSize={18}
-              name="chevron-forward"
-              onPress={() => step(at + 1)}
-              size={44}
-              testID="mobile-thread-asks-next"
-              variant="ghost"
-            />
-          </View>
+          <IconButton
+            accessibilityLabel={MOBILE_COPY.asksNext}
+            disabled={at === ids.length - 1}
+            iconSize={17}
+            name="chevron-forward"
+            onPress={() => step(at + 1)}
+            size={44}
+            testID="mobile-thread-asks-next"
+            variant="ghost"
+          />
         </View>
-      )}
-      {props.children}
-    </AskStackContext.Provider>
-  );
+      );
+    return { enter, leave, shown, pager, onAnswerFocus: props.onAnswerFocus };
+  }, [at, colors.textSecondary, enter, ids, leave, props.onAnswerFocus, shown]);
+  return <AskStackContext.Provider value={stack}>{props.children}</AskStackContext.Provider>;
 }
+
+const styles = StyleSheet.create({
+  pager: {
+    flexDirection: "row",
+    alignItems: "center",
+    maxWidth: "100%",
+    marginVertical: -6,
+    marginRight: -8,
+  },
+  count: { fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "center" },
+});

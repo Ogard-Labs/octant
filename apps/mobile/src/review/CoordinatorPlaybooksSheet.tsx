@@ -128,6 +128,26 @@ function PlaybookQuestionBody(props: {
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: props.busy }}
+              disabled={props.busy}
+              onPress={() =>
+                props.onAct({
+                  kind: "withdraw-step",
+                  threadId: ask.run.threadId,
+                  playbookRunId: ask.run.playbookRunId,
+                  step: ask.stepNumber,
+                })
+              }
+              style={[
+                styles.secondaryButton,
+                { borderColor: colors.hairlineStrong, opacity: props.busy ? 0.5 : 1 },
+              ]}
+              testID="mobile-playbook-withdraw"
+            >
+              <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>Withdraw</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               accessibilityState={{ disabled: props.busy || selectedChoice === "" }}
               disabled={props.busy || selectedChoice === ""}
               onPress={() =>
@@ -150,26 +170,6 @@ function PlaybookQuestionBody(props: {
               testID="mobile-playbook-answer-submit"
             >
               <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>Answer</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: props.busy }}
-              disabled={props.busy}
-              onPress={() =>
-                props.onAct({
-                  kind: "withdraw-step",
-                  threadId: ask.run.threadId,
-                  playbookRunId: ask.run.playbookRunId,
-                  step: ask.stepNumber,
-                })
-              }
-              style={[
-                styles.secondaryButton,
-                { borderColor: colors.hairlineStrong, opacity: props.busy ? 0.5 : 1 },
-              ]}
-              testID="mobile-playbook-withdraw"
-            >
-              <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>Withdraw</Text>
             </Pressable>
           </View>
         </>
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   choicePill: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
     borderWidth: StyleSheet.hairlineWidth,
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   reasonInput: {
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
     borderWidth: StyleSheet.hairlineWidth,
@@ -568,7 +568,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   primaryButton: {
-    minHeight: 40,
+    minHeight: 44,
+    flexGrow: 1,
+    maxWidth: "100%",
     paddingHorizontal: space.md,
     borderRadius: radii.sm,
     alignItems: "center",
@@ -579,7 +581,9 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   secondaryButton: {
-    minHeight: 40,
+    minHeight: 44,
+    flexGrow: 1,
+    maxWidth: "100%",
     paddingHorizontal: space.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,

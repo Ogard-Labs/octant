@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import * as Clipboard from "expo-clipboard";
-import { Alert, Linking, StyleSheet, View } from "react-native";
+import { Alert, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { MOBILE_COPY } from "../copy";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
 import { fonts, radii, space, typography, useTheme, type ThemeColors } from "../../design-system";
@@ -33,9 +33,9 @@ export const MessageBlocks = memo(function MessageBlocks(props: MessageBlocksPro
 });
 
 /** A reply's markdown in theme colours; the library's own defaults are light-mode ink. */
-export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
-  const body = { color: colors.textPrimary, fontSize: typography.body.fontSize };
-  const reading = { ...body, lineHeight: typography.body.lineHeight, marginBottom: 10 };
+export function replyMarkdownStyle(colors: ThemeColors, scale = 1): MarkdownStyle {
+  const body = { color: colors.textPrimary, fontSize: typography.body.fontSize * scale };
+  const reading = { ...body, lineHeight: typography.body.lineHeight * scale, marginBottom: 10 };
   // A heading inside a reply is a label, not a page's title.
   const label = {
     ...body,
@@ -46,7 +46,7 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
   } as const;
   return {
     paragraph: { ...reading, marginTop: 0 },
-    h1: { ...label, fontSize: typography.title.fontSize },
+    h1: { ...label, fontSize: typography.title.fontSize * scale },
     h2: label,
     h3: label,
     h4: label,
@@ -67,7 +67,7 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
     link: { color: colors.accent, underline: false },
     code: {
       fontFamily: fonts.mono,
-      fontSize: typography.detail.fontSize,
+      fontSize: typography.detail.fontSize * scale,
       color: colors.textSecondary,
       backgroundColor: "transparent",
       borderColor: "transparent",
@@ -125,7 +125,11 @@ function Reply(props: MessageBlocksProps) {
     if (path !== undefined && openCitedFile !== undefined) openCitedFile(path);
     else offerLink(url, whileHere);
   };
-  const markdownStyle = useMemo(() => replyMarkdownStyle(colors), [colors]);
+  // The iOS inline-code renderer reads UIApplication during off-main layout.
+  // Give it sizes from React Native's live Dynamic Type scale exactly once.
+  const { fontScale } = useWindowDimensions();
+  const scale = Platform.OS === "ios" ? fontScale : 1;
+  const markdownStyle = useMemo(() => replyMarkdownStyle(colors, scale), [colors, scale]);
   return (
     <View style={{ gap: space.xs }} testID={props.testID ?? "mobile-message-blocks"}>
       {segments.map((segment, index) =>
@@ -137,6 +141,7 @@ function Reply(props: MessageBlocksProps) {
           />
         ) : (
           <EnrichedMarkdownText
+            allowFontScaling={Platform.OS !== "ios"}
             enableBlockContextMenu
             // A long press would load the page to preview it.
             enableLinkPreview={false}

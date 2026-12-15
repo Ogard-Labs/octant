@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { radii, useTheme } from "../../design-system";
+import { ShownAskContext } from "./AskSlot";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Icon } from "../ui/Icon";
@@ -67,8 +68,10 @@ export function AskCardHead(props: {
   readonly kind: AskKind;
   readonly label?: string | undefined;
   readonly trailing?: ReactNode | undefined;
+  readonly embedded?: boolean | undefined;
 }) {
   const { colors } = useTheme();
+  const shown = useContext(ShownAskContext);
   return (
     <View style={styles.head}>
       <View style={styles.headLead}>
@@ -78,6 +81,7 @@ export function AskCardHead(props: {
         </Text>
       </View>
       {props.trailing}
+      {props.embedded ? null : shown?.pager}
     </View>
   );
 }
@@ -98,6 +102,7 @@ export function AskWell(props: {
   readonly value: string;
   readonly copyable?: boolean | undefined;
   readonly scrollable?: boolean | undefined;
+  readonly prose?: boolean;
   readonly maxHeight?: number | undefined;
   readonly clampLines?: number | undefined;
   readonly accessibilityLabel?: string | undefined;
@@ -109,6 +114,8 @@ export function AskWell(props: {
 }) {
   const { colors } = useTheme();
   const [expanded, setExpanded] = useState(false);
+  const [wrapped, setWrapped] = useState<string>();
+  const width = useRef<number>(undefined);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(
@@ -121,7 +128,8 @@ export function AskWell(props: {
   const clampLines = props.clampLines ?? DEFAULT_CLAMP_LINES;
   const clamped =
     props.scrollable !== true &&
-    (props.value.split("\n").length > clampLines ||
+    (wrapped === props.value ||
+      props.value.split("\n").length > clampLines ||
       props.value.length > clampLines * APPROX_CHARS_PER_LINE);
 
   const copy = () => {
@@ -156,7 +164,11 @@ export function AskWell(props: {
           >
             <Text
               selectable
-              style={[mobileTypography.mono, styles.wellText, { color: colors.textPrimary }]}
+              style={[
+                props.prose ? mobileTypography.detail : mobileTypography.mono,
+                styles.wellText,
+                { color: colors.textPrimary },
+              ]}
               testID={props.textTestID}
             >
               {props.value}
@@ -165,6 +177,15 @@ export function AskWell(props: {
         ) : (
           <Text
             numberOfLines={expanded || !clamped ? undefined : clampLines}
+            onLayout={({ nativeEvent }) => {
+              const next = nativeEvent.layout.width;
+              if (width.current !== undefined && width.current !== next) setWrapped(undefined);
+              width.current = next;
+            }}
+            onTextLayout={({ nativeEvent }) => {
+              // A short command can still wrap past three lines on a narrow phone.
+              if (!clamped && nativeEvent.lines.length > clampLines) setWrapped(props.value);
+            }}
             selectable
             style={[
               mobileTypography.mono,
@@ -181,7 +202,7 @@ export function AskWell(props: {
           <Pressable
             accessibilityLabel={copied ? MOBILE_COPY.askCopied : MOBILE_COPY.askCopy}
             accessibilityRole="button"
-            hitSlop={8}
+            hitSlop={{ top: 8, bottom: 8 }}
             onPress={copy}
             style={styles.copyButton}
             testID={props.copyTestID ?? "mobile-ask-well-copy"}
@@ -189,18 +210,14 @@ export function AskWell(props: {
             <Icon
               color={colors.textSecondary}
               name={copied ? "checkmark" : "copy-outline"}
-              size={14}
+              size={16}
             />
-            <Text style={[mobileTypography.meta, { color: colors.textSecondary }]}>
-              {copied ? MOBILE_COPY.askCopied : MOBILE_COPY.askCopy}
-            </Text>
           </Pressable>
         ) : null}
       </View>
       {clamped ? (
         <Pressable
           accessibilityRole="button"
-          hitSlop={10}
           onPress={() => setExpanded((open) => !open)}
           style={styles.toggle}
           testID={props.showAllTestID ?? "mobile-ask-well-show-all"}
@@ -224,6 +241,7 @@ const styles = StyleSheet.create({
     gap: mobileSpacing.xs,
   },
   elevated: {
+    marginTop: mobileSpacing.sm,
     marginHorizontal: mobileSpacing.md,
     marginBottom: mobileSpacing.sm,
     shadowOffset: { width: 0, height: 4 },
@@ -236,18 +254,23 @@ const styles = StyleSheet.create({
     padding: mobileSpacing.sm,
   },
   head: {
+    flexShrink: 1,
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: mobileSpacing.sm,
   },
   headLead: {
+    flexGrow: 1,
+    flexBasis: 96,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     flexShrink: 1,
   },
   headLabel: {
+    flexShrink: 1,
     fontWeight: "500",
   },
   well: {
@@ -271,6 +294,8 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   copyButton: {
+    minWidth: 44,
+    justifyContent: "center",
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -280,7 +305,8 @@ const styles = StyleSheet.create({
   },
   toggle: {
     alignSelf: "flex-start",
-    paddingVertical: 2,
+    minHeight: 44,
+    justifyContent: "center",
   },
   toggleLabel: {
     fontWeight: "500",

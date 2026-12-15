@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Image, Pressable, StyleSheet, View } from "react-native";
+import { useContext, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Image, Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
   MAX_HARNESS_QUESTION_FILES,
@@ -31,7 +31,8 @@ import { useQuestionnaireLayout } from "../approvals/questionnaireLayout";
 import { MOBILE_COPY } from "../copy";
 import { hapticSelect } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
-import { SegmentedControl } from "../ui/SegmentedControl";
+import { useKeyboardHeight } from "../ui/KeyboardRoom";
+import { ShownAskContext } from "./AskSlot";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { AskCard, AskCardHead } from "./AskCard";
 
@@ -156,6 +157,24 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
       return next;
     });
 
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [focused, setFocused] = useState<number | "comment">();
+  const keyboardHeight = useKeyboardHeight();
+  const editing = focused !== undefined && keyboardHeight > 0;
+  const reportFocus = useContext(ShownAskContext)?.onAnswerFocus;
+  // Keep hardware shortcuts out of the composer too, but only reclaim space
+  // for a software keyboard. Android Back can hide it without blurring.
+  useEffect(() => {
+    if (focused === undefined || reportFocus === undefined) return;
+    reportFocus(editing ? "keyboard" : "field");
+    return () => reportFocus(undefined);
+  }, [focused, editing, reportFocus]);
+  const finishEditing = () => {
+    Keyboard.dismiss();
+    setFocused(undefined);
+  };
+
   const response = questionnaireResponseOf(questionnaire, draft);
   const answer: QuestionCardAnswer | undefined =
     props.ask.kind === "plain"
@@ -238,6 +257,8 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
 
   const goTo = (index: number) => {
     const next = Math.min(Math.max(index, 0), questions.length - 1);
+    setJumpOpen(false);
+    if (focused !== undefined) finishEditing();
     if (next === step) return;
     setStep(next);
     hapticSelect();
@@ -246,18 +267,15 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
     );
   };
 
-  const single = questions.length === 1 ? questions[0] : undefined;
-  // One question titled by its own prompt says it once.
-  const titleRepeatsPrompt = single !== undefined && single.prompt.trim() === props.title.trim();
-  // A provider's set arrives titled by its headers in a row ("Venue ·
-  // Extras"), which each question then repeats; the card names it by its size.
-  const headers = questions.flatMap((question) =>
-    question.header === undefined ? [] : [question.header],
-  );
-  const title =
-    several && headers.length === questions.length && props.title === headers.join(" · ")
-      ? MOBILE_COPY.questionCount(questions.length)
-      : props.title;
+  // Provider-generated titles often repeat the current prompt or list each
+  // header. Keep additional context, but never present those words twice.
+  const title = props.title.trim();
+  const repeats =
+    (title === questions[0]?.prompt.trim() && !several) ||
+    (questions.every((question) => question.header !== undefined) &&
+      title === questions.map((question) => question.header).join(" · "));
+  const label = repeats || title === "" ? undefined : title;
+  const progress = MOBILE_COPY.questionStepSpoken(step + 1, questions.length);
   const onLastStep = !paged || step === questions.length - 1;
   const sendLabel = several ? MOBILE_COPY.workQuestionSendAnswers : MOBILE_COPY.questionSendAnswer;
 
@@ -267,34 +285,106 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
       embedded={props.embedded}
       testID={props.testID ?? "mobile-questionnaire"}
     >
-      <AskCardHead kind="question" label={MOBILE_COPY.questionCardEyebrow(questions.length)} />
-      <Text
-        accessibilityRole="header"
-        style={[mobileTypography.title, { color: colors.textStrong }]}
-      >
-        {title}
-      </Text>
+      <AskCardHead kind="question" label={label} embedded={props.embedded} />
       {props.source === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {props.source}
         </Text>
       )}
-      {several ? (
+      {several && !editing ? (
         <View style={styles.layout}>
-          <SegmentedControl
-            onSelect={chooseLayout}
-            optionTestID={(id) => `mobile-questionnaire-layout-${id}`}
-            options={[
-              { id: "paged", label: MOBILE_COPY.questionLayoutPaged },
-              { id: "all", label: MOBILE_COPY.questionLayoutAll },
-            ]}
-            selected={paged ? "paged" : "all"}
-            testID="mobile-questionnaire-layout"
-          />
+          {paged ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={progress}
+              accessibilityHint="Choose a question"
+              accessibilityState={{ expanded: jumpOpen }}
+              onPress={() => setJumpOpen(!jumpOpen)}
+              style={styles.progress}
+            >
+              <Text
+                style={[mobileTypography.caption, styles.label, { color: colors.textSecondary }]}
+              >
+                {progress}
+              </Text>
+              <Icon
+                name={jumpOpen ? "chevron-up" : "chevron-down"}
+                size={14}
+                color={colors.textSecondary}
+              />
+            </Pressable>
+          ) : (
+            <Text style={[mobileTypography.caption, styles.label, { color: colors.textSecondary }]}>
+              {MOBILE_COPY.questionsAnswered(
+                questions.filter((q) => answered(draft, q)).length,
+                questions.length,
+              )}
+            </Text>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setJumpOpen(false);
+              chooseLayout(paged ? "all" : "paged");
+            }}
+            style={styles.quiet}
+            testID={paged ? "mobile-questionnaire-layout-all" : "mobile-questionnaire-layout-paged"}
+          >
+            <Text style={[mobileTypography.detail, { color: colors.textPrimary }]}>
+              {paged ? MOBILE_COPY.questionLayoutAll : MOBILE_COPY.questionLayoutPaged}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {paged && jumpOpen && !editing ? (
+        <View accessibilityLabel={MOBILE_COPY.questionSteps} accessibilityRole="tablist">
+          {questions.map((question, index) => {
+            const done = answered(draft, question);
+            const name = question.header ?? question.prompt;
+            return (
+              <Pressable
+                key={question.id}
+                accessibilityLabel={MOBILE_COPY.questionStepLabel(
+                  index + 1,
+                  questions.length,
+                  name,
+                  done,
+                )}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: index === step }}
+                aria-selected={index === step}
+                onPress={() => goTo(index)}
+                style={[styles.option, index === step ? { backgroundColor: colors.control } : null]}
+              >
+                <Icon
+                  name={done ? "checkmark-circle-outline" : "ellipse-outline"}
+                  size={18}
+                  color={colors.textSecondary}
+                />
+                <Text
+                  style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}
+                >
+                  {index + 1}. {name}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       ) : null}
       {questions.map((question, questionIndex) => {
         if (paged && questionIndex !== step) return null;
+        if (editing && focused !== questionIndex) {
+          if (focused !== "comment" || (!paged && several)) return null;
+          return (
+            <Text
+              key={question.id}
+              accessibilityRole="header"
+              style={[mobileTypography.title, { color: colors.textStrong }]}
+            >
+              {question.prompt}
+            </Text>
+          );
+        }
         const entry = draft.answers.find((item) => item.questionId === question.id);
         const written = writtenAnswerTakesOver(draft, question);
         const selected = written ? [] : (entry?.selectedOptionIds ?? []);
@@ -316,30 +406,26 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
             key={question.id}
             style={[
               styles.question,
-              paged || questionIndex === 0
+              paged || editing || questionIndex === 0
                 ? null
                 : { borderTopColor: colors.border, ...styles.divided },
             ]}
           >
-            {question.header === undefined && !paged ? null : (
-              <View style={styles.questionMeta}>
-                <Text
-                  style={[mobileTypography.meta, styles.header, { color: colors.textSecondary }]}
-                >
-                  {question.header ?? ""}
-                </Text>
-                {paged ? (
-                  <Text style={[mobileTypography.meta, { color: colors.textSecondary }]}>
-                    {MOBILE_COPY.questionStep(step + 1, questions.length)}
-                  </Text>
-                ) : null}
-              </View>
-            )}
-            {titleRepeatsPrompt ? null : (
-              <Text style={[mobileTypography.rowLabel, { color: colors.textPrimary }]}>
-                {question.prompt}
+            {question.header === undefined ||
+            question.header === question.prompt ||
+            editing ? null : (
+              <Text
+                style={[mobileTypography.caption, styles.header, { color: colors.textSecondary }]}
+              >
+                {question.header}
               </Text>
             )}
+            <Text
+              accessibilityRole="header"
+              style={[mobileTypography.title, { color: colors.textStrong }]}
+            >
+              {question.prompt}
+            </Text>
             {question.options.length === 0 || question.selection === "single" ? null : (
               <Text style={[mobileTypography.meta, { color: colors.textSecondary }]}>
                 {MOBILE_COPY.workQuestionChooseSeveral(question.minSelections ?? 1, max)}
@@ -356,6 +442,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
               style={styles.choices}
             >
               {question.options.map((option) => {
+                if (editing) return null;
                 const checked = selected.includes(option.id);
                 const atLimit =
                   role === "checkbox" && !checked && selected.length >= max && !written;
@@ -388,7 +475,9 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                     editable={!busy}
                     maxLength={2_000}
                     multiline
+                    onFocus={() => setFocused(questionIndex)}
                     onBlur={() => {
+                      setFocused((current) => (current === questionIndex ? undefined : current));
                       if (!canAttach) open(question.id, false);
                     }}
                     onChangeText={(text) =>
@@ -418,7 +507,8 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                 </Pressable>
               )}
             </View>
-            {props.ask.kind !== "questionnaire" ||
+            {editing ||
+            props.ask.kind !== "questionnaire" ||
             props.watchingOnly ||
             question.allowCustom === false ||
             !fieldOpen ? null : (
@@ -517,62 +607,74 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
           </View>
         );
       })}
-      {props.watchingOnly || questionnaire.allowComment === false || !onLastStep ? null : (
+      {props.watchingOnly ||
+      questionnaire.allowComment === false ||
+      !onLastStep ||
+      (editing && focused !== "comment") ? null : commentOpen || (draft.comment ?? "") !== "" ? (
         <TextInput
           accessibilityLabel={MOBILE_COPY.workQuestionComment}
+          autoFocus={commentOpen && !draft.comment}
           editable={!busy}
           maxLength={2_000}
           multiline
+          onFocus={() => setFocused("comment")}
+          onBlur={() => {
+            setFocused((current) => (current === "comment" ? undefined : current));
+            setCommentOpen(false);
+          }}
           onChangeText={(comment) => update((current) => ({ ...current, comment }))}
           placeholder={MOBILE_COPY.workQuestionComment}
           placeholderTextColor={colors.textSecondary}
           style={[styles.input, { color: colors.textPrimary, borderColor: colors.hairlineStrong }]}
           value={draft.comment}
         />
-      )}
-      {paged ? (
-        <View
-          accessibilityLabel={MOBILE_COPY.questionSteps}
-          accessibilityRole="tablist"
-          style={styles.steps}
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          style={styles.option}
+          onPress={() => setCommentOpen(true)}
         >
-          {questions.map((question, index) => {
-            const done = answered(draft, question);
-            const current = index === step;
-            return (
-              <Pressable
-                accessibilityLabel={MOBILE_COPY.questionStepLabel(
-                  index + 1,
-                  questions.length,
-                  question.header ?? question.prompt,
-                  done,
-                )}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: current }}
-                aria-selected={current}
-                hitSlop={{ top: 12, bottom: 12 }}
-                key={question.id}
-                onPress={() => goTo(index)}
-                style={styles.step}
-              >
-                <View
-                  style={[
-                    styles.dot,
-                    current ? styles.dotCurrent : null,
-                    done
-                      ? { backgroundColor: colors.textSecondary }
-                      : { borderWidth: 1, borderColor: colors.hairlineStrong },
-                  ]}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+          <Icon name="add" size={18} color={colors.textSecondary} />
+          <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
+            {MOBILE_COPY.questionAddComment}
+          </Text>
+        </Pressable>
+      )}
       {props.watchingOnly ? null : (
         <>
           <View style={styles.actions}>
-            {paged && step > 0 ? (
+            {editing ? (
+              <Pressable accessibilityRole="button" onPress={finishEditing} style={styles.quiet}>
+                <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
+                  {focused !== "comment" &&
+                  focused !== undefined &&
+                  questions[focused]?.options.length
+                    ? "Show choices"
+                    : "Done"}
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {props.onDismiss === undefined ? null : (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => {
+                      const dismiss = props.onDismiss;
+                      if (dismiss !== undefined) void act(dismiss, reset);
+                    }}
+                    style={styles.quiet}
+                    testID="mobile-questionnaire-dismiss"
+                  >
+                    <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
+                      {MOBILE_COPY.workQuestionDismiss}
+                    </Text>
+                  </Pressable>
+                )}
+              </>
+            )}
+            {!editing && paged && step > 0 ? (
               <Pressable
                 accessibilityLabel={MOBILE_COPY.questionBack}
                 accessibilityRole="button"
@@ -645,23 +747,6 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
             >
               <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
                 {MOBILE_COPY.questionSendTextOnly}
-              </Text>
-            </Pressable>
-          )}
-          {props.onDismiss === undefined ? null : (
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              hitSlop={8}
-              onPress={() => {
-                const dismiss = props.onDismiss;
-                if (dismiss !== undefined) void act(dismiss, reset);
-              }}
-              style={styles.quiet}
-              testID="mobile-questionnaire-dismiss"
-            >
-              <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
-                {MOBILE_COPY.workQuestionDismiss}
               </Text>
             </Pressable>
           )}
@@ -771,10 +856,22 @@ function OptionRow(props: {
 }
 
 const styles = StyleSheet.create({
-  layout: { paddingTop: mobileSpacing.xs },
-  question: { gap: mobileSpacing.xs, paddingTop: mobileSpacing.sm },
+  layout: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: mobileSpacing.sm,
+    flexWrap: "wrap",
+  },
+  progress: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    gap: mobileSpacing.xs,
+    maxWidth: "100%",
+  },
+  question: { gap: mobileSpacing.xs },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: mobileSpacing.xs },
-  questionMeta: { flexDirection: "row", justifyContent: "space-between", gap: mobileSpacing.sm },
   header: { fontWeight: "500" },
   choices: { gap: 2 },
   // 44pt rows: the smallest target a finger hits reliably.
@@ -810,30 +907,36 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
   },
-  steps: {
+  actions: {
     flexDirection: "row",
-    justifyContent: "center",
-    gap: 4,
-    paddingTop: mobileSpacing.sm,
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: mobileSpacing.sm,
+    marginTop: mobileSpacing.xs,
   },
-  step: { minWidth: 24, height: 20, alignItems: "center", justifyContent: "center" },
-  dot: { width: 7, height: 7, borderRadius: radii.pill },
-  dotCurrent: { width: 18 },
-  actions: { flexDirection: "row", gap: mobileSpacing.sm, marginTop: mobileSpacing.sm },
   primary: {
-    flex: 1,
-    minHeight: 48,
+    flexGrow: 1,
+    minHeight: 44,
+    minWidth: "43%",
+    maxWidth: "100%",
+    paddingHorizontal: mobileSpacing.sm,
+    paddingVertical: mobileSpacing.xs,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radii.pill,
+    borderRadius: radii.md,
   },
   secondary: {
-    minHeight: 48,
-    minWidth: 96,
+    minWidth: 44,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radii.pill,
-    paddingHorizontal: mobileSpacing.md,
+    paddingHorizontal: mobileSpacing.xs,
   },
-  quiet: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  quiet: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: mobileSpacing.xs,
+  },
 });

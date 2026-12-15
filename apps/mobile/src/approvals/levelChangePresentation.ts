@@ -4,7 +4,7 @@ import { permissionModeOfWorkAccess } from "@octant/domain";
 
 /**
  * What the phone shows for an agent's ask to plan first or to leave Plan with
- * a plan: the same words, plan and two answers the desktop's card has, so the
+ * a plan. Keep the full plan and name the resulting access once so the
  * person approves exactly the plan the agent wrote wherever they are.
  */
 export interface LevelChangePresentation {
@@ -22,7 +22,7 @@ export function levelChangePresentation(request: WorkRequest): LevelChangePresen
   if (request.status !== "pending" || request.detail.kind !== "approval") return undefined;
   const change = request.detail.levelChange;
   if (change === undefined) return undefined;
-  const summary = `${request.detail.action}: ${request.detail.description}`;
+  const summary = request.detail.description;
   if (change.to === "plan") {
     return {
       entering: true,
@@ -40,7 +40,7 @@ export function levelChangePresentation(request: WorkRequest): LevelChangePresen
     summary,
     ...(change.plan === undefined ? {} : { plan: change.plan }),
     detail: `This turn ends; the next one runs at ${level}.`,
-    approveLabel: `Approve plan · ${level}`,
+    approveLabel: "Approve plan",
     keepLabel: "Keep planning",
   };
 }

@@ -67,6 +67,17 @@ it("keeps tables and lists at reading size and aligns bullets with task boxes", 
   }
 });
 
+it("keeps inline code, headings and body text in proportion when the phone supplies a larger font scale", async () => {
+  const { replyMarkdownStyle } = await import("./MessageBlocks.native");
+  const colors = colorsForScheme("light");
+  const normal = replyMarkdownStyle(colors);
+  const large = replyMarkdownStyle(colors, 1.5);
+  for (const key of ["paragraph", "code", "h1", "blockquote", "list", "table"] as const) {
+    expect(large[key]?.fontSize).toBe((normal[key]?.fontSize ?? 0) * 1.5);
+  }
+  expect(large.paragraph?.lineHeight).toBe((normal.paragraph?.lineHeight ?? 0) * 1.5);
+});
+
 it("opens a file a Code reply cites when its link is pressed, and leaves web links to the browser", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const { MessageBlocks } = await import("./MessageBlocks.native");

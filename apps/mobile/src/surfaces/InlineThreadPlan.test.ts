@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
+import { AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { InlineThreadPlan } from "./InlineThreadPlan";
 import { WaitingAsks } from "./WaitingAsks";
@@ -183,7 +184,7 @@ describe("inline mobile thread plan card", () => {
             createElement(
               AskSlot,
               null,
-              createElement("div", { "data-testid": "other-ask" }, "Other waiting approval"),
+              createElement(AskCardHead, { kind: "permission", label: "Other waiting approval" }),
             ),
           ),
         }),
@@ -193,6 +194,6 @@ describe("inline mobile thread plan card", () => {
       await Promise.resolve();
     });
 
-    expect(container.textContent).toContain("1 of 2 waiting on you");
+    expect(container.querySelector('[aria-label="1 of 2 waiting on you"]')).not.toBeNull();
   });
 });

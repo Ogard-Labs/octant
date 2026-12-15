@@ -251,7 +251,7 @@ describe("a Chat question on the phone", () => {
     const { transport, sent } = hostListing([chatQuestionnaire]);
     const container = await render(transport, "chat", chatThreadId);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
-    expect(container.textContent).toContain("2 questions");
+    expect(container.textContent).toContain("Question 1 of 2");
     await press(container, "radio", "Second week, recommended");
     // The phone shows a set one question at a time.
     await press(container, "button", "Next");

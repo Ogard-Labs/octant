@@ -137,7 +137,7 @@ describe("Project memory proposal on the phone", () => {
     expect(container.textContent).toContain("Save a decision to Project memory?");
     expect(container.textContent).toContain("Ship on Tuesdays.");
     expect(container.textContent).toContain("Every later thread in this Project starts with this");
-    expect(choices(container)).toEqual(["Save to memory", "Decline"]);
+    expect(choices(container)).toEqual(["Decline", "Save to memory"]);
 
     await press(container, "Decline");
 
@@ -248,7 +248,7 @@ describe("Routine proposal on the phone", () => {
     expect(container.textContent).toContain("Morning triage");
     expect(container.textContent).toContain("Triage new issues.");
     expect(container.textContent).toContain("Every hour");
-    expect(choices(container)).toEqual(["Create automation", "Decline"]);
+    expect(choices(container)).toEqual(["Decline", "Create automation"]);
 
     await press(container, "Create automation");
 
@@ -358,7 +358,7 @@ describe("Routine proposal on the phone", () => {
       container.querySelector('[data-testid="mobile-routine-proposal-failed"]')?.textContent,
     ).toContain("The answer could not be saved; nothing was changed. Try again.");
     expect(container.querySelector('[data-testid="mobile-routine-proposal"]')).not.toBeNull();
-    expect(choices(container)).toEqual(["Dismiss", "Create automation", "Decline"]);
+    expect(choices(container)).toEqual(["Dismiss", "Decline", "Create automation"]);
 
     await press(container, "Decline");
 
@@ -392,7 +392,7 @@ describe("Routine proposal on the phone", () => {
 
     expect(container.textContent).toContain("Each run is a new turn in this thread");
     expect(container.textContent).not.toContain("follow-up");
-    expect(choices(container)).toEqual(["Create automation", "Decline"]);
+    expect(choices(container)).toEqual(["Decline", "Create automation"]);
   });
 
   it("names the level a Work proposal's runs take instead of saying they ask first", async () => {
@@ -482,7 +482,7 @@ describe("Routine proposal on the phone", () => {
 
     expect(container.textContent).toContain("Nightly build");
     expect(container.textContent).toContain("The build is red until the fix lands.");
-    expect(choices(container)).toEqual(["Pause automation", "Keep it"]);
+    expect(choices(container)).toEqual(["Keep it", "Pause automation"]);
 
     await press(container, "Keep it");
 

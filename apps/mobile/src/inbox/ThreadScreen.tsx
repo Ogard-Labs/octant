@@ -143,6 +143,7 @@ import { useKeptThreadPage } from "./thread/useKeptThreadPage";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
 import { JumpToLatest } from "./thread/JumpToLatest";
+import type { AnswerFocus } from "../surfaces/AskSlot";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { demoReadingPositions, liveReadingPositions, readingKey } from "./thread/readingPositions";
 import { useThreadReading } from "./thread/useThreadReading";
@@ -1661,6 +1662,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const showChanges =
     changes !== undefined && (changes.length > 0 || question || failingPull !== undefined);
   const onOpenThread = props.onOpenThread;
+  const [answerFocus, setAnswerFocus] = useState<AnswerFocus>();
+  const answering = answerFocus === "keyboard";
   useThreadKeyboardShortcuts(
     {
       nextWaitingThread:
@@ -1671,7 +1674,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           ? undefined
           : () => setPanesOpen(!panesOpen),
       stopTurn: triggerStop,
-      send: triggerSubmit,
+      send: answerFocus === undefined ? triggerSubmit : undefined,
     },
     // A thread opened beside the main one leaves the keys to the main thread,
     // or Command-Return there would send this one's draft.
@@ -1680,7 +1683,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // The floating title and Next share one layer. Reserve their expanded
   // height inside the list so folding them never moves the turn being read.
   const [typing, setTyping] = useState(false);
-  const reading = props.stageBar !== undefined && (awayFromEnd || typing) && !fullView;
+  const reading = props.stageBar !== undefined && (awayFromEnd || typing || answering) && !fullView;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const barHeight =
     props.stageBar === undefined
@@ -1727,6 +1730,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           marginLeft: "auto",
           marginRight: "auto",
         },
+        hiddenComposer: { display: "none" },
         composerColumn: {
           width: "100%",
           maxWidth: 760,
@@ -2383,7 +2387,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   )}
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
-                  <WaitingAsks>
+                  <WaitingAsks onAnswerFocus={setAnswerFocus}>
                     {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
                       <InlineThreadPlan
                         canMutate={
@@ -2751,6 +2755,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 Waiting for the network.
               </Text>
             ) : null}
+          </View>
+          {/* Hide the message controls while writing an answer without losing a draft. */}
+          <View style={[styles.composerColumn, answering ? styles.hiddenComposer : null]}>
             {pendingAttachments.length > 0 ? (
               <ScrollView
                 horizontal

@@ -246,6 +246,7 @@ function ExtensionToolApprovalItem(props: {
         )}
         {props.watchingOnly === true ? null : (
           <ApprovalDecisionButtons
+            persistentGrant={covers !== "call"}
             allowLabel={
               googleApproval?.choices.find(({ choice }) => choice === "ALLOW_ONCE")?.label ??
               (covers === "server"

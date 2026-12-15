@@ -3,12 +3,14 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
+import { AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { WaitingAsks } from "./WaitingAsks";
 
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
 }));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../ui/haptics", () => ({ hapticSelection: () => undefined }));
 vi.mock("../../design-system", async () => ({
@@ -43,7 +45,11 @@ afterEach(async () => {
 const ask = (name: string) =>
   createElement(AskSlot, {
     key: name,
-    children: createElement("p", { "data-ask": name }, name),
+    children: createElement(
+      "div",
+      { "data-ask": name },
+      createElement(AskCardHead, { kind: "question", label: name }),
+    ),
   });
 const shown = (host: HTMLElement) =>
   [...host.querySelectorAll<HTMLElement>("[data-ask]")]
@@ -60,13 +66,18 @@ it("shows the oldest of several asks with its place in the count, and steps to t
     createElement(WaitingAsks, { children: [ask("approval"), ask("question"), ask("secret")] }),
   );
   expect(shown(host)).toEqual(["approval"]);
-  expect(host.textContent).toContain("1 of 3 waiting on you");
+  expect(host.querySelectorAll('[data-testid="mobile-thread-asks-pager"]')).toHaveLength(1);
+  expect(
+    host.querySelector('[data-ask="approval"] [aria-label="1 of 3 waiting on you"]'),
+  ).not.toBeNull();
   // The others keep what was typed into them: they are put aside, not removed.
   expect(host.querySelectorAll("[data-ask]")).toHaveLength(3);
 
   await press(host, "mobile-thread-asks-next");
   expect(shown(host)).toEqual(["question"]);
-  expect(host.textContent).toContain("2 of 3 waiting on you");
+  expect(
+    host.querySelector('[data-ask="question"] [aria-label="2 of 3 waiting on you"]'),
+  ).not.toBeNull();
 });
 
 it("shows the next ask once the one in view is answered, and no count for the last one", async () => {
@@ -84,7 +95,7 @@ it("keeps the ask in view when a newer one arrives", async () => {
   const host = await draw(createElement(WaitingAsks, { children: [ask("approval")] }));
   await draw(createElement(WaitingAsks, { children: [ask("approval"), ask("question")] }));
   expect(shown(host)).toEqual(["approval"]);
-  expect(host.textContent).toContain("1 of 2 waiting on you");
+  expect(host.querySelector('[aria-label="1 of 2 waiting on you"]')).not.toBeNull();
 });
 
 it("keeps the ask in view when a later one is answered and a new one arrives", async () => {
@@ -104,7 +115,12 @@ it("keeps what was typed into an ask while another is looked at", async () => {
   const typed = (name: string) =>
     createElement(AskSlot, {
       key: name,
-      children: createElement("input", { "data-ask": name, defaultValue: "" }),
+      children: createElement(
+        "div",
+        null,
+        createElement(AskCardHead, { kind: "input" }),
+        createElement("input", { "data-ask": name, defaultValue: "" }),
+      ),
     });
   const host = await draw(
     createElement(WaitingAsks, { children: [typed("secret"), typed("question")] }),

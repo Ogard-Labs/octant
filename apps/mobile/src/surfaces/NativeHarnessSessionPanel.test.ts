@@ -156,7 +156,9 @@ function pressChoice(container: ParentNode, label: string) {
 function approvalChoices(container: ParentNode): readonly string[] {
   return [...container.querySelectorAll('[role="button"]')]
     .map((node) => node.textContent?.replace(/\s+/g, " ").trim() ?? "")
-    .filter((label) => label === "Allow" || label === "Allow this session" || label === "Deny");
+    .filter(
+      (label) => label === "Allow once" || label === "Allow this session" || label === "Deny",
+    );
 }
 
 async function renderPanel(
@@ -479,7 +481,7 @@ describe("phone harness approvals", () => {
       questions: [],
     });
 
-    expect(approvalChoices(container)).toEqual(["Allow", "Deny"]);
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow once"]);
     expect(container.textContent).toContain("Child requests");
     expect(container.textContent).not.toContain("session-lead");
     expect(container.querySelector('[data-testid="mobile-native-harness-pause"]')).toBeNull();
@@ -499,7 +501,7 @@ describe("phone harness approvals", () => {
       }),
     );
 
-    expect(approvalChoices(container)).toEqual(["Allow", "Deny", "Allow this session"]);
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow this session", "Allow once"]);
     expect(container.textContent).toContain("This is waiting for your answer before it runs.");
   });
 
@@ -516,7 +518,7 @@ describe("phone harness approvals", () => {
       }),
     );
 
-    expect(approvalChoices(container)).toEqual(["Allow", "Deny"]);
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow once"]);
     expect(container.textContent).toContain("This is waiting for your answer before it runs.");
   });
   it("lists a marked thread's command hosts and sends only the ones left selected", async () => {
@@ -553,7 +555,7 @@ describe("phone harness approvals", () => {
     expect(hosts?.textContent).toContain("mirror.example.com:8080");
     await act(async () => chip("mirror.example.com:8080")?.click());
     await act(async () => chip("cdn.example.com")?.click());
-    await act(async () => chip("Allow")?.click());
+    await act(async () => chip("Allow once")?.click());
 
     expect(bodies).toEqual([
       {
@@ -598,7 +600,7 @@ describe("phone harness approvals", () => {
     expect(note?.textContent).toContain("Web pages · Read 2 times");
     expect(note?.textContent).toContain("and 2 more sources");
     const choice = [...container.querySelectorAll('[role="button"]')].find(
-      (node) => node.textContent?.trim() === "Allow",
+      (node) => node.textContent?.trim() === "Allow once",
     );
     expect(
       note !== null &&
@@ -635,7 +637,7 @@ describe("phone harness approvals", () => {
       recording,
       confirming("unavailable"),
     );
-    await pressChoice(container, "Allow");
+    await pressChoice(container, "Allow once");
     expect(bodies).toEqual([]);
     expect(container.textContent).toContain(
       "Set up Face ID, Touch ID or a passcode to allow from this phone.",
@@ -676,7 +678,7 @@ describe("phone harness approvals", () => {
     const container = await renderPanel(pendingLeadApproval());
     vi.mocked(loadMobileNativeHarnessSession).mockRejectedValue(new Error("offline"));
     await pressChoice(container, "Deny");
-    expect(approvalChoices(container)).toContain("Allow");
+    expect(approvalChoices(container)).toContain("Allow once");
     expect(container.textContent).toContain("Reconnecting…");
   });
 });

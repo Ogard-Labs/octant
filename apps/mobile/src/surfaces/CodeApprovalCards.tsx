@@ -292,7 +292,8 @@ function CodeApprovalCard(props: {
       ) : null}
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
-          allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : "Allow once"}
+          allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : undefined}
+          persistentGrant={sessionAnswer === "only"}
           // An app-managed ask may be remembered for the Project; a provider
           // runtime's ask may be kept for its session. No ask offers both.
           allowSessionLabel={canAlwaysAllow ? "Always allow" : MOBILE_COPY.approvalAllowForSession}

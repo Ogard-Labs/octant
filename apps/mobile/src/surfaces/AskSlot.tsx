@@ -1,7 +1,11 @@
 import { createContext, useContext, useId, useLayoutEffect, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
+export type AnswerFocus = "field" | "keyboard" | undefined;
+
 export interface AskStack {
+  readonly pager: ReactNode;
+  readonly onAnswerFocus?: ((focus: AnswerFocus) => void) | undefined;
   readonly enter: (id: string) => void;
   readonly leave: (id: string) => void;
   /** The one ask drawn now; absent while none has arrived. */
@@ -10,6 +14,9 @@ export interface AskStack {
 
 /** The asks a thread shows one at a time (`WaitingAsks`). */
 export const AskStackContext = createContext<AskStack | undefined>(undefined);
+
+/** Only the selected slot can supply a pager or take over the keyboard. */
+export const ShownAskContext = createContext<AskStack | undefined>(undefined);
 
 const styles = StyleSheet.create({ aside: { display: "none" } });
 
@@ -36,10 +43,14 @@ export function AskSlot(props: { readonly children: ReactNode }) {
   const aside = stack.shown !== undefined && stack.shown !== id;
   return (
     <View
+      accessibilityElementsHidden={aside}
+      importantForAccessibility={aside ? "no-hide-descendants" : "auto"}
       style={aside ? styles.aside : undefined}
       testID={aside ? "mobile-thread-ask-aside" : undefined}
     >
-      {props.children}
+      <ShownAskContext.Provider value={aside ? undefined : stack}>
+        {props.children}
+      </ShownAskContext.Provider>
     </View>
   );
 }

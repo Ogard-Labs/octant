@@ -143,13 +143,13 @@ describe("MCP tool prompt on the phone", () => {
 
     expect(container.textContent).toContain("Allow search?");
     expect(container.textContent).toContain('{"q":"plan"}');
-    expect(choices(container)).toEqual(["Allow", "Deny"]);
+    expect(choices(container)).toEqual(["Deny", "Allow once"]);
     expect(
       container.querySelector('[data-testid="mobile-extension-tool-approval"]'),
     ).not.toBeNull();
 
     const approve = [...container.querySelectorAll('[role="button"]')].find(
-      (node) => node.textContent?.trim() === "Allow",
+      (node) => node.textContent?.trim() === "Allow once",
     );
     await act(async () => {
       (approve as HTMLElement | undefined)?.click();
@@ -183,7 +183,7 @@ describe("MCP tool prompt on the phone", () => {
 
     expect(container.textContent).toContain("The app asks to run search");
     expect(container.textContent).toContain("asked for this call, not the model");
-    expect(choices(container)).toEqual(["Allow once", "Decline"]);
+    expect(choices(container)).toEqual(["Decline", "Allow once"]);
     const allow = [...container.querySelectorAll('[role="button"]')].find(
       (node) => node.textContent?.trim() === "Allow once",
     );
@@ -246,8 +246,8 @@ describe("MCP tool prompt on the phone", () => {
     });
 
     expect(choices(container)).toEqual([
-      "Allow all tools of this server",
       "Deny",
+      "Allow all tools of this server",
       "Allow only this tool",
     ]);
     expect(container.textContent).toContain("Octant asks about a server once");
@@ -282,7 +282,7 @@ describe("MCP tool prompt on the phone", () => {
       );
     });
 
-    expect(choices(container)).toEqual(["Allow all tools of this server", "Deny"]);
+    expect(choices(container)).toEqual(["Deny", "Allow all tools of this server"]);
   });
 
   it("offers a marked thread's network server for the rest of that thread", async () => {
@@ -306,7 +306,7 @@ describe("MCP tool prompt on the phone", () => {
       );
     });
 
-    expect(choices(container)).toEqual(["Allow this server in this thread", "Deny"]);
+    expect(choices(container)).toEqual(["Deny", "Allow this server in this thread"]);
     expect(container.textContent).toContain("for the rest of this thread");
     const allow = [...container.querySelectorAll('[role="button"]')].find(
       (node) => node.textContent?.trim() === "Allow this server in this thread",
@@ -355,7 +355,7 @@ describe("MCP tool prompt on the phone", () => {
     expect(note?.textContent).toContain("Web pages · Read 2 times");
     expect(note?.textContent).toContain("and 1 more source");
     const approve = [...container.querySelectorAll('[role="button"]')].find(
-      (node) => node.textContent?.trim() === "Allow",
+      (node) => node.textContent?.trim() === "Allow once",
     );
     expect(
       note !== null &&

@@ -15,7 +15,8 @@ export interface ApprovalDecisionButtonsProps {
   readonly onAllowSession?: (() => void) | undefined;
   /** Label for the broader approval button; "Allow this session" when absent. */
   readonly allowSessionLabel?: string | undefined;
-  /** What Allow covers when it is more than this one request; "Allow" when absent. */
+  /** Always name a longer grant, even when a one-time decision is unavailable. */
+  readonly persistentGrant?: boolean;
   readonly allowLabel?: string | undefined;
   /** What declining keeps, such as "Keep planning"; "Deny" when absent. */
   readonly denyLabel?: string | undefined;
@@ -27,13 +28,6 @@ export interface ApprovalDecisionButtonsProps {
   readonly narrower?: { readonly label: string; readonly onPress: () => void } | undefined;
 }
 
-/**
- * The answers to an approval, following `DESIGN.md#cards-above-the-composer`:
- * stacked so a thumb cannot hit the wrong one; the primary proceed button uses
- * `proceedFill` (`text-strong`, never the brand accent), the way-out is
- * outlined with `hairlineStrong`, and secondary middle choices take the quiet
- * `control` fill. All button labels stay sentence case.
- */
 /** A decision is felt as it is given. */
 function felt(decide: (() => void) | undefined): (() => void) | undefined {
   return decide === undefined
@@ -54,25 +48,17 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
   const reasonLabel = props.denyReasonLabel ?? "Decline with a reason";
   return (
     <>
-      <View style={styles.stack} testID="mobile-approval-decisions">
-        <Pressable
-          accessibilityLabel={props.allowLabel ?? MOBILE_COPY.approvalAllow}
-          accessibilityRole="button"
-          accessibilityState={{ ...state, disabled: allowDisabled }}
-          disabled={allowDisabled}
-          onPress={felt(props.onAllow)}
-          style={[
-            styles.button,
-            { backgroundColor: colors.proceedFill },
-            allowDisabled ? styles.busy : null,
-          ]}
-        >
-          <Text
-            style={[mobileTypography.detail, styles.primaryLabel, { color: colors.proceedLabel }]}
-          >
-            {props.allowLabel ?? MOBILE_COPY.approvalAllow}
-          </Text>
-        </Pressable>
+      <View
+        style={[
+          styles.stack,
+          !props.persistentGrant &&
+          props.onAllowSession === undefined &&
+          props.narrower === undefined
+            ? styles.pair
+            : null,
+        ]}
+        testID="mobile-approval-decisions"
+      >
         <Pressable
           accessibilityLabel={props.denyLabel ?? MOBILE_COPY.approvalDeny}
           accessibilityRole="button"
@@ -95,7 +81,6 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
             accessibilityRole="button"
             accessibilityState={state}
             disabled={props.busy}
-            hitSlop={8}
             onPress={felt(props.onAllowSession)}
             style={[
               styles.button,
@@ -108,13 +93,34 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
             </Text>
           </Pressable>
         )}
+        <Pressable
+          accessibilityLabel={props.allowLabel ?? MOBILE_COPY.approvalAllow}
+          accessibilityRole="button"
+          accessibilityState={{ ...state, disabled: allowDisabled }}
+          disabled={allowDisabled}
+          onPress={felt(props.onAllow)}
+          style={[
+            styles.button,
+            { backgroundColor: props.persistentGrant ? colors.control : colors.proceedFill },
+            allowDisabled ? styles.busy : null,
+          ]}
+        >
+          <Text
+            style={[
+              mobileTypography.detail,
+              props.persistentGrant ? styles.label : styles.primaryLabel,
+              { color: props.persistentGrant ? colors.textPrimary : colors.proceedLabel },
+            ]}
+          >
+            {props.allowLabel ?? MOBILE_COPY.approvalAllow}
+          </Text>
+        </Pressable>
         {props.narrower === undefined ? null : (
           <Pressable
             accessibilityLabel={props.narrower.label}
             accessibilityRole="button"
             accessibilityState={state}
             disabled={props.busy}
-            hitSlop={8}
             onPress={felt(props.narrower.onPress)}
             style={[
               styles.button,
@@ -208,7 +214,6 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
               accessibilityLabel={reasonLabel}
               accessibilityRole="button"
               disabled={props.busy}
-              hitSlop={8}
               onPress={() => setReasonOpen(true)}
               style={[styles.reasonToggle, props.busy ? styles.busy : null]}
               testID="mobile-approval-deny-reason-toggle"
@@ -225,11 +230,17 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
 }
 
 const styles = StyleSheet.create({
+  // Let native text measurement wrap a pair to two rows at larger text sizes.
+  pair: { flexDirection: "row", flexWrap: "wrap" },
   stack: {
-    gap: mobileSpacing.xs,
+    gap: mobileSpacing.sm,
     marginTop: mobileSpacing.xs,
   },
   button: {
+    minWidth: 96,
+    flexGrow: 1,
+    maxWidth: "100%",
+    paddingVertical: mobileSpacing.xs,
     minHeight: 44,
     alignSelf: "stretch",
     alignItems: "center",
@@ -238,9 +249,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
   },
   primaryLabel: {
+    textAlign: "center",
     fontWeight: "600",
   },
   label: {
+    textAlign: "center",
     fontWeight: "500",
   },
   busy: {
@@ -250,7 +263,7 @@ const styles = StyleSheet.create({
     gap: mobileSpacing.xs,
   },
   reasonToggle: {
-    minHeight: 36,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -269,7 +282,7 @@ const styles = StyleSheet.create({
     gap: mobileSpacing.xs,
   },
   reasonAction: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: mobileSpacing.md,
     borderRadius: radii.sm,
     alignItems: "center",

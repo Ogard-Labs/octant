@@ -277,20 +277,6 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
               <Pressable
                 accessibilityRole="button"
                 disabled={busy}
-                onPress={() => void approve()}
-                style={[
-                  styles.primaryBtn,
-                  { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
-                ]}
-                testID="mobile-thread-plan-approve"
-              >
-                <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
-                  Approve plan
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
                 onPress={() => void withdraw()}
                 style={[
                   styles.secondaryBtn,
@@ -300,6 +286,20 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
               >
                 <Text style={[styles.secondaryLabel, { color: colors.textSecondary }]}>
                   Withdraw
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void approve()}
+                style={[
+                  styles.primaryBtn,
+                  { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
+                ]}
+                testID="mobile-thread-plan-approve"
+              >
+                <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
+                  Approve plan
                 </Text>
               </Pressable>
             </View>
@@ -388,7 +388,9 @@ const styles = StyleSheet.create({
     paddingTop: space.xs,
   },
   primaryBtn: {
-    minHeight: 36,
+    minHeight: 44,
+    flexGrow: 1,
+    maxWidth: "100%",
     paddingHorizontal: space.md,
     borderRadius: radii.sm,
     alignItems: "center",
@@ -399,7 +401,9 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   secondaryBtn: {
-    minHeight: 36,
+    minHeight: 44,
+    flexGrow: 1,
+    maxWidth: "100%",
     paddingHorizontal: space.md,
     borderRadius: radii.sm,
     borderWidth: StyleSheet.hairlineWidth,
