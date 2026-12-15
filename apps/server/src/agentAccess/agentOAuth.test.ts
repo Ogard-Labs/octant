@@ -950,7 +950,11 @@ describe("OAuth sign-in to Agent access", () => {
       "agent-access.oauth-connected@1",
       "agent-access.oauth-disconnected@1",
     ]);
-    const secret = app.token.split("_")[2] ?? "";
+    // The secret after "oat_<connection>_" is base64url, so it can hold "_" or
+    // start with one. Taking one split piece once gave "", and CI failed with
+    // "expected … not to contain ''".
+    const secret = app.token.split("_").slice(2).join("_");
+    expect(secret).toHaveLength(43);
     for (const row of journalRows(h)) {
       for (const leaked of [app.token, secret, app.code, app.verifier, app.pageSecret]) {
         expect(row.payload_json).not.toContain(leaked);
