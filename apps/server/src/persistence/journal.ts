@@ -1,4 +1,10 @@
+import { threadMoveHeld } from "./threadMoveOwnership";
 import {
+  CANVAS_AGGREGATE_TYPE,
+  CANVAS_CREATED,
+  CANVAS_VERSION_APPENDED,
+  decodeCanvasCreated,
+  decodeCanvasVersionAppended,
   AppendEventsRequest,
   EventActor,
   EventEnvelope as EventEnvelopeSchema,
@@ -488,6 +494,46 @@ export class Journal {
     let committed: CommittedAppend;
     try {
       committed = this.#connection.transaction(() => {
+        // Canvas versions have their own aggregate, but a pending or released
+        // thread cannot gain a new version after its content was reviewed.
+        if (request.aggregate.aggregateType === CANVAS_AGGREGATE_TYPE) {
+          for (const { eventName, payload } of request.events) {
+            const version =
+              eventName === CANVAS_CREATED
+                ? decodeCanvasCreated(payload).version
+                : eventName === CANVAS_VERSION_APPENDED
+                  ? decodeCanvasVersionAppended(payload).version
+                  : undefined;
+            if (version && threadMoveHeld(this, version.definition.provenance.threadId))
+              throw new JournalInputInvalid({ operation: "append" });
+          }
+        }
+        // Fence writes here too: background work can arrive after UI admission.
+        if (
+          [
+            "chat-thread",
+            "code-thread",
+            "work-thread",
+            "thread-work-list",
+            "thread-follow-up",
+          ].includes(request.aggregate.aggregateType) &&
+          threadMoveHeld(this, request.aggregate.aggregateId)
+        ) {
+          throw new JournalInputInvalid({ operation: "append" });
+        }
+        if (
+          (request.aggregate.aggregateType === "code-operation" ||
+            request.aggregate.aggregateType === "work-turn") &&
+          request.events.some(
+            ({ payload }) =>
+              typeof payload === "object" &&
+              payload !== null &&
+              "threadId" in payload &&
+              typeof payload.threadId === "string" &&
+              threadMoveHeld(this, payload.threadId),
+          )
+        )
+          throw new JournalInputInvalid({ operation: "append" });
         const head = this.#selectHead.get(
           request.aggregate.aggregateType,
           request.aggregate.aggregateId,
@@ -1355,7 +1401,11 @@ export class Journal {
    * reports the first one that no longer decodes. A caller passes a non-zero
    * `verifiedThrough` only for rows an earlier scan already found compatible.
    */
-  inspectCompatibility(batchSize = 100, verifiedThrough = 0): JournalCompatibility {
+  inspectCompatibility(
+    batchSize = 100,
+    verifiedThrough = 0,
+    onProgress?: (decodedThrough: number, journalHead: number) => void,
+  ): JournalCompatibility {
     const limit =
       Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 1000 ? batchSize : 100;
     const journalHead = this.headSequence();
@@ -1386,6 +1436,7 @@ export class Journal {
       const lastEvent = committed.at(-1);
       if (lastEvent === undefined) break;
       afterSequence = lastEvent.globalSequence;
+      onProgress?.(afterSequence, journalHead);
     }
 
     return { compatible: true };

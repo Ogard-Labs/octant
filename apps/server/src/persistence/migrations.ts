@@ -3179,6 +3179,34 @@ CREATE INDEX validation_evidence_authority_idx
       DELETE FROM projection_checkpoints WHERE projection_name = 'push-delivery-recent';
     `,
   },
+  {
+    version: 130,
+    name: "keep_direct_wake_reports",
+    sql: `
+      CREATE TABLE direct_wake_report (
+        peer_id TEXT PRIMARY KEY,
+        link_version INTEGER NOT NULL CHECK(link_version > 0),
+        ticket TEXT NOT NULL,
+        report_json TEXT NOT NULL CHECK(json_valid(report_json)),
+        last_packet_at INTEGER
+      ) STRICT;
+    `,
+  },
+  {
+    version: 131,
+    name: "create_thread_read_position_projection",
+    sql: `
+      CREATE TABLE thread_read_position_projection (
+        thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0),
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        read_through INTEGER NOT NULL CHECK(read_through >= 0),
+        marked_unread INTEGER NOT NULL CHECK(marked_unread IN (0, 1)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version >= 1)
+      ) STRICT;
+      CREATE INDEX thread_read_position_projection_mode_idx
+        ON thread_read_position_projection (mode);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {
@@ -3248,6 +3276,7 @@ export function applyMigrations(
   connection: SqliteConnection,
   migrations: ReadonlyArray<Migration>,
   clock: () => string,
+  onApplied?: (applied: number, pending: number) => void,
 ): MigrationStatus {
   assertMigrationsApplicable(connection, migrations);
 
@@ -3262,6 +3291,7 @@ export function applyMigrations(
     INSERT INTO schema_migrations (version, name, checksum, applied_at)
     VALUES (?, ?, ?, ?)
   `);
+  const pending = orderedMigrations.filter((migration) => !appliedByVersion.has(migration.version));
 
   for (const migration of orderedMigrations) {
     if (appliedByVersion.has(migration.version)) {
@@ -3278,6 +3308,7 @@ export function applyMigrations(
     }
 
     appliedVersions.push(migration.version);
+    onApplied?.(appliedVersions.length, pending.length);
   }
 
   return {

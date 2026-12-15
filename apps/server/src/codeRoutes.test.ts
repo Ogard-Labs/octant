@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal, resolveLocalWindowPrincipal } from "./clientPrincipal";
 import type { HubGrant } from "@octant/contracts";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore, WINDOW_AUTHORITY_TTL_MS } from "./windowAuthorityStore";
 import {
@@ -157,6 +158,50 @@ describe("Code routes", () => {
       )?.status,
     ).toBe(400);
     expect(readLineAttribution).not.toHaveBeenCalled();
+  });
+
+  it("adds the host person's read position to Code bootstrap activity for their own window and gives a hub guest neither field", async () => {
+    const threadId = "00000000-0000-4000-8000-000000000321";
+    const bootstrap = vi.fn(async () => ({
+      settings: settings(),
+      threads: [],
+      checkouts: [],
+      activity: [{ threadId, lastSequence: 9 }],
+    }));
+    const route = routeFixture(
+      { bootstrap },
+      undefined,
+      undefined,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      () => new Map([[threadId, { readThrough: 5, markedUnread: true }]]),
+    );
+
+    const own = await route(request("/api/code/bootstrap"));
+    expect(await own?.json()).toMatchObject({
+      activity: [{ threadId, lastSequence: 9, readThrough: 5, markedUnread: true }],
+    });
+
+    const guest = request("/api/code/bootstrap");
+    bindPrincipalRouteContext(guest, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: "00000000-0000-4000-8000-000000000322" as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        admittedBy: "hub-roster",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000323" as never,
+      }),
+      scopeId: "00000000-0000-4000-8000-000000000322" as never,
+      abortSignal: new AbortController().signal,
+    });
+    const refused = await (await route(guest))?.json();
+    expect(refused.activity[0]).not.toHaveProperty("readThrough");
+    expect(refused.activity[0]).not.toHaveProperty("markedUnread");
   });
 
   it("passes only the authenticated window identity to bootstrap", async () => {
@@ -5323,6 +5368,7 @@ function routeFixture(
   },
   debug?: Readonly<Record<"configurations" | "approve" | "start" | "session", unknown>>,
   authority?: { readonly store: WindowAuthorityStore; readonly now: () => number },
+  readPositions?: (mode: string) => ReadonlyMap<string, ThreadReadState>,
 ) {
   const store = authority?.store ?? new WindowAuthorityStore();
   if (authority === undefined) store.register({ windowId, capability, now: 0 });
@@ -5367,5 +5413,6 @@ function routeFixture(
     ...(projectTerminals === undefined ? {} : { projectTerminals: projectTerminals as never }),
     ...(language === undefined ? {} : { language: language as never }),
     ...(debug === undefined ? {} : { debug: debug as never }),
+    ...(readPositions === undefined ? {} : { readPositions: readPositions as never }),
   });
 }

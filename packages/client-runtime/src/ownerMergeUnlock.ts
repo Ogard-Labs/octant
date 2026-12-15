@@ -8,7 +8,8 @@
 // nothing.
 
 import type { CodeOwnerMergeUnlockRefusal } from "@octant/contracts";
-import { describeOwnerRefusal, type OwnerUnlockProofResult } from "./hubOwnerClient";
+import type { OwnerUnlockProofResult } from "./hubOwnerClient";
+import { describeOwnerRefusal } from "./ownerRefusal";
 
 /** Signs the unlock for one merge on the host with this hub member id, or says why it cannot. */
 export type OwnerMergeUnlock = (input: {

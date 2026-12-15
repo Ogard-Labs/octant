@@ -1952,3 +1952,9 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Adding several folders is a second way in, so it sits apart from Cancel and
+   Create at the leading edge. */
+.project-dialog__add-several {
+  margin-inline-end: auto;
+}

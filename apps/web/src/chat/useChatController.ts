@@ -52,7 +52,13 @@ import {
   type LiveTurnFacts,
 } from "../shell/navigationModel";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
-import { createReadCursorStore, type ReadCursorStore } from "../threads/readCursorStore";
+import {
+  createReadCursorStore,
+  readThrough,
+  type ReadCursorStore,
+} from "../threads/readCursorStore";
+import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
 
@@ -185,13 +191,16 @@ export interface ChatControllerOptions {
   readonly changeRevision?: number;
   readonly reconnectDelayMs?: number;
   readonly readCursorStore?: ChatReadCursorStore;
+  /** Where the host's read state is observed; absent, this device's own cursors decide. */
+  readonly readSync?: ThreadReadSync;
   readonly draftStore?: ComposerThreadDraftStore;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
 }
 
 /** Chat keeps its own record, so Code's cursors never read as Chat's. */
-const CHAT_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
+const CHAT_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v2";
+const CHAT_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
 
 /**
  * Chat's read cursors. The store itself is shared with Code — unread is the
@@ -202,10 +211,13 @@ export type ChatReadCursorStore = ReadCursorStore<ChatThreadId>;
 
 export function createChatReadCursorStore(
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined,
+  readSync?: ThreadReadSync,
 ): ChatReadCursorStore {
   return createReadCursorStore<ChatThreadId>({
     storageKey: CHAT_READ_CURSOR_STORAGE_KEY,
+    legacyStorageKey: CHAT_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
+    ...(readSync === undefined ? {} : { sync: readSync.forMode("chat") }),
   });
 }
 
@@ -326,6 +338,11 @@ export function useChatController(options: ChatControllerOptions) {
     readCursorStore.getSnapshot,
     readCursorStore.getSnapshot,
   );
+  const readBaseline = useSyncExternalStore(
+    readCursorStore.subscribe,
+    readCursorStore.getBaseline,
+    readCursorStore.getBaseline,
+  );
   const markedUnreadThreads = useSyncExternalStore(
     readCursorStore.subscribe,
     readCursorStore.getMarkedUnread,
@@ -432,6 +449,35 @@ export function useChatController(options: ChatControllerOptions) {
     });
   }, []);
 
+  const [hostReadByThread, setHostReadByThread] = useState<ReadonlyMap<string, ThreadReadState>>(
+    () => new Map(),
+  );
+  const readSync = options.readSync;
+  // A host that shares its person's read state sends it on every row; one that
+  // does not leaves this device's own cursors in charge.
+  const applyHostRead = useCallback(
+    (threads: ReadonlyArray<ChatNavigationThread>) => {
+      if (threads.length === 0) return;
+      readSync?.observe(threads.some((thread) => thread.readThrough !== undefined));
+      const reported = hostReadStates(
+        threads.map((thread) => ({
+          threadId: String(thread.id),
+          readThrough: thread.readThrough,
+          markedUnread: thread.markedUnread,
+        })),
+      );
+      // A Mark unread on the host, from this person's other windows or
+      // devices, is cleared by the next read of the thread here, even when
+      // this window had already sent that position.
+      for (const [threadId, state] of reported) {
+        if (state.markedUnread) readCursorStore.hostMarkedUnread(threadId);
+      }
+      setHostReadByThread((current) =>
+        reported.size === 0 && current.size === 0 ? current : new Map([...current, ...reported]),
+      );
+    },
+    [readCursorStore, readSync],
+  );
   const applyNavigation = useCallback((threads: ReadonlyArray<ChatNavigationThread>) => {
     setSequenceByThread((current) => {
       let changed = false;
@@ -1015,6 +1061,15 @@ export function useChatController(options: ChatControllerOptions) {
             // fresh snapshot afterwards, without multiplying decodes of the
             // coordinator's shared response or starving a long-running turn.
             applyNavigation(next.threads);
+            applyHostRead(next.threads);
+            // A first look at this host starts with nothing to review: its
+            // threads already read as read. The store ignores this once the
+            // host has a baseline. A host with no threads yet starts at zero,
+            // so its first turn after this look reads as unread instead of
+            // becoming the baseline.
+            readCursorStore.seedBaseline(
+              Math.max(0, ...next.threads.map((thread) => thread.lastSequence)),
+            );
           } catch {
             // Retain the last authoritative facts; a later notice or tick retries.
           }
@@ -1045,11 +1100,23 @@ export function useChatController(options: ChatControllerOptions) {
       document.removeEventListener("visibilitychange", visible);
       stop?.();
     };
-  }, [applyNavigation, client, navigationReady, navigationRefreshMs]);
+  }, [
+    applyHostRead,
+    applyNavigation,
+    client,
+    navigationReady,
+    navigationRefreshMs,
+    readCursorStore,
+  ]);
 
   useEffect(() => {
-    if (options.changeRevision === undefined || options.changeRevision <= 0 || !navigationReady)
-      return;
+    if (options.changeRevision === undefined || !navigationReady) return;
+    // A controller that follows the change feed also reads the list once it is
+    // ready. A host that has just started has no change to announce, and a
+    // window opened then showed every thread as read, with its own stale Mark
+    // as unread winning over what its person had read elsewhere. An interval
+    // makes its own first read.
+    if (options.changeRevision <= 0 && navigationRefreshMs > 0) return;
     requestNavigation.current?.();
   }, [client, navigationReady, navigationRefreshMs, options.changeRevision]);
 
@@ -1109,7 +1176,14 @@ export function useChatController(options: ChatControllerOptions) {
             : { lineageParentThreadId: String(thread.branchedFrom.threadId) }),
           ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
           providerInstanceId: String(thread.providerInstanceId),
-          readSequence: readCursors.get(String(thread.id)) ?? 0,
+          readSequence: readStateOf({
+            threadId: String(thread.id),
+            localReadThrough: readThrough(readBaseline, readCursors, String(thread.id)),
+            localMarkedUnread: markedUnreadThreads.has(String(thread.id)),
+            host: hostReadByThread,
+            pendingMarkedUnread: readSync?.pendingMarkedUnread("chat", String(thread.id)) === true,
+            readSinceHostMark: readSync?.readSinceHostMark("chat", String(thread.id)) === true,
+          }).readSequence,
           threadId: String(thread.id),
           title: thread.title,
           updatedAt: updatedAtByThread.get(String(thread.id)) ?? thread.updatedAt,
@@ -1124,11 +1198,20 @@ export function useChatController(options: ChatControllerOptions) {
       }
     }
     const built = buildChatThreadNavigation(items);
-    if (markedUnreadThreads.size === 0) return built;
     // The explicit unread mark wins over the cursor comparison, including for
-    // a thread whose latest sequence this window has not heard yet.
+    // a thread whose latest sequence this window has not heard yet. With a
+    // host that shares read state, the host's mark is the one that counts.
     return built.map((item) =>
-      markedUnreadThreads.has(item.threadId) ? { ...item, unread: true } : item,
+      readStateOf({
+        threadId: item.threadId,
+        localReadThrough: 0,
+        localMarkedUnread: markedUnreadThreads.has(item.threadId),
+        host: hostReadByThread,
+        pendingMarkedUnread: readSync?.pendingMarkedUnread("chat", item.threadId) === true,
+        readSinceHostMark: readSync?.readSinceHostMark("chat", item.threadId) === true,
+      }).markedUnread
+        ? { ...item, unread: true }
+        : item,
     );
   }, [
     awaitingKindByThread,
@@ -1139,7 +1222,10 @@ export function useChatController(options: ChatControllerOptions) {
     followUpByThread,
     limitedByThread,
     liveTurnByThread,
+    hostReadByThread,
     markedUnreadThreads,
+    readBaseline,
+    readSync,
     readCursors,
     subagentsByThread,
     sequenceByThread,

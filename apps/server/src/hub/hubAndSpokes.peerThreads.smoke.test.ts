@@ -1,6 +1,14 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { installedComputerRoute } from "./computerSshRoute";
+import { listenerPinFromDigest } from "./hubCrypto";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ShieldServer,
+  MemberComputer,
+  decodeEventActor,
+  decodeComputerLinkCommand,
   HUB_THREAD_ACTION_AGGREGATE,
   HUB_THREADS_READ,
   HUB_THREADS_READ_AGGREGATE,
@@ -23,6 +31,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { LinkedWorkers } from "../coordinator/linkedWorkers";
+import { readRemoteFinishWaitTarget } from "../automation/automationThreadFinishRemote";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { Journal } from "../persistence/journal";
@@ -262,6 +271,7 @@ function makeAskerService(
     remote: host.remoteThreads,
     remoteActions: {
       members: host.remoteThreads.members,
+      captureLink: host.remoteThreads.captureLink,
       grant: host.remoteThreads.grant,
       act: host.remoteThreads.act,
       recordSent: host.peerThreadActions.recordSent,
@@ -287,6 +297,1034 @@ function makeAskerService(
   return { service, source };
 }
 
+describe("standalone computers", () => {
+  it("requires revocation and a new verified approval to replace a computer's signing key", async () => {
+    const network = new HubTestNetwork();
+    const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    const desk = await startHubTestHost({ name: "Desk", address: "100.64.0.2", network, cleanups });
+    const original = desk.direct.endpoint();
+    if (!original) throw new Error("Missing listener");
+    const replacement = await startHubTestHost({
+      name: "Desk",
+      hostId: original.id,
+      address: "100.64.0.3",
+      network,
+      cleanups,
+    });
+    const fresh = replacement.direct.endpoint();
+    if (!fresh) throw new Error("Missing replacement");
+    expect(fresh.fingerprint).not.toBe(original.fingerprint);
+    const approve = (peer: typeof original, expectedVersion: number) =>
+      laptop.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        owner,
+        () => true,
+      );
+    expect(await approve(original, 0)).toMatchObject({ status: "saved" });
+    expect(await approve(fresh, 1)).toMatchObject({ status: "refused" });
+    expect(
+      await laptop.direct.change(
+        { kind: "revoke", id: original.id, expectedVersion: 1 },
+        owner,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect(await approve(fresh, 1)).toMatchObject({ status: "refused" });
+    expect(await approve({ ...fresh, fingerprint: "1".repeat(64) }, 2)).toMatchObject({
+      status: "refused",
+    });
+    expect(laptop.direct.outgoing(original.id, 1)).toBe(false);
+    expect(await approve(fresh, 2)).toMatchObject({ status: "saved", version: 3 });
+    const reopened = laptop.reopenLinks();
+    expect(reopened.inventory().links).toMatchObject([
+      { version: 3, peer: { fingerprint: fresh.fingerprint } },
+    ]);
+    expect(reopened.outgoing(original.id, 1)).toBe(false);
+    expect(await approve(original, 3)).toMatchObject({ status: "refused" });
+  });
+
+  it("keeps an earlier wait pending until both former group members approve their direct link", async () => {
+    const network = new HubTestNetwork();
+    const old = await startHubTestHost({
+      name: "Former hub",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    old.hub.enable({ kind: "local-window" });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    await joinSpoke(old, studio);
+    const peer = studio.direct.endpoint();
+    const former = old.direct.endpoint();
+    if (!peer || !former) throw new Error("Missing endpoint.");
+    expect(old.hub.status().roster?.roster.members.map((row) => row.memberId)).toContain(peer.id);
+    const wait = () =>
+      readRemoteFinishWaitTarget(old.remoteThreads, {
+        memberId: peer.id,
+        projectId: grantedProjectId,
+        threadId: remoteThreadId,
+        mode: "code",
+      });
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    for (let pass = 0; pass < 2; pass++) {
+      const restored = studio.reopenLinks();
+      expect(restored.senders.listFullMembers()).toEqual([]);
+      expect(restored.senders.target(former.id).status).toBe("refused");
+      expect((await old.remoteThreads.grant(peer.id)).status).toBe("refused");
+      expect(await wait()).toMatchObject({ kind: "offline" });
+    }
+    expect(
+      await studio.direct.change(
+        {
+          kind: "approve",
+          peer: former,
+          expectedVersion: 0,
+          access: {
+            incoming: "view",
+            outgoing: false,
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await old.remoteThreads.list(peer.id)).status).toBe("refused");
+    expect(
+      await old.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion: 0,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            projects: "all",
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await old.remoteThreads.list(peer.id)).status).toBe("listed");
+    expect((await wait()).kind).toBe("present");
+    expect(
+      await studio.direct.change(
+        { kind: "revoke", id: former.id, expectedVersion: 1 },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await old.remoteThreads.list(peer.id)).status).toBe("refused");
+    expect(await wait()).toMatchObject({ kind: "unavailable", reason: "grant-removed" });
+    for (let pass = 0; pass < 2; pass++)
+      expect(studio.reopenLinks().inventory().links).toMatchObject([{ version: 2, access: null }]);
+  });
+
+  it("keeps the two reachable computers working as each goes offline and never repeats a launch after losing the reply", async () => {
+    const network = new HubTestNetwork();
+    const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    let dropReply = false;
+    async function computer(name: string, address: string) {
+      const actions = fakeActionsHost();
+      const host = await startHubTestHost({
+        name,
+        address,
+        network,
+        cleanups,
+        peerThreadActionsHost: actions.host,
+        peerThreadsHost: {
+          ...fakeAskedHost({ current: { state: "working" } }),
+          workerProjects: () => ({
+            platform: "darwin",
+            load: "light",
+            projects: [{ projectId: grantedProjectId, name: "Billing" }],
+          }),
+        },
+        directTransport: (transport) => (target) => async (url, init) => {
+          const reply = await transport(target)(url, init);
+          if (dropReply && new URL(url).pathname === PEER_THREADS_ROUTES.act) {
+            dropReply = false;
+            throw new Error("Reply lost after launch.");
+          }
+          return reply;
+        },
+      });
+      const peer = host.direct.endpoint();
+      if (!peer) throw new Error("Missing private endpoint.");
+      expect(host.hub.status().enabled).toBe(false);
+      return { host, peer, actions };
+    }
+    const laptop = await computer("Laptop", "100.64.0.1");
+    const studio = await computer("Studio", "100.64.0.2");
+    const devbox = await computer("Devbox", "100.64.0.3");
+    const cases = [
+      [laptop, studio, devbox],
+      [studio, devbox, laptop],
+      [devbox, laptop, studio],
+    ] as const;
+    for (const [a, b] of cases) {
+      for (const [from, to] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        expect(
+          await from.host.direct.change(
+            {
+              kind: "approve",
+              peer: to.peer,
+              expectedVersion: 0,
+              access: {
+                incoming: "ask",
+                outgoing: true,
+                projects: [grantedProjectId],
+                sendMoves: false,
+                receiveMoves: false,
+              },
+            },
+            owner,
+            () => true,
+          ),
+        ).toMatchObject({ status: "saved" });
+      }
+    }
+    for (const [source, target, absent] of cases) {
+      network.stop(absent.host.address);
+      const { remoteThreads, peerThreadActions } = source.host;
+      expect((await remoteThreads.list(absent.peer.id)).status).toBe("refused");
+      expect(
+        (await remoteThreads.read(target.peer.id, grantedProjectId, remoteThreadId)).status,
+      ).toBe("read");
+      const workers = () => new LinkedWorkers(remoteThreads, peerThreadActions);
+      const input = {
+        callerThreadId,
+        assignmentId: randomUUID(),
+        mode: "code" as const,
+        title: "Run tests",
+        prompt: "Run the billing suite",
+        level: "ask-first" as const,
+        ask: false,
+        linked: {
+          targets: [{ member: target.peer.id, projectId: grantedProjectId }],
+          current: () => true,
+        },
+      };
+      dropReply = absent === laptop;
+      const launched = await workers().start(input);
+      if (absent === laptop) {
+        expect(dropReply).toBe(false);
+        expect(launched).toMatchObject({
+          isError: true,
+          result: { message: expect.stringContaining("may have started") },
+        });
+      } else expect(launched).toMatchObject({ result: { status: "started" } });
+      network.start(absent.host.address);
+      expect(await workers().start(input)).toEqual(launched);
+      expect(await workers().start(input)).toEqual(launched);
+      expect(target.actions.runs).toHaveLength(1);
+      expect((await remoteThreads.list(absent.peer.id)).status).toBe("listed");
+    }
+  });
+  it("prefers the quicker verified LAN address and keeps a slower manual choice", async () => {
+    const network = new HubTestNetwork();
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    let now = Date.now();
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      now: () => now,
+      directTransport: (transport) => (target) => async (url, init) => {
+        now += target.origin.includes("192.168.0.2")
+          ? 80
+          : target.origin.includes("192.168.0.3")
+            ? 12
+            : 4;
+        return transport(target)(url, init);
+      },
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      lanAddresses: ["192.168.0.2", "192.168.0.3"],
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    for (const [host, other] of [
+      [laptop, studio],
+      [studio, laptop],
+    ] as const) {
+      const peer = other.direct.endpoint();
+      if (!peer) throw Error("Missing private endpoint.");
+      expect(
+        await host.direct.change(
+          {
+            kind: "approve",
+            peer,
+            expectedVersion: 0,
+            access: {
+              incoming: host === studio ? "view" : "off",
+              outgoing: host === laptop,
+              projects: [grantedProjectId],
+              sendMoves: false,
+              receiveMoves: false,
+            },
+          },
+          actor,
+          () => true,
+        ),
+      ).toMatchObject({ status: "saved" });
+    }
+    const peer = studio.direct.endpoint();
+    if (!peer) throw Error("Missing private endpoint.");
+    const dials = network.dialled.length;
+    expect((await laptop.remoteThreads.list(peer.id)).status).toBe("listed");
+    expect(network.dialled.slice(dials)).toEqual(["192.168.0.3"]);
+    expect(
+      await laptop.direct.change(
+        {
+          kind: "order-routes",
+          id: peer.id,
+          expectedVersion: 1,
+          expectedOrderVersion: 0,
+          order: [...(peer.routes ?? []), peer.origin],
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await laptop.remoteThreads.list(peer.id)).status).toBe("listed");
+    expect(network.dialled.slice(dials)).toEqual(["192.168.0.3", "192.168.0.2"]);
+  });
+  it.skipIf(process.platform === "win32")(
+    "uses an installed computer over SSH only after local approval and a fresh identity check",
+    async () => {
+      const network = new HubTestNetwork();
+      const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+      const studio = await startHubTestHost({
+        name: "Studio",
+        address: "100.64.0.2",
+        network,
+        cleanups,
+        peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+      });
+      const b = studio.direct.endpoint();
+      if (!b) throw new Error("Missing listener");
+      const sshPath = join(studio.directory, "route-ssh");
+      const writeTarget = (port: number) =>
+        writeFileSync(
+          sshPath,
+          [
+            "#!" + process.execPath,
+            'const target=process.argv[process.argv.indexOf("-W")+1];',
+            'if(target!=="100.64.0.2:8443" || process.argv.at(-1)!=="studio")process.exit(255);',
+            'const socket=require("node:net").connect(' + port + ',"127.0.0.1");',
+            "socket.setTimeout(8000,()=>process.exit(255));",
+            "process.stdin.pipe(socket).pipe(process.stdout);",
+            'socket.on("close",()=>process.exit(0));',
+            'socket.on("error",()=>process.exit(255));',
+            "",
+          ].join("\n"),
+          { mode: 0o755 },
+        );
+      const server = Schema.decodeUnknownSync(ShieldServer)({
+        alias: "studio",
+        serverId: randomUUID(),
+        user: "developer",
+        profile: "admin",
+        deployCommands: [],
+      });
+      const installed = Schema.decodeUnknownSync(MemberComputer)({
+        serverId: server.serverId,
+        target: "linux-x64",
+        artifactVersion: "1.2.3",
+        listenAddress: studio.address,
+        listenPort: 8443,
+        direct: { hostId: b.id, pin: listenerPinFromDigest(b.pin), fingerprint: b.fingerprint },
+      });
+      let alias = server.alias;
+      let dials = 0;
+      const sshRoute = installedComputerRoute({
+        store: { servers: () => [{ ...server, alias }], memberComputers: () => [installed] },
+        connection: {
+          refusal: () => undefined,
+          pinnedKnownHostsFile: () => {
+            dials++;
+            return undefined;
+          },
+        },
+        sshPath,
+        keys: undefined,
+      });
+      expect(sshRoute({ ...b, pin: "0".repeat(64) })).toBeUndefined();
+      const binding = sshRoute(b)?.binding;
+      if (!binding) throw new Error("No matching installation");
+      const laptop = await startHubTestHost({
+        name: "Laptop",
+        address: "100.64.0.1",
+        network,
+        cleanups,
+        sshRoute,
+      });
+      const a = laptop.direct.endpoint();
+      if (!a) throw new Error("Missing listener");
+      for (const [host, peer] of [
+        [laptop, b],
+        [studio, a],
+      ] as const) {
+        const command = decodeComputerLinkCommand({
+          kind: "approve",
+          peer,
+          expectedVersion: 0,
+          access: {
+            incoming: host === studio ? "view" : "off",
+            outgoing: host === laptop,
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        });
+        if (command.kind !== "approve") throw new Error("Missing approval");
+        expect(await host.direct.change(command, actor, () => true)).toMatchObject({
+          status: "saved",
+        });
+      }
+      const inspect = () => laptop.direct.inventory(true, true, true).links[0]?.routing;
+      expect(inspect()?.ssh).toEqual({ binding, name: "studio", enabled: false });
+      expect(laptop.direct.inventory(true, true).links[0]?.routing?.ssh).toBeUndefined();
+      expect(dials).toBe(0);
+      const enable = {
+        kind: "ssh-route",
+        id: b.id,
+        expectedVersion: 1,
+        expectedOrderVersion: 0,
+        binding,
+      } as const;
+      const change = (command: typeof enable) => laptop.direct.change(command, actor, () => true);
+      writeTarget(laptop.networkPort);
+      expect(await change(enable)).toMatchObject({ status: "refused" });
+      writeTarget(studio.networkPort);
+      network.split(laptop.address, studio.address);
+      expect(await change(enable)).toMatchObject({ status: "saved" });
+      expect(await change(enable)).toMatchObject({ status: "refused" });
+      expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+      expect(inspect()?.paths).toContainEqual({ origin: "SSH", state: "last-used" });
+      const order = {
+        kind: "order-routes",
+        id: b.id,
+        expectedVersion: 1,
+        expectedOrderVersion: 1,
+        order: ["SSH", b.origin],
+      } as const;
+      expect(await laptop.direct.change(order, actor, () => true)).toMatchObject({
+        status: "saved",
+      });
+      for (let i = 0; i < 2; i++)
+        expect(laptop.reopenLinks().inventory(true, true, true).links[0]?.routing).toMatchObject({
+          ssh: { enabled: true },
+          paths: [{ origin: "SSH" }, { origin: b.origin }],
+        });
+      const calls = dials;
+      alias = "other";
+      expect((await laptop.remoteThreads.list(b.id)).status).not.toBe("listed");
+      expect(dials).toBe(calls);
+      expect(
+        await laptop.direct.change(
+          { ...enable, binding: null, expectedOrderVersion: 2 },
+          actor,
+          () => true,
+        ),
+      ).toMatchObject({ status: "saved" });
+      expect(inspect()?.ssh?.enabled).toBe(false);
+      network.heal(laptop.address, studio.address);
+      expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+      expect(dials).toBe(calls);
+    },
+  );
+
+  it("uses proven private routes for one link and never resends after a lost response or changed permission", async () => {
+    const network = new HubTestNetwork();
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const lan = "192.168.0.2";
+    const unreachable = "192.168.0.3";
+    network.stop(unreachable);
+    let now = Date.now();
+    let loseReply = false;
+    let beforeSend: (() => Promise<void>) | undefined;
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      now: () => now,
+      directTransport: (transport) => (target) => async (url, init) => {
+        if (init?.method === "POST") await beforeSend?.();
+        const response = await transport(target)(url, init);
+        if (init?.method === "POST" && loseReply) throw new Error("Lost reply");
+        return response;
+      },
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      lanAddresses: [lan, unreachable],
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    const a = laptop.direct.endpoint();
+    const b = studio.direct.endpoint();
+    if (!a || !b) throw new Error("Missing listener");
+    expect(b.routes).toEqual(["https://192.168.0.2:8443", "https://192.168.0.3:8443"]);
+    for (const [host, peer] of [
+      [laptop, b],
+      [studio, a],
+    ] as const) {
+      const command = decodeComputerLinkCommand({
+        kind: "approve",
+        peer,
+        expectedVersion: 0,
+        access: {
+          incoming: host === studio ? "view" : "off",
+          outgoing: host === laptop,
+          projects: [grantedProjectId],
+          sendMoves: false,
+          receiveMoves: false,
+        },
+      });
+      if (command.kind !== "approve") throw new Error("Missing approval");
+      expect(await host.direct.change(command, actor, () => true)).toMatchObject({
+        status: "saved",
+      });
+    }
+    expect(laptop.reopenLinks().inventory().links[0]?.peer.routes).toEqual([
+      "https://192.168.0.2:8443",
+    ]);
+    expect(laptop.direct.inventory(false).links[0]?.peer).not.toHaveProperty("routes");
+    const fallback = "https://" + lan + ":8443";
+    const routeChoice = {
+      kind: "order-routes",
+      id: b.id,
+      expectedVersion: 1,
+      expectedOrderVersion: 0,
+      order: [b.origin, fallback],
+    } as const;
+    const changeOrder = (
+      order: readonly string[] | null,
+      expectedOrderVersion = 0,
+      current = true,
+    ) =>
+      laptop.direct.change({ ...routeChoice, order, expectedOrderVersion }, actor, () => current);
+    const routes = () => laptop.direct.inventory(true, true).links[0]?.routing;
+    expect(laptop.direct.inventory().links[0]?.routing).toBeUndefined();
+    expect(routes()).toMatchObject({
+      manual: false,
+      version: 0,
+      paths: [
+        { origin: fallback, state: "standby" },
+        { origin: b.origin, state: "standby" },
+      ],
+    });
+    const prior = laptop.direct.inventory();
+    const dials = network.dialled.length;
+    for (const order of [
+      [b.origin, b.origin],
+      [b.origin, "https://" + unreachable + ":8443"],
+      [fallback],
+    ])
+      expect(await changeOrder(order)).toMatchObject({ status: "refused" });
+    expect(await changeOrder(routeChoice.order, 0, false)).toMatchObject({ status: "refused" });
+    expect(await changeOrder(routeChoice.order)).toMatchObject({ status: "saved", version: 1 });
+    expect(await changeOrder(null)).toMatchObject({ status: "refused" });
+    expect(network.dialled).toHaveLength(dials);
+    expect(laptop.direct.inventory()).toEqual(prior);
+    for (let i = 0; i < 2; i++)
+      expect(laptop.reopenLinks().inventory(true, true).links[0]?.routing).toMatchObject({
+        manual: true,
+        version: 1,
+        paths: [{ origin: b.origin, state: "untried" }, { origin: fallback }],
+      });
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    network.stop(studio.address);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(routes()?.paths).toEqual([
+      { origin: b.origin, state: "unreachable" },
+      { origin: fallback, state: "last-used" },
+    ]);
+    network.start(studio.address);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(lan);
+    now += 31000;
+    expect(routes()?.paths[0]?.state).toBe("unreachable");
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    const grant = prior.links[0]?.access;
+    if (!grant) throw new Error("Missing grant");
+    expect(
+      await laptop.direct.change(
+        { kind: "approve", peer: b, access: { ...grant, useUsage: true }, expectedVersion: 1 },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved", version: 2 });
+    expect(laptop.reopenLinks().inventory(true, true).links[0]?.routing).toMatchObject({
+      manual: true,
+    });
+    expect(await changeOrder(null, 1)).toMatchObject({ status: "refused" });
+    const currentOrder = routes()?.version;
+    if (currentOrder === undefined) throw new Error("Missing routes");
+    expect(
+      await laptop.direct.change(
+        { ...routeChoice, expectedVersion: 2, expectedOrderVersion: currentOrder, order: null },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved", version: currentOrder + 1 });
+    expect(laptop.reopenLinks().inventory(true, true).links[0]?.routing).toMatchObject({
+      manual: false,
+      version: currentOrder + 1,
+    });
+    network.stop(lan);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    network.start(lan);
+    // Consecutive messages and move parts should stay on the working path.
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    now += 31_000;
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(lan);
+    // A recently failed route is still available if the other route goes offline.
+    network.stop(lan);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    network.start(lan);
+    network.stop(studio.address);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(lan);
+    network.start(studio.address);
+    const posts = () => studio.requests.filter((request) => request.startsWith("POST ")).length;
+    const before = posts();
+    loseReply = true;
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("refused");
+    loseReply = false;
+    expect(posts()).toBe(before + 1);
+
+    // A different machine now holds the same LAN address. Its certificate
+    // must stop the request even though the other private path is online.
+    await startHubTestHost({ name: "Other", address: lan, network, cleanups });
+    const access = laptop.direct.inventory().links[0]?.access;
+    if (!access) throw new Error("Missing permission");
+    expect(
+      await laptop.direct.change(
+        { kind: "approve", peer: b, expectedVersion: 2, access },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "refused" });
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("refused");
+    expect(network.dialled.at(-1)).toBe(lan);
+    network.stop(lan);
+    beforeSend = async () => {
+      await laptop.direct.change(
+        { kind: "revoke", id: b.id, expectedVersion: 2 },
+        actor,
+        () => true,
+      );
+    };
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("refused");
+    expect(posts()).toBe(before + 1);
+  });
+
+  it("remembers successful use at both ends and ends access at the earlier of the idle and fixed deadlines", async () => {
+    const network = new HubTestNetwork();
+    const start = Date.now();
+    let time = start;
+    const now = () => time;
+    const day = 86_400_000;
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      now,
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      now,
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    const a = laptop.direct.endpoint();
+    const b = studio.direct.endpoint();
+    if (!a || !b) throw new Error("Missing listener");
+    for (const [host, peer] of [
+      [laptop, b],
+      [studio, a],
+    ] as const) {
+      const command = decodeComputerLinkCommand({
+        kind: "approve",
+        peer,
+        expectedVersion: 0,
+        access: {
+          incoming: host === studio ? "view" : "off",
+          outgoing: host === laptop,
+          projects: [grantedProjectId],
+          sendMoves: false,
+          receiveMoves: false,
+          inactivityDays: 1,
+          ...(host === studio ? { expiresAt: new Date(start + day).toISOString() } : {}),
+        },
+      });
+      if (command.kind !== "approve") throw new Error("Missing approval");
+      expect(await host.direct.change(command, actor, () => true)).toMatchObject({
+        status: "saved",
+      });
+    }
+    time += 5000;
+    expect(await laptop.remoteThreads.reachable(b.id)).toBe(true);
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("granted");
+    expect(
+      (await laptop.remoteThreads.read(b.id, ungrantedProjectId, ungrantedThreadId)).status,
+    ).toBe("refused");
+    for (const host of [laptop, studio])
+      expect(host.direct.inventory().links[0]).not.toHaveProperty("lastUsedAt");
+    const first = new Date(time).toISOString();
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    time += 5000;
+    expect((await laptop.remoteThreads.read(b.id, grantedProjectId, remoteThreadId)).status).toBe(
+      "read",
+    );
+    const last = new Date(time).toISOString();
+    for (const host of [laptop, studio]) {
+      expect(host.direct.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
+      const rows = host.connection
+        .prepare("SELECT payload_json FROM event_journal WHERE aggregate_type = ?")
+        .all("direct-computer-link-use") as ReadonlyArray<{ readonly payload_json: string }>;
+      expect(rows.map((row) => JSON.parse(row.payload_json))).toEqual([
+        { linkVersion: 1, lastUsedAt: first },
+      ]);
+    }
+    time += 3_600_000;
+    await laptop.direct.expire(actor);
+    await studio.direct.expire(actor);
+    const outgoing = laptop.reopenLinks();
+    const incoming = studio.reopenLinks();
+    expect(outgoing.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
+    expect(incoming.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
+    time = start + day;
+    expect(incoming.inventory().links[0]?.access).toBeNull();
+    expect(outgoing.outgoing(b.id, 1)).toBe(true);
+    time = Date.parse(last) + day;
+    expect(outgoing.outgoing(b.id, 1)).toBe(false);
+    await outgoing.expire(actor);
+    time = start;
+    expect(laptop.reopenLinks().inventory().links[0]).toMatchObject({ version: 2, access: null });
+  });
+  it("replays grants and revocations, and holds running work when access expires", async () => {
+    const network = new HubTestNetwork();
+    let time = Date.now();
+    const now = () => time;
+    const held: string[] = [];
+    const desk = await startHubTestHost({
+      name: "Desk",
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } as PeerThreadsStateSummary }),
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      now,
+      peerThreadsHoldMember: async (id) => {
+        held.push(id);
+      },
+    });
+    const other = await startHubTestHost({
+      name: "Other",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      now,
+    });
+    const peer = other.direct.endpoint();
+    if (!peer) throw new Error("Missing endpoint");
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const link = decodeComputerLinkCommand({
+      kind: "approve",
+      peer,
+      expectedVersion: 0,
+      access: {
+        incoming: "off",
+        outgoing: false,
+        projects: "all",
+        sendMoves: false,
+        receiveMoves: true,
+        expiresAt: new Date(time + 60000).toISOString(),
+      },
+    });
+    if (link.kind !== "approve") throw new Error("Missing approval");
+    expect(await desk.direct.change(link, actor, () => true)).toMatchObject({ status: "saved" });
+    const restored = desk.reopenLinks();
+    expect(restored.senders.canMoveThreads(peer.id, "receive")).toBe(true);
+    expect(restored.senders.threadActionsLevel(peer.id, grantedProjectId)).toBeUndefined();
+    const endpoint = desk.direct.endpoint();
+    if (!endpoint) throw new Error("Missing endpoint");
+    expect(
+      await other.direct.change(
+        {
+          kind: "approve",
+          peer: endpoint,
+          expectedVersion: 0,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            sendMoves: true,
+            receiveMoves: false,
+            projects: "all",
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect(desk.direct.inventory().links[0]?.access?.incoming).toBe("off");
+    expect((await other.remoteThreads.list(endpoint.id)).status).toBe("refused");
+    time += 60001;
+    expect(restored.senders.canMoveThreads(peer.id, "receive")).toBe(false);
+    await restored.expire(actor);
+    await restored.expire(actor);
+    expect(held).toEqual([peer.id, peer.id]);
+    time -= 60001;
+    expect(desk.reopenLinks().inventory().links).toMatchObject([
+      { peer, version: 2, access: null },
+    ]);
+  });
+  it("only offers work in the direction and Projects their owner approved, without a third machine", async () => {
+    const network = new HubTestNetwork();
+    const state = { current: { state: "working" } as PeerThreadsStateSummary };
+    const actions = fakeActionsHost(vi.fn());
+    let beforeReply: (() => Promise<void>) | undefined;
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      peerThreadActionsHost: {
+        thread: actions.host.thread,
+        run: async (input) => {
+          const answer = await actions.host.run(input);
+          await beforeReply?.();
+          return answer;
+        },
+      },
+      peerThreadsHost: {
+        ...fakeAskedHost(state),
+        workerProjects: () => ({
+          platform: "darwin",
+          load: "light",
+          projects: [
+            { projectId: grantedProjectId, name: "Billing" },
+            { projectId: ungrantedProjectId, name: "Private" },
+          ],
+        }),
+      },
+    });
+    const third = await startHubTestHost({
+      name: "Other",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+    });
+    const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const a = laptop.direct.endpoint();
+    const b = studio.direct.endpoint();
+    const c = third.direct.endpoint();
+    if (!a || !b || !c) throw new Error("No listener");
+    const save = (
+      host: HubTestHost,
+      peer: typeof a,
+      incoming: "off" | "view" | "ask",
+      expectedVersion = 0,
+    ) =>
+      host.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion,
+          access: {
+            incoming,
+            outgoing: incoming === "off",
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        owner,
+        () => true,
+      );
+    expect(laptop.remoteThreads.members()).toEqual([]);
+    expect(await save(laptop, { ...b, fingerprint: "1".repeat(64) }, "off")).toMatchObject({
+      status: "refused",
+    });
+    expect(await save(laptop, b, "off")).toMatchObject({ status: "saved" });
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("refused");
+    expect(await save(studio, a, "view")).toMatchObject({ status: "saved" });
+    expect(laptop.direct.outgoing(b.id, 1)).toBe(true);
+    expect(laptop.direct.outgoing(b.id, 0)).toBe(false);
+    expect(studio.direct.outgoing(a.id, 1)).toBe(false);
+    const finish = () =>
+      readRemoteFinishWaitTarget(laptop.remoteThreads, {
+        memberId: b.id,
+        threadId: remoteThreadId,
+        projectId: grantedProjectId,
+        mode: "code",
+      });
+    expect(await finish()).toMatchObject({ kind: "present", facts: { working: true } });
+    expect(await laptop.remoteThreads.list(b.id)).toMatchObject({
+      status: "listed",
+      response: { threads: [{ title: "Remote billing fix" }] },
+    });
+    expect(await laptop.remoteThreads.read(b.id, grantedProjectId, remoteThreadId)).toMatchObject({
+      status: "read",
+      response: { transcript: [{ role: "user" }, { role: "assistant" }] },
+    });
+    expect(
+      (await laptop.remoteThreads.read(b.id, ungrantedProjectId, ungrantedThreadId)).status,
+    ).toBe("refused");
+    expect(await laptop.remoteThreads.grant(b.id)).toMatchObject({
+      status: "granted",
+      response: { readThreads: { projects: [grantedProjectId] } },
+    });
+    expect(await laptop.remoteThreads.grant(b.id)).not.toHaveProperty("response.workerProjects");
+    expect(await save(studio, a, "ask", 1)).toMatchObject({ status: "saved" });
+    expect(await save(studio, c, "off")).toMatchObject({ status: "saved" });
+    expect(await save(third, b, "view")).toMatchObject({ status: "saved" });
+    expect(laptop.remoteThreads.members()).toEqual([{ memberId: b.id, name: "Studio" }]);
+    expect(studio.remoteThreads.members()).toEqual([{ memberId: c.id, name: "Other" }]);
+    expect((await laptop.remoteThreads.grant(c.id)).status).toBe("refused");
+    expect(await laptop.remoteThreads.grant(b.id)).toMatchObject({
+      status: "granted",
+      response: {
+        workerProjects: { projects: [{ projectId: grantedProjectId, name: "Billing" }] },
+      },
+    });
+    const workers = new LinkedWorkers(laptop.remoteThreads, laptop.peerThreadActions);
+    const input = {
+      callerThreadId,
+      assignmentId: randomUUID(),
+      mode: "code" as const,
+      title: "Tests",
+      prompt: "Run billing tests",
+      level: "auto-accept-edits" as const,
+      ask: false,
+      linked: { targets: [{ member: b.id, projectId: grantedProjectId }], current: () => true },
+    };
+    expect(await workers.start(input)).toMatchObject({
+      isError: false,
+      result: { status: "started" },
+    });
+    expect(actions.runs).toHaveLength(1);
+    expect(actions.runs[0]?.ceiling).toBe("ask-first");
+    network.stop("100.64.0.3");
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("granted");
+    const disconnected = new LinkedWorkers(laptop.remoteThreads, laptop.peerThreadActions);
+    expect(await disconnected.start(input)).toMatchObject({ result: { status: "started" } });
+    expect(actions.runs).toHaveLength(1);
+    const pending = laptop.remoteThreads.grant(b.id);
+    expect(
+      await laptop.direct.change(
+        { kind: "revoke", id: b.id, expectedVersion: 1 },
+        owner,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect((await pending).status).toBe("refused");
+    expect(await save(laptop, b, "off", 2)).toMatchObject({ status: "saved" });
+    expect(studio.direct.senders.canMoveThreads(a.id, "receive")).toBe(false);
+    // An approval belongs to the link on which the Project was offered.
+    const replaced = await workers.start({
+      ...input,
+      assignmentId: randomUUID(),
+      ask: true,
+      linked: {
+        ...input.linked,
+        askApproval: async () => {
+          expect(await save(laptop, b, "off", 3)).toMatchObject({ status: "saved" });
+          return "approved";
+        },
+      },
+    });
+    expect.soft(replaced.isError).toBe(true);
+    expect.soft(actions.runs).toHaveLength(1);
+
+    // If the destination withdraws permission after starting, the caller
+    // keeps an unconfirmed reservation. Neither reply nor replay exposes the worker.
+    beforeReply = async () => {
+      expect(
+        await studio.direct.change(
+          { kind: "revoke", id: a.id, expectedVersion: 2 },
+          owner,
+          () => true,
+        ),
+      ).toMatchObject({ status: "saved" });
+    };
+    const inFlight = { ...input, assignmentId: randomUUID() };
+    const result = await workers.start(inFlight);
+    expect(result).toMatchObject({
+      isError: true,
+      result: { message: expect.stringContaining("may have started") },
+    });
+    expect(await workers.start(inFlight)).toEqual(result);
+    expect(actions.runs).toHaveLength(2);
+    expect(await finish()).toMatchObject({ kind: "unavailable", reason: "grant-removed" });
+    expect((await laptop.remoteThreads.grant(b.id)).status).toBe("refused");
+    expect(await save(studio, a, "ask", 2)).toMatchObject({ status: "refused" });
+    expect(studio.direct.senders.threadActionsLevel(a.id, grantedProjectId)).toBeUndefined();
+  });
+});
+
+// Fixtures for existing membership journals still exercise the original
+// sender policy without making it a fallback for a current computer.
+const startMemberHost = (input: Parameters<typeof startHubTestHost>[0]) =>
+  startHubTestHost({ ...input, legacyPeerThreads: true });
+
 describe("cross-computer thread status, read, and wait over a hub", () => {
   it("enforces grants, depth, provider rules, uniform refusals, offline/older hosts, taint, journaling, and replay", async () => {
     const network = new HubTestNetwork();
@@ -297,7 +1335,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
         lastCompletedTurnAt: "2026-11-29T11:59:00.000Z",
       },
     };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.1",
       network,
@@ -306,20 +1344,20 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     });
     hub.hub.enable({ kind: "local-window" });
 
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
       cleanups,
       peerThreadsHost: fakeAskedHost(stateRef),
     });
-    const olderSpoke = await startHubTestHost({
+    const olderSpoke = await startMemberHost({
       name: "Older",
       address: "100.64.0.4",
       network,
@@ -605,20 +1643,20 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
   it("refuses removed members, held members, and excess request rates cleanly", async () => {
     const network = new HubTestNetwork();
     const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "idle" } };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.10",
       network,
       cleanups,
     });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.11",
       network,
       cleanups,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.12",
       network,
@@ -701,7 +1739,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     let fakeNow = Date.now();
     const now = () => fakeNow;
     const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "working" } };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.20",
       network,
@@ -709,14 +1747,14 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       now,
     });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.21",
       network,
       cleanups,
       now,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.22",
       network,
@@ -782,14 +1820,14 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
 describe("another computer's agents starting and steering threads here", () => {
   it("places coordinator workers across linked computers and recovers their states without the client", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Home", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Home", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
     const state = { current: { state: "working" } as PeerThreadsStateSummary };
     const connect = async (name: string, address: string) => {
       const onLaunch = vi.fn<() => void>();
       const actions = fakeActionsHost(onLaunch);
       const available = { current: true };
-      const computer = await startHubTestHost({
+      const computer = await startMemberHost({
         name,
         address,
         network,
@@ -1021,9 +2059,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("starts a Work assignment between two spokes after approval and reads its reply by reference", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Home", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Home", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const caller = await startHubTestHost({
+    const caller = await startMemberHost({
       name: "Office",
       address: "100.64.0.2",
       network,
@@ -1059,7 +2097,7 @@ describe("another computer's agents starting and steering threads here", () => {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
-    const worker = await startHubTestHost({
+    const worker = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.3",
       network,
@@ -1142,21 +2180,21 @@ describe("another computer's agents starting and steering threads here", () => {
     const stateRef: { current: PeerThreadsStateSummary } = {
       current: { state: "idle" },
     };
-    const hub = await startHubTestHost({
+    const hub = await startMemberHost({
       name: "Hub",
       address: "100.64.0.1",
       network,
       cleanups,
     });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
     const actions = fakeActionsHost();
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -1164,7 +2202,7 @@ describe("another computer's agents starting and steering threads here", () => {
       peerThreadsHost: fakeAskedHost(stateRef),
       peerThreadActionsHost: actions.host,
     });
-    const olderSpoke = await startHubTestHost({
+    const olderSpoke = await startMemberHost({
       name: "Older",
       address: "100.64.0.4",
       network,
@@ -1383,9 +2421,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("lets another computer read a thread's queue and questions under Read threads with text, unfenced, and never a thread with managed connector history", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -1393,7 +2431,7 @@ describe("another computer's agents starting and steering threads here", () => {
     });
     const actions = fakeActionsHost();
     const connectorHistory = new Set<string>();
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -1449,9 +2487,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("says an action that outlasts the wait may have run there, rather than that the computer is unreachable", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -1469,7 +2507,7 @@ describe("another computer's agents starting and steering threads here", () => {
         return await actions.host.run(input);
       },
     };
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -1506,16 +2544,16 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("holds every thread a member's agents started to a lowered grant, a running turn and a queued send included", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
     const actions = fakeActionsHost();
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -1647,15 +2685,15 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("turning Read threads off on a grant stored before these items keeps Start and steer threads, bound to that computer's key", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -1709,9 +2747,9 @@ describe("another computer's agents starting and steering threads here", () => {
 
   it("holds a thread a launch starts after the grant was lowered, sending it no message", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -1747,7 +2785,7 @@ describe("another computer's agents starting and steering threads here", () => {
         };
       },
     };
-    const spokeB = await startHubTestHost({
+    const spokeB = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -1814,9 +2852,9 @@ describe("the act route through the receiving computer's real thread-actions hos
    */
   async function actingPair() {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
     hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startHubTestHost({
+    const spokeA = await startMemberHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -1889,7 +2927,7 @@ describe("the act route through the receiving computer's real thread-actions hos
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
-    const spokeB: HubTestHost = await startHubTestHost({
+    const spokeB: HubTestHost = await startMemberHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,

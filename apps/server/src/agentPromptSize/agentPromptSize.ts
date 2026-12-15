@@ -384,6 +384,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
           "attach",
           "worktree-status",
           "worktree-list",
+          "move",
           "move-to-worktree",
           "help",
         ]),

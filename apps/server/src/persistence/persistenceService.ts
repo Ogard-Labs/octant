@@ -1,4 +1,8 @@
-import type { WindowsHostProfilePaths, WindowsSqliteStores } from "@octant/host-runtime";
+import {
+  createHostStartProgressWriter,
+  type WindowsHostProfilePaths,
+  type WindowsSqliteStores,
+} from "@octant/host-runtime";
 import { win32 } from "node:path";
 import { readThreadNativeSetup } from "./threadNativeSetupProjection";
 import { homedir } from "node:os";
@@ -184,6 +188,8 @@ import {
   type ProjectedEnvironmentPresentation,
 } from "./shellProjection";
 import { readThreadFolderState } from "./threadFolderProjection";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { readThreadReadPositions } from "./threadReadPositionProjection";
 import type { ThreadFolderState } from "@octant/contracts/thread-folders";
 import { withStartupFailureReason } from "../startupFailureReason";
 import { openAdmittedSqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
@@ -230,6 +236,7 @@ export interface PersistenceService {
   readonly replicaArtifactProjection: ReplicaArtifactProjection;
   readonly readShellSettings: () => ProjectedShellSettings | undefined;
   readonly readThreadFolderState: (mode: OctantMode) => ThreadFolderState;
+  readonly readThreadReadPositions: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
   readonly readWindowWorkspace: (windowId: WindowId) => ProjectedWindowWorkspace | undefined;
   readonly readWindowWorkspaces: () => ReadonlyArray<ProjectedWindowWorkspace>;
   readonly readEnvironmentPresentation: (
@@ -471,14 +478,28 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       recovery: "removal-unfinished",
     });
   }
-  const migration = migrateStoreWithBackup({
-    databasePath: store.databasePath,
-    dataDirectory: store.directory,
-    migrations: MIGRATIONS,
-    clock,
-    openConnection,
-    ...(windows === undefined ? {} : { windowsFiles: windows.files }),
-  });
+  // The desktop waits while this moves instead of stopping the host at 60 s.
+  // Only a store the desktop can watch (a POSIX data directory) gets a record.
+  const startProgress =
+    windows === undefined ? createHostStartProgressWriter(store.directory) : undefined;
+  startProgress?.report("migrating", 0, 0);
+  let migration: ReturnType<typeof migrateStoreWithBackup>;
+  try {
+    migration = migrateStoreWithBackup({
+      databasePath: store.databasePath,
+      dataDirectory: store.directory,
+      migrations: MIGRATIONS,
+      clock,
+      openConnection,
+      onProgress: (phase, done, total) => startProgress?.report(phase, done, total),
+      ...(windows === undefined ? {} : { windowsFiles: windows.files }),
+    });
+  } catch (error) {
+    // The record promises a start that is working; a refused start must not
+    // leave it behind for the next desktop to read as progress.
+    startProgress?.clear();
+    throw error;
+  }
   const connection = migration.connection;
 
   try {
@@ -493,15 +514,24 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
     // Rows an earlier start already found compatible are skipped, but only by
     // the same bundled build on an unmigrated schema. A migrating start, a
-    // source run or an unreadable build computes nothing and scans everything.
-    const fingerprint =
-      migration.status.appliedVersions.length > 0
-        ? undefined
-        : fingerprintFor(options.buildIdentity ?? defaultBuildIdentity, runtime.events, connection);
+    // source run or an unreadable build scans everything. The fingerprint is
+    // taken after the migrations, so a migrating start still records the
+    // watermark once its scan has proved the journal; without that, the start
+    // after every nightly update that migrated paid a second full scan.
+    const migratedThisStart = migration.status.appliedVersions.length > 0;
+    const fingerprint = fingerprintFor(
+      options.buildIdentity ?? defaultBuildIdentity,
+      runtime.events,
+      connection,
+    );
     const scannedHead = journal.headSequence();
     const verifiedThrough =
-      fingerprint === undefined ? 0 : readJournalWatermark(connection, fingerprint, scannedHead);
-    const compatibility = journal.inspectCompatibility(100, verifiedThrough);
+      fingerprint === undefined || migratedThisStart
+        ? 0
+        : readJournalWatermark(connection, fingerprint, scannedHead);
+    const compatibility = journal.inspectCompatibility(100, verifiedThrough, (done, total) =>
+      startProgress?.report("verifying", done, total),
+    );
     if (!compatibility.compatible) {
       clearJournalWatermark(connection);
       quarantineIncompatibleJournal({
@@ -523,14 +553,31 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     let projectionsRebuilt = false;
     const rebuildProjectionsOnce = () => {
       projectionsRebuilt = true;
-      rebuildAll({ connection, journal, projections, clock });
+      const rebuildHead = journal.headSequence();
+      startProgress?.report("rebuilding", 0, rebuildHead);
+      rebuildAll({
+        connection,
+        journal,
+        projections,
+        clock,
+        onProgress: (sequence) => startProgress?.report("rebuilding", sequence, rebuildHead),
+      });
       console.warn("Octant rebuilt its projections from the journal at startup.");
     };
     try {
-      for (const projection of projections.all()) {
+      const allProjections = projections.all();
+      const catchUpHead = journal.headSequence();
+      startProgress?.report("catching-up", 0, catchUpHead);
+      for (const projection of allProjections) {
         const startedAt = performance.now();
         try {
-          catchUpProjection({ connection, journal, projection, clock });
+          catchUpProjection({
+            connection,
+            journal,
+            projection,
+            clock,
+            onProgress: (sequence) => startProgress?.report("catching-up", sequence, catchUpHead),
+          });
         } catch (error) {
           // A derived view that cannot apply an event stays quarantined and
           // held behind it, as it does when an append hits the same failure;
@@ -604,12 +651,18 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       reconciledAt: clock(),
     });
 
+    // quick_check only for a start that has no trusted watermark to lean on (a
+    // new build's first start, or a migrating one). A start that trusted a
+    // watermark and then found its tail suspicious falls back to the full
+    // check, so index damage cannot pass into a projection rebuild.
+    const startIntegrityCheck = statusVerifiedThrough === 0 ? "quick" : "full";
     let status = databaseStatus({
       connection,
       journal,
       projections,
       compatibility,
       verifiedThrough: statusVerifiedThrough,
+      integrityCheck: startIntegrityCheck,
     });
     // Lagging, inconsistent or quarantined projections over a journal that
     // decodes and passes the integrity check are rebuilt from it. A previously
@@ -622,7 +675,15 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       status.integrity === "ok" &&
       compatibility.compatible &&
       !projectionsRebuilt &&
-      damageIsProjectionOnly(verifyDatabase({ connection, journal, projections, compatibility }))
+      damageIsProjectionOnly(
+        verifyDatabase({
+          connection,
+          journal,
+          projections,
+          compatibility,
+          integrityCheck: startIntegrityCheck,
+        }),
+      )
     ) {
       rebuildProjectionsOnce();
       status = databaseStatus({
@@ -631,6 +692,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         projections,
         compatibility,
         verifiedThrough: statusVerifiedThrough,
+        integrityCheck: startIntegrityCheck,
       });
     } else if (status.heldDerivedViews !== undefined && status.integrity === "ok") {
       // A held view that catch-up brought to the head (a fixed build applied
@@ -655,6 +717,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
           projections,
           compatibility,
           verifiedThrough: statusVerifiedThrough,
+          integrityCheck: startIntegrityCheck,
         });
       }
     }
@@ -683,6 +746,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // Diagnostics that must look again pass `fresh`, and the gates then
     // follow what that inspection found.
     let inspectedStatus = status;
+    startProgress?.clear();
     return {
       dataDirectory: store.directory,
       connection,
@@ -713,6 +777,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       replicaArtifactProjection: runtime.replicaArtifactProjection,
       readShellSettings: () => readShellSettings(connection),
       readThreadFolderState: (mode) => readThreadFolderState(connection, mode),
+      readThreadReadPositions: (mode) => readThreadReadPositions(connection, mode),
       readWindowWorkspace: (windowId) => readWindowWorkspace(connection, windowId),
       readWindowWorkspaces: () => readWindowWorkspaces(connection),
       readEnvironmentPresentation: (windowId) => readEnvironmentPresentation(connection, windowId),
@@ -801,6 +866,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       projectionCatchUp,
     };
   } catch (error) {
+    startProgress?.clear();
     connection.close();
     throw error;
   }

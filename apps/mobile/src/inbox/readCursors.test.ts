@@ -12,7 +12,12 @@ import {
   seedRead,
 } from "./readCursors";
 
-const row = (threadId: string, lastSequence?: number, hostId = "studio"): MobileInboxRow => ({
+const row = (
+  threadId: string,
+  lastSequence?: number,
+  hostId = "studio",
+  host: { readonly readThrough?: number; readonly markedUnread?: true } = {},
+): MobileInboxRow => ({
   hostId,
   mode: "code",
   threadId,
@@ -20,9 +25,17 @@ const row = (threadId: string, lastSequence?: number, hostId = "studio"): Mobile
   status: "active",
   freshness: "2026-11-25T08:00:00.000Z",
   ...(lastSequence === undefined ? {} : { lastSequence }),
+  ...(host.readThrough === undefined ? {} : { hostReadThrough: host.readThrough }),
+  ...(host.markedUnread === undefined ? {} : { hostMarkedUnread: true as const }),
 });
 
 describe("what this phone has read", () => {
+  it("stops counting the computer's Mark unread once this phone has read the thread since", () => {
+    const seeded = seedRead(NO_READ_CURSORS, [row("a", 4)]);
+    const marked = row("a", 4, "studio", { readThrough: 4, markedUnread: true });
+    expect(isUnread(seeded, marked)).toBe(true);
+    expect(isUnread(seeded, marked, true)).toBe(false);
+  });
   it("counts everything a newly paired computer already finished as read", () => {
     const seeded = seedRead(NO_READ_CURSORS, [row("a", 4), row("b", 9)]);
     expect(isUnread(seeded, row("a", 4))).toBe(false);
@@ -37,6 +50,29 @@ describe("what this phone has read", () => {
     expect(isUnread(opened, row("a", 13))).toBe(true);
     // An older read never takes back a newer one.
     expect(isUnread(markRead(opened, row("a", 6)), row("a", 12))).toBe(false);
+  });
+
+  it("reads a thread another device of the person read as read, though this phone never opened it", () => {
+    const seeded = seedRead(NO_READ_CURSORS, [row("a", 4)]);
+    expect(isUnread(seeded, row("a", 12))).toBe(true);
+    expect(isUnread(seeded, row("a", 12, "studio", { readThrough: 12 }))).toBe(false);
+    // The computer's position is behind the thread's latest turn.
+    expect(isUnread(seeded, row("a", 13, "studio", { readThrough: 12 }))).toBe(true);
+  });
+
+  it("reads a thread marked unread on the computer as unread though this phone read it", () => {
+    const seeded = seedRead(NO_READ_CURSORS, [row("a", 4)]);
+    const opened = markRead(seeded, row("a", 12));
+    expect(isUnread(opened, row("a", 12))).toBe(false);
+    expect(isUnread(opened, row("a", 12, "studio", { readThrough: 12, markedUnread: true }))).toBe(
+      true,
+    );
+  });
+
+  it("leaves this phone's own cursors in charge of a computer that sends no read state", () => {
+    const seeded = seedRead(NO_READ_CURSORS, [row("a", 4)]);
+    expect(isUnread(seeded, row("a", 12))).toBe(true);
+    expect(isUnread(markRead(seeded, row("a", 12)), row("a", 12))).toBe(false);
   });
 
   it("keeps one computer's threads apart from another's", () => {

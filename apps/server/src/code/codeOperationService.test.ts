@@ -2843,6 +2843,123 @@ describe("CodeOperationService", () => {
     ).toBe(false);
   });
 
+  it("starts the approved first message only once even after an interrupted move continuation", async () => {
+    const prepareWorktree = vi.fn(async () => undefined);
+    const inspectMovedTurn = vi.fn(async () => () => true);
+    const fixture = providerTurnFixture({ recordEvents: true, prepareWorktree, inspectMovedTurn });
+    const command = {
+      ...startProviderTurn,
+      sessionId: startProviderTurn.operationId,
+      expectedFirstTurn: { threadVersion: thread().version },
+      typedByPerson: true,
+    };
+    const submit = () =>
+      fixture.service.execute(ids.window, command, {
+        initiator: "user",
+        typedByPerson: true,
+        admissionCurrent: () => true,
+      });
+    expect(await submit()).toMatchObject({ kind: "provider-turn-state", state: "running" });
+    expect(fixture.turns.start).toHaveBeenCalledOnce();
+    expect(prepareWorktree).not.toHaveBeenCalled();
+    expect(inspectMovedTurn).toHaveBeenCalled();
+    const recorded = fixture.events.append.mock.calls.find(
+      ([entry]) => entry.event.kind === "conversation-turn-started",
+    )?.[0];
+    if (!recorded) throw new Error("No first turn.");
+    await submit();
+    expect(fixture.turns.start).toHaveBeenCalledOnce();
+    // Only the durable start survived the interruption, with no result.
+    const recovered = providerTurnFixture({
+      recordEvents: true,
+      prepareWorktree,
+      inspectMovedTurn,
+    });
+    recovered.events.append(recorded);
+    expect(
+      await recovered.service.execute(ids.window, command, {
+        initiator: "user",
+        typedByPerson: true,
+        admissionCurrent: () => true,
+      }),
+    ).toMatchObject({ kind: "operation-failed" });
+    await recovered.service.execute(ids.window, {
+      ...startProviderTurn,
+      sessionId: command.sessionId,
+    });
+    expect(recovered.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("refuses a first message outside the person's live window", async () => {
+    const command = {
+      ...startProviderTurn,
+      sessionId: startProviderTurn.operationId,
+      expectedFirstTurn: { threadVersion: thread().version },
+      typedByPerson: true,
+    };
+    const inspectMovedTurn = vi.fn(async () => () => true);
+    const fixture = providerTurnFixture({ recordEvents: true, inspectMovedTurn });
+    const options = {
+      initiator: "user",
+      typedByPerson: true,
+      admissionCurrent: () => true,
+    } as const;
+    for (const denied of [
+      { ...options, initiator: "agent" as const },
+      { ...options, admissionCurrent: () => false },
+      { initiator: "user" as const, admissionCurrent: () => true },
+    ]) {
+      expect(await fixture.service.execute(ids.window, command, denied)).toMatchObject({
+        kind: "operation-failed",
+      });
+    }
+    expect(inspectMovedTurn).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("leaves a moved conversation paused if setup, a changed target or prior work prevents a first turn", async () => {
+    const prepareWorktree = vi.fn(async () => undefined);
+    const command = {
+      ...startProviderTurn,
+      sessionId: startProviderTurn.operationId,
+      expectedFirstTurn: { threadVersion: thread().version },
+      typedByPerson: true,
+    };
+    for (const inspectMovedTurn of [async () => undefined, async () => () => false]) {
+      const fixture = providerTurnFixture({
+        recordEvents: true,
+        prepareWorktree,
+        inspectMovedTurn,
+      });
+      expect(
+        await fixture.service.execute(ids.window, command, {
+          initiator: "user",
+          typedByPerson: true,
+          admissionCurrent: () => true,
+        }),
+      ).toMatchObject({ kind: "operation-failed" });
+      expect(fixture.turns.start).not.toHaveBeenCalled();
+    }
+    const existing = providerTurnFixture({
+      recordEvents: true,
+      prepareWorktree,
+      inspectMovedTurn: async () => () => true,
+    });
+    await existing.service.execute(ids.window, {
+      ...startProviderTurn,
+      operationId: ids.operation,
+    });
+    expect(
+      await existing.service.execute(ids.window, command, {
+        initiator: "user",
+        typedByPerson: true,
+        admissionCurrent: () => true,
+      }),
+    ).toMatchObject({ kind: "operation-failed" });
+    expect(existing.turns.start).toHaveBeenCalledOnce();
+    expect(prepareWorktree).toHaveBeenCalledOnce();
+  });
+
   it("does not start a provider while required worktree preparation is refused", async () => {
     const prepareWorktree = vi.fn(async () => "Worktree setup failed. Retry or Skip setup first.");
     const fixture = providerTurnFixture({ prepareWorktree });
@@ -4990,6 +5107,7 @@ function providerTurnFixture(
     Pick<
       CodeOperationServiceOptions,
       | "prepareWorktree"
+      | "inspectMovedTurn"
       | "resolveSideChatReturns"
       | "resolveThreadMentionContext"
       | "resolveProfileSkills"

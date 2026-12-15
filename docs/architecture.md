@@ -338,7 +338,9 @@ before writing.
 
 Person memory uses typed-person provenance and respects the person's opt-outs
 and read scope. Cross-computer sync is a separate opt-in across the person's
-own computers.
+own computers. A direct link can allow memory alone. The person enrolls each
+computer locally and chooses one to order the shared notes. That role gives
+it no authority over other work or links.
 
 [Person memory](design/memory.md#person-memory).
 
@@ -610,6 +612,49 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   Browser profile management pages, worktree setup, private listener
   administration, whole-host export, native file/folder pickers, and linking a
   secret store — are intentionally local-host only rather than remote gaps.
+- **Move a personal conversation.** A local window may transfer an idle
+  [personal Chat, Work or Code conversation](design/hub-and-spokes.md#moving-a-personal-conversation)
+  between two of the person's own computers with a direct move grant.
+  Review supported sent text and image attachments, Chat research,
+  scratch documents and self-contained Canvas histories before moving.
+  Code moves may include reviewed linear text commits, tracked text edits
+  and individually selected new text files on a shared base. The recipient
+  restores the index and working files separately in a fresh managed checkout.
+  A durable source release precedes activation. The destination uses its
+  own provider and pauses by default. Moves with message attachments
+  always pause. For eligible moves the person can confirm one message
+  during review. Their paired window sends it separately after activation
+  under its ordinary turn permissions.
+  A refused Code move can instead lead to a separately approved
+  [Git handover](design/code-worktrees.md#git-handover). This publishes
+  a branch and note and keeps the original thread independent. Historical
+  cross-member moves remain retired.
+- **Independent computers.** The person's directly paired clients may use
+  several computers at once. Each computer keeps its own identity, data,
+  providers and permissions. The person reviews an additional link for work
+  between two hosts. Either direction works without a hub, shared account,
+  relay or third computer. A prior group membership grants no thread
+  access. Pair directly to add a computer. Existing groups can wind down
+  without another election, invitation or promotion. Direct decisions alone
+  control discovery, worker launches,
+  messages, follow-up reads and moves. Old journal references remain valid
+  for the same computer after approval. Existing service configurations
+  stay with the computers chosen by the owner.
+  [SSH setup](design/hub-and-spokes.md#adding-a-computer-over-ssh)
+  verifies the installed host against its private listener. The resulting
+  identity supports maintenance. The local owner can also verify and
+  enable SSH as a path to that computer's existing pinned private listener.
+  Client and worker access require their own explicit decisions.
+  Independent permissions cover requests to sign in locally and offers
+  of configuration to a named computer. The receiving computer keeps
+  control of its accounts and decides which offers to apply.
+  A computer may choose one directly linked computer to send routine
+  reminders and optionally wake it on the LAN. Routine definitions,
+  execution and permissions stay with the computer that owns them.
+  A separate two-sided permission lets one linked computer deliver phone
+  notifications using its own Apple or Google credentials. The owner
+  retains the phone registration and checks it for each delivery.
+  See [Direct computer links](design/hub-and-spokes.md#direct-computer-links).
 - **One coordinator can use the person's other computers.** A desktop,
   paired browser or phone with authority to send work can direct an existing
   Work or Code coordinator. Its host tracks assignments and wakes. Each
@@ -776,7 +821,7 @@ Windows:
   administration), companion-focused Expo mobile app (threads, diffs, Canvas,
   approvals, Browser, Simulator, quick terminal sheet, saved actions,
   No-project scratch threads, direct APNs/FCM push on the person's own
-  credentials), and self-hosted hub public entrance (read-only visitor links,
+  credentials), and a public entrance on the chosen computer (read-only visitor links,
   signed webhooks, end-to-end encrypted device relay).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield

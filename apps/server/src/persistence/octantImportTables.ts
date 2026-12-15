@@ -32,6 +32,15 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   "provider-cloud-session",
   "thread-move",
   "thread-moved-history",
+  // A read position is a journal sequence of the host that kept it; the
+  // merged store renumbers sequences, so a copied position would mark the
+  // wrong events read.
+  "thread-read-position",
+  // Only the received conversation belongs to the imported thread. The
+  // original hosts alone can finish a move or accept an incoming handover.
+  "personal-thread-move-out",
+  "personal-thread-move-in",
+  "personal-git-handover",
   // Public share links, records as well as secrets, so the two hosts never
   // both control one link. The person's Public links setting still comes over.
   "canvas-public-share",
@@ -206,6 +215,7 @@ export const EXCLUDED_TABLES = [
   "remote_request_nonce_store",
   "remote_session_store",
   "remote_clock_guard",
+  "direct_wake_report",
   "local_authority_clock_guard",
   "code_restart_continuation_store",
   "thread_background_task_store",

@@ -70,7 +70,12 @@ export function sameMemoryComputer(
   left: PersonMemorySyncComputer,
   right: PersonMemorySyncComputer,
 ): boolean {
-  return left.id === right.id && left.key === right.key && left.pin === right.pin;
+  return (
+    left.id === right.id &&
+    left.key === right.key &&
+    left.pin === right.pin &&
+    left.memoryReset === right.memoryReset
+  );
 }
 
 function hasPendingErasure(pending: PersonMemorySyncPending): boolean {
@@ -189,12 +194,36 @@ export class PersonMemorySynchronization {
     this.#unconfirmed = [];
   }
 
-  #clearRevokedDeferredErasure(actor?: EventActor): void {
+  #clearRevokedEnrollments(actor?: EventActor): void {
     const { deferred, ...state } = this.#state;
+    const network = this.#network;
+    if (!network) return;
+    const configuration = state.configuration;
+    if (configuration.role === "replica" && network.enrollmentRevoked(configuration.primary)) {
+      this.#turnOff(false, actor);
+      return;
+    }
+    if (configuration.role === "primary") {
+      const computers = configuration.computers.filter((peer) => !network.enrollmentRevoked(peer));
+      if (computers.length !== configuration.computers.length) {
+        this.#persist(
+          {
+            ...this.#state,
+            configuration: { role: "primary", computers },
+            acknowledged: state.acknowledged.filter((ack) =>
+              computers.some((peer) => peer.key === ack.computer),
+            ),
+          },
+          undefined,
+          actor,
+        );
+      }
+      return;
+    }
     if (
       state.configuration.role === "off" &&
       deferred !== undefined &&
-      this.#network?.enrollmentRevoked(deferred.primary) === true
+      network.enrollmentRevoked(deferred.primary)
     ) {
       this.#persist({ ...state, pending: noPending }, undefined, actor);
     }
@@ -203,7 +232,7 @@ export class PersonMemorySynchronization {
   configure(command: Configure, actor?: EventActor): boolean {
     const network = this.#network;
     if (network === undefined) return false;
-    this.#clearRevokedDeferredErasure(actor);
+    this.#clearRevokedEnrollments(actor);
     const previous = this.#state;
     const current = previous.configuration;
     if (command.role === "off") {
@@ -621,10 +650,8 @@ export class PersonMemorySynchronization {
 
   async tick(): Promise<void> {
     if (this.#closed || this.#network === undefined) return;
-    if (!this.enabled) {
-      this.#clearRevokedDeferredErasure();
-      return;
-    }
+    this.#clearRevokedEnrollments();
+    if (!this.enabled) return;
     if (this.ownKey() === undefined) {
       this.#turnOff(false);
       return;

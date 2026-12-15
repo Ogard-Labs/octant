@@ -88,6 +88,7 @@ export interface ReaderPagesContainerProps {
     | "createChat"
     | "markChatThreadRead"
     | "markCodeThreadRead"
+    | "markWorkThreadRead"
     | "openArchivedThread"
     | "openCanvas"
     | "openChatThread"
@@ -626,7 +627,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 actions.markCodeThreadRead(decodeCodeThreadId(entry.threadId));
               else if (entry.mode === "chat") {
                 actions.markChatThreadRead(decodeChatThreadId(entry.threadId));
-              }
+              } else actions.markWorkThreadRead(entry.threadId);
             },
           }
         : undefined,

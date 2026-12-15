@@ -235,6 +235,11 @@ export interface SiblingThreadSource {
   readonly memberActs?: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
   /** A Work or Code thread's level now, where the source can read it. */
   readonly threadLevel?: (threadId: SiblingThreadId) => WorkAccess | undefined;
+  readonly requestMove?: (input: {
+    readonly thread: { readonly mode: "work" | "code"; readonly threadId: string };
+    readonly memberId?: string;
+    readonly reason: string;
+  }) => boolean;
   readTranscript(
     threadId: SiblingThreadId,
     options?: {
@@ -246,6 +251,7 @@ export interface SiblingThreadSource {
 /** Thread actions on another member's computer, and this computer's record of them. */
 export interface SiblingRemoteActions {
   readonly members: RemoteThreadsPort["members"];
+  readonly captureLink: RemoteThreadsPort["captureLink"];
   readonly grant: RemoteThreadsPort["grant"];
   readonly act: RemoteThreadsPort["act"];
   readonly recordSent: (callerThreadId: string, entry: MemberActionSent) => void;
@@ -383,18 +389,23 @@ export class SiblingThreadsService {
       remote === undefined
         ? []
         : await Promise.all(
-            remote.members().map(async (member) => {
-              const grant = await remote.grant(member.memberId);
-              return {
-                ...member,
-                reachable: grant.status === "granted" || grant.kind !== "unreachable",
-                ...(grant.status === "granted" ? { mayDo: grant.response } : {}),
-              };
-            }),
+            remote
+              .members()
+              .filter((member) => mayReachMember(source, caller, member.memberId))
+              .map(async (member) => {
+                const grant = await remote.grant(member.memberId);
+                return {
+                  ...member,
+                  reachable: grant.status === "granted" || grant.kind !== "unreachable",
+                  ...(grant.status === "granted" ? { mayDo: grant.response } : {}),
+                };
+              }),
           );
     if (signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(source, caller.threadId);
     if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+    if (members.some((member) => !mayReachMember(source, liveCaller, member.memberId)))
+      return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     const listed = listSiblingThreads(liveCaller, candidates);
     const answer = decodeSiblingThreadsToolResult({
       status: "listed",
@@ -426,13 +437,15 @@ export class SiblingThreadsService {
     memberId: HubMemberId,
     signal: AbortSignal | undefined,
   ): Promise<SiblingThreadOutcome> {
-    if (caller.widerView !== true || source.remote === undefined) {
+    if (!mayReachMember(source, caller, memberId) || source.remote === undefined) {
       return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     }
     const fetched = await source.remote.list(memberId);
     if (signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(source, caller.threadId);
     if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+    if (!mayReachMember(source, liveCaller, memberId))
+      return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     if (fetched.status === "refused") {
       if (fetched.kind === "unreachable") {
         const answer = decodeSiblingThreadsToolResult({
@@ -481,17 +494,8 @@ export class SiblingThreadsService {
     if (caller.widerView !== true || actions === undefined) {
       return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
     }
-    // A thread another member's agent started here below Full access works
-    // for that member only: it reaches no third computer.
-    const fencedTo = heldTo(call.source, call.callerThreadId);
-    if (
-      fencedTo !== undefined &&
-      (fencedTo !== String(call.memberId) ||
-        caller.projectId === undefined ||
-        call.source.memberActs?.(fencedTo, caller.projectId) === undefined)
-    ) {
+    if (!mayReachMember(call.source, caller, call.memberId))
       return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
-    }
     const sent = await actions.act(
       call.memberId,
       {
@@ -643,13 +647,15 @@ export class SiblingThreadsService {
     projectId: ProjectId,
     threadId: SiblingThreadId,
   ): Promise<SiblingThreadOutcome> {
-    if (caller.widerView !== true || call.source.remote === undefined) {
+    if (!mayReachMember(call.source, caller, memberId) || call.source.remote === undefined) {
       return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     }
     const fetched = await call.source.remote.read(memberId, projectId, threadId);
     if (call.signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(call.source, call.callerThreadId);
     if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+    if (!mayReachMember(call.source, liveCaller, memberId))
+      return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     if (fetched.status === "refused") return remoteRefusal(fetched.kind);
     const answer = decodeSiblingThreadsToolResult({
       status: "read",
@@ -715,13 +721,15 @@ export class SiblingThreadsService {
       if (isAborted()) return refused("policy", CANCELLED);
       const caller = callerOf(call.source, call.callerThreadId);
       if (caller === undefined) return refused("policy", CALLER_REFUSAL);
-      if (caller.widerView !== true || call.source.remote === undefined) {
+      if (!mayReachMember(call.source, caller, memberId) || call.source.remote === undefined) {
         return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
       }
       const fetched = await call.source.remote.state(memberId, projectId, threadId);
       if (isAborted()) return refused("policy", CANCELLED);
       const liveCaller = callerOf(call.source, call.callerThreadId);
       if (liveCaller === undefined) return refused("policy", CALLER_REFUSAL);
+      if (!mayReachMember(call.source, liveCaller, memberId))
+        return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
       if (fetched.status === "refused") return remoteRefusal(fetched.kind);
       if (fetched.response.state === "done") {
         return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
@@ -1040,6 +1048,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
     "worktree-status reports this thread's worktree state: attached, path, branch, project root, and startFromOrigin default. Plan-safe.",
   "worktree-list":
     "worktree-list lists local and remote branch refs and worktree checkout paths for the workspace (optional query, refKind all|local|remote, limit, cursor). Plan-safe.",
+  move: "move suggests moving only this thread to another of the person's computers. Give a reason and optionally the computer id as member. Finish this turn normally. The person reviews and confirms any move or next turn.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
@@ -1102,6 +1111,7 @@ export function threadsToolDefinition(
         : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
     ...(offers.has("start") ? ["start local or linked workers as this Project's coordinator"] : []),
+    ...(offers.has("move") ? ["suggest moving this thread to another computer"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
   ];
   const last = purposes.at(-1) ?? "";
@@ -1112,12 +1122,14 @@ export function threadsToolDefinition(
   return {
     name: SIBLING_THREADS_TOOL_NAME,
     description: lifecycleExtended
-      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call operation help for detailed usage and arguments.`
+      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call help for usage.`
       : [
           `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}.`,
           ...(reading || messaging
             ? [
-                "Every operation names a thread by the reference list returns, <thread id>@<project id> (or <thread id>@<project id>@<member id> for read/wait on another hub computer).",
+                offers.has("move")
+                  ? "Use references from list, <thread id>@<project id> or <thread id>@<project id>@<member id> for remote read/wait. Move always refers to this thread."
+                  : "Every operation names a thread by the reference list returns, <thread id>@<project id> (or <thread id>@<project id>@<member id> for remote read/wait).",
               ]
             : []),
           ...operations
@@ -1137,19 +1149,18 @@ export function threadsToolDefinition(
               member: {
                 type: "string",
                 format: "uuid",
-                description:
-                  "For list and launch: another hub computer's member id from list's members.",
+                description: "Computer id from list for list, launch or move.",
               },
               reference: {
                 type: "string",
                 maxLength: 160,
-                description: "A reference list returned. Required for read and wait.",
+                description: "Reference from list for read or wait.",
               },
               timeoutMs: {
                 type: "integer",
                 minimum: 0,
                 maximum: waitLimitMs,
-                description: `How long wait blocks before returning the current state (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs))}).`,
+                description: `Wait timeout in milliseconds (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs))}).`,
               },
             }
           : {}),
@@ -1306,6 +1317,9 @@ export function threadsToolDefinition(
                   description: "For start: the worker's guardrail level; omit to use yours.",
                 },
               }
+          : {}),
+        ...(offers.has("move") && !lifecycleExtended
+          ? { reason: { type: "string", maxLength: 512 } }
           : {}),
         ...(offers.has("move-to-worktree")
           ? {
@@ -1553,6 +1567,10 @@ export function createThreadsTools(input: {
     input.mode === "code" || input.mode === "work"
       ? input.coordinator?.levelOf(String(callerThreadId))
       : undefined;
+  const moveRequest = () =>
+    restricted || input.helper || input.source.memberStart?.(String(callerThreadId))
+      ? undefined
+      : input.source.requestMove;
   const offeredNow = () => {
     const level = coordinatorLevel();
     return threadsToolOperations({
@@ -1565,6 +1583,7 @@ export function createThreadsTools(input: {
       plannerThread: isPlanner(),
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
+      moveRequestOffered: moveRequest() !== undefined,
       worktreeMoveOffered: input.worktreeMove !== undefined,
       ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
       ...(workReads === undefined ? {} : { searchOffered: true }),
@@ -1770,6 +1789,7 @@ export function createThreadsTools(input: {
         // The receiving computer names its own thread and Project; the rest
         // of the call is the action's own fields.
         const { operation: _operation, reference: _reference, member: _member, ...rest } = fields;
+        const callerLevel = input.callerAccess?.() ?? workAccessOfPosture(currentPosture());
         // Strict on this thread holds here, as for the same action on this
         // computer: a content read counts against the turn's read cap, and
         // every write asks the person first, in the local action's words.
@@ -1786,12 +1806,9 @@ export function createThreadsTools(input: {
             if (bound.status === "refused") return answered(refused(bound.reason, bound.message));
             readsThisTurn += 1;
           } else if (!remoteMetadataRead(operation, rest)) {
-            const summary = remoteActionSummary(
-              operation,
-              rest,
-              target,
-              input.callerAccess?.() ?? workAccessOfPosture(currentPosture()),
-            );
+            const current = input.source.remoteActions?.captureLink(target.memberId);
+            if (!current?.()) return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+            const summary = remoteActionSummary(operation, rest, target, callerLevel);
             if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
               return policy(
                 "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
@@ -1808,6 +1825,13 @@ export function createThreadsTools(input: {
                   : "The action was not approved.",
               );
             }
+            if (
+              !current() ||
+              currentPosture() === "plan" ||
+              callerLevel !== (input.callerAccess?.() ?? workAccessOfPosture(currentPosture()))
+            ) {
+              return policy("The link or access changed. Review the action again.");
+            }
           }
         }
         return await actRemote.call(input.service, {
@@ -1818,7 +1842,7 @@ export function createThreadsTools(input: {
           ...(target.threadId === undefined ? {} : { threadId: target.threadId }),
           operation,
           fields: rest,
-          callerLevel: input.callerAccess?.() ?? workAccessOfPosture(currentPosture()),
+          callerLevel,
           ...(signal === undefined ? {} : { signal }),
         });
       };
@@ -2313,6 +2337,38 @@ export function createThreadsTools(input: {
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
           ...(signal === undefined ? {} : { signal }),
         });
+      }
+      if (operation === "move") {
+        const request = moveRequest();
+        if (!request || input.mode === "chat") return policy("This thread cannot propose a move.");
+        const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
+        if (profile !== undefined) return policy(profile);
+        const { member, reason } = fields;
+        if (
+          Object.keys(fields).some((key) => !["operation", "member", "reason"].includes(key)) ||
+          typeof reason !== "string" ||
+          !reason.trim() ||
+          reason.length > 512 ||
+          (member !== undefined && !Schema.is(HubMemberIdSchema)(member))
+        )
+          return policy("Give a reason and optionally a linked computer id.");
+        const proposed = request({
+          thread: { mode: input.mode, threadId: String(callerThreadId) },
+          reason: reason.trim(),
+          ...(typeof member === "string" ? { memberId: member } : {}),
+        });
+        return proposed
+          ? {
+              result: {
+                status: "proposed",
+                message:
+                  "Finish this turn normally. The person can review the move. Only they can confirm it or start another turn.",
+              },
+              isError: false,
+            }
+          : policy(
+              "Cannot propose that move. Check the thread and the selected computer’s move permission.",
+            );
       }
       if (operation === "move-to-worktree") {
         const move = input.worktreeMove;
@@ -2877,7 +2933,23 @@ function remoteActionSummary(
   }
 }
 
-/** The member a thread here is held to: one its agent started below Full access. */
+/** A directly delegated turn may answer its origin while the grant remains
+ * active. The host's other connections never become the caller's contacts. */
+function mayReachMember(
+  source: SiblingThreadSource,
+  caller: SiblingThreadCaller,
+  memberId: string,
+) {
+  if (caller.widerView !== true) return false;
+  const held = heldTo(source, caller.threadId);
+  return (
+    held === undefined ||
+    (held === String(memberId) &&
+      caller.projectId !== undefined &&
+      source.memberActs?.(held, caller.projectId) !== undefined)
+  );
+}
+
 function heldTo(source: SiblingThreadSource, threadId: SiblingThreadId): string | undefined {
   const start = source.memberStart?.(String(threadId));
   return start?.fenced === true ? start.memberId : undefined;

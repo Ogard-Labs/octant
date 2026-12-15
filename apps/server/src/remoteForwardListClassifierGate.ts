@@ -28,7 +28,8 @@ const LOCAL_ONLY_PROBES = [
   { path: "/api/secret-stores/settings", method: "GET" },
   { path: "/api/providers/discovery/locate-binary", method: "POST" },
   { path: "/api/providers/discovery/binary-receipts", method: "POST" },
-  { path: "/api/speech/synthesis", method: "POST" },
+  // Background stays with a window; stop, steer and message are forwarded.
+  { path: "/api/agent-runs/observed/background", method: "POST" },
   { path: "/api/speech/local-engine", method: "GET" },
   { path: "/api/speech/local-engine", method: "POST" },
   { path: "/api/desktop/agent-access", method: "GET" },
@@ -41,6 +42,9 @@ const LOCAL_ONLY_PROBES = [
  */
 const PRODUCT_PROBES = [
   { path: "/api/agent-grants", method: "GET" },
+  { path: "/api/speech/synthesis", method: "POST" },
+  { path: "/api/agent-runs/steer", method: "POST" },
+  { path: "/api/agent-runs/observed/message", method: "POST" },
   { path: "/api/agent-grants/threads", method: "GET" },
   { path: "/api/agent-grants/revoke", method: "POST" },
   { path: "/api/chat/bootstrap", method: "GET" },

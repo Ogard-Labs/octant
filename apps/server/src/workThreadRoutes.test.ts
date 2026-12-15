@@ -10,6 +10,7 @@ import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { createWorkThreadRouteHandler } from "./workThreadRoutes";
 import type { HubGrant } from "@octant/contracts";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { hubActScopeFromSpokeLink, type HubActScopePort } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -29,6 +30,46 @@ describe("Work thread routes", () => {
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({ threads: [thread()], runtime: [] });
     expect(bootstrap).toHaveBeenCalledWith(windowId);
+  });
+
+  it("adds the host person's read position to Work bootstrap rows for their own window and gives a hub guest neither field", async () => {
+    const runtime = [{ threadId, executing: false }];
+    const activity = [{ threadId, lastSequence: 9 }];
+    const bootstrap = vi.fn(async () => ({ threads: [thread()], runtime, activity }));
+    let lookups = 0;
+    const route = routeFixture({ bootstrap }, undefined, () => {
+      lookups += 1;
+      return new Map([[threadId, { readThrough: 5, markedUnread: true }]]);
+    });
+
+    const own = await route(request("/api/work/threads/bootstrap"));
+    expect(await own?.json()).toMatchObject({
+      runtime: [{ threadId, readThrough: 5, markedUnread: true }],
+      activity: [{ threadId, lastSequence: 9, readThrough: 5, markedUnread: true }],
+    });
+    // One lookup serves both lists: each lookup is a query.
+    expect(lookups).toBe(1);
+
+    const guest = request("/api/work/threads/bootstrap");
+    bindPrincipalRouteContext(guest, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: "73000000-0000-4000-8000-000000000030" as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "73000000-0000-4000-8000-000000000031" as never,
+        admittedBy: "hub-roster",
+      }),
+      scopeId: "73000000-0000-4000-8000-000000000030" as never,
+    });
+    const refused = await (await route(guest))?.json();
+    expect(refused.runtime[0]).not.toHaveProperty("readThrough");
+    expect(refused.runtime[0]).not.toHaveProperty("markedUnread");
+    expect(refused.activity[0]).not.toHaveProperty("readThrough");
+    // A caller that gets no read state runs no lookup.
+    expect(lookups).toBe(1);
   });
 
   it("returns projection-only Work navigation for the authenticated window", async () => {
@@ -1022,7 +1063,11 @@ function request(path: string, init: RequestInit = {}): Request {
   return new Request(`http://127.0.0.1${path}`, { ...init, headers });
 }
 
-function routeFixture(overrides: Record<string, unknown>, hubActScope?: HubActScopePort) {
+function routeFixture(
+  overrides: Record<string, unknown>,
+  hubActScope?: HubActScopePort,
+  readPositions?: (mode: string) => ReadonlyMap<string, ThreadReadState>,
+) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   const service = {
@@ -1036,6 +1081,7 @@ function routeFixture(overrides: Record<string, unknown>, hubActScope?: HubActSc
     windowAuthorityStore: store,
     now: () => 1,
     ...(hubActScope === undefined ? {} : { hubActScope: () => hubActScope }),
+    ...(readPositions === undefined ? {} : { readPositions: readPositions as never }),
   });
 }
 

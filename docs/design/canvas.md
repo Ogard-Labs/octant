@@ -12,6 +12,27 @@ approved direction for documents, designs, and prototypes
 Frames follow the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
 
+## Moving a Canvas with its thread
+
+The [personal move](hub-and-spokes.md#moving-a-personal-conversation)
+review lists the title and version count of each Canvas. The owner confirms
+all versions of the listed artifacts together with the conversation.
+Transfer self-contained text, plans, tables, charts and diagrams. Verify the
+whole history against the same Canvas policy at both ends. A missing
+version, mismatched thread or Project, sensitive content, linked data,
+external assets, actions or unsupported block prevents the move even
+with Strict off. This prevents silent loss, disclosure and accidental
+reuse of another computer’s authority.
+
+Bind the copy to the destination thread and Project under fresh local
+Canvas and version IDs. Preserve version order, timestamps, authors and
+restoration references. Omit source turn IDs. Mark carried content as
+outside content, and keep comments, sharing, replicas and access decisions
+on the source. The copied Canvas and the destination’s activation receipt
+commit together. Notify version listeners only after commit. Once the
+source thread is held, its Canvas history cannot be revised. Cancelling
+before release restores the original’s eligibility for editing.
+
 ## Agent tool and recipes
 
 Canvas follows the same rule through its read-only `describe` operation. The

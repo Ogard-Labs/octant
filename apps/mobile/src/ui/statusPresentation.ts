@@ -82,6 +82,7 @@ export const STATUS_GLYPH_ICONS: Readonly<Record<StillStatusGlyph, MobileIconNam
   check: "checkmark",
   "check-circle": "checkmark-circle-outline",
   cross: "close-circle-outline",
+  "x-circle": "close-circle-outline",
   dot: "ellipse-outline",
   "pull-request": "git-pull-request-outline",
   "pull-request-draft": "git-pull-request-outline",

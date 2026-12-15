@@ -13,7 +13,10 @@ import { confirmFilesClose, filesCloseAsking } from "./filesCloseGuard";
  * nor freeze anything. A check that arrives while another is active is
  * answered Cancel rather than sharing the first one's consent.
  */
-export function useDesktopFilesClose(hostBridge: OctantHostBridge | undefined): void {
+export function useDesktopFilesClose(
+  hostBridge: Pick<OctantHostBridge, "replyFilesClose" | "subscribeFilesCloseRequest"> | undefined,
+  moveInProgress?: { readonly current: boolean },
+): void {
   const subscribe = hostBridge?.subscribeFilesCloseRequest;
   const reply = hostBridge?.replyFilesClose;
   useEffect(() => {
@@ -51,7 +54,7 @@ export function useDesktopFilesClose(hostBridge: OctantHostBridge | undefined): 
           // the prompt it belongs to must never produce an allow.
           if (!(await reply(requestId, "checking"))) throw new Error("reply refused");
           if (!current()) return;
-          if (filesCloseAsking()) {
+          if (filesCloseAsking() || moveInProgress?.current) {
             // This page is already asking the person: the new check steps
             // back after raising this window, and the open question keeps
             // its own consent. Nothing goes inert on this path.
@@ -66,7 +69,7 @@ export function useDesktopFilesClose(hostBridge: OctantHostBridge | undefined): 
             void reply(requestId, "prompting").catch(() => undefined);
           });
           if (!current()) return;
-          if (!allowed) {
+          if (!allowed || moveInProgress?.current) {
             await reply(requestId, "cancel");
             if (current()) finish();
             return;
@@ -94,5 +97,5 @@ export function useDesktopFilesClose(hostBridge: OctantHostBridge | undefined): 
       controller?.abort();
       finish();
     };
-  }, [subscribe, reply]);
+  }, [subscribe, reply, moveInProgress]);
 }

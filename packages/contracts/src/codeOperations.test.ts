@@ -717,6 +717,21 @@ describe("Code operation contracts", () => {
       expect(() => decodeCodeOperationCommand(invalid)).toThrow();
   });
 
+  it("binds a confirmed move message to a positive first thread version", () => {
+    const turn = {
+      kind: "start-provider-turn",
+      ...scope,
+      sessionId: ids.operation,
+      typedByPerson: true,
+      prompt: { contentId: ids.content, digest: "d".repeat(64), byteLength: 42 },
+      expectedFirstTurn: { threadVersion: 1 },
+    };
+    expect(decodeCodeOperationCommand(turn)).toEqual(turn);
+    expect(() =>
+      decodeCodeOperationCommand({ ...turn, expectedFirstTurn: { threadVersion: 0 } }),
+    ).toThrow();
+  });
+
   it("carries a Code turn's `#thread` mentions as ids the host resolves itself", () => {
     const turn = {
       kind: "start-provider-turn",

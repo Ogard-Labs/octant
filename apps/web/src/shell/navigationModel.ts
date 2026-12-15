@@ -187,7 +187,8 @@ export interface ChatThreadNavigationItem {
   readonly limited?: ThreadUsageLimited;
   /**
    * The host says the latest turn failed and no retry or later turn has
-   * replaced it. It raises a notification only; the row draws no word for it.
+   * replaced it. The row says Failed until a later turn replaces it, unless a
+   * stronger state or a rest holds it.
    */
   readonly latestTurnFailed?: true;
   /**
@@ -355,6 +356,8 @@ export function sidebarThreadStatusInput(row: {
   readonly shelf?: ChatThreadNavigationItem["shelf"] | undefined;
   readonly now?: number | undefined;
   readonly waitingSince?: string | undefined;
+  /** The host's own report that the latest turn failed; never inferred. */
+  readonly failed?: boolean | undefined;
 }): SidebarThreadStatusInput {
   return {
     working: row.activity === "working",
@@ -364,6 +367,8 @@ export function sidebarThreadStatusInput(row: {
     // return to.
     waiting:
       row.waitingSince !== undefined && row.activity !== "working" && row.activity !== "attention",
+    // A thread that rests says where it rests instead, as Limited does.
+    failed: row.failed === true && row.shelf === undefined,
     woke: row.woke,
     unread: row.unread,
   };
@@ -382,6 +387,7 @@ export function threadRowStatusInput(
     unread: thread.unread === true,
     woke: thread.woke === true,
     waitingSince: thread.waitingSince,
+    failed: thread.latestTurnFailed === true,
   });
 }
 
@@ -767,4 +773,78 @@ export function layoutSidebarDestinations({
     if (availableRows.has(rowId)) rows.push(rowId);
   }
   return { rows, menu, more };
+}
+
+/**
+ * The thread a step from `currentThreadId` opens among the rows the sidebar
+ * draws, in the order it draws them, wrapping at either end. When the open
+ * thread is not among them (folded away, filtered out) a step starts at the
+ * first row going forward and at the last going back.
+ */
+export function adjacentThreadId(
+  drawn: ReadonlyArray<string>,
+  currentThreadId: string | undefined,
+  direction: "next" | "previous",
+): string | undefined {
+  if (drawn.length === 0) return undefined;
+  const at = currentThreadId === undefined ? -1 : drawn.indexOf(currentThreadId);
+  if (at === -1) return direction === "next" ? drawn[0] : drawn.at(-1);
+  return drawn[(at + (direction === "next" ? 1 : -1) + drawn.length) % drawn.length];
+}
+
+/** The thread in the `position`th drawn row, counting from 1; none past the last row. */
+export function threadIdAtPosition(
+  drawn: ReadonlyArray<string>,
+  position: number,
+): string | undefined {
+  return drawn[position - 1];
+}
+
+/** A thread one of the sidebar's lists draws, as a keyboard step opens it. */
+export interface DrawnThread {
+  readonly threadId: string;
+  readonly title: string;
+  readonly projectId?: string | undefined;
+}
+
+/**
+ * The thread a keyboard step opens, and the mode it opens in. Chat and Work
+ * share one sidebar list in which each row keeps its own kind, so a row of the
+ * other kind opens in its own mode, as a click on it does; Code draws only Code
+ * threads.
+ */
+export function drawnThreadToOpen(
+  lists: {
+    readonly activeMode: OctantMode;
+    readonly chat: ReadonlyArray<DrawnThread>;
+    readonly work: ReadonlyArray<DrawnThread>;
+    readonly code: ReadonlyArray<DrawnThread>;
+  },
+  threadId: string,
+):
+  | {
+      readonly threadId: string;
+      readonly title: string;
+      readonly mode: OctantMode;
+      readonly projectId?: string;
+    }
+  | undefined {
+  const sources: ReadonlyArray<readonly [OctantMode, ReadonlyArray<DrawnThread>]> =
+    lists.activeMode === "code"
+      ? [["code", lists.code]]
+      : [
+          ["chat", lists.chat],
+          ["work", lists.work],
+        ];
+  for (const [mode, threads] of sources) {
+    const thread = threads.find((candidate) => String(candidate.threadId) === threadId);
+    if (thread === undefined) continue;
+    return {
+      threadId,
+      title: thread.title,
+      mode,
+      ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+    };
+  }
+  return undefined;
 }

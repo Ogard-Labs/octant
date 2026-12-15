@@ -24,7 +24,8 @@ import {
   type DeviceAccessLevel,
   type PairedDeviceLifetime,
 } from "@octant/contracts/remote-access";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { PrepareShutdownContext } from "../environment/threadMove/prepareShutdownContext";
 import { failureMessage } from "../lib/failureMessage";
 import {
   SettingRow,
@@ -56,6 +57,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { HubSettingsSection } from "./HubSettingsSection";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
+import { ThreadPlacementSettings } from "./ThreadPlacementSettings";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
 import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
@@ -226,6 +228,7 @@ export function RemoteAccessSettingsSection({
   accessActivity,
   projectNames,
 }: RemoteAccessSettingsSectionProps) {
+  const prepareShutdown = useContext(PrepareShutdownContext);
   const clock = now ?? (() => Date.now());
   const [listener, setListener] = useState<ListenerState>({ kind: "loading" });
   const [listenerMessage, setListenerMessage] = useState<string>();
@@ -253,6 +256,7 @@ export function RemoteAccessSettingsSection({
   );
   const [paused, setPaused] = useState<boolean>();
   const [pairingPromptName, setPairingPromptName] = useState<string>();
+  const [linkRevision, setLinkRevision] = useState(0);
   const [hubRevision, setHubRevision] = useState(0);
   const bumpHubRevision = useCallback(() => {
     setHubRevision((current) => current + 1);
@@ -1215,18 +1219,30 @@ export function RemoteAccessSettingsSection({
         <MachineConnectionsMap
           hub={hub}
           hubRevision={hubRevision}
+          onLinksChanged={() => setLinkRevision((previous) => previous + 1)}
           listenerStatus={status}
-          onStartDirectPairing={(node) => {
-            setPairingPromptName(node.displayName);
-            const target = document.querySelector<HTMLElement>(
-              '[data-setting-id="paired-computers-code"] textarea',
-            );
-            target?.focus();
-          }}
+          onStartDirectPairing={
+            pairedComputers === undefined
+              ? undefined
+              : (node) => {
+                  setPairingPromptName(node?.displayName);
+                  const target = document.querySelector<HTMLElement>(
+                    '[data-setting-id="paired-computers-code"] textarea',
+                  );
+                  target?.focus();
+                }
+          }
         />
       )}
+      {pairedComputers === undefined ? null : <ThreadPlacementSettings />}
+      {prepareShutdown ? (
+        <OctantButton type="button" variant="secondary" onClick={prepareShutdown}>
+          Prepare to shut down…
+        </OctantButton>
+      ) : null}
       {hub === undefined ? null : (
         <HubSettingsSection
+          linkRevision={linkRevision}
           hub={hub}
           pairing={bridge}
           onHubStatusChanged={bumpHubRevision}

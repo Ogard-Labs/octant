@@ -203,10 +203,12 @@ async function prebuildIosProject(tempProject: string): Promise<string> {
   for (const file of [
     "modules/octant-push/ios/DirectNotification.swift",
     "modules/octant-push/ios/WidgetSnapshot.swift",
+    "modules/octant-push/ios/UsageWidgetSnapshot.swift",
     "modules/octant-push/ios/AgentActivityAttributes.swift",
     "modules/octant-push/notification-service/NotificationService.swift",
     "modules/octant-push/notification-service/Info.plist",
     "modules/octant-push/status-widget/OctantStatusWidget.swift",
+    "modules/octant-push/status-widget/OctantUsageWidget.swift",
     "modules/octant-push/status-widget/Info.plist",
     "modules/octant-share/share-extension/ShareViewController.swift",
     "modules/octant-share/share-extension/Info.plist",
@@ -272,7 +274,21 @@ describe("mobile native extension targets and quick actions", () => {
       ),
       "utf8",
     );
-    for (const source of [widgetSource, snapshotSource, nseSource]) {
+    const usageWidgetSource = readFileSync(
+      join(mobileRoot, "modules", "octant-push", "status-widget", "OctantUsageWidget.swift"),
+      "utf8",
+    );
+    const usageSnapshotSource = readFileSync(
+      join(mobileRoot, "modules", "octant-push", "ios", "UsageWidgetSnapshot.swift"),
+      "utf8",
+    );
+    for (const source of [
+      widgetSource,
+      snapshotSource,
+      nseSource,
+      usageWidgetSource,
+      usageSnapshotSource,
+    ]) {
       const codeOnly = source
         .split("\n")
         .filter((line) => !line.trimStart().startsWith("//"))
@@ -283,6 +299,24 @@ describe("mobile native extension targets and quick actions", () => {
     }
     expect(snapshotSource).toContain("isExcludedFromBackup = true");
     expect(snapshotSource).toContain("Caches");
+    expect(usageSnapshotSource).toContain("isExcludedFromBackup = true");
+    expect(usageSnapshotSource).toContain("Caches");
+  });
+
+  it("gives the usage widget no buttons or actions; a tap only opens the Usage page", () => {
+    const usageWidgetSource = readFileSync(
+      join(mobileRoot, "modules", "octant-push", "status-widget", "OctantUsageWidget.swift"),
+      "utf8",
+    )
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("//"))
+      .join("\n");
+    for (const action of ["Button(", "Link(", "AppIntent", "Toggle("]) {
+      expect(usageWidgetSource).not.toContain(action);
+    }
+    expect([...usageWidgetSource.matchAll(/widgetURL\((.*)\)$/gm)].map((m) => m[1])).toEqual([
+      'URL(string: "octant://usage")',
+    ]);
   });
 
   it("declares New chat and Inbox quick actions on iOS and Android with zero mutating actions", () => {

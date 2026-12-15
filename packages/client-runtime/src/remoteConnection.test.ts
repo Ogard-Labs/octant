@@ -35,6 +35,7 @@ import {
 } from "./remoteConnectionFixtures";
 import { ListenerUnreachable } from "./remoteListenerTrust";
 import { createRouteFallbackFetch } from "./hostRouteChoice";
+import { carriedByRelay, markCarriedByRelay } from "./hostConnectionFailure";
 
 const ORIGIN = "https://mac.example.test";
 const HOST_ID = "11111111-1111-4111-8111-111111111111";
@@ -455,6 +456,29 @@ function sha256(value: string): string {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe("RemoteConnection state machine", () => {
+  it("distinguishes a relayed session from a direct sign-in on the same origin", async () => {
+    const server = createFakeServer({});
+    const { store } = createTestDeviceKeyStore();
+    let throughRelay = true;
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: async (request, init) => {
+        const reply = await server.fetch(request, init);
+        return throughRelay ? markCarriedByRelay(reply) : reply;
+      },
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await connection.connect();
+    expect(carriedByRelay(connection.session())).toBe(true);
+    throughRelay = false;
+    connection.disconnect();
+    await connection.reconnect();
+    expect(connection.session()?.origin).toBe(ORIGIN);
+    expect(carriedByRelay(connection.session())).toBe(false);
+  });
+
   it("drives pairing through connecting -> negotiating -> authenticating -> ready", async () => {
     const server = createFakeServer({});
     const { store } = createTestDeviceKeyStore();

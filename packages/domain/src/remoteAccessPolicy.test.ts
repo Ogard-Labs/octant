@@ -224,16 +224,14 @@ describe("remote access policy", () => {
     ).toEqual({ kind: "allow" });
   });
 
-  it("lets a paired device dictate through the host and keeps read-aloud on the computer", () => {
+  it("lets a paired device dictate through the host and gives read-aloud no catalogued action", () => {
     expect(
       authorizePrincipalAction({ principalKind: "remote-device", action: "speech.transcribe" }),
     ).toEqual({ kind: "allow" });
+    // Only the host's own person reaches read-aloud; no remote action covers it.
     expect(
       authorizePrincipalAction({ principalKind: "remote-device", action: "speech.synthesize" }),
-    ).toEqual({ kind: "deny", reason: "local-host-required" });
-    expect(
-      authorizePrincipalAction({ principalKind: "local-window", action: "speech.synthesize" }),
-    ).toEqual({ kind: "allow" });
+    ).toMatchObject({ kind: "deny", reason: "unknown-action" });
   });
 
   it("denies remote principal laundering and local-receipt minting", () => {
@@ -337,6 +335,9 @@ describe("remote access policy", () => {
     expect(decide("read-only", "terminal.read")).toBe("allow");
     // Ending an outside agent's grant only takes authority away.
     expect(decide("read-only", "agent-access.revoke")).toBe("allow");
+    // Moving the person's own read position records what they looked at and changes no thread.
+    expect(decide("read-only", "thread.read-position.move")).toBe("allow");
+    expect(decide("approve-and-steer", "thread.read-position.move")).toBe("allow");
     for (const action of [
       "chat.send-turn",
       "extension.tool-call.answer-once",

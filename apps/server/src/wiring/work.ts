@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
@@ -663,12 +664,25 @@ export function wireWork(deps: WorkDependencies) {
           );
       }
     });
+    // Where each Work thread's latest turn event sits in the journal, for the
+    // read position clients compare with. Turns are written from several
+    // places (a person's send, a routine, a usage-limit resume, a fork), so the
+    // committed append is the one place that sees them all.
+    const unsubscribeWorkThreadActivity = persistence.journal.subscribeCommitted((append) => {
+      for (const event of append.events) {
+        if (event.aggregateType !== "work-turn") continue;
+        const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
+        if (typeof threadId === "string") {
+          workTurnProjection.noteActivity(threadId, event.globalSequence);
+        }
+      }
+    });
     // The ceiling a Work thread holds now: its Strict value, and the level its
     // running turn holds, or its own between turns.
     const workThreadCeilingNow = (threadId: string): WorkTerminalCeiling | undefined => {
       try {
         const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-        if (thread === undefined) return undefined;
+        if (thread === undefined || threadMoveHeld(persistence.journal, threadId)) return undefined;
         return {
           strict: resolveThreadStrict(threadId),
           executionPolicy: workThreadAccessOf(
@@ -724,6 +738,7 @@ export function wireWork(deps: WorkDependencies) {
       Effect.promise(async () => {
         unsubscribeWorkTerminalFolders();
         unsubscribeKeptWorkSessionTerms();
+        unsubscribeWorkThreadActivity();
         // A quit leaves the rows as a crash would; the next start marks them.
         restartCutOffWorkTasks.holdForShutdown();
         await outlivingWorkSessions.close();
@@ -773,6 +788,7 @@ export function wireWork(deps: WorkDependencies) {
       });
     };
     const workThreadService = new WorkThreadService({
+      moveHeld: (id) => threadMoveHeld(persistence.journal, id),
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
         effectiveThreadSettleRules(
@@ -1289,6 +1305,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      moveHeld: (id) => threadMoveHeld(persistence.journal, id),
       runtimeScratch: deps.threadRuntimeScratch,
       restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,

@@ -1,9 +1,21 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, open, readFile, realpath, stat } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, readdir, realpath, stat } from "node:fs/promises";
+import {
+  PERSONAL_MOVE_CONTENT_BYTES,
+  type MoveCheckout,
+  type MovePreflightIssue,
+} from "@octant/contracts/thread-move-requests";
 import { availableParallelism, devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runBoundedGit, GIT_MUTATION_TIME_LIMIT_MS, GIT_READ_TIME_LIMIT_MS } from "./boundedGit";
 import { readFolderAgainstCommit } from "./folderAgainstCommit";
+import {
+  readMoveChanges,
+  moveEnvironment,
+  moveFileModes,
+  selectNewFiles,
+  type NewFileSelection,
+} from "./moveWorkingChanges";
 import { checkpointRefNamespace } from "./gitMutationPort";
 import { worktreeAdminDirectory } from "./hostWorktreeDiscovery";
 import {
@@ -11,6 +23,7 @@ import {
   type FileSystemIdentity,
   type GitCommandResult,
 } from "./repositoryIdentity";
+import { hasAmbiguousInventory } from "./managedWorktreeService";
 import type {
   ManagedWorktreeFileSystemPort,
   ManagedWorktreeGitPort,
@@ -18,6 +31,7 @@ import type {
 } from "./managedWorktreeService";
 import { childProcessEnvironment } from "../childProcessEnvironment";
 import {
+  repositoryFilterCommands,
   findInitializedSubmodules,
   readCleanupHazard,
   readRemovalDamage,
@@ -217,10 +231,11 @@ async function run(
   args: readonly string[],
   signal: AbortSignal,
   timeoutMs: number = GIT_READ_TIME_LIMIT_MS,
+  env: NodeJS.ProcessEnv = gitEnvironment,
 ): Promise<GitCommandResult> {
   let result: Awaited<ReturnType<typeof runBoundedGit>>;
   try {
-    result = await runBoundedGit({ executable, args, env: gitEnvironment, signal, timeoutMs });
+    result = await runBoundedGit({ executable, args, env, signal, timeoutMs });
   } catch (error) {
     if (signal.aborted) throw error;
     return { exitCode: 1, stdout: "", stderr: error instanceof Error ? error.message : "" };
@@ -413,6 +428,7 @@ export function createManagedWorktreeNodePorts(): {
         [
           "-C",
           input.repositoryRoot,
+          ...(input.personalMove ? ["-c", "core.hooksPath=" + devNull] : []),
           ...(checkoutConfig?.exitCode === 1 && checkoutConfig.stderr === ""
             ? ["-c", `checkout.workers=${workers}`, "-c", "checkout.thresholdForParallelism=1000"]
             : []),
@@ -426,6 +442,7 @@ export function createManagedWorktreeNodePorts(): {
         ],
         signal,
         GIT_MUTATION_TIME_LIMIT_MS,
+        input.personalMove ? moveEnvironment() : gitEnvironment,
       );
       return { status: result.exitCode === 0 ? "created" : "rejected" };
     },
@@ -895,4 +912,232 @@ function isMissingError(error: unknown): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A read-only check of a personal Code move. Do not run repository programs,
+ * refresh the index, fetch missing objects, enter submodules or return absolute paths.
+ * The destination ignores Projects whose origin doesn't match before inspecting
+ * their content, and reads its own local copy to estimate worktree space.
+ */
+export async function cleanMoveCheckout(
+  root: string,
+  expected?: MoveCheckout,
+  selection?: NewFileSelection,
+  findBase = false,
+) {
+  const blocked = (reason: MovePreflightIssue) => ({ reason });
+  const signal = AbortSignal.timeout(15_000);
+  const env = moveEnvironment();
+  const runGit = async (args: readonly string[]) => {
+    const result = await runBoundedGit({
+      executable: "git",
+      args: ["--no-pager", "-c", "core.hooksPath=" + devNull, ...args],
+      ...(args[2] === "cat-file" && args[3] === "blob"
+        ? { maxBuffer: PERSONAL_MOVE_CONTENT_BYTES }
+        : {}),
+      env,
+      signal,
+      timeoutMs: 10_000,
+    });
+    if (result.timedOut) throw new Error("Move inspection timed out.");
+    return result;
+  };
+  const read = (...args: string[]) => runGit(["-C", root, ...args]);
+  try {
+    const remote = await read(
+      "config",
+      "--local",
+      "--no-includes",
+      "--get-all",
+      "remote.origin.url",
+    );
+    const origin = remote.stdout.trim();
+    if (
+      remote.exitCode !== 0 ||
+      !/^(?:https:\/\/|ssh:\/\/(?:git@)?|git@)[\w.-]+[/:][\w./-]+$/.test(origin)
+    )
+      return blocked("origin");
+    const repository = createHash("sha256").update(origin).digest("hex");
+    if (expected && expected.repository !== repository) return blocked("origin");
+    const observed = await observeRepositoryIdentity(
+      root,
+      { isMissingError, realpath, statIdentity, runGit },
+      signal,
+    );
+    if (observed.status === "ineligible" && observed.reason === "submodule")
+      return blocked("submodule");
+    if (observed.status !== "available" || observed.checkout.canonicalPath !== root)
+      return blocked("checkout");
+    const { head, branch, locked, prunable } = observed.checkout;
+    if (!branch) return blocked("detached");
+    if (locked || prunable || /^0+$/.test(head) || (expected && hasAmbiguousInventory(observed)))
+      return blocked("checkout");
+    const directory = await read("rev-parse", "--absolute-git-dir");
+    if (directory.exitCode !== 0) return blocked("checkout");
+    const gitDir = directory.stdout.trim();
+    if (!isAbsolute(gitDir)) return blocked("checkout");
+    const entries = await readdir(gitDir);
+    if (
+      entries.some((name) =>
+        [
+          "index.lock",
+          "HEAD.lock",
+          "MERGE_HEAD",
+          "CHERRY_PICK_HEAD",
+          "REVERT_HEAD",
+          "REBASE_HEAD",
+          "BISECT_START",
+          "sequencer",
+          "rebase-merge",
+          "rebase-apply",
+        ].includes(name),
+      )
+    )
+      return blocked("checkout");
+    const config = await read("config", "--list", "--show-scope", "-z");
+    if (config.exitCode !== 0) return blocked("checkout");
+    const filters = repositoryFilterCommands(config.stdout);
+    if (filters.includes("lfs")) return blocked("lfs");
+    if (filters.length) return blocked("filter");
+    if (
+      config.stdout
+        .split("\0")
+        .some(
+          (field) =>
+            /^(?:extensions\.partialclone|remote\..+\.partialclonefilter)\n/i.test(field) ||
+            /^(?:remote\..+\.promisor|core\.sparsecheckout)(?:\n(?:true|yes|on|1))?$/i.test(field),
+        )
+    )
+      return blocked("checkout");
+    const index = await read("ls-files", "-v", "--stage", "-z");
+    if (index.exitCode !== 0) return blocked("checkout");
+    for (const row of index.stdout.split("\0")) {
+      if (!row) continue;
+      if (row.slice(2, 8) === "160000") return blocked("submodule");
+      if (!row.startsWith("H ")) return blocked("checkout");
+    }
+    const tree = await read("ls-tree", "-rlz", head);
+    if (tree.exitCode !== 0) return blocked("checkout");
+    let bytes = 0;
+    let attributes = false;
+    const pointers: string[] = [];
+    for (const entry of tree.stdout.split("\0")) {
+      if (!entry) continue;
+      const header = entry.slice(0, entry.indexOf("\t")).split(/ +/);
+      if (header[0] === "160000" || entry.endsWith("\t.gitmodules")) return blocked("submodule");
+      if (header[1] !== "blob" || !Number.isSafeInteger(Number(header[3])))
+        return blocked("checkout");
+      const size = Number(header[3]);
+      bytes += Math.max(4096, Math.ceil(size / 4096) * 4096);
+      if (size >= 120 && size <= 1024) pointers.push(entry.slice(entry.indexOf("\t") + 1));
+      if (entry.endsWith("\t.lfsconfig")) return blocked("lfs");
+      if (/[\t/]\.gitattributes$/.test(entry)) attributes = true;
+    }
+    if (bytes && !entries.includes("index")) return blocked("checkout");
+    if (attributes) {
+      const lfs = await read(
+        "grep",
+        "-I",
+        "--no-textconv",
+        "-q",
+        "-E",
+        "filter[[:space:]]*=[[:space:]]*lfs",
+        head,
+        "--",
+        ".gitattributes",
+        ":(glob)**/.gitattributes",
+      );
+      if (lfs.exitCode === 0) return blocked("lfs");
+      if (lfs.exitCode !== 1 || lfs.stderr) return blocked("checkout");
+    }
+    // Tracking rules can be removed while pointers remain. Read only Git
+    // objects small enough to be pointers, as literal pathspecs in bounded
+    // batches. No checkout filter runs and no file contents leave Git.
+    while (pointers.length) {
+      const paths: string[] = [];
+      let size = 0;
+      while (pointers.length && size < 12_000) {
+        const path = pointers.pop();
+        if (!path || path.includes("\uFFFD")) return blocked("checkout");
+        paths.push(path);
+        size += Buffer.byteLength(path) + 1;
+      }
+      const pointer = await read(
+        "--literal-pathspecs",
+        "grep",
+        "-I",
+        "--no-textconv",
+        "-q",
+        "-E",
+        "^version https://git-lfs[.]github[.]com/spec/v1$",
+        head,
+        "--",
+        ...paths,
+      );
+      if (pointer.exitCode === 0) return blocked("lfs");
+      if (pointer.exitCode !== 1 || pointer.stderr) return blocked("checkout");
+    }
+    const state = await read(
+      "status",
+      "--porcelain=v2",
+      "--branch",
+      "--no-renames",
+      "--ahead-behind",
+      "-z",
+      "--untracked-files=normal",
+      "--ignore-submodules=all",
+    );
+    // Git can exit successfully after warning that it could not list a directory.
+    if (state.exitCode !== 0 || state.stderr) return blocked("checkout");
+    const lines = state.stdout.split("\0").filter(Boolean);
+    let newFiles;
+    if (lines.some((line) => line.startsWith("? "))) {
+      // Without --directory Git lists untracked files individually, but an
+      // embedded repository as one directory ending in a slash.
+      const extra = await read("ls-files", "--others", "--exclude-standard", "-z");
+      if (extra.exitCode !== 0 || extra.stderr || !extra.stdout) return blocked("checkout");
+      if (extra.stdout.includes("/\0")) return blocked("nested");
+      if (expected || !selection) return blocked("dirty");
+      newFiles = await selectNewFiles(
+        root,
+        extra.stdout.split("\0").filter(Boolean).sort(),
+        selection,
+      );
+      if (!newFiles) return blocked("dirty");
+    } else if (
+      selection &&
+      !("restored" in selection) &&
+      (!("paths" in selection) || selection.paths.length)
+    ) {
+      return blocked("dirty");
+    }
+    const changes = lines.filter((line) => !line.startsWith("# ") && !line.startsWith("? "));
+    if (changes.length && expected) return blocked("dirty");
+    const selected = newFiles?.review.selectedUntracked ?? [];
+    const edited = changes.length || selected.length;
+    const files = edited ? await readMoveChanges(root, changes, read, selected) : undefined;
+    if (files === "size") return blocked("size");
+    if (edited && !files) return blocked("dirty");
+    if (selected.length && files && !(await moveFileModes(root, head, files)))
+      return blocked("dirty");
+    const name = branch.replace(/^refs\/heads\//, "");
+    if (!lines.includes("# branch.oid " + head) || !lines.includes("# branch.head " + name))
+      return blocked("checkout");
+    if (expected && !findBase && (expected.commits?.base ?? expected.head) !== head)
+      return blocked("revision");
+    const tracking = lines
+      .find((line) => line.startsWith("# branch.ab "))
+      ?.match(/^# branch\.ab \+(\d+) -(\d+)$/);
+    return {
+      checkout: { repository, head, branch: name },
+      ...(newFiles ? { newFiles } : {}),
+      ...(files ? { files } : {}),
+      bytes,
+      ahead: Number(tracking?.[1]) > 0,
+      behind: Number(tracking?.[2]) > 0,
+    };
+  } catch {
+    return blocked("checkout");
+  }
 }

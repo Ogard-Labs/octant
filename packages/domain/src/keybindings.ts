@@ -50,7 +50,24 @@ export type OctantKeybindingActionId =
   | "composer-effort-down"
   | "model-picker-previous-provider"
   | "model-picker-next-provider"
+  | "thread-next"
+  | "thread-previous"
+  | OctantThreadJumpActionId
+  | "thread-stop"
+  | "composer-send-and-next"
   | OctantTerminalActionId;
+
+/** Open the nth visible sidebar thread, for n from 1 to 9. */
+export type OctantThreadJumpActionId =
+  | "thread-jump-1"
+  | "thread-jump-2"
+  | "thread-jump-3"
+  | "thread-jump-4"
+  | "thread-jump-5"
+  | "thread-jump-6"
+  | "thread-jump-7"
+  | "thread-jump-8"
+  | "thread-jump-9";
 
 /** The actions a terminal itself answers, so its handler can cover every one. */
 export type OctantTerminalActionId =
@@ -98,6 +115,17 @@ export interface OctantKeybindingAction {
    * another chord there.
    */
   readonly windowsLinuxDefaultChord?: string;
+  /**
+   * Ships unbound on Windows and Linux, where the system already holds the
+   * Apple default's keys. The person can still record a chord.
+   */
+  readonly unsetOnWindowsLinux?: true;
+  /**
+   * Ships unbound in a browser client, where the browser keeps the chord for
+   * its own tabs. The desktop app has no tabs to protect, so it takes the
+   * default.
+   */
+  readonly desktopAppOnly?: true;
   /**
    * An action that only means something while one page has focus. Its chord
    * may be a bare key, because that page decides when a keystroke is typing
@@ -472,13 +500,113 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     defaultChord: "Mod+Shift+ArrowDown",
     scope: "model-picker",
   },
+  // Moving between threads. Listed last, so a chord a person saved on an
+  // earlier action stays with that action. The sidebar's own arrows move focus
+  // only while it has focus; these open the thread. On Windows and Linux
+  // Ctrl+Alt+Arrow switches workspaces or rotates the screen, so the pair
+  // ships unset there.
+  {
+    id: "thread-next",
+    label: "Open the next thread in the sidebar",
+    area: "Shell",
+    defaultChord: "Mod+Alt+ArrowDown",
+    unsetOnWindowsLinux: true,
+  },
+  {
+    id: "thread-previous",
+    label: "Open the previous thread in the sidebar",
+    area: "Shell",
+    defaultChord: "Mod+Alt+ArrowUp",
+    unsetOnWindowsLinux: true,
+  },
+  {
+    id: "thread-jump-1",
+    label: "Open visible thread 1",
+    area: "Shell",
+    defaultChord: "Mod+1",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-2",
+    label: "Open visible thread 2",
+    area: "Shell",
+    defaultChord: "Mod+2",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-3",
+    label: "Open visible thread 3",
+    area: "Shell",
+    defaultChord: "Mod+3",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-4",
+    label: "Open visible thread 4",
+    area: "Shell",
+    defaultChord: "Mod+4",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-5",
+    label: "Open visible thread 5",
+    area: "Shell",
+    defaultChord: "Mod+5",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-6",
+    label: "Open visible thread 6",
+    area: "Shell",
+    defaultChord: "Mod+6",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-7",
+    label: "Open visible thread 7",
+    area: "Shell",
+    defaultChord: "Mod+7",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-8",
+    label: "Open visible thread 8",
+    area: "Shell",
+    defaultChord: "Mod+8",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-jump-9",
+    label: "Open visible thread 9",
+    area: "Shell",
+    defaultChord: "Mod+9",
+    desktopAppOnly: true,
+  },
+  {
+    id: "thread-stop",
+    label: "Stop the running turn",
+    area: "Shell",
+    // Escape already closes cards, pickers and Find, so it cannot stop a turn.
+    // The code editor keeps Mod+. for Quick Fix.
+    defaultChord: "Mod+.",
+  },
+  {
+    id: "composer-send-and-next",
+    label: "Send and go to the next thread that needs you",
+    area: "Composer",
+    defaultChord: "Mod+Alt+Enter",
+    scope: "composer",
+  },
 ];
 
 /** The default chord an action starts on, on this platform; none when it ships unbound. */
 export function defaultChordFor(
   action: OctantKeybindingAction,
   apple: boolean,
+  desktopApp = true,
 ): string | undefined {
+  if (action.desktopAppOnly === true && !desktopApp) return undefined;
+  if (!apple && action.unsetOnWindowsLinux === true) return undefined;
   return apple ? action.defaultChord : (action.windowsLinuxDefaultChord ?? action.defaultChord);
 }
 
@@ -750,6 +878,7 @@ export interface OctantKeybindings {
 export function resolveKeybindings(
   overrides: Readonly<Record<string, string>>,
   apple: boolean,
+  desktopApp = true,
 ): OctantKeybindings {
   const bindings = new Map<OctantKeybindingActionId, OctantChord>();
   const rejected: OctantKeybindingRejection[] = [];
@@ -771,7 +900,7 @@ export function resolveKeybindings(
 
   for (const action of OCTANT_KEYBINDING_ACTIONS) {
     if (bindings.has(action.id)) continue;
-    const chord = defaultChordFor(action, apple);
+    const chord = defaultChordFor(action, apple, desktopApp);
     if (chord === undefined) continue;
     const fallback = parseChord(chord, chordRulesFor(action));
     if (fallback.status === "ok") bindings.set(action.id, fallback.chord);

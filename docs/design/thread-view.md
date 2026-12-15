@@ -254,7 +254,8 @@ the attempt can be finished that way.
 A finished reply (completed, failed, interrupted or cancelled) ends with one
 action row, `TurnActions` in `apps/web/src/transcript/`, the same in Chat, Work
 and Code: Copy, Fork from here (where the thread can fork), Read aloud (only
-where speech is available), Regenerate (where the host supports it), and the
+where speech is available; a reply longer than one synthesis request, 4,096
+characters, is read in pieces, in order), Regenerate (where the host supports it), and the
 time at the right of the buttons, a clock time today and the date and time
 older, with the full date in its title. The buttons are 16px ghost icons in
 the meta ink on a 28px row. The row always holds its height, so showing it
@@ -1268,7 +1269,14 @@ every value. Whenever ⌘↩ is what sends, the other send moves to ⌘⇧↩
 and Code threads send one message the opposite way to While a turn runs
 (maintainer decisions, 2026-12-07). The other send is **Send the other way** in
 Settings › Keybindings; a chord the person records there is used as recorded
-under every value. Hints that name a chord follow the setting: the Work
+under every value. **Send and go to the next thread that needs you**
+(`Mod+Alt+Enter`, in a Chat, Work or Code thread's composer) sends the message
+as the send key would and, only once the host accepts it, opens the next waiting
+thread, in the order of the Jump to the next waiting thread chord
+([workspace](workspace.md#jump-to-the-next-waiting-thread)). The draft stays
+until the host accepts: a refused send leaves the person in the thread with the
+draft and the refusal shown, and with no other thread waiting the thread stays
+open. Hints that name a chord follow the setting: the Work
 composer's "Enter saves a Markdown artifact" line, and While a turn runs.
 
 **Markdown as you type** (Settings › Keybindings › Composer, on by default, kept

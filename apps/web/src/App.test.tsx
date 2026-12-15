@@ -47,6 +47,7 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
 import type { OctantHostBridge } from "./shell/hostBridge";
+import { openNextWaitingThread } from "./shell/nextWaitingNavigation";
 import { App } from "./App";
 import { RENDERER_OVERLAY_SELECTOR } from "./browser/rendererOverlaySelector";
 import { clearInteractionMarks, readInteractionMarks } from "./polling/interactionTrace";
@@ -55,6 +56,7 @@ import {
   filesCloseScope,
   registerFilesCloseEntry,
 } from "./code/filesCloseGuard";
+import { createCodeReadCursorStore } from "./code/codeControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";
@@ -6991,6 +6993,7 @@ describe("App", () => {
     const projectApi = projects({ ...projectBootstrap(), availability: [] });
     render(
       <App
+        codeClient={await projectConversationCodes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -7006,6 +7009,10 @@ describe("App", () => {
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep my unsent draft");
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
+    // A send can finish and ask to open the next waiting thread after Settings opens.
+    act(() => {
+      expect(openNextWaitingThread()).toBe(false);
+    });
     fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search settings" }), {
       key: "H",
       ctrlKey: true,
@@ -7038,6 +7045,9 @@ describe("App", () => {
       "Keep my unsent draft",
     );
     expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
+    act(() => {
+      expect(openNextWaitingThread()).toBe(true);
+    });
   });
 
   it.each(["command palette", "thread search", "menu-bar Start new agent"] as const)(
@@ -7162,6 +7172,8 @@ describe("App", () => {
     const shell = codeShellBootstrap();
     const key = `octant.code.project-destination.${projectId}`;
     localStorage.removeItem(key);
+    // A host seen for the first time reads as read; the thread moved after.
+    createCodeReadCursorStore().seedBaseline(0);
     try {
       render(
         <App
@@ -8834,7 +8846,13 @@ describe("App", () => {
     const directory = document.querySelector<HTMLElement>(".projects-directory");
     if (directory === null) throw new Error("Expected the Projects directory.");
     await user.click(within(directory).getByRole("button", { name: "Add Project" }));
-    await user.click(await screen.findByRole("button", { name: "Choose a folder" }));
+    // The creation dialog loads on demand after the directory opens.
+    const dialog = await screen.findByRole(
+      "dialog",
+      { name: "Create Project" },
+      { timeout: 5_000 },
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Choose a folder" }));
 
     await waitFor(() => expect(hostBridge.selectProjectRoot).toHaveBeenCalledWith("code"));
     expect(projectApi.executeProject).not.toHaveBeenCalled();

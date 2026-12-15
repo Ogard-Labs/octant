@@ -162,6 +162,7 @@
     "./shell": "./src/shell.ts",
     "./thread-draft": "./src/threadDraft.ts",
     "./thread-folders": "./src/threadFolders.ts",
+    "./thread-read-positions": "./src/threadReadPositions.ts",
     "./thread-dialogue": "./src/threadDialogue.ts",
     "./theme": "./src/theme.ts",
     "./user-profile": "./src/userProfile.ts",

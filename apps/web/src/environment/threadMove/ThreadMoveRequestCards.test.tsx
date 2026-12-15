@@ -7,7 +7,7 @@ import {
 } from "@octant/contracts/thread-move-requests";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ThreadMoveRequestCards } from "./ThreadMoveRequestCards";
 
 const THREAD: MovedThreadReference = {
@@ -31,6 +31,24 @@ function fakeClient(initial: unknown) {
 }
 
 describe("a thread's computer-link card", () => {
+  it("opens review without confirming a proposal and can keep the thread here", async () => {
+    const requestId = crypto.randomUUID();
+    const { client, answered } = fakeClient({
+      status: "read",
+      move: { requestId, name: "Studio", reason: "Run the build there." },
+    });
+    const review = vi.fn();
+    render(
+      <ThreadMoveRequestCards client={client} thread={THREAD} serverUrl="" onReviewMove={review} />,
+    );
+    expect(await screen.findByText("Move this thread to Studio?")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Review move" }));
+    expect(review).toHaveBeenCalledOnce();
+    expect(answered).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Keep here" }));
+    expect(answered).toEqual([{ kind: "dismiss-move", requestId, thread: THREAD }]);
+    expect(screen.queryByText("Move this thread to Studio?")).toBeNull();
+  });
   it("asks the person to link a computer in Settings, then to say which computer they linked, or to decline", async () => {
     const link = {
       requestId: "88888888-8888-4888-8888-888888888888",
@@ -49,7 +67,7 @@ describe("a thread's computer-link card", () => {
     expect(screen.getByText("Its tests need Linux.")).toBeTruthy();
     expect(
       screen.getByText(
-        "Link it with a hub join code in Settings › Remote access, then come back to say which computer it was. The agent says it is at 100.64.0.9. It suggests Auto.",
+        "In Settings › Remote access, pair the computer and review its link. Then confirm which computer you linked. The agent says it is at 100.64.0.9. It suggests Auto.",
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Decline" }));

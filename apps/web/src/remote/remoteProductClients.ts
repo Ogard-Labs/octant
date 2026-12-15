@@ -1,4 +1,8 @@
 import {
+  createThreadReadPositionClient,
+  type ThreadReadPositionClient,
+} from "@octant/client-runtime/thread-read-position-client";
+import {
   createDesktopPaneClient,
   type DesktopPaneClient,
 } from "@octant/client-runtime/desktop-pane-client";
@@ -61,6 +65,11 @@ import {
   createFolderBrowseClient,
   type FolderBrowseClient,
 } from "@octant/client-runtime/folder-browse-client";
+import { createGithubClient, type GithubClient } from "@octant/client-runtime/github-client";
+import {
+  createGithubCloneClient,
+  type GithubCloneClient,
+} from "@octant/client-runtime/github-clone-client";
 import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
 import {
   createProjectBrowserClient,
@@ -281,6 +290,8 @@ export interface RemoteProductClients {
   readonly imageResults?: ThreadImageResults;
   readonly videoResults?: ThreadVideoResults;
   readonly chat: ChatClient;
+  /** Carries this browser's reads to the host that keeps them for its person. */
+  readonly threadReadPositionClient?: ThreadReadPositionClient;
   readonly canvas: CanvasClient;
   readonly desktop?: DesktopPaneClient;
   readonly code: CodeClient;
@@ -306,6 +317,12 @@ export interface RemoteProductClients {
   readonly project: ProjectClient;
   /** The host's folders, for a new Project there; the host admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
+  /**
+   * The host's GitHub accounts and clone queue, for cloning repositories there;
+   * the host admits only its own person and runs the clones itself.
+   */
+  readonly github?: GithubClient;
+  readonly githubClone?: GithubCloneClient;
   readonly provider: ProviderClient;
   readonly workThread: WorkThreadClient;
   readonly workTurn: WorkTurnClient;
@@ -560,6 +577,7 @@ export function createRemoteProductClients(
     imageResults: createThreadImageResults(port),
     videoResults: createThreadVideoResults(port),
     chat: createChatClient(port),
+    threadReadPositionClient: createThreadReadPositionClient(port),
     // Reading a Canvas never grants a paired browser the host's export,
     // credential, editing or share-management authority.
     canvas: {
@@ -591,6 +609,8 @@ export function createRemoteProductClients(
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),
     folderBrowse: createFolderBrowseClient(port),
+    github: createGithubClient(port),
+    githubClone: createGithubCloneClient(port),
     provider: createProviderClient(port),
     workThread: createWorkThreadClient(port),
     workTurn: createWorkTurnClient(port),

@@ -91,6 +91,7 @@ export interface ManagedWorktreeGitPort {
   >;
   addWorktree(
     input: Readonly<{
+      personalMove?: true;
       repositoryRoot: string;
       targetPath: string;
       branchIntent: string;
@@ -369,6 +370,7 @@ type ManagedWorktreeDeferred = Readonly<{
 }>;
 
 export interface ManagedWorktreeCreationInput {
+  readonly personalMove?: true;
   readonly seed?: ChildWorktreeSnapshotData;
   readonly authenticatedWindowId: WindowId;
   readonly projectId: ProjectId;
@@ -569,6 +571,20 @@ export class ManagedWorktreeService {
     };
   }
 
+  // A previous activation may already own the target path and branch. A
+  // normal plan must refuse collisions, so reconcile the receipt first.
+  async resumePersonalMove(input: ManagedWorktreeCreationInput, signal: AbortSignal) {
+    const prior = await this.#resumeCreation(input, signal);
+    if (
+      prior?.status === "ready" &&
+      (prior.receipt.expectedHead !== input.startPoint ||
+        prior.receipt.source?.branch !== input.sourceBranch ||
+        prior.receipt.source.mode !== "local")
+    )
+      return { status: "refused", reason: "inventory-ambiguous" } as const;
+    return prior;
+  }
+
   async create(
     input: ManagedWorktreeCreationInput & Readonly<{ grantId: ManagedRootGrantId }>,
     signal: AbortSignal,
@@ -624,6 +640,7 @@ export class ManagedWorktreeService {
       const added = await forReceipt(receipt.receiptId, () =>
         this.#git.addWorktree(
           {
+            ...(input.personalMove ? { personalMove: true } : {}),
             repositoryRoot: fresh.state.repositoryRoot,
             targetPath: fresh.state.targetPath,
             branchIntent: input.branchIntent,
@@ -1578,7 +1595,7 @@ function isFilesystemRoot(path: string): boolean {
   return resolved === dirname(resolved);
 }
 
-function isInsidePath(candidate: string, ancestor: string): boolean {
+export function isInsidePath(candidate: string, ancestor: string): boolean {
   const rel = relative(resolve(ancestor), resolve(candidate));
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }

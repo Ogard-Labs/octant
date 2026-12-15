@@ -69,6 +69,7 @@ export type RoutesDependencies = {
     | "shellRoutes"
     | "themeRoutes"
     | "threadFolderRoutes"
+    | "threadReadPositionRoutes"
   > &
   Pick<ShipWiring, "shipRoutes"> &
   Pick<
@@ -302,6 +303,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     syncedArtifactRoutes,
     themeRoutes,
     threadFolderRoutes,
+    threadReadPositionRoutes,
     threadCheckpointRoutes,
     threadExportRoutes,
     threadHandOffRoutes,
@@ -488,6 +490,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["diagnostics"], handle: diagnosticsExportRoutes },
     { segments: ["threads"], handle: threadExportRoutes },
     { segments: ["threads"], handle: threadHandOffRoutes },
+    { segments: ["threads"], handle: threadReadPositionRoutes },
     { segments: ["computer-use"], handle: computerUseRoutes },
     { segments: ["extensions"], handle: extensionRoutes },
     {

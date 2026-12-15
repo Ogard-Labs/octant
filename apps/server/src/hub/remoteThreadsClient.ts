@@ -70,6 +70,8 @@ export type RemoteThreadsActResult =
 
 export interface RemoteThreadsPort {
   readonly members: () => ReadonlyArray<{ readonly memberId: HubMemberId; readonly name: string }>;
+  /** Bind an approval to this outgoing link locally, without sending anything. */
+  readonly captureLink: (memberId: HubMemberId) => () => boolean;
   /**
    * Whether a member answers a signed request now, asked through its peer
    * grant route. Any answer, a refusal included, counts; only a member that
@@ -106,7 +108,7 @@ export interface RemoteThreadsPort {
 }
 
 export interface RemoteThreadsClientOptions {
-  readonly senders: Pick<HubMemberSenders, "target" | "listFullMembers">;
+  readonly senders: Pick<HubMemberSenders, "target" | "listFullMembers" | "awaitingLink">;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
   readonly now: () => number;
@@ -127,7 +129,7 @@ export type RemoteThreadsGrantResult =
     };
 
 type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
-  | { readonly status: "ok"; readonly body: string }
+  | { readonly status: "ok"; readonly body: string; readonly used: (() => void) | undefined }
   | {
       readonly status: "refused";
       readonly kind: TTransport | "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
@@ -166,7 +168,12 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
     const identity = options.identity();
     const sent = await sendHubLinkRequest({
       transport: options.transport,
-      target: { origin, pin: listenerPinFromDigest(resolved.member.listenerPin) },
+      target: {
+        origin,
+        pin: listenerPinFromDigest(resolved.member.listenerPin),
+        ...(resolved.routes ? { routes: resolved.routes } : {}),
+        ...(resolved.current ? { current: resolved.current } : {}),
+      },
       signHostPayload: identity.signing.signHostPayload,
       senderMemberId: String(resolved.self),
       recipientMemberId: String(resolved.member.memberId),
@@ -197,7 +204,13 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       return { status: "refused", kind: "unavailable" };
     }
     try {
-      return { status: "ok", body: await sent.response.text() };
+      const response = await sent.response.text();
+      if (resolved.current?.() === false) {
+        // An action may already have reached its destination. Retain the
+        // caller's reservation and never return data under an old grant.
+        return { status: "refused", kind: "unavailable" };
+      }
+      return { status: "ok", body: response, used: resolved.used };
     } catch {
       return { status: "refused", kind: onTransportFailure };
     }
@@ -205,6 +218,16 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
 
   return {
     members: () => options.senders.listFullMembers(),
+    captureLink: (memberId) => {
+      const target = options.senders.target(String(memberId));
+      if (target.status === "refused") return () => false;
+      if (target.current !== undefined) return target.current;
+      // An older membership cannot supply approval for a new direct link.
+      return () => {
+        const live = options.senders.target(String(memberId));
+        return live.status !== "refused" && live.current === undefined;
+      };
+    },
     reachable: async (memberId) => {
       const sent = await send(memberId, PEER_THREADS_ROUTES.grant, {}, "unreachable");
       return sent.status === "ok" || sent.kind !== "unreachable";
@@ -220,6 +243,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
           return parsed !== undefined && String(parsed.memberId) === String(memberId);
         });
         if (!allMatch) return { status: "refused", kind: "unavailable" };
+        sent.used?.();
         return { status: "listed", response };
       } catch {
         return { status: "refused", kind: "unavailable" };
@@ -251,6 +275,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         if (response.reference !== expectedRef) {
           return { status: "refused", kind: "unavailable" };
         }
+        sent.used?.();
         return { status: "read", response };
       } catch {
         return { status: "refused", kind: "unavailable" };
@@ -274,12 +299,18 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return { status: "refused", kind: sent.timedOut === true ? "no-answer" : sent.kind };
       }
       try {
-        return { status: "acted", response: decodePeerThreadActResponse(JSON.parse(sent.body)) };
+        const response = decodePeerThreadActResponse(JSON.parse(sent.body));
+        if (!response.isError) sent.used?.();
+        return { status: "acted", response };
       } catch {
         return { status: "refused", kind: "unavailable" };
       }
     },
     state: async (memberId, projectId, threadId, callOptions) => {
+      // Keep a pre-upgrade wait or assignment pending without dialing an old
+      // address. An explicit revocation still ends the wait.
+      if (options.senders.awaitingLink?.(memberId))
+        return { status: "refused", kind: "unavailable" };
       const sent = await send(
         memberId,
         PEER_THREADS_ROUTES.state,
@@ -290,6 +321,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       if (sent.status === "refused") return sent;
       try {
         const response = decodePeerThreadStateResponse(JSON.parse(sent.body));
+        sent.used?.();
         return { status: "state", response };
       } catch {
         return { status: "refused", kind: "unavailable" };

@@ -33,9 +33,16 @@ Core built foundation:
   Android emulator panes, Canvas and self-hosted public links, Home custom
   widgets, rendered file previews and clickable citations, and Navigator as the
   lead bot.
-- **One-person linked machines and companion mobile** — private LAN/Tailscale
-  HTTPS pairing, full paired-browser remote client and host administration, and
-  a companion-focused Expo iOS/Android app.
+- **[Direct computer links](design/hub-and-spokes.md#direct-computer-links)**
+  — pair each computer independently over private HTTPS. Choose where new
+  Code drafts run and approve worker access, shared services and
+  [pull request access](design/pull-requests.md#sharing-a-pull-request-between-personal-computers)
+  separately. Paired browsers support host administration. The iOS and
+  Android apps are companion clients.
+- **[Move a thread](design/hub-and-spokes.md#moving-a-personal-conversation)**
+  — take an idle Chat, Work or Code thread to another of your own approved
+  computers. The source stays read-only after release. Prepare several
+  moves before shutting down or send a separate Git handover.
 
 ## Planned tracks (in Linear)
 
@@ -46,9 +53,6 @@ Active planned and remaining tracks live in Linear:
   ([Bots](design/bots.md)).
 - **One kind of thread** — complete the remaining unification of the thread
   start and project-grouping experience on top of No-project scratch folders.
-- **Linked-machine simplification** — streamline multi-computer code and UI
-  around the one-person linked-machine model
-  ([Hub and spokes](design/hub-and-spokes.md)).
 - **Plugin extraction** — move remaining separable host features behind typed
   plugin seams per
   [Plugin boundaries](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
@@ -67,7 +71,7 @@ change:
 - **Octant-operated cloud accounts, hosted relays, push gateways, or
   telemetry** — Octant stays local-first and privacy-preserving by default;
   remote reach uses LAN, Tailscale, SSH, and self-hosted infrastructure.
-- **Multi-member hub delegation, cross-member thread moving, visitor-link
+- **Delegation or thread moves through group membership, visitor-link
   comment posting into threads, roster trust migration, boot-without-login Mac
   daemons, and enterprise org-SSO relays for child CLIs** — retired in favor of
   a simpler one-person linked-machine model.

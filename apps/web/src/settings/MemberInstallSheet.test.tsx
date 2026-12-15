@@ -70,6 +70,20 @@ function setup(answers: (command: MemberInstallCommand) => MemberInstallResult) 
 }
 
 describe("Make this an Octant computer", () => {
+  it("states that a standalone installation needs separate pairing and never asks for a join", async () => {
+    const { user, memberInstall } = setup((command) =>
+      command.kind === "prepare-member-install"
+        ? { kind: "member-install-plan", plan: { ...PLAN, joins: { kind: "direct" } } }
+        : {
+            kind: "member-install-progress",
+            progress: progress("installed", [{ step: "identify", state: "succeeded" }]),
+          },
+    );
+    await user.click(await screen.findByRole("button", { name: "Install and verify" }));
+    expect(await screen.findByText(/Pair directly/i)).toBeVisible();
+    expect(screen.queryByText(/your hub/i)).toBeNull();
+    expect(memberInstall).toHaveBeenCalledTimes(2);
+  });
   it("states what Octant read and will do before anything runs, then shows each step's outcome", async () => {
     const running = progress("running", [
       { step: "copy", state: "running" },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { threadRowState } from "./threadRowState";
+import { threadRowState, threadRowTime } from "./threadRowState";
 
 const now = Date.parse("2026-07-19T11:00:00.000Z");
 const row = { activity: "idle" as const, unread: false, woke: false, now };
@@ -114,5 +114,30 @@ describe("a sidebar row's accessible name", () => {
         limited: {},
       }).label,
     ).toBe("Needs attention, Permission, 1 minute, Limited, Ready for review");
+  });
+});
+
+describe("a sidebar row whose latest turn failed", () => {
+  it("reads Failed with its mark, and names it Turn failed", () => {
+    const { state, label } = threadRowState({ ...row, failed: true });
+    expect(state).toMatchObject({ status: "failed", text: "Failed", word: "Failed" });
+    expect(state).toMatchObject({ tone: "negative", glyph: "x-circle" });
+    expect(label).toBe("Turn failed");
+  });
+
+  it("reads Working while a later turn runs, and Limited while a limit holds it", () => {
+    expect(threadRowState({ ...row, failed: true, activity: "working" }).state?.status).toBe(
+      "working",
+    );
+    expect(threadRowState({ ...row, failed: true, limited: {} }).state?.status).toBe("limited");
+  });
+
+  it("keeps the row's plain age beside Failed, as Ready does, so the row still says when it moved", () => {
+    const { state } = threadRowState({ ...row, failed: true });
+    expect(threadRowTime(state, { label: "3h" }, true)).toEqual({ label: "3h" });
+  });
+
+  it("says nothing of the failure on a thread that rests", () => {
+    expect(threadRowState({ ...row, failed: true, shelf: "completed" })).toEqual({});
   });
 });

@@ -1,4 +1,5 @@
-import { decodeTodoListView } from "@octant/contracts/todos";
+import { createTodoClient } from "@octant/client-runtime/todo-client";
+import { decodeTodoListView, decodeTodoCommand } from "@octant/contracts/todos";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useTodoList } from "./useTodoList";
@@ -33,6 +34,63 @@ describe("a list on another computer", () => {
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(previous));
     unmount();
   });
+  it("keeps a stale list offline and clears it when the host refuses access", async () => {
+    const client = createTodoClient({
+      baseUrl: "http://127.0.0.1",
+      windowCapability: "window",
+      fetch: vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(Response.json(view))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(
+          Response.json(
+            { kind: "todo-refused", reason: "unauthorized", message: "Pair again." },
+            { status: 403 },
+          ),
+        ),
+    });
+    const { result, rerender } = renderHook(
+      (revision: number) => useTodoList(client, revision, { key: "studio" }),
+      { initialProps: 0 },
+    );
+    await waitFor(() => expect(result.current.read).toEqual({ status: "ready", view }));
+    rerender(1);
+    await waitFor(() => expect(result.current.read).toMatchObject({ status: "failed", view }));
+    rerender(2);
+    await waitFor(() => expect(result.current.read).not.toHaveProperty("view"));
+    expect(result.current.read.status).toBe("failed");
+  });
+
+  it("discards a pending edit response when the same list's direct pairing is lost", async () => {
+    const changed = Promise.withResolvers<typeof view>();
+    const client = { read: vi.fn(async () => view), change: vi.fn(() => changed.promise) };
+    const { result, rerender } = renderHook(
+      (connected: boolean) =>
+        useTodoList(
+          connected ? client : undefined,
+          undefined,
+          connected
+            ? { key: "studio" }
+            : { key: "studio", unreachable: "Pair again.", unpaired: true },
+        ),
+      { initialProps: true },
+    );
+    await waitFor(() => expect(result.current.read.status).toBe("ready"));
+    const pending = result.current.change(
+      decodeTodoCommand({
+        kind: "add-todo",
+        todoId: "11111111-1111-4111-8111-111111111111",
+        title: "Mine",
+      }),
+    );
+    rerender(false);
+    await act(async () => {
+      changed.resolve(view);
+      await pending;
+    });
+    expect(result.current.read).toEqual({ status: "failed", message: "Pair again." });
+  });
+
   it("keeps the new list when an old host answers after a switch", async () => {
     const other = decodeTodoListView({
       kind: "todo-list",
@@ -61,5 +119,33 @@ describe("a list on another computer", () => {
       resolveOld?.(view);
     });
     expect(result.current.read).toEqual({ status: "ready", view: other });
+  });
+
+  it("refuses a delayed thread link captured before the pairing was removed", async () => {
+    const client = { read: vi.fn(async () => view), change: vi.fn(async () => view) };
+    const { result, rerender } = renderHook(
+      (paired: boolean) =>
+        useTodoList(
+          paired ? client : undefined,
+          undefined,
+          paired
+            ? { key: "studio" }
+            : { key: "studio", unreachable: "Pair again.", unpaired: true },
+        ),
+      { initialProps: true },
+    );
+    await waitFor(() => expect(result.current.read.status).toBe("ready"));
+    const linkFromEarlier = result.current.change;
+    rerender(false);
+    const outcome = await linkFromEarlier(
+      decodeTodoCommand({
+        kind: "link-todo-thread",
+        todoId: "11111111-1111-4111-8111-111111111111",
+        thread: { hostId: view.hostId, threadId: "thread-1", mode: "code" },
+      }),
+    );
+    expect(outcome.status).toBe("failed");
+    expect(client.change).not.toHaveBeenCalled();
+    expect(result.current.read).not.toHaveProperty("view");
   });
 });

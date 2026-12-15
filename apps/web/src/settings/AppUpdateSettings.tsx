@@ -22,6 +22,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import type {
   AppUpdateInstallOutcome,
+  ClientUpdateBridge,
   BundledWhatsNew,
   OctantHostBridge,
 } from "../shell/hostBridge";
@@ -70,8 +71,12 @@ export interface AppUpdateSettingsProps {
  * deciding whether to leave automatic checks on is the person who should be
  * able to read it.
  */
-export function AppUpdateSettings(props: AppUpdateSettingsProps) {
-  const bridge = props.hostBridge;
+export function AppUpdateSettings(
+  input: AppUpdateSettingsProps | { readonly pairedClient: ClientUpdateBridge },
+) {
+  const props = "pairedClient" in input ? undefined : input;
+  const bridge = props?.hostBridge;
+  const updater = "pairedClient" in input ? input.pairedClient : bridge;
   const localPreferences = bridge?.appUpdatePreferenceScope === "local";
   // Nightly's own host keeps its preferences on that host, but it is
   // still Nightly: it follows Nightly's ring and never offers to install itself.
@@ -87,22 +92,22 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
   const [fleetOpen, setFleetOpen] = useState(false);
 
   useEffect(() => {
-    if (bridge?.subscribeAppUpdateState === undefined) return;
-    return bridge.subscribeAppUpdateState(setState);
-  }, [bridge]);
+    if (updater?.subscribeAppUpdateState === undefined) return;
+    return updater.subscribeAppUpdateState(setState);
+  }, [updater]);
 
   // Narrowed once, so the rest of this reads without asserting a bridge method
   // is there. A client without them is a remote client, served by a host it
   // does not update.
-  const check = bridge?.checkForAppUpdate;
-  const download = bridge?.downloadAppUpdate;
-  const subscribeAppUpdateState = bridge?.subscribeAppUpdateState;
-  const install = bridge?.installAppUpdate;
-  const setAutomatic = bridge?.setAutomaticAppUpdateChecks;
-  const setRing = bridge?.setAppUpdateRing;
+  const check = updater?.checkForAppUpdate;
+  const download = updater?.downloadAppUpdate;
+  const subscribeAppUpdateState = updater?.subscribeAppUpdateState;
+  const install = updater?.installAppUpdate;
+  const setAutomatic = updater?.setAutomaticAppUpdateChecks;
+  const setRing = updater?.setAppUpdateRing;
   const readWhatsNew = bridge?.readBundledWhatsNew;
   const acknowledgeWhatsNew = bridge?.acknowledgeWhatsNew;
-  const fleet = props.fleetUpdate;
+  const fleet = props?.fleetUpdate;
   const fleetSources = useMemo<FleetUpdateSources | undefined>(
     () =>
       fleet === undefined
@@ -130,7 +135,7 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
       <>
         <SettingRow
           description="This is not the desktop app, so it does not update itself."
-          focused={props.focused ?? false}
+          focused={props?.focused ?? false}
           label="Version"
           scope="app"
           settingId="app-updates"
@@ -183,7 +188,7 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
   const allowedRings = state?.allowedRings;
   const offersRingChoice =
     state !== undefined && !nightly && (allowedRings === undefined || allowedRings.length > 1);
-  const channel = effectiveChannel(chosenChannel ?? props.updateChannel, state?.ring);
+  const channel = effectiveChannel(chosenChannel ?? props?.updateChannel, state?.ring);
   const offeredNotes =
     status === "available" && state?.available?.notes !== undefined && state.available.notes !== ""
       ? state.available.notes
@@ -219,7 +224,7 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
             {status === "up-to-date" ? " · Up to date" : null}
           </>
         }
-        focused={props.focused ?? false}
+        focused={props?.focused ?? false}
         label="Version"
         scope="app"
         settingId="app-updates"
@@ -314,7 +319,7 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
               : "Stable is the released build; switching takes effect at the next check."
           }
           more={
-            allowedRings === undefined || allowedRings.includes("candidate")
+            props && (allowedRings === undefined || allowedRings.includes("candidate"))
               ? "Nightly adds Octant Nightly, a separate app with what is being built now. Switching takes effect at the next check, and going back to Stable waits for a stable release newer than this one."
               : undefined
           }
@@ -331,7 +336,7 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
               // preview ring is read only by the Octant Nightly installer.
               const ring: AppReleaseRing = selected === "stable" ? "stable" : "candidate";
               setChosenChannel(selected);
-              props.onUpdateChannelChange(selected, ring);
+              props?.onUpdateChannelChange(selected, ring);
               if (setRing !== undefined) void run(() => setRing(ring));
             }}
             value={[channel]}
@@ -342,7 +347,7 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
             {allowedRings?.includes("candidate") !== false ? (
               <OctantToggleGroupItem value="preview">Preview</OctantToggleGroupItem>
             ) : null}
-            {allowedRings?.includes("candidate") !== false ? (
+            {props && allowedRings?.includes("candidate") !== false ? (
               <OctantToggleGroupItem value="nightly">Nightly</OctantToggleGroupItem>
             ) : null}
           </OctantToggleGroup>
@@ -365,10 +370,12 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
         settingId="app-update-automatic-checks"
       >
         <OctantSwitch
-          checked={localPreferences ? (state?.automaticChecks ?? false) : props.automaticChecks}
+          checked={
+            !props || localPreferences ? (state?.automaticChecks ?? false) : props.automaticChecks
+          }
           label="Check for updates automatically"
           onCheckedChange={(checked) => {
-            if (!localPreferences) props.onAutomaticChecksChange(checked);
+            if (!localPreferences) props?.onAutomaticChecksChange(checked);
             if (setAutomatic !== undefined) void run(() => setAutomatic(checked));
           }}
         />

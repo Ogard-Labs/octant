@@ -22,6 +22,7 @@ import {
   isSelf,
   publicCopyTargets,
   servingRosterMembers,
+  localPublicHost,
   type OwnPublicServices,
 } from "./publicStandIn";
 import type { HubTransport } from "./pinnedHubTransport";
@@ -46,7 +47,9 @@ export function spokeWebhookHubPort(
 ): SpokeWebhookHubPort {
   const targets = () => publicCopyTargets(deps.state.load().link, deps.standbyGranted());
   const toMember = async (memberId: string, path: string, body: unknown) => {
-    const link = deps.state.load().link;
+    const state = deps.state.load();
+    if (state.publicEntrance?.localHostId) return undefined;
+    const link = state.link;
     // Any named standby is reachable, so one the person withdrew can be sent
     // an empty list; the service sends endpoints only to `targets`.
     const target = publicCopyTargets(link, true).find((entry) => entry.memberId === memberId);
@@ -67,8 +70,20 @@ export function spokeWebhookHubPort(
     return answer.status === "answered" && answer.response.ok ? answer.response : undefined;
   };
   return {
-    targets: () => targets().map(({ memberId, fingerprint }) => ({ memberId, fingerprint })),
-    named: () => publicCopyTargets(deps.state.load().link, true).map((entry) => entry.memberId),
+    targets: () => {
+      const state = deps.state.load();
+      const local = localPublicHost(state, deps.identity);
+      if (state.publicEntrance?.localHostId && !local) return [];
+      return local
+        ? [{ memberId: local, fingerprint: deps.identity().signing.hostKeyFingerprint }]
+        : targets().map(({ memberId, fingerprint }) => ({ memberId, fingerprint }));
+    },
+    named: () => {
+      const state = deps.state.load();
+      const local = localPublicHost(state, deps.identity);
+      if (state.publicEntrance?.localHostId && !local) return [];
+      return local ? [local] : publicCopyTargets(state.link, true).map((entry) => entry.memberId);
+    },
     copyEpoch: () => copyEpoch(deps.state.load().link),
     sealingKey: async (memberId): Promise<HubSealingKey | undefined> => {
       const own = deps.own?.();

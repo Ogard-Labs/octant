@@ -35,6 +35,14 @@ function handoff(path: string, method = "GET", body?: unknown) {
 }
 
 describe("authenticated product route dispatch", () => {
+  it("classifies a read position move as the person's own attention and nothing else on that path", () => {
+    const url = "https://octant.example/api/threads/read-positions";
+    expect(classifyProductAction(new Request(url, { method: "POST" }))).toBe(
+      "thread.read-position.move",
+    );
+    expect(classifyProductAction(new Request(url))).toBeUndefined();
+  });
+
   it("classifies the complete authenticated route prefixes", () => {
     expect(
       classifyProductAction(new Request("https://octant.example/api/agent-profiles/profile-id")),
@@ -302,6 +310,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/agent-runs/parent-summary", "GET"],
       ["/api/agent-runs/cancel", "POST"],
       ["/api/agent-runs/observed/stop", "POST"],
+      ["/api/agent-runs/steer", "POST"],
+      ["/api/agent-runs/observed/message", "POST"],
+      ["/api/speech/synthesis", "POST"],
       ["/api/terminal-sessions/list", "POST"],
       ["/api/terminal-sessions/history", "POST"],
       ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
@@ -368,6 +379,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/agent-runs/parent-summary", "GET"],
       ["/api/agent-runs/cancel", "POST"],
       ["/api/agent-runs/observed/stop", "POST"],
+      ["/api/agent-runs/steer", "POST"],
+      ["/api/agent-runs/observed/message", "POST"],
+      ["/api/speech/synthesis", "POST"],
       ["/api/terminal-sessions/list", "POST"],
       ["/api/terminal-sessions/history", "POST"],
       ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
@@ -415,6 +429,9 @@ describe("authenticated product route dispatch", () => {
         ["/api/agent-runs/parent-summary", "GET"],
         ["/api/agent-runs/cancel", "POST"],
         ["/api/agent-runs/observed/stop", "POST"],
+        ["/api/agent-runs/steer", "POST"],
+        ["/api/agent-runs/observed/message", "POST"],
+        ["/api/speech/synthesis", "POST"],
         ["/api/terminal-sessions/list", "POST"],
         ["/api/terminal-sessions/history", "POST"],
         ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],

@@ -141,7 +141,9 @@ describe("the coordinator's Workers panel", () => {
     const trigger = screen.getByRole("button", { name: "Coordinator" });
     await user.click(trigger);
     await user.click(await screen.findByRole("menuitem", { name: "Playbooks" }));
-    const dialog = await screen.findByRole("dialog", { name: "Playbooks" });
+    // The dialog loads on first open; on a loaded Mac that import took longer
+    // than findByRole's default second (2026-12-14).
+    const dialog = await screen.findByRole("dialog", { name: "Playbooks" }, { timeout: 10_000 });
     await user.click(within(dialog).getByRole("button", { name: "Close playbooks" }));
     expect(screen.queryByRole("dialog", { name: "Playbooks" })).toBeNull();
     await waitFor(() => expect(trigger).toHaveFocus());

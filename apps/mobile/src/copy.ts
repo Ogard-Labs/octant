@@ -121,6 +121,8 @@ export const MOBILE_COPY = {
   queueRemove: "Remove from queue",
   queueKeepsThreadModel:
     "The model you chose goes with a message sent after this turn. Send it when the turn ends.",
+  readAloud: "Read aloud",
+  readAloudStop: "Stop reading",
   queueEdit: "Edit",
   queueSave: "Save",
   queueCancelEdit: "Cancel",
@@ -140,6 +142,11 @@ export const MOBILE_COPY = {
   subagentsLiveTasks: (count: number): string =>
     `${count} background ${count === 1 ? "task" : "tasks"}`,
   subagentsBackgroundTasks: "Background tasks",
+  subagentNotePlaceholder: "Note for this subagent",
+  subagentNoteSend: "Send note",
+  subagentNoteSent: "Sent. The subagent reads it at its next step.",
+  subagentNoteTooLong: (over: number): string =>
+    `The note is ${over} ${over === 1 ? "character" : "characters"} over the limit.`,
   subagentLatest: "Latest",
   subagentReply: "Reply",
   subagentStop: "Stop",
@@ -237,6 +244,10 @@ export const MOBILE_COPY = {
   usageNoAccounts: "No provider accounts are set up on this computer.",
   usageLimitReached: "Limit reached",
   usageOld: "From the last successful read",
+  usageWidgetSection: "Home Screen widget",
+  usageWidgetSwitch: "Show usage in the Home Screen widget",
+  usageWidgetHint:
+    "The widget shows each account's provider and the name you gave it, never an email address. It updates when you open Octant.",
   todosNew: "Add a to-do",
   todosOpen: "Open",
   todosDone: "Done",

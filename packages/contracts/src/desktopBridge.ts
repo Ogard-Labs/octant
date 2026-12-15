@@ -90,6 +90,17 @@ export interface ProviderApiKeySummary {
 export type ProjectRootPickerResult =
   | Readonly<{ kind: "cancelled" }>
   | Readonly<{ kind: "selected"; receiptId: string; displayName: string }>;
+/**
+ * Several folders from one native sheet, each with its own receipt. Folders the
+ * host would not bind are named in `unavailable`; the rest still go ahead.
+ */
+export type ProjectRootsPickerResult =
+  | Readonly<{ kind: "cancelled" }>
+  | Readonly<{
+      kind: "selected-several";
+      folders: ReadonlyArray<Readonly<{ receiptId: string; displayName: string }>>;
+      unavailable: ReadonlyArray<string>;
+    }>;
 export type LocalPluginFolderPickerResult =
   | Readonly<{ kind: "cancelled" }>
   | Readonly<{ kind: "selected"; receiptId: string; displayName: string }>;
@@ -588,6 +599,11 @@ export interface RemoteCredentialOperationReceipt {
 export interface PairedComputer {
   readonly origin: string;
   readonly displayName: string;
+  /** Private routes learned from this computer, in this desktop's dial order. */
+  readonly routeOrder?: ReadonlyArray<string>;
+  readonly manualRouteOrder?: boolean;
+  /** Direct paths that failed on the last connection attempt. */
+  readonly offlineRoutes?: ReadonlyArray<string>;
   /**
    * This app's own choice to reach that computer through its hub when away,
    * off until the person turns it on, and whether the computer has told this

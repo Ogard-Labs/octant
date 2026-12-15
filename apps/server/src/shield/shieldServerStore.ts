@@ -769,7 +769,14 @@ export class ShieldServerStore {
     if (eventName === SHIELD_SERVERS_EVENT_NAMES.memberInstallStepRecorded) {
       const step = decodeMemberInstallStepRecordedPayload(payload);
       const requested = this.#installRequests.get(String(step.installId));
-      if (requested === undefined || step.step !== "join" || step.outcome !== "succeeded") return;
+      if (!requested || requested.serverId !== step.serverId || step.outcome !== "succeeded")
+        return;
+      if (
+        requested.joins === "direct"
+          ? step.step !== "identify" || !step.direct || step.memberId !== undefined
+          : step.step !== "join" || step.direct !== undefined
+      )
+        return;
       this.#installRequests.delete(String(step.installId));
       this.#members.set(String(requested.serverId), {
         serverId: requested.serverId,
@@ -778,6 +785,7 @@ export class ShieldServerStore {
         listenAddress: requested.listenAddress,
         listenPort: requested.listenPort,
         ...(step.memberId === undefined ? {} : { memberId: step.memberId }),
+        ...(step.direct ? { direct: step.direct } : {}),
       });
       return;
     }

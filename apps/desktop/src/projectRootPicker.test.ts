@@ -271,6 +271,76 @@ describe("createProjectRootPicker", () => {
     },
   );
 
+  it("binds each of several chosen folders on its own and names the ones the host refuses", async () => {
+    const secondReceipt = "S".repeat(43);
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ receiptId, projectType: "code", expiresAt: 61_000 }, { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { category: "unavailable", message: "The selected Project root is unavailable." },
+          { status: 400 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { receiptId: secondReceipt, projectType: "code", expiresAt: 61_000 },
+          { status: 201 },
+        ),
+      );
+    const dialog = {
+      showOpenDialog: vi.fn().mockResolvedValue({
+        canceled: false,
+        filePaths: ["/private/repos/api", "/private/repos/locked", "/private/repos/web"],
+      }),
+    };
+    const { picker } = setup({ fetch, dialog });
+
+    const result = await picker({ sender }, "code", "several");
+
+    expect(dialog.showOpenDialog).toHaveBeenCalledWith(ownedWindow, {
+      properties: ["openDirectory", "multiSelections", "dontAddToRecent"],
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(result).toEqual({
+      kind: "selected-several",
+      folders: [
+        { receiptId, displayName: "api" },
+        { receiptId: secondReceipt, displayName: "web" },
+      ],
+      unavailable: ["locked"],
+    });
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("/private");
+  });
+
+  it("refuses more folders than one sheet may bind before asking the host for any", async () => {
+    const { fetch, picker } = setup({
+      dialog: {
+        showOpenDialog: vi.fn().mockResolvedValue({
+          canceled: false,
+          filePaths: Array.from({ length: 65 }, (_, index) => `/private/repos/r${index}`),
+        }),
+      },
+    });
+
+    await expect(picker({ sender }, "code", "several")).rejects.toMatchObject({
+      message: "Choose at most 64 folders at a time.",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a selection count it does not know before any dialog opens", async () => {
+    const { dialog, picker } = setup();
+
+    await expect(picker({ sender }, "code", "all")).rejects.toMatchObject({
+      message: "Octant rejected an invalid Project root request.",
+    });
+    expect(dialog.showOpenDialog).not.toHaveBeenCalled();
+  });
+
   it("returns a frozen cancellation without contacting the server", async () => {
     const { fetch, picker } = setup({
       dialog: { showOpenDialog: vi.fn().mockResolvedValue({ canceled: true, filePaths: [] }) },

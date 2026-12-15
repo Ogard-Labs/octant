@@ -1,5 +1,6 @@
 import type {
   GithubCloneOperation,
+  GithubCloneProgress,
   GithubConnectedProfile,
   GithubProfileRef,
   GithubRepositoryRow,
@@ -33,17 +34,73 @@ export interface MobileRepositoryReference {
 export type MobileCloneRunStatus =
   | { readonly kind: "queued" }
   | { readonly kind: "running"; readonly progressMessage?: string }
-  | { readonly kind: "creating-project"; readonly receiptId: string }
-  | { readonly kind: "completed" }
-  | { readonly kind: "project-failed"; readonly receiptId: string; readonly message: string }
+  | { readonly kind: "completed"; readonly addedProject: boolean }
+  | { readonly kind: "cloned-without-project" }
   | { readonly kind: "failed"; readonly message: string }
   | { readonly kind: "cancelled" };
 
 export interface MobileCloneRunEntry {
-  readonly item: MobileCloneQueueItem;
   readonly operation: GithubCloneOperation;
   readonly status: MobileCloneRunStatus;
 }
+
+/**
+ * The clones a computer still holds for an earlier batch, so reopening the
+ * screen shows that batch again. A request never confirmed is left out.
+ */
+export function mobileClonesInFlight(
+  operations: ReadonlyArray<{
+    readonly operation: GithubCloneOperation;
+    readonly progress?: GithubCloneProgress | undefined;
+  }>,
+): ReadonlyArray<MobileCloneRunEntry> {
+  return operations
+    .filter((entry) => IN_FLIGHT_STATES.has(entry.operation.state))
+    .map((entry) => ({
+      operation: entry.operation,
+      status: mobileCloneStatusOf(entry.operation, entry.progress),
+    }));
+}
+
+/**
+ * Where a batch stands when its confirm came back refused, unreadable, or not
+ * at all. The computer may still have queued part of it: it starts what it
+ * queued before a journal write failed, and a lost answer hides a batch it
+ * took whole. A repository the computer took is followed from its record; one
+ * still waiting for confirmation, or missing, fails with `message`. Without
+ * the computer's list (`undefined`), every queued entry fails.
+ */
+export function settleUnansweredMobileBatch(
+  entries: ReadonlyArray<MobileCloneRunEntry>,
+  onComputer:
+    | ReadonlyArray<{
+        readonly operation: GithubCloneOperation;
+        readonly progress?: GithubCloneProgress | undefined;
+      }>
+    | undefined,
+  message: string,
+): ReadonlyArray<MobileCloneRunEntry> {
+  const byId = new Map(onComputer?.map((entry) => [entry.operation.requestId, entry]));
+  return entries.map((entry): MobileCloneRunEntry => {
+    if (entry.status.kind !== "queued") return entry;
+    const taken = byId.get(entry.operation.requestId);
+    if (taken === undefined || taken.operation.state === "awaiting-confirmation") {
+      return { ...entry, status: { kind: "failed", message } };
+    }
+    return {
+      operation: taken.operation,
+      status: mobileCloneStatusOf(taken.operation, taken.progress),
+    };
+  });
+}
+
+const IN_FLIGHT_STATES: ReadonlySet<GithubCloneOperation["state"]> = new Set([
+  "queued",
+  "reserved",
+  "cloning",
+  "verifying",
+  "attaching",
+]);
 
 export function mobileRepoKey(row: Pick<GithubRepositoryRow, "host" | "nodeId">): string {
   return `${(row.host ?? "github.com").toLowerCase()}|${row.nodeId}`;
@@ -173,25 +230,68 @@ export function parseMobileRepoReference(
   return undefined;
 }
 
-export function formatMobileCloneStatus(
-  status: MobileCloneRunStatus,
-  addAsCodeProjects: boolean,
-): string {
+export function formatMobileCloneStatus(status: MobileCloneRunStatus): string {
   switch (status.kind) {
     case "queued":
       return "Queued";
     case "running":
       return status.progressMessage ?? "Cloning…";
-    case "creating-project":
-      return "Adding Code Project…";
     case "completed":
-      return addAsCodeProjects ? "Added as Code Project" : "Cloned to disk";
-    case "project-failed":
-      return `Cloned · ${status.message}`;
+      return status.addedProject ? "Added as Code Project" : "Cloned to disk";
+    case "cloned-without-project":
+      return "Cloned · not added as a Project";
     case "failed":
       return status.message;
     case "cancelled":
       return "Cancelled";
+  }
+}
+
+const PROGRESS_LABELS: Readonly<Record<GithubCloneProgress["phase"], string>> = {
+  cloning: "Cloning",
+  verifying: "Verifying",
+  attaching: "Attaching",
+};
+
+/**
+ * Where one repository of a batch the computer runs stands, from that
+ * computer's own record. The phone only reads it: the computer clones and
+ * makes the Projects whether or not this screen is still open.
+ */
+export function mobileCloneStatusOf(
+  operation: GithubCloneOperation,
+  progress: GithubCloneProgress | undefined,
+): MobileCloneRunStatus {
+  switch (operation.state) {
+    case "awaiting-confirmation":
+    case "queued":
+      return { kind: "queued" };
+    case "reserved":
+    case "cloning":
+    case "verifying":
+    case "attaching":
+      return progress === undefined
+        ? { kind: "running" }
+        : {
+            kind: "running",
+            progressMessage: `${PROGRESS_LABELS[progress.phase]}…${
+              progress.message === undefined ? "" : ` ${progress.message}`
+            }`,
+          };
+    case "completed":
+      if (operation.projectId !== undefined) return { kind: "completed", addedProject: true };
+      return operation.bindingIssued === true
+        ? { kind: "cloned-without-project" }
+        : { kind: "completed", addedProject: false };
+    case "cancelled":
+      return { kind: "cancelled" };
+    case "failed":
+      return {
+        kind: "failed",
+        message: operation.failure?.remediation ?? "The clone did not complete.",
+      };
+    case "recovery-required":
+      return { kind: "failed", message: "This clone needs attention on the computer." };
   }
 }
 

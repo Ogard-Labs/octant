@@ -29,6 +29,8 @@ import {
 } from "../agentRun/authorizeAgentRunCreation";
 import { DurableBindingReceiptStore } from "../bindingReceiptStore";
 import { MachineChangeFeed } from "../machineChangeFeed";
+import { readThreadIdModes } from "../persistence/threadIdentity";
+import { ThreadReadPositionService } from "../threadReads/threadReadPositionService";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { CodeOperationApprovalStore } from "../code/codeOperationApprovalStore";
@@ -196,6 +198,19 @@ export function wireAuthority(deps: AuthorityDependencies) {
   const liveTurns = new LiveTurnRegistry({
     onChanged: (topic) => machineChangeFeed.publish([topic]),
   });
+  // How far the host's person has read each thread. A flush tells the
+  // navigation feeds of the modes it touched, so every open window and paired
+  // phone re-reads its list rows and sees the position.
+  const threadReadPositionService = new ThreadReadPositionService({
+    journal: persistence.journal,
+    readPositions: (mode) => persistence.readThreadReadPositions(mode),
+    threadExists: (mode, threadId) =>
+      readThreadIdModes(persistence.connection, threadId).includes(mode),
+    uuid: randomUUID,
+    clock: () => new Date().toISOString(),
+    onFlushed: (modes) =>
+      machineChangeFeed.publish(modes.map((mode) => `${mode}-navigation` as const)),
+  });
   const unsubscribeMachineChanges = persistence.journal.subscribeCommitted((append) =>
     machineChangeFeed.publishCommitted(append),
   );
@@ -292,7 +307,6 @@ export function wireAuthority(deps: AuthorityDependencies) {
   // turn runs: every turn that begins later is marked or not the person's words.
   personMemory.typedSince();
   const todos = new TodoStore({
-    defaultActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
     journal: persistence.journal,
     uuid: randomUUID,
     clock: () => decodeUtcTimestamp(new Date().toISOString()),
@@ -685,6 +699,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     isPersonPairedDeviceCurrent,
     liveTurns,
     machineChangeFeed,
+    threadReadPositionService,
     onAgentRunExecutionAccepted,
     agentRunRequestOwner: (run: AgentRun): string | undefined => {
       const binding = agentRunExecutionWindows.get(run.requestId);
@@ -709,7 +724,6 @@ export function wireAuthority(deps: AuthorityDependencies) {
     sandboxRestrictionsRoutes,
     simulatorInputGrants,
     todoRoutes,
-    todos,
     unsubscribeMachineChanges,
     unsubscribeThreadArchivals,
     windowAuthorityStore,

@@ -1,3 +1,4 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import {
   appendToResultQuoteDraft,
   rememberSentResultQuotes,
@@ -259,6 +260,7 @@ import {
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
   LoadEarlierMessages,
@@ -847,6 +849,9 @@ function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
 
 export interface WorkThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   /** Set when this view runs in a paired browser rather than a local desktop window. */
   readonly pairedDevice?: boolean;
   /** True when the host says this paired browser acts as the host's own person (Full). */
@@ -1248,7 +1253,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
-  const readOnly = props.readOnly === true;
+  const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const onOpenCitedFile = props.onOpenCitedFile;
   const fileActions = useMemo(
     () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
@@ -1409,7 +1414,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const artifactsChoosable =
     thread !== undefined &&
     thread.lifecycle === "active" &&
-    props.readOnly !== true &&
+    !readOnly &&
     (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
     threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
   const [accessChanging, setAccessChanging] = useState(false);
@@ -2056,7 +2061,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     textarea: () => textareaRef.current,
     disabled: creating || completionLocked,
   });
-  const threadNotices = useThreadNotices(String(props.threadId));
+  const threadNotices = [
+    ...(props.transfer?.notice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
+    ...useThreadNotices(String(props.threadId)),
+  ];
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -3127,14 +3137,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   // ⌘↩ (Ctrl+↩) sends this one message the opposite way to this client's
   // choice for messages sent while a turn runs.
   const submit = useCallback(
-    async (opposite = false) => {
-      if (!canSubmit || preparingQueue.current) return;
+    async (opposite = false): Promise<boolean> => {
+      if (!canSubmit || preparingQueue.current) return false;
       if (queueFollowUp) {
         preparingQueue.current = true;
         try {
           // The choice is for messages sent while a turn runs; one queued on
           // an idle thread behind a paused or held queue keeps its default.
-          await sendWorkTurn(
+          return await sendWorkTurn(
             true,
             false,
             turnRunning ? messageTiming(turnSendPreference, opposite) : undefined,
@@ -3142,16 +3152,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         } finally {
           preparingQueue.current = false;
         }
-        return;
       }
       if (!canSubmit || projectId === undefined) {
-        return;
+        return false;
       }
-      if (props.turnClient !== undefined) {
-        await sendWorkTurn();
-        return;
-      }
-      if (props.mutationClient === undefined) return;
+      if (props.turnClient !== undefined) return await sendWorkTurn();
+      if (props.mutationClient === undefined) return false;
       const retireStashRecovery = stashSubmission.current?.();
       setCreating(true);
       setErrorMessage(undefined);
@@ -3169,7 +3175,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
         if (reply.outcome.kind !== "created") {
           setErrorMessage("The artifact could not be created.");
-          return;
+          return false;
         }
         retireStashRecovery?.();
         composerDraft.clear();
@@ -3180,6 +3186,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       } finally {
         setCreating(false);
       }
+      // An artifact is not a message to the thread, so there is nothing to go on from.
+      return false;
     },
     [
       extensionDraft,
@@ -3322,6 +3330,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (fileMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (sendKeys.sendsAndGoesNext(event)) {
+      event.preventDefault();
+      // Only once the host has accepted the message: a refusal keeps the
+      // person here with the draft and the refusal shown.
+      void submit().then((accepted) => {
+        if (accepted) openNextWaitingThread();
+      });
+      return;
+    }
     const intent = sendKeys.intentOf(event, prompt);
     if (intent !== undefined) {
       event.preventDefault();
@@ -3735,6 +3752,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
               lead={
                 <>
+                  <PersonalMoveHistory transfer={props.transfer} />
                   <ImportedTerminalHistory
                     threadId={String(props.threadId)}
                     {...(props.terminalSessionClient === undefined

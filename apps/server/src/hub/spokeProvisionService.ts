@@ -18,7 +18,6 @@ import {
   type HubAutoApplyKind,
   type HubMembershipChangedPayload,
   type HubMemberId,
-  type HubOfferBody,
   type HubOfferDelivery,
   type HubOfferId,
   type HubOfferKind,
@@ -40,13 +39,11 @@ import {
 import { Schema } from "effect";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { sendHubLinkRequest } from "./hubLink";
+import type { SetupLinks, SetupPeer } from "./directComputerLinks";
+import { sendDirectMessage } from "./directServiceLink";
+import { directSetupPath } from "./directSetup";
 import type { HubHostIdentity } from "./hubService";
-import type {
-  HubLinkState,
-  HubStatePort,
-  ProvisionProposalRecord,
-  SpokeProvisionState,
-} from "./hubStateStore";
+import type { HubStatePort, ProvisionProposalRecord, SpokeProvisionState } from "./hubStateStore";
 import type { HubTransport } from "./pinnedHubTransport";
 import type { SpokeLinkService } from "./spokeLinkService";
 
@@ -86,6 +83,7 @@ export interface ProvisionHostPorts {
 }
 
 export interface SpokeProvisionOptions {
+  readonly links?: SetupLinks;
   readonly state: HubStatePort;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
@@ -113,7 +111,7 @@ export type DecisionOutcome =
     };
 
 export interface SpokeProvisionView {
-  /** Whether this spoke's hub grant ticks Provision, which is the only reason it keeps a proposal. */
+  readonly direct?: true;
   readonly offering: boolean;
   readonly supportedKinds: ReadonlyArray<HubOfferKind>;
   readonly autoApply: ReadonlyArray<HubAutoApplyKind>;
@@ -125,28 +123,36 @@ const WINDOW: AuditActingPrincipal = { kind: "local-window" };
 
 export class SpokeProvisionService {
   readonly #options: SpokeProvisionOptions;
+  readonly #applying = new Set<HubOfferId>();
 
   constructor(options: SpokeProvisionOptions) {
     this.#options = options;
   }
 
+  #proposals() {
+    const { link, directProvisionReceived } = this.#options.state.load();
+    return [...(link?.provision?.proposals ?? []), ...(directProvisionReceived?.proposals ?? [])];
+  }
+
+  #source(proposal: ProvisionProposalRecord) {
+    if (!proposal.direct) return;
+    const peer = this.#options.links?.().setupPeer(proposal.direct.id);
+    return peer?.access.receiveSetup && peer.version === proposal.direct.version ? peer : undefined;
+  }
+
   view(): SpokeProvisionView {
-    const link = this.#options.state.load().link;
-    if (link === undefined || link.removed === true) {
-      return {
-        offering: false,
-        supportedKinds: this.#supportedKinds(),
-        autoApply: [],
-        proposals: [],
-      };
-    }
     this.#settle();
-    const provision = this.#options.state.load().link?.provision;
+    const { link } = this.#options.state.load();
+    const direct = !!this.#options.links?.().setupComputers("receiveSetup").length;
     return {
+      ...(direct ? { direct: true as const } : {}),
       offering: this.#granted(),
       supportedKinds: this.#supportedKinds(),
-      autoApply: provision?.autoApply ?? [],
-      proposals: (provision?.proposals ?? []).map((proposal) => ({
+      autoApply: !link || link.removed ? [] : (link.provision?.autoApply ?? []),
+      proposals: this.#proposals().map((proposal) => ({
+        ...(proposal.direct
+          ? { from: this.#source(proposal)?.peer.name ?? "Another computer" }
+          : {}),
         offerId: proposal.offerId,
         offer: proposal.offer,
         receivedAt: decodeTimestamp(new Date(proposal.receivedAtMs).toISOString()),
@@ -160,22 +166,29 @@ export class SpokeProvisionService {
    * is a proposal at all; a proposal waits for the person unless they turned on
    * applying that kind, which does exactly what Apply does.
    */
-  async receive(sender: HubMemberId, delivery: HubOfferDelivery): Promise<OfferReceipt> {
+  async receive(
+    sender: HubMemberId,
+    delivery: HubOfferDelivery,
+    peer?: SetupPeer,
+  ): Promise<OfferReceipt> {
     const link = this.#options.state.load().link;
-    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
-    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    if (!peer && !link) return { status: "refused", kind: "not-a-spoke" };
+    if (!peer && (link?.removed || this.#options.links?.().has(sender)))
+      return { status: "refused", kind: "hub-revoked" };
     this.#settle();
-    const provision = this.#options.state.load().link?.provision;
+    const proposals = this.#proposals();
     const decision = decideOfferAdmission({
       offer: delivery.offer,
-      offerHeld: (provision?.proposals ?? []).some(
+      offerHeld: proposals.some(
         (proposal) => String(proposal.offerId) === String(delivery.offerId),
       ),
-      provisionGranted: this.#granted(),
+      provisionGranted: peer
+        ? peer.current() && peer.peer.id === sender && !!peer.access.receiveSetup
+        : this.#granted(),
       supportedKinds: this.#supportedKinds(),
       currentChannel: this.#options.ports.updateChannel?.current(),
       canVerifyMirror: this.#options.ports.verifyUpdateSignature !== undefined,
-      heldCount: provision?.proposals.length ?? 0,
+      heldCount: proposals.length,
       maxProposals: this.#options.maxProposals ?? DEFAULT_MAX_PROPOSALS,
     });
     const principal: AuditActingPrincipal = { kind: "hub", memberId: sender };
@@ -186,23 +199,27 @@ export class SpokeProvisionService {
       return { status: "refused", kind: decision.kind };
     }
     const now = this.#options.now();
-    this.#updateProvision((current) => ({
-      ...current,
-      proposals: [
-        ...current.proposals,
-        {
-          offerId: delivery.offerId,
-          offer: delivery.offer,
-          receivedAtMs: now,
-          expiresAtMs: now + (this.#options.proposalLifetimeMs ?? DEFAULT_PROPOSAL_LIFETIME_MS),
-        },
-      ],
-    }));
+    this.#updateProvision(
+      (current) => ({
+        ...current,
+        proposals: [
+          ...current.proposals,
+          {
+            offerId: delivery.offerId,
+            offer: delivery.offer,
+            ...(peer ? { direct: { id: sender, version: peer.version } } : {}),
+            receivedAtMs: now,
+            expiresAtMs: now + (this.#options.proposalLifetimeMs ?? DEFAULT_PROPOSAL_LIFETIME_MS),
+          },
+        ],
+      }),
+      !!peer,
+    );
     this.#journal("provision-proposed", principal, delivery.offerId, delivery.offer.kind, {});
     if (
       !decideAutoApply({
         kind: delivery.offer.kind,
-        autoApply: provision?.autoApply ?? [],
+        autoApply: (peer ? peer.access.autoApplySetup : link?.provision?.autoApply) ?? [],
       })
     ) {
       return { status: "proposed", applied: false };
@@ -221,13 +238,11 @@ export class SpokeProvisionService {
   }
 
   dismiss(offerId: HubOfferId, principal: AuditActingPrincipal): DecisionOutcome {
-    const link = this.#options.state.load().link;
-    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
-    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    if (this.#applying.has(offerId)) return { status: "refused", kind: "duplicate" };
     this.#settle();
     const proposal = this.#find(offerId);
-    if (proposal === undefined) return { status: "refused", kind: "unknown-offer" };
-    this.#drop(offerId);
+    if (proposal === undefined) return this.#missingProposal();
+    this.#drop(proposal);
     this.#journal("provision-dismissed", principal, offerId, proposal.offer.kind, {
       mode: "manual",
     });
@@ -257,24 +272,32 @@ export class SpokeProvisionService {
     mode: HubProvisionMode,
     projectId: string | undefined,
   ): Promise<DecisionOutcome> {
-    const link = this.#options.state.load().link;
-    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
-    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    if (this.#applying.has(offerId)) return { status: "refused", kind: "duplicate" };
     this.#settle();
     const proposal = this.#find(offerId);
-    if (proposal === undefined) return { status: "refused", kind: "unknown-offer" };
+    if (proposal === undefined) return this.#missingProposal();
     const offer = proposal.offer;
+    const link = this.#options.state.load().link;
+    const peer = this.#source(proposal);
+    if (proposal.direct ? !peer : !link || !this.#granted())
+      return { status: "refused", kind: "provision-not-granted" };
     // A routine and an endpoint row never apply unasked, whatever called this.
     if (
       mode === "auto" &&
       !decideAutoApply({
         kind: offer.kind,
-        autoApply: link.provision?.autoApply ?? [],
+        autoApply: (peer ? peer.access.autoApplySetup : link?.provision?.autoApply) ?? [],
       })
     ) {
       return { status: "refused", kind: "needs-person" };
     }
-    const outcome = await this.#performApply(offerId, offer, link, projectId);
+    let outcome: ApplyOutcome;
+    this.#applying.add(offerId);
+    try {
+      outcome = await this.#performApply(proposal, peer, projectId);
+    } finally {
+      this.#applying.delete(offerId);
+    }
     if (outcome.status === "failed") {
       // The proposal stays, so the person can see it and try again or dismiss it.
       this.#journal("provision-refused", principal, offerId, offer.kind, {
@@ -283,17 +306,17 @@ export class SpokeProvisionService {
       });
       return { status: "refused", kind: outcome.kind };
     }
-    this.#drop(offerId);
+    this.#drop(proposal);
     this.#journal("provision-applied", principal, offerId, offer.kind, { mode });
     return { status: "applied" };
   }
 
   async #performApply(
-    offerId: HubOfferId,
-    offer: HubOfferBody,
-    link: HubLinkState,
+    proposal: ProvisionProposalRecord,
+    peer: SetupPeer | undefined,
     projectId: string | undefined,
   ): Promise<ApplyOutcome> {
+    const { offerId, offer } = proposal;
     const ports = this.#options.ports;
     switch (offer.kind) {
       case "update-channel": {
@@ -305,14 +328,20 @@ export class SpokeProvisionService {
         }
         let verified: AppUpdateFeed | undefined;
         if (offer.mirror === true) {
-          const mirrored = await this.#verifiedMirror(link, offerId, offer.channel);
+          const mirrored = await this.#verifiedMirror(peer, offerId, offer.channel);
+          if (peer ? !peer.current() : !this.#granted())
+            return { status: "failed", kind: "provision-not-granted" };
+          if (this.#options.now() >= proposal.expiresAtMs)
+            return { status: "failed", kind: "expired" };
+          if (!allowedUpdateChannels(port.current()).includes(offer.channel))
+            return { status: "failed", kind: "channel-not-allowed" };
           if (mirrored.status === "failed") return mirrored;
           verified = mirrored.feed;
         }
         const set = await port.set(offer.channel);
         if (set.status === "applied" && verified !== undefined) {
           const feed = verified;
-          this.#updateProvision((current) => ({ ...current, verifiedFeed: feed }));
+          this.#updateProvision((current) => ({ ...current, verifiedFeed: feed }), !!peer);
         }
         return set;
       }
@@ -344,7 +373,7 @@ export class SpokeProvisionService {
    * itself, fail here.
    */
   async #verifiedMirror(
-    link: HubLinkState,
+    peer: SetupPeer | undefined,
     offerId: HubOfferId,
     channel: AppReleaseRing,
   ): Promise<
@@ -353,24 +382,39 @@ export class SpokeProvisionService {
   > {
     const verify = this.#options.ports.verifyUpdateSignature;
     if (verify === undefined) return { status: "failed", kind: "mirror-unverifiable" };
-    const identity = this.#options.identity();
-    const answer = await sendHubLinkRequest({
-      transport: this.#options.transport,
-      target: { origin: link.hubOrigin, pin: listenerPinFromDigest(link.hubListenerPin) },
-      signHostPayload: identity.signing.signHostPayload,
-      senderMemberId: String(link.selfMemberId),
-      recipientMemberId: String(link.hubMemberId),
-      method: "POST",
-      path: "/api/hub/provision-mirror",
-      body: JSON.stringify({ offerId }),
-      now: this.#options.now(),
-    });
-    if (answer.status === "unreachable" || !answer.response.ok) {
+    let response: Response | undefined;
+    if (peer) {
+      response = await sendDirectMessage(
+        this.#options,
+        peer,
+        directSetupPath,
+        { offerId },
+        MAX_MIRROR_BYTES,
+      );
+      if (response?.ok) peer.used();
+    } else {
+      const link = this.#options.state.load().link;
+      if (!link || !this.#granted()) return { status: "failed", kind: "provision-not-granted" };
+      const identity = this.#options.identity();
+      const answer = await sendHubLinkRequest({
+        transport: this.#options.transport,
+        target: { origin: link.hubOrigin, pin: listenerPinFromDigest(link.hubListenerPin) },
+        signHostPayload: identity.signing.signHostPayload,
+        senderMemberId: String(link.selfMemberId),
+        recipientMemberId: String(link.hubMemberId),
+        method: "POST",
+        path: "/api/hub/provision-mirror",
+        body: JSON.stringify({ offerId }),
+        now: this.#options.now(),
+      });
+      if (answer.status === "answered") response = answer.response;
+    }
+    if (!response?.ok) {
       return { status: "failed", kind: "mirror-unreachable" };
     }
     let feed: AppUpdateFeed;
     try {
-      const text = await answer.response.text();
+      const text = await response.text();
       if (Buffer.byteLength(text, "utf8") > MAX_MIRROR_BYTES) {
         return { status: "failed", kind: "mirror-untrusted" };
       }
@@ -390,7 +434,13 @@ export class SpokeProvisionService {
   }
 
   #granted(): boolean {
-    return this.#options.spoke.hubMayUse("provision").status === "allowed";
+    const link = this.#options.state.load().link;
+    return (
+      !!link &&
+      !link.removed &&
+      !this.#options.links?.().has(link.hubMemberId) &&
+      this.#options.spoke.hubMayUse("provision").status === "allowed"
+    );
   }
 
   #supportedKinds(): ReadonlyArray<HubOfferKind> {
@@ -411,17 +461,30 @@ export class SpokeProvisionService {
     });
   }
 
-  #find(offerId: HubOfferId): ProvisionProposalRecord | undefined {
-    return this.#options.state
-      .load()
-      .link?.provision?.proposals.find((entry) => String(entry.offerId) === String(offerId));
+  #missingProposal(): DecisionOutcome {
+    const { link, directProvisionReceived } = this.#options.state.load();
+    if (directProvisionReceived || this.#options.links?.().setupComputers("receiveSetup").length)
+      return { status: "refused", kind: "unknown-offer" };
+    return {
+      status: "refused",
+      kind: !link ? "not-a-spoke" : link.removed ? "hub-revoked" : "unknown-offer",
+    };
   }
 
-  #drop(offerId: HubOfferId): void {
-    this.#updateProvision((current) => ({
-      ...current,
-      proposals: current.proposals.filter((entry) => String(entry.offerId) !== String(offerId)),
-    }));
+  #find(offerId: HubOfferId): ProvisionProposalRecord | undefined {
+    return this.#proposals().find((entry) => String(entry.offerId) === String(offerId));
+  }
+
+  #drop(proposal: ProvisionProposalRecord) {
+    this.#updateProvision(
+      (current) => ({
+        ...current,
+        proposals: current.proposals.filter(
+          (entry) => String(entry.offerId) !== String(proposal.offerId),
+        ),
+      }),
+      !!proposal.direct,
+    );
   }
 
   /**
@@ -430,6 +493,28 @@ export class SpokeProvisionService {
    * moment the offer arrived.
    */
   #settle(): void {
+    const received = this.#options.state.load().directProvisionReceived;
+    if (received?.proposals.length) {
+      const now = this.#options.now();
+      const removed = received.proposals.filter(
+        (item) => !this.#source(item) || item.expiresAtMs <= now,
+      );
+      if (removed.length) {
+        this.#updateProvision(
+          (current) => ({
+            ...current,
+            proposals: current.proposals.filter(
+              (entry) => !removed.some((item) => item.offerId === entry.offerId),
+            ),
+          }),
+          true,
+        );
+        for (const item of removed)
+          this.#journal("provision-dismissed", WINDOW, item.offerId, item.offer.kind, {
+            reason: item.expiresAtMs <= now ? "expired" : "provision-not-granted",
+          });
+      }
+    }
     const provision = this.#options.state.load().link?.provision;
     if (provision === undefined || provision.proposals.length === 0) return;
     const granted = this.#granted();
@@ -447,8 +532,20 @@ export class SpokeProvisionService {
     }
   }
 
-  #updateProvision(change: (current: SpokeProvisionState) => SpokeProvisionState): void {
+  #updateProvision(
+    change: (current: SpokeProvisionState) => SpokeProvisionState,
+    direct = false,
+  ): void {
     const state = this.#options.state.load();
+    if (direct) {
+      this.#options.state.save({
+        ...state,
+        directProvisionReceived: change(
+          state.directProvisionReceived ?? { proposals: [], autoApply: [] },
+        ),
+      });
+      return;
+    }
     if (state.link === undefined) return;
     this.#options.state.save({
       ...state,

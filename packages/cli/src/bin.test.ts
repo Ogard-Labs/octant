@@ -48,6 +48,49 @@ describe("server lifecycle CLI positionals", () => {
 });
 
 describe("server lifecycle CLI output", () => {
+  it("leads with direct pairing and keeps existing group commands in their own help", async () => {
+    const writes: string[] = [];
+    const stdout = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk: string | Uint8Array) => {
+        writes.push(String(chunk));
+        return true;
+      });
+    try {
+      expect(await runCli(["--help"], desktopIdentity("stable"))).toBe(0);
+      expect(writes.join("")).toContain("octant pair [--source");
+      expect(writes.join("")).toContain("octant public on [--funnel");
+      expect(writes.join("")).toContain("octant public visitor share");
+      expect(writes.join("")).toContain("octant hub --help");
+      expect(writes.join("")).not.toContain("octant hub enable");
+      writes.length = 0;
+      expect(await runCli(["hub", "--help"], desktopIdentity("stable"))).toBe(0);
+      expect(writes.join("")).toContain("octant hub leave");
+      expect(writes.join("")).toContain("octant hub status");
+      expect(writes.join("")).not.toMatch(/hub (enable|join|promote|stand-in join-code)/);
+    } finally {
+      stdout.mockRestore();
+    }
+  });
+
+  it("directs former group setup commands to pairing before opening a computer", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const args of [
+        ["hub", "enable"],
+        ["hub", "join", "old"],
+        ["hub", "join-code"],
+        ["hub", "promote", "--confirm"],
+        ["hub", "read-threads", "project"],
+      ]) {
+        expect(await runCli(args, desktopIdentity("stable"))).toBe(1);
+        expect(err).toHaveBeenLastCalledWith(expect.stringContaining("octant pair"));
+      }
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   // A cold CLI subprocess can take more than Vitest's 15 seconds when the
   // other workspace suites are running. Keep the child itself bounded.
   it("prints a bounded human status report", { timeout: 40_000 }, async () => {

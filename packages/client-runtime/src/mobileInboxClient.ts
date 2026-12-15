@@ -132,6 +132,15 @@ export interface MobileInboxRow {
   readonly waitingSince?: string;
   /** How far the thread's own activity has come, as its computer's journal position. */
   readonly lastSequence?: number;
+  /**
+   * How far the computer's own person has read the thread, as its journal
+   * position. Present only when the computer shares read state with this phone
+   * (a device the person paired); absent from an older computer and for a hub
+   * guest, where the phone's own cursors decide. 0 means no position yet.
+   */
+  readonly hostReadThrough?: number;
+  /** The person marked the thread unread on one of their devices (maintainer decision, 2026-12-13). */
+  readonly hostMarkedUnread?: true;
   /** Activity past what this phone has read: the phone's own, no computer sends it. */
   readonly unread?: boolean;
   /** The oldest approval, question or other ask the host says waits on the person here. */
@@ -265,11 +274,29 @@ async function decodeJson<T>(
   }
 }
 
+/** The read state a computer sent on a list row; empty from one that sends none. */
+export interface MobileHostReadState {
+  readonly readThrough?: number | undefined;
+  readonly markedUnread?: true | undefined;
+}
+
+function hostReadFields(readState: MobileHostReadState | undefined): {
+  readonly hostReadThrough?: number;
+  readonly hostMarkedUnread?: true;
+} {
+  if (readState?.readThrough === undefined) return {};
+  return {
+    hostReadThrough: readState.readThrough,
+    ...(readState.markedUnread === true ? { hostMarkedUnread: true as const } : {}),
+  };
+}
+
 function chatRow(
   hostId: string,
   thread: ChatThread,
   live?: MobileThreadLiveState,
   lastSequence?: number,
+  readState?: MobileHostReadState,
 ): MobileInboxRow {
   return {
     hostId,
@@ -283,6 +310,7 @@ function chatRow(
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     ...(live === undefined ? {} : { live }),
     ...(lastSequence === undefined ? {} : { lastSequence }),
+    ...hostReadFields(readState),
   };
 }
 
@@ -291,6 +319,8 @@ function workRow(
   thread: WorkThread,
   live?: MobileThreadLiveState,
   coordinator?: boolean,
+  lastSequence?: number,
+  readState?: MobileHostReadState,
 ): MobileInboxRow {
   return {
     hostId,
@@ -303,6 +333,8 @@ function workRow(
     projectId: String(thread.projectId),
     ...restFields(thread),
     ...(live === undefined ? {} : { live }),
+    ...(lastSequence === undefined ? {} : { lastSequence }),
+    ...hostReadFields(readState),
     ...(coordinator === true ? { coordinator: true as const } : {}),
     ...(thread.coordinatorThreadId === undefined
       ? {}
@@ -317,6 +349,7 @@ function codeRow(
   live?: MobileThreadLiveState,
   lastSequence?: number,
   planner?: boolean,
+  readState?: MobileHostReadState,
 ): MobileInboxRow {
   return {
     hostId,
@@ -332,6 +365,7 @@ function codeRow(
     ...(reviewState === undefined ? {} : { reviewState }),
     ...(live === undefined ? {} : { live }),
     ...(lastSequence === undefined ? {} : { lastSequence }),
+    ...hostReadFields(readState),
     ...(thread.coordinator === true || planner === true ? { coordinator: true as const } : {}),
     ...(thread.coordinatorThreadId === undefined
       ? {}
@@ -352,6 +386,11 @@ interface MobileInboxBootstrapRows {
   /** Journal positions by thread id; a thread with none has reported no activity. */
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
+  readonly workActivity?: ReadonlyMap<string, number>;
+  /** What the computer says its person has read, by thread id; empty from one that sends none. */
+  readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
+  readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
+  readonly workReadState?: ReadonlyMap<string, MobileHostReadState>;
   readonly failure?: MobileInboxFailure;
 }
 
@@ -379,6 +418,10 @@ export function normalizeMobileInbox(input: {
   readonly chatRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
+  readonly workActivity?: ReadonlyMap<string, number>;
+  readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
+  readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
+  readonly workReadState?: ReadonlyMap<string, MobileHostReadState>;
 }): ReadonlyArray<MobileInboxRow> {
   // One map per report list: finding each thread's report with a scan made
   // 6,000 Code threads cost about 18 million comparisons on every refresh.
@@ -408,6 +451,7 @@ export function normalizeMobileInbox(input: {
           thread,
           mobileThreadLiveState(report),
           input.chatActivity?.get(String(thread.id)),
+          input.chatReadState?.get(String(thread.id)),
         ),
         ...runtimeFacts(report),
       };
@@ -420,6 +464,8 @@ export function normalizeMobileInbox(input: {
           thread,
           mobileThreadLiveState(report),
           input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
+          input.workActivity?.get(String(thread.id)),
+          input.workReadState?.get(String(thread.id)),
         ),
         ...runtimeFacts(report),
       };
@@ -434,6 +480,7 @@ export function normalizeMobileInbox(input: {
           mobileThreadLiveState(report),
           input.codeActivity?.get(String(thread.id)),
           input.codePlannerThreadIds?.has(String(thread.id)) === true,
+          input.codeReadState?.get(String(thread.id)),
         ),
         ...runtimeFacts(report),
       };
@@ -532,8 +579,38 @@ async function fetchMobileInboxBootstrapRows(
     codeActivity: new Map(
       (code?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),
+    workActivity: new Map(
+      (work?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
+    ),
+    chatReadState: readStateByThread(chatNavigation.map((thread) => [String(thread.id), thread])),
+    codeReadState: readStateByThread(
+      (code?.activity ?? []).map((entry) => [String(entry.threadId), entry]),
+    ),
+    workReadState: readStateByThread(
+      (work?.activity ?? []).map((entry) => [String(entry.threadId), entry]),
+    ),
     ...(failures[0] === undefined ? {} : { failure: failures[0] }),
   };
+}
+
+function readStateByThread(
+  entries: ReadonlyArray<readonly [string, MobileHostReadState]>,
+): ReadonlyMap<string, MobileHostReadState> {
+  return new Map(
+    entries.flatMap(([threadId, entry]) =>
+      entry.readThrough === undefined
+        ? []
+        : [
+            [
+              threadId,
+              {
+                readThrough: entry.readThrough,
+                ...(entry.markedUnread === true ? { markedUnread: true as const } : {}),
+              },
+            ] as const,
+          ],
+    ),
+  );
 }
 
 async function chatNavigationThreads(
@@ -700,6 +777,7 @@ export function mobileRowsFromThreadList(
           ? { live: "working" as const }
           : {}),
       ...(row.lastSequence === undefined ? {} : { lastSequence: row.lastSequence }),
+      ...hostReadFields(row),
       ...(row.coordinator === true ? { coordinator: true as const } : {}),
       ...(row.coordinatorThreadId === undefined
         ? {}

@@ -13,8 +13,8 @@ export interface HubUsageRouteDependencies {
 }
 
 /**
- * `GET /api/usage/hub-members`: reads connected spokes' provider plan-limit
- * readings when this host is the acting hub. Admits only a local window or a
+ * `GET /api/usage/hub-members`: reads provider plan limits from direct links
+ * and existing membership grants. Admits only a local window or a
  * Full host-person paired device; restricted, read-only, hub-introduced, and
  * agent-grant sessions are refused here and at the remote action catalogue.
  */
@@ -45,7 +45,7 @@ export function createHubUsageRouteHandler(dependencies: HubUsageRouteDependenci
       if (isAgentGrantSession(principal) || !principalActsAsHostPerson(principal)) {
         return refuse(
           403,
-          "Combined hub usage is available only to the host's person on a Full device.",
+          "Combined usage is available only to the host's person on a Full device.",
           origin,
         );
       }

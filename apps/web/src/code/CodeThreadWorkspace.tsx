@@ -1,3 +1,4 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
   ComposerDesktopDestination,
@@ -283,6 +284,7 @@ import {
   type RewindScope,
 } from "../transcript/RewindDialog";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
@@ -345,6 +347,9 @@ const UNAVAILABLE_ATTACHMENT_CLIENT: CodeAttachmentClient = {
 
 export interface CodeThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   readonly onOpenReview?: (request?: CodeReviewFileRequest) => void;
   /**
    * Opens a file a reply cited in this thread's Files view. Without it a
@@ -520,7 +525,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     readonly excerpt: string;
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
-  const readOnly = props.readOnly === true;
+  const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
   const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
@@ -1852,22 +1857,23 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   };
   // ⌘↩ (Ctrl+↩) sends this one message the opposite way to this client's
   // choice for messages sent while a turn runs.
-  async function submitFollowUp(toolCatalogHandoff = false, opposite = false) {
+  /** Whether the host took the message, for a send that goes on to the next thread. */
+  async function submitFollowUp(toolCatalogHandoff = false, opposite = false): Promise<boolean> {
     if (props.controller.draftReviewFindingReferencesInvalid) {
       setSendNotice(
         "A saved review reference is unreadable. Clear this draft and prepare the findings again from Review before sending.",
       );
-      return;
+      return false;
     }
     const reviewFindingReferences = props.controller.draftReviewFindingReferences ?? [];
     if (props.controller.draftSideChatReturnsInvalid) {
       setSendNotice(
         "The saved Side Chat reference is unreadable. Clear this draft and return the reply again before sending.",
       );
-      return;
+      return false;
     }
     const sideChatReturns = props.controller.draftSideChatReturns ?? [];
-    if (!canSend || queuePreparingRef.current) return;
+    if (!canSend || queuePreparingRef.current) return false;
     const retireStashRecovery = stashSubmission.current?.();
     const onQuoteSend = observeResultQuoteSend(typedScope, draft);
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
@@ -1881,6 +1887,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     setImageSaveMessage(undefined);
     const originThreadKey = String(props.threadId);
     if (queueFollowUp) {
+      let accepted = false;
       queuePreparingRef.current = true;
       setQueuePreparing(true);
       const captured = attachments.claimForQueue();
@@ -1889,7 +1896,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         const threadMentionIds = await threadMentions.resolveForSend();
         if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
           attachments.releaseQueueClaim(captured);
-          return;
+          return false;
         }
         // The choice is for messages sent while a turn runs; one queued on an
         // idle thread behind a paused or held queue keeps its default.
@@ -1916,7 +1923,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           });
           if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
             attachments.releaseQueueClaim(captured);
-            return;
+            return false;
           }
           const unchanged =
             (props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current) ===
@@ -1933,14 +1940,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               pathMentions.clear();
               extensionDraft.clear();
             }
-            return;
+            return true;
           }
           if (declined === "refused" || (declined === "declined" && !unchanged)) {
             attachments.releaseQueueClaim(captured);
             setSendNotice(
               declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
             );
-            return;
+            return false;
           }
         }
         await messageQueue.enqueue(
@@ -1960,6 +1967,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             ...typedClaimFor(typedScope, draft),
           },
           () => {
+            accepted = true;
             retireStashRecovery?.();
             attachments.acceptQueueClaim(captured);
             continuation.reset();
@@ -1986,7 +1994,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         queuePreparingRef.current = false;
         if (mountedRef.current) setQueuePreparing(false);
       }
-      return;
+      return accepted;
     }
     // The chips stay until the host accepts the turn: a refused or dropped send
     // must leave the message retryable with the same images, not just its text.
@@ -2030,6 +2038,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         extensionDraft.clear();
       }
     }
+    return sent === true;
   }
   /**
    * Attach dropped, pasted or chosen files. Any file may be attached; an
@@ -2063,6 +2072,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (pathMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (sendKeys.sendsAndGoesNext(event)) {
+      event.preventDefault();
+      // Only once the host has accepted the message: a refusal keeps the
+      // person here with the draft and the refusal shown.
+      void submitFollowUp().then((accepted) => {
+        if (accepted) openNextWaitingThread();
+      });
+      return;
+    }
     const intent = sendKeys.intentOf(event, draft);
     if (intent === undefined) return;
     event.preventDefault();
@@ -2455,6 +2473,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A refused send sets both messages from one failure; the turn callout in the
   // transcript already says it, so this one does not repeat the sentence.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.transfer?.notice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
     ...(connectionLost ||
     props.controller.errorMessage === undefined ||
     (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
@@ -2755,6 +2776,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   : { pinnedKeys: [confirmingRestore.anchorId] })}
                 lead={
                   <>
+                    <PersonalMoveHistory transfer={props.transfer} />
                     <ImportedTerminalHistory
                       threadId={String(props.threadId)}
                       {...(props.terminalSessionClient === undefined

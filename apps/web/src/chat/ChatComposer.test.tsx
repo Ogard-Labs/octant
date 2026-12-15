@@ -12,6 +12,7 @@ import { CompactingThread } from "../context/compactionTestSupport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
 import { writeComposerSendKey } from "../composer/composerSendKey";
+import { registerNextWaitingOpener } from "../shell/nextWaitingNavigation";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import type { OctantCommand } from "../palette/commandModel";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
@@ -307,6 +308,55 @@ describe("ChatComposer", () => {
     expect(onSend).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
     expect(onSend).toHaveBeenCalledWith("Reply");
+  });
+
+  describe("send and go to the next thread that needs you", () => {
+    const pressSendAndNext = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByLabelText("Message"));
+      await user.keyboard("{Meta>}{Alt>}{Enter}{/Alt}{/Meta}");
+    };
+
+    it("sends, and opens the next waiting thread once the host accepts the send", async () => {
+      const user = userEvent.setup();
+      const open = vi.fn(() => true);
+      const unregister = registerNextWaitingOpener(open);
+      const onSend = vi.fn(async () => true);
+      renderComposer({ draft: "Reply", onSend });
+
+      await pressSendAndNext(user);
+
+      expect(onSend).toHaveBeenCalledWith("Reply");
+      await waitFor(() => expect(open).toHaveBeenCalledOnce());
+      unregister();
+    });
+
+    it("keeps the person in the thread, with the draft and the refusal shown, when the host refuses the send", async () => {
+      const user = userEvent.setup();
+      const open = vi.fn(() => true);
+      const unregister = registerNextWaitingOpener(open);
+      const onSend = vi.fn(async () => false);
+      renderComposer({ draft: "Reply", onSend });
+
+      await pressSendAndNext(user);
+
+      expect(
+        await screen.findByText("Message could not be sent. Your draft is still here; try again."),
+      ).toBeInTheDocument();
+      expect(open).not.toHaveBeenCalled();
+      unregister();
+    });
+
+    it("sends and stays when no other thread waits", async () => {
+      const user = userEvent.setup();
+      const unregister = registerNextWaitingOpener(() => false);
+      const onSend = vi.fn(async () => true);
+      renderComposer({ draft: "Reply", onSend });
+
+      await pressSendAndNext(user);
+
+      expect(onSend).toHaveBeenCalledOnce();
+      unregister();
+    });
   });
 
   it("with ⌘↩ always, Enter sends nothing and ⌘↩ sends", async () => {

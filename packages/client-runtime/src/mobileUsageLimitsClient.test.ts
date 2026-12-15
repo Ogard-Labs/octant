@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ProviderUsageLimitsSnapshot, decodeHostAnswer } from "@octant/contracts";
-import { mobileUsageAccounts, readMobileProviderUsageLimits } from "./mobileUsageLimitsClient";
+import {
+  mobileUsageAccounts,
+  readMobileHubMembersUsage,
+  readMobileProviderUsageLimits,
+} from "./mobileUsageLimitsClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 const NOW = Date.parse("2026-11-26T10:00:00.000Z");
@@ -148,6 +152,20 @@ function transport(response: MobileRemoteTransport["authenticatedFetch"]): Mobil
 }
 
 describe("reading a computer's plan usage", () => {
+  it("keeps the source and freshness of plan limits shared over a direct link", async () => {
+    const member = {
+      memberId: "studio",
+      name: "Studio",
+      through: "direct",
+      freshness: "stale",
+      limits: snapshot({ status: "unavailable", reason: "unsupported" }),
+    };
+    const result = await readMobileHubMembersUsage(
+      transport(async () => Response.json({ members: [member] })),
+    );
+    expect(result).toEqual({ status: "read", members: [member] });
+  });
+
   it("reads a snapshot the computer shares", async () => {
     const body = snapshot({ status: "unavailable", reason: "unsupported" });
     const result = await readMobileProviderUsageLimits(

@@ -115,6 +115,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "serviceOffers"
     | "routineProposalService"
     | "windowAuthorityStore"
+    | "threadReadPositionService"
   > &
   Pick<BrowserWiring, "browserToolApprovalService"> &
   Pick<WorkRequestStateWiring, "workRequestService"> &
@@ -599,6 +600,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       work: workThreadService,
       code: routeCodeService,
     }),
+    readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     windowAuthorityStore,
   });
   const observeWorkBoardRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {
@@ -746,6 +748,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workThreadServiceWithWorkflows,
   );
   const workThreadRoutes = createWorkThreadRouteHandler({
+    readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     hubActScope: hubActScopeSlot.current,
     service: {
       bootstrap: (windowId) => workThreadServiceWithWorkflows.bootstrap(windowId),

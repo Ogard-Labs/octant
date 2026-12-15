@@ -16,6 +16,7 @@ export { GITHUB_CLONE_AGGREGATE_TYPE, GITHUB_CLONE_REQUESTED, GITHUB_CLONE_TRANS
 
 const ACTIVE_STATES: ReadonlySet<GithubCloneOperation["state"]> = new Set([
   "awaiting-confirmation",
+  "queued",
   "reserved",
   "cloning",
   "verifying",
@@ -72,6 +73,7 @@ export class GithubCloneProjection implements Projection {
       ...(payload.repository === undefined ? {} : { repository: payload.repository }),
       ...(payload.failure === undefined ? {} : { failure: payload.failure }),
       ...(payload.bindingIssued === undefined ? {} : { bindingIssued: payload.bindingIssued }),
+      ...(payload.projectId === undefined ? {} : { projectId: payload.projectId }),
     });
     this.#byRequestId.set(next.requestId, next);
   }

@@ -3,6 +3,7 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
   readMobileLiveTasks,
   readMobileSubagents,
+  steerMobileSubagent,
   stopMobileLiveTasks,
   stopMobileSubagent,
 } from "./mobileSubagentsClient";
@@ -96,6 +97,7 @@ describe("a thread's subagents on the phone", () => {
           startedAt: at,
           updatedAt: later,
           stoppable: false,
+          steerable: false,
         },
         {
           id: "obs-1",
@@ -108,9 +110,127 @@ describe("a thread's subagents on the phone", () => {
           startedAt: at,
           updatedAt: later,
           stoppable: true,
+          steerable: false,
         },
       ],
     });
+  });
+
+  it("offers a note only to a running Octant-managed subagent and to a provider subagent whose turn takes a message", async () => {
+    const run = (id: string, extra: Record<string, unknown>) => ({
+      runId: id,
+      task: `Task ${id}`,
+      lifecycleStatus: "running",
+      createdAt: at,
+      updatedAt: later,
+      ...extra,
+    });
+    const { transport } = host(() =>
+      Response.json({
+        parentThreadId: threadId,
+        entries: [
+          run("managed", { executionKind: "octant-managed", version: 4 }),
+          run("native", { executionKind: "provider-native", version: 4 }),
+          run("done", {
+            executionKind: "octant-managed",
+            version: 9,
+            lifecycleStatus: "completed",
+          }),
+          run("unversioned", { executionKind: "octant-managed" }),
+        ],
+        observations: [
+          { ...observed, observationId: "takes-note", steering: ["background", "message"] },
+          { ...observed, observationId: "background-only", steering: ["background"] },
+          {
+            ...observed,
+            observationId: "finished",
+            steering: ["message"],
+            lifecycleStatus: "completed",
+          },
+        ],
+      }),
+    );
+    const read = await readMobileSubagents({ transport, threadId });
+    if (read.status !== "listed") throw new Error("The subagents were not listed.");
+    const steerable = Object.fromEntries(read.subagents.map((s) => [s.id, s.steerable]));
+    expect(steerable).toEqual({
+      managed: true,
+      native: false,
+      done: false,
+      unversioned: false,
+      "takes-note": true,
+      "background-only": false,
+      finished: false,
+    });
+    expect(read.subagents.find((s) => s.id === "managed")?.version).toBe(4);
+  });
+
+  it("sends a note to the run at the version the phone read, and to a provider subagent by its observation, returning the host's refusal", async () => {
+    const { sent, transport } = host((request) => {
+      if (request.path === "/api/agent-runs/steer") {
+        return request.body.expectedVersion === 4
+          ? Response.json({ kind: "run-updated" })
+          : Response.json(
+              { kind: "run-command-failed", reason: "stale-version", message: "Version moved." },
+              { status: 409 },
+            );
+      }
+      return request.body.observationId === "obs-1"
+        ? Response.json({ status: "queued" })
+        : Response.json({ status: "refused", reason: "not-live" }, { status: 409 });
+    });
+    const octant = { id: runId, origin: "octant-started", version: 4 } as const;
+    expect(
+      await steerMobileSubagent({ transport, threadId, subagent: octant, message: "Use pnpm." }),
+    ).toEqual({ status: "sent" });
+    expect(
+      await steerMobileSubagent({
+        transport,
+        threadId,
+        subagent: { ...octant, version: 3 },
+        message: "Use pnpm.",
+      }),
+    ).toEqual({
+      status: "refused",
+      message: "This subagent changed since the phone read it. Try again.",
+    });
+    expect(
+      await steerMobileSubagent({
+        transport,
+        threadId,
+        subagent: { id: "obs-1", origin: "provider-started" },
+        message: "Hold on.",
+      }),
+    ).toEqual({ status: "sent" });
+    expect(
+      await steerMobileSubagent({
+        transport,
+        threadId,
+        subagent: { id: "obs-2", origin: "provider-started" },
+        message: "Hold on.",
+      }),
+    ).toEqual({ status: "refused", message: "This subagent already finished." });
+    expect(sent.map(({ path, body }) => ({ path, body }))[0]).toEqual({
+      path: "/api/agent-runs/steer",
+      body: { runId, expectedVersion: 4, message: "Use pnpm." },
+    });
+    expect(sent[2]).toMatchObject({
+      path: "/api/agent-runs/observed/message",
+      body: { parentThreadId: threadId, observationId: "obs-1", message: "Hold on." },
+    });
+
+    const offline: MobileRemoteTransport = {
+      hostId: "host",
+      authenticatedFetch: () => Promise.reject(new Error("offline")),
+    };
+    expect(
+      await steerMobileSubagent({
+        transport: offline,
+        threadId,
+        subagent: octant,
+        message: "Hi",
+      }),
+    ).toEqual({ status: "refused", message: "The note was not sent. Nothing changed." });
   });
 
   it("says the computer refused rather than showing an empty list to a device it does not admit", async () => {
