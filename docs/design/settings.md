@@ -18,8 +18,17 @@ The loading outline and the loaded page share the same columns. The rail
 reserves native window controls when present. It keeps **Back to app** and
 its Escape hint below the scrolling navigation.
 
+On long pages the **On this page** row keeps as many complete section links
+as fit on one line. **More** opens the remaining links in page order and
+disappears when they all fit. The row adjusts to the available width and
+text size. It marks the current section as the page scrolls, marking **More**
+and the matching menu item while that section is in the menu. Both paths
+open any folded section before scrolling to it. Escape closes the menu and
+returns focus to **More**.
+
 At the narrow breakpoint the current section stays open. Search remains in
-the header, and **Settings sections** opens the list in a drawer. The Back
+the header, and **Settings sections** opens the list in a drawer. In a Mac
+window with native window buttons the drawer starts below the toolbar. The Back
 and sections controls keep their names when only their icons fit. A check
 announces a saved edit without moving the title. Changing width preserves
 the section and search. Selecting a filtered section or opening a setting
@@ -162,8 +171,7 @@ and "Projections", one file listed twice); credentials read "Keychain · 9
 items" ("Credential store" off a Mac) with the service names behind a
 disclosure; paths and service names are in the code face; and every Project
 sits in one **Projects** section, so the On this page row names only the page's
-own sections. That row fades at whichever edge has more, so a cut chip reads as
-more to scroll to (maintainer request, 2026-11-29). AI
+own sections. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes), and its manual add form offers only those kinds. It opens on the

@@ -6,7 +6,7 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ProviderInstance, SettingsDeepLink } from "@octant/contracts";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, useState } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -1672,10 +1672,13 @@ describe("SettingsView", () => {
     );
   });
 
-  it("keeps sentence-case navigation groups visible inside the narrow drawer", () => {
+  it("keeps navigation groups visible and the narrow drawer clear of native window controls", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
     expect(styles).toMatch(/\.settings-view__drawer \.setnav-section\s*\{[^}]*display:\s*block/);
+    expect(styles).toMatch(
+      /html\[data-octant-native-host="true"\] \.octant-dialog__popup\.settings-view__drawer\s*\{[^}]*top:\s*var\(--oct-toolbar-h\)/,
+    );
   });
 
   it("opens a section directly from filtered navigation", () => {
@@ -3064,6 +3067,74 @@ describe("SettingsView", () => {
     // Appearance kept three sections when Background and Text left it.
     navigateTo("Appearance");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
+  });
+
+  it("moves whole section links into More and keeps them reachable by keyboard as the page resizes", async () => {
+    const user = userEvent.setup();
+    const resize = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(readonly changed: () => void) {}
+        observe(node: Element) {
+          resize.set(node, this.changed);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    try {
+      renderSettings();
+      const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+      const list = outline.getByRole("list");
+      const links = outline.getAllByRole("link");
+      const desktop = outline.getByRole("link", { name: "Desktop notifications" });
+      const target = document.getElementById(desktop.getAttribute("href")?.slice(1) ?? "");
+      if (!target) throw new Error("Missing notification section");
+      target.scrollIntoView = vi.fn();
+      const width = vi.spyOn(list, "getBoundingClientRect");
+      list.style.columnGap = "4px";
+      for (const item of list.children) {
+        vi.spyOn(item, "getBoundingClientRect").mockReturnValue(
+          new DOMRect(0, 0, item.querySelector("button") ? 64 : 96, 24),
+        );
+      }
+      // Seven chips and More fit exactly. The next link alone would be cut.
+      desktop.focus();
+      width.mockReturnValue(new DOMRect(0, 0, 764, 28));
+      act(() => resize.get(list)?.());
+      expect(outline.getAllByRole("link")).toEqual(links.slice(0, 7));
+      const more = outline.getByRole("button", { name: "More sections" });
+      expect(more).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      const menu = within(await screen.findByRole("menu", { name: "More sections" }));
+      expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(
+        links.slice(7).map((link) => link.textContent),
+      );
+      const item = menu.getByRole("menuitem", { name: "Desktop notifications" });
+      expect(item).toHaveAttribute("href", `#${target.id}`);
+      await waitFor(() => expect(item).toHaveFocus());
+      await user.keyboard("{Enter}");
+      expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+      await waitFor(() => expect(more).toHaveFocus());
+      await user.keyboard("{Enter}{Escape}");
+      await waitFor(() => expect(more).toHaveFocus());
+      expect(more).toHaveAttribute("aria-expanded", "false");
+
+      // Resizing an open menu must not leave focus on a vanished control.
+      await user.keyboard("{ArrowUp}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Automation notifications" })).toHaveFocus(),
+      );
+      width.mockReturnValue(new DOMRect(0, 0, 996, 28));
+      act(() => resize.get(list)?.());
+      await waitFor(() => expect(screen.queryByRole("menu", { name: "More sections" })).toBeNull());
+      expect(outline.queryByRole("button", { name: "More sections" })).toBeNull();
+      expect(outline.getAllByRole("link")).toEqual(links);
+      expect(outline.getByRole("link", { name: "Automation notifications" })).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps search in view, focuses it from Cmd+F, and opens the top result with Enter", async () => {

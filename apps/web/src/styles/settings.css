@@ -300,10 +300,8 @@
   flex: 0 0 auto;
 }
 
-/* "On this page": one line of quiet chips, never wrapped. The slot is a fixed
-   28px on every page that has one, so chips arriving as sections mount move
-   nothing. A row longer than the page scrolls sideways under a fade at the edge
-   that has more; the section the reader is in is marked as the page scrolls. */
+/* Late sections keep the same slot. Chips beyond More stay measurable at
+   their natural width without taking part in keyboard navigation. */
 .settings-view__outline {
   height: 28px;
   min-width: 0;
@@ -313,46 +311,26 @@
   display: flex;
   height: 100%;
   align-items: center;
-  flex-wrap: nowrap;
   gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
-  overflow-x: auto;
+  overflow: clip;
   list-style: none;
-  scrollbar-width: none;
-}
-
-.settings-view__outline ul::-webkit-scrollbar {
-  display: none;
-}
-
-/* The fade covers a chip's last word, so a cut chip reads as more to scroll
-   to rather than a word cut short ("Thread rete", seen 2026-11-29), and it
-   draws at whichever edge has more. */
-.settings-view__outline[data-more="end"] ul {
-  mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);
-}
-
-.settings-view__outline[data-more="start"] ul {
-  mask-image: linear-gradient(to left, black calc(100% - 48px), transparent);
-}
-
-.settings-view__outline[data-more="both"] ul {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    black 48px,
-    black calc(100% - 48px),
-    transparent
-  );
 }
 
 .settings-view__outline li {
+  display: flex;
   flex: 0 0 auto;
+}
+
+.settings-view__outline li[inert] {
+  order: 1;
+  visibility: hidden;
 }
 
 .settings-view__outline-link {
   display: inline-flex;
+  gap: var(--oct-space-1);
   height: 24px;
   align-items: center;
   padding: 0 var(--oct-space-3);
@@ -373,7 +351,8 @@
   background: var(--oct-wash-pressed);
 }
 
-.settings-view__outline-link[aria-current="location"] {
+.settings-view__outline-link[aria-current="location"],
+.settings-view__outline-link[aria-expanded="true"] {
   background: var(--oct-fill-2);
   color: var(--octant-text-primary);
 }
@@ -604,6 +583,10 @@
   max-height: none;
   padding: 0;
   overflow: hidden;
+}
+
+html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer {
+  top: var(--oct-toolbar-h);
 }
 
 .settings-view__drawer-header {
