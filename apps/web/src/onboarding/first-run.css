@@ -477,11 +477,6 @@
     padding-inline: var(--oct-space-2);
   }
 
-  .first-run__fold {
-    margin-inline-start: auto;
-    color: var(--setup-secondary);
-  }
-
   .first-run__provider-step .first-run__readiness {
     gap: var(--oct-space-2);
   }

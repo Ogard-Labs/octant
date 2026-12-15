@@ -10,6 +10,13 @@ describe("OctantInput", () => {
     expect(field.className).toContain("placeholder:text-(--oct-fg-faint)");
   });
 
+  it("uses secondary ink to identify an available search field", () => {
+    render(<OctantInput type="search" placeholder="Search settings" />);
+    expect(screen.getByRole("searchbox").className).toContain(
+      "placeholder:text-(--octant-text-secondary)",
+    );
+  });
+
   it("drops only the frame when a feature draws the box itself", () => {
     render(<OctantInput aria-label="Search" unstyled />);
     const field = screen.getByRole("textbox", { name: "Search" });

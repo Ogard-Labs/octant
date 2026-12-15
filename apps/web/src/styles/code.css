@@ -1007,6 +1007,20 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   overflow: auto;
   padding: var(--oct-space-1);
   margin: calc(-1 * var(--oct-space-1));
+  container-type: scroll-state;
+  scroll-padding-block: var(--oct-space-4);
+}
+
+@container scroll-state(scrollable: bottom) {
+  .code-project-views__fields::after {
+    content: "";
+    position: sticky;
+    bottom: calc(-1 * var(--oct-space-1));
+    height: var(--oct-space-4);
+    margin-top: calc(-1 * (var(--oct-space-4) + var(--oct-space-2)));
+    background: linear-gradient(transparent, var(--octant-float));
+    pointer-events: none;
+  }
 }
 
 .code-project-views__editor .callout--row {

@@ -1135,7 +1135,8 @@ every other tool one tab named for the tool. A pull request opened as a content 
 Code thread in view. The side panel bar holds 32px tool tabs. They share space up
 to 216px apiece. An idle tab is transparent. The active one has a quiet fill,
 a hairline and a medium label. The close appears on selection, hover or focus
-without moving the label. Below `320px + 16em` of usable bar width, inactive tools
+without moving the label. Below `320px + 16em` the tabs share space by label
+length with a tighter icon gap. Below `200px + 20em` of usable bar width, inactive tools
 reduce to icons with accessible names and context menus. The selected tool
 keeps its name and close. A tighter inset below 320px leaves space for panel
 controls. The strip scrolls to the selection when the tabs no longer fit.

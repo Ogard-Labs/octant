@@ -2906,7 +2906,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 .composer-model-picker__menu--single:not(:has(> .composer-model-picker__benchmark-hint)) {
-  max-height: 160px;
+  max-height: 128px;
 }
 
 .composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {

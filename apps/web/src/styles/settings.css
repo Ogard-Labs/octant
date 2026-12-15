@@ -481,11 +481,6 @@
   border-radius: var(--oct-radius-sm);
 }
 
-.settings-view__field--search input::placeholder {
-  color: var(--octant-text-secondary);
-  opacity: 1;
-}
-
 .settings-view
   [data-slot="toggle-group-item"]:where(:not([data-pressed], :disabled, [data-disabled], :hover)),
 .settings-scheme

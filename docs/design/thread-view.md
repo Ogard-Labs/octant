@@ -1704,7 +1704,7 @@ of an expanded list fades over the last 12px while more rows remain below.
 
 The popup keeps a 456px by 352px frame where space permits, fitting five
 single-line models, the reveal action, one strip of levels and a tier setting.
-A single model without settings or a benchmark hint uses a shorter 160px frame. Filtering a larger catalog to one match keeps its height. Both dimensions yield to the window. A long list and the rail scroll
+A single model without settings or a benchmark hint uses a shorter 128px frame. Filtering a larger catalog to one match keeps its height. Both dimensions yield to the window. A long list and the rail scroll
 independently, so opening the picker, changing
 provider, searching and choosing a model or a setting never resize it and the
 rail's items and the trigger stay where they are. It opens 4px above its trigger
