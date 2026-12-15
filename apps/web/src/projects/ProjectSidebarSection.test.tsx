@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import { readSidebarThreadOrder } from "../shell/sidebarThreadOrder";
 import {
   SidebarThreadDragContext,
   useWorkspaceSurfaceDrag,
@@ -4232,6 +4233,9 @@ describe("ProjectSidebarSection long Status list", () => {
         scrollTop = value;
       },
     });
+    // Marked as the shell marks its sidebar, so the next and numbered thread
+    // jumps read these rows.
+    viewport.setAttribute("data-octant-sidebar-content", "");
     document.body.append(viewport);
     const offsetHeight = vi
       .spyOn(HTMLElement.prototype, "offsetHeight", "get")
@@ -4344,14 +4348,28 @@ describe("ProjectSidebarSection long Status list", () => {
       if (row === undefined) throw new Error("thread-3 is not drawn");
       act(() => row.focus());
       list.scrollTo(200 * (ROW + 2));
-      // The window has moved on: the rows around the focused one are gone.
+      // The window has moved on: the rows below the first nine are gone.
       const drawnIds = list.drawnRows().map((drawn) => drawn.dataset.threadId);
-      expect(drawnIds).not.toContain("thread-6");
+      expect(drawnIds).not.toContain("thread-12");
       expect(drawnIds.length).toBeLessThan(40);
       expect(document.activeElement).toBe(row);
       list.scrollTo(0);
       expect(row.isConnected).toBe(true);
       expect(document.activeElement).toBe(row);
+    } finally {
+      list.done();
+    }
+  });
+
+  it("Mod+1 to Mod+9 still find the list's first nine threads after it is scrolled", () => {
+    const threads = manyThreads(400);
+    const list = renderInViewport(threads);
+    try {
+      list.scrollTo(200 * (ROW + 2));
+      expect(list.drawnRows().length).toBeLessThan(40);
+      expect(readSidebarThreadOrder().slice(0, 9)).toEqual(
+        threads.slice(0, 9).map((thread) => thread.threadId),
+      );
     } finally {
       list.done();
     }

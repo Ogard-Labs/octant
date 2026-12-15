@@ -1067,10 +1067,11 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
  * A long run of thread rows draws the rows in view and a few either side, not
  * every row: with 6,000 threads the sidebar mounted thousands of rows and
  * showed none of them for over a second after first paint. Next and previous
- * thread, the arrow keys and Shift+Arrow read the rows that are drawn, so the
- * open row, the focused row, their neighbours and the run's first and last row
- * stay mounted: a step from any of them finds the row beside it, focus is never
- * dropped by scrolling, and one off either end reaches the next run. Each row
+ * thread, the numbered jumps, the arrow keys and Shift+Arrow read the rows that
+ * are drawn, so the open row, the focused row, their neighbours, the run's first
+ * nine rows and its last row stay mounted: a step from any of them finds the row
+ * beside it, focus is never dropped by scrolling, and one off either end reaches
+ * the next run. Each row
  * says its place in the whole run, so a screen reader still hears how long the
  * list is.
  */
@@ -1111,7 +1112,9 @@ export function VirtualThreadRows<T>(props: {
           pinned.add(Math.min(last, index + 1));
         }
       }
-      pinned.add(0);
+      // Mod+1 to Mod+9 open the nth row the sidebar draws, so a scrolled
+      // list keeps its first nine rows where the jumps can read them.
+      for (let index = 0; index < 9; index += 1) pinned.add(Math.min(index, last));
       pinned.add(last);
       return [...pinned].sort((left, right) => left - right);
     },
