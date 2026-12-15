@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactSecretShaped } from "./secretShapedTextPolicy";
+import { redactSecretShaped, SECRET_SHAPED } from "./secretShapedTextPolicy";
 
 describe("webhook signing secrets in text", () => {
   it("replaces a bare Stripe or Standard Webhooks signing secret whole", () => {
@@ -89,5 +89,14 @@ describe("an Octant app sign-in token", () => {
     expect(redactSecretShaped(`the app holds ${token} now`)).toBe("the app holds [redacted] now");
     const text = "Octant's app sign-ins start with oat_ and a connection id";
     expect(redactSecretShaped(text)).toBe(text);
+  });
+});
+
+describe("the secret-shaped rule built from its exported parts", () => {
+  it("keeps the exact pattern it had before it was split into parts", () => {
+    expect(SECRET_SHAPED.source).toBe(
+      "bearer(?![^\\S\\r\\n]*[\\r\\n]\\s*[\"']?[\\w-]{0,64}(?:refresh_token|access_token|api[_-]?key|token|authorization)[\"']?\\s*[=:])\\s+[A-Za-z0-9._~+/=-]{20,}|(?:refresh_token|access_token|api[_-]?key|token)\\s*[=:](?![^\\S\\r\\n]*[\\r\\n]\\s*[\"']?[\\w-]{0,64}(?:refresh_token|access_token|api[_-]?key|token|authorization)[\"']?\\s*[=:])\\s*(?:(?:bearer|basic)(?!\\s+[\"']?[\\w-]{0,64}(?:refresh_token|access_token|api[_-]?key|token|authorization)[\"']?\\s*[=:])\\s+)?\\S+|authorization\\s*:(?![^\\S\\r\\n]*[\\r\\n]\\s*[\"']?[\\w-]{0,64}(?:refresh_token|access_token|api[_-]?key|token|authorization)[\"']?\\s*[=:])\\s*(?:(?:bearer|basic)(?!\\s+[\"']?[\\w-]{0,64}(?:refresh_token|access_token|api[_-]?key|token|authorization)[\"']?\\s*[=:])\\s+)?[^\\r\\n]+|\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[opusr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|lin_api_[A-Za-z0-9_]+|xox[abp]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\\b|\\bwh(?:sec|sk)_[A-Za-z0-9+/=_-]{16,}|\\boat_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}|\\boak_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}",
+    );
+    expect(SECRET_SHAPED.flags).toBe("gi");
   });
 });

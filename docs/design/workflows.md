@@ -710,6 +710,20 @@ sizes it, so the size check counts what is stored.
   start is refused before any id is derived from its id. A definition whose
   source, declaration or snapshot holds a secret is not appended; the source
   would no longer match its digest. Enable, when built, names that refusal.
+- **A workflow's source has a narrower secret rule.** No secret is journaled,
+  and a script's own source is journaled when it is enabled. But a script names
+  `token` and `apiKey` as ordinary code (`token: string`,
+  `const token = await step(…)`, `maxToken: 5000`), which the full
+  secret-shaped rule would refuse. Enable refuses `source-contains-secret`
+  only for these, anywhere in the file: a provider's key prefix (`sk-`, `ghp_`
+  and its siblings, `github_pat_`, `lin_api_`, Slack's `xox`, AWS's `AKIA`,
+  `whsec_`/`whsk_`, and Octant's `oat_` and `oak_`), a private key block, a
+  bearer token, a value the host holds as a secret, and a credential name given
+  a quoted value with no interpolation (`apiKey: "…"`, `token = '…'`). A
+  comment is held to the full rule, because a note beside the code is where a
+  pasted key lands. The source is lexed (comments, strings, templates and
+  regexes told apart), so `//` inside a string is not a comment. Every other
+  field of every workflow event, and all run data, keep the full rule.
 - **Data values are redacted in place**: input, step values, briefs, agent
   output, replies, failure messages, label titles and tags. The worker is
   answered from the journal, so first execution and replay see the same

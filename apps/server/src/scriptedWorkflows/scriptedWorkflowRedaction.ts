@@ -1,6 +1,7 @@
 import { scriptedWorkflowJsonBytes } from "@octant/contracts/scripted-workflows";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
-import { redactHostSecrets } from "../process/secretRedaction";
+import { sourceSecretFindings } from "@octant/domain/scripted-workflow-source-policy";
+import { readInMemoryHostSecrets, redactHostSecrets } from "../process/secretRedaction";
 import type { OwnedOutputRedaction } from "../structuredOutput/structuredOutputService";
 
 /** One string through both passes: the host's own secrets, then secret-shaped text. */
@@ -72,13 +73,59 @@ export function redactScriptedWorkflowPayload(payload: unknown): unknown {
 /**
  * A definition's payload is all control values (its source, declaration and
  * approval): rewriting one would enable something other than what was
- * reviewed, so one that holds a secret is not appended at all.
+ * reviewed, so one that holds a secret is not appended at all. Its source is
+ * checked by the narrow rule, every other field by the full one.
  */
 export function requireScriptedWorkflowPayloadWithoutSecrets(payload: unknown): unknown {
-  if (scriptedWorkflowJsonHoldsSecret(payload)) {
+  const refuse = (): never => {
     throw new Error("A workflow definition holds a secret.");
+  };
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    return scriptedWorkflowJsonHoldsSecret(payload) ? refuse() : payload;
   }
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (key === "source" && typeof value === "string") {
+      if (scriptedWorkflowSourceHoldsSecret(value)) refuse();
+    } else rest[key] = value;
+  }
+  if (scriptedWorkflowJsonHoldsSecret(rest)) refuse();
   return payload;
+}
+
+/**
+ * Whether a workflow's source holds a secret by the narrow rule: a script
+ * names `token` and `apiKey` as ordinary code, so the full rule used for run
+ * data would refuse working scripts. The host's own secret values are read
+ * from memory, as every other redaction here does.
+ */
+export function scriptedWorkflowSourceHoldsSecret(
+  source: string,
+  hostSecretValues: ReadonlyArray<string> = readInMemoryHostSecrets(),
+): boolean {
+  return sourceSecretFindings(source, hostSecretValues).length > 0;
+}
+
+/**
+ * The source with every finding's span replaced by the redaction marker, and
+ * whether anything changed. The review sheet shows the redacted text, and
+ * Enable is refused when it changed.
+ */
+export function redactScriptedWorkflowSource(
+  source: string,
+  hostSecretValues: ReadonlyArray<string> = readInMemoryHostSecrets(),
+): { readonly source: string; readonly changed: boolean } {
+  let redacted = "";
+  let cursor = 0;
+  // Findings are sorted by start; overlapping ones are one span.
+  for (const finding of sourceSecretFindings(source, hostSecretValues)) {
+    if (finding.end <= cursor) continue;
+    redacted += source.slice(cursor, Math.max(cursor, finding.start));
+    redacted += "[redacted]";
+    cursor = finding.end;
+  }
+  redacted += source.slice(cursor);
+  return { source: redacted, changed: redacted !== source };
 }
 
 /**

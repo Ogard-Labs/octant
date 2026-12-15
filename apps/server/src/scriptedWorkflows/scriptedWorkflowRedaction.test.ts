@@ -322,3 +322,43 @@ describe("scripted workflow redaction", () => {
     expectNoSecret(rows(h));
   });
 });
+
+describe("the secret rule for a workflow's source", () => {
+  it("refuses to enable a source with a secret in a comment", () => {
+    const h = newHarness();
+    const before = rows(h).length;
+    expect(() =>
+      h.enable("commented", "auto", { source: "// token: abc123\nexport default null" }),
+    ).toThrow("holds a secret");
+    expect(rows(h)).toHaveLength(before);
+  });
+
+  it("enables a source that only names a credential in code", async () => {
+    const h = newHarness();
+    const source = "type Input = { token: string };\nexport default null";
+    const definitionId = h.enable("typed", "auto", { source });
+    const runId = await h.start(definitionId, "start-typed");
+    expect(runId).toBeTruthy();
+    expect(rows(h).some((row) => row.includes("token: string"))).toBe(true);
+  });
+
+  it("refuses a source that holds a value the host knows", () => {
+    const h = newHarness();
+    const release = holdSecretValue("host-only-value-123456");
+    try {
+      expect(() =>
+        h.enable("known", "auto", { source: 'const x = "host-only-value-123456";' }),
+      ).toThrow("holds a secret");
+    } finally {
+      release();
+    }
+  });
+
+  it("keeps the full rule for a run event carrying a credential assignment", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable("assign"), "start-assign");
+    h.script(runId).step("read", { found: "token = 'abc'" });
+    await h.settle(runId);
+    expect(rows(h).join("\n")).not.toContain("token = 'abc'");
+  });
+});
