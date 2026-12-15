@@ -7,6 +7,15 @@ package sh.octant.push
 
 import java.time.Instant
 
+data class TurnProgress(val completed: Int, val total: Int?) {
+  val label: String
+    get() = when {
+      total != null -> "$completed/$total tasks"
+      completed == 1 -> "1 step"
+      else -> "$completed steps"
+    }
+}
+
 data class LiveStatusRow(
   val threadId: String,
   val mode: String,
@@ -14,6 +23,8 @@ data class LiveStatusRow(
   val title: String?,
   val projectName: String?,
   val updatedAt: String,
+  val turnStartedAt: Long? = null,
+  val turnProgress: TurnProgress? = null,
 )
 
 data class LiveStatusCounts(
@@ -293,6 +304,8 @@ object LiveStatusNotificationParser {
           title = title,
           projectName = projectName,
           updatedAt = updatedAt,
+          turnStartedAt = (rowMap["turnStartedAt"] as? String)?.let(::parseStaleEpochMs),
+          turnProgress = progress(rowMap["turnProgress"]),
         )
       )
     }
@@ -335,6 +348,26 @@ object LiveStatusNotificationParser {
     return nowEpochMs >= staleMs
   }
 
+  private fun progress(raw: Any?): TurnProgress? {
+    val counts = raw as? Map<*, *> ?: return null
+    val completed = counts["completed"] as? Long ?: return null
+    val total = counts["total"] as? Long
+    if (counts.containsKey("total")) {
+      if (total == null || total !in 1L..64L || completed !in 0L..total) return null
+    } else if (completed !in 1L..Int.MAX_VALUE.toLong()) return null
+    return TurnProgress(completed.toInt(), total?.toInt())
+  }
+
+  fun currentRow(status: ParsedLiveStatus, nowMs: Long): LiveStatusRow? =
+    status.rows.firstOrNull()?.takeIf {
+      status.event != "end" && it.status != "done" && it.status != "failed" &&
+        !isRowOutOfDate(it.status, status.staleAt, nowMs)
+    }
+
+  // The chronometer, progress bar and tap target must describe the same thread.
+  fun turnStartMs(status: ParsedLiveStatus, nowMs: Long): Long? =
+    currentRow(status, nowMs)?.turnStartedAt?.takeIf { it in 1L..nowMs }
+
   fun parseStaleEpochMs(staleAt: String): Long? =
     try {
       Instant.parse(staleAt).toEpochMilli()
@@ -370,7 +403,10 @@ object LiveStatusNotificationParser {
     }
   }
 
-  fun formatSummaryTitle(status: ParsedLiveStatus): String {
+  fun formatSummaryTitle(status: ParsedLiveStatus, nowEpochMs: Long): String {
+    if (status.rows.any { isRowOutOfDate(it.status, status.staleAt, nowEpochMs) }) {
+      return "${status.computerName} · Out of date"
+    }
     val parts = mutableListOf<String>()
     if (status.counts.needsYou > 0) parts.add("${status.counts.needsYou} needs you")
     if (status.counts.failed > 0) parts.add("${status.counts.failed} failed")
@@ -382,11 +418,21 @@ object LiveStatusNotificationParser {
 
   fun formatLines(status: ParsedLiveStatus, nowEpochMs: Long): List<String> =
     status.rows.map { row ->
-      val label = statusLabel(row.status, status.staleAt, nowEpochMs)
+      val stale = isRowOutOfDate(row.status, status.staleAt, nowEpochMs)
+      val label = when {
+        stale -> "Out of date"
+        row.status == "approval-needed" -> "Waiting for approval"
+        row.status == "needs-input" -> "Waiting for input"
+        else -> statusLabel(row.status, status.staleAt, nowEpochMs)
+      }
+      val progress = row.turnProgress?.takeUnless {
+        stale || row.status == "done" || row.status == "failed" || status.event == "end"
+      }
+      val detail = if (progress == null) label else "$label · ${progress.label}"
       when {
-        row.title != null && row.projectName != null -> "$label · ${row.title} (${row.projectName})"
-        row.title != null -> "$label · ${row.title}"
-        else -> label
+        row.title != null && row.projectName != null -> "$detail · ${row.title} (${row.projectName})"
+        row.title != null -> "$detail · ${row.title}"
+        else -> detail
       }
     }
 

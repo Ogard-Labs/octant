@@ -50,6 +50,9 @@ describe("the thread list kept on the phone", () => {
           row("a", "studio", {
             unread: true,
             live: "working",
+            awaitingKind: "approval",
+            turnStartedAt: "2026-11-25T07:00:00.000Z",
+            turnProgress: { completed: 2, total: 3 },
             waitingAsk: { label: "Approve a command" },
             limited: {},
             waitingSince: "2026-11-25T07:00:00.000Z",
@@ -65,6 +68,9 @@ describe("the thread list kept on the phone", () => {
     expect(kept).toBeDefined();
     expect(kept?.unread).toBeUndefined();
     expect(kept?.live).toBeUndefined();
+    expect(kept?.turnStartedAt).toBeUndefined();
+    expect(kept?.turnProgress).toBeUndefined();
+    expect(kept?.awaitingKind).toBeUndefined();
     expect(kept?.waitingAsk).toBeUndefined();
     expect(kept?.limited).toBeUndefined();
     expect(kept?.waitingSince).toBeUndefined();

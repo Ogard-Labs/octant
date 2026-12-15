@@ -705,8 +705,9 @@ function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
 function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
   const views = usePairedThreadViews();
   const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
-  const { projectName, rows } = useMobileThreads();
+  const { currentLists, projectName, rows } = useMobileThreads();
   useLiveStatusSync({
+    currentLists,
     viewsByHost: views.byHost,
     collections: views.collections,
     arrangement: useShell().arrangement,

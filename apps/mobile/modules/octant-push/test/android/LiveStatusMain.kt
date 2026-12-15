@@ -3,6 +3,7 @@ package sh.octant.push
 import java.time.Instant
 
 fun main(args: Array<String>) {
+  checkLiveProgress()
   checkWidgetSnapshot()
   val payload = args.getOrNull(0) ?: ""
   val hostId = args.getOrNull(1) ?: ""
@@ -19,7 +20,7 @@ fun main(args: Array<String>) {
   }
   val nowMs = Instant.parse(nowIso).toEpochMilli()
   val lines = LiveStatusNotificationParser.formatLines(parsed, nowMs)
-  val summary = LiveStatusNotificationParser.formatSummaryTitle(parsed)
+  val summary = LiveStatusNotificationParser.formatSummaryTitle(parsed, nowMs)
   val nextRedrawMs = LiveStatusNotificationParser.nextStaleRedrawEpochMs(parsed, nowMs)
   val escapedLines =
     lines.joinToString(",") { line ->
@@ -29,6 +30,29 @@ fun main(args: Array<String>) {
   println(
     """{"status":"parsed","event":"${parsed.event}","deepLink":"${parsed.deepLink}","summary":"${summary.replace("\"", "\\\"")}","nextRedrawMs":$redrawField,"lines":[$escapedLines]}"""
   )
+}
+
+private fun checkLiveProgress() {
+  val parser = LiveStatusNotificationParser
+  val start = "2026-11-28T11:42:00.000Z"
+  val now = "2026-11-28T12:00:00.000Z"
+  val stale = "2026-11-28T12:10:00.000Z"
+  val deadline = Instant.parse(stale).toEpochMilli()
+  val payload = """{"v":1,"hostId":"Home","computerName":"Home","counts":{"needsYou":1,"failed":0,"working":0,"done":0},"rows":[{"threadId":"one","mode":"work","status":"needs-input","turnStartedAt":"$start","updatedAt":"$now","turnProgress":{"completed":2,"total":4}}],"occurredAt":"$now","staleAt":"$stale"}"""
+  val status = checkNotNull(parser.parseJson(payload))
+  check(parser.formatLines(status, deadline - 1) == listOf("Waiting for input · 2/4 tasks"))
+  check(parser.turnStartMs(status, deadline - 1) == Instant.parse(start).toEpochMilli())
+  check(parser.turnStartMs(status, deadline) == null)
+  check(parser.formatSummaryTitle(status, deadline) == "Home · Out of date")
+  check(parser.formatLines(status, deadline) == listOf("Out of date"))
+  val steps = checkNotNull(parser.parseJson(payload.replace("needs-input", "working").replace(",\"total\":4", "")))
+  check(parser.formatLines(steps, deadline - 1) == listOf("Working · 2 steps"))
+  val ended = checkNotNull(parser.parseJson(payload.replace("needs-input", "done")))
+  check(parser.turnStartMs(ended, deadline - 1) == null)
+  check(parser.formatLines(ended, deadline - 1) == listOf("Done"))
+  val invalid = checkNotNull(parser.parseJson(payload.replace(start, stale).replace("\"total\":4", "\"total\":1")))
+  check(parser.turnStartMs(invalid, deadline - 1) == null)
+  check(parser.formatLines(invalid, deadline - 1) == listOf("Waiting for input"))
 }
 
 private fun checkWidgetSnapshot() {

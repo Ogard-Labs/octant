@@ -4,6 +4,7 @@ import { UtcTimestamp, GlobalSequence } from "./events";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
 import { ThreadReadStateFields } from "./threadReadPositions";
+import { ThreadTurnProgressFields } from "./threadLiveTurn";
 import { ThreadLimitedFields, ThreadRestFields, ThreadTurnFailedFields } from "./threadRest";
 
 export const THREAD_LIST_PATH = "/api/thread-list";
@@ -48,6 +49,8 @@ export const ThreadListRow = Schema.Struct({
   coordinatorThreadId: Schema.optional(Schema.String),
   executing: Schema.optional(Schema.Literal(true)),
   awaitingInput: Schema.optional(Schema.Literal(true)),
+  awaitingKind: Schema.optional(Schema.Literals(["approval", "user-input"])),
+  ...ThreadTurnProgressFields,
   lastSequence: Schema.optional(GlobalSequence),
   waitingSince: Schema.optional(UtcTimestamp),
   ...ThreadLimitedFields,

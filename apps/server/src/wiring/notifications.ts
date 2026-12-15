@@ -10,7 +10,10 @@ import {
 import { defaultShellSettings, enabledModes } from "@octant/domain";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { readLastPushDeliveryPerDevice } from "../persistence/pushDeliveryRecentProjection";
-import type { LiveStatusRowInput } from "@octant/domain/push-notification-policy";
+import {
+  liveStatusProgress,
+  type LiveStatusRowInput,
+} from "@octant/domain/push-notification-policy";
 import { Effect } from "effect";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
@@ -41,7 +44,8 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
   Pick<FoundationsWiring, "workThreadProjection" | "workCoordinatorProjection"> & {
-    readonly liveTurns?: Pick<LiveTurnRegistry, "read">;
+    readonly liveTurns?: Pick<LiveTurnRegistry, "read"> &
+      Partial<Pick<LiveTurnRegistry, "subscribeProgress">>;
   };
 
 function decoded<A>(decode: (value: unknown) => A, value: string): A | undefined {
@@ -413,12 +417,13 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const projectName =
             thread.projectId === undefined ? undefined : projectNames.get(String(thread.projectId));
           const pending = pendingAskOf(id);
+          const running = liveTurns?.read(id);
           let status: LiveStatusRowState | undefined;
           if (thread.awaitingInput === true) {
             status = thread.awaitingKind === "approval" ? "approval-needed" : "needs-input";
           } else if (pending !== undefined) {
             status = pending.status;
-          } else if (thread.executing || liveTurns?.read(id) !== undefined) {
+          } else if (thread.executing || running !== undefined) {
             status = "working";
           } else {
             status = observedOutcomes.get(id)?.status;
@@ -428,6 +433,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             threadId: id,
             mode: "chat",
             status,
+            ...liveStatusProgress(running ?? {}, status, Date.now()),
             title: thread.title,
             ...(projectName === undefined ? {} : { projectName }),
             updatedAt: (pending?.updatedAt ??
@@ -455,6 +461,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             threadId: id,
             mode: "work",
             status,
+            ...liveStatusProgress(running ?? {}, status, Date.now()),
             title: thread.title,
             ...(projectName === undefined ? {} : { projectName }),
             updatedAt: (pending?.updatedAt ??
@@ -482,6 +489,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             threadId: id,
             mode: "code",
             status,
+            ...liveStatusProgress(running ?? {}, status, Date.now()),
             title: thread.title,
             ...(projectName === undefined ? {} : { projectName }),
             updatedAt: (pending?.updatedAt ??
@@ -585,6 +593,9 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       onError: (message) => console.error(`[live-status] ${message}`),
     });
 
+    const unsubscribeProgress = liveTurns?.subscribeProgress?.(() =>
+      liveStatusNotifications.refreshAll(),
+    );
     const unsubscribe = persistence.journal.subscribeCommitted((append) => {
       const nowIso = new Date().toISOString();
       for (const event of append.events) {
@@ -608,6 +619,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         unsubscribe();
+        unsubscribeProgress?.();
         liveStatusNotifications.stop();
       }),
     );

@@ -26,6 +26,50 @@ function memoryStorage() {
 }
 
 describe("liveStatusSync & preferences", () => {
+  it("uses the current turn start and counts during work and waits, never the thread update or ask text", () => {
+    const turnStartedAt = "2026-11-28T11:40:00.000Z";
+    const turnProgress = { completed: 1, total: 4 };
+    const row: MobileInboxRow = {
+      hostId: hostA,
+      mode: "work",
+      threadId: "busy",
+      title: "Private",
+      status: "running",
+      freshness: "2026-11-28T11:58:00.000Z",
+      turnStartedAt,
+      turnProgress,
+    };
+    const { payload } = buildMobileLiveStatusPayload({
+      hostId: hostA,
+      computerName: "Home",
+      threadTitles: false,
+      projectName: () => "Hidden",
+      sequence: 3,
+      nowMs: Date.parse("2026-11-28T12:00:00.000Z"),
+      rows: [
+        row,
+        {
+          ...row,
+          threadId: "ask",
+          waitingAsk: { label: "Question", question: true, text: "Private" },
+        },
+        { ...row, threadId: "approval", live: "needs-input", awaitingKind: "approval" },
+        { ...row, threadId: "finished", status: "active", unread: true },
+        { ...row, threadId: "future", turnStartedAt: "2026-11-28T13:00:00.000Z" },
+      ],
+    });
+    expect(payload.rows.slice(0, 3)).toMatchObject([
+      { status: "approval-needed", turnStartedAt, turnProgress },
+      { status: "needs-input", turnStartedAt, turnProgress },
+      { status: "working", turnStartedAt, turnProgress },
+    ]);
+    expect(payload.rows.at(-1)).not.toHaveProperty("turnProgress");
+    expect(payload.rows.at(-1)).not.toHaveProperty("turnStartedAt");
+    expect(payload.rows.find((item) => item.threadId === "future")).not.toHaveProperty(
+      "turnStartedAt",
+    );
+    expect(JSON.stringify(payload)).not.toMatch(/private|hidden/i);
+  });
   it("applies each widget view before the row limit and keeps hidden names out of its identity", () => {
     const row: MobileInboxRow = {
       hostId: hostA,

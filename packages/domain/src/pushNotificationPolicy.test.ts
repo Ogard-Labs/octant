@@ -385,6 +385,8 @@ describe("buildLiveStatusPushMessage and hub re-check", () => {
       mode: "code" as const,
       status: "working" as const,
       updatedAt: `2026-11-28T12:00:0${7 - i}.000Z` as UtcTimestamp,
+      turnStartedAt: occurredAt,
+      turnProgress: { completed: 1, total: 2 },
       title: i === 0 ? `Leak ${heldSecret}` : `Thread ${i + 1}`,
       projectName: i === 1 ? "Project /Users/example/repo" : "Octant",
     }));
@@ -404,6 +406,21 @@ describe("buildLiveStatusPushMessage and hub re-check", () => {
     expect(optedOut.type).toBe("live-status");
     if (optedOut.type === "live-status") {
       expect(optedOut.liveStatus.rows).toHaveLength(5);
+      expect(optedOut.liveStatus.rows[0]).toMatchObject({
+        turnStartedAt: occurredAt,
+        turnProgress: { completed: 1, total: 2 },
+      });
+      const refreshed = recheckHubPushMessage(optedOut, readyEmpty);
+      expect(refreshed).toEqual(optedOut);
+      expect(liveStatusStateFingerprint(optedOut.liveStatus)).not.toEqual(
+        liveStatusStateFingerprint({
+          ...optedOut.liveStatus,
+          rows: optedOut.liveStatus.rows.map((row) => ({
+            ...row,
+            turnProgress: { completed: 2, total: 2 },
+          })),
+        }),
+      );
       expect(
         optedOut.liveStatus.rows.every((r) => r.title === undefined && r.projectName === undefined),
       ).toBe(true);

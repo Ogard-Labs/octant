@@ -1,9 +1,14 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { collectionRows, memberView, type ThreadCollection } from "../inbox/threadCollections";
 import { filterThreads } from "../inbox/threadFilters";
-import type { MobileThreadViews, LiveStatusCountsV1, LiveStatusRowState } from "@octant/contracts";
+import type {
+  MobileThreadViews,
+  LiveStatusCountsV1,
+  LiveStatusRowState,
+  ThreadTurnProgress,
+} from "@octant/contracts";
 import { checkPushLabel } from "@octant/domain/push-label-policy";
-import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
+import { LIVE_STATUS_LIMITS, liveStatusProgress } from "@octant/domain/push-notification-policy";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 
 const MAX_ROWS = 5;
@@ -45,6 +50,7 @@ export function liveStatusStateForInboxRow(row: MobileInboxRow): LiveStatusRowSt
   if (row.status === "waiting-approval") return "approval-needed";
   if (row.waitingAsk !== undefined)
     return row.waitingAsk.question || row.waitingAsk.decision ? "needs-input" : "approval-needed";
+  if (row.live === "needs-input" && row.awaitingKind === "approval") return "approval-needed";
   if (
     row.live === "needs-input" ||
     row.status === "needs-input" ||
@@ -60,6 +66,8 @@ export function liveStatusStateForInboxRow(row: MobileInboxRow): LiveStatusRowSt
 }
 
 export interface MobileLiveStatusRowPayload {
+  readonly turnStartedAt?: string;
+  readonly turnProgress?: ThreadTurnProgress;
   readonly threadId: string;
   readonly mode: "chat" | "work" | "code";
   readonly status: LiveStatusRowState;
@@ -197,6 +205,7 @@ export function buildMobileLiveStatusPayload(input: {
         threadId: row.threadId,
         mode: row.mode,
         status,
+        ...liveStatusProgress(row, status, input.nowMs),
         ...(checkedTitle === undefined ? {} : { title: checkedTitle }),
         ...(checkedProject === undefined ? {} : { projectName: checkedProject }),
         updatedAt: row.freshness,

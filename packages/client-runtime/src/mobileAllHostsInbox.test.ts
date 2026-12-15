@@ -762,6 +762,8 @@ describe("listAllHostsMobileInbox", () => {
           projectId: workThreadFields.projectId,
           providerInstanceId: workThreadFields.providerInstanceId,
           executing: true,
+          turnStartedAt: now,
+          turnProgress: { completed: 1, total: 3 },
           lastSequence: 12,
           latestTurnFailed: true,
           limited: { resetsAt },
@@ -829,6 +831,8 @@ describe("listAllHostsMobileInbox", () => {
       expect(result.rows.find((row) => row.threadId === codeId)).toMatchObject({
         mode: "code",
         live: "working",
+        turnStartedAt: now,
+        turnProgress: { completed: 1, total: 3 },
         lastSequence: 12,
         latestTurnFailed: true,
         limited: { resetsAt },

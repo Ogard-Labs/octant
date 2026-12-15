@@ -377,6 +377,7 @@ describe("phone native direct v2 push parsers", () => {
         "swiftc",
         [
           join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
+          join(pushModuleRoot, "ios", "AgentActivityAttributes.swift"),
           join(pushModuleRoot, "test", "ios", "widget_main.swift"),
           "-o",
           binary,
@@ -520,7 +521,7 @@ describe("phone native direct v2 push parsers", () => {
         deepLink: `octant://hosts/${hostId}/threads/work/00000000-0000-4000-8000-000000000002`,
         summary: "Studio Mac · 1 needs you · 1 working",
         nextRedrawMs: Date.parse("2026-11-28T12:10:00.000Z"),
-        lines: ["Approval needed", "Working"],
+        lines: ["Waiting for approval", "Working"],
       });
 
       const stale = JSON.parse(

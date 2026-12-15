@@ -15,6 +15,24 @@ enum WidgetSnapshotTestMain {
 
     let baseDate = WidgetSnapshotStore.parseISO("2026-11-28T12:00:00.000Z")!
     let staleDate = baseDate.addingTimeInterval(WidgetSnapshotStore.staleIntervalSeconds)
+    let active = #"{"threadId":"one","mode":"code","status":"working","turnStartedAt":"2026-11-28T11:33:00.000Z","updatedAt":"2026-11-28T11:58:00.000Z","turnProgress":{"completed":2,"total":5}}"#
+    func liveRow(_ json: String) throws -> LiveStatusRowProps {
+      try JSONDecoder().decode(LiveStatusRowProps.self, from: Data(json.utf8))
+    }
+    let working = try liveRow(active)
+    let deadline = WidgetSnapshotStore.isoString(staleDate)
+    let timer = working.elapsedInterval(staleAt: deadline, now: baseDate)
+    precondition(timer?.lowerBound == baseDate.addingTimeInterval(-27 * 60))
+    precondition(timer?.upperBound == staleDate)
+    precondition(working.elapsedInterval(staleAt: deadline, now: staleDate) == nil)
+    precondition(working.turnProgress?.label == "2/5 tasks")
+    let older = try liveRow(#"{"threadId":"one","mode":"code","status":"working","updatedAt":"2026-11-28T11:58:00.000Z"}"#)
+    precondition(older.elapsedInterval(staleAt: deadline, now: baseDate) == nil)
+    let done = try liveRow(active.replacingOccurrences(of: "working", with: "done"))
+    precondition(done.elapsedInterval(staleAt: deadline, now: baseDate) == nil)
+    let invalid = try liveRow(active.replacingOccurrences(of: "11:33", with: "12:02").replacingOccurrences(of: "total\":5", with: "total\":1"))
+    precondition(invalid.elapsedInterval(staleAt: deadline, now: baseDate) == nil)
+    precondition(invalid.turnProgress?.label == nil)
 
     let snapshot = WidgetSnapshotV1(
       version: 1,

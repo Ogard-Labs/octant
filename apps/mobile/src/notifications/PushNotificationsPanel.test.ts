@@ -375,16 +375,36 @@ describe("mobile notification settings", () => {
       },
     };
 
-    function Harness() {
+    const updateLiveStatus = vi.fn(async (_hostId: string, _payload: string) => true);
+    const endLiveStatus = vi.fn(async (_hostId: string) => {});
+    function Harness({ ready = true, current = true }: { ready?: boolean; current?: boolean }) {
       useLiveStatusSync({
         enabled: true,
         hosts: [{ hostId, label: "Studio Mac" }],
         hostsLoaded: true,
-        health: [],
-        rows: [],
+        currentLists: new Set(current ? [transport] : []),
+        health: [
+          {
+            hostId,
+            origin: "https://host.example",
+            label: "Studio Mac",
+            kind: ready ? "ready" : "stale",
+          },
+        ],
+        rows: [
+          {
+            hostId,
+            mode: "code",
+            threadId: "one",
+            title: "Private thread",
+            status: "running",
+            turnProgress: { completed: 3 },
+            freshness: "2026-11-28T12:00:00.000Z",
+          },
+        ],
         projectName: () => undefined,
         transportForHost: (id) => (id === hostId ? transport : undefined),
-        permission,
+        permission: { ...permission, updateLiveStatus, endLiveStatus },
         preferences: livePrefs,
       });
       return null;
@@ -395,6 +415,10 @@ describe("mobile notification settings", () => {
     roots.push(root);
 
     await act(async () => {
+      root.render(createElement(Harness, { current: false }));
+    });
+    expect(updateLiveStatus).not.toHaveBeenCalled();
+    await act(async () => {
       root.render(createElement(Harness));
     });
 
@@ -402,9 +426,23 @@ describe("mobile notification settings", () => {
       emitToken?.({ hostId, token: "ios-live-activity-token-1" });
     });
 
+    expect(updateLiveStatus.mock.calls.at(-1)?.[1]).toContain("Private thread");
+    updateLiveStatus.mockClear();
+    await act(async () => {
+      root.render(createElement(Harness, { ready: false }));
+    });
+    expect(endLiveStatus).not.toHaveBeenCalled();
     await act(async () => {
       await livePrefs.set(hostId, { threadTitles: false });
     });
+    expect(endLiveStatus).toHaveBeenCalledWith(hostId);
+    expect(updateLiveStatus).not.toHaveBeenCalled();
+    await act(async () => {
+      root.render(createElement(Harness));
+    });
+    const latest = updateLiveStatus.mock.calls.at(-1)?.[1];
+    expect(latest).toContain('"turnProgress":{"completed":3}');
+    expect(latest).not.toContain("Private thread");
 
     expect(
       requests.filter(

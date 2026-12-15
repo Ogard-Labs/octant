@@ -89,11 +89,11 @@ class OctantMessagingService : FirebaseMessagingService() {
         )
       }
       val nowMs = System.currentTimeMillis()
-      val title = LiveStatusNotificationParser.formatSummaryTitle(status)
+      val title = LiveStatusNotificationParser.formatSummaryTitle(status, nowMs)
       val lines = LiveStatusNotificationParser.formatLines(status, nowMs)
       val primaryText = lines.firstOrNull() ?: "No active threads"
-      val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
-      for (line in lines) inboxStyle.addLine(line)
+      val current = LiveStatusNotificationParser.currentRow(status, nowMs)
+      val start = LiveStatusNotificationParser.turnStartMs(status, nowMs)
 
       val open =
         Intent(Intent.ACTION_VIEW, Uri.parse(status.deepLink))
@@ -113,15 +113,21 @@ class OctantMessagingService : FirebaseMessagingService() {
           .setSmallIcon(context.applicationInfo.icon)
           .setContentTitle(title)
           .setContentText(primaryText)
-          .setStyle(inboxStyle)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+          .setShowWhen(start != null)
+          .setAllowSystemGeneratedContextualActions(false)
           .setOngoing(true)
           .setOnlyAlertOnce(silent)
           .setSilent(silent)
           .setContentIntent(pendingOpen)
+      if (start != null) builder.setWhen(start).setUsesChronometer(true)
+      current?.turnProgress?.let { progress ->
+        progress.total?.let { total -> builder.setProgress(total, progress.completed, false) }
+      }
 
       // Request Android 16+ (API 36) Live Update promotion when allowed; fall
       // back to an ordinary ongoing notification if unavailable or declined.
-      if (Build.VERSION.SDK_INT >= 36) {
+      if (Build.VERSION.SDK_INT >= 36 && current != null) {
         try {
           val systemManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

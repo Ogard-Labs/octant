@@ -446,6 +446,62 @@ struct AgentActivityWidget: Widget {
 
 #if canImport(ActivityKit)
   @available(iOS 16.2, *)
+  struct LiveStatusLine: View {
+    let row: LiveStatusRowProps
+    let staleAt: String
+    let now: Date
+    let isStale: Bool
+
+    var body: some View {
+      let stale = row.unfinished && (isStale || WidgetSnapshotStore.isRowOutOfDate(
+        status: row.status, staleAt: staleAt, now: now))
+      let progress = !stale && row.unfinished ? row.turnProgress?.label : nil
+      let timer = stale ? nil : row.elapsedInterval(staleAt: staleAt, now: now)
+      HStack(spacing: 5) {
+        Image(systemName: statusSymbol(for: row.status, outOfDate: stale))
+          .foregroundStyle(stale ? .orange : .secondary)
+          .accessibilityHidden(true)
+        Text(label(stale: stale))
+          .fontWeight(.medium)
+          .foregroundStyle(stale ? .orange : .primary)
+          .layoutPriority(1)
+        if let title = row.title {
+          Text(title)
+            .foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        if let progress {
+          Text(progress)
+            .monospacedDigit()
+            .layoutPriority(1)
+        }
+        if let timer {
+          Text(timerInterval: timer, countsDown: false)
+            .monospacedDigit()
+            .multilineTextAlignment(.trailing)
+            .frame(width: 56)
+            .accessibilityLabel("Turn elapsed")
+        } else if progress == nil, let project = row.projectName {
+          Text(project)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .font(.caption)
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
+    }
+
+    private func label(stale: Bool) -> String {
+      if stale { return "Out of date" }
+      switch row.status {
+      case "approval-needed": return "Waiting for approval"
+      case "needs-input": return "Waiting for input"
+      default: return WidgetSnapshotStore.statusLabel(for: row.status, staleAt: staleAt, now: now)
+      }
+    }
+  }
+
+  @available(iOS 16.2, *)
   struct AgentActivityLiveActivity: Widget {
     var body: some WidgetConfiguration {
       ActivityConfiguration(for: AgentActivityAttributes.self) { context in
@@ -456,12 +512,13 @@ struct AgentActivityWidget: Widget {
             URL(string: "octant://hosts/\(props.hostId)/threads/\(row.mode)/\(row.threadId)")
           } ?? URL(string: "octant://inbox")
 
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
           HStack {
             Text(props.computerName)
+              .lineLimit(1)
               .font(.caption.weight(.semibold))
             Spacer()
-            Text(liveCountsLine(props.counts))
+            Text(context.isStale ? "Out of date" : liveCountsLine(props.counts))
               .font(.caption2)
               .foregroundStyle(.secondary)
           }
@@ -471,31 +528,17 @@ struct AgentActivityWidget: Widget {
               .foregroundStyle(.secondary)
           } else {
             ForEach(Array(props.rows.prefix(5).enumerated()), id: \.offset) { _, row in
-              let outOfDate =
-                context.isStale
-                || WidgetSnapshotStore.isRowOutOfDate(
-                  status: row.status,
-                  staleAt: props.staleAt,
-                  now: now
-                )
-              let label =
-                outOfDate
-                ? "Out of date"
-                : WidgetSnapshotStore.statusLabel(
-                  for: row.status,
-                  staleAt: props.staleAt,
-                  now: now
-                )
+              let line = LiveStatusLine(row: row, staleAt: props.staleAt, now: now, isStale: context.isStale)
               let rowURL = URL(
                 string: "octant://hosts/\(props.hostId)/threads/\(row.mode)/\(row.threadId)"
               )
               Group {
                 if let rowURL {
                   Link(destination: rowURL) {
-                    liveRowContent(row: row, label: label, outOfDate: outOfDate)
+                    line
                   }
                 } else {
-                  liveRowContent(row: row, label: label, outOfDate: outOfDate)
+                  line
                 }
               }
             }
@@ -511,6 +554,9 @@ struct AgentActivityWidget: Widget {
             URL(string: "octant://hosts/\(props.hostId)/threads/\(row.mode)/\(row.threadId)")
           } ?? URL(string: "octant://inbox")
         let attentionCount = props.counts.needsYou + props.counts.failed
+        let stale = props.rows.contains(where: { $0.unfinished })
+          && (context.isStale || (WidgetSnapshotStore.parseISO(props.staleAt) ?? .distantPast) <= now)
+        let symbol = stale ? "clock.badge.exclamationmark" : attentionCount > 0 ? "hand.raised.fill" : "bolt.fill"
 
         return DynamicIsland {
           DynamicIslandExpandedRegion(.leading) {
@@ -519,69 +565,37 @@ struct AgentActivityWidget: Widget {
               .lineLimit(1)
           }
           DynamicIslandExpandedRegion(.trailing) {
-            Text(liveCountsLine(props.counts))
+            Text(context.isStale ? "Out of date" : liveCountsLine(props.counts))
               .font(.caption2)
               .foregroundStyle(.secondary)
           }
           DynamicIslandExpandedRegion(.bottom) {
             VStack(alignment: .leading, spacing: 4) {
               ForEach(Array(props.rows.prefix(5).enumerated()), id: \.offset) { _, row in
-                let outOfDate =
-                  context.isStale
-                  || WidgetSnapshotStore.isRowOutOfDate(
-                    status: row.status,
-                    staleAt: props.staleAt,
-                    now: now
-                  )
-                let label =
-                  outOfDate
-                  ? "Out of date"
-                  : WidgetSnapshotStore.statusLabel(
-                    for: row.status,
-                    staleAt: props.staleAt,
-                    now: now
-                  )
-                liveRowContent(row: row, label: label, outOfDate: outOfDate)
+                LiveStatusLine(row: row, staleAt: props.staleAt, now: now, isStale: context.isStale)
               }
             }
           }
         } compactLeading: {
-          Image(systemName: attentionCount > 0 ? "hand.raised.fill" : "bolt.fill")
-            .foregroundStyle(attentionCount > 0 ? .orange : .primary)
+          Image(systemName: symbol)
+            .foregroundStyle(stale || attentionCount > 0 ? .orange : .primary)
         } compactTrailing: {
-          Text("\(attentionCount > 0 ? attentionCount : props.counts.working)")
-            .font(.caption2.weight(.semibold))
+          if stale {
+            Text("Stale").font(.caption2)
+          } else if attentionCount == 0, props.counts.working == 1,
+            let interval = props.rows.first?.elapsedInterval(staleAt: props.staleAt, now: now) {
+            Text(timerInterval: interval, countsDown: false)
+              .font(.caption2.monospacedDigit())
+              .frame(width: 50)
+          } else {
+            Text("\(attentionCount > 0 ? attentionCount : props.counts.working)")
+              .font(.caption2.weight(.semibold))
+          }
         } minimal: {
-          Image(systemName: attentionCount > 0 ? "hand.raised.fill" : "bolt.fill")
-            .foregroundStyle(attentionCount > 0 ? .orange : .primary)
+          Image(systemName: symbol)
+            .foregroundStyle(stale || attentionCount > 0 ? .orange : .primary)
         }
         .widgetURL(topURL)
-      }
-    }
-
-    @ViewBuilder
-    private func liveRowContent(
-      row: LiveStatusRowProps,
-      label: String,
-      outOfDate: Bool
-    ) -> some View {
-      HStack(spacing: 6) {
-        Image(systemName: statusSymbol(for: row.status, outOfDate: outOfDate))
-          .font(.caption2)
-          .foregroundStyle(outOfDate ? .orange : .secondary)
-        Text(row.title ?? label)
-          .font(.caption.weight(.medium))
-          .lineLimit(1)
-        Spacer()
-        if let projectName = row.projectName {
-          Text(projectName)
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Text(label)
-          .font(.caption2)
-          .foregroundStyle(outOfDate ? .orange : .secondary)
       }
     }
 

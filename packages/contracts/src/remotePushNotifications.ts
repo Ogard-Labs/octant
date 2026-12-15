@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { DeviceId, StableHostId } from "./remoteAccess";
 import { UtcTimestamp } from "./events";
+import { ThreadTurnProgressFields } from "./threadLiveTurn";
 
 const encoder = new TextEncoder();
 const boundedText = (maximumBytes: number) =>
@@ -274,6 +275,7 @@ export const LiveStatusRowV1 = Schema.Struct({
   threadId: boundedNonEmptyText(64),
   mode: RemotePushNotificationMode,
   status: LiveStatusRowState,
+  ...ThreadTurnProgressFields,
   title: Schema.optional(boundedNonEmptyText(80)),
   projectName: Schema.optional(boundedNonEmptyText(60)),
   updatedAt: UtcTimestamp,

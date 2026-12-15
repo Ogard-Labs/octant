@@ -11,6 +11,7 @@ import { createPushNotificationTokenStore } from "../remote/pushNotificationToke
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import { WorkCoordinatorProjection } from "../work/workCoordinatorProjection";
 import { wireThreadNotifications } from "./notifications";
+import type { LiveTurnFacts } from "../liveTurn/liveTurnRegistry";
 
 describe("wireThreadNotifications live-status precedence", () => {
   it("reports pending asks on Work and Code threads ahead of an active LiveTurnRegistry entry and restores working once settled", async () => {
@@ -63,9 +64,9 @@ describe("wireThreadNotifications live-status precedence", () => {
         },
       };
 
-      const activeTurns = new Map<string, { readonly turnStartedAt: UtcTimestamp }>([
+      const activeTurns = new Map<string, LiveTurnFacts>([
         [workThreadId, { turnStartedAt: nowIso }],
-        [codeThreadId, { turnStartedAt: nowIso }],
+        [codeThreadId, { turnStartedAt: nowIso, turnProgress: { completed: 1, total: 3 } }],
       ]);
 
       const persistence = {
@@ -130,7 +131,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               workCoordinatorProjection: new WorkCoordinatorProjection(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {
-                read: (threadId: string) => activeTurns.get(threadId) as never,
+                read: (threadId: string) => activeTurns.get(threadId),
               },
             });
 
@@ -171,6 +172,10 @@ describe("wireThreadNotifications live-status precedence", () => {
             };
 
             const whileWaiting = lastLive();
+            expect(whileWaiting.rows.find((row) => row.threadId === codeThreadId)).toMatchObject({
+              turnStartedAt: nowIso,
+              turnProgress: { completed: 1, total: 3 },
+            });
             expect(whileWaiting.counts).toEqual({ needsYou: 2, failed: 0, working: 0, done: 0 });
             expect(
               whileWaiting.rows.map((row) => ({ threadId: row.threadId, status: row.status })),

@@ -17,6 +17,7 @@ import type {
   RemotePushViewProfiles,
   RemotePushUrgency,
   StableHostId,
+  ThreadTurnProgress,
   UtcTimestamp,
 } from "@octant/contracts";
 import { REMOTE_PUSH_PLACEHOLDER_ALERT } from "@octant/contracts";
@@ -313,6 +314,32 @@ export interface LiveStatusRowInput {
   readonly title?: string;
   readonly projectName?: string;
   readonly updatedAt: UtcTimestamp;
+  readonly turnStartedAt?: UtcTimestamp;
+  readonly turnProgress?: ThreadTurnProgress;
+}
+
+/** Project just time and numbers, even when a live turn also knows tool arguments. */
+export function liveStatusProgress<T extends string>(
+  row: {
+    readonly turnStartedAt?: T | undefined;
+    readonly turnProgress?: ThreadTurnProgress | undefined;
+  },
+  status: LiveStatusRowState,
+  nowMs: number,
+) {
+  if (status === "done" || status === "failed") return {};
+  const { turnStartedAt, turnProgress } = row;
+  return {
+    ...(turnStartedAt !== undefined && Date.parse(turnStartedAt) <= nowMs ? { turnStartedAt } : {}),
+    ...(turnProgress === undefined
+      ? {}
+      : {
+          turnProgress: {
+            completed: turnProgress.completed,
+            ...(turnProgress.total === undefined ? {} : { total: turnProgress.total }),
+          },
+        }),
+  };
 }
 
 export interface LiveStatusBuildInput {
@@ -361,6 +388,7 @@ export function buildLiveStatusPushMessage(input: LiveStatusBuildInput): Checked
         threadId: row.threadId,
         mode: row.mode,
         status: row.status,
+        ...liveStatusProgress(row, row.status, Date.parse(input.occurredAt)),
         updatedAt: row.updatedAt,
       })),
       sequence: input.sequence,
@@ -379,6 +407,7 @@ export function buildLiveStatusPushMessage(input: LiveStatusBuildInput): Checked
       threadId: row.threadId,
       mode: row.mode,
       status: row.status,
+      ...liveStatusProgress(row, row.status, Date.parse(input.occurredAt)),
       ...(checkedTitle === undefined ? {} : { title: clampBytes(checkedTitle, MAX_TITLE_BYTES) }),
       ...(checkedProject === undefined
         ? {}
@@ -479,6 +508,7 @@ export function recheckHubPushMessage(
           threadId: row.threadId,
           mode: row.mode,
           status: row.status,
+          ...liveStatusProgress(row, row.status, Date.parse(liveStatus.occurredAt)),
           updatedAt: row.updatedAt,
         })),
       },
@@ -497,6 +527,7 @@ export function recheckHubPushMessage(
           threadId: row.threadId,
           mode: row.mode,
           status: row.status,
+          ...liveStatusProgress(row, row.status, Date.parse(liveStatus.occurredAt)),
           ...(title === undefined ? {} : { title: clampBytes(title, MAX_TITLE_BYTES) }),
           ...(projectName === undefined
             ? {}
@@ -736,6 +767,8 @@ export function liveStatusStateFingerprint(liveStatus: LiveStatusV1): string {
       status: row.status,
       title: row.title ?? null,
       projectName: row.projectName ?? null,
+      turnStartedAt: row.turnStartedAt,
+      turnProgress: row.turnProgress,
     })),
   });
 }

@@ -24,6 +24,7 @@ import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveS
  */
 export function useLiveStatusSync(input: {
   readonly collections?: ReadonlyArray<ThreadCollection>;
+  readonly currentLists: ReadonlySet<MobileRemoteTransport>;
   readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews>;
   readonly enabled: boolean;
   readonly arrangement?: MobileThreadArrangement;
@@ -38,6 +39,7 @@ export function useLiveStatusSync(input: {
 }): void {
   const {
     collections,
+    currentLists,
     viewsByHost,
     arrangement = "status",
     enabled,
@@ -53,7 +55,7 @@ export function useLiveStatusSync(input: {
 
   const [prefList, setPrefList] = useState<ReadonlyArray<HostLiveStatusPreference>>([]);
   const sequenceRef = useRef(0);
-  const activeLiveHosts = useRef(new Set<string>());
+  const activeLiveHosts = useRef(new Map<string, { readonly threadTitles: boolean }>());
   const liveTokensByHostRef = useRef(new Map<string, string>());
   const lastSyncedLiveRegRef = useRef(
     new Map<string, { readonly token: string; readonly threadTitles: boolean }>(),
@@ -127,7 +129,7 @@ export function useLiveStatusSync(input: {
     const activeHostIds = new Set(activeHosts.map((host) => host.hostId));
 
     // Clear any unauthorized or removed computer from Live Activities and widgets.
-    for (const hostId of activeLiveHosts.current) {
+    for (const hostId of activeLiveHosts.current.keys()) {
       if (!activeHostIds.has(hostId)) {
         activeLiveHosts.current.delete(hostId);
         liveTokensByHostRef.current.delete(hostId);
@@ -242,6 +244,20 @@ export function useLiveStatusSync(input: {
         continue;
       }
 
+      // A cached list or a disconnected computer must never renew the stale deadline.
+      const source = transportForHost(host.hostId);
+      if (
+        source === undefined ||
+        !currentLists.has(source) ||
+        !health.some((entry) => entry.hostId === host.hostId && entry.kind === "ready")
+      ) {
+        // If names were just hidden, remove the previous activity even while offline.
+        if (!pref.threadTitles && activeLiveHosts.current.get(host.hostId)?.threadTitles) {
+          activeLiveHosts.current.delete(host.hostId);
+          void permission.endLiveStatus?.(host.hostId);
+        }
+        continue;
+      }
       sequenceRef.current += 1;
       const { payload, hasActiveTurn } = buildMobileLiveStatusPayload({
         hostId: host.hostId,
@@ -263,13 +279,14 @@ export function useLiveStatusSync(input: {
         continue;
       }
 
-      activeLiveHosts.current.add(host.hostId);
+      activeLiveHosts.current.set(host.hostId, { threadTitles: pref.threadTitles });
       void permission.updateLiveStatus?.(host.hostId, JSON.stringify(payload));
     }
     return () => {
       cancelled = true;
     };
   }, [
+    currentLists,
     arrangement,
     collections,
     viewsByHost,

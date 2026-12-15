@@ -34,6 +34,16 @@ describe("thread list contract", () => {
     ).toThrow();
   });
 
+  it("refuses a completed count above the number of tasks", () => {
+    expect(() =>
+      decodeThreadListPage({
+        version: 1,
+        shelf: "current",
+        rows: [{ ...row, turnProgress: { completed: 3, total: 2 } }],
+      }),
+    ).toThrow();
+  });
+
   it("lets a phone ignore fields a newer host adds", () => {
     const answer = decodeHostAnswer(ThreadListPage)({
       version: 1,
