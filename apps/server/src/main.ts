@@ -86,7 +86,7 @@ process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 let owner: HostRuntimeOwner | undefined;
 let diagnostics: (() => HostRuntimeDiagnostics) | undefined;
-let ownerBackup: ((label?: string) => HostRuntimeBackupOutcome) | undefined;
+let ownerBackup: ((label?: string) => Promise<HostRuntimeBackupOutcome>) | undefined;
 let serviceLogs: Pick<BoundedHostLogStore, "append" | "read"> | undefined;
 let failedStartup = false;
 
@@ -178,7 +178,9 @@ try {
           };
         }
         if (request.type === "backup") {
-          return ownerBackup === undefined ? undefined : { backup: ownerBackup(request.label) };
+          return ownerBackup === undefined
+            ? undefined
+            : { backup: await ownerBackup(request.label) };
         }
         if (request.type === "restore") {
           // Destructive restore never runs against a live store: it requires an
@@ -251,7 +253,7 @@ try {
           ownerBackup =
             serverBackup === undefined
               ? undefined
-              : (label) => ({ outcome: "created", ...serverBackup(label) });
+              : async (label) => ({ outcome: "created", ...(await serverBackup(label)) });
           yield* Effect.promise(() =>
             writeHostInfoReceipt(paths, {
               schemaVersion: 1,

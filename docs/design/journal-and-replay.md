@@ -250,7 +250,18 @@ flowchart LR
   an entry's rewrite)
   means a full scan. An incompatible row is quarantined wherever it sits, and a
   diagnostics call with `fresh` always scans everything. Deleting the watermark
-  only makes the next start slower.
+  only makes the next start slower. The support bundle's fresh inspection runs
+  `integrity_check` on the store worker's connection (see
+  [Persistence](#persistence)) while the host awaits it, and decodes the
+  journal on the host thread in slices that give the event loop a turn every
+  20 ms; the rest of the walk stays one pass. A failure the worker finds
+  refuses exactly as one found on the host connection does: the inspection
+  reports `integrity: failed` and the readiness gates follow it. Without a
+  worker (Windows, or one that exited), or when the worker's statement fails,
+  the check runs on the host connection as before. Rationale: on the 206 MB
+  scale store the fresh inspection held every client for 0.8–0.9 s, of which
+  `integrity_check` was about 0.5 s and the decode about 0.3 s; it now holds
+  the event loop for at most about 45 ms.
 - **Startup repair.** The journal is authoritative and projections are
   rebuildable, so a start whose journal decodes and passes SQLite's integrity
   check repairs damage confined to projections by itself: a checkpoint ahead
@@ -427,7 +438,14 @@ flowchart LR
   `integrity_check`. The host clones only a volume `df -T apfs` lists, because
   `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
   and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
-  check. While a start runs, the host writes a start-progress record beside its
+  check. A backup the running host takes (through the host-control backup route
+  or the owner control socket) runs its `VACUUM INTO` and the check of the written file on the
+  store worker's connection while the host awaits them, and only confines,
+  renames and reports on the host thread; on the 206 MB scale store that took
+  the longest event-loop stall from about 1 s to under 10 ms. The worker
+  starts after migration, so a pre-migration snapshot is still taken on the
+  host connection during startup, and Windows, or a worker that exits
+  mid-backup, takes the whole backup on the host connection. While a start runs, the host writes a start-progress record beside its
   host-info receipt (phase, done of total, at most twice a second; see
   [host lifecycle](host-lifecycle.md#quit-and-host-startup)). Restart
   integration tests prove replay per feature.

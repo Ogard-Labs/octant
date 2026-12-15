@@ -63,7 +63,13 @@ import { hasPendingLocalDataRemoval } from "./dataLifecycle";
 import { bundledBuildIdentity, type BuildIdentity } from "./buildIdentity";
 import { migrateStoreWithBackup } from "./migrationBackup";
 import { refreshPlannerStatistics } from "./plannerStatistics";
-import { backupPathFor, createStoreBackup, type StoreBackupReceipt } from "./storeBackup";
+import {
+  backupPathFor,
+  createStoreBackup,
+  createStoreBackupOnWorker,
+  type BackupWorker,
+  type StoreBackupReceipt,
+} from "./storeBackup";
 import {
   DatabaseVersionTooNew,
   MigrationChecksumMismatch,
@@ -226,12 +232,13 @@ export interface PersistenceService {
    */
   readonly storeWorker: StoreWorker;
   /**
-   * Creates a verified online backup of the live store through the owner's
-   * open connection. The label is a confined identifier, never a path; the
-   * snapshot always lands beside the canonical store inside the data
-   * directory.
+   * Creates a verified online backup of the live store. The label is a
+   * confined identifier, never a path; the snapshot always lands beside the
+   * canonical store inside the data directory. `VACUUM INTO` and the check of
+   * the snapshot run on the store worker's connection while the host awaits
+   * them, or on the host connection where no worker runs (Windows).
    */
-  readonly createVerifiedBackup: (label: string) => VerifiedStoreBackupReceipt;
+  readonly createVerifiedBackup: (label: string) => Promise<VerifiedStoreBackupReceipt>;
   readonly journal: Journal;
   /**
    * What this start's decoding depends on (build, event registry, schema
@@ -378,6 +385,15 @@ export interface PersistenceService {
    * gates read it without inspecting; see `inspectedStatus` below.
    */
   readonly status: (options?: { readonly fresh?: boolean }) => DatabaseStatus;
+  /**
+   * A fresh inspection, as `status({ fresh: true })`, with SQLite's
+   * `integrity_check` run on the store worker's connection while the host
+   * awaits it. The journal decode stays on the host thread, in slices that
+   * give the event loop a turn every 20 ms. Without a worker the integrity
+   * check runs on the host connection as before. The readiness gates then
+   * follow what it found.
+   */
+  readonly inspectStatus: () => Promise<DatabaseStatus>;
   readonly projectionCatchUp: ReadonlyArray<{
     readonly projection: string;
     readonly durationMs: number;
@@ -803,11 +819,20 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       dataDirectory: store.directory,
       connection,
       storeWorker,
-      createVerifiedBackup: (label) => {
+      createVerifiedBackup: async (label) => {
         if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
           throw new StoreBackupFailed({ operation: "create" });
         }
         const backupPath = backupPathFor(store.databasePath, label);
+        if (storeWorker.state() === "ready") {
+          const onWorker = await createStoreBackupOnWorker({
+            dataDirectory: store.directory,
+            backupPath,
+            worker: backupWorker(storeWorker),
+          });
+          // A worker that exited mid-backup leaves the host to take it.
+          if (onWorker !== "unavailable") return { ...onWorker, path: backupPath };
+        }
         const receipt = createStoreBackup({
           connection,
           dataDirectory: store.directory,
@@ -921,6 +946,24 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         }
         return inspectedStatus;
       },
+      inspectStatus: async () => {
+        const [check, compatibility] = await Promise.all([
+          storeWorker.run({ kind: "integrity-check", check: "full" }),
+          journal.inspectCompatibilityYielding(),
+        ]);
+        inspectedStatus = databaseStatus({
+          connection,
+          journal,
+          projections,
+          compatibility,
+          // Without a worker's answer the check runs here, as it always did,
+          // and a statement that fails throws to the caller as before.
+          ...(check.status === "done" && check.result.kind === "integrity-check"
+            ? { sqliteIntegrity: check.result.integrity }
+            : {}),
+        });
+        return inspectedStatus;
+      },
       projectionCatchUp,
     };
   } catch (error) {
@@ -928,6 +971,20 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     connection.close();
     throw error;
   }
+}
+
+function backupWorker(storeWorker: StoreWorker): BackupWorker {
+  return {
+    vacuumInto: async (path) => {
+      const run = await storeWorker.run({ kind: "vacuum-into", path });
+      return run.status === "done" ? "done" : run.status;
+    },
+    inspectBackup: async (path) => {
+      const run = await storeWorker.run({ kind: "inspect-backup", path });
+      if (run.status !== "done") return run.status;
+      return run.result.kind === "inspect-backup" ? run.result.facts : "failed";
+    },
+  };
 }
 
 function redactStartupFailure(error: unknown): PersistenceStartupFailed {

@@ -14,6 +14,21 @@ export interface StoreWorkerData {
   readonly slowStatementMs: number;
 }
 
+import type { BackupFacts } from "./backupFacts.ts";
+
+/** Whole-store work the host hands the worker and awaits. */
+export type StoreWorkerTask =
+  | { readonly kind: "integrity-check"; readonly check: "full" | "quick" }
+  /** `VACUUM main INTO` a file the host already confined to its data directory. */
+  | { readonly kind: "vacuum-into"; readonly path: string }
+  /** Opens a written snapshot and reads what its verification decides from. */
+  | { readonly kind: "inspect-backup"; readonly path: string };
+
+export type StoreWorkerTaskResult =
+  | { readonly kind: "integrity-check"; readonly integrity: "ok" | "failed" }
+  | { readonly kind: "vacuum-into" }
+  | { readonly kind: "inspect-backup"; readonly facts: BackupFacts };
+
 export type StoreWorkerMessage =
   | { readonly kind: "ready" }
   | {
@@ -23,6 +38,11 @@ export type StoreWorkerMessage =
       readonly copiedFrames: number;
       readonly durationMs: number;
     }
-  | { readonly kind: "slow-statement"; readonly shape: string; readonly durationMs: number };
+  | { readonly kind: "slow-statement"; readonly shape: string; readonly durationMs: number }
+  | { readonly kind: "task-done"; readonly id: number; readonly result: StoreWorkerTaskResult }
+  /** The task's statement failed; the reason stays on the worker, as a backup's does. */
+  | { readonly kind: "task-failed"; readonly id: number };
 
-export type HostToStoreWorkerMessage = { readonly kind: "stop" };
+export type HostToStoreWorkerMessage =
+  | { readonly kind: "stop" }
+  | { readonly kind: "task"; readonly id: number; readonly task: StoreWorkerTask };

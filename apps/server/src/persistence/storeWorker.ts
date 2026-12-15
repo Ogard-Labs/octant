@@ -9,7 +9,21 @@ import type {
   HostToStoreWorkerMessage,
   StoreWorkerData,
   StoreWorkerMessage,
+  StoreWorkerTask,
+  StoreWorkerTaskResult,
 } from "./storeWorkerProtocol";
+
+export type { StoreWorkerTask, StoreWorkerTaskResult } from "./storeWorkerProtocol";
+
+/**
+ * A task's outcome. `unavailable` means no worker could run it (absent, not
+ * yet ready, or exited before answering), so the caller runs the same work
+ * on the host connection instead; `failed` means its statement failed.
+ */
+export type StoreWorkerRun =
+  | { readonly status: "done"; readonly result: StoreWorkerTaskResult }
+  | { readonly status: "failed" }
+  | { readonly status: "unavailable" };
 
 /** The worker checkpoints once this many WAL frames wait, as SQLite's own default does. */
 export const DEFAULT_CHECKPOINT_FRAMES = 1_000;
@@ -41,6 +55,8 @@ export interface StoreWorker {
   /** Settles `true` once the worker is ready, `false` if it is absent or exits first. */
   readonly ready: Promise<boolean>;
   readonly counters: () => StoreWorkerCounters;
+  /** Runs whole-store work on the worker's connection; the host only awaits it. */
+  readonly run: (task: StoreWorkerTask) => Promise<StoreWorkerRun>;
   /**
    * Gives the host its automatic checkpoints back and tells the worker to
    * close its connection before it returns; the promise settles when the
@@ -64,6 +80,7 @@ const absent: StoreWorker = {
   state: () => "absent",
   ready: Promise.resolve(false),
   counters: () => ({ checkpoints: 0, worstCheckpointMs: 0 }),
+  run: () => Promise.resolve({ status: "unavailable" }),
   stop: () => Promise.resolve(),
 };
 
@@ -92,6 +109,8 @@ export function startStoreWorker(options: StoreWorkerOptions): StoreWorker {
 
   let state: StoreWorkerState = "starting";
   let checkpoints = 0;
+  let nextTaskId = 0;
+  const tasks = new Map<number, (run: StoreWorkerRun) => void>();
   let worstCheckpointMs = 0;
   let settleReady: (ready: boolean) => void = () => undefined;
   const ready = new Promise<boolean>((resolve) => {
@@ -109,6 +128,8 @@ export function startStoreWorker(options: StoreWorkerOptions): StoreWorker {
       if (state !== "exited") setHostCheckpoint(SQLITE_AUTOCHECKPOINT_FRAMES);
       state = "exited";
       settleReady(false);
+      for (const settle of tasks.values()) settle({ status: "unavailable" });
+      tasks.clear();
       resolve();
     });
   });
@@ -123,6 +144,16 @@ export function startStoreWorker(options: StoreWorkerOptions): StoreWorker {
       state = "ready";
       setHostCheckpoint(checkpointFrames * HOST_CHECKPOINT_MULTIPLE);
       settleReady(true);
+      return;
+    }
+    if (message.kind === "task-done" || message.kind === "task-failed") {
+      const settle = tasks.get(message.id);
+      tasks.delete(message.id);
+      settle?.(
+        message.kind === "task-done"
+          ? { status: "done", result: message.result }
+          : { status: "failed" },
+      );
       return;
     }
     if (message.kind === "checkpointed") {
@@ -140,6 +171,16 @@ export function startStoreWorker(options: StoreWorkerOptions): StoreWorker {
     state: () => state,
     ready,
     counters: () => ({ checkpoints, worstCheckpointMs: Math.round(worstCheckpointMs) }),
+    run: (task) => {
+      if (state !== "ready") return Promise.resolve({ status: "unavailable" });
+      nextTaskId += 1;
+      const id = nextTaskId;
+      const message: HostToStoreWorkerMessage = { kind: "task", id, task };
+      return new Promise<StoreWorkerRun>((settle) => {
+        tasks.set(id, settle);
+        worker.postMessage(message);
+      });
+    },
     stop: async () => {
       if (state === "exited") return;
       setHostCheckpoint(SQLITE_AUTOCHECKPOINT_FRAMES);

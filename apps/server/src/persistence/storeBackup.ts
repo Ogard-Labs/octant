@@ -9,6 +9,7 @@ import {
   StoreRestoreFailed,
 } from "./dataLifecycleErrors";
 import { isPathWithinDirectory } from "./storePath";
+import { readBackupFacts, type BackupFacts } from "./backupFacts";
 import { openAdmittedSqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
 
 // File-level backup and restore for the disposable SQLite store. A backup is a
@@ -147,47 +148,102 @@ export function verifyStoreBackup(input: BackupCommonInput & { readonly backupPa
   let connection: SqliteConnection | undefined;
   try {
     connection = open(input.backupPath);
-    if (
-      connection.pragma(input.check === "quick" ? "quick_check" : "integrity_check", {
-        simple: true,
-      }) !== "ok"
-    ) {
-      throw new BackupVerificationFailed({ reason: "integrity-check-failed" });
-    }
-    if (!hasTable(connection, "event_journal")) {
-      // A first-launch baseline has no journal yet: either an empty database or
-      // just the (empty) migration-history table created before the very first
-      // migration. Any other shape (unrelated tables, applied migration rows
-      // without a journal) is not a recoverable Octant snapshot.
-      const onlyBaselineTables = userTables(connection).every(
-        (name) => name === "schema_migrations",
-      );
-      const appliedMigrationCount = hasTable(connection, "schema_migrations")
-        ? numberValue(connection.prepare("SELECT count(*) AS value FROM schema_migrations").get())
-        : 0;
-      if (onlyBaselineTables && appliedMigrationCount === 0) {
-        return { migrationVersion: 0, journalHead: 0 };
-      }
-      throw new BackupVerificationFailed({ reason: "not-an-octant-store" });
-    }
-    return {
-      migrationVersion: numberValue(
-        connection
-          .prepare("SELECT coalesce(max(version), 0) AS value FROM schema_migrations")
-          .get(),
-      ),
-      journalHead: numberValue(
-        connection
-          .prepare("SELECT coalesce(max(global_sequence), 0) AS value FROM event_journal")
-          .get(),
-      ),
-    };
+    return judgeBackupFacts(readBackupFacts(connection, input.check ?? "full"));
   } catch (error) {
     if (error instanceof BackupVerificationFailed) throw error;
     throw new BackupVerificationFailed({ reason: "unreadable" });
   } finally {
     connection?.close();
   }
+}
+
+/**
+ * Whether a snapshot is a usable Octant store: it passed the integrity check,
+ * and it carries an event journal, or is a first-launch baseline with no
+ * migration applied yet. Returns its version and journal head, or throws a
+ * redacted verification failure.
+ */
+export function judgeBackupFacts(facts: BackupFacts): {
+  readonly migrationVersion: number;
+  readonly journalHead: number;
+} {
+  if (facts.integrity !== "ok") {
+    throw new BackupVerificationFailed({ reason: "integrity-check-failed" });
+  }
+  if (!facts.tables.includes("event_journal")) {
+    // A first-launch baseline has no journal yet: either an empty database or
+    // just the (empty) migration-history table created before the very first
+    // migration. Any other shape (unrelated tables, applied migration rows
+    // without a journal) is not a recoverable Octant snapshot.
+    const onlyBaselineTables = facts.tables.every((name) => name === "schema_migrations");
+    if (onlyBaselineTables && facts.appliedMigrationCount === 0) {
+      return { migrationVersion: 0, journalHead: 0 };
+    }
+    throw new BackupVerificationFailed({ reason: "not-an-octant-store" });
+  }
+  return { migrationVersion: facts.migrationVersion, journalHead: facts.journalHead };
+}
+
+/**
+ * Work the store worker runs on its own connection for a backup.
+ * `unavailable`: no worker answered, so the host takes the backup itself.
+ */
+export interface BackupWorker {
+  readonly vacuumInto: (path: string) => Promise<"done" | "failed" | "unavailable">;
+  readonly inspectBackup: (path: string) => Promise<BackupFacts | "failed" | "unavailable">;
+}
+
+/**
+ * `createStoreBackup` with its `VACUUM INTO` and verification run on the store
+ * worker's connection, so the host thread only awaits them: on the host they
+ * held every client for 2.3–3.1 s on a 206 MB store. Not for Windows, which
+ * runs no worker, and always the full check, as a manual backup takes.
+ * Returns `unavailable`, having removed what it wrote, when the worker is gone.
+ */
+export async function createStoreBackupOnWorker(input: {
+  readonly dataDirectory: string;
+  readonly backupPath: string;
+  readonly worker: BackupWorker;
+}): Promise<StoreBackupReceipt | "unavailable"> {
+  if (!isPathWithinDirectory(input.dataDirectory, input.backupPath)) {
+    throw new PathOutsideDataDirectory({ purpose: "backup" });
+  }
+  const temporaryPath = temporaryBackupPath(input.backupPath, undefined);
+  removeQuietly(temporaryPath, undefined);
+  const written = await input.worker.vacuumInto(temporaryPath);
+  if (written !== "done") {
+    removeQuietly(temporaryPath, undefined);
+    if (written === "unavailable") return "unavailable";
+    throw new StoreBackupFailed({ operation: "create" });
+  }
+  let verification: { readonly migrationVersion: number; readonly journalHead: number };
+  try {
+    const facts = await input.worker.inspectBackup(temporaryPath);
+    if (facts === "unavailable") {
+      removeBackupTempSidecars(temporaryPath, undefined);
+      removeQuietly(temporaryPath, undefined);
+      return "unavailable";
+    }
+    if (facts === "failed") throw new BackupVerificationFailed({ reason: "unreadable" });
+    verification = judgeBackupFacts(facts);
+  } catch (error) {
+    removeBackupTempSidecars(temporaryPath, undefined);
+    removeQuietly(temporaryPath, undefined);
+    throw error;
+  }
+  try {
+    renameSync(temporaryPath, input.backupPath);
+    removeBackupTempSidecars(temporaryPath, undefined);
+  } catch {
+    removeBackupTempSidecars(temporaryPath, undefined);
+    removeQuietly(temporaryPath, undefined);
+    throw new StoreBackupFailed({ operation: "create" });
+  }
+  return {
+    migrationVersion: verification.migrationVersion,
+    journalHead: verification.journalHead,
+    byteLength: byteLength(input.backupPath),
+  };
 }
 
 /**
@@ -308,26 +364,6 @@ function cloneFileOnWrite(from: string, to: string): void {
 
 export function backupPathFor(databasePath: string, label: string): string {
   return `${databasePath}.backup-${label}`;
-}
-
-function hasTable(connection: SqliteConnection, name: string): boolean {
-  return (
-    connection
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(name) !== undefined
-  );
-}
-
-function userTables(connection: SqliteConnection): ReadonlyArray<string> {
-  return (
-    connection
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-      .all() as ReadonlyArray<{ readonly name: string }>
-  ).map((row) => row.name);
-}
-
-function numberValue(row: unknown): number {
-  return (row as { readonly value: number }).value;
 }
 
 function byteLength(path: string): number {

@@ -159,7 +159,7 @@ export interface HostControlRouteDependencies {
   readonly hostUpdate?: {
     readonly handle: (request: HostUpdateRequest, actor?: EventActor) => Promise<HostUpdateStatus>;
   };
-  readonly backup?: (label: string) => HostControlBackupReceipt;
+  readonly backup?: (label: string) => HostControlBackupReceipt | Promise<HostControlBackupReceipt>;
   /** The memory guard's report; omitting it leaves `memory` off the status. */
   readonly memory?: () => HostMemoryStatus;
   /** What this start did with the turns a restart cut off; absent when none were. */
@@ -672,17 +672,17 @@ async function handleLifecycle(
   );
 }
 
-function handleBackup(
+async function handleBackup(
   dependencies: HostControlRouteDependencies,
   label: string,
   origin: string | null,
-): Response {
+): Promise<Response> {
   if (dependencies.backup === undefined) {
     return json(backupFailed(), 503, origin);
   }
   let receipt: HostControlBackupReceipt;
   try {
-    receipt = dependencies.backup(label);
+    receipt = await dependencies.backup(label);
   } catch {
     return json(backupFailed(), 503, origin);
   }

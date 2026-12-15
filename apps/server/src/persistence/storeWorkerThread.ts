@@ -8,6 +8,10 @@
  * 65-112 ms. Here the checkpoint runs `PASSIVE` on this thread instead, so it
  * never waits for, or blocks, the host's writes.
  *
+ * It also runs the whole-store work that held every client for 0.5–3 s on the
+ * host thread: `integrity_check`, `quick_check`, `VACUUM INTO` and the check of
+ * the written backup. The host awaits each result.
+ *
  * Runs as source under Bun and Node (type stripping) and as `storeWorker.mjs`
  * in the built server, so it imports only files named with their extension and
  * uses only syntax a runtime can strip. It reads no product data.
@@ -15,10 +19,13 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import { endianness } from "node:os";
 import { parentPort, workerData } from "node:worker_threads";
+import { readBackupFacts } from "./backupFacts.ts";
 import type {
   HostToStoreWorkerMessage,
   StoreWorkerData,
   StoreWorkerMessage,
+  StoreWorkerTask,
+  StoreWorkerTaskResult,
 } from "./storeWorkerProtocol.ts";
 
 const port = parentPort;
@@ -81,8 +88,38 @@ const poll = setInterval(() => {
   if (pending !== undefined && pending >= data.checkpointFrames) checkpoint();
 }, data.pollMs);
 
+function runTask(task: StoreWorkerTask): StoreWorkerTaskResult {
+  if (task.kind === "integrity-check") {
+    const pragma = task.check === "quick" ? "quick_check" : "integrity_check";
+    const { value } = timed(`PRAGMA ${pragma}`, () => connection.pragma(pragma, { simple: true }));
+    return { kind: "integrity-check", integrity: value === "ok" ? "ok" : "failed" };
+  }
+  if (task.kind === "vacuum-into") {
+    timed("VACUUM main INTO ?", () =>
+      connection.exec(`VACUUM main INTO '${task.path.replace(/'/g, "''")}'`),
+    );
+    return { kind: "vacuum-into" };
+  }
+  const backup = open(task.path);
+  try {
+    const { value } = timed("PRAGMA integrity_check (backup)", () =>
+      readBackupFacts(backup, "full"),
+    );
+    return { kind: "inspect-backup", facts: value };
+  } finally {
+    backup.close();
+  }
+}
+
 port.on("message", (message: HostToStoreWorkerMessage) => {
-  if (message.kind !== "stop") return;
+  if (message.kind === "task") {
+    try {
+      post({ kind: "task-done", id: message.id, result: runTask(message.task) });
+    } catch {
+      post({ kind: "task-failed", id: message.id });
+    }
+    return;
+  }
   clearInterval(poll);
   if (walIndexFile !== undefined) closeSync(walIndexFile);
   connection.close();

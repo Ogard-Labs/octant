@@ -120,6 +120,7 @@ import {
 } from "../supportBundleRoutes";
 import { readEventLoopLagCounters } from "../eventLoopLag";
 import { slowStatementTally } from "../persistence/slowStatementLog";
+import type { DatabaseStatus } from "../persistence/recovery";
 import { desktopCredentialStore } from "../hostDataMap";
 import { appleSpeechOffered } from "../speech/appleSpeechEngine";
 import { HostMemoryLimitsService } from "../hostMemoryLimitsService";
@@ -3041,13 +3042,15 @@ export function wireRemote(deps: RemoteDependencies) {
   // integrity_check; support bundle exports still request a fresh check.
   const composeHostDiagnostics = (diagnosticsOptions?: {
     readonly fresh?: boolean;
+    /** A fresh inspection the caller already awaited (the support bundle's). */
+    readonly status?: DatabaseStatus;
   }): HostRuntimeDiagnostics => {
-    const status =
-      diagnosticsOptions?.fresh === true
-        ? persistence.status({ fresh: true })
-        : persistence.status();
+    const inspected =
+      diagnosticsOptions?.status ??
+      (diagnosticsOptions?.fresh === true ? persistence.status({ fresh: true }) : undefined);
+    const status = inspected ?? persistence.status();
     const journalHead =
-      diagnosticsOptions?.fresh === true ? status.journalHead : persistence.journal.headSequence();
+      inspected !== undefined ? status.journalHead : persistence.journal.headSequence();
     const capabilities = [
       "local-loopback",
       ...persistence
@@ -3310,7 +3313,8 @@ export function wireRemote(deps: RemoteDependencies) {
       codeThreadPolicies: () =>
         persistence.readCodeThreads().map((thread) => thread.executionPolicy),
       platformCapabilities: options.platformCapabilities ?? [],
-      hostDiagnostics: () => composeHostDiagnostics({ fresh: true }),
+      hostDiagnostics: async () =>
+        composeHostDiagnostics({ status: await persistence.inspectStatus() }),
       hostHealth: () => {
         const statements = slowStatementTally.read();
         const lag = readEventLoopLagCounters();
@@ -3418,8 +3422,8 @@ export function wireRemote(deps: RemoteDependencies) {
               })),
           },
         }),
-    backup: (label) => {
-      const receipt = persistence.createVerifiedBackup(label);
+    backup: async (label) => {
+      const receipt = await persistence.createVerifiedBackup(label);
       return {
         label,
         migrationVersion: receipt.migrationVersion,
