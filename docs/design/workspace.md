@@ -525,9 +525,11 @@ Activity feed instead of an empty list: "No threads yet" in the secondary ink, t
 "Start one from the composer. Your threads gather here." A search or filter
 that matched nothing keeps its own message, which says nothing was deleted.
 When every listed thread is snoozed, Status and the Activity feed say **All
-threads are snoozed**. If the shelf is closed, **Show 2 snoozed threads**
-(with the actual count) expands it and focuses its heading. No thread opens
-or wakes. A mix of resting or working threads needs only the shelves.
+threads are snoozed**. If the shelf is closed, a secondary button, **Show
+2 snoozed threads** (with the actual count), expands it and focuses its
+heading. No thread opens or wakes. When Snoozed is alone at the foot, keep
+its heading visible while its rows scroll. A mix of resting or working
+threads needs only the shelves, which scroll together.
 
 **Answering from a Needs-you row** (maintainer decision, 2026-11-28). A
 Needs-you row in Status or the Activity feed whose thread the window does not

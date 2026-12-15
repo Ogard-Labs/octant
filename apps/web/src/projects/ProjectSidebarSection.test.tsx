@@ -1130,14 +1130,17 @@ describe("ProjectSidebarSection activity view", () => {
       );
       expect(screen.queryByText("No threads yet")).toBeNull();
       expect(screen.getByText("All threads are snoozed")).toBeVisible();
+      const foot = screen.getByRole("group", { name: "Snoozed" });
       const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
       show.focus();
       await user.keyboard("{Enter}");
-      const heading = screen.getByText("Snoozed").closest("summary");
+      const heading = within(foot).getByText("Snoozed").closest("summary");
       expect(heading).toHaveFocus();
       expect(heading?.parentElement).toHaveAttribute("open");
       await user.keyboard("{ArrowDown}");
       expect(screen.getByRole("button", { name: /Tomorrow/ })).toHaveFocus();
+      await user.keyboard("{End}{Home}");
+      expect(heading).toHaveFocus();
       expect(select).not.toHaveBeenCalled();
     },
   );
@@ -1914,7 +1917,7 @@ describe("ProjectSidebarSection activity view", () => {
       ).toBeVisible();
       expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
       // A running thread is listed once, under Working at the foot of the feed.
-      const foot = screen.getByRole("group", { name: "Working and settled" });
+      const foot = screen.getByRole("group", { name: "Working, Settled" });
       expect(
         within(within(foot).getByRole("region", { name: "Working" })).getByRole("button", {
           name: /Draft the release notes/,
