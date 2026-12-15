@@ -407,16 +407,32 @@ export type ProviderWakeupRequest =
  * a driver prepares before its runtime compacts. The driver reserves an upper
  * bound before it spends anything, exactly as a compaction a rule starts
  * does; a refusal means nothing is prepared and the runtime compacts as it
- * would have. A reservation is settled once, with the tokens the summary
- * spent (0 when nothing reached the provider).
+ * would have. A reservation is settled once, with what the summary spent: the
+ * host records reported usage on the thread's usage ledger, where its spend
+ * ceilings and the usage page count it. Releasing the reservation alone
+ * would leave a summary that is never used counted nowhere.
  */
 export interface ProviderBackgroundSummarySpend {
-  readonly reserve: (
-    upperBoundTokens: number,
-  ) =>
-    | { readonly status: "reserved"; readonly settle: (spentTokens: number) => void }
+  readonly reserve: (upperBoundTokens: number) =>
+    | {
+        readonly status: "reserved";
+        readonly settle: (spent: ProviderBackgroundSummarySpent) => void;
+      }
     | { readonly status: "refused" };
 }
+
+/**
+ * What a summary prepared ahead of time spent. `unreported` is a request that
+ * never reached the provider, or a failed reply that reported no usage; as
+ * for a requested compaction that fails, nothing is recorded for it.
+ */
+export type ProviderBackgroundSummarySpent =
+  | { readonly status: "unreported" }
+  | {
+      readonly status: "reported";
+      readonly modelId: ProviderModelId;
+      readonly usage: TurnUsage;
+    };
 
 /**
  * The host's schedule for one session's thread. A runtime that can wake its

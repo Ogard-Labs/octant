@@ -236,7 +236,11 @@ import { WorkTurnLiveStore } from "./workTurnLiveStore";
 import { WorkTurnUsageStore } from "./workTurnUsageStore";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
-import { backgroundSummarySpend } from "../context/backgroundSummarySpend";
+import {
+  backgroundSummarySpend,
+  backgroundSummarySpendOption,
+  type RecordBackgroundSummaryUsage,
+} from "../context/backgroundSummarySpend";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -696,6 +700,7 @@ export interface WorkTurnServiceDependencies {
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: RecordBackgroundSummaryUsage;
   };
   /**
    * The person-memory block for this thread's turn, or undefined when the
@@ -3978,19 +3983,18 @@ export class WorkTurnService {
           ),
         ),
         ...wakeupsOption(this.#wakeupsForThread?.(String(input.command.threadId))),
-        ...(this.#spendCeiling === undefined
-          ? {}
-          : {
-              backgroundSummarySpend: backgroundSummarySpend(
-                this.#spendCeiling,
-                {
-                  threadId: String(input.command.threadId),
-                  threadType: "work-thread",
-                  projectId: String(input.command.authority.projectId),
-                },
-                this.#uuid,
-              ),
-            }),
+        ...backgroundSummarySpendOption(
+          backgroundSummarySpend(
+            this.#spendCeiling,
+            {
+              threadId: String(input.command.threadId),
+              threadType: "work-thread",
+              projectId: String(input.command.authority.projectId),
+              providerInstanceId: input.command.authority.providerInstanceId,
+            },
+            this.#uuid,
+          ),
+        ),
         ...(input.resumeCursor === undefined ? {} : { resumeCursor: input.resumeCursor }),
         ...(input.driver.conversationOwnership !== "provider" &&
         input.driver.conversationOwnership !== "host-resumable"

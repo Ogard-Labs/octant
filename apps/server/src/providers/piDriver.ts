@@ -26,6 +26,7 @@ import type {
 } from "@octant/provider-sdk/runtime-lifecycle";
 import type {
   ProviderBackgroundSummarySpend,
+  ProviderBackgroundSummarySpent,
   ProviderConnection,
   ProviderDriver,
   ProviderOwnChannels,
@@ -813,12 +814,14 @@ function makeConnection(
       sessionId: string,
       leafId: string,
       launch: PreparationLaunch,
-    ): Promise<{ readonly handoff?: string; readonly spentTokens: number }> => {
+    ): Promise<{ readonly handoff?: string; readonly spent: ProviderBackgroundSummarySpent }> => {
+      const unreported = { status: "unreported" } as const;
       const selection = modelSelection(launch.modelId);
-      if (selection === undefined) return { spentTokens: 0 };
+      if (selection === undefined) return { spent: unreported };
       const forkId = `octant-prepare-${factories.makeRequestId()}`;
       const sessionDirectory = join(options.piHome, "sessions");
       const scope = await Effect.runPromise(Scope.make());
+      let spent: ProviderBackgroundSummarySpent = unreported;
       try {
         let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
         const processConnection = await Effect.runPromise(
@@ -879,7 +882,20 @@ function makeConnection(
           );
           const result = record(response.data);
           const usage = piUsage(result?.usage);
-          const spentTokens = usage === undefined ? 0 : usage.inputTokens + usage.outputTokens;
+          // The fork's request is billed whether or not its summary can be
+          // handed over, so reported usage is recorded either way.
+          if (usage !== undefined)
+            spent = {
+              status: "reported",
+              modelId: decodeProviderModelId(launch.modelId),
+              usage: {
+                inputTokens: usage.inputTokens,
+                outputTokens: usage.outputTokens,
+                cacheReadInputTokens: usage.cacheReadInputTokens,
+                cacheWriteInputTokens: usage.cacheWriteInputTokens,
+                ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
+              },
+            };
           const summary = result?.summary;
           const written = piSessionLastCompaction(sessionDirectory, forkId);
           if (
@@ -888,9 +904,9 @@ function makeConnection(
             written === undefined ||
             written.firstKeptEntryId !== result?.firstKeptEntryId
           )
-            return { spentTokens };
+            return { spent };
           return {
-            spentTokens,
+            spent,
             handoff: JSON.stringify({
               summary,
               firstKeptEntryId: written.firstKeptEntryId,
@@ -905,8 +921,8 @@ function makeConnection(
       } catch {
         // A failed preparation leaves Pi to compact as it would have. Usage
         // a failed reply does not report is not known, as for a requested
-        // compaction that fails.
-        return { spentTokens: 0 };
+        // compaction that fails; usage it did report is kept.
+        return { spent };
       } finally {
         await Effect.runPromise(Scope.close(scope, Exit.void)).catch(() => undefined);
         removePiSessionFile(sessionDirectory, forkId);
@@ -944,8 +960,8 @@ function makeConnection(
       }
       const preparing: SummaryPreparation = { status: "preparing" };
       factories.preparedCompactions.set(key, preparing);
-      void prepareSummary(key, leafId, ahead.launch).then(({ handoff, spentTokens }) => {
-        reservation.settle(spentTokens);
+      void prepareSummary(key, leafId, ahead.launch).then(({ handoff, spent }) => {
+        reservation.settle(spent);
         if (factories.preparedCompactions.get(key) !== preparing) return;
         factories.preparedCompactions.set(
           key,

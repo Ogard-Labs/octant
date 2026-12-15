@@ -1329,8 +1329,11 @@ octant-prepare-<id>`: Pi itself copies the session into Octant's session
 folder, keeping every entry id, and compacts the copy with its RPC `compact`,
 so the summary is Pi's own, made on the same account, model and extensions.
 The thread's session file is only read. The copy is removed and the process
-stopped when the reply comes back, and the reservation is settled with the
-reply's tokens. At Pi's own threshold or overflow compaction, Octant's
+stopped when the reply comes back. The reply's reported usage is journaled
+under the thread (request shape `background-summary`) whether or not Pi later
+uses the summary, so the thread's and its Project's spend ceilings and the
+usage page count it, and then the reservation is released; a reply that
+reported no usage records nothing, as a requested compaction that fails does. At Pi's own threshold or overflow compaction, Octant's
 bridge, which loads the hook only on such a launch
 (`OCTANT_PI_BACKGROUND_COMPACTION`), asks the host over Pi's extension dialog
 for the prepared summary and hands it to Pi when the live branch still holds

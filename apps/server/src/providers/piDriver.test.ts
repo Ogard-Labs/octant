@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Effect, Exit, Scope, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import type { ProviderBackgroundSummarySpent } from "@octant/provider-sdk/driver";
 import { appToolHostLines } from "./appToolHostLines";
 import { makePiDriver, piPreparesCompaction, type PiClientPort } from "./piDriver";
 import {
@@ -2271,7 +2272,7 @@ describe("Pi background compaction", () => {
     };
     await Effect.runPromise(Effect.scoped(pi.driver.probe({ instanceId })));
     const reserved: number[] = [];
-    const settled: number[] = [];
+    const settled: ProviderBackgroundSummarySpent[] = [];
     const spend = {
       reserve: (upperBoundTokens: number) => {
         reserved.push(upperBoundTokens);
@@ -2279,8 +2280,8 @@ describe("Pi background compaction", () => {
           ? ({ status: "refused" } as const)
           : ({
               status: "reserved",
-              settle: (spentTokens: number) => {
-                settled.push(spentTokens);
+              settle: (spent: ProviderBackgroundSummarySpent) => {
+                settled.push(spent);
               },
             } as const);
       },
@@ -2367,7 +2368,22 @@ describe("Pi background compaction", () => {
     const pi = await crossing({ backgroundCompaction: true });
     expect(pi.started()[0]).toMatchObject({ backgroundCompaction: true });
     await pi.turn();
-    await vi.waitFor(() => expect(pi.settled).toEqual([1_200]));
+    // Settled with the usage the fork reported, which the host journals under
+    // the thread: cache reads and writes are part of the input.
+    await vi.waitFor(() =>
+      expect(pi.settled).toEqual([
+        {
+          status: "reported",
+          modelId,
+          usage: {
+            inputTokens: 1_000,
+            outputTokens: 200,
+            cacheReadInputTokens: 0,
+            cacheWriteInputTokens: 0,
+          },
+        },
+      ]),
+    );
     // One summary call, reserved before it ran: the reply's context plus Pi's reserve.
     expect(pi.reserved).toEqual([128_600 + 16_384]);
     expect(pi.started()).toHaveLength(2);

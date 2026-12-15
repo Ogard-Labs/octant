@@ -116,7 +116,10 @@ false`; on, OpenCode's own setting stands. An external server is never
   compaction point, the driver reserves the summary against the spend
   ceiling as a rule-started compaction does and has a second Pi process fork
   the session (Pi's own `--fork`) and compact the fork, once per crossing; a
-  refusal prepares nothing. At Pi's own compaction point Octant's bridge
+  refusal prepares nothing. The fork's reported usage is journaled under the
+  thread (request shape `background-summary`), where its spend ceilings and
+  the usage page count it, whether or not Pi later uses the summary. At Pi's
+  own compaction point Octant's bridge
   hands Pi that summary through `session_before_compact` when the part it
   summarizes is unchanged, and otherwise Pi compacts as before. Off, the
   bridge registers no hook and nothing is prepared
@@ -595,6 +598,7 @@ rule; files that cannot be read show the runtimes' defaults.
 | Manual Compact session live: Claude runtime and Codex Chat (API keys, 2026-11-08)               | Both completed: Claude 18,840 → 4,895 tokens; Codex 11,955 → pending the next report                                                                                                                                                                                                                                                                                                         | Pass   | —           |
 | FR-3 live, Codex (GPT Luna, API key, 2026-11-08)                                                | Codex's own log: a 60% share gave `model_auto_compact_token_limit` 155,040 of a 258,400 window                                                                                                                                                                                                                                                                                               | Pass   | —           |
 | FR-2 live on an Anthropic-compatible Octant Harness endpoint (window override 6,000 and 12,000) | The rule fired with cause `window-fill` (65% of a 50% share), as journaled; every summary then ended `summary-failed`, as the manual Compact session did. Reproduced 2026-11-09: a host summary picked to the full safe budget of a nearly full small window is larger, as the endpoint measures it, than the window. Fixed by giving the summary request 85% of the budget; not re-run live | Open   | This change |
+| Background compaction: Pi spend                                                                 | `piDriver.test.ts` "hands Pi a prepared summary at its own compaction point…" (settles with the reported usage); `spendCeilingService.test.ts` "counts a summary a driver prepared ahead of time against the thread's ceiling once it settles"                                                                                                                                               | Pass   | This change |
 
 ## 10. Codebase deltas and change log
 
@@ -657,6 +661,9 @@ rule; files that cannot be read show the runtimes' defaults.
   no thread purge reached it. Each request now removes it when it ends.
 - 2026-11-08: Slice 4 (runtime compaction point, harness in-turn compaction,
   runtimes' own settings in Settings) built.
+- 2026-12-15: Review found that a summary Pi prepared on its fork only
+  released its spend reservation, so no ceiling or usage page counted it. Its
+  usage is now journaled under the thread.
 - 2026-11-08: Review of the Code handover: a conversation read that failed
   (the event store's scan bound on a long thread) threw out the whole limit
   compaction, a thread past 4,000 turns read its oldest part, identical texts
