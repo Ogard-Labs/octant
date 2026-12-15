@@ -1,11 +1,23 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadRow } from "./ThreadRow";
+import type { ThreadRowSwipeProps } from "./ThreadRowSwipe";
+
+const session = vi.hoisted(() => ({
+  density: "comfortable",
+  health: "ready",
+  level: "full",
+  connected: true,
+  open: vi.fn(),
+  undo: vi.fn(),
+  command: vi.fn(async () => ({ status: "done" })),
+  tray: vi.fn((props: ThreadRowSwipeProps) => props.children),
+}));
 
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
@@ -17,21 +29,36 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tone")),
 }));
 vi.mock("../outbox/OutboxContext", () => ({ useOutbox: () => ({ waitingFor: () => [] }) }));
+vi.mock("../appearance/AppearanceContext", () => ({
+  useAppearance: () => ({ preferences: { threadDensity: session.density } }),
+}));
+vi.mock("../session/MobileSessionContext", () => ({
+  useMobileSession: () => ({ health: [{ hostId: row({}).hostId, kind: session.health }] }),
+}));
+vi.mock("@octant/client-runtime", async (original) => ({
+  ...(await original<typeof import("@octant/client-runtime")>()),
+  setMobileThreadRest: session.command,
+}));
+vi.mock("./ThreadRowSwipe", () => ({ ThreadRowSwipe: session.tray }));
+vi.mock("../ui/BottomSheet", () => ({
+  BottomSheet: (props: { readonly children: ReactNode; readonly visible: boolean }) =>
+    props.visible ? props.children : null,
+}));
 vi.mock("./MobileThreadsContext", () => ({
   useMobileThreadActions: () => ({
-    transportFor: () => undefined,
+    transportFor: (hostId: string) => (session.connected ? { hostId } : undefined),
+    lastStanding: () => ({ accessLevel: session.level }),
     hostLabel: () => "Studio Mac",
     projectName: () => "Octant",
     provider: () => undefined,
     refresh: async () => undefined,
-    offerUndo: () => undefined,
+    offerUndo: session.undo,
   }),
 }));
 vi.mock("./ThreadRowMenu", () => ({
   ThreadRowMenu: (props: { readonly children: (offer: object) => unknown }) =>
     props.children({ onOffer: () => undefined }),
 }));
-vi.mock("./useThreadRowAction", () => ({ useThreadRowAction: () => ({ run: () => undefined }) }));
 const { picture } = vi.hoisted(() => ({ picture: { uri: undefined as string | undefined } }));
 vi.mock("./projectIcons", () => ({ useProjectIcon: () => picture.uri }));
 
@@ -58,8 +85,16 @@ async function draw(
   document.body.append(host);
   const root = createRoot(host);
   mounted = { root, host };
+  await renderRow(shown, inset, hidden);
+  return host;
+}
+async function renderRow(
+  shown: MobileInboxRow,
+  inset = false,
+  hidden: ReadonlyArray<MobileThreadDetail> = [],
+) {
   await act(async () => {
-    root.render(
+    mounted?.root.render(
       createElement(
         ThemeProvider,
         null,
@@ -68,14 +103,20 @@ async function draw(
           inset,
           hidden,
           last: true,
-          onOpen: () => undefined,
+          onOpen: session.open,
         }),
       ),
     );
   });
-  return host;
 }
 afterEach(async () => {
+  vi.clearAllMocks();
+  Object.assign(session, {
+    density: "comfortable",
+    health: "ready",
+    level: "full",
+    connected: true,
+  });
   const held = mounted;
   mounted = null;
   if (held === null) return;
@@ -84,6 +125,132 @@ afterEach(async () => {
 });
 
 const byId = (host: HTMLElement, id: string) => host.querySelector(`[data-testid="${id}"]`);
+
+const press = async (host: HTMLElement, id: string) => {
+  const button = host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  expect(button).not.toBeNull();
+  await act(async () => button?.click());
+};
+
+it("expands compact rows without opening the thread or exposing hidden fields", async () => {
+  session.density = "compact";
+  const host = await draw(
+    row({
+      live: "working",
+      branch: "feature/sync",
+      pullRequests: { state: "open", number: 42, count: 1 },
+    }),
+    true,
+    ["computer", "age", "pullRequest"],
+  );
+  const toggle = "mobile-thread-row-details-code-t";
+  expect(byId(host, toggle)?.getAttribute("aria-expanded")).toBe("false");
+  expect(host.textContent).toContain("Working");
+  expect(host.textContent).not.toContain("feature/sync");
+  await press(host, toggle);
+  expect(session.open).not.toHaveBeenCalled();
+  expect(byId(host, toggle)?.getAttribute("aria-expanded")).toBe("true");
+  expect(host.textContent).toContain("Octant");
+  expect(host.textContent).toContain("feature/sync");
+  expect(host.textContent).toContain("Code");
+  expect(host.textContent).not.toMatch(/Studio Mac|11m|42/);
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).not.toMatch(
+    /Studio Mac|11m|42/,
+  );
+  await press(host, toggle);
+  expect(host.textContent).not.toContain("feature/sync");
+  await press(host, "mobile-home-thread-row-code-t");
+  expect(session.open).toHaveBeenCalledOnce();
+});
+
+it("offers no disclosure when all extra details are hidden", async () => {
+  const host = await draw(row({ branch: "feature/private" }), false, [
+    "computer",
+    "mode",
+    "branch",
+    "pullRequest",
+    "project",
+    "provider",
+  ]);
+  expect(byId(host, "mobile-thread-row-details-code-t")).toBeNull();
+});
+
+const tray = () => session.tray.mock.lastCall?.[0];
+const swipes = () => ({
+  leading: tray()?.leading.map((action) => action.label),
+  trailing: tray()?.trailing.map((action) => action.label),
+});
+
+it("opens only snooze times and waits for a choice before changing the thread", async () => {
+  const host = await draw(row({ version: 2 }));
+  expect(swipes()).toEqual({ leading: ["Pin", "Snooze"], trailing: ["Settle"] });
+  await act(async () => tray()?.leading[1]?.onPress());
+  expect(session.command).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("In 1 hour");
+  expect(host.textContent).not.toMatch(/Settle|Archive/);
+  await press(host, "mobile-thread-action-snooze-hour");
+  expect(session.command).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: { kind: "snooze", until: expect.any(String) },
+      row: expect.objectContaining({ version: 2 }),
+    }),
+  );
+});
+
+it("keeps the way back after settling from the swipe tray", async () => {
+  const shown = row({
+    version: 5,
+    pinned: true,
+    snooze: { at: new Date().toISOString(), until: new Date(Date.now() + 3600000).toISOString() },
+  });
+  await draw(shown);
+  expect(swipes()).toEqual({ leading: ["Unpin", "Wake now"], trailing: ["Settle"] });
+  await act(async () => tray()?.trailing[0]?.onPress());
+  expect(session.undo).toHaveBeenCalledWith(
+    expect.objectContaining({ verb: "settled", rows: [shown] }),
+  );
+});
+
+it("closes the snooze picker when the host goes stale and leaves it closed on reconnect", async () => {
+  const shown = row({ version: 5 });
+  const host = await draw(shown);
+  await act(async () => tray()?.leading[1]?.onPress());
+  expect(host.textContent).toContain("In 1 hour");
+  session.health = "stale";
+  await renderRow({ ...shown });
+  expect(host.textContent).not.toContain("In 1 hour");
+  session.health = "ready";
+  await renderRow({ ...shown });
+  expect(host.textContent).not.toContain("In 1 hour");
+  expect(session.command).not.toHaveBeenCalled();
+});
+
+it("offers a settled Work thread the way back and never a pin", async () => {
+  await draw(row({ version: 3, mode: "work", completedAt: new Date().toISOString() }));
+  expect(swipes()).toEqual({ leading: ["Snooze"], trailing: ["Un-settle"] });
+  await act(async () => tray()?.trailing[0]?.onPress());
+  expect(session.command).toHaveBeenCalledWith(
+    expect.objectContaining({ action: { kind: "reopen" } }),
+  );
+});
+
+it("lets a running Chat snooze but never settle", async () => {
+  await draw(row({ version: 2, live: "working", mode: "chat" }));
+  expect(swipes()).toEqual({ leading: ["Snooze"], trailing: [] });
+});
+
+it.each([
+  ["read-only", { level: "read-only" }, { version: 2 }],
+  ["stale", { health: "stale" }, { version: 2 }],
+  ["disconnected", { connected: false }, { version: 2 }],
+  ["unversioned", {}, {}],
+  ["archived", {}, { version: 2, status: "archived" }],
+  ["asking", {}, { version: 2, mode: "chat", live: "needs-input" }],
+] as const)("offers no swipe mutations for a %s thread", async (_reason, connection, fields) => {
+  Object.assign(session, connection);
+  await draw(row(fields));
+  expect(swipes()).toEqual({ leading: [], trailing: [] });
+});
 
 it("shows a thread in play with its state, where it runs, its branch and its age", async () => {
   const host = await draw(row({ live: "needs-input", branch: "feature/sync-worker" }));

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -12,6 +13,9 @@ import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { presentStaleHostSecurity } from "@octant/domain";
+import { useAppearance } from "../appearance/AppearanceContext";
+import { useMobileSession } from "../session/MobileSessionContext";
 import {
   fonts,
   radii,
@@ -30,6 +34,7 @@ import { useMobileThreadActions } from "./MobileThreadsContext";
 import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
+import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import { ThreadRowMenu } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useThreadRowAction } from "./useThreadRowAction";
@@ -64,6 +69,7 @@ function projectHue(name: string, colors: ThemeColors): string {
 }
 
 const SMALL_SPINNER = 20;
+const TOUCH_SIZE = Platform.OS === "android" ? 48 : 44;
 
 /** From here a title and its state no longer fit one line side by side. */
 export const LARGE_TEXT = 1.4;
@@ -72,7 +78,7 @@ export const LARGE_TEXT = 1.4;
 function holdForSystemMenu(): void {}
 
 /**
- * One thread in any list, at one of two heights. A thread still in play is a
+ * One thread in any list. By default a thread still in play is a
  * full row: its Project's letters, its title with its age in a column of its
  * own at the end, under it the state in words before the computer and mode,
  * its provider's mark when there is more than one provider, and a Code
@@ -88,7 +94,8 @@ function holdForSystemMenu(): void {}
  * A thread with turns the person has not read carries a dot at its leading edge.
  *
  * The sidebar keeps the same Project mark when a turn starts or finishes.
- * The state belongs with its word, leaving the title and age easy to scan.
+ * Compact folds optional details behind the disclosure. Expanding a row
+ * never reveals a field the person hid in Thread views.
  */
 export const ThreadRow = memo(function ThreadRow(props: {
   readonly row: MobileInboxRow;
@@ -106,6 +113,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly onChanged?: (() => void) | undefined;
 }) {
   const { row, hidden } = props;
+  const { threadDensity } = useAppearance().preferences;
+  const compact = threadDensity === "compact";
+  const spacious = threadDensity === "spacious";
+  const [expanded, setExpanded] = useState(false);
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const { health } = useMobileSession();
   const showProject = !hidden?.includes("project");
   const selected = props.selected === true;
   const inset = props.inset === true;
@@ -140,6 +153,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
       ? projectFor(row.hostId, row.projectId)
       : undefined;
   const hostStanding = typeof lastStanding === "function" ? lastStanding(row.hostId) : undefined;
+  const hostHealth = health.find((entry) => entry.hostId === row.hostId)?.kind ?? "idle";
+  const canChange =
+    transport !== undefined &&
+    row.version !== undefined &&
+    hostStanding !== undefined &&
+    hostStanding.accessLevel !== "read-only" &&
+    presentStaleHostSecurity(hostHealth).allowProductMutations;
   const canPromoteScratch =
     scratchProject !== undefined &&
     transport !== undefined &&
@@ -158,6 +178,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
       } as const)
     : held;
   const slim = rowStepsBack(state.kind);
+  const named = state.kind !== "idle" && !slim;
+  const padding = compact ? 6 : spacious ? 15 : 10;
+  const minimum = slim || compact ? TOUCH_SIZE : 60;
   const ink = threadRowInk(state.kind, colors);
   const letters = project === undefined ? "" : projectMonogram(project);
   // The Project's own picture where its folder has one; its letters otherwise.
@@ -166,6 +189,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   // The glyphs stand for words, so they follow the text size as words would.
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= LARGE_TEXT;
+  const centered = !expanded && !large && (slim || (compact && !named));
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));
   const stateSize = glyph(16);
   const mark = slim || inset ? 20 : 30;
@@ -177,9 +201,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
       StyleSheet.create({
         inset: { paddingHorizontal: space.xs, paddingVertical: 1 },
         row: {
-          minHeight: slim ? 44 : 60,
+          minHeight: minimum + (spacious ? 10 : 0),
           flexDirection: "row",
-          alignItems: slim && !large ? "center" : "flex-start",
+          alignItems: centered ? "center" : "flex-start",
           paddingLeft: gutter,
           borderRadius: inset ? radii.sm : 0,
         },
@@ -188,7 +212,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         unread: {
           position: "absolute",
           left: 5,
-          top: slim ? 18 : 22,
+          top: slim ? 18 : padding + 12,
           width: 7,
           height: 7,
           borderRadius: radii.pill,
@@ -197,7 +221,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         badge: {
           width: mark,
           height: mark,
-          marginTop: slim && !large ? 0 : 10,
+          marginTop: centered ? 0 : padding,
           marginRight: mark === 30 ? 12 : 10,
           borderRadius: mark === 30 ? radii.sm : radii.xs,
           alignItems: "center",
@@ -207,9 +231,19 @@ export const ThreadRow = memo(function ThreadRow(props: {
         picture: { width: mark, height: mark, borderRadius: mark === 30 ? radii.sm : radii.xs },
         body: {
           flex: 1,
-          paddingVertical: slim ? 6 : 10,
+          paddingVertical: slim ? padding - 4 : padding,
           paddingRight: gutter,
-          gap: 3,
+          gap: compact ? 1 : spacious ? 5 : 3,
+        },
+        withDisclosure: { paddingRight: TOUCH_SIZE },
+        disclosure: {
+          position: "absolute",
+          right: 0,
+          top: slim ? 0 : Math.max(0, padding - 10),
+          height: TOUCH_SIZE,
+          width: TOUCH_SIZE,
+          alignItems: "center",
+          justifyContent: "center",
         },
         separator: {
           position: "absolute",
@@ -261,8 +295,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
           fontFamily: fonts.mono,
           fontSize: typography.meta.fontSize,
         },
-        pullRequest: { flexDirection: "row", alignItems: "center", gap: 3 },
-        pullRequestText: { fontSize: typography.detail.fontSize, fontVariant: ["tabular-nums"] },
+        pullRequest: { flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" },
+        pullRequestText: {
+          flexShrink: 1,
+          fontSize: typography.detail.fontSize,
+          fontVariant: ["tabular-nums"],
+        },
         roleBadge: {
           flexDirection: "row",
           alignItems: "center",
@@ -278,7 +316,20 @@ export const ThreadRow = memo(function ThreadRow(props: {
           fontWeight: "500",
         },
       }),
-    [colors, gutter, inset, large, mark, showProject, slim],
+    [
+      centered,
+      colors,
+      compact,
+      gutter,
+      inset,
+      large,
+      mark,
+      minimum,
+      padding,
+      showProject,
+      slim,
+      spacious,
+    ],
   );
   const title = formatScreenshotSafeLabel(row.title);
   const roleLabel =
@@ -287,18 +338,26 @@ export const ThreadRow = memo(function ThreadRow(props: {
       : row.coordinatorThreadId !== undefined
         ? "Worker"
         : undefined;
-  const place = [
-    hidden?.includes("computer") ? undefined : hostLabel(row.hostId),
-    hidden?.includes("mode") ? undefined : threadModeLabel(row.mode),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const computer = hidden?.includes("computer")
+    ? undefined
+    : formatScreenshotSafeLabel(hostLabel(row.hostId));
+  const mode = hidden?.includes("mode") ? undefined : threadModeLabel(row.mode);
+  const place = [computer, mode].filter(Boolean).join(" · ");
   const branch =
     hidden?.includes("branch") || row.branch === undefined
       ? undefined
       : formatScreenshotSafeLabel(row.branch);
   const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
   const pullRequests = hidden?.includes("pullRequest") ? undefined : row.pullRequests;
+  const expandable =
+    project !== undefined ||
+    place.length > 0 ||
+    provider !== undefined ||
+    roleLabel !== undefined ||
+    branch !== undefined ||
+    pullRequests !== undefined;
+  const detailed = expanded && expandable;
+  const showDetails = detailed || (!slim && !compact);
   // The pull request's own state colours its glyph and number; its checks and
   // review say theirs on the thread's bar.
   const pullRequestInk =
@@ -307,26 +366,39 @@ export const ThreadRow = memo(function ThreadRow(props: {
     void refresh();
     props.onChanged?.();
   };
-  const { run } = useThreadRowAction({
+  const { busy, run } = useThreadRowAction({
     row,
     transport,
-    onDone: () => changed(),
+    onDone: changed,
     onFailed: (message) => Alert.alert(title, message),
   });
-  const offered = threadRowActions(row, now).flatMap((offer) =>
-    offer.kind === "action" ? [offer.action] : [],
-  );
-  const swiped = (id: string, fill: string): ReadonlyArray<SwipeAction> =>
-    offered
-      .filter((action) => action.id === id)
-      .map((action) => ({ ...action, fill, onPress: () => run(action.run) }));
-  // The everyday ones; the row's menu holds the rest, snooze times among them.
-  const leading = swiped("pin", colors.paletteOrange);
-  const trailing = [
-    ...swiped("put-away", colors.success),
-    ...swiped("reopen", colors.paletteBlue),
-    ...swiped("wake", colors.palettePurple),
-  ];
+  const leading: SwipeAction[] = [];
+  const trailing: SwipeAction[] = [];
+  if (
+    canChange &&
+    !busy &&
+    row.status !== "archived" &&
+    row.status !== "deleting" &&
+    row.status !== "deleted"
+  ) {
+    for (const offer of threadRowActions(row, now)) {
+      if (offer.kind === "choice" && offer.id === "snooze") {
+        leading.push({ ...offer, fill: colors.palettePurple, onPress: () => setSnoozeOpen(true) });
+      }
+      if (offer.kind !== "action") continue;
+      const action = offer.action;
+      const onPress = () => run(action.run);
+      // Never put Settle on the side a person pulls to choose a snooze time.
+      if (action.id === "pin") leading.unshift({ ...action, fill: colors.paletteOrange, onPress });
+      if (action.id === "wake") leading.push({ ...action, fill: colors.palettePurple, onPress });
+      if (action.id === "put-away") trailing.push({ ...action, fill: colors.success, onPress });
+      if (action.id === "reopen") trailing.push({ ...action, fill: colors.paletteBlue, onPress });
+    }
+  }
+  // A lost connection or a new ask dismisses the picker for good. Reconnecting
+  // must not bring it back over whatever the person is doing then.
+  const showSnooze = snoozeOpen && leading.some((action) => action.id === "snooze");
+  if (snoozeOpen && !showSnooze) setSnoozeOpen(false);
   const stateGlyph =
     stateGlyphName === "spinner" ? (
       // The system's small spinner is 20pt; it takes the glyphs' size and room.
@@ -342,7 +414,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
       <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={stateSize} />
     );
   // A quiet thread's only state is its age, which has its own column.
-  const named = state.kind !== "idle" && state.kind !== "settled";
   const age =
     state.age === "" ? null : (
       <Text numberOfLines={1} style={styles.age}>
@@ -358,21 +429,26 @@ export const ThreadRow = memo(function ThreadRow(props: {
           size={glyph(14)}
         />
         <Text style={[styles.pullRequestText, { color: pullRequestInk }]}>
-          {pullRequestChip(pullRequests)}
+          {detailed ? pullRequestSpoken(pullRequests) : pullRequestChip(pullRequests)}
         </Text>
       </View>
     );
   // A pull request beside the state squeezed the computer down to "Studio M…"
   // even with a short name in a 300-point sidebar.
-  const pullRequestOnBranch = branch !== undefined && !slim && !large;
-  const showMetadata = slim
-    ? large && (age !== null || pullRequestChipView !== null)
-    : named ||
-      place.length > 0 ||
-      roleLabel !== undefined ||
-      provider !== undefined ||
-      (!pullRequestOnBranch && pullRequestChipView !== null) ||
-      (large && age !== null);
+  const stacked = large || detailed;
+  const pullRequestOnBranch = branch !== undefined && showDetails && !stacked;
+  const pullRequestOnTitle = slim && !stacked && !compact;
+  const pullRequestBelow =
+    !pullRequestOnBranch &&
+    !pullRequestOnTitle &&
+    (detailed || !compact) &&
+    pullRequestChipView !== null;
+  const showMetadata =
+    named ||
+    (large && age !== null) ||
+    pullRequestBelow ||
+    (showDetails && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
+    (detailed && project !== undefined);
   const content = (
     <ThreadRowSwipe
       leading={leading}
@@ -442,7 +518,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 ]}
               >
                 {letters === "" ? (
-                  <Icon color={hue} name={threadModeIcon(row.mode)} size={mark === 30 ? 15 : 12} />
+                  <Icon
+                    color={hue}
+                    name={mode === undefined ? "folder-outline" : threadModeIcon(row.mode)}
+                    size={mark === 30 ? 15 : 12}
+                  />
                 ) : (
                   <Text allowFontScaling={false} style={[styles.letters, { color: hue }]}>
                     {letters}
@@ -450,46 +530,50 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 )}
               </View>
             )}
-            <PointerHover effect="hover" radius={radii.sm} style={styles.body}>
+            <PointerHover
+              effect="hover"
+              radius={radii.sm}
+              style={[styles.body, expandable && styles.withDisclosure]}
+            >
               <View style={slim ? styles.line : styles.titleLine}>
                 {row.pinned === true ? (
                   <Icon color={colors.textTertiary} name="pin" size={glyph(13)} />
                 ) : null}
                 <Text
-                  numberOfLines={large ? 3 : slim ? 1 : 2}
+                  numberOfLines={detailed ? 0 : large ? 3 : slim ? 1 : 2}
                   style={[styles.title, selected ? styles.selectedTitle : null]}
                   testID={`mobile-thread-row-title-${row.mode}-${row.threadId}`}
                 >
                   {title}
                 </Text>
-                {slim && !large ? pullRequestChipView : null}
+                {pullRequestOnTitle ? pullRequestChipView : null}
                 {large ? null : age}
               </View>
               {!showMetadata ? null : (
-                <View style={large ? styles.lines : styles.line}>
-                  <View style={large ? styles.aboutAlone : styles.about}>
+                <View style={stacked ? styles.lines : styles.line}>
+                  <View style={stacked ? styles.aboutAlone : styles.about}>
                     {named ? (
                       <View style={styles.state}>
                         {stateGlyph}
                         <Text
-                          numberOfLines={large ? 2 : 1}
+                          numberOfLines={detailed ? 0 : large ? 2 : 1}
                           style={[styles.stateWord, { color: ink }]}
                           testID={`mobile-thread-row-state-${row.mode}-${row.threadId}`}
                         >
                           {state.word}
                         </Text>
                       </View>
-                    ) : hidden?.includes("computer") || slim ? null : (
+                    ) : computer === undefined || !showDetails ? null : (
                       <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
                     )}
                     {large ? age : null}
-                    {slim || !place ? null : (
-                      <Text numberOfLines={large ? 2 : 1} style={styles.placeText}>
-                        {named && !large ? "· " : ""}
-                        {place}
+                    {!showDetails || !place ? null : (
+                      <Text numberOfLines={detailed ? 0 : large ? 2 : 1} style={styles.placeText}>
+                        {named && !stacked ? "· " : ""}
+                        {detailed ? [computer, mode].filter(Boolean).join("\n") : place}
                       </Text>
                     )}
-                    {roleLabel === undefined || slim ? null : (
+                    {roleLabel === undefined || !showDetails ? null : (
                       <View
                         style={styles.roleBadge}
                         testID={`mobile-thread-row-role-${row.mode}-${row.threadId}`}
@@ -498,17 +582,27 @@ export const ThreadRow = memo(function ThreadRow(props: {
                       </View>
                     )}
                   </View>
-                  {pullRequestOnBranch ? null : pullRequestChipView}
-                  {provider === undefined || slim ? null : (
+                  {detailed && project !== undefined ? (
+                    <Text style={styles.placeText}>{formatScreenshotSafeLabel(project)}</Text>
+                  ) : null}
+                  {pullRequestBelow ? pullRequestChipView : null}
+                  {provider === undefined || !showDetails ? null : detailed ? (
+                    <View style={styles.line}>
+                      <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
+                      <Text style={styles.placeText}>
+                        {formatScreenshotSafeLabel(provider.displayName)}
+                      </Text>
+                    </View>
+                  ) : (
                     <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
                   )}
                 </View>
               )}
-              {branch === undefined || slim ? null : (
+              {branch === undefined || !showDetails ? null : (
                 <View style={styles.branchLine}>
                   <Icon color={colors.textTertiary} name="git-branch-outline" size={glyph(13)} />
                   <Text
-                    numberOfLines={1}
+                    numberOfLines={detailed ? 0 : 1}
                     style={styles.branch}
                     testID={`mobile-thread-row-branch-${row.mode}-${row.threadId}`}
                   >
@@ -524,6 +618,31 @@ export const ThreadRow = memo(function ThreadRow(props: {
           </Pressable>
         )}
       </ThreadRowMenu>
+      {expandable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${detailed ? "Hide" : "Show"} details for ${title}`}
+          aria-expanded={detailed}
+          onPress={() => setExpanded((value) => !value)}
+          style={({ pressed }) => [styles.disclosure, pressed && styles.quiet]}
+          testID={`mobile-thread-row-details-${row.mode}-${row.threadId}`}
+        >
+          <Icon
+            color={colors.textTertiary}
+            name={detailed ? "chevron-up" : "chevron-down"}
+            size={glyph(15)}
+          />
+        </Pressable>
+      ) : null}
+      {showSnooze ? (
+        <ThreadRowActionsSheet
+          onChanged={changed}
+          onClose={() => setSnoozeOpen(false)}
+          row={row}
+          snoozeOnly
+          transport={transport}
+        />
+      ) : null}
       {canPromoteScratch && scratchProject !== undefined && transport !== undefined ? (
         <PromoteScratchProjectSheet
           expectedVersion={scratchProject.version}
@@ -539,5 +658,5 @@ export const ThreadRow = memo(function ThreadRow(props: {
   );
   // The native menu measures its child before applying the child's margins.
   // Inset the menu itself so measuring and drawing wrap the same titles.
-  return inset ? <View style={styles.inset}>{content}</View> : content;
+  return <View style={inset ? styles.inset : undefined}>{content}</View>;
 });

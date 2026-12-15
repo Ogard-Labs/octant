@@ -24,6 +24,7 @@ import {
   DEFAULT_APPEARANCE,
   type AppearancePreferences,
   type AppearanceStore,
+  type ThreadDensity,
 } from "./AppearanceStore";
 
 export interface AppearanceContextValue {
@@ -36,6 +37,7 @@ export interface AppearanceContextValue {
   readonly setColorSchemePreference: (preference: ColorSchemePreference) => Promise<void>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<void>;
   readonly setThreadArrangement: (arrangement: MobileThreadArrangement) => void;
+  readonly setThreadDensity: (density: ThreadDensity) => void;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
@@ -140,6 +142,16 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setThreadDensity = useCallback(
+    (threadDensity: ThreadDensity) => {
+      setPreferences((current) => ({ ...current, threadDensity }));
+      void store.setThreadDensity(threadDensity).catch(() => {
+        // Keep this session's spacing even when the device can't save it.
+      });
+    },
+    [store],
+  );
+
   const setAccentStyle = useCallback(
     async (style: AccentStylePreference) => {
       const next = await store.setAccentStyle(style);
@@ -159,6 +171,7 @@ export function AppearanceProvider(props: {
       setColorSchemePreference,
       setSurfaceStyle,
       setThreadArrangement,
+      setThreadDensity,
       setAccentStyle,
     }),
     [
@@ -171,6 +184,7 @@ export function AppearanceProvider(props: {
       setColorSchemePreference,
       setSurfaceStyle,
       setThreadArrangement,
+      setThreadDensity,
       setAccentStyle,
     ],
   );

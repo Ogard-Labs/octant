@@ -20,24 +20,9 @@ const ACTION_WIDTH = 76;
 // reaches a little over half way across a phone. At 2.2 action widths, with
 // the row trailing the finger, a drag from one edge of the screen to the
 // other only just reached it (iPhone 18 Pro Simulator, iOS 27.2).
-const FULL_SWIPE = ACTION_WIDTH * 1.7;
+const MIN_FULL_SWIPE = ACTION_WIDTH * 1.7;
 // The action's colour runs on behind the row as it is dragged further.
 const STRETCH = 2_000;
-
-/** Tells the row when a drag crosses the full-swipe line, in either direction. */
-function FullSwipeWatch(props: {
-  readonly translation: SharedValue<number>;
-  readonly onCross: (past: boolean) => void;
-}) {
-  const { translation, onCross } = props;
-  useAnimatedReaction(
-    () => Math.abs(translation.value) >= FULL_SWIPE,
-    (past, was) => {
-      if (was !== null && past !== was) scheduleOnRN(onCross, past);
-    },
-  );
-  return null;
-}
 
 /** Keeps swipe action buttons tucked outside the row over transparent picture grounds. */
 function SwipeActionStrip(props: {
@@ -45,20 +30,28 @@ function SwipeActionStrip(props: {
   readonly totalWidth: number;
   readonly translation: SharedValue<number>;
   readonly overPicture: boolean;
+  readonly onCross: (past: boolean) => void;
   readonly children: ReactNode;
 }) {
+  // Both strips observe the same translation. Opening the two-button tray
+  // travels farther than a single full swipe, but must never arm either side.
+  const { translation, onCross, overPicture, side, totalWidth } = props;
+  const threshold = Math.max(MIN_FULL_SWIPE, totalWidth + 28);
+  useAnimatedReaction(
+    () => (side === "leading" ? translation.value : -translation.value) >= threshold,
+    (past, was) => {
+      if (was !== null && past !== was) scheduleOnRN(onCross, past);
+    },
+  );
   const animatedStyle = useAnimatedStyle(() => {
-    if (!props.overPicture) return {};
-    const tx = props.translation.value;
-    const shift =
-      props.side === "leading"
-        ? Math.min(0, tx - props.totalWidth)
-        : Math.max(0, props.totalWidth + tx);
+    if (!overPicture) return {};
+    const tx = translation.value;
+    const shift = side === "leading" ? Math.min(0, tx - totalWidth) : Math.max(0, totalWidth + tx);
     return {
       opacity: Math.abs(tx) > 0.5 ? 1 : 0,
       transform: [{ translateX: shift }],
     };
-  }, [props.overPicture, props.side, props.totalWidth]);
+  }, [overPicture, side, totalWidth, translation]);
 
   return (
     <Animated.View
@@ -88,23 +81,29 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
     appearance !== undefined &&
     appearance.preferences.picture !== "plain";
   const swipe = useRef<SwipeableMethods>(null);
-  const past = useRef(false);
+  const armed = useRef<{ readonly side: "leading" | "trailing"; readonly id: string } | undefined>(
+    undefined,
+  );
   if (props.leading.length === 0 && props.trailing.length === 0) return props.children;
-  const crossed = (now: boolean) => {
-    past.current = now;
-    hapticSelect();
+  const disarm = () => {
+    armed.current = undefined;
   };
   const actions = (offered: ReadonlyArray<SwipeAction>, side: "leading" | "trailing") =>
     offered.length === 0
       ? undefined
       : (_progress: SharedValue<number>, translation: SharedValue<number>) => (
           <SwipeActionStrip
+            onCross={(past) => {
+              const first = offered[0];
+              if (past && first) armed.current = { side, id: first.id };
+              else if (armed.current?.side === side) disarm();
+              hapticSelect();
+            }}
             overPicture={overPicture}
             side={side}
             totalWidth={offered.length * ACTION_WIDTH}
             translation={translation}
           >
-            <FullSwipeWatch onCross={crossed} translation={translation} />
             {offered.map((action, index) => (
               <Pressable
                 key={action.id}
@@ -141,18 +140,24 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
   const right = actions(props.trailing, "trailing");
   return (
     <Swipeable
+      dragOffsetFromLeft={16}
+      dragOffsetFromRight={-16}
       friction={1.6}
       leftThreshold={ACTION_WIDTH * 0.6}
+      onSwipeableOpenStartDrag={disarm}
+      onSwipeableWillClose={disarm}
       onSwipeableWillOpen={(direction) => {
-        if (!past.current) {
+        const side = direction === "right" ? "leading" : "trailing";
+        const [action] = props[side];
+        const reached = armed.current;
+        disarm();
+        if (reached?.side !== side || action?.id !== reached.id) {
           hapticSelect();
           return;
         }
         // Let go past the line: the swipe was the press.
-        past.current = false;
-        const [action] = direction === "right" ? props.leading : props.trailing;
         swipe.current?.close();
-        action?.onPress();
+        action.onPress();
       }}
       overshootFriction={1}
       ref={swipe}

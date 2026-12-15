@@ -55,6 +55,7 @@ export type ThreadRowActionOffer =
   | { readonly kind: "action"; readonly action: ThreadRowAction }
   | {
       readonly kind: "choice";
+      readonly id: "snooze" | "more";
       readonly label: string;
       readonly icon: MobileIconName;
       readonly actions: ReadonlyArray<ThreadRowAction>;
@@ -149,6 +150,7 @@ export function threadRowActions(
         })
       : {
           kind: "choice",
+          id: "more",
           label: "More",
           icon: "ellipsis-horizontal",
           actions: [
@@ -257,6 +259,7 @@ function snoozeOffer(
     };
   return {
     kind: "choice",
+    id: "snooze",
     label: "Snooze",
     icon: "time-outline",
     actions: resolveSnoozePresets(now).map((preset) => ({

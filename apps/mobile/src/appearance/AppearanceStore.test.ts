@@ -78,6 +78,7 @@ describe("AppearanceStore", () => {
         surfaceStyle: "glass",
         accentStyle: "colour",
         threadArrangement: "status",
+        threadDensity: "comfortable",
       },
     );
   });
@@ -161,6 +162,7 @@ describe("AppearanceStore", () => {
       surfaceStyle: "glass",
       accentStyle: "colour",
       threadArrangement: "status",
+      threadDensity: "comfortable",
     });
   });
 
@@ -194,6 +196,7 @@ describe("AppearanceStore", () => {
       surfaceStyle: "glass",
       accentStyle: "colour",
       threadArrangement: "status",
+      threadDensity: "comfortable",
     });
     expect(await store.load()).toEqual(cleared);
   });
@@ -214,6 +217,7 @@ describe("wallpaper survival", () => {
       surfaceStyle: "glass",
       accentStyle: "colour",
       threadArrangement: "status",
+      threadDensity: "comfortable",
     });
   });
 
@@ -282,5 +286,21 @@ it("keeps the chosen thread view after restarting and ignores unknown arrangemen
   expect((await createAppearanceStore(storage).load()).threadArrangement).toBe("projects");
   expect(parseAppearancePreferences('{"threadArrangement":"other"}').threadArrangement).toBe(
     "status",
+  );
+});
+
+it("remembers thread density on this device without overwriting the chosen view", async () => {
+  const storage = memoryStorage();
+  const store = createAppearanceStore(storage);
+  await Promise.all([store.setThreadDensity("compact"), store.setThreadArrangement("activity")]);
+  expect(await createAppearanceStore(storage).load()).toMatchObject({
+    threadDensity: "compact",
+    threadArrangement: "activity",
+  });
+  await store.setThreadDensity("spacious");
+  expect((await store.load()).threadDensity).toBe("spacious");
+  expect((await createAppearanceStore(memoryStorage()).load()).threadDensity).toBe("comfortable");
+  expect(parseAppearancePreferences('{"threadDensity":"unknown"}').threadDensity).toBe(
+    "comfortable",
   );
 });
