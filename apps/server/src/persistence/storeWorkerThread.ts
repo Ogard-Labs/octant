@@ -40,16 +40,16 @@ const connection = open(data.databasePath);
 const post = (message: StoreWorkerMessage) => port.postMessage(message);
 
 /**
- * Frames written to the WAL and not yet copied back, from the WAL-index
- * header at the start of the `-shm` file (SQLite's documented WAL-index
- * format: `mxFrame` at byte 16, the checkpoint's `nBackfill` at byte 96, both
- * in the machine's byte order). Reading it costs a 100-byte read and takes no
- * lock, so polling it is cheap; a torn read only moves one checkpoint by one
- * poll.
+ * Frames written to the WAL since it last restarted, and those of them not yet
+ * copied back, from the WAL-index header at the start of the `-shm` file
+ * (SQLite's documented WAL-index format: `mxFrame` at byte 16, the
+ * checkpoint's `nBackfill` at byte 96, both in the machine's byte order).
+ * Reading it costs a 100-byte read and takes no lock, so polling it is cheap; a
+ * torn read only moves one checkpoint by one poll.
  */
 const walIndex = Buffer.alloc(100);
 let walIndexFile: number | undefined;
-function pendingFrames(): number | undefined {
+function walFrames(): { readonly written: number; readonly waiting: number } | undefined {
   try {
     walIndexFile ??= openSync(`${data.databasePath}-shm`, "r");
     if (readSync(walIndexFile, walIndex, 0, walIndex.length, 0) < walIndex.length) return undefined;
@@ -59,7 +59,8 @@ function pendingFrames(): number | undefined {
   const littleEndian = endianness() === "LE";
   const read = (offset: number) =>
     littleEndian ? walIndex.readUInt32LE(offset) : walIndex.readUInt32BE(offset);
-  return Math.max(0, read(16) - read(96));
+  const written = read(16);
+  return { written, waiting: Math.max(0, written - read(96)) };
 }
 
 function timed<A>(shape: string, run: () => A): { readonly value: A; readonly durationMs: number } {
@@ -83,9 +84,20 @@ function checkpoint(): void {
   });
 }
 
+// The WAL restarts only at a write that starts after every frame was copied
+// back. A checkpoint that overlaps a host commit copies only the frames before
+// it, so the WAL keeps growing past it. Waiting for a full threshold of new
+// frames before the next try let three such overlaps in a row carry the WAL to
+// the host's own threshold, in 8 of 12 runs of the WAL-bound test with three
+// run at once. So the worker tries again at its next poll while the WAL holds a
+// threshold of frames and any of them still waits. A reader that holds an
+// older snapshot stops both the copy and the restart; until it ends, those
+// tries copy and sync nothing.
 const poll = setInterval(() => {
-  const pending = pendingFrames();
-  if (pending !== undefined && pending >= data.checkpointFrames) checkpoint();
+  const frames = walFrames();
+  if (frames !== undefined && frames.waiting > 0 && frames.written >= data.checkpointFrames) {
+    checkpoint();
+  }
 }, data.pollMs);
 
 function runTask(task: StoreWorkerTask): StoreWorkerTaskResult {

@@ -137,9 +137,14 @@ flowchart LR
   its largest size. A store worker owns WAL checkpoints: a worker thread in
   the host process (`worker_threads` under Node, Bun's under Bun) with its own
   connection, opened through the same adapter and pragmas, which runs
-  `wal_checkpoint(PASSIVE)` once 1,000 frames wait to be copied back. It reads
-  that count from the WAL-index header in the `-shm` file every 50 ms and
-  reads no product data. While it reports ready the host connection's
+  `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames written since it
+  last restarted and any of them still waits to be copied back. It reads both
+  counts from the WAL-index header in the `-shm` file every 50 ms and reads no
+  product data. The WAL restarts only at a write that starts after every
+  frame was copied back, and a checkpoint that overlaps a host commit copies
+  only the frames before it, so the worker tries again at its next poll; waiting
+  for another 1,000 frames instead let a few such overlaps in a row carry the
+  WAL to the host's own threshold. While it reports ready the host connection's
   automatic checkpoint threshold is 4,000 frames instead of SQLite's 1,000, so
   the host thread checkpoints only when the worker falls that far behind (a
   long check or backup on its connection, or a thread that stopped answering);

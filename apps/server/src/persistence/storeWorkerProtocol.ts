@@ -6,7 +6,10 @@
 
 export interface StoreWorkerData {
   readonly databasePath: string;
-  /** Checkpoint once this many WAL frames wait to be copied into the database. */
+  /**
+   * Checkpoint once the WAL holds this many frames and any of them still waits
+   * to be copied into the database.
+   */
   readonly checkpointFrames: number;
   /** How often the worker looks at the WAL. */
   readonly pollMs: number;

@@ -25,7 +25,10 @@ export type StoreWorkerRun =
   | { readonly status: "failed" }
   | { readonly status: "unavailable" };
 
-/** The worker checkpoints once this many WAL frames wait, as SQLite's own default does. */
+/**
+ * The worker checkpoints once the WAL holds this many frames, SQLite's own
+ * default threshold, and any of them still waits to be copied back.
+ */
 export const DEFAULT_CHECKPOINT_FRAMES = 1_000;
 /** SQLite's automatic checkpoint threshold, which the host keeps whenever no worker is ready. */
 export const SQLITE_AUTOCHECKPOINT_FRAMES = 1_000;
