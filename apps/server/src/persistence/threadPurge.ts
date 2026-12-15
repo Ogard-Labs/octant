@@ -41,6 +41,7 @@ import { REPLICA_ARTIFACT_EVENT_NAMES } from "../replica/replicaArtifactEvents";
 import { REPLICA_MEMBERSHIP_AGGREGATE_TYPE } from "../replica/replicaMembershipProjection";
 import type { SqliteConnection } from "./sqlitePort";
 import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { forgetKeptRows } from "./keptRows";
 
 export interface AggregateKey {
   readonly aggregateType: string;
@@ -83,6 +84,9 @@ export function erasePurgedThread(input: {
     })();
   } finally {
     input.connection.pragma("foreign_keys = ON");
+    // A purge rewrites more than the thread's own rows (memory provenance,
+    // usage links), so every decoded row kept for this store goes with it.
+    forgetKeptRows(input.connection);
   }
   return aggregates;
 }

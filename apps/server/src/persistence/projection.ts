@@ -18,6 +18,7 @@ import type { Journal, JournalCompatibilityIssue } from "./journal";
 import { stallAttribution } from "../stallAttribution";
 import { replayAggregateTypesInOrder } from "./journalHydration";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
+import { forgetKeptRows } from "./keptRows";
 
 export interface Projection {
   readonly name: string;
@@ -286,6 +287,8 @@ export function rebuildProjections(
   input: Omit<ReplayInput, "projection"> & { readonly projections: ReadonlyArray<Projection> },
 ): ReadonlyArray<ProjectionCheckpoint> {
   if (input.projections.length === 0) return [];
+  // Rows decoded before the rebuild describe the projection it replaces.
+  forgetKeptRows(input.connection);
   let activeProjection = input.projections[0] as Projection;
   try {
     return input.connection.transaction(() => {

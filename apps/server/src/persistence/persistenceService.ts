@@ -210,6 +210,7 @@ import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjecti
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
 import { readChatAndCodeThreadIdsAmong, readThreadIdModes } from "./threadIdentity";
+import { forgetKeptAggregate } from "./keptRows";
 
 export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
   readonly path: string;
@@ -528,6 +529,10 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const runtime = createPhase1RuntimeRegistries();
     const projections = runtime.projections;
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
+    // A committed append rewrote the rows of the aggregates it touched.
+    journal.subscribeCommitted(({ events }) => {
+      for (const event of events) forgetKeptAggregate(connection, event);
+    });
     // Rows an earlier start already found compatible are skipped, but only by
     // the same bundled build on an unmigrated schema. A migrating start, a
     // source run or an unreadable build scans everything. The fingerprint is

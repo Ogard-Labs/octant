@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  decodeThreadRetentionThreadId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeRuntimeWorkId,
@@ -31,6 +32,8 @@ import {
   reconcileCodeRestart,
 } from "./codeProjection";
 import { Journal } from "./journal";
+import { keptRowsOf } from "./keptRows";
+import { erasePurgedThread } from "./threadPurge";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
@@ -542,6 +545,81 @@ describe("reconcileCodeRestart", () => {
     }
   });
 
+  it("a second list read after one append decodes only the changed thread", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      cloneThread(connection, 1);
+      cloneThread(connection, 2);
+      const kept = keptRowsOf(connection).codeThreads;
+      const first = readListedCodeThreads(connection);
+      const decodedByFirstRead = kept.decodes;
+      expect(first).toHaveLength(3);
+
+      const current = readCodeThread(connection, decodeCodeThreadId(ids.thread));
+      if (current === undefined) throw new Error("The fixture thread must exist");
+      journal.append({
+        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        expectedVersion: current.version,
+        events: [
+          {
+            eventId: "81000000-0000-4000-8000-000000000199",
+            eventName: "code.thread-updated@1",
+            eventVersion: 1,
+            correlationId: ids.correlation,
+            actor: { kind: "system", actorId: ids.actor },
+            occurredAt: now,
+            payload: {
+              kind: "thread-updated",
+              thread: { ...current, title: "Renamed notes", version: current.version + 1 },
+            },
+          },
+        ],
+      });
+      const decodedBeforeSecondRead = kept.decodes;
+      const second = readListedCodeThreads(connection);
+
+      expect(kept.decodes - decodedBeforeSecondRead).toBe(1);
+      expect(decodedByFirstRead).toBeGreaterThanOrEqual(3);
+      expect(second.find((thread) => String(thread.id) === ids.thread)?.title).toBe(
+        "Renamed notes",
+      );
+      expect(second.filter((thread) => String(thread.id) !== ids.thread)).toEqual(
+        first.filter((thread) => String(thread.id) !== ids.thread),
+      );
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("a purge or a rebuild drops every kept row", () => {
+    const { connection, journal, projection } = openStore();
+    try {
+      appendFixture(journal);
+      cloneThread(connection, 1);
+      const kept = keptRowsOf(connection).codeThreads;
+      readListedCodeThreads(connection);
+      expect(kept.size).toBeGreaterThan(0);
+
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(kept.size).toBe(0);
+
+      readListedCodeThreads(connection);
+      expect(kept.size).toBeGreaterThan(0);
+      erasePurgedThread({
+        connection,
+        mode: "code",
+        threadId: decodeThreadRetentionThreadId(ids.thread),
+      });
+      expect(kept.size).toBe(0);
+      expect(readListedCodeThreads(connection).map((thread) => String(thread.id))).not.toContain(
+        ids.thread,
+      );
+    } finally {
+      connection.close();
+    }
+  });
+
   it("lists only threads that are not archived and pages the archived ones newest first", () => {
     const { connection, journal } = openStore();
     try {
@@ -899,6 +977,21 @@ describe("reconcileCodeRestart", () => {
     }
   });
 });
+
+/** A copy of the fixture thread under another id, listed and not archived. */
+function cloneThread(connection: ReturnType<typeof openSqlite>, index: number): void {
+  const id = `85000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  connection
+    .prepare(
+      `INSERT INTO code_thread_projection
+         (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+          aggregate_version, updated_at, last_sequence)
+       SELECT ?, project_id, checkout_id, lifecycle, schema_version,
+              json_set(thread_json, '$.id', ?), aggregate_version, updated_at, last_sequence
+       FROM code_thread_projection WHERE thread_id = ?`,
+    )
+    .run(id, id, ids.thread);
+}
 
 function openStore() {
   const directory = mkdtempSync(join(tmpdir(), "octant-code-projection-"));
