@@ -44,3 +44,33 @@ it("catches up on return to the window and keeps a disappearing choice inside th
   expect(screen.getByRole("button", { name: /^In 3 hours/ })).toHaveFocus();
   expect(snooze).not.toHaveBeenCalled();
 });
+
+it("disables an expired custom time at the minute boundary without losing the draft", () => {
+  const snooze = openAt(new Date(2026, 11, 14, 23, 59, 45));
+  fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+  const time = screen.getByLabelText("Time");
+  const submit = screen.getByRole("button", { name: "Snooze" });
+  fireEvent.change(time, { target: { value: "00:00" } });
+  act(() => vi.advanceTimersByTime(14_999));
+  expect(submit).toBeEnabled();
+  act(() => vi.advanceTimersByTime(1));
+  expect(submit).toBeDisabled();
+  expect(screen.getByText("Choose a time in the future.")).toBeVisible();
+  expect(screen.getByLabelText("Date")).toHaveAttribute("min", "2026-12-15");
+  expect(time).toHaveValue("00:00");
+  expect(snooze).not.toHaveBeenCalled();
+  fireEvent.change(time, { target: { value: "00:01" } });
+  fireEvent.click(submit);
+  expect(snooze).toHaveBeenCalledExactlyOnceWith(new Date(2026, 11, 15, 0, 1).toISOString());
+});
+
+it("checks the custom time when the window returns before another tick", () => {
+  const snooze = openAt(new Date(2026, 11, 14, 23, 59));
+  fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+  const submit = screen.getByRole("button", { name: "Snooze" });
+  expect(submit).toBeEnabled();
+  vi.setSystemTime(new Date(2026, 11, 15, 9, 1));
+  fireEvent.focus(window);
+  expect(submit).toBeDisabled();
+  expect(snooze).not.toHaveBeenCalled();
+});

@@ -497,22 +497,37 @@ describe("SidebarThreadRowContent default layout", () => {
         },
       );
       try {
-        const { container } = defaultRow({
+        const snooze: Parameters<typeof SidebarThreadRowContent>[0] = {
+          title: "Tighten the sidebar",
           state: working,
-          ...(wakes
-            ? {
-                layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.projects,
-                age: { label: "3h", title: "Wakes at noon", wakes: true },
-              }
-            : {}),
-        });
+          layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.projects,
+          age: { label: "3h", title: "Wakes at noon", wakes: true },
+        };
+        const { container, rerender } = wakes
+          ? render(<SidebarThreadRowContent {...snooze} />)
+          : defaultRow({ state: working });
+        // A provider can be reported after the first sidebar snapshot.
+        if (wakes) {
+          rerender(
+            <SidebarThreadRowContent
+              {...snooze}
+              provider={{ displayName: "Claude", driverKind: "claudeAgent" }}
+            />,
+          );
+        }
         const copy = container.querySelector(".sidebar-navigation__thread-copy");
         const top = container.querySelector<HTMLElement>('[data-line="top"]');
         const state = container.querySelector<HTMLElement>(".sidebar-navigation__thread-state");
         if (!state || !top) throw new Error("Missing the labelled title line");
         top.style.columnGap = "8px";
         state.style.columnGap = "4px";
-        let width = wakes ? 240 : 200;
+        let width = wakes ? 290 : 200;
+        if (wakes) {
+          const provider = top.querySelector<HTMLElement>(".sidebar-navigation__thread-provider");
+          if (!provider) throw new Error("Missing folded provider");
+          Object.defineProperty(provider, "offsetWidth", { value: 12 });
+          provider.style.marginInlineStart = "4px";
+        }
         Object.defineProperty(top, "clientWidth", { get: () => width });
         Object.defineProperty(
           top.querySelector(".sidebar-navigation__thread-title"),
@@ -539,9 +554,16 @@ describe("SidebarThreadRowContent default layout", () => {
           top.querySelector(wakes ? "[data-wake]" : ".sidebar-navigation__thread-state-time"),
         ).toHaveTextContent("3h");
         if (!wakes) expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
-        width = 300;
+        if (wakes) {
+          expect(copy).toHaveAttribute("data-provider-below");
+          width = 135;
+          resize();
+          expect(copy).not.toHaveAttribute("data-provider-below");
+        }
+        width = 320;
         resize();
         expect(copy).not.toHaveAttribute("data-status-below");
+        expect(copy).not.toHaveAttribute("data-provider-below");
       } finally {
         vi.unstubAllGlobals();
       }

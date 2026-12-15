@@ -35,7 +35,7 @@ type Arrangement = "Status" | "Project tree" | "Activity feed";
 // findByRole's 1s default timeout on the first menu open.
 beforeAll(async () => {
   await import("./ProjectViewFilterMenuItems");
-  await import("../settings/SidebarRowLayoutDialog");
+  await import("./SidebarRowCustomizer");
 });
 
 // The arrangement is the first group of the list's filter menu; with no
@@ -1110,6 +1110,48 @@ describe("ProjectSidebarSection activity view", () => {
       </SidebarThreadDragContext.Provider>,
     );
   }
+
+  it.each(["status", "activity"])(
+    "reveals all snoozed threads from %s without opening one",
+    async (view) => {
+      window.localStorage.clear();
+      if (view === "activity")
+        window.localStorage.setItem("octant.sidebar.activity-view.v1.code", "on");
+      const user = userEvent.setup();
+      const select = vi.fn();
+      renderCodeStatus(
+        sidebarDrag(),
+        [
+          { threadId: "a", title: "Tomorrow", shelf: "snoozed", wakeLabel: "1d" },
+          { threadId: "b", title: "Later", shelf: "snoozed", wakeLabel: "3d" },
+        ],
+        select,
+      );
+      expect(screen.queryByText("No threads yet")).toBeNull();
+      expect(screen.getByText("All threads are snoozed")).toBeVisible();
+      const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
+      show.focus();
+      await user.keyboard("{Enter}");
+      const heading = screen.getByText("Snoozed").closest("summary");
+      expect(heading).toHaveFocus();
+      expect(heading?.parentElement).toHaveAttribute("open");
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("button", { name: /Tomorrow/ })).toHaveFocus();
+      expect(select).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves a mixed set of resting threads on their shelves without a first-run prompt", () => {
+    window.localStorage.clear();
+    renderCodeStatus(sidebarDrag(), [
+      { threadId: "a", title: "Tomorrow", shelf: "snoozed", wakeLabel: "1d" },
+      { threadId: "b", title: "Finished", shelf: "completed" },
+    ]);
+    expect(screen.getByText("Snoozed")).toBeVisible();
+    expect(screen.getByText("Settled")).toBeVisible();
+    expect(screen.queryByText("No threads yet")).toBeNull();
+    expect(screen.queryByText("All threads are snoozed")).toBeNull();
+  });
 
   it("starts a pinned row's drag as leaving Pinned only under the Pinned heading, and offers a Pinned slot when nothing is pinned", () => {
     window.localStorage.clear();
@@ -3628,6 +3670,8 @@ describe("ProjectSidebarSection row property visibility", () => {
     render(<ControlledSidebar />);
 
     await openRowCustomizer(user);
+    await user.click(screen.getByRole("button", { name: "Your threads" }));
+    expect(screen.getByRole("region", { name: "Row preview" })).toHaveTextContent("Planning");
     await user.click(screen.getByRole("button", { name: "Hide Pull request" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
 

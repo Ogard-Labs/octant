@@ -8,9 +8,6 @@ import {
   threadRowTime,
 } from "./threadRowState";
 import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
-import { liveStepWords } from "./liveStepWords";
-import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
-import type { SidebarRowPreviewThread } from "../settings/SidebarRowLayoutDialog";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -151,11 +148,7 @@ import {
   type SidebarActivityMode,
   type SidebarActivityThread,
 } from "../shell/activityViewModel";
-import {
-  threadRowActivity,
-  threadRowStatusInput,
-  type ChatThreadNavigationItem,
-} from "../shell/navigationModel";
+import { threadRowStatusInput, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
   describeSidebarProjectStatus,
   rollUpSidebarProjectStatus,
@@ -231,9 +224,9 @@ const ProjectViewFilterMenuItems = lazy(() =>
   })),
 );
 
-const SidebarRowLayoutDialog = lazy(() =>
-  import("../settings/SidebarRowLayoutDialog").then((module) => ({
-    default: module.SidebarRowLayoutDialog,
+const SidebarRowCustomizer = lazy(() =>
+  import("./SidebarRowCustomizer").then((module) => ({
+    default: module.SidebarRowCustomizer,
   })),
 );
 
@@ -813,6 +806,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   }
 
   const [completedShelfOpen, setCompletedShelfOpen] = useState(false);
+  const snoozedShelfRef = useRef<HTMLDetailsElement>(null);
   const listRequestSequence = props.listRequest?.sequence;
   useEffect(() => {
     const request = props.listRequest;
@@ -1020,85 +1014,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   }
 
   const rowPropertyView: SidebarRowPropertyView = activityView ? "activity" : "projects";
-  const serverProjects = useServerCodeProjects();
-  const clockFormat = useTimestampFormat();
-  const customizerPreviewThreads = useMemo<ReadonlyArray<SidebarRowPreviewThread>>(() => {
-    if (rowCustomizerView === undefined) return [];
-    const source = threads ?? listedThreads ?? [];
-    const now = props.now instanceof Date ? props.now.getTime() : minute * 60_000;
-    return source.slice(0, 6).map((thread) => {
-      const id = thread.navigationId ?? thread.threadId;
-      const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
-      const projectName = projectNameForThread(thread);
-      const remoteHost =
-        serverCodeProjectFor(serverProjects.projects, projectId)?.serverName ??
-        serverCodeProjectFor(serverProjects.workProjects, projectId)?.serverName;
-      const counts = threadRowCounts(thread);
-      const pullRequest = thread.pullRequests?.items[0];
-      const morePullRequests = morePullRequestsThanTheFirst(thread.pullRequests);
-      const age = threadRowAgeFact(thread, true, now, clockFormat);
-      const rowState = threadRowState({
-        activity: threadRowActivity(thread),
-        unread: thread.unread === true,
-        woke: thread.woke === true,
-        followUp: thread.followUp === true,
-        startedAt: thread.turnStartedAt,
-        waitingSince: thread.waitingSince,
-        awaitingKind: thread.awaitingKind,
-        limited: thread.limited,
-        failed: thread.latestTurnFailed === true,
-        shelf: thread.shelf,
-        updatedAt: thread.updatedAt,
-        now,
-      });
-      const time = threadRowTime(rowState.state, age, true);
-      const working = rowState.state?.status === "working";
-      return {
-        id,
-        title: thread.title,
-        ...(props.activeThreadId === id ? { active: true } : {}),
-        ...(projectId === undefined ? {} : { projectId }),
-        ...(projectName === undefined ? {} : { projectName }),
-        environment:
-          remoteHost === undefined
-            ? { label: "This computer", kind: "local" as const }
-            : { label: remoteHost, kind: "remote" as const },
-        ...(thread.checkoutChip === undefined ? {} : { checkout: thread.checkoutChip }),
-        ...(pullRequest === undefined ? {} : { pullRequest }),
-        ...(morePullRequests === undefined ? {} : { morePullRequests }),
-        ...(counts.stack === undefined ? {} : { stack: counts.stack }),
-        ...(counts.issueKey === undefined ? {} : { issueKey: counts.issueKey }),
-        ...(counts.issueCount === undefined ? {} : { issueCount: counts.issueCount }),
-        ...(thread.runningTerminalCount === undefined
-          ? {}
-          : { runningTerminalCount: thread.runningTerminalCount }),
-        ...(thread.runningSubagentCount === undefined
-          ? {}
-          : { runningSubagentCount: thread.runningSubagentCount }),
-        ...(thread.provider === undefined ? {} : { provider: thread.provider }),
-        ...(time === undefined ? {} : { age: time }),
-        ...(rowState.state === undefined ? {} : { state: rowState.state }),
-        ...(working
-          ? {
-              activity: thread.liveStep === undefined ? "Thinking" : liveStepWords(thread.liveStep),
-              ...(remoteHost === undefined ? {} : { host: remoteHost }),
-            }
-          : {}),
-      };
-    });
-  }, [
-    clockFormat,
-    listedThreads,
-    minute,
-    projectNameForThread,
-    props.activeThreadId,
-    props.now,
-    rowCustomizerView,
-    serverProjects.projects,
-    serverProjects.workProjects,
-    threads,
-  ]);
-
   const effectiveThreadActions = useMemo<ThreadRowActions | undefined>(() => {
     const binding = props.threadFolders;
     if (binding === undefined) return props.threadActions;
@@ -1159,6 +1074,42 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     draggingRow !== null && draggingRow.shelf !== "completed" && completedThreads.length === 0;
   const snoozedShelf = { key: "snoozed", label: "Snoozed", threads: snoozedThreads } as const;
   const settledShelf = { key: "completed", label: "Settled", threads: completedThreads } as const;
+  function emptyActivity() {
+    if (!threadsReady || filteringThreads || viewingArchivedProjects) return null;
+    if (everyListedThread?.length === 0) {
+      return (
+        <div className="project-nav__empty project-nav__empty--first">
+          <p className="project-nav__empty-title">No threads yet</p>
+          <p>Start one from the composer. Your threads gather here.</p>
+        </div>
+      );
+    }
+    // Working and resting threads still belong to this mode even when
+    // nothing is left in the list above the shelves.
+    const count = snoozedThreads.length;
+    if (count !== everyListedThread?.length) return null;
+    return (
+      <div className="project-nav__empty project-nav__empty--first">
+        <p className="project-nav__empty-title">All threads are snoozed</p>
+        <OctantButton
+          className="project-nav__show-snoozed"
+          onClick={() => {
+            const shelf = snoozedShelfRef.current;
+            if (!shelf) return;
+            shelf.open = true;
+            shelf.querySelector("summary")?.focus();
+          }}
+          type="button"
+          variant="ghost"
+          size="sm"
+        >
+          Show {count} snoozed {count === 1 ? "thread" : "threads"}
+          <ChevronDown aria-hidden="true" size={12} />
+        </OctantButton>
+      </div>
+    );
+  }
+
   function renderShelf(shelf: typeof snoozedShelf | typeof settledShelf) {
     const select = onSelectThread;
     if (select === undefined) return null;
@@ -1170,6 +1121,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         data-shelf={shelf.key}
         data-sidebar-row-drop={shelf.key}
         key={shelf.key}
+        ref={shelf.key === "snoozed" ? snoozedShelfRef : undefined}
         onToggle={(event) => {
           if (shelf.key === "completed") setCompletedShelfOpen(event.currentTarget.open);
         }}
@@ -1333,15 +1285,16 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                 {rowCustomizerView === undefined ? null : (
                   <LazyPartBoundary what="the sidebar row customizer">
                     <Suspense fallback={null}>
-                      <SidebarRowLayoutDialog
+                      <SidebarRowCustomizer
                         initialView={rowCustomizerView}
                         layouts={resolvedRowLayouts}
                         onChange={handleRowLayoutsChange}
                         onClose={() => setRowCustomizerView(undefined)}
                         open
-                        {...(customizerPreviewThreads.length === 0
-                          ? {}
-                          : { previewThreads: customizerPreviewThreads })}
+                        threads={threads ?? listedThreads ?? []}
+                        now={props.now instanceof Date ? props.now.getTime() : minute * 60_000}
+                        activeThreadId={props.activeThreadId}
+                        projectNameForThread={projectNameForThread}
                       />
                     </Suspense>
                   </LazyPartBoundary>
@@ -1469,8 +1422,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   </SidebarRowPropertiesContext.Provider>
                 </SidebarRowLayoutContext.Provider>
               ) : nestThreads && activityView ? (
-                // With every thread running, the foot lists them all; the empty
-                // list above would otherwise say there are no threads yet.
                 <>
                   {props.threadFolders !== undefined &&
                   props.threadFolders.controller.proposals.length > 0 ? (
@@ -1492,7 +1443,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                       </Suspense>
                     </LazyPartBoundary>
                   ) : null}
-                  {activity.groups.length === 0 && activity.working.length > 0 ? null : (
+                  {activity.groups.length === 0 ? (
+                    emptyActivity()
+                  ) : (
                     <SidebarRowLayoutContext.Provider
                       value={feedLayout ?? resolvedRowLayouts.activity}
                     >
@@ -1504,9 +1457,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                           {...(props.openThreadIds === undefined
                             ? {}
                             : { openThreadIds: props.openThreadIds })}
-                          {...(filteringThreads && threadsReady
-                            ? { emptyLabel: FILTERED_THREADS_EMPTY_MESSAGE }
-                            : {})}
                           actions={effectiveThreadActions ?? {}}
                           pinTarget={pinTarget}
                           counted={arrangement === "status"}
@@ -2215,7 +2165,6 @@ function ActivityThreadList(props: {
   readonly actions: ThreadRowActions;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
-  readonly emptyLabel?: string;
   readonly groups: ReturnType<typeof buildSidebarActivityView>["groups"];
   readonly onSelectThread: (threadId: string) => void;
   /** Status groups say how many threads each holds; the feed's days do not. */
@@ -2257,21 +2206,6 @@ function ActivityThreadList(props: {
     () => (props.openThreadIds === undefined ? undefined : new Set(props.openThreadIds)),
     [props.openThreadIds],
   );
-  if (props.groups.length === 0) {
-    // A first run read a lone "No threads in this mode." in small type at the
-    // top of an otherwise blank sidebar: it said what was missing but not what
-    // to do. Name where threads will appear and how one starts.
-    return props.emptyLabel === undefined ? (
-      <div className="project-nav__empty project-nav__empty--first">
-        <p className="project-nav__empty-title">No threads yet</p>
-        <p>Start one from the composer. Your threads gather here.</p>
-      </div>
-    ) : (
-      <p className="project-nav__empty" role="status">
-        {props.emptyLabel}
-      </p>
-    );
-  }
   return (
     <div className="activity-nav">
       {props.groups.map((group) => {

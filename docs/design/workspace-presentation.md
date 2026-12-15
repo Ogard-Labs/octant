@@ -278,8 +278,11 @@ title, state and age above the 12px Project mark, name and details when they fit
 When that line runs out of room, the state word and mark move together to the
 start of the existing metadata line. The age stays at the title's trailing edge.
 The row keeps its height. For snoozed threads, measure the separate wake
-label too. On a crowded compact row with no metadata and room to grow,
-pair the state and wake label at opposite ends of a second line. Leave
+label and any provider mark folded up beside it. On a crowded compact row
+with no other metadata and room to grow, pair the state and wake label at
+opposite ends of a second line. Return the folded mark to that line beside
+the state if it fits clear of the wake label. Reserve the action space on
+the title line even before hover or focus. Leave
 Activity's three lines and explicitly positioned fields in place.
 Long single-line titles lose text in the middle so
 that similar titles retain their different endings. The accessible name keeps
