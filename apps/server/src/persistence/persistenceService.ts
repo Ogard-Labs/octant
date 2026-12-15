@@ -197,6 +197,7 @@ import type { ThreadFolderState } from "@octant/contracts/thread-folders";
 import { withStartupFailureReason } from "../startupFailureReason";
 import { openAdmittedSqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
 import { prepareStore } from "./storePath";
+import { startStoreWorker, type StoreWorker } from "./storeWorker";
 import { loadZenSpace, loadZenSpaceByWindowId, loadZenSpaces } from "./zenProjection";
 import { readThemeSettings, type ProjectedThemeSettings } from "./themeProjection";
 import type { AgentRunProjection } from "../agentRun/agentRunProjection";
@@ -219,6 +220,11 @@ export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
 export interface PersistenceService {
   readonly dataDirectory: string;
   readonly connection: SqliteConnection;
+  /**
+   * The thread that checkpoints the WAL off the host thread, started once the
+   * store is migrated and inspected. Absent on Windows.
+   */
+  readonly storeWorker: StoreWorker;
   /**
    * Creates a verified online backup of the live store through the owner's
    * open connection. The label is a confined identifier, never a path; the
@@ -427,9 +433,25 @@ export function makePersistenceLive(
         try: () => acquirePersistence(options),
         catch: redactStartupFailure,
       }),
-      (service) => Effect.sync(() => service.connection.close()),
+      (service) => Effect.promise(() => releasePersistence(service)),
     ),
   );
+}
+
+/**
+ * Stops the store worker, closes the host connection, then waits for the
+ * worker to exit. `stop` gives the host its automatic checkpoints back and
+ * tells the worker to close before it first waits, so the host connection
+ * closes at once, as it always has: waiting for the worker first gave work
+ * a stopping host had abandoned time to commit after the stop.
+ */
+async function releasePersistence(service: PersistenceService): Promise<void> {
+  const workerStopped = service.storeWorker.stop();
+  try {
+    service.connection.close();
+  } finally {
+    await workerStopped;
+  }
 }
 
 export const PersistenceLive = makePersistenceLive({ environment: process.env });
@@ -768,9 +790,19 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // follow what that inspection found.
     let inspectedStatus = status;
     startProgress?.clear();
+    // Last, after migration, repair and every startup write: nothing above
+    // restores, rebuilds or imports into the store while it runs. Restore,
+    // rebuild and import otherwise run only in maintenance commands, which
+    // refuse a store the host has open.
+    const storeWorker = startStoreWorker({
+      connection,
+      databasePath: store.databasePath,
+      ...(windows === undefined ? {} : { platform: "win32" as const }),
+    });
     return {
       dataDirectory: store.directory,
       connection,
+      storeWorker,
       createVerifiedBackup: (label) => {
         if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
           throw new StoreBackupFailed({ operation: "create" });

@@ -416,6 +416,34 @@ describe("PersistenceLive", () => {
     expect(closed).toBe(true);
   });
 
+  it("starts the checkpointer after migrations and stops it before the store closes", async () => {
+    const directory = temporaryDirectory();
+    const order: Array<string> = [];
+    let worker: { readonly state: () => string } | undefined;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          const ready = yield* Effect.promise(() => persistence.storeWorker.ready);
+          expect(ready).toBe(true);
+          expect(persistence.connection.pragma("wal_autocheckpoint", { simple: true })).toBe(4_000);
+          worker = persistence.storeWorker;
+        }).pipe(
+          Effect.provide(
+            makePersistenceLive({
+              dataDirectory: directory,
+              clock: () => now,
+              openConnection: (path) =>
+                trackClose(openSqlite(path), () => order.push(`closed:${worker?.state()}`)),
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(worker?.state()).toBe("exited");
+    expect(order.at(-1)).toBe("closed:exited");
+  });
+
   it("fails closed for a checksum-incompatible store and closes its connection", async () => {
     const directory = temporaryDirectory();
     const connection = openSqlite(join(directory, "octant.sqlite3"));

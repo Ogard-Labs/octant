@@ -43,6 +43,9 @@ export default defineConfig([
       canvasExportWorker: "src/canvas/canvasExportWorker.mjs",
       cloudMachineWorker: "src/cloudMachines/cloudMachineWorker.mjs",
       mediaToolWorker: "src/mediaTools/mediaToolWorker.mjs",
+      // Started as a worker thread beside the host, from the same folder as
+      // the chunk that holds `storeWorker.ts`.
+      storeWorker: "src/persistence/storeWorkerThread.ts",
     },
     // Ship Octant's bundled variable WOFF2 faces beside the built server so
     // standalone HTML/PNG/PDF exports embed Fraunces, Plus Jakarta Sans, and

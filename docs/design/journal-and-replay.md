@@ -134,7 +134,25 @@ flowchart LR
   2–15 ms per append, dozens of times a second with concurrent turns; the
   local-first store accepts losing the newest seconds on power loss for that.
   The size limit truncates the WAL after a checkpoint instead of leaving it at
-  its largest size. The host also keeps the query planner's statistics current
+  its largest size. A store worker owns WAL checkpoints: a worker thread in
+  the host process (`worker_threads` under Node, Bun's under Bun) with its own
+  connection, opened through the same adapter and pragmas, which runs
+  `wal_checkpoint(PASSIVE)` once 1,000 frames wait to be copied back. It reads
+  that count from the WAL-index header in the `-shm` file every 50 ms and
+  reads no product data. While it reports ready the host connection's
+  automatic checkpoint threshold is 4,000 frames instead of SQLite's 1,000, so
+  the host thread checkpoints only when the worker falls that far behind (a
+  long check or backup on its connection, or a thread that stopped answering);
+  when the worker exits or is stopped the host goes back to 1,000. Windows
+  starts no worker and keeps its one natively admitted connection and
+  SQLite's automatic checkpoints, because a second admission of the main
+  store in one process is unproven there. The built server ships the worker as
+  `storeWorker.mjs`. Rationale (maintainer decision, 2026-12-14): the
+  automatic checkpoint runs inside the COMMIT that crosses the threshold, on
+  the host thread, and put COMMIT's p99 at 12–16 ms and its worst at
+  65–112 ms under 28 streamed turns; with automatic checkpoints off and no
+  other checkpointer, commits slowed to 2.8 ms and the WAL reached 214 MB, so
+  the host keeps a raised threshold rather than none. The host also keeps the query planner's statistics current
   as the store grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
   open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
   both adapters bundle 3.54), every six hours while no turn streams, and once
@@ -430,7 +448,9 @@ flowchart LR
   [Debugger session rules](debugger.md#debugger-session-rules).
 - **Host health over time.** Once a minute the host samples its own process:
   resident and heap memory, event-loop stalls and slow database statements
-  since the previous sample (count and worst), the milliseconds of stall
+  since the previous sample (count and worst; the store worker's checkpoints
+  and checks over the threshold count here too, and its log lines say "on the
+  store worker"), the milliseconds of stall
   split into database, projection, collection and unattributed time, the journal database's size
   (its main file, not the write-ahead log),
   and each host latency measurement's count, p50, p95 and maximum over the
