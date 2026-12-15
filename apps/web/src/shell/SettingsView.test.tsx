@@ -3310,23 +3310,27 @@ describe("SettingsView", () => {
       if (!target) throw new Error("Missing notification section");
       target.scrollIntoView = vi.fn();
       const width = vi.spyOn(list, "getBoundingClientRect");
-      list.style.columnGap = "4px";
+      const gap = 4;
+      const chip = 96;
+      const trigger = 64;
+      list.style.columnGap = `${gap}px`;
       for (const item of list.children) {
         vi.spyOn(item, "getBoundingClientRect").mockReturnValue(
-          new DOMRect(0, 0, item.querySelector("button") ? 64 : 96, 24),
+          new DOMRect(0, 0, item.querySelector("button") ? trigger : chip, 24),
         );
       }
-      // Seven chips and More fit exactly. The next link alone would be cut.
+      // Leave exactly enough room for More before Desktop notifications.
+      const visible = links.indexOf(desktop);
       desktop.focus();
-      width.mockReturnValue(new DOMRect(0, 0, 764, 28));
+      width.mockReturnValue(new DOMRect(0, 0, visible * (chip + gap) + trigger, 28));
       act(() => resize.get(list)?.());
-      expect(outline.getAllByRole("link")).toEqual(links.slice(0, 7));
+      expect(outline.getAllByRole("link")).toEqual(links.slice(0, visible));
       const more = outline.getByRole("button", { name: "More sections" });
       expect(more).toHaveFocus();
       await user.keyboard("{ArrowDown}");
       const menu = within(await screen.findByRole("menu", { name: "More sections" }));
       expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(
-        links.slice(7).map((link) => link.textContent),
+        links.slice(visible).map((link) => link.textContent),
       );
       const item = menu.getByRole("menuitem", { name: "Desktop notifications" });
       expect(item).toHaveAttribute("href", `#${target.id}`);
@@ -3343,7 +3347,7 @@ describe("SettingsView", () => {
       await waitFor(() =>
         expect(screen.getByRole("menuitem", { name: "Automation notifications" })).toHaveFocus(),
       );
-      width.mockReturnValue(new DOMRect(0, 0, 996, 28));
+      width.mockReturnValue(new DOMRect(0, 0, links.length * (chip + gap) - gap, 28));
       act(() => resize.get(list)?.());
       await waitFor(() => expect(screen.queryByRole("menu", { name: "More sections" })).toBeNull());
       expect(outline.queryByRole("button", { name: "More sections" })).toBeNull();
