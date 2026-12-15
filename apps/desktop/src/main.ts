@@ -2851,11 +2851,7 @@ function installWindowStartupAnswer(): void {
     ) {
       throw new Error("Octant rejected an IPC request from an untrusted renderer origin.");
     }
-    return windowStartupGate.answer(
-      event.sender.id,
-      () => void ownedWindowContext(event),
-      () => event.sender.isDestroyed(),
-    );
+    return windowStartupGate.answer(event.sender.id, () => void ownedWindowContext(event));
   });
 }
 
@@ -2877,10 +2873,19 @@ function holdLaunchWindow(window: BrowserWindow): void {
   );
 }
 
-/** The fence only matters while a window is held; afterwards no request pays for it. */
-function settleLaunchWindow(webContentsId: number, serverUrl: string | undefined): void {
-  if (serverUrl === undefined) windowStartupGate.refuse(webContentsId);
-  else windowStartupGate.release(webContentsId, serverUrl);
+/**
+ * A held launch window is released with its host address, refused when its host
+ * never started or its registration failed, or ended when it was closed, or its
+ * page was killed, first. The fence only matters while a window is held;
+ * afterwards no request pays for it.
+ */
+function settleLaunchWindow(
+  webContentsId: number,
+  outcome: { readonly serverUrl: string } | "refused" | "ended",
+): void {
+  if (outcome === "refused") windowStartupGate.refuse(webContentsId);
+  else if (outcome === "ended") windowStartupGate.end(webContentsId);
+  else windowStartupGate.release(webContentsId, outcome.serverUrl);
   if (!heldRendererFenceInstalled || windowStartupGate.holdsAny()) return;
   heldRendererFenceInstalled = false;
   session.defaultSession.webRequest.onBeforeRequest(null);
@@ -3030,13 +3035,13 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     // the explanation and the window's end. A request already withdrawn has
     // no such path, so its window ends here.
     stableWindowCapability = undefined;
-    settleLaunchWindow(webContentsId, undefined);
+    settleLaunchWindow(webContentsId, "refused");
     if (!stillRequested() && !window.isDestroyed()) window.destroy();
     throw error;
   }
   if (admission === "ended" || admission.status === "closing" || window.isDestroyed()) {
     stableWindowCapability = undefined;
-    settleLaunchWindow(webContentsId, undefined);
+    settleLaunchWindow(webContentsId, "ended");
     if (!window.isDestroyed()) window.destroy();
     return;
   }
@@ -3390,10 +3395,13 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     () => true,
     (error: unknown) => {
       stableWindowCapability = undefined;
-      settleLaunchWindow(webContentsId, undefined);
       // Closed, or ended after its page died, before the opening completed:
       // it ends as quietly as one closed earlier, not as a failed start.
-      if (endedWhileStarting) return false;
+      if (endedWhileStarting) {
+        settleLaunchWindow(webContentsId, "ended");
+        return false;
+      }
+      settleLaunchWindow(webContentsId, "refused");
       if (!window.isDestroyed()) window.destroy();
       throw error;
     },
@@ -3402,7 +3410,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   window.off("close", endStarting);
   // Released only after the authority is registered and the window is known
   // to its IPC handlers, so the renderer's first request finds both.
-  settleLaunchWindow(webContentsId, serverUrl);
+  settleLaunchWindow(webContentsId, { serverUrl });
   if (!window.webContents.isLoading()) publishLoadedWindowState?.();
   registered = true;
   startBackgroundServices();
