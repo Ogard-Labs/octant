@@ -1122,6 +1122,66 @@ describe("compacting a host-planned thread in the background", () => {
     }
   });
 
+  it("prepares no second background summary after one went unused until the thread compacts again", async () => {
+    const compactionNamed = (suffix: string) => ({
+      ...command(),
+      compactionId: decodeContextCompactionId(`82000000-0000-4000-8000-0000000000${suffix}`),
+    });
+    const fillAgain = (filled: World) => {
+      filled.state.conversation = [
+        ...conversation,
+        message("m6", "assistant", "turn-3", "Rotate, publish, invalidate."),
+        message("m7", "user", "turn-4", "And the staging keys?"),
+        message("m8", "assistant", "turn-4", "Same steps, separate vault."),
+        message("m9", "user", "turn-5", "Thanks."),
+      ];
+      planSession(filled);
+    };
+    const world = createWorld();
+    planSession(world);
+    world.service.prepare(command(), cause);
+    await world.service.settled();
+    // The person switches the model and sends: the summary is thrown away.
+    const otherModel = decodeProviderModelId("model-b");
+    world.state.thread = { mode: "chat", providerInstanceId, modelId: otherModel };
+    expect(nextRequest(world, otherModel)).toEqual({ kind: "discarded" });
+    // Back on the first model, the next turn still ends above the share. A
+    // second summary would let every such turn pay for one more.
+    world.state.thread = { mode: "chat", providerInstanceId, modelId };
+    planSession(world);
+    expect(world.service.prepare(compactionNamed("a1"), cause)).toEqual({
+      kind: "unused-since-compaction",
+    });
+    await world.service.settled();
+    expect(world.provider.sends).toBe(1);
+    // The rule compacts in the foreground instead, and that ends the crossing.
+    world.service.start(compactionNamed("a2"), "host-policy", undefined, cause);
+    await world.service.settled();
+    expect(world.harness.latestCompaction(subject)).toMatchObject({ status: "completed" });
+    // The window fills again over later turns: that crossing may prepare one.
+    fillAgain(world);
+    expect(world.service.prepare(compactionNamed("a3"), cause)).toEqual({ kind: "preparing" });
+    await world.service.settled();
+    world.close();
+
+    // A summary a later compaction made useless leaves that compaction's
+    // crossing free to prepare one.
+    const overtaken = createWorld();
+    planSession(overtaken);
+    overtaken.service.prepare(command(), cause);
+    await overtaken.service.settled();
+    // The person compacts by hand while the summary waits.
+    overtaken.service.start(compactionNamed("b1"), "local-window");
+    await overtaken.service.settled();
+    expect(nextRequest(overtaken)).toEqual({ kind: "discarded" });
+    fillAgain(overtaken);
+    expect(overtaken.service.prepare(compactionNamed("b2"), cause)).toEqual({
+      kind: "preparing",
+    });
+    await overtaken.service.settled();
+    overtaken.close();
+  });
+
   it("never holds a message for a summary that is still being prepared", async () => {
     const seen: Array<unknown> = [];
     const world: World = createWorld({

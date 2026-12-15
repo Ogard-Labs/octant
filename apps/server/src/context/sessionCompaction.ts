@@ -78,12 +78,15 @@ export type SessionCompactionStart = ContextCommandResult | ContextCompactionRef
 /**
  * What asking for a background summary did. `runtime-kept` sends the caller
  * back to a foreground compaction: only a conversation the host plans can be
- * summarized without the session that holds it.
+ * summarized without the session that holds it. `unused-since-compaction`
+ * does too: one the thread paid for went unused since its latest compaction,
+ * and a second would let every turn above the share pay for another.
  */
 export type SessionCompactionPreparation =
   | { readonly kind: "preparing" }
   | { readonly kind: "already-prepared" }
   | { readonly kind: "runtime-kept" }
+  | { readonly kind: "unused-since-compaction" }
   | ContextCompactionRefusal;
 
 const refused = (reason: ContextCompactionRefusalReason): ContextCompactionRefusal => ({
@@ -579,6 +582,7 @@ export class SessionCompactionService {
     if (planned === undefined || threads.scratchRoot === undefined || thread.mode === "code") {
       return refused("no-session");
     }
+    if (harness.preparationWentUnused(subject)) return { kind: "unused-since-compaction" };
     if (!harness.beginPreparation(subject)) return { kind: "already-prepared" };
     const reservation = this.#reserve(subject, thread, planned);
     if (reservation.kind === "refused") {
@@ -610,6 +614,7 @@ export class SessionCompactionService {
     const subject = command.subject;
     const threadId = String(subject.aggregateId);
     let usage: ReportedCompactionUsage | undefined;
+    let requested = false;
     let held = false;
     try {
       if (threads.scratchRoot === undefined) return;
@@ -642,6 +647,7 @@ export class SessionCompactionService {
         conversation,
         ...(materialConversation === undefined ? {} : { materialConversation }),
         generateSummary: async (request): Promise<CompactionSummaryOutcome> => {
+          requested = true;
           try {
             return { kind: "generated", summary: await generate(request, NEVER_CANCELLED) };
           } catch {
@@ -662,7 +668,12 @@ export class SessionCompactionService {
       // A summary that could not be written leaves the thread as it was; the
       // rule's next crossing, or the person, can still compact it.
     } finally {
-      if (!held) harness.discardPreparation(subject);
+      if (!held) {
+        // A summary request that went out was paid for, whether it failed or
+        // its thread finished meanwhile.
+        if (requested) harness.recordUnusedPreparation(subject);
+        harness.discardPreparation(subject);
+      }
       release(usage);
     }
   }

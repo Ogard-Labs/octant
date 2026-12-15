@@ -136,8 +136,9 @@ export class TurnEndCompactions {
       if (prepared?.kind === "compaction-refused" && prepared.reason === "turn-running") {
         return "turn-running";
       }
-      // Refused (the spend ceiling among others) or kept by a runtime:
-      // nothing was prepared, and today's compaction is asked instead.
+      // Refused (the spend ceiling among others), kept by a runtime, or one
+      // already went unused since the latest compaction: nothing was
+      // prepared, and today's compaction is asked instead.
     }
     const result = this.#options.compactions.start(
       command,

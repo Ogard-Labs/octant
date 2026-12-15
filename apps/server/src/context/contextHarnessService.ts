@@ -65,6 +65,7 @@ import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
+  compactionIdOf,
   contextCompactionEndedAfter,
   listRunningContextCompactions,
   readContextCompaction,
@@ -354,6 +355,17 @@ export class ContextHarnessService {
    * forgets it, and nothing of it is journaled until it is committed.
    */
   readonly #preparations = new Map<string, "preparing" | HeldPreparedCompaction>();
+  /**
+   * By thread, the compaction that was latest when one of its background
+   * summaries went unused (discarded, or paid for and never held). Until a
+   * later compaction no other is prepared, so the turn-end rule compacts in
+   * the foreground: the person pays for at most one unused summary per window
+   * crossing, as with Octant Harness. In memory only: a restart forgets it,
+   * which costs at most one more unused summary.
+   */
+  readonly #unusedSince = new Map<string, string>();
+  /** By thread, the compaction that was latest when its background summary began. */
+  readonly #preparedAfter = new Map<string, string>();
   readonly #planningFactsBySubject = new Map<
     string,
     { readonly requestShape: string; readonly watchHeadroomTokens: number }
@@ -1242,6 +1254,7 @@ export class ContextHarnessService {
     const key = subjectKey(subject);
     if (this.#preparations.has(key)) return false;
     this.#preparations.set(key, "preparing");
+    this.#preparedAfter.set(key, this.#latestCompactionMark(subject));
     return true;
   }
 
@@ -1259,7 +1272,38 @@ export class ContextHarnessService {
 
   /** Forgets the thread's background summary, written or not. */
   discardPreparation(subject: ContextSubjectRef): void {
-    this.#preparations.delete(subjectKey(subject));
+    const key = subjectKey(subject);
+    this.#preparations.delete(key);
+    this.#preparedAfter.delete(key);
+  }
+
+  /**
+   * Remembers that a background summary the thread paid for went unused. It
+   * is marked with the compaction that was latest when it began, so one that
+   * a later compaction made useless leaves that compaction's crossing free.
+   */
+  recordUnusedPreparation(subject: ContextSubjectRef): void {
+    const key = subjectKey(subject);
+    this.#unusedSince.set(key, this.#preparedAfter.get(key) ?? this.#latestCompactionMark(subject));
+    this.#preparedAfter.delete(key);
+  }
+
+  /**
+   * Whether a background summary went unused since the thread's latest
+   * compaction; while it did, none is prepared until the next one.
+   */
+  preparationWentUnused(subject: ContextSubjectRef): boolean {
+    const key = subjectKey(subject);
+    const since = this.#unusedSince.get(key);
+    if (since === undefined) return false;
+    if (since === this.#latestCompactionMark(subject)) return true;
+    this.#unusedSince.delete(key);
+    return false;
+  }
+
+  #latestCompactionMark(subject: ContextSubjectRef): string {
+    const latest = this.latestCompaction(subject);
+    return latest === undefined ? "none" : String(compactionIdOf(latest));
   }
 
   /**
@@ -1287,14 +1331,16 @@ export class ContextHarnessService {
     this.#preparations.delete(key);
     let record: ContextCompactionRecord | undefined;
     try {
-      if (!held.stillWanted()) return { kind: "discarded" };
-      record = this.#commitPrepared(subject, held, facts);
+      if (held.stillWanted()) record = this.#commitPrepared(subject, held, facts);
     } catch {
       // The turn being built must not fail for a summary nobody waited for;
       // whatever could not be read or journaled leaves it uncompacted.
+    }
+    if (record === undefined) {
+      this.recordUnusedPreparation(subject);
       return { kind: "discarded" };
     }
-    if (record === undefined) return { kind: "discarded" };
+    this.#preparedAfter.delete(key);
     held.committed?.(record);
     return { kind: "committed", record };
   }
