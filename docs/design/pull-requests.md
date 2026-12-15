@@ -400,7 +400,20 @@ Which path reaches the forge depends on the thread's
   switch is on, as it is by default, the merge runs and is journaled; where the
   person turned it off, Octant refuses the merge before it runs, and the agent
   uses Octant's merge tool, which asks for that one merge. A Work thread has no
-  such switch, so its shell merge runs and is journaled. Built: every
+  such switch, so its shell merge runs and is journaled. A merge through a
+  GitHub connector (MCP) tool counts as a merge (maintainer decision,
+  2026-12-15), read from the tool's name in one place
+  (`forgeConnectorToolChanges` in the same module: the GitHub MCP server's
+  `merge_pull_request`, on a server whose name says GitHub). A call that goes
+  through Octant's own tool transport (a connector the person added in
+  Octant, from any runtime) is refused before it reaches the server while the
+  switch is off or cannot be read, at every level, with a message that names
+  Octant's merge tool. A call a provider runtime makes with a connector of its
+  own is reported only as it starts, so Octant journals it as
+  `shield-forge-changes.observed@1` with the tool's name as its command,
+  `seen-after-start`, and at Full access flags `merge-not-asked` while the
+  switch is off; it cannot stop it. A GitHub tool that does not merge is
+  unaffected. Built: every
   push, merge, and pull-request change Octant reads in a shell command
   (`forgeShellChanges` in `packages/domain/src/forgeShellChangePolicy.ts`:
   `git push` with its branches and force options, `gh pr` and `gh api`

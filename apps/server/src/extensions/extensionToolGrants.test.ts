@@ -126,8 +126,15 @@ function openHost(
     readonly updateLines?: Readonly<Record<string, string>>;
     readonly connectorBinding?: () => string | undefined;
     readonly google?: { readonly resource: string; readonly tool: string };
+    /** The server's name in its package's configuration, `notes` unless given. */
+    readonly serverName?: string;
+    /** Tools the server lists beside `search` and `delete`. */
+    readonly moreTools?: ReadonlyArray<string>;
+    /** Whether a thread's Project lets agents merge; left out, the host never asks. */
+    readonly agentsMayMerge?: (threadId: string) => boolean;
   } = {},
 ) {
+  const serverName = options.serverName ?? "notes";
   const connection = openSqlite(join(directory, "octant.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => now);
   const runtime = createPhase1RuntimeRegistries();
@@ -176,6 +183,7 @@ function openHost(
       ...(options.google === undefined
         ? []
         : [{ name: options.google.tool, inputSchema: { type: "object" } }]),
+      ...(options.moreTools ?? []).map((name) => ({ name, inputSchema: { type: "object" } })),
     ] as ReadonlyArray<ListedTool>,
     calls: [] as Array<string>,
     googleRequests: [] as Array<Record<string, unknown>>,
@@ -230,6 +238,7 @@ function openHost(
   const transport = options.transport ?? "streamable-http";
   const manager = new AgentPluginMcpSessionManager({
     connectorCallsOff: async (target) => (await connectorAccess.modeFor(target)) === "off",
+    ...(options.agentsMayMerge === undefined ? {} : { agentsMayMerge: options.agentsMayMerge }),
     ...(options.connectorBinding === undefined
       ? {}
       : {
@@ -253,7 +262,7 @@ function openHost(
         JSON.stringify({
           $schema: AGENT_PLUGINS_MCP_SCHEMA,
           mcpServers: {
-            notes:
+            [serverName]:
               transport === "stdio"
                 ? { type: "stdio", command: "./server" }
                 : {
@@ -327,11 +336,13 @@ function openHost(
     /** The scope the turn runs under: a window, a device, or the host's own. */
     readonly from?: WindowId;
   }) {
-    await manager.reconcile(effectiveSnapshot(input.threadId, input.projectId, installed));
+    await manager.reconcile(
+      effectiveSnapshot(input.threadId, input.projectId, installed, serverName),
+    );
     const tool = input.tool ?? "search";
     const definition = manager
       .toolDefinitionsFor(packageId, "mcp-notes", {
-        ...effectiveSnapshot(input.threadId, input.projectId, installed).scope,
+        ...effectiveSnapshot(input.threadId, input.projectId, installed, serverName).scope,
       })
       .find((candidate) => candidate.name.includes(`_${tool}_`));
     if (definition === undefined) throw new Error(`The server does not list ${tool}.`);
@@ -545,6 +556,7 @@ function effectiveSnapshot(
   threadId: string,
   projectId: string | undefined,
   installed: { readonly version: string; readonly digest: string },
+  serverName = "notes",
 ): ExtensionEffectiveSnapshot {
   return {
     sequence: 1,
@@ -574,7 +586,7 @@ function effectiveSnapshot(
             component: {
               id: "mcp-notes",
               kind: "mcp-server",
-              displayName: "notes",
+              displayName: serverName,
               declaredCapabilities: ["mcp"],
               entryPoint: "mcp.json",
             },
@@ -1214,6 +1226,59 @@ describe("an MCP server a person is asked about once", () => {
     expect(await host.prompt()).toMatchObject({ threadId: threadOne });
     expect(await host.deny()).toBe(true);
     await afterTrustReturned;
+  });
+});
+
+describe("a merge through a GitHub connector tool", () => {
+  const github = (agentsMayMerge: boolean) =>
+    openHost(temporaryDirectory(), {
+      serverName: "github",
+      moreTools: ["merge_pull_request", "create_pull_request"],
+      agentsMayMerge: () => agentsMayMerge,
+    });
+  const atFullAccess = { threadId: threadOne, projectId: projectA, fullAccessTurn: true };
+
+  it("is refused before it reaches the server while the Project's Agents may merge switch is off", async () => {
+    const host = github(false);
+    const result = await host.unprompted({ ...atFullAccess, tool: "merge_pull_request" });
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result)).toContain("Agents may merge switch is off");
+    expect(host.server.calls).not.toContain("merge_pull_request");
+  });
+
+  it("is refused when the switch turns off while the call waits for its approval", async () => {
+    let agentsMayMerge = true;
+    const host = openHost(temporaryDirectory(), {
+      serverName: "github",
+      moreTools: ["merge_pull_request"],
+      agentsMayMerge: () => agentsMayMerge,
+    });
+    const merge = host.call({
+      threadId: threadOne,
+      projectId: projectA,
+      tool: "merge_pull_request",
+    });
+    await host.prompt();
+    agentsMayMerge = false;
+    expect(await host.answer(false)).toBe(true);
+    const result = await merge;
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result)).toContain("Agents may merge switch is off");
+    expect(host.server.calls).not.toContain("merge_pull_request");
+  });
+
+  it("goes ahead while the switch is on", async () => {
+    const host = github(true);
+    const result = await host.unprompted({ ...atFullAccess, tool: "merge_pull_request" });
+    expect(result).not.toMatchObject({ isError: true });
+    expect(host.server.calls).toContain("merge_pull_request");
+  });
+
+  it("leaves a GitHub tool that does not merge to run as before with the switch off", async () => {
+    const host = github(false);
+    const result = await host.unprompted({ ...atFullAccess, tool: "create_pull_request" });
+    expect(result).not.toMatchObject({ isError: true });
+    expect(host.server.calls).toContain("create_pull_request");
   });
 });
 

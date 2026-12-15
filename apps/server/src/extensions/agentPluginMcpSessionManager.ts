@@ -4,6 +4,10 @@ import { access, mkdtemp, open, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, isAbsolute, join, relative, win32 } from "node:path";
 import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
+import {
+  FORGE_CONNECTOR_MERGE_REFUSAL,
+  forgeConnectorToolChanges,
+} from "@octant/domain/forge-shell-change-policy";
 import type { AnySchema, ValidateFunction } from "ajv";
 import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugins";
 import type {
@@ -193,6 +197,13 @@ export interface AgentPluginMcpSessionManagerOptions {
     approval: GoogleToolApproval,
   ) => Promise<GoogleToolApprovalChoice | undefined>;
   readonly connectorCallsOff?: (target: ConnectorAccessTarget) => Promise<boolean>;
+  /**
+   * Whether the thread's Project lets agents merge: false only for a Code
+   * Project whose Agents may merge switch is off or cannot be read. A model's
+   * call to a GitHub connector's merge tool is refused while it is false, at
+   * every access level, as Octant's own merge tool holds the switch.
+   */
+  readonly agentsMayMerge?: (threadId: string) => boolean;
   readonly connectorResultSource?: (
     target: ConnectorAccessTarget,
   ) => Promise<ContentProvenance["connectorSource"]>;
@@ -240,6 +251,7 @@ export class AgentPluginMcpSessionManager {
   readonly #authorizeAppToolCall: AgentPluginMcpSessionManagerOptions["authorizeAppToolCall"];
   readonly #authorizeGoogleToolCall: AgentPluginMcpSessionManagerOptions["authorizeGoogleToolCall"];
   readonly #connectorCallsOff: AgentPluginMcpSessionManagerOptions["connectorCallsOff"];
+  readonly #agentsMayMerge: AgentPluginMcpSessionManagerOptions["agentsMayMerge"];
   readonly #connectorResultSource: AgentPluginMcpSessionManagerOptions["connectorResultSource"];
   readonly #recordExternalContentIngestion: AgentPluginMcpSessionManagerOptions["recordExternalContentIngestion"];
   readonly #uuid: () => string;
@@ -323,6 +335,7 @@ export class AgentPluginMcpSessionManager {
     this.#authorizeAppToolCall = options.authorizeAppToolCall;
     this.#authorizeGoogleToolCall = options.authorizeGoogleToolCall;
     this.#connectorCallsOff = options.connectorCallsOff;
+    this.#agentsMayMerge = options.agentsMayMerge;
     this.#connectorResultSource = options.connectorResultSource;
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#uuid = options.uuid ?? randomUUID;
@@ -502,6 +515,15 @@ export class AgentPluginMcpSessionManager {
         if (!tool.validateInput(args)) {
           return { result: { error: "extension-tool-input-invalid" }, isError: true };
         }
+        // A connector merge is held to the Project's Agents may merge switch
+        // (maintainer decision, 2026-12-15). It is refused before any approval
+        // is asked, so no prompt stands for a merge the switch does not allow.
+        const mergeRefused = () =>
+          forgeConnectorToolChanges(`${record.serverName}/${indexed.toolName}`).length > 0 &&
+          this.#agentsMayMerge?.(String(thread.id)) === false;
+        if (mergeRefused()) {
+          return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
+        }
         const definitionDigest = record.toolDefinitionDigests.get(indexed.toolName);
         if (this.#authorizeToolCall === undefined || definitionDigest === undefined)
           return { result: { error: "extension-tool-approval-required" }, isError: true };
@@ -599,6 +621,11 @@ export class AgentPluginMcpSessionManager {
               result: { error: "Connection access changed before dispatch." },
               isError: true,
             };
+          // The person can turn the switch off while the approval waits, and
+          // a tool approval is not the merge's own; the switch is read again
+          // after the last wait, so a merge goes out only while it is on.
+          if (mergeRefused())
+            return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
           let result = await record.session.callTool(indexed.toolName, args, controller.signal);
           if (isMcpInputRequired(result) && this.#currentRecord(indexed.sessionKey, record)) {
             clearTimeout(timeout);

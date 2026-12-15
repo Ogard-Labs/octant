@@ -1,13 +1,15 @@
 import type { ShieldForgeHardLine } from "@octant/contracts";
 import {
   type ForgeShellChange,
+  forgeConnectorToolChanges,
   forgeShellChanges,
   forgeShellHardLine,
 } from "@octant/domain/forge-shell-change-policy";
 
 /**
  * The pushes and pull-request changes a provider runtime's own shell makes,
- * as Octant sees them: the runtime reports a command only as it starts, so
+ * and the merges its own GitHub connector tools make, as Octant sees them:
+ * the runtime reports a command or tool call only as it starts, so
  * nothing here can stop one. Each is journaled under the thread, and at Full
  * access, where no one was asked, one that crosses a hard line, or merges
  * where the person turned the Project's Agents may merge switch off, is
@@ -17,7 +19,9 @@ export interface RuntimeForgeChangeObserver {
   readonly observe: (input: {
     readonly threadId: string;
     /** The first line of the command, redacted, as the runtime's tool start named it. */
-    readonly command: string;
+    readonly command?: string | undefined;
+    /** The tool's name as the runtime's tool start named it, which says a connector merge. */
+    readonly toolName?: string | undefined;
     readonly fullAccess: boolean;
   }) => void;
 }
@@ -39,9 +43,12 @@ export function createRuntimeForgeChangeObserver(input: {
   }) => unknown;
 }): RuntimeForgeChangeObserver {
   return {
-    observe: ({ threadId, command, fullAccess }) => {
+    observe: ({ threadId, command, toolName, fullAccess }) => {
       try {
-        const changes = forgeShellChanges(command);
+        const changes = [
+          ...(command === undefined ? [] : forgeShellChanges(command)),
+          ...(toolName === undefined ? [] : forgeConnectorToolChanges(toolName)),
+        ];
         if (changes.length === 0) return;
         // Below Full access the runtime may have asked its own reviewer.
         // This observation is never evidence of the person's consent.
@@ -54,7 +61,8 @@ export function createRuntimeForgeChangeObserver(input: {
           changes,
           outcome: "seen-after-start",
           ...(hardLine === undefined ? {} : { hardLine }),
-          command,
+          // A connector call has no command; its tool's name says what ran.
+          command: command ?? toolName ?? "",
         });
       } catch {
         // A record that cannot be kept leaves the turn as it was: the command

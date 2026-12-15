@@ -380,6 +380,62 @@ export function forgeShellChanges(command: string): ReadonlyArray<ForgeShellChan
 }
 
 /**
+ * GitHub MCP tools that merge a pull request. The GitHub MCP server's
+ * `merge_pull_request` is the only one it offers: it has no tool that turns on
+ * auto-merge or adds a pull request to a merge queue, and its
+ * `update_pull_request_branch` brings the base into the head rather than
+ * merging the pull request.
+ */
+const GITHUB_CONNECTOR_MERGE_TOOLS: ReadonlyArray<string> = ["merge_pull_request"];
+
+/**
+ * The merge a connector (MCP) tool call makes, read from the tool's name: a
+ * merge through a connector tool counts as a merge (maintainer decision,
+ * 2026-12-15). `toolName` is the name as a runtime reports it
+ * (`mcp__github__merge_pull_request`, `MCP github/merge_pull_request`,
+ * `github_merge_pull_request`, or an ACP agent's title
+ * `merge_pull_request (github MCP Server)`) or as `server/tool`. A server
+ * counts as GitHub's when its name says so, as every documented setup names
+ * it; a GitHub tool that does not merge is no change here.
+ */
+export function forgeConnectorToolChanges(toolName: string): ReadonlyArray<ForgeShellChange> {
+  const name = toolName.trim().toLowerCase();
+  for (const tool of GITHUB_CONNECTOR_MERGE_TOOLS) {
+    if (connectorServerCalling(name, tool)?.includes("github") === true) {
+      return [{ kind: "merge", unreadable: false }];
+    }
+  }
+  return [];
+}
+
+/** How an ACP agent ends its title for an MCP tool call, lower-cased. */
+const ACP_TOOL_TITLE_END = "mcp server)";
+
+/**
+ * The server a lower-cased tool name says it calls `tool` on, or `undefined`.
+ * Most runtimes put the server first (`mcp__github__tool`, `github/tool`); an
+ * ACP agent may title the call `tool (github MCP Server)` instead. A separator
+ * must part the server's name from the tool's, so a bare tool name with no
+ * server to name is not read as anyone's. The title is read by plain string
+ * scans: the provider or the server writes it, and the backtracking pattern
+ * that read it before took seconds on a crafted one.
+ */
+function connectorServerCalling(name: string, tool: string): string | undefined {
+  if (name.endsWith(ACP_TOOL_TITLE_END)) {
+    if (!name.startsWith(tool)) return undefined;
+    const call = name.slice(tool.length).trimStart();
+    if (!call.startsWith("(")) return undefined;
+    const named = call.slice(1, call.length - ACP_TOOL_TITLE_END.length);
+    const server = named.trimEnd();
+    // Space must part the server's name from "MCP Server".
+    return server !== "" && server.length < named.length ? server : undefined;
+  }
+  if (!name.endsWith(tool)) return undefined;
+  const server = name.slice(0, name.length - tool.length);
+  return /[_/.:\s-]$/.test(server) ? server : undefined;
+}
+
+/**
  * The line a command crosses, or `undefined`. A plain force-push (or a force
  * of any kind onto a branch that is not the thread's own) needs the person's
  * approval for that one act, and so does a merge where the person turned the
@@ -459,6 +515,10 @@ export function forgeShellChangeSummary(changes: ReadonlyArray<ForgeShellChange>
   }
   return { kinds, branches, unreadable: changes.some((change) => change.unreadable) };
 }
+
+/** What the agent is told when Octant refuses a connector tool's merge; it names the path that asks the person. */
+export const FORGE_CONNECTOR_MERGE_REFUSAL =
+  "Octant refused this tool call: this Project's Agents may merge switch is off, so a pull request is merged only with the person's approval for that merge. Use Octant's merge tool, which asks for it, or ask the person to turn the switch on.";
 
 /** Generic shell consent cannot bind a forge act to a repository, head and checks. */
 export const FORGE_SHELL_TOOL_REQUIRED_MESSAGE =

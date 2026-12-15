@@ -932,6 +932,46 @@ describe("CodeTurnRunner", () => {
     expect(observed.map((next) => next.providerKind)).not.toContain("outside-content-read");
   });
 
+  it("hands each command and tool a runtime starts to the forge-change record, with the thread's level", async () => {
+    const connection = fakeConnection({
+      subscribe: Effect.succeed(
+        Stream.fromIterable([
+          event({
+            kind: "tool-start",
+            toolCallId: "call-1",
+            toolName: "Bash",
+            argument: "gh pr merge 3",
+          }),
+          event({
+            kind: "tool-start",
+            toolCallId: "call-2",
+            toolName: "mcp__github__merge_pull_request",
+          }),
+          event({ kind: "completed" }),
+        ]),
+      ),
+    });
+    const observed: unknown[] = [];
+
+    await Effect.runPromise(
+      Effect.scoped(
+        new CodeTurnRunner().run(
+          input({
+            thread: thread({ executionPolicy: "full-access" }),
+            provider: { acquire: () => Effect.succeed(connection) },
+            forgeChanges: { observe: (next) => observed.push(next) },
+          }),
+        ),
+      ),
+    );
+
+    const threadId = String(thread().id);
+    expect(observed).toEqual([
+      { threadId, command: "gh pr merge 3", toolName: "Bash", fullAccess: true },
+      { threadId, toolName: "mcp__github__merge_pull_request", fullAccess: true },
+    ]);
+  });
+
   it("hands the Watcher the page a runtime web tool returned, and keeps that text out of the turn's events", async () => {
     const connection = fakeConnection({
       subscribe: Effect.succeed(

@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
 import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
@@ -1563,6 +1564,20 @@ export function wireProviders(deps: ProvidersDependencies) {
             readVerifiedPublisherKey(persistence.connection, version),
           updateLine: (version) => readUpdateLine(persistence.connection, version),
         }),
+        // A Code thread's Project decides, as it does for a merge from the
+        // shell; a Code thread whose Project cannot be read is refused its
+        // merge, and a Work or Chat thread has no such switch.
+        agentsMayMerge: (threadId) => {
+          try {
+            const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+            return (
+              thread === undefined ||
+              codeProjectAgentsMayMerge(persistence.readProject(thread.projectId))
+            );
+          } catch {
+            return false;
+          }
+        },
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         isUserAddedSource: (sourceRef) => userAddedMcpServers.owns(sourceRef),
         addedByHandSource: (sourceRef) => userAddedMcpServers.addedByHand(sourceRef),

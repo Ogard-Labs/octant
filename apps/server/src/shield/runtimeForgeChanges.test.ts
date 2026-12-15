@@ -40,6 +40,45 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
     expect(record.mock.calls[1]?.[0]).not.toHaveProperty("hardLine");
   });
 
+  it("records a merge through a GitHub connector tool, flagged at Full access where agents may not merge", () => {
+    const record = vi.fn();
+    const observe = (agentsMayMerge: boolean, toolName: string) =>
+      createRuntimeForgeChangeObserver({
+        branches: () => ({ ...branches(), agentsMayMerge }),
+        record,
+      }).observe({ threadId: "t", toolName, fullAccess: true });
+    observe(false, "mcp__github__merge_pull_request");
+    observe(true, "MCP github/merge_pull_request");
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls[0]?.[0]).toMatchObject({
+      via: "provider-runtime",
+      outcome: "seen-after-start",
+      hardLine: "merge-not-asked",
+      changes: [{ kind: "merge", unreadable: false }],
+      command: "mcp__github__merge_pull_request",
+    });
+    expect(record.mock.calls[1]?.[0]).not.toHaveProperty("hardLine");
+  });
+
+  it("leaves a GitHub connector tool that does not merge unrecorded", () => {
+    const record = vi.fn();
+    const observer = createRuntimeForgeChangeObserver({
+      branches: () => ({ ...branches(), agentsMayMerge: false }),
+      record,
+    });
+    observer.observe({
+      threadId: "t",
+      toolName: "mcp__github__create_pull_request",
+      fullAccess: true,
+    });
+    observer.observe({
+      threadId: "t",
+      toolName: "mcp__github__pull_request_read",
+      fullAccess: true,
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it("leaves the turn alone when the record cannot be kept", () => {
     const observer = createRuntimeForgeChangeObserver({
       branches,

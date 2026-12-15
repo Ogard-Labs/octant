@@ -169,8 +169,12 @@ mechanisms are:
        pull-request tool or Octant Harness, and a merge there while the
        Project's "Agents may merge" switch is off. The switch is on by default,
        and with it on an agent merges with no card (maintainer decision,
-       2026-12-07). A provider's own commands are not on the list outside
-       Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
+       2026-12-07). A merge through a GitHub connector tool counts as a merge
+       (maintainer decision, 2026-12-15): where the call goes through Octant's
+       own tool transport it is refused while the switch is off, and where a
+       provider runtime makes it with its own connector it is journaled and
+       flagged as its shell merge is. A provider's own commands are not on the
+       list outside Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
     3. Computer use under Strict: outside Strict, Full access needs no
        first-action approval (maintainer decision, 2026-11-19; built). Under

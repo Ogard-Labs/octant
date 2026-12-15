@@ -808,13 +808,16 @@ export class CodeTurnRunner {
                   }
                   return;
                 }
+                // A connector tool's start names no command; its name alone
+                // says whether it merges.
                 if (
-                  (event.kind === "tool-start" || event.kind === "tool-progress") &&
-                  event.argument !== undefined
+                  event.kind === "tool-start" ||
+                  (event.kind === "tool-progress" && event.argument !== undefined)
                 ) {
                   input.forgeChanges?.observe({
                     threadId: String(input.thread.id),
-                    command: event.argument,
+                    ...(event.argument === undefined ? {} : { command: event.argument }),
+                    ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
                     fullAccess: input.thread.executionPolicy === "full-access",
                   });
                 }
