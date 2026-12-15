@@ -1918,6 +1918,37 @@ describe("completing and snoozing from a thread row", () => {
     expect(onReopenThread).toHaveBeenCalledWith("thread-one");
   });
 
+  it("counts the full interval from the press in a Snooze submenu left open", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 14, 23, 59) });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const onSnoozeThread = vi.fn();
+    render(
+      <ProjectThreadRows
+        actions={{ onSnoozeThread }}
+        onSelectThread={vi.fn()}
+        threads={[thread]}
+      />,
+    );
+
+    await userEvent.pointer({
+      target: screen.getByRole("button", { name: /Controller foundation/ }),
+      keys: "[MouseRight]",
+    });
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "Snooze" }));
+    const hour = await screen.findByRole("menuitem", { name: /^In 1 hour/ });
+    vi.setSystemTime(new Date(2026, 11, 15, 0, 4, 30));
+    await userEvent.click(hour);
+
+    expect(onSnoozeThread).toHaveBeenCalledExactlyOnceWith(
+      thread.threadId,
+      new Date(2026, 11, 15, 1, 4, 30).toISOString(),
+    );
+  });
+
   it("snoozes a thread until a wake time chosen from the Snooze submenu", async () => {
     const onSnoozeThread = vi.fn();
     render(
@@ -1956,6 +1987,7 @@ describe("completing and snoozing from a thread row", () => {
             ...thread,
             shelf: "snoozed",
             unread: true,
+            updatedAt: new Date(Date.now() - 120_000).toISOString(),
             snooze: { until: "2026-09-08T09:00:00.000Z", at: "2026-09-07T10:00:00.000Z" },
             wakeLabel: "23h",
           },
@@ -1972,6 +2004,8 @@ describe("completing and snoozing from a thread row", () => {
     expect(within(details).getByText(/^Wakes /).textContent).toBe(
       within(row).getByText("23h").title,
     );
+    expect(within(details).getByText("Last active 2m ago")).toBeVisible();
+    expect(within(details).getByText("Ready for review")).toBeVisible();
     await userEvent.unhover(row);
     await userEvent.pointer({ target: row, keys: "[MouseRight]" });
     expect(screen.queryByRole("menuitem", { name: "Snooze" })).toBeNull();

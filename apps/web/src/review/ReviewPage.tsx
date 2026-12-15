@@ -631,7 +631,6 @@ export function ReviewPage(props: ReviewPageProps) {
                     className="review-snooze"
                   >
                     <SnoozeChoices
-                      now={new Date(props.now)}
                       onSnooze={(until) => {
                         setSnoozeOpen(false);
                         void run(selected, () => props.onSnooze(selected, until));

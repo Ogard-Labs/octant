@@ -240,7 +240,14 @@ the top line. This label can grow beyond the usual action slot so the full
 word stays visible. A thread's state word still ends that line. A small clock
 distinguishes the wake label from elapsed time. The hover card, tooltip and accessible
 name give the local wake date and time or say the snooze is indefinite,
-including when a state such as **Working** is present.
+including when a state such as **Working** is present. In the hover card,
+lead with a clock and the wake time directly below the title. Put **Last active**
+and the thread's age beneath it in quieter ink when available. Keep state
+badges separate. When desktop actions appear, the trailing wake label yields
+its space even if a provider mark follows it. Never reflow the title or move
+the provider mark on hover. On touch and at widths up to 560px, keep the
+overflow button in its own 32px slot with 4px on each side. The wake label
+and provider mark stay visible beside it.
 
 **Coordinators filter.** Code’s Project view filters include **Coordinators**
 in every list arrangement. It narrows only the Code sidebar rows across

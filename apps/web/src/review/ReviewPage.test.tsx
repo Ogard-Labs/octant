@@ -428,13 +428,22 @@ describe("ReviewPage", () => {
     expect(screen.queryByRole("textbox", { name: /Follow-up for/ })).toBeNull();
   });
 
-  it("snoozes with Z through the existing wake-time choices", async () => {
+  it("snoozes with Z from the current clock even if the list is stale", async ({
+    onTestFinished,
+  }) => {
+    const current = NOW + 86_400_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: current });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const user = userEvent.setup();
     const page = props();
     render(<ReviewPage {...page} />);
 
     await user.keyboard("z");
-    const tomorrow = resolveSnoozePresets(new Date(NOW)).find((preset) => preset.id === "tomorrow");
+    const tomorrow = resolveSnoozePresets(new Date(current)).find(
+      (preset) => preset.id === "tomorrow",
+    );
     await user.click(await screen.findByRole("button", { name: /Tomorrow/ }));
 
     expect(page.onSnooze).toHaveBeenCalledWith(first, tomorrow?.until);
