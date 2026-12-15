@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExpoConfig } from "expo/config";
@@ -182,6 +183,8 @@ describe("mobile Android internal release configuration", () => {
   });
 
   it("names a Firebase file for the Android internal build only when one was supplied", async () => {
+    vi.stubEnv("EAS_BUILD_PLATFORM", undefined);
+    vi.stubEnv("GOOGLE_SERVICES_JSON", undefined);
     expect((await appConfigForProfile("android-internal")).android).not.toHaveProperty(
       "googleServicesFile",
     );
@@ -191,10 +194,63 @@ describe("mobile Android internal release configuration", () => {
     );
   });
 
-  it("logs whether the Firebase file was present and never where it is", () => {
-    expect(androidWorkflow).toContain("Firebase config: present");
-    expect(androidWorkflow).toContain("Firebase config: absent");
+  it("leaves validation of the secret file to the Android builder", () => {
+    expect(androidWorkflow).not.toMatch(/eas env:exec|Firebase config: (present|absent)/);
     expect(androidWorkflow).not.toMatch(/echo[^\n]*GOOGLE_SERVICES_JSON/);
+  });
+
+  it.each(["production", "android-internal"])(
+    "requires a matching Firebase client on the Android %s builder",
+    async (profile) => {
+      const directory = mkdtempSync(join(tmpdir(), "octant-firebase-"));
+      const file = join(directory, "firebase.json");
+      const error =
+        /^Set GOOGLE_SERVICES_JSON to the Firebase Android client file for app\.octant\.mobile\.$/;
+      const project = { project_id: "example", project_number: "123" };
+      const client = (name: string) => ({
+        client_info: {
+          android_client_info: { package_name: name },
+          mobilesdk_app_id: "1:123:android:abc",
+        },
+        api_key: [{ current_key: "example" }],
+      });
+      const other = client("other.app");
+      const matching = client("app.octant.mobile");
+      try {
+        vi.stubEnv("EAS_BUILD_PLATFORM", "android");
+        vi.stubEnv("GOOGLE_SERVICES_JSON", undefined);
+        await expect(appConfigForProfile(profile)).rejects.toThrow(error);
+        vi.stubEnv("GOOGLE_SERVICES_JSON", file);
+        await expect(appConfigForProfile(profile)).rejects.toThrow(error);
+        for (const input of [
+          "private input",
+          JSON.stringify({ type: "service_account" }),
+          JSON.stringify({ client: [matching] }),
+          JSON.stringify({ project_info: project, client: [other] }),
+          JSON.stringify({
+            project_info: { ...project, project_number: "456" },
+            client: [matching],
+          }),
+          JSON.stringify({ project_info: project, client: [{ ...matching, api_key: [] }] }),
+        ]) {
+          writeFileSync(file, input);
+          await expect(appConfigForProfile(profile)).rejects.toThrow(error);
+        }
+        writeFileSync(file, JSON.stringify({ project_info: project, client: [other, matching] }));
+        expect((await appConfigForProfile(profile)).android?.googleServicesFile).toBe(file);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("keeps iOS and development builds independent of the Firebase file", async () => {
+    vi.stubEnv("GOOGLE_SERVICES_JSON", undefined);
+    vi.stubEnv("EAS_BUILD_PLATFORM", "ios");
+    await expect(appConfigForProfile("production")).resolves.toBeDefined();
+    vi.stubEnv("EAS_BUILD_PLATFORM", "android");
+    await expect(appConfigForProfile("development")).resolves.toBeDefined();
+    await expect(appConfigForProfile("preview")).resolves.toBeDefined();
   });
 
   it("carries no mock scenario into a release profile, whatever the environment says", async () => {
