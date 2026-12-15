@@ -59,6 +59,13 @@ export interface Projection {
   readonly batched?: true;
   reset(connection: SqliteConnection): void;
   apply(connection: SqliteConnection, event: EventEnvelope): void;
+  /**
+   * A batched view may apply one flush chunk's events, in journal order, with
+   * fewer statements than `apply` takes one event at a time. It must leave
+   * exactly the rows `apply` leaves for the same events: rebuild and catch-up
+   * still go through `apply`, and their rows must match a flush's.
+   */
+  applyBatch?(connection: SqliteConnection, events: ReadonlyArray<EventEnvelope>): void;
 }
 
 export class DuplicateProjectionRegistration extends Data.TaggedError(
@@ -558,6 +565,24 @@ export function recordQuarantine(
  * be traced to the projection that held the loop. Records on failure too: a
  * projection that throws after a long synchronous run still held it.
  */
+/** `applyBatch` when the view has one, else `apply` on each event. */
+export function applyBatchTimed(
+  projection: Projection,
+  connection: SqliteConnection,
+  events: ReadonlyArray<EventEnvelope>,
+): void {
+  const start = performance.now();
+  try {
+    if (projection.applyBatch === undefined) {
+      for (const event of events) projection.apply(connection, event);
+    } else {
+      projection.applyBatch(connection, events);
+    }
+  } finally {
+    stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
+  }
+}
+
 export function applyTimed(
   projection: Projection,
   connection: SqliteConnection,

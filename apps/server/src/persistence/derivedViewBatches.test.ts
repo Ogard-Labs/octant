@@ -17,6 +17,7 @@ const ids = {
   aggregate: "00000000-0000-4000-8000-000000000201",
   actor: "00000000-0000-4000-8000-000000000202",
   correlation: "00000000-0000-4000-8000-000000000203",
+  other: "00000000-0000-4000-8000-000000000204",
 } as const;
 
 afterEach(() => {
@@ -45,7 +46,7 @@ function newDirectory(): string {
 /** A batched view that writes one row per event, and fails while `failure` says so. */
 function batchedView(
   table: "fixture_batched_a" | "fixture_batched_b",
-  failure: () => "none" | "bug" | "storage" = () => "none",
+  failure: () => "none" | "bug" | "storage" | "busy" = () => "none",
 ): Projection {
   return {
     name: table.replaceAll("_", "-"),
@@ -62,6 +63,9 @@ function batchedView(
       if (failing === "bug") throw new Error("derived view bug");
       if (failing === "storage") {
         throw Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
+      }
+      if (failing === "busy") {
+        throw Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
       }
     },
   };
@@ -80,26 +84,63 @@ function journalFor(connection: SqliteConnection, views: ReadonlyArray<Projectio
     ),
     clock: () => now,
   });
-  let version = journal.headSequence();
-  const append = () => {
-    version += 1;
+  const versionOf = connection.prepare(
+    "SELECT coalesce(max(aggregate_version), 0) AS version FROM event_journal WHERE aggregate_id = ?",
+  );
+  let eventIndex = journal.headSequence();
+  /** One append of `events` events to the batched views' aggregate, or to one they skip. */
+  const appendTo = (aggregateType: "fixture" | "other", events = 1) => {
+    const aggregateId = aggregateType === "fixture" ? ids.aggregate : ids.other;
+    // Read from the store, so an append a rolled-back transaction took back is not counted.
+    const { version } = versionOf.get(aggregateId) as { readonly version: number };
     return journal.append({
-      aggregate: { aggregateType: "fixture", aggregateId: ids.aggregate },
-      expectedVersion: version - 1,
-      events: [
-        {
-          eventId: `00000000-0000-4000-8000-${String(1_000 + version).padStart(12, "0")}`,
+      aggregate: { aggregateType, aggregateId },
+      expectedVersion: version,
+      events: Array.from({ length: events }, () => {
+        eventIndex += 1;
+        return {
+          eventId: `00000000-0000-4000-8000-${String(1_000_000 + eventIndex).padStart(12, "0")}`,
           eventName: "fixture.recorded",
           eventVersion: 1,
           correlationId: ids.correlation,
-          actor: { kind: "system", actorId: ids.actor },
+          actor: { kind: "system" as const, actorId: ids.actor },
           occurredAt: now,
           payload: { value: "saved" },
-        },
-      ],
+        };
+      }),
     });
   };
-  return { journal, projections, append };
+  const append = () => appendTo("fixture");
+  return { journal, projections, append, appendTo };
+}
+
+/** The connection, with every committed outermost transaction reported to `committed`. */
+function observeCommits(connection: SqliteConnection, committed: () => void): SqliteConnection {
+  let depth = 0;
+  return {
+    ...connection,
+    transaction: (body) => {
+      const run = connection.transaction(body);
+      return () => {
+        depth += 1;
+        try {
+          const result = run();
+          if (depth === 1) committed();
+          return result;
+        } finally {
+          depth -= 1;
+        }
+      };
+    },
+  };
+}
+
+function sequences(connection: SqliteConnection, table: string): ReadonlyArray<number> {
+  return (
+    connection.prepare(`SELECT global_sequence FROM ${table} ORDER BY 1`).all() as ReadonlyArray<{
+      readonly global_sequence: number;
+    }>
+  ).map((row) => row.global_sequence);
 }
 
 function count(connection: SqliteConnection, table: string): number {
@@ -253,6 +294,174 @@ describe("derived views applied in batches", () => {
     append();
     journal.flushDerivedViews();
     expect(count(connection, "fixture_batched_b")).toBe(2);
+    connection.close();
+  });
+
+  it("a timer flush applies one bounded chunk per transaction and yields before the next, while a read applies them all", () => {
+    vi.useFakeTimers();
+    const { connection: store } = openStore();
+    const applied: Array<number> = [];
+    const connection = observeCommits(store, () => applied.push(count(store, "fixture_batched_a")));
+    const { appendTo } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    appendTo("fixture", 100);
+    applied.length = 0;
+    vi.advanceTimersToNextTimer();
+    expect(applied).toEqual([32]);
+    expect(checkpointOf(store, "fixture-batched-a")).toBe(32);
+    // The next chunk waits for the event loop to turn.
+    vi.advanceTimersToNextTimer();
+    expect(applied).toEqual([32, 64]);
+
+    appendTo("fixture", 40);
+    applied.length = 0;
+    flushDerivedViews(connection);
+    expect(applied).toEqual([96, 128, 140]);
+    expect(checkpointOf(store, "fixture-batched-a")).toBe(140);
+    connection.close();
+  });
+
+  it("a queue past its cap replays only the batched views' events, a bounded chunk per transaction, and host health reports the whole lag", () => {
+    vi.useFakeTimers();
+    const { connection: store } = openStore();
+    const chunks: Array<number> = [];
+    let applied = 0;
+    const connection = observeCommits(store, () => {
+      const now = count(store, "fixture_batched_a");
+      if (now !== applied) chunks.push(now - applied);
+      applied = now;
+    });
+    const { journal, appendTo } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    for (let round = 0; round < 10; round += 1) {
+      appendTo("fixture", 1_000);
+      appendTo("other", 500);
+    }
+    appendTo("fixture");
+    appendTo("other", 10);
+    // Past the 10,000-event cap the queue is dropped; the lag is still counted whole.
+    expect(journal.derivedViewLag().pendingEvents).toBe(15_011);
+
+    flushDerivedViews(connection);
+    expect(count(store, "fixture_batched_a")).toBe(10_001);
+    expect(checkpointOf(store, "fixture-batched-a")).toBe(15_011);
+    expect(chunks).toHaveLength(Math.ceil(10_001 / 32));
+    expect(Math.max(...chunks)).toBe(32);
+    expect(journal.derivedViewLag().pendingEvents).toBe(0);
+    connection.close();
+  });
+
+  it("an outer rollback loses no queued event, and a read inside a transaction sees the journal it has seen", () => {
+    vi.useFakeTimers();
+    const { connection } = openStore();
+    const { journal, append } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    append();
+    expect(() =>
+      connection.transaction(() => {
+        flushDerivedViews(connection);
+        expect(sequences(connection, "fixture_batched_a")).toEqual([1]);
+        throw new Error("outer work failed");
+      })(),
+    ).toThrow("outer work failed");
+    expect(sequences(connection, "fixture_batched_a")).toEqual([]);
+    expect(checkpointOf(connection, "fixture-batched-a")).toBe(0);
+    append();
+    flushDerivedViews(connection);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1, 2]);
+
+    // An append inside an outer transaction finds its batch overdue, and the
+    // outer transaction then rolls back.
+    append();
+    vi.setSystemTime(Date.now() + 250);
+    expect(() =>
+      connection.transaction(() => {
+        append();
+        throw new Error("outer work failed");
+      })(),
+    ).toThrow("outer work failed");
+    append();
+    flushDerivedViews(connection);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1, 2, 3, 4]);
+
+    journal.transaction(() => {
+      append();
+      flushDerivedViews(connection);
+      expect(sequences(connection, "fixture_batched_a")).toEqual([1, 2, 3, 4, 5]);
+    });
+    flushDerivedViews(connection);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1, 2, 3, 4, 5]);
+    expect(checkpointOf(connection, "fixture-batched-a")).toBe(5);
+    connection.close();
+  });
+
+  it("a queued event that a rollback took back is never applied in place of the event that reuses its sequence", () => {
+    vi.useFakeTimers();
+    const { connection } = openStore();
+    const { append, appendTo } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    append();
+    flushDerivedViews(connection);
+    expect(() =>
+      connection.transaction(() => {
+        append();
+        throw new Error("outer work failed");
+      })(),
+    ).toThrow("outer work failed");
+    // The next event takes the rolled-back event's sequence; the views skip it.
+    appendTo("other");
+    flushDerivedViews(connection);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1]);
+    expect(checkpointOf(connection, "fixture-batched-a")).toBe(2);
+    connection.close();
+  });
+
+  it("a flush that fails outside any view is retried on the backoff", () => {
+    vi.useFakeTimers();
+    const { connection: store } = openStore();
+    let refusing = true;
+    const connection: SqliteConnection = {
+      ...store,
+      exec: (sql) => {
+        if (refusing && sql.startsWith("SAVEPOINT octant_batched_view")) {
+          throw new Error("statement refused");
+        }
+        store.exec(sql);
+      },
+    };
+    const { journal, append } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    append();
+    vi.advanceTimersByTime(100);
+    expect(count(store, "fixture_batched_a")).toBe(0);
+    expect(journal.derivedViewLag().consecutiveFailures).toBe(1);
+    refusing = false;
+    vi.advanceTimersByTime(100);
+    expect(count(store, "fixture_batched_a")).toBe(1);
+    expect(journal.derivedViewLag().consecutiveFailures).toBe(0);
+    connection.close();
+  });
+
+  it("lock contention is retried and never holds a view", () => {
+    vi.useFakeTimers();
+    const { connection } = openStore();
+    let failure: "none" | "busy" = "busy";
+    const { journal, projections, append } = journalFor(connection, [
+      batchedView("fixture_batched_a", () => failure),
+      batchedView("fixture_batched_b"),
+    ]);
+
+    append();
+    // Eight attempts over more than a minute, all refused by a lock.
+    vi.advanceTimersByTime(102_700);
+    expect(journal.derivedViewLag().consecutiveFailures).toBe(8);
+    expect(count(connection, "event_quarantine")).toBe(0);
+    expect(databaseStatus({ connection, journal, projections }).heldDerivedViews).toBeUndefined();
+
+    failure = "none";
+    vi.advanceTimersByTime(30_000);
+    expect(count(connection, "fixture_batched_a")).toBe(1);
+    expect(count(connection, "fixture_batched_b")).toBe(1);
     connection.close();
   });
 
