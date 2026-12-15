@@ -393,6 +393,27 @@ function piUsage(value: unknown, previous?: SessionState["usage"]) {
   };
 }
 
+/**
+ * Pi threads a host keeps a summary preparation for at once. Only Pi's own
+ * compaction clears a thread's entry, so a thread archived before then would
+ * keep it, a whole summary for one that was prepared, for the host's lifetime.
+ * The oldest is forgotten first, which costs that thread at most one more
+ * summary.
+ */
+const PREPARED_COMPACTIONS_LIMIT = 256;
+
+function rememberPreparation(
+  preparations: Map<string, SummaryPreparation>,
+  key: string,
+  preparation: SummaryPreparation,
+): void {
+  preparations.delete(key);
+  preparations.set(key, preparation);
+  if (preparations.size <= PREPARED_COMPACTIONS_LIMIT) return;
+  const oldest = preparations.keys().next();
+  if (oldest.done !== true) preparations.delete(oldest.value);
+}
+
 function bounded(value: unknown, maximum = 1024): string | undefined {
   if (typeof value !== "string") return undefined;
   const normalized = value.trim();
@@ -955,11 +976,11 @@ function makeConnection(
       if (leafId === undefined) return;
       const reservation = ahead.spend.reserve(contextTokens + PI_DEFAULT_RESERVE_TOKENS);
       if (reservation.status === "refused") {
-        factories.preparedCompactions.set(key, { status: "refused" });
+        rememberPreparation(factories.preparedCompactions, key, { status: "refused" });
         return;
       }
       const preparing: SummaryPreparation = { status: "preparing" };
-      factories.preparedCompactions.set(key, preparing);
+      rememberPreparation(factories.preparedCompactions, key, preparing);
       void prepareSummary(key, leafId, ahead.launch).then(({ handoff, spent }) => {
         reservation.settle(spent);
         if (factories.preparedCompactions.get(key) !== preparing) return;
