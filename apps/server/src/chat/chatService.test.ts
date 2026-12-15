@@ -34,7 +34,7 @@ import {
   type RemoteSessionId,
   type ServiceOffer,
 } from "@octant/contracts";
-import { listEligibleImageProfiles } from "@octant/domain";
+import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/domain";
 import { createThreadImageAgentTools, IMAGE_TOOL_NAME } from "../image/imageAgentTools";
 import { ImageGenerationOfferService } from "../image/imageGenerationOfferService";
 import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
@@ -13095,6 +13095,30 @@ describe("completing and snoozing a Chat thread", () => {
     expect(service.read(thread.id).thread).not.toHaveProperty("completedAt");
     work = undefined;
     await expect(settle()).resolves.toMatchObject({ thread: { completedAt: now } });
+  });
+
+  it("keeps an indefinite snooze across a restart until the person wakes the thread", async () => {
+    const fixture = openFixture();
+    const thread = await createThread(fixture.service);
+    await fixture.service.execute({
+      kind: "snooze-chat-thread",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+      until: INDEFINITE_SNOOZE_UNTIL,
+    });
+    fixture.persistence.connection.close();
+    const { service, persistence } = openFixture({ reopenDirectory: fixture.dataDirectory });
+    const restored = service.read(thread.id).thread;
+    expect(restored.snooze).toEqual({ until: INDEFINITE_SNOOZE_UNTIL, at: now });
+    expect(
+      readChatNavigation(persistence.connection).find((row) => row.id === thread.id)?.snooze,
+    ).toEqual(restored.snooze);
+    await service.execute({
+      kind: "wake-chat-thread",
+      threadId: thread.id,
+      expectedVersion: restored.version,
+    });
+    expect(service.read(thread.id).thread).not.toHaveProperty("snooze");
   });
 
   it("snoozes a thread until a time ahead, wakes it by hand, and refuses a wake time already gone", async () => {

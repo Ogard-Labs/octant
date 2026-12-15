@@ -1,3 +1,4 @@
+import { ThreadSnoozeHost, ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { resolveSnoozePresets } from "@octant/domain";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -437,6 +438,24 @@ describe("ReviewPage", () => {
     await user.click(await screen.findByRole("button", { name: /Tomorrow/ }));
 
     expect(page.onSnooze).toHaveBeenCalledWith(first, tomorrow?.until);
+  });
+
+  it("keeps the reviewed thread as the target while a custom snooze is open", async () => {
+    const user = userEvent.setup();
+    const page = props();
+    render(
+      <ThreadSnoozeProvider>
+        <ThreadSnoozeHost />
+        <ReviewPage {...page} />
+      </ThreadSnoozeProvider>,
+    );
+    await user.keyboard("z");
+    await user.click(await screen.findByRole("button", { name: "Custom…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Snooze until" });
+    expect(within(dialog).getByText(first.title)).toBeVisible();
+    expect(page.onSnooze).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Snooze" }));
+    expect(page.onSnooze).toHaveBeenCalledWith(first, expect.any(String));
   });
 
   it("moves to the next thread when the selected one is completed elsewhere", async () => {

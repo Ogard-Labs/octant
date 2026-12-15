@@ -235,8 +235,9 @@ line), Time and status, Project icon and Project name (Activity & Status only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
-keeping a snooze's wake time pinned at the end of the top line; a thread's state
-word still ends that line.
+keeping a snooze's remaining time or **Indefinitely** pinned at the end of
+the top line. This label can grow beyond the usual action slot so the full
+word stays visible. A thread's state word still ends that line.
 
 **Coordinators filter.** Code’s Project view filters include **Coordinators**
 in every list arrangement. It narrows only the Code sidebar rows across

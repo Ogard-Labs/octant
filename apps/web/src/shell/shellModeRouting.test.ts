@@ -1,3 +1,4 @@
+import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { codeThreadActivity, threadRest } from "./shellModeRouting";
 
@@ -25,6 +26,18 @@ describe("codeThreadActivity", () => {
 describe("threadRest", () => {
   const now = new Date("2026-09-07T10:00:00.000Z");
   const snooze = { until: "2026-09-08T09:00:00.000Z", at: "2026-09-07T09:00:00.000Z" };
+
+  it("shows an indefinite snooze without a countdown and still wakes for attention or a finished turn", () => {
+    const parked = { ...snooze, until: INDEFINITE_SNOOZE_UNTIL };
+    expect(threadRest({ snooze: parked }, { now, awaitingInput: false })).toEqual({
+      shelf: "snoozed",
+      wakeLabel: "Indefinitely",
+    });
+    expect(threadRest({ snooze: parked }, { now, awaitingInput: true })).toEqual({ woke: true });
+    expect(
+      threadRest({ snooze: { ...parked, duringTurn: true } }, { now, awaitingInput: false }),
+    ).toEqual({ woke: true });
+  });
 
   it("files a snoozed row with its wake countdown and a put-away row under the completed shelf", () => {
     expect(threadRest({ snooze }, { now, awaitingInput: false })).toEqual({

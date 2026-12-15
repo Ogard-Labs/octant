@@ -1,5 +1,4 @@
-import { resolveSnoozePresets } from "@octant/domain";
-import type { ReactNode } from "react";
+import { ThreadSnoozeSubmenu } from "./ThreadSnoozeSubmenu";
 import { runAsOneThreadRestBatch } from "../app/threadRestRowActions";
 import {
   OctantContextMenuContent,
@@ -12,9 +11,7 @@ import {
 } from "../ui/base/OctantContextMenu";
 import {
   Archive,
-  BellRing,
   Check,
-  Clock,
   FolderInput,
   Mail,
   MailOpen,
@@ -34,7 +31,6 @@ function Item(props: {
   readonly label: string;
   readonly onClick: () => void;
   readonly destructive?: boolean;
-  readonly children?: ReactNode;
 }) {
   const Icon = props.icon;
   return (
@@ -47,7 +43,7 @@ function Item(props: {
       <span aria-hidden="true" className="thread-row-context-menu__icon">
         <Icon size={16} />
       </span>
-      <span className="thread-row-context-menu__item-label">{props.children ?? props.label}</span>
+      <span className="thread-row-context-menu__item-label">{props.label}</span>
     </OctantContextMenuItem>
   );
 }
@@ -184,29 +180,12 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
             />
           ) : null}
           {offers.snooze ? (
-            <OctantContextMenuSub>
-              <OctantContextMenuSubTrigger className="thread-row-context-menu__item" label="Snooze">
-                <span aria-hidden="true" className="thread-row-context-menu__icon">
-                  <Clock size={16} />
-                </span>
-                <span className="thread-row-context-menu__item-label">Snooze</span>
-              </OctantContextMenuSubTrigger>
-              <OctantContextMenuSubContent className="thread-row-context-menu">
-                {resolveSnoozePresets(new Date()).map((preset) => (
-                  <Item
-                    icon={BellRing}
-                    key={preset.id}
-                    label={preset.label}
-                    onClick={eachRest((e) =>
-                      e.actions.onSnoozeThread?.(commandId(e), preset.until),
-                    )}
-                  >
-                    <span className="thread-row-context-menu__snooze-label">{preset.label}</span>
-                    <span className="thread-row-context-menu__snooze-when">{preset.whenLabel}</span>
-                  </Item>
-                ))}
-              </OctantContextMenuSubContent>
-            </OctantContextMenuSub>
+            <ThreadSnoozeSubmenu
+              title={`${String(entries.length)} selected threads`}
+              onSnooze={(until) =>
+                eachRest((e) => e.actions.onSnoozeThread?.(commandId(e), until))()
+              }
+            />
           ) : null}
         </OctantContextMenuGroup>
       ) : null}

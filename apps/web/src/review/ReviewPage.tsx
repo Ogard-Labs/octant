@@ -1,10 +1,11 @@
+import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
+import { useSnoozeDialog } from "../projects/ThreadSnooze";
 import "../styles/review.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
   describeChord,
   formatFinishedReceiptSendBackPrefill,
   matchPageKeybinding,
-  resolveSnoozePresets,
   type OctantKeybindingActionId,
   type OctantKeybindings,
 } from "@octant/domain";
@@ -226,6 +227,7 @@ export function ReviewPage(props: ReviewPageProps) {
   const [pending, setPending] = useState(false);
   const [composing, setComposing] = useState(false);
   const [followUp, setFollowUp] = useState("");
+  const openSnooze = useSnoozeDialog();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
   const followUpRef = useRef<HTMLInputElement>(null);
@@ -628,24 +630,21 @@ export function ReviewPage(props: ReviewPageProps) {
                     triggerVariant="outline"
                     className="review-snooze"
                   >
-                    <ul aria-label="Snooze until" className="review-snooze__list">
-                      {resolveSnoozePresets(new Date(props.now)).map((preset) => (
-                        <li key={preset.id}>
-                          <OctantButton
-                            className="review-snooze__choice"
-                            onClick={() => {
-                              setSnoozeOpen(false);
-                              void run(selected, () => props.onSnooze(selected, preset.until));
-                            }}
-                            type="button"
-                            variant="ghost"
-                          >
-                            <span>{preset.label}</span>
-                            <span className="oct-meta">{preset.whenLabel}</span>
-                          </OctantButton>
-                        </li>
-                      ))}
-                    </ul>
+                    <SnoozeChoices
+                      now={new Date(props.now)}
+                      onSnooze={(until) => {
+                        setSnoozeOpen(false);
+                        void run(selected, () => props.onSnooze(selected, until));
+                      }}
+                      onCustom={() => {
+                        setSnoozeOpen(false);
+                        openSnooze?.({
+                          title: selected.title,
+                          onSnooze: (until) =>
+                            void run(selected, () => props.onSnooze(selected, until)),
+                        });
+                      }}
+                    />
                   </OctantPopover>
                   <OctantButton
                     onClick={() => props.onOpen(selected)}

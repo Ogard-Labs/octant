@@ -217,6 +217,7 @@ import {
   markInteractionAfterPaint,
   traceLaunchControl,
 } from "./polling/interactionTrace";
+import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
 import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
@@ -1091,12 +1092,14 @@ export function App(props: AppProps) {
         windowId: resolvedWindowId,
       };
       return (
-        <LaunchedShell
-          {...props}
-          launch={resolvedLaunch}
-          {...(launchSession.renew === undefined ? {} : { onUnauthorized: launchSession.renew })}
-          projectWindowCapability={launchSession.capability}
-        />
+        <ThreadSnoozeProvider>
+          <LaunchedShell
+            {...props}
+            launch={resolvedLaunch}
+            {...(launchSession.renew === undefined ? {} : { onUnauthorized: launchSession.renew })}
+            projectWindowCapability={launchSession.capability}
+          />
+        </ThreadSnoozeProvider>
       );
     }
     return (
@@ -1147,7 +1150,13 @@ export function App(props: AppProps) {
     windowId: desktopWindowId,
   };
   return (
-    <LaunchedShell {...props} launch={desktopLaunch} projectWindowCapability={injectedCapability} />
+    <ThreadSnoozeProvider>
+      <LaunchedShell
+        {...props}
+        launch={desktopLaunch}
+        projectWindowCapability={injectedCapability}
+      />
+    </ThreadSnoozeProvider>
   );
 }
 
@@ -1161,6 +1170,7 @@ function LaunchedShell(
     readonly projectWindowCapability: string;
   },
 ) {
+  const openSnooze = useSnoozeDialog();
   // Only the macOS hiddenInset window hands its titlebar area to the renderer.
   // A system-framed host (Windows, Linux) and a remote client in a browser both
   // keep their own title bar, so reserving the inset there wastes a strip of the
@@ -11906,6 +11916,7 @@ function LaunchedShell(
       : {
           frontThread: {
             thread: frontThreadRow,
+            onCustomSnooze: openSnooze,
             actions: threadRestRowActions(actions)[replyDetailThread.mode],
             ...(controller.workspace?.contextByMode[replyDetailThread.mode].host === "local" &&
             props.launch.serverUrl &&
@@ -12929,6 +12940,7 @@ function LaunchedShell(
         onQuestionShown={() => setQuitHintVisible(false)}
       />
       <BusyTerminalCloseHost />
+      <ThreadSnoozeHost />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
         <LazyPartBoundary what="repository bootstrap">
