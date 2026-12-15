@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { decodeProjectId, decodeThreadRetentionThreadId } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { projectReportsReader } from "../code/projectReports";
+import { createStatementCounter } from "../scale/statementCounter.test-support";
 import { visitorThreadSource } from "../hub/visitorThreadSources";
 import { searchCodeTranscript } from "./codeTranscriptSearchProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
-import { openSqlite } from "./sqlitePort";
+import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { erasePurgedThread } from "./threadPurge";
 import { searchThreads } from "./threadSearchProjection";
 
@@ -343,6 +344,35 @@ describe("Code message search", () => {
       store.connection.close();
     }
   });
+  it("a flush writes one turn's consecutive bursts with one statement per table", async () => {
+    const counter = createStatementCounter();
+    const store = openStore(counter.wrap);
+    try {
+      store.thread(ids.thread, "Bursts", now);
+      store.turn(ids.thread, operation(1), "Stream a reply", []);
+      // The turn's own rows are applied first.
+      searchCodeTranscript(store.connection, "stream", new Set([ids.thread]));
+      for (let part = 1; part <= 12; part += 1) {
+        store.burst(ids.thread, operation(1), part, `burst ${part} `);
+      }
+
+      const measured = await counter.measure(async () =>
+        searchCodeTranscript(store.connection, "burst 12", new Set([ids.thread])),
+      );
+      expect(measured.result.matches).toHaveLength(1);
+      const runs = (pattern: RegExp) =>
+        [...measured.runs].reduce((sum, [sql, times]) => sum + (pattern.test(sql) ? times : 0), 0);
+      expect(runs(/INSERT INTO code_transcript_reply_part_projection/)).toBe(1);
+      expect(runs(/UPDATE code_transcript_search_projection/)).toBe(1);
+      expect(runs(/INSERT INTO thread_search_document/)).toBe(1);
+      // The evidence, the turn's row, and the index's own reads, once per view.
+      expect(runs(/FROM code_evidence_content_store/)).toBe(2);
+      expect(runs(/FROM code_transcript_search_projection/)).toBeLessThanOrEqual(2);
+      expect(runs(/FROM thread_search_document/)).toBeLessThanOrEqual(4);
+    } finally {
+      store.connection.close();
+    }
+  });
 });
 
 /** Reply burst rows the Code search view holds, read without flushing it. */
@@ -366,10 +396,10 @@ function burstText(part: number): string {
   return `${"streamed reply text ".repeat(29)}burst ${part} ends. `;
 }
 
-function openStore() {
+function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (opened) => opened) {
   const directory = mkdtempSync(join(tmpdir(), "octant-code-transcript-search-"));
   directories.push(directory);
-  const connection = openSqlite(join(directory, "octant.sqlite3"));
+  const connection = wrap(openSqlite(join(directory, "octant.sqlite3")));
   applyMigrations(connection, MIGRATIONS, () => now);
   const registries = createPhase1RuntimeRegistries();
   const journal = new Journal({

@@ -413,7 +413,8 @@ describe("search across modes", () => {
       const capped = Array.from({ length: 260 }, (_, index) => `part ${index} `);
       store.turn(ids.thread, operation(1), "a long deploy reply", capped);
       const visible = [code(ids.thread)];
-      // One flush in the middle, so the bursts land in more than one batch.
+      // One flush in the middle, so the bursts land in more than one batch;
+      // it holds more of the turn's bursts than the 256 the index keeps.
       expect(searchThreads(store.connection, "deploy", visible, 50).matches).not.toEqual([]);
       store.turn(ids.thread, operation(2), "second deploy step", ["deploy reply two"]);
       store.terminal(ids.thread, operation(2), 3, "compiling...");
@@ -421,6 +422,14 @@ describe("search across modes", () => {
       store.rewind(ids.thread, operation(3), operation(2), "conversation");
       store.chatTurn(ids.otherThread, operation(4), "chat about deploy");
       store.chatDeleted(ids.otherThread, 2);
+      // Two turns stream at once into one flush; each burst is led in by the
+      // end of its own turn's burst before it.
+      store.turn(ids.thread, operation(5), "first interleaved", []);
+      store.turn(ids.thread, operation(6), "second interleaved", []);
+      for (let part = 1; part <= 6; part += 1) {
+        store.burst(ids.thread, operation(5), part, `first ${part} deploy `);
+        store.burst(ids.thread, operation(6), part, `second ${part} deploy `);
+      }
       expect(searchThreads(store.connection, "deploy", visible, 50).matches).not.toEqual([]);
       const rows = () =>
         [
@@ -642,13 +651,15 @@ function openStore() {
         sessionId: ids.session,
         prompt: evidence.put(prompt),
       });
-      reply.forEach((part, index) =>
-        frame(threadId, operationId, index + 2, {
-          kind: "provider-content",
-          channel: "message",
-          content: evidence.put(part),
-        }),
-      );
+      reply.forEach((part, index) => this.burst(threadId, operationId, index + 1, part));
+    },
+    /** The reply's `part`-th streamed burst (counted from 1), as one journal append. */
+    burst(threadId: string, operationId: string, part: number, text: string) {
+      frame(threadId, operationId, part + 1, {
+        kind: "provider-content",
+        channel: "message",
+        content: evidence.put(text),
+      });
     },
     rewind(
       threadId: string,

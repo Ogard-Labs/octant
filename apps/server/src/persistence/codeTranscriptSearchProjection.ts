@@ -13,6 +13,12 @@ import {
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
   threadMessageSteeredFrom,
 } from "../messageQueue/threadMessageSteeredRecord";
+import {
+  applyInBurstRuns,
+  type CodeReplyBurst,
+  insertRowsInOrder,
+  readBurstTexts,
+} from "./batchedReplyBursts";
 import { flushDerivedViews } from "./journal";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
@@ -23,12 +29,16 @@ import {
 } from "./transcriptSearchText";
 
 const CODE_OPERATION_EVENT_RECORDED = "code.operation-event-recorded@1";
+/** Frames this view writes rows for besides reply bursts. */
+const WRITES_FOR: ReadonlySet<string> = new Set(["conversation-turn-started", "operation-result"]);
 
 interface Statements {
   readonly evidence: SqliteStatement;
   readonly startTurn: SqliteStatement;
   readonly insertReplyPart: SqliteStatement;
   readonly countReplyPart: SqliteStatement;
+  readonly replyTurns: SqliteStatement;
+  readonly countReplyParts: SqliteStatement;
   readonly appendSteered: SqliteStatement;
   readonly rewind: SqliteStatement;
 }
@@ -155,6 +165,79 @@ export class CodeTranscriptSearchProjection implements Projection {
     }
   }
 
+  /**
+   * A flush's events, with each run of reply bursts written as one INSERT of
+   * part rows and one UPDATE of the turn rows, whatever its length. The rows
+   * are the ones `apply` writes one burst at a time.
+   */
+  applyBatch(connection: SqliteConnection, events: ReadonlyArray<EventEnvelope>): void {
+    applyInBurstRuns(
+      events,
+      WRITES_FOR,
+      (bursts) => this.#writeReplyBursts(connection, bursts),
+      (event) => this.apply(connection, event),
+    );
+  }
+
+  #writeReplyBursts(connection: SqliteConnection, bursts: ReadonlyArray<CodeReplyBurst>): void {
+    const statements = this.#statementsFor(connection);
+    const textOf = readBurstTexts(connection, bursts);
+    const turns = new Map(
+      (
+        statements.replyTurns.all(
+          JSON.stringify([...new Set(bursts.map((burst) => burst.operationId))]),
+        ) as ReadonlyArray<{
+          readonly operation_id: string;
+          readonly thread_id: string;
+          readonly part_count: number;
+          readonly last_sequence: number;
+        }>
+      ).map((row) => [
+        row.operation_id,
+        {
+          threadId: row.thread_id,
+          parts: row.part_count,
+          lastSequence: row.last_sequence,
+          changed: false,
+        },
+      ]),
+    );
+    const parts: Array<ReadonlyArray<unknown>> = [];
+    for (const burst of bursts) {
+      const part = textOf(burst);
+      const turn = turns.get(burst.operationId);
+      // As `apply`: no text, a turn of another thread, a burst already
+      // counted, or a reply at its cap adds nothing.
+      if (
+        part.length === 0 ||
+        turn === undefined ||
+        turn.threadId !== burst.threadId ||
+        turn.lastSequence >= burst.sequence ||
+        turn.parts >= MAX_CODE_CONVERSATION_ASSISTANT_PARTS
+      ) {
+        continue;
+      }
+      parts.push([burst.operationId, burst.sequence, burst.threadId, part, part.toLowerCase()]);
+      turn.parts += 1;
+      turn.lastSequence = burst.sequence;
+      turn.changed = true;
+    }
+    if (parts.length === 0) return;
+    insertRowsInOrder(
+      connection,
+      "code_transcript_reply_part_projection (operation_id, sequence, thread_id, body_text, search_text)",
+      5,
+      parts,
+    );
+    statements.countReplyParts.run(
+      JSON.stringify(
+        [...turns]
+          .filter(([, turn]) => turn.changed)
+          .map(([operationId, turn]) => [operationId, turn.parts, turn.lastSequence]),
+      ),
+    );
+  }
+
   #statementsFor(connection: SqliteConnection): Statements {
     const cached = this.#statements.get(connection);
     if (cached !== undefined) return cached;
@@ -195,6 +278,20 @@ export class CodeTranscriptSearchProjection implements Projection {
           AND thread_id = ?
           AND last_sequence < ?
           AND part_count < ?
+      `),
+      replyTurns: connection.prepare(`
+        SELECT operation_id, thread_id, part_count, last_sequence
+        FROM code_transcript_search_projection
+        WHERE content_role = 'assistant'
+          AND operation_id IN (SELECT value FROM json_each(?))
+      `),
+      countReplyParts: connection.prepare(`
+        UPDATE code_transcript_search_projection
+        SET part_count = json_extract(turn.value, '$[1]'),
+            last_sequence = json_extract(turn.value, '$[2]')
+        FROM json_each(?) AS turn
+        WHERE operation_id = json_extract(turn.value, '$[0]')
+          AND content_role = 'assistant'
       `),
       // What the person sent into the running turn, on a line of its own.
       appendSteered: connection.prepare(`
