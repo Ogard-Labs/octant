@@ -22,6 +22,20 @@ describe("webhook signing secrets in text", () => {
   });
 });
 
+describe("an Octant agent key in text", () => {
+  it("replaces the whole key, even when its secret ends in a dash", () => {
+    const key = `oak_${"0f".repeat(16)}_${"Ab9_".repeat(10)}xY-`;
+    expect(redactSecretShaped(`the key is ${key} for the bot`)).toBe(
+      "the key is [redacted] for the bot",
+    );
+  });
+
+  it("leaves the key's prefix named on its own", () => {
+    const text = "Direct keys look like oak_<grant>_<secret>.";
+    expect(redactSecretShaped(text)).toBe(text);
+  });
+});
+
 describe("a credential written after a scheme word", () => {
   const token = "q8Zr2mVn6TkYp1Ld4Hs9Wc3Bf7Xa5Ge0";
 
