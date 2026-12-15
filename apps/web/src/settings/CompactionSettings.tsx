@@ -109,6 +109,7 @@ const labelOf = (choices: ReadonlyArray<Choice>, id: string): string =>
 interface AccountFacts {
   readonly keepsConversation: boolean;
   readonly claude: boolean;
+  /** Octant prepares its summaries, or its runtime does when the switch is on. */
   readonly preparesInBackground: boolean;
 }
 
@@ -396,10 +397,14 @@ function accountFacts(
   instance: ProviderInstance,
   observed: ProviderObservedState | undefined,
 ): AccountFacts {
+  const keepsConversation = providerKeepsConversation(instance.driverKind);
   return {
-    keepsConversation: providerKeepsConversation(instance.driverKind),
+    keepsConversation,
     claude: instance.driverKind === "claude",
-    preparesInBackground: observed?.capabilities.backgroundCompaction === "supported",
+    // The capability says only whether a runtime prepares summaries itself.
+    // Octant prepares them for every thread whose conversation it keeps.
+    preparesInBackground:
+      !keepsConversation || observed?.capabilities.backgroundCompaction === "supported",
   };
 }
 

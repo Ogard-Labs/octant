@@ -436,6 +436,40 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenLastCalledWith({ accountCompaction: {} });
   });
 
+  it("offers Background compaction to an account whose conversation Octant keeps", async () => {
+    const user = userEvent.setup();
+    // A model endpoint reports no runtime background preparation: Octant
+    // prepares its threads' summaries itself.
+    const endpoint = {
+      id: "71000000-0000-4000-8000-000000000004",
+      driverKind: "openai-compatible",
+      displayName: "Endpoint",
+      enabled: true,
+    };
+    const providerController = {
+      ...providerControllerFixture(),
+      instances: [endpoint],
+      observedByInstance: new Map([
+        [endpoint.id, { capabilities: { backgroundCompaction: "unsupported" } }],
+      ]),
+    } as never;
+    renderSettings({ ...COMPACTION_PAGE, providerController });
+
+    const accounts = screen.getByRole("region", { name: "Each account" });
+    const row = within(accounts).getByRole("group", { name: "Endpoint setting" });
+    await user.click(within(row).getByRole("button", { name: "Endpoint" }));
+    expect(
+      within(row)
+        .getAllByRole("combobox")
+        .map((select) => select.getAttribute("aria-label")),
+    ).toEqual([
+      "When the window fills for Endpoint",
+      "When a thread goes quiet for Endpoint",
+      "Near a usage limit for Endpoint",
+      "Background compaction for Endpoint",
+    ]);
+  });
+
   it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings(COMPACTION_PAGE);

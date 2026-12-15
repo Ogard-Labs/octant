@@ -101,7 +101,9 @@ that apply to its runtime, each a select led by "Use default", which names
 the default it follows: the share for threads Octant keeps on an Octant Harness or
 model endpoint account and the runtime share on a runtime's, the quiet minutes
 and the usage-limit share on every account, the two Claude cache rules on a
-Claude Code account, and Background compaction where the runtime takes it. The rules are in
+Claude Code account, and Background compaction on an Octant Harness or model
+endpoint account (Octant prepares those summaries) and where the runtime takes
+it. The rules are in
 [Automatic compaction](automatic-compaction.md#settings-and-provider-accounts); links to the
 rows' places on General and Providers & Models open them here.
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
