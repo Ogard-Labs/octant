@@ -20,6 +20,12 @@ const VERSION = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
 // time spent in the driver; later runs answered in 0.01 s. At 10 s, packaging
 // failed with the copy it had just placed in the app killed unanswered.
 const VERSION_ANSWER_TIMEOUT_MS = 120_000;
+// `codesign --verify` reads and hashes the whole driver, about 54 MB. On the
+// same Mac mini on 2026-12-15, packaging failed when this check of the cached
+// driver was killed at 30 s while packaging wrote to the same disk. Right after,
+// at a load average of 1.75, the check took 5.9 s on its first run and 0.8 s on
+// the next.
+const SIGNATURE_CHECK_TIMEOUT_MS = 120_000;
 export const CUA_DRIVER_PUBLISHER_REQUIREMENT =
   'anchor apple generic and identifier "cua-driver" and certificate leaf[subject.OU] = "YCK386LBJ7"';
 export const BUNDLED_CUA_DRIVER: ComputerDriverRelease = {
@@ -219,7 +225,7 @@ export async function verifyComputerDriverBinary(path: string, version: string):
   await exec(
     "/usr/bin/codesign",
     ["--verify", "--strict", "--test-requirement", `=${CUA_DRIVER_PUBLISHER_REQUIREMENT}`, path],
-    { timeout: 30_000, maxBuffer: 64 * 1024 },
+    { timeout: SIGNATURE_CHECK_TIMEOUT_MS, maxBuffer: 64 * 1024 },
   );
   const architecture = await exec("/usr/bin/lipo", ["-archs", path], { timeout: 10_000 });
   if (!architecture.stdout.split(/\s+/).includes(process.arch === "arm64" ? "arm64" : "x86_64"))
