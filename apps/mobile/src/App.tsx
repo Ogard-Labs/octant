@@ -17,6 +17,7 @@ import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { PendingThreadLink } from "./navigation/mobileDeepLinkCaptureState";
 import { colorsForScheme, resolveThemeScheme, typography, useTheme } from "../design-system";
+import { PairedTheme } from "./appearance/PairedTheme";
 import { AppearanceProvider } from "./appearance/AppearanceContext";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
@@ -35,7 +36,15 @@ import { reclaimFilePreviewCache } from "./surfaces/filePreviewCache";
 import { reclaimReadAloudCache } from "./voice/expoReadAloudPlayer";
 import { useDistilledFonts } from "./theme/useDistilledFonts";
 
-function AppShell(props: {
+function AppShell(props: React.ComponentProps<typeof ThemedShell>) {
+  return (
+    <PairedTheme>
+      <ThemedShell {...props} />
+    </PairedTheme>
+  );
+}
+
+function ThemedShell(props: {
   readonly mockScenario?: MobileMockScenario | undefined;
   readonly onLeaveDemo?: () => void;
   readonly onDeepLinkConsumed: () => void;

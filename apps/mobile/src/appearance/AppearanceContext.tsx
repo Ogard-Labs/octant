@@ -38,6 +38,7 @@ export interface AppearanceContextValue {
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<void>;
   readonly setThreadArrangement: (arrangement: MobileThreadArrangement) => void;
   readonly setThreadDensity: (density: ThreadDensity) => void;
+  readonly setThemeSource: (source: string | undefined) => Promise<void>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
@@ -152,6 +153,13 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setThemeSource = useCallback(
+    async (source: string | undefined) => {
+      setPreferences(await store.setThemeSource(source));
+    },
+    [store],
+  );
+
   const setAccentStyle = useCallback(
     async (style: AccentStylePreference) => {
       const next = await store.setAccentStyle(style);
@@ -172,6 +180,7 @@ export function AppearanceProvider(props: {
       setSurfaceStyle,
       setThreadArrangement,
       setThreadDensity,
+      setThemeSource,
       setAccentStyle,
     }),
     [
@@ -185,6 +194,7 @@ export function AppearanceProvider(props: {
       setSurfaceStyle,
       setThreadArrangement,
       setThreadDensity,
+      setThemeSource,
       setAccentStyle,
     ],
   );

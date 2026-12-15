@@ -22,6 +22,20 @@ function memoryStorage() {
 }
 
 describe("AppearanceStore", () => {
+  it("remembers only the selected pairing and keeps the local style when disconnected", async () => {
+    const storage = memoryStorage();
+    const store = createAppearanceStore(storage);
+    await store.setAccentStyle("mono");
+    await store.setThemeSource("pairing");
+    await store.setColorSchemePreference("dark");
+    expect((await createAppearanceStore(storage).load()).themeSource).toBe("pairing");
+    await store.setThemeSource(undefined);
+    const local = await store.load();
+    expect(local.themeSource).toBeUndefined();
+    expect(local.accentStyle).toBe("mono");
+    expect(local.colorSchemePreference).toBe("dark");
+  });
+
   it("starts a fresh install on the plain page with the effect off", () => {
     expect(DEFAULT_APPEARANCE.picture).toBe("plain");
     expect(DEFAULT_APPEARANCE.effect).toEqual({ kind: "none", cell: 4, levels: 4 });

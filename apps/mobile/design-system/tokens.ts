@@ -1,3 +1,5 @@
+import type { ThemeSettings } from "@octant/contracts/theme";
+import { resolveEffectiveTokens, type ResolvedTheme } from "@octant/theme/fallback";
 import {
   labelSurfaces,
   mixHex,
@@ -130,13 +132,14 @@ function shared(role: string, scheme: ThemeScheme): string {
 
 // A role's raw token can differ from its final paint. Use the same opaque
 // baseline as the desktop, including its contrast budget for selected rows.
-function workspaceColors(scheme: ThemeScheme) {
-  const paint = workspaceSurfaces({}, scheme);
-  const strong = shared("text-strong", scheme);
+function workspaceColors(scheme: ThemeScheme, resolved?: ResolvedTheme) {
+  const paint = resolved?.surfaces ?? workspaceSurfaces({}, scheme);
+  const token = (role: string) => resolved?.tokens[role] ?? shared(role, scheme);
+  const strong = token("text-strong");
   const control = mixHex(paint.base, strong, 0.07);
   const grounds = [...labelSurfaces(paint), control];
-  const secondary = readableText(shared("text-secondary", scheme), strong, grounds);
-  const muted = readableText(shared("text-muted", scheme), secondary, grounds);
+  const secondary = readableText(token("text-secondary"), strong, grounds);
+  const muted = readableText(token("text-muted"), secondary, grounds);
   const thin = withAlpha(paint.card, scheme === "light" ? 0.4 : 0.34);
   const regular = withAlpha(paint.popup, scheme === "light" ? 0.52 : 0.44);
   const thick = withAlpha(paint.composer, scheme === "light" ? 0.64 : 0.56);
@@ -170,10 +173,10 @@ function workspaceColors(scheme: ThemeScheme) {
     textTertiary: muted,
     textSecondary: secondary,
     body: secondary,
-    danger: readableAccent(shared("danger-text", scheme), scheme, grounds),
-    paletteGreen: readableAccent(shared("palette-green", scheme), scheme, grounds),
-    paletteOrange: readableAccent(shared("palette-orange", scheme), scheme, grounds),
-    link: readableAccent(shared("accent-text", scheme), scheme, grounds),
+    danger: readableAccent(token("danger-text"), scheme, grounds),
+    paletteGreen: readableAccent(token("palette-green"), scheme, grounds),
+    paletteOrange: readableAccent(token("palette-orange"), scheme, grounds),
+    link: readableAccent(token("accent-text"), scheme, grounds),
     accent: strong,
     accentForeground: paint.base,
     send: strong,
@@ -309,9 +312,53 @@ function withMonoAccent(base: ThemeColors, scheme: ThemeScheme): ThemeColors {
 export function colorsForScheme(
   scheme: ThemeScheme,
   accentStyle: AccentStylePreference = "colour",
+  settings?: ThemeSettings,
 ): ThemeColors {
   const base = scheme === "dark" ? darkColors : lightColors;
-  return accentStyle === "mono" ? withMonoAccent(base, scheme) : base;
+  if (!settings) return accentStyle === "mono" ? withMonoAccent(base, scheme) : base;
+
+  // Follow the computer's palette for the phone's current appearance. Mode,
+  // wallpaper, type size and transparency remain native to this device.
+  const resolved = resolveEffectiveTokens({ ...settings, mode: scheme }, scheme === "dark");
+  const workspace = workspaceColors(scheme, resolved);
+  const token = (role: string) => resolved.tokens[role] ?? shared(role, scheme);
+  const mono = settings.style === "mono" || settings.increasedContrast;
+  const primary = token("accent");
+  const ink = readableText(token("text-primary"), workspace.send, [
+    ...labelSurfaces(resolved.surfaces),
+    workspace.control,
+  ]);
+  const border = token("border");
+  const separator = token("border-strong");
+  const tinted =
+    !mono && (primary !== base.primary || token("accent-text") !== shared("accent-text", scheme));
+  return {
+    ...base,
+    ...workspace,
+    ink,
+    textPrimary: ink,
+    userBubbleText: ink,
+    bodyStrong: workspace.send,
+    textStrong: workspace.send,
+    onBubbleMuted: workspace.textSecondary,
+    mutedSoft: token("text-faint"),
+    border,
+    hairline: border,
+    hairlineSoft: border,
+    glassStroke: border,
+    separator,
+    hairlineStrong: separator,
+    glassStrokeStrong: separator,
+    primary,
+    primaryForeground: token("primary-foreground"),
+    accent: tinted ? workspace.link : workspace.send,
+    accentMuted: workspace.textSecondary,
+    attention: mono ? workspace.textSecondary : token("palette-blue"),
+    stageThinking: mono ? workspace.textSecondary : token("palette-blue"),
+    paletteBlue: mono ? workspace.textSecondary : token("palette-blue"),
+    success: token("success-text"),
+    warning: token("warning-text"),
+  };
 }
 
 export const space = {

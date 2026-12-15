@@ -28,7 +28,7 @@ export interface AppearancePreferences {
   readonly colorSchemePreference: ColorSchemePreference;
   /** Frosted glass vs solid flat panels. */
   readonly surfaceStyle: SurfaceStylePreference;
-  /** Cobalt colour accent vs monochrome ink accent. */
+  readonly themeSource?: string;
   readonly accentStyle: AccentStylePreference;
 }
 
@@ -120,6 +120,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       effect: parseEffect(record.effect),
       colorSchemePreference: parseColorSchemePreference(record.colorSchemePreference),
       surfaceStyle: parseSurfaceStyle(record.surfaceStyle),
+      ...(typeof record.themeSource === "string" && record.themeSource.length > 0
+        ? { themeSource: record.themeSource }
+        : {}),
       accentStyle: parseAccentStyle(record.accentStyle),
     };
     const picture = parsePicture(record);
@@ -145,6 +148,7 @@ export interface AppearanceStore {
     preference: ColorSchemePreference,
   ) => Promise<AppearancePreferences>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<AppearancePreferences>;
+  readonly setThemeSource: (source: string | undefined) => Promise<AppearancePreferences>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<AppearancePreferences>;
   readonly setPicture: (
     picture: Exclude<GroundPicture, "custom">,
@@ -204,6 +208,7 @@ export function createAppearanceStore(
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,
       surfaceStyle: prefs.surfaceStyle,
+      themeSource: prefs.themeSource,
       accentStyle: prefs.accentStyle,
     };
     if (prefs.picture === "custom") {
@@ -270,6 +275,10 @@ export function createAppearanceStore(
     setThreadArrangement: (threadArrangement) =>
       update((current) => ({ ...current, threadArrangement })),
     setThreadDensity: (threadDensity) => update((current) => ({ ...current, threadDensity })),
+    setThemeSource: (source) =>
+      update(({ themeSource: _old, ...current }) =>
+        source === undefined ? current : { ...current, themeSource: source },
+      ),
     setAccentStyle: (style) => update((current) => ({ ...current, accentStyle: style })),
     setPicture: (picture) =>
       update(({ customImageUri: _removed, ...current }) => ({ ...current, picture })),

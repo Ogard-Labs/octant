@@ -1,3 +1,5 @@
+import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
+import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import { describe, expect, it } from "vitest";
 import { labelSurfaces, workspaceSurfaces } from "@octant/theme/contrast";
 import { contrastRatio } from "@octant/theme/color";
@@ -6,6 +8,28 @@ import { resolveThemeScheme } from "./resolveThemeScheme";
 import { colorsForScheme, darkColors, lightColors } from "./tokens";
 
 describe("mobile theme resolution", () => {
+  it("uses the paired preset and readable custom accent for the phone's own scheme", () => {
+    const settings = decodeThemeSettings({
+      ...DEFAULT_THEME_SETTINGS,
+      mode: "light",
+      darkPresetId: "moss",
+      semanticOverrides: [{ role: "accent", color: "#fac781", mode: "dark" }],
+    });
+    const expected = resolveEffectiveTokens({ ...settings, mode: "dark" }, true);
+    const colors = colorsForScheme("dark", "colour", settings);
+    expect(colors.canvas).toBe(expected.surfaces.base);
+    expect(colors.composer).toBe(expected.surfaces.composer);
+    expect(colors.primary).toBe("#fac781");
+    expect(colors.accent).toBe(colors.link);
+    expect(colors.proceedFill).toBe(colors.textStrong);
+    for (const surface of labelSurfaces(expected.surfaces)) {
+      for (const ink of [colors.textPrimary, colors.textTertiary, colors.accent]) {
+        expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(colorsForScheme("light", "colour", settings).primary).toBe(lightColors.primary);
+  });
+
   it("resolves system preference from device scheme", () => {
     expect(resolveThemeScheme("system", "dark")).toBe("dark");
     expect(resolveThemeScheme("system", "light")).toBe("light");

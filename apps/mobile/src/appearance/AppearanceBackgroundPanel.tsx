@@ -19,6 +19,7 @@ import {
 import { MOBILE_COPY } from "../copy";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import { ThemeSourceSection } from "./PairedTheme";
 import { useAppearance } from "./AppearanceContext";
 import { persistWallpaperFile } from "./wallpaperFile";
 
@@ -291,17 +292,20 @@ export function AppearanceBackgroundPanel() {
         </View>
       </ListSection>
 
-      <ListSection footer={MOBILE_COPY.accentHelp} title={MOBILE_COPY.accentSectionTitle}>
-        <View style={styles.segmentRow}>
-          <SegmentedControl
-            onSelect={(id) => void appearance.setAccentStyle(id)}
-            optionTestID={(id) => `mobile-appearance-accent-${id}`}
-            options={ACCENT_OPTIONS}
-            selected={accentStyle}
-            testID="mobile-appearance-accent-row"
-          />
-        </View>
-      </ListSection>
+      <ThemeSourceSection />
+      {appearance.preferences.themeSource === undefined ? (
+        <ListSection footer={MOBILE_COPY.accentHelp} title={MOBILE_COPY.accentSectionTitle}>
+          <View style={styles.segmentRow}>
+            <SegmentedControl
+              onSelect={(id) => void appearance.setAccentStyle(id)}
+              optionTestID={(id) => `mobile-appearance-accent-${id}`}
+              options={ACCENT_OPTIONS}
+              selected={accentStyle}
+              testID="mobile-appearance-accent-row"
+            />
+          </View>
+        </ListSection>
+      ) : null}
 
       <ListSection
         testID="mobile-appearance-picture-row"

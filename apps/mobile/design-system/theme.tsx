@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AccessibilityInfo, useColorScheme } from "react-native";
-import { materialsForScheme, type GlassMaterialRecipe } from "./materials";
+import type { ThemeSettings } from "@octant/contracts/theme";
+import { buildGlassMaterials, materialsForScheme, type GlassMaterialRecipe } from "./materials";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
 import type { AccentStylePreference, SurfaceStylePreference } from "./themeTypes";
 import { colorsForScheme, type GlassMaterial, type ThemeColors, type ThemeScheme } from "./tokens";
@@ -65,6 +66,21 @@ export function ThemeProvider(props: {
     } satisfies ThemeContextValue;
   }, [accentStyle, props.preference, surfaceStyle, systemScheme]);
 
+  return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;
+}
+
+export function PairedPalette(props: {
+  readonly settings: ThemeSettings | undefined;
+  readonly children: ReactNode;
+}) {
+  const local = useTheme();
+  const value = useMemo<ThemeContextValue>(() => {
+    const settings = props.settings;
+    if (!settings) return local;
+    const accentStyle = settings.style === "mono" || settings.increasedContrast ? "mono" : "colour";
+    const colors = colorsForScheme(local.scheme, accentStyle, settings);
+    return { ...local, accentStyle, colors, materials: buildGlassMaterials(colors, local.scheme) };
+  }, [local, props.settings]);
   return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;
 }
 

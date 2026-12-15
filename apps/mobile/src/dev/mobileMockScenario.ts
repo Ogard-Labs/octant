@@ -1,3 +1,4 @@
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { decodeTodoCommand, decodeTodoListView } from "@octant/contracts/todos";
 import {
@@ -1439,6 +1440,18 @@ function createMockTransport(input: {
   return {
     hostId: input.hostId,
     async authenticatedFetch(request) {
+      if (request.method === "GET" && request.path === "/api/theme/bootstrap") {
+        const preset = input.hostId === STUDIO_HOST_ID ? "moss" : "ember";
+        return mockJsonResponse({
+          version: 1,
+          settings: {
+            ...DEFAULT_THEME_SETTINGS,
+            lightPresetId: preset,
+            darkPresetId: preset,
+            semanticOverrides: [{ role: "accent", color: "#ba7b42" }],
+          },
+        });
+      }
       // The real transport puts the query after the path as given, so one
       // without its "?" reaches no route; the sample computer refuses it too.
       if (request.query !== undefined && request.query !== "" && !request.query.startsWith("?"))
