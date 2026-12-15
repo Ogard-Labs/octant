@@ -237,7 +237,10 @@ terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
 keeping a snooze's remaining time or **Indefinitely** pinned at the end of
 the top line. This label can grow beyond the usual action slot so the full
-word stays visible. A thread's state word still ends that line.
+word stays visible. A thread's state word still ends that line. A small clock
+distinguishes the wake label from elapsed time. The hover card, tooltip and accessible
+name give the local wake date and time or say the snooze is indefinite,
+including when a state such as **Working** is present.
 
 **Coordinators filter.** Code’s Project view filters include **Coordinators**
 in every list arrangement. It narrows only the Code sidebar rows across
@@ -263,7 +266,11 @@ Working, Snoozed and Settled use the same layout in Activity. Status keeps the
 title, state and age above the 12px Project mark, name and details when they fit.
 When that line runs out of room, the state word and mark move together to the
 start of the existing metadata line. The age stays at the title's trailing edge.
-The row keeps its height. Long single-line titles lose text in the middle so
+The row keeps its height. For snoozed threads, measure the separate wake
+label too. On a crowded compact row with no metadata and room to grow,
+pair the state and wake label at opposite ends of a second line. Leave
+Activity's three lines and explicitly positioned fields in place.
+Long single-line titles lose text in the middle so
 that similar titles retain their different endings. The accessible name keeps
 the entire title. Projects keeps the same compact layout under each Project heading and omits
 the repeated Project name. Both name only remote computers. Activity and

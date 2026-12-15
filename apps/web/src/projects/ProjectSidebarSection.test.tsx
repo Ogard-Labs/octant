@@ -3323,6 +3323,7 @@ describe("snoozed and completed shelves", () => {
     await user.click(within(snoozed!).getByText("Snoozed"));
     const parked = within(snoozed!).getByRole("button", { name: /Parked until the reset/ });
     expect(parked).not.toHaveAccessibleName(/Limited/);
+    expect(parked).toHaveAccessibleName(/Wakes /);
     expect(within(parked).queryByText(/Limited/)).toBeNull();
   });
 

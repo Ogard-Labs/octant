@@ -31,6 +31,9 @@ import { ProjectMark } from "./ProjectMark";
 import { SidebarRequestActions } from "./SidebarRequestActions";
 import { threadEngine } from "./threadEngine";
 import { ThreadRowAskContext } from "./threadRowAsk";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import type { TimestampFormatPreference } from "../theme/timestampFormat";
+import { threadWakeTitle } from "./threadRowShortAge";
 import { threadRowState } from "./threadRowState";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import {
@@ -46,13 +49,20 @@ import {
  * can hold several at once, so each is its own marker rather than a joined
  * phrase.
  */
-function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string> {
+function threadRowStates(
+  thread: ChatThreadNavigationItem,
+  format: TimestampFormatPreference | undefined,
+): ReadonlyArray<string> {
   const states: string[] = [];
   if (thread.followUp === true) states.push("Follow-up");
   if (thread.unread === true) states.push("Ready for review");
   if (thread.pinned === true) states.push("Pinned");
   if (thread.woke === true) states.push("Snooze ended");
-  else if (thread.shelf === "snoozed") states.push("Snoozed");
+  else if (thread.shelf === "snoozed") {
+    states.push(
+      thread.snooze === undefined ? "Snoozed" : threadWakeTitle(thread.snooze.until, format),
+    );
+  }
   if (thread.shelf === "completed") states.push("Settled");
   return states;
 }
@@ -462,7 +472,7 @@ export function ThreadRowInfoCard(props: {
   readonly thread: ChatThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
-  const states = threadRowStates(props.thread);
+  const states = threadRowStates(props.thread, useTimestampFormat());
   const issues = threadCardIssues(props.thread);
   const age = threadRowAge(props.thread.updatedAt);
   const live = threadLiveFact(props.thread);

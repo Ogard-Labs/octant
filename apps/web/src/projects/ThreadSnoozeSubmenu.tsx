@@ -8,6 +8,8 @@ import {
   OctantContextMenuSubTrigger,
 } from "../ui/base/OctantContextMenu";
 import { Clock } from "../ui/icons";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { useSnoozeDialog, type SnoozeTarget } from "./ThreadSnooze";
 
 export function ThreadSnoozeSubmenu(props: SnoozeTarget) {
@@ -29,9 +31,10 @@ export function ThreadSnoozeSubmenu(props: SnoozeTarget) {
 // The parent can stay mounted for hours. Resolve the labels on submenu open.
 function SnoozeMenuItems(props: SnoozeTarget) {
   const open = useSnoozeDialog();
+  const hour12 = timestampFormatHour12(useTimestampFormat());
   return (
     <>
-      {threadSnoozeChoices(new Date()).map((preset) => (
+      {threadSnoozeChoices(new Date(), hour12).map((preset) => (
         <OctantContextMenuItem
           className="thread-snooze__choice"
           key={preset.id}

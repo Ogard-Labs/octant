@@ -13,7 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { threadRowShortAge } from "./threadRowShortAge";
+import { threadRowShortAge, threadWakeTitle } from "./threadRowShortAge";
 import { SidebarSelectionContext } from "./sidebarSelection";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
@@ -36,7 +36,8 @@ import {
   Undo2,
   Worktree,
 } from "../ui/icons";
-import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import type { TimestampFormatPreference } from "../theme/timestampFormat";
 import { useSnoozeDialog } from "./ThreadSnooze";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import {
@@ -151,14 +152,6 @@ const THREAD_UPDATED_FORMAT = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
-const THREAD_SNOOZE_FORMAT = new Intl.DateTimeFormat(undefined, {
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-});
 
 function formatThreadTimestamp(value: string, formatter: Intl.DateTimeFormat): string {
   const date = new Date(value);
@@ -173,17 +166,16 @@ export function threadRowAgeFact(
   },
   showsLastUpdated: boolean,
   now: number = Date.now(),
+  format?: TimestampFormatPreference,
 ): { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined {
   // A snoozed thread's time counts forward to when it wakes, so it says so:
   // beside a state's word it must not read as time since the thread moved.
   if (thread.wakeLabel !== undefined) {
-    if (thread.snooze?.until === INDEFINITE_SNOOZE_UNTIL)
-      return { label: thread.wakeLabel, title: "Snoozed indefinitely", wakes: true };
     return {
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
         ? {}
-        : { title: `Wakes ${formatThreadTimestamp(thread.snooze.until, THREAD_SNOOZE_FORMAT)}` }),
+        : { title: threadWakeTitle(thread.snooze.until, format) }),
       wakes: true,
     };
   }
@@ -406,6 +398,7 @@ export function ThreadRowActionsGutter(props: {
       {props.actions.onPinThread === undefined ? null : (
         <OctantIconButton
           className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
+          size="icon-sm"
           label={pinLabel}
           onClick={() => props.actions.onPinThread?.(threadId, !pinned)}
           title={pinLabel}
@@ -418,6 +411,7 @@ export function ThreadRowActionsGutter(props: {
       {settled && props.actions.onReopenThread !== undefined ? (
         <OctantIconButton
           className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
+          size="icon-sm"
           label="Un-settle thread"
           onClick={() => props.actions.onReopenThread?.(threadId)}
           title="Un-settle thread"
@@ -429,6 +423,7 @@ export function ThreadRowActionsGutter(props: {
       ) : !settled && props.actions.onCompleteThread !== undefined ? (
         <OctantIconButton
           className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
+          size="icon-sm"
           label="Settle thread"
           onClick={() => props.actions.onCompleteThread?.(threadId)}
           title="Settle thread"
@@ -440,6 +435,7 @@ export function ThreadRowActionsGutter(props: {
       ) : props.actions.onArchiveThread === undefined ? null : (
         <OctantIconButton
           className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
+          size="icon-sm"
           label="Archive thread"
           onClick={() => props.actions.onArchiveThread?.(threadId)}
           title="Archive thread"
@@ -714,6 +710,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const rowLayout = useSidebarRowLayout();
   const environment = useThreadRowEnvironment(props.thread.projectId);
   const now = useMinuteClock();
+  const clockFormat = useTimestampFormat();
   const rowId = props.thread.navigationId ?? props.thread.threadId;
   const projectName = props.projectNameForThread?.(props.thread);
   const rowProject =
@@ -730,7 +727,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       thread={props.thread}
       threads={props.lineageThreads}
     />
-  ) : null;
+  ) : undefined;
   const onSelect = useCallback(() => {
     if (drag?.consumeThreadClickSuppression(rowId) === true) return;
     tabs?.openAsPreview(props.thread.threadId);
@@ -816,7 +813,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   // it was rather than at the top. Hiding Last updated hides the timestamp,
   // never the wake time: a rested thread that never says when it returns reads
   // as one that is simply gone.
-  const rowAge = threadRowAgeFact(props.thread, showsTimeAndStatus, now);
+  const rowAge = threadRowAgeFact(props.thread, showsTimeAndStatus, now, clockFormat);
   const rowState = showsStatus
     ? threadRowState({
         activity,
@@ -848,7 +845,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
         ...workingLine,
-        ...(rowAge === undefined ? {} : { age: rowAge.title ?? rowAge.label }),
+        age: rowAge?.title ?? rowAge?.label,
+        wakes: rowAge?.wakes,
       })}
       className="sidebar-navigation__thread project-threads__thread justify-start"
       /* Open is not the same as focused. With several panes showing several
