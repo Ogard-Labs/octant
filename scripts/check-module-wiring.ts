@@ -127,6 +127,10 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "apps/server/src/scriptedWorkflows/scriptedWorkflowPolicy.ts",
     "The Workflows engine's real policy, which no production host builds yet because none attaches an engine (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
   ],
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowDefinitions.ts",
+    "The Workflows definitions service (discovery, review, validate, Enable and Disable), which the workflow service and its routes will call; none is built yet (docs/design/workflows.md, Definitions and Enable). Remove once the host wiring constructs the workflow service.",
+  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",

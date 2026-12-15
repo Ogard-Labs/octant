@@ -1,0 +1,1130 @@
+import { classifyPathContainment } from "@octant/domain";
+import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
+import {
+  countScriptedWorkflowCallSites,
+  type ScriptedWorkflowCallSites,
+} from "@octant/domain/scripted-workflow-source-policy";
+import {
+  MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES,
+  MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
+  MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES,
+  MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES,
+  SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_EVENT_NAMES,
+  SCRIPTED_WORKFLOW_LEVELS,
+  SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
+  decodeScriptedWorkflowDefinitionEnabled,
+  scriptedWorkflowJsonBytes,
+  type ScriptedWorkflowApprovalSnapshot,
+  type ScriptedWorkflowDefinitionEnabled,
+  type ScriptedWorkflowLevel,
+  type ScriptedWorkflowPrincipal,
+} from "@octant/contracts/scripted-workflows";
+import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
+import {
+  liveCodeDirectoryPort,
+  liveCodeTestSourcePort,
+  type CodeDirectoryPort,
+  type CodeDirectoryStat,
+  type CodeTestSourcePort,
+} from "../code/codeDirectoryPort";
+import {
+  isAbsolutePosixPath,
+  joinCodePath,
+  readContainedDirectoryNames,
+} from "../code/codePathConfinement";
+import type { ScriptedWorkflowDescription } from "./scriptedWorkflowActivations";
+import {
+  readScriptedWorkflowAuthorityFacts,
+  scriptedWorkflowFactsDigest,
+  type ScriptedWorkflowAuthorityFactSources,
+} from "./scriptedWorkflowAuthorityFacts";
+import {
+  scriptedWorkflowReceiptId,
+  type ScriptedWorkflowEventStore,
+} from "./scriptedWorkflowEventStore";
+import type { ScriptedWorkflowOwnership } from "./scriptedWorkflowOwnership";
+import {
+  redactScriptedWorkflowSource,
+  requireScriptedWorkflowPayloadWithoutSecrets,
+  scriptedWorkflowTextHoldsSecret,
+} from "./scriptedWorkflowRedaction";
+import {
+  isSamePrincipal,
+  principalActor,
+  scriptedWorkflowDigest,
+} from "./scriptedWorkflowRunDriver";
+
+/*
+ * Definitions: what a Project's `.octant/workflows` folder offers, what the
+ * person reviews, and the one command that turns a reviewed file into a
+ * revision. The file on disk is only a candidate. A run replays the journaled
+ * source of its own revision, so everything here exists to journal exactly what
+ * the person saw, or to refuse and say why.
+ */
+
+const WORKFLOWS_FOLDER = ".octant/workflows";
+/** A folder holding more files than this lists the first of them. */
+const MAX_DISCOVERED_FILES = 256;
+const FILE_NAME = /^([a-z0-9][a-z0-9-]{0,62})\.ts$/;
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/** The filesystem as discovery reads it: the confined directory port plus a no-follow open. */
+export type ScriptedWorkflowFilePort = CodeDirectoryPort & Pick<CodeTestSourcePort, "openFile">;
+
+export const liveScriptedWorkflowFilePort: ScriptedWorkflowFilePort = {
+  ...liveCodeDirectoryPort,
+  openFile: liveCodeTestSourcePort.openFile,
+};
+
+export interface ScriptedWorkflowEnableChoices {
+  readonly level: ScriptedWorkflowLevel;
+  readonly defaultModel: ScriptedWorkflowApprovalSnapshot["defaultModel"];
+  /** One choice for each model key the declaration names. */
+  readonly models: ScriptedWorkflowApprovalSnapshot["models"];
+}
+
+export interface ScriptedWorkflowDefinitionsOptions {
+  readonly store: ScriptedWorkflowEventStore;
+  readonly ownership: Pick<ScriptedWorkflowOwnership, "isErasing">;
+  readonly files?: ScriptedWorkflowFilePort;
+  /** The Project's root folder, as its binding records it; undefined when the Project is unknown. */
+  readonly projectRoot: (projectId: string) => string | undefined;
+  /** Evaluates a source in a worker in `describe` mode. Never called while Workflows is off. */
+  readonly describe: (source: string, instanceId: string) => Promise<ScriptedWorkflowDescription>;
+  readonly switchedOn: () => boolean;
+  readonly platformSupported: () => boolean;
+  readonly facts: ScriptedWorkflowAuthorityFactSources;
+  /** A provider whose personal sign-in refuses turns nobody is present for. */
+  readonly providerRefusesUnattended: (providerInstanceId: string) => boolean;
+  readonly uuid: () => string;
+}
+
+// ---------------------------------------------------------------------------
+// Results
+
+export type ScriptedWorkflowFileOutcome =
+  | { readonly status: "read"; readonly digest: string; readonly bytes: number }
+  | { readonly status: "link" | "too-large" | "unreadable" };
+
+export type ScriptedWorkflowDefinitionState =
+  | "needs-review"
+  | "enabled"
+  | "changed-since-review"
+  | "disabled";
+
+export type ScriptedWorkflowDiscovery =
+  | {
+      readonly status: "discovered";
+      readonly workflows: ReadonlyArray<
+        { readonly name: string } & (
+          | (Extract<ScriptedWorkflowFileOutcome, { status: "read" }> & {
+              readonly state: ScriptedWorkflowDefinitionState;
+            })
+          | Exclude<ScriptedWorkflowFileOutcome, { status: "read" }>
+        )
+      >;
+    }
+  | { readonly status: FolderRefusal };
+
+type FolderRefusal = "project-unavailable" | "no-folder" | "folder-link" | "folder-unreadable";
+type FileRefusal = "file-missing" | "file-link" | "file-too-large" | "file-unreadable";
+
+export type ScriptedWorkflowDeclarationRead =
+  | { readonly status: "described"; readonly declaration: unknown; readonly digest: string }
+  | { readonly status: "invalid"; readonly message: string }
+  /** Never described in this process and Workflows cannot describe now: no worker was started. */
+  | {
+      readonly status: "unavailable";
+      readonly reason: "workflows-off" | "unsupported-platform" | "runtime-unavailable";
+    };
+
+export type ScriptedWorkflowFactsRead =
+  | {
+      readonly status: "read";
+      readonly facts: Readonly<Record<string, unknown>>;
+      readonly factsDigest: string;
+    }
+  | { readonly status: "unreadable"; readonly source: string }
+  /** The facts depend on the person's choices, so the sheet asks for them first. */
+  | { readonly status: "choices-needed" };
+
+export type ScriptedWorkflowReview =
+  | {
+      readonly status: "reviewed";
+      readonly name: string;
+      readonly file: { readonly digest: string; readonly bytes: number };
+      /** The source as shown, diffed and described: redacted by the narrow rule. */
+      readonly source: string;
+      readonly redactionChanged: boolean;
+      readonly callSites: ScriptedWorkflowCallSites;
+      readonly declaration: ScriptedWorkflowDeclarationRead;
+      readonly facts: ScriptedWorkflowFactsRead;
+      readonly state: ScriptedWorkflowDefinitionState;
+      readonly enabled?: {
+        readonly definitionId: string;
+        readonly revisionId: string;
+        readonly sourceDigest: string;
+        readonly declarationDigest: string;
+        readonly epoch: number;
+        readonly active: boolean;
+      };
+    }
+  | { readonly status: FolderRefusal | FileRefusal };
+
+export interface ScriptedWorkflowValidateRequest {
+  readonly projectId: string;
+  readonly name: string;
+  readonly principal: ScriptedWorkflowPrincipal;
+  readonly choices: ScriptedWorkflowEnableChoices;
+}
+
+type DescribeRefusal = "workflows-off" | "unsupported-platform" | "runtime-unavailable";
+type PayloadPart = "source" | "declaration" | "snapshot" | "event";
+
+export type ScriptedWorkflowValidation =
+  | { readonly status: "valid"; readonly eventBytes: number }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | DescribeRefusal
+        | FolderRefusal
+        | FileRefusal
+        | "invalid"
+        | "invalid-choices"
+        | "source-contains-secret"
+        | "secret-in-control-value"
+        | "too-large"
+        | "facts-unreadable";
+      readonly part?: PayloadPart;
+      readonly message?: string;
+    };
+
+export interface ScriptedWorkflowEnableRequest extends ScriptedWorkflowValidateRequest {
+  /** What the person reviewed: the file's digest, the declaration's and the facts'. */
+  readonly sourceDigest: string;
+  readonly declarationDigest: string;
+  readonly factsDigest: string;
+  readonly commandId: string;
+  /**
+   * The caller's live check of its principal, asked in the same synchronous
+   * section as the append so authority cannot lapse in between.
+   */
+  readonly admit: () => boolean;
+}
+
+export type ScriptedWorkflowEnableRefusal =
+  | DescribeRefusal
+  | FolderRefusal
+  | FileRefusal
+  | "invalid-command-id"
+  | "secret-in-control-value"
+  | "command-id-reused"
+  | "unauthorized"
+  | "erasing"
+  | "invalid"
+  | "invalid-choices"
+  | "changed-since-review"
+  | "source-contains-secret"
+  | "provider-refuses-unattended"
+  | "too-large"
+  | "facts-changed"
+  | "conflict";
+
+export type ScriptedWorkflowEnableOutcome =
+  | {
+      readonly status: "enabled";
+      readonly definitionId: string;
+      readonly revisionId: string;
+      readonly version: number;
+      readonly repeated: boolean;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: ScriptedWorkflowEnableRefusal;
+      /** `changed-since-review`: which digest differed. */
+      readonly changed?: "source" | "declaration";
+      /** `too-large`: the part of the payload that failed. */
+      readonly part?: PayloadPart;
+      readonly message?: string;
+      /** `facts-changed`: the facts now, so the sheet shows them and the person acts again. */
+      readonly facts?: Readonly<Record<string, unknown>>;
+      readonly factsDigest?: string;
+    };
+
+export interface ScriptedWorkflowDisableRequest {
+  readonly projectId: string;
+  readonly name: string;
+  readonly commandId: string;
+  readonly principal: ScriptedWorkflowPrincipal;
+  readonly admit: () => boolean;
+}
+
+export type ScriptedWorkflowDisableOutcome =
+  | { readonly status: "disabled"; readonly epoch: number; readonly repeated: boolean }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "invalid-command-id"
+        | "secret-in-control-value"
+        | "command-id-reused"
+        | "unauthorized"
+        | "erasing"
+        | "not-found"
+        | "not-enabled"
+        | "conflict";
+    };
+
+// ---------------------------------------------------------------------------
+
+type FileRead =
+  | {
+      readonly status: "read";
+      readonly text: string;
+      readonly digest: string;
+      readonly bytes: number;
+    }
+  | { readonly status: FolderRefusal | FileRefusal };
+
+type FolderRead =
+  | { readonly status: "folder"; readonly path: string }
+  | { readonly status: FolderRefusal };
+
+type Prepared =
+  | {
+      readonly status: "prepared";
+      readonly file: { readonly digest: string; readonly bytes: number };
+      /** The redacted source: what is described, shown and, when unchanged, journaled. */
+      readonly source: string;
+      readonly redactionChanged: boolean;
+      readonly declaration: ScriptedWorkflowDeclarationRead;
+    }
+  | { readonly status: FolderRefusal | FileRefusal };
+
+/** A declaration's described and canonical form, remembered for a read while Workflows is off. */
+interface KnownDeclaration {
+  readonly declaration: unknown;
+  readonly digest: string;
+}
+
+export class ScriptedWorkflowDefinitions {
+  readonly #store: ScriptedWorkflowEventStore;
+  readonly #ownership: Pick<ScriptedWorkflowOwnership, "isErasing">;
+  readonly #files: ScriptedWorkflowFilePort;
+  readonly #options: ScriptedWorkflowDefinitionsOptions;
+  /**
+   * One describe at a time, host-wide: describes are the only workers a
+   * person's click can start, and a queue makes the worst case one extra
+   * process however many sheets are open.
+   */
+  #describing: Promise<unknown> = Promise.resolve();
+  /** Declarations by source digest, so a read while off can still show what was described before. */
+  readonly #described = new Map<string, KnownDeclaration>();
+
+  constructor(options: ScriptedWorkflowDefinitionsOptions) {
+    this.#options = options;
+    this.#store = options.store;
+    this.#ownership = options.ownership;
+    this.#files = options.files ?? liveScriptedWorkflowFilePort;
+  }
+
+  // -------------------------------------------------------------------------
+  // Discovery
+
+  /**
+   * Names and digests, read when asked: nothing watches the folder or polls
+   * it. A file is never described here, so a scan never starts a worker.
+   */
+  async discover(projectId: string): Promise<ScriptedWorkflowDiscovery> {
+    const folder = await this.#folder(projectId);
+    if (folder.status !== "folder") return { status: folder.status };
+    let names: ReadonlyArray<string> | undefined;
+    try {
+      const stat = await this.#files.stat(folder.path);
+      names = await readContainedDirectoryNames(
+        this.#files,
+        folder.path,
+        stat,
+        MAX_DISCOVERED_FILES,
+      );
+    } catch {
+      names = undefined;
+    }
+    if (names === undefined) return { status: "folder-unreadable" };
+    const workflows: Array<
+      Extract<ScriptedWorkflowDiscovery, { status: "discovered" }>["workflows"][number]
+    > = [];
+    for (const fileName of names) {
+      const name = FILE_NAME.exec(fileName)?.[1];
+      if (name === undefined) continue;
+      const read = await this.#readFile(folder.path, name);
+      if (read.status === "read") {
+        workflows.push({
+          name,
+          status: "read",
+          digest: read.digest,
+          bytes: read.bytes,
+          state: this.#stateOf(projectId, name, read.digest),
+        });
+      } else if (read.status === "file-link") workflows.push({ name, status: "link" });
+      else if (read.status === "file-too-large") workflows.push({ name, status: "too-large" });
+      else workflows.push({ name, status: "unreadable" });
+    }
+    return { status: "discovered", workflows };
+  }
+
+  // -------------------------------------------------------------------------
+  // Review and validation
+
+  /**
+   * What the person's sheet shows: the file's digest, its redacted source, the
+   * declaration (described now, unless Workflows cannot describe), the facts
+   * the choices would approve with their digest, and the revision enabled now.
+   */
+  async review(
+    projectId: string,
+    name: string,
+    options: {
+      readonly principal: ScriptedWorkflowPrincipal;
+      readonly choices?: ScriptedWorkflowEnableChoices;
+    },
+  ): Promise<ScriptedWorkflowReview> {
+    const prepared = await this.#prepare(projectId, name, { describe: "when-possible" });
+    if (prepared.status !== "prepared") return { status: prepared.status };
+    const definitionId = this.#store.projection.definitionIdByName(projectId, name);
+    const definition =
+      definitionId === undefined ? undefined : this.#store.projection.definition(definitionId);
+    const enabled = definition?.enabled;
+    return {
+      status: "reviewed",
+      name,
+      file: prepared.file,
+      source: prepared.source,
+      redactionChanged: prepared.redactionChanged,
+      callSites: countScriptedWorkflowCallSites(prepared.source),
+      declaration: prepared.declaration,
+      facts:
+        options.choices === undefined
+          ? { status: "choices-needed" }
+          : this.#readFacts(projectId, options.principal, options.choices),
+      state: this.#stateOf(projectId, name, prepared.file.digest),
+      ...(definition === undefined || enabled === undefined
+        ? {}
+        : {
+            enabled: {
+              definitionId: definition.definitionId,
+              revisionId: enabled.revisionId,
+              sourceDigest: enabled.sourceDigest,
+              declarationDigest: enabled.declarationDigest,
+              epoch: definition.epoch,
+              active: definition.active,
+            },
+          }),
+    };
+  }
+
+  /**
+   * Describes the file and checks the whole `definition-enabled` payload Enable
+   * would journal: declaration, model choices and snapshot together, each part
+   * and the event against its bound. It appends nothing.
+   */
+  async validate(request: ScriptedWorkflowValidateRequest): Promise<ScriptedWorkflowValidation> {
+    const prepared = await this.#prepare(request.projectId, request.name, { describe: "required" });
+    if (prepared.status !== "prepared") return { status: "refused", reason: prepared.status };
+    if (prepared.declaration.status !== "described") {
+      return prepared.declaration.status === "invalid"
+        ? { status: "refused", reason: "invalid", message: prepared.declaration.message }
+        : { status: "refused", reason: prepared.declaration.reason };
+    }
+    if (prepared.redactionChanged) return { status: "refused", reason: "source-contains-secret" };
+    const choices = this.#checkChoices(prepared.declaration.declaration, request.choices);
+    if (choices !== undefined) {
+      return { status: "refused", reason: "invalid-choices", message: choices };
+    }
+    const read = this.#readFacts(request.projectId, request.principal, request.choices);
+    if (read.status !== "read") {
+      return { status: "refused", reason: "facts-unreadable" };
+    }
+    const assembled = this.#assemble({
+      projectId: request.projectId,
+      name: request.name,
+      definitionId: this.#options.uuid(),
+      revisionId: this.#options.uuid(),
+      source: prepared.source,
+      sourceDigest: prepared.file.digest,
+      declaration: prepared.declaration,
+      choices: request.choices,
+      facts: read,
+      epoch: 1,
+      principal: request.principal,
+    });
+    return assembled.status === "assembled"
+      ? { status: "valid", eventBytes: assembled.eventBytes }
+      : { status: "refused", ...assembled.refusal };
+  }
+
+  // -------------------------------------------------------------------------
+  // Enable
+
+  /**
+   * Enables the file the person reviewed. Every await comes first: the file is
+   * read and described again, then one synchronous section checks the erasure
+   * barrier, reads the authority facts, asks the caller's live check and
+   * appends, so nothing can change between the check and the journal.
+   */
+  async enable(request: ScriptedWorkflowEnableRequest): Promise<ScriptedWorkflowEnableOutcome> {
+    const refusedId = commandIdRefusal(request.commandId);
+    if (refusedId !== undefined) return refused(refusedId);
+    if (!this.#options.switchedOn()) return refused("workflows-off");
+    if (!this.#options.platformSupported()) return refused("unsupported-platform");
+    if (this.#ownership.isErasing(request.projectId)) return refused("erasing");
+    const receiptId = scriptedWorkflowReceiptId("command", request.commandId);
+    const valueDigest = enableValueDigest(request);
+    // A retried command answers its first outcome before the file is read, so
+    // an edit made since then does not turn a lost answer into a refusal.
+    const first = this.#answerEnableFromReceipt(request, receiptId, valueDigest);
+    if (first !== undefined) return first;
+
+    const prepared = await this.#prepare(request.projectId, request.name, { describe: "required" });
+    if (prepared.status !== "prepared") return refused(prepared.status);
+    if (prepared.declaration.status === "invalid") {
+      return refused("invalid", { message: prepared.declaration.message });
+    }
+    if (prepared.declaration.status === "unavailable") return refused(prepared.declaration.reason);
+    if (prepared.file.digest !== request.sourceDigest) {
+      return refused("changed-since-review", { changed: "source" });
+    }
+    if (prepared.declaration.digest !== request.declarationDigest) {
+      return refused("changed-since-review", { changed: "declaration" });
+    }
+    if (prepared.redactionChanged) return refused("source-contains-secret");
+    const described = prepared.declaration;
+    const choicesProblem = this.#checkChoices(described.declaration, request.choices);
+    if (choicesProblem !== undefined)
+      return refused("invalid-choices", { message: choicesProblem });
+    for (const choice of [request.choices.defaultModel, ...Object.values(request.choices.models)]) {
+      if (this.#options.providerRefusesUnattended(choice.providerInstanceId)) {
+        return refused("provider-refuses-unattended");
+      }
+    }
+
+    // Everything below is synchronous, from the barrier to the append.
+    if (this.#ownership.isErasing(request.projectId)) return refused("erasing");
+    const read = readScriptedWorkflowAuthorityFacts(this.#options.facts, {
+      projectId: request.projectId,
+      principal: request.principal,
+      level: request.choices.level,
+      snapshot: request.choices,
+    });
+    const factsDigest =
+      read.status === "read" ? scriptedWorkflowFactsDigest(read.facts) : undefined;
+    if (read.status !== "read" || factsDigest === undefined) {
+      // A fact that cannot be read cannot have been approved.
+      return refused("facts-changed", { message: "An authority fact could not be read." });
+    }
+    if (factsDigest !== request.factsDigest) {
+      return refused("facts-changed", { facts: read.facts, factsDigest });
+    }
+    if (!request.admit()) return refused("unauthorized");
+    const repeated = this.#answerEnableFromReceipt(request, receiptId, valueDigest);
+    if (repeated !== undefined) return repeated;
+
+    const projection = this.#store.projection;
+    const priorId = projection.definitionIdByName(request.projectId, request.name);
+    // A definition recreated after an erasure is a new generation: the old id
+    // is gone from the projection, so a command still bound to it finds nothing.
+    const definitionId = priorId ?? this.#options.uuid();
+    const prior = priorId === undefined ? undefined : projection.definition(priorId);
+    const revisionId = this.#options.uuid();
+    const assembled = this.#assemble({
+      projectId: request.projectId,
+      name: request.name,
+      definitionId,
+      revisionId,
+      source: prepared.source,
+      sourceDigest: prepared.file.digest,
+      declaration: described,
+      choices: request.choices,
+      facts: { status: "read", facts: read.facts, factsDigest },
+      // The first Enable is epoch 1; a re-Enable keeps the epoch Disable raised.
+      epoch: prior?.epoch ?? 1,
+      principal: request.principal,
+    });
+    if (assembled.status !== "assembled") {
+      const { reason, part, message } = assembled.refusal;
+      return refused(reason, {
+        ...(part === undefined ? {} : { part }),
+        ...(message === undefined ? {} : { message }),
+      });
+    }
+    let version = 0;
+    try {
+      this.#store.transaction(() => {
+        version = this.#store.append(
+          SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+          definitionId,
+          prior?.version ?? 0,
+          [
+            {
+              eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled,
+              payload: assembled.payload,
+            },
+          ],
+          principalActor(request.principal),
+        );
+        this.#store.appendReceipt(
+          receiptId,
+          {
+            scope: "command",
+            id: request.commandId,
+            kind: "enable",
+            principal: request.principal,
+            target: { kind: "definition", definitionId: assembled.payload.definitionId },
+            valueDigest,
+            projectId: assembled.payload.projectId,
+            definitionId: assembled.payload.definitionId,
+            outcome: {
+              aggregateType: SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+              aggregateId: definitionId,
+              aggregateVersion: version,
+            },
+          },
+          principalActor(request.principal),
+        );
+      });
+    } catch (error) {
+      if (!isRace(error)) {
+        // The event store refuses a payload that holds a secret outside the source.
+        if (error instanceof Error && /holds a secret/.test(error.message)) {
+          return refused("secret-in-control-value");
+        }
+        throw error;
+      }
+      this.#store.reload(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definitionId);
+      this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+      return this.#answerEnableFromReceipt(request, receiptId, valueDigest) ?? refused("conflict");
+    }
+    return { status: "enabled", definitionId, revisionId, version, repeated: false };
+  }
+
+  #answerEnableFromReceipt(
+    request: ScriptedWorkflowEnableRequest,
+    receiptId: string,
+    valueDigest: string,
+  ): ScriptedWorkflowEnableOutcome | undefined {
+    const receipt = this.#store.projection.receipt(receiptId)?.payload;
+    if (receipt === undefined) return undefined;
+    const definitionId = this.#store.projection.definitionIdByName(request.projectId, request.name);
+    const same =
+      receipt.kind === "enable" &&
+      isSamePrincipal(receipt.principal, request.principal) &&
+      receipt.valueDigest === valueDigest &&
+      definitionId !== undefined &&
+      receipt.target.kind === "definition" &&
+      String(receipt.target.definitionId) === definitionId;
+    const revisionId =
+      definitionId === undefined
+        ? undefined
+        : this.#store.projection.revisionIdByVersion(
+            definitionId,
+            receipt.outcome.aggregateVersion,
+          );
+    if (!same || definitionId === undefined || revisionId === undefined) {
+      return refused("command-id-reused");
+    }
+    // The caller's authority is checked again before the first outcome is told.
+    if (!request.admit()) return refused("unauthorized");
+    return {
+      status: "enabled",
+      definitionId,
+      revisionId,
+      version: receipt.outcome.aggregateVersion,
+      repeated: true,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Disable
+
+  /**
+   * Journals `definition-disabled`, which raises the epoch so every older run
+   * is Revoked. Allowed while Workflows is off: it only removes authority.
+   */
+  async disable(request: ScriptedWorkflowDisableRequest): Promise<ScriptedWorkflowDisableOutcome> {
+    const refusedId = commandIdRefusal(request.commandId);
+    if (refusedId !== undefined) return { status: "refused", reason: refusedId };
+    if (this.#ownership.isErasing(request.projectId))
+      return { status: "refused", reason: "erasing" };
+    const projection = this.#store.projection;
+    const definitionId = projection.definitionIdByName(request.projectId, request.name);
+    if (definitionId === undefined) return { status: "refused", reason: "not-found" };
+    const receiptId = scriptedWorkflowReceiptId("command", request.commandId);
+    const valueDigest = scriptedWorkflowDigest(`disable:${definitionId}`);
+    const answerFromReceipt = (): ScriptedWorkflowDisableOutcome | undefined => {
+      const receipt = projection.receipt(receiptId)?.payload;
+      if (receipt === undefined) return undefined;
+      if (
+        receipt.kind !== "disable" ||
+        !isSamePrincipal(receipt.principal, request.principal) ||
+        receipt.valueDigest !== valueDigest
+      ) {
+        return { status: "refused", reason: "command-id-reused" };
+      }
+      if (!request.admit()) return { status: "refused", reason: "unauthorized" };
+      const epoch = projection.definition(definitionId)?.epoch;
+      return epoch === undefined
+        ? { status: "refused", reason: "not-found" }
+        : { status: "disabled", epoch, repeated: true };
+    };
+    const first = answerFromReceipt();
+    if (first !== undefined) return first;
+    const definition = projection.definition(definitionId);
+    const enabled = definition?.enabled;
+    if (definition === undefined || enabled === undefined) {
+      return { status: "refused", reason: "not-found" };
+    }
+    if (!definition.active) return { status: "refused", reason: "not-enabled" };
+    if (!request.admit()) return { status: "refused", reason: "unauthorized" };
+    const epoch = definition.epoch + 1;
+    try {
+      this.#store.transaction(() => {
+        const version = this.#store.append(
+          SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+          definitionId,
+          definition.version,
+          [
+            {
+              eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.definitionDisabled,
+              payload: { definitionId, authorizationEpoch: epoch },
+            },
+          ],
+          principalActor(request.principal),
+        );
+        this.#store.appendReceipt(
+          receiptId,
+          {
+            scope: "command",
+            id: request.commandId,
+            kind: "disable",
+            principal: request.principal,
+            target: { kind: "definition", definitionId: enabled.definitionId },
+            valueDigest,
+            projectId: enabled.projectId,
+            definitionId: enabled.definitionId,
+            outcome: {
+              aggregateType: SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+              aggregateId: definitionId,
+              aggregateVersion: version,
+            },
+          },
+          principalActor(request.principal),
+        );
+      });
+    } catch (error) {
+      if (!isRace(error)) throw error;
+      this.#store.reload(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definitionId);
+      this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+      return answerFromReceipt() ?? { status: "refused", reason: "conflict" };
+    }
+    return { status: "disabled", epoch, repeated: false };
+  }
+
+  // -------------------------------------------------------------------------
+  // Reading the file
+
+  #stateOf(projectId: string, name: string, digest: string): ScriptedWorkflowDefinitionState {
+    const definitionId = this.#store.projection.definitionIdByName(projectId, name);
+    const definition =
+      definitionId === undefined ? undefined : this.#store.projection.definition(definitionId);
+    if (definition?.enabled === undefined) return "needs-review";
+    if (!definition.active) return "disabled";
+    return definition.enabled.sourceDigest === digest ? "enabled" : "changed-since-review";
+  }
+
+  /**
+   * The folder must canonicalize to the canonical Project root plus
+   * `.octant/workflows`, with no symbolic link on the way: a link would let a
+   * Project's files name a folder outside it.
+   */
+  async #folder(projectId: string): Promise<FolderRead> {
+    const root = this.#options.projectRoot(projectId);
+    if (root === undefined || !isAbsolutePosixPath(root)) return { status: "project-unavailable" };
+    let canonicalRoot: string;
+    try {
+      canonicalRoot = await this.#files.realpath(root);
+      if (!(await this.#files.stat(canonicalRoot)).isDirectory) {
+        return { status: "project-unavailable" };
+      }
+    } catch {
+      return { status: "project-unavailable" };
+    }
+    // A filesystem-root binding would classify every path as contained.
+    if (classifyPathContainment(canonicalRoot, canonicalRoot) === "escapes-root") {
+      return { status: "project-unavailable" };
+    }
+    let path = canonicalRoot;
+    for (const segment of WORKFLOWS_FOLDER.split("/")) {
+      path = joinCodePath(path, segment);
+      let stat: CodeDirectoryStat;
+      try {
+        stat = await this.#files.lstat(path);
+      } catch (error) {
+        return { status: isMissing(error) ? "no-folder" : "folder-unreadable" };
+      }
+      if (stat.isSymbolicLink) return { status: "folder-link" };
+      if (!stat.isDirectory) return { status: "no-folder" };
+    }
+    try {
+      if ((await this.#files.realpath(path)) !== path) return { status: "folder-link" };
+    } catch {
+      return { status: "folder-unreadable" };
+    }
+    return { status: "folder", path };
+  }
+
+  async #readByName(projectId: string, name: string): Promise<FileRead> {
+    const folder = await this.#folder(projectId);
+    if (folder.status !== "folder") return { status: folder.status };
+    return this.#readFile(folder.path, name);
+  }
+
+  /**
+   * One handle decides everything: opened without following a link, it must be
+   * the regular file the path named a moment ago (device and inode), within
+   * the source bound, and read to exactly the size it reported.
+   */
+  async #readFile(folder: string, name: string): Promise<FileRead> {
+    const path = joinCodePath(folder, `${name}.ts`);
+    let named: CodeDirectoryStat;
+    try {
+      named = await this.#files.lstat(path);
+    } catch (error) {
+      return { status: isMissing(error) ? "file-missing" : "file-unreadable" };
+    }
+    if (named.isSymbolicLink) return { status: "file-link" };
+    if (!named.isFile) return { status: "file-unreadable" };
+    if (named.size > MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES) return { status: "file-too-large" };
+    let file: Awaited<ReturnType<ScriptedWorkflowFilePort["openFile"]>>;
+    try {
+      file = await this.#files.openFile(path);
+    } catch {
+      // A link swapped in after the check is refused by the open itself.
+      return { status: "file-unreadable" };
+    }
+    try {
+      const opened = await file.stat();
+      if (!opened.isFile) return { status: "file-unreadable" };
+      if (opened.device !== named.device || opened.inode !== named.inode) {
+        return { status: "file-unreadable" };
+      }
+      if (opened.size > MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES) return { status: "file-too-large" };
+      const bytes = await file.read(opened.size + 1);
+      if (bytes.byteLength !== opened.size) return { status: "file-unreadable" };
+      const text = utf8.decode(bytes);
+      return { status: "read", text, digest: scriptedWorkflowDigest(text), bytes: opened.size };
+    } catch {
+      return { status: "file-unreadable" };
+    } finally {
+      await file.close().catch(() => undefined);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Describe
+
+  /** Why a describe cannot start now, or undefined. */
+  #describeGate(): DescribeRefusal | undefined {
+    if (!this.#options.switchedOn()) return "workflows-off";
+    if (!this.#options.platformSupported()) return "unsupported-platform";
+    return undefined;
+  }
+
+  /**
+   * The file, redacted, and its declaration. `required` refuses when a worker
+   * cannot start; `when-possible` shows a declaration described before and
+   * otherwise says it is unavailable, starting no worker.
+   */
+  async #prepare(
+    projectId: string,
+    name: string,
+    mode: { readonly describe: "required" | "when-possible" },
+  ): Promise<Prepared> {
+    const read = await this.#readByName(projectId, name);
+    if (read.status !== "read") return { status: read.status };
+    const redaction = redactScriptedWorkflowSource(read.text);
+    const file = { digest: read.digest, bytes: read.bytes };
+    const gate = this.#describeGate();
+    if (gate !== undefined) {
+      // A read may show what was described before; a command never acts on it.
+      const known = mode.describe === "required" ? undefined : this.#described.get(read.digest);
+      return {
+        status: "prepared",
+        file,
+        source: redaction.source,
+        redactionChanged: redaction.changed,
+        declaration:
+          known === undefined
+            ? { status: "unavailable", reason: gate }
+            : { status: "described", declaration: known.declaration, digest: known.digest },
+      };
+    }
+    const described = await this.#describeSerialized(redaction.source);
+    let declaration: ScriptedWorkflowDeclarationRead;
+    if (described.status === "refused" || described.status === "gated") {
+      declaration = { status: "unavailable", reason: described.reason };
+    } else if (described.status === "invalid") {
+      declaration = { status: "invalid", message: described.message };
+    } else {
+      const canonical = canonicalizeScriptedWorkflowJson(described.declaration);
+      if (canonical.status !== "canonical") {
+        declaration = {
+          status: "invalid",
+          message: `The declaration holds ${canonical.reason} at ${canonical.path}.`,
+        };
+      } else {
+        declaration = {
+          status: "described",
+          declaration: described.declaration,
+          digest: scriptedWorkflowDigest(canonical.text),
+        };
+        this.#remember(read.digest, declaration);
+      }
+    }
+    return {
+      status: "prepared",
+      file,
+      source: redaction.source,
+      redactionChanged: redaction.changed,
+      declaration,
+    };
+  }
+
+  #remember(
+    sourceDigest: string,
+    declaration: Extract<ScriptedWorkflowDeclarationRead, { status: "described" }>,
+  ): void {
+    // A bounded memory: the newest descriptions only.
+    if (this.#described.size >= 64) {
+      const oldest = this.#described.keys().next().value;
+      if (oldest !== undefined) this.#described.delete(oldest);
+    }
+    this.#described.set(sourceDigest, {
+      declaration: declaration.declaration,
+      digest: declaration.digest,
+    });
+  }
+
+  /**
+   * Describes run one after another. The switch and platform are read again
+   * when a queued describe's turn comes, so a describe waiting while the
+   * person switches Workflows off never starts a worker.
+   */
+  #describeSerialized(
+    source: string,
+  ): Promise<
+    ScriptedWorkflowDescription | { readonly status: "gated"; readonly reason: DescribeRefusal }
+  > {
+    const turn = this.#describing.then(async () => {
+      const gate = this.#describeGate();
+      if (gate !== undefined) return { status: "gated" as const, reason: gate };
+      try {
+        return await this.#options.describe(source, `describe-${this.#options.uuid()}`);
+      } catch {
+        return { status: "invalid" as const, message: "The worker could not describe the file." };
+      }
+    });
+    this.#describing = turn.catch(() => undefined);
+    return turn;
+  }
+
+  // -------------------------------------------------------------------------
+  // The payload
+
+  #readFacts(
+    projectId: string,
+    principal: ScriptedWorkflowPrincipal,
+    choices: ScriptedWorkflowEnableChoices,
+  ): ScriptedWorkflowFactsRead {
+    if (!SCRIPTED_WORKFLOW_LEVELS.includes(choices.level)) {
+      return { status: "unreadable", source: "the chosen level" };
+    }
+    const read = readScriptedWorkflowAuthorityFacts(this.#options.facts, {
+      projectId,
+      principal,
+      level: choices.level,
+      snapshot: choices,
+    });
+    if (read.status !== "read") return { status: "unreadable", source: read.source };
+    const factsDigest = scriptedWorkflowFactsDigest(read.facts);
+    return factsDigest === undefined
+      ? { status: "unreadable", source: "facts that are not JSON data" }
+      : { status: "read", facts: read.facts, factsDigest };
+  }
+
+  /** A choice for each declared model key and no other, at a level that exists. */
+  #checkChoices(declaration: unknown, choices: ScriptedWorkflowEnableChoices): string | undefined {
+    if (!SCRIPTED_WORKFLOW_LEVELS.includes(choices.level)) return "That level does not exist.";
+    const declared =
+      isRecord(declaration) && isRecord(declaration.models) ? Object.keys(declaration.models) : [];
+    const chosen = Object.keys(choices.models);
+    const missing = declared.filter((key) => !chosen.includes(key));
+    const extra = chosen.filter((key) => !declared.includes(key));
+    if (missing.length > 0) return `No choice for the model ${missing.join(", ")}.`;
+    if (extra.length > 0) return `The workflow declares no model ${extra.join(", ")}.`;
+    return undefined;
+  }
+
+  /**
+   * The full payload the event would hold, decoded as the journal decodes it
+   * and measured against its bounds. A part that is too large is named.
+   */
+  #assemble(input: {
+    readonly projectId: string;
+    readonly name: string;
+    readonly definitionId: string;
+    readonly revisionId: string;
+    readonly source: string;
+    readonly sourceDigest: string;
+    readonly declaration: Extract<ScriptedWorkflowDeclarationRead, { status: "described" }>;
+    readonly choices: ScriptedWorkflowEnableChoices;
+    readonly facts: Extract<ScriptedWorkflowFactsRead, { status: "read" }>;
+    readonly epoch: number;
+    readonly principal: ScriptedWorkflowPrincipal;
+  }):
+    | {
+        readonly status: "assembled";
+        readonly payload: ScriptedWorkflowDefinitionEnabled;
+        readonly eventBytes: number;
+      }
+    | {
+        readonly status: "refused";
+        readonly refusal: {
+          readonly reason: "too-large" | "invalid" | "secret-in-control-value";
+          readonly part?: PayloadPart;
+          readonly message?: string;
+        };
+      } {
+    const snapshot = {
+      level: input.choices.level,
+      defaultModel: input.choices.defaultModel,
+      models: input.choices.models,
+      facts: { ...input.facts.facts },
+    };
+    const tooLarge = (part: PayloadPart) => ({
+      status: "refused" as const,
+      refusal: { reason: "too-large" as const, part },
+    });
+    if (scriptedWorkflowJsonBytes(input.source) > MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES) {
+      return tooLarge("source");
+    }
+    if (
+      scriptedWorkflowJsonBytes(input.declaration.declaration) >
+      MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES
+    ) {
+      return tooLarge("declaration");
+    }
+    if (scriptedWorkflowJsonBytes(snapshot) > MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES) {
+      return tooLarge("snapshot");
+    }
+    const approvalDigest = digestOfJson({
+      sourceDigest: input.sourceDigest,
+      declarationDigest: input.declaration.digest,
+      snapshot,
+    });
+    const payload = {
+      definitionId: input.definitionId,
+      projectId: input.projectId,
+      name: input.name,
+      revisionId: input.revisionId,
+      sourceDigest: input.sourceDigest,
+      source: input.source,
+      declaration: input.declaration.declaration,
+      declarationDigest: input.declaration.digest,
+      snapshot,
+      factsDigest: input.facts.factsDigest,
+      approvalDigest,
+      authorizationEpoch: input.epoch,
+      principal: input.principal,
+    };
+    let decoded: ScriptedWorkflowDefinitionEnabled;
+    try {
+      decoded = decodeScriptedWorkflowDefinitionEnabled(payload);
+    } catch (error) {
+      return {
+        status: "refused",
+        refusal: {
+          reason: "invalid",
+          message: error instanceof Error ? error.message.slice(0, 512) : "The payload is invalid.",
+        },
+      };
+    }
+    try {
+      requireScriptedWorkflowPayloadWithoutSecrets(decoded);
+    } catch {
+      return {
+        status: "refused",
+        refusal: { reason: "secret-in-control-value" },
+      };
+    }
+    const eventBytes = scriptedWorkflowJsonBytes(decoded);
+    if (eventBytes > MAX_SCRIPTED_WORKFLOW_EVENT_BYTES) return tooLarge("event");
+    return { status: "assembled", payload: decoded, eventBytes };
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+function refused(
+  reason: ScriptedWorkflowEnableRefusal,
+  detail: Omit<
+    Extract<ScriptedWorkflowEnableOutcome, { status: "refused" }>,
+    "status" | "reason"
+  > = {},
+): ScriptedWorkflowEnableOutcome {
+  return { status: "refused", reason, ...detail };
+}
+
+function commandIdRefusal(
+  commandId: string,
+): "invalid-command-id" | "secret-in-control-value" | undefined {
+  if (
+    commandId.length === 0 ||
+    new TextEncoder().encode(commandId).byteLength > MAX_SCRIPTED_WORKFLOW_KEY_BYTES
+  ) {
+    return "invalid-command-id";
+  }
+  // Before the receipt's id is derived from it.
+  return scriptedWorkflowTextHoldsSecret(commandId) ? "secret-in-control-value" : undefined;
+}
+
+/** What an Enable asked for, so a repeat with other content is told from a retry. */
+function enableValueDigest(request: ScriptedWorkflowEnableRequest): string {
+  return digestOfJson({
+    kind: "enable",
+    projectId: request.projectId,
+    name: request.name,
+    sourceDigest: request.sourceDigest,
+    declarationDigest: request.declarationDigest,
+    factsDigest: request.factsDigest,
+    choices: request.choices,
+  });
+}
+
+function digestOfJson(value: unknown): string {
+  const canonical = canonicalizeScriptedWorkflowJson(value);
+  return scriptedWorkflowDigest(canonical.status === "canonical" ? canonical.text : "");
+}
+
+function isRace(error: unknown): boolean {
+  return error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity;
+}
+
+function isMissing(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  return error.code === "ENOENT" || error.code === "ENOTDIR";
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

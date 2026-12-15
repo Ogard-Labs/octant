@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { lexScriptedWorkflowSource, sourceSecretFindings } from "./scriptedWorkflowSourcePolicy";
+import {
+  countScriptedWorkflowCallSites,
+  lexScriptedWorkflowSource,
+  sourceSecretFindings,
+} from "./scriptedWorkflowSourcePolicy";
 
 const KEY = `sk-${"AbCdEfGh12345678".repeat(2)}`;
 const GITHUB = `ghp_${"AbCdEfGhIjKlMnOpQrSt0123456789"}`;
@@ -112,5 +116,18 @@ describe("lexing workflow source", () => {
     expect(tokens(`'abc ${KEY}`)).toEqual([["string", `'abc ${KEY}`]]);
     expect(kinds(`/* open ${KEY}`)).toContain("key-prefix");
     expect(kinds("/* open token: abc")).toEqual(["comment-secret"]);
+  });
+});
+
+describe("the static call-site counts", () => {
+  it("counts calls in code and ignores comments and strings", () => {
+    const text = [
+      'const a = await w.agent("x");',
+      "const b = await w.wait.try(signal);",
+      '// w.ask("not a call")',
+      'const c = "w.start(1)"; const d = w.start(child);',
+      "const e = { agent: 1 };",
+    ].join("\n");
+    expect(countScriptedWorkflowCallSites(text)).toEqual({ agent: 1, ask: 0, wait: 1, start: 1 });
   });
 });

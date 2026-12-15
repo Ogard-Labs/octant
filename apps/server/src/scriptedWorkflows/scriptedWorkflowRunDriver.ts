@@ -380,7 +380,7 @@ function addMs(at: string, ms: number): UtcTimestamp {
   return new Date(Date.parse(at) + ms).toISOString() as UtcTimestamp;
 }
 
-function principalActor(principal: ScriptedWorkflowPrincipal): EventActor {
+export function principalActor(principal: ScriptedWorkflowPrincipal): EventActor {
   if (principal.kind === "remote-device") {
     return decodeEventActor({
       kind: "remote-device",
@@ -3082,7 +3082,10 @@ function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
-function isSamePrincipal(a: ScriptedWorkflowPrincipal, b: ScriptedWorkflowPrincipal): boolean {
+export function isSamePrincipal(
+  a: ScriptedWorkflowPrincipal,
+  b: ScriptedWorkflowPrincipal,
+): boolean {
   if (a.kind !== b.kind) return false;
   return (
     a.kind === "local-user" ||
