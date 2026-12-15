@@ -205,12 +205,13 @@ flowchart LR
   through plus a fingerprint of the exact server build (a hash of every chunk of
   the bundled server, which inlines `effect`, the only dependency that runs
   the journal's schemas; when an `effect` also resolves beside the bundle, as
-  in a repository checkout, its version is added), the registry's event names
-  and versions, and the schema head. A source run (no bundle) or an unreadable
-  build has no identity: it neither reads nor writes a watermark and scans
-  everything. Packaged builds from 2026-11-22, when `effect` was first
-  bundled, until 2026-12-15 required an `effect` beside the bundle, found none,
-  and so had no identity: every packaged start scanned the whole journal. A start that migrated scans everything too, and records the
+  in a repository checkout or the headless package, its version is added), the
+  registry's event names and versions, and the schema head. A source run (no
+  bundle) or an unreadable build has no identity: it neither reads nor writes
+  a watermark and scans everything. Desktop packages built from 2026-11-22,
+  when `effect` was first bundled, required an `effect` beside the bundle,
+  found none (the desktop app ships it only inside the bundle), and so had no
+  identity: every desktop start scanned the whole journal. A start that migrated scans everything too, and records the
   watermark once that scan has proved the journal, under a fingerprint taken
   after its migrations (maintainer decision, 2026-12-13): the start after an
   update that migrated used to pay a second full scan. The first start of

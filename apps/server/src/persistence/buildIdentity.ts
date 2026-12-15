@@ -14,13 +14,13 @@ import { fileURLToPath } from "node:url";
  * live in chunks other than the one that runs this code). The remaining
  * externals open files, run processes or parse skill metadata; none defines or
  * runs those schemas. So the identity is the bytes of every chunk in the bundle
- * folder. When `effect` also resolves beside the bundle (a repository checkout,
- * or a build that leaves it external again), its version is added, so an
- * external `effect` that changes without the chunks still changes the identity.
- * A packaged app ships no `effect` beside the bundle, and requiring one gave
- * every packaged build no identity: on 2026-12-15 a packaged start skipped the
- * watermark and never kept a Work turn snapshot. A source run (bun, tsx,
- * vitest) has no identity.
+ * folder. When an `effect` also resolves beside the bundle (a repository
+ * checkout, the headless package, which ships one for its CLI, or a build that
+ * leaves it external again), its version is added, so an external `effect` that
+ * changes without the chunks still changes the identity. The desktop app ships
+ * no `effect` beside the bundle, and requiring one left it with no identity: on
+ * 2026-12-15 a packaged desktop start skipped the watermark and never kept a
+ * Work turn snapshot. A source run (bun, tsx, vitest) has no identity.
  */
 export type BuildIdentity = () => string | undefined;
 
