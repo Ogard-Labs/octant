@@ -18,6 +18,7 @@ import {
   SCRIPTED_WORKFLOW_RECEIVER_ANSWERS,
   SCRIPTED_WORKFLOW_REFUSAL_ACTIONS,
   canonicalizeScriptedWorkflowJson,
+  answerScriptedWorkflowCall,
   checkScriptedWorkflowNewCall,
   classifyScriptedWorkflowClaim,
   compareScriptedWorkflowLevels,
@@ -734,6 +735,29 @@ describe("scripted workflow policy", () => {
           reason: "Parent cancelled.",
         }),
       ).toEqual({ ok: true, value: { outcome: "cancelled", reason: "Parent cancelled." } });
+    });
+
+    it("answers a replayed start with the child's own end", () => {
+      const events = history(started, stepOf("start", "call"), settled({ outcome: "done" }));
+      const run = fold(events);
+      const call = {
+        seq: 1,
+        kind: "start",
+        form: "call",
+        name: "the-step",
+        argsDigest: DIGEST,
+      } as const;
+      expect(
+        answerScriptedWorkflowCall(run, call, 1, {
+          runId: RUN_ID,
+          outcome: "completed",
+          value: { n: 2 },
+        } as Parameters<typeof answerScriptedWorkflowCall>[3]),
+      ).toEqual({
+        answer: "recorded",
+        seq: 1,
+        result: { outcome: "completed", value: { n: 2 } },
+      });
     });
 
     it("a wait on a permanently erased ref offers Cancel only", () => {

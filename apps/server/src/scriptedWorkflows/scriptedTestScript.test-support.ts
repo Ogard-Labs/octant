@@ -35,6 +35,7 @@ import {
 } from "./scriptedWorkflowOwnership";
 import type { ScriptedWorkflowActivations } from "./scriptedWorkflowActivations";
 import type { ScriptedWorkflowSettings } from "./scriptedWorkflowSettings";
+import type { ScriptedWorkflowChildFileRead } from "./scriptedWorkflowChildRun";
 import {
   ScriptedWorkflowRunDriver,
   scriptedWorkflowDigest,
@@ -506,6 +507,8 @@ export class ScriptedTestHarness {
   readonly receiver: FakeReceiver;
   readonly #directory: string;
   readonly #path: string;
+  /** What a child's file reads as, by workflow name; unset, it is the enabled revision's own digest. */
+  readonly files = new Map<string, ScriptedWorkflowChildFileRead>();
   readonly #workers:
     | ((store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations)
     | undefined;
@@ -575,6 +578,24 @@ export class ScriptedTestHarness {
         factsDigest: DIGEST,
         approvalDigest: DIGEST,
       }),
+      childApproval: (request) => ({
+        status: "approved",
+        snapshot: snapshotFor(request.level),
+        factsDigest: DIGEST,
+        approvalDigest: DIGEST,
+      }),
+      childFile: async (projectId, name) => {
+        const set = this.files.get(name);
+        if (set !== undefined) return set;
+        const definitionId = store.projection.definitionIdByName(projectId, name);
+        const digest =
+          definitionId === undefined
+            ? undefined
+            : store.projection.definition(definitionId)?.enabled?.sourceDigest;
+        return digest === undefined
+          ? { status: "file-missing" as const }
+          : { status: "read" as const, digest };
+      },
     });
     workers?.attach(driver);
     return {
@@ -865,6 +886,15 @@ export class ScriptedTestScript {
     form: ScriptedWorkflowCallForm = "call",
   ) {
     return this.call({ kind: "agent", name, args: options, form });
+  }
+
+  start(
+    name: string,
+    workflow: string,
+    input: unknown = {},
+    form: ScriptedWorkflowCallForm = "call",
+  ) {
+    return this.call({ kind: "start", name, args: { workflow, input }, form });
   }
 
   sleep(name: string, duration: string) {

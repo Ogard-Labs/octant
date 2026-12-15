@@ -1219,6 +1219,8 @@ export function answerScriptedWorkflowCall(
   run: ScriptedWorkflowFoldedRun,
   call: ScriptedWorkflowCall,
   expectedSeq: number,
+  /** A `start` step's child's own end, read by the caller from the child's journal. */
+  childEnded?: ScriptedWorkflowRunEnded,
 ): ScriptedWorkflowCallAnswer {
   if (call.seq !== expectedSeq) return { answer: "out-of-order", seq: call.seq };
   const step = run.steps[call.seq - 1];
@@ -1233,7 +1235,11 @@ export function answerScriptedWorkflowCall(
   }
   const attempt = step.attempts.at(-1);
   if (attempt?.settled !== undefined) {
-    return { answer: "recorded", seq: call.seq, result: scriptedWorkflowRecordedResult(run, step) };
+    return {
+      answer: "recorded",
+      seq: call.seq,
+      result: scriptedWorkflowRecordedResult(run, step, childEnded),
+    };
   }
   if (step.kind === "step") {
     return { answer: "run-callback", seq: call.seq, attempt: attempt?.attempt ?? 1 };

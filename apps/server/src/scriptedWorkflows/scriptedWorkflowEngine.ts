@@ -36,6 +36,7 @@ import {
   createScriptedWorkflowLiveFacts,
   type ScriptedWorkflowAuthorityFactSources,
 } from "./scriptedWorkflowAuthorityFacts";
+import { scriptedWorkflowChildFileRead } from "./scriptedWorkflowChildRun";
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
@@ -54,7 +55,11 @@ import {
   readScriptedWorkflowSettings,
   type ScriptedWorkflowSettings,
 } from "./scriptedWorkflowSettings";
-import { createScriptedWorkflowApproval, ScriptedWorkflowService } from "./scriptedWorkflowService";
+import {
+  createScriptedWorkflowApproval,
+  createScriptedWorkflowChildApproval,
+  ScriptedWorkflowService,
+} from "./scriptedWorkflowService";
 import {
   resolveScriptedWorkflowRuntime,
   ScriptedWorkflowWorkerLauncher,
@@ -375,24 +380,6 @@ export function createScriptedWorkflowEngine(
     log,
   });
 
-  const running = new ScriptedWorkflowRunDriver({
-    store,
-    ownership,
-    policy,
-    launch,
-    activations,
-    uuid: randomUUID,
-    approval: createScriptedWorkflowApproval({
-      sources,
-      store,
-      providerRefusesUnattended,
-      platformSupported,
-    }),
-    recovered: wakes.arm,
-  });
-  driver = running;
-  activations.attach(running);
-
   // Aborted at host stop: describes are not runs, so `stopAll` does not reach them.
   const describes = new AbortController();
   const definitions = new ScriptedWorkflowDefinitions({
@@ -417,6 +404,32 @@ export function createScriptedWorkflowEngine(
     providerRefusesUnattended,
     uuid: randomUUID,
   });
+  const running = new ScriptedWorkflowRunDriver({
+    store,
+    ownership,
+    policy,
+    launch,
+    activations,
+    uuid: randomUUID,
+    approval: createScriptedWorkflowApproval({
+      sources,
+      store,
+      providerRefusesUnattended,
+      platformSupported,
+    }),
+    childApproval: createScriptedWorkflowChildApproval({
+      sources,
+      store,
+      providerRefusesUnattended,
+      platformSupported,
+    }),
+    childFile: (projectId, workflow) =>
+      definitions.currentDigest(projectId, workflow).then(scriptedWorkflowChildFileRead),
+    recovered: wakes.arm,
+  });
+  driver = running;
+  activations.attach(running);
+
   const service = new ScriptedWorkflowService({
     store,
     driver: running,

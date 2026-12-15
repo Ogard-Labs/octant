@@ -3,7 +3,7 @@
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
 A Workflow is a script that the host drives step by step: agent turns, plain
-steps, sleeps, questions and waits (child Workflows are designed, not built).
+steps, sleeps, questions, waits and child Workflows.
 Every step is journaled, so a restart continues where the run stopped, and a run
 spends model tokens only in agent steps. A Workflow differs from a
 [Playbook](coordinator-threads.md#playbooks): a Playbook is a saved plan that a
@@ -21,7 +21,7 @@ The host constructs the engine at start-up (see
 [Production wiring](#production-wiring)), inert while the switch is off, and the
 switch itself is a field of the shell settings. Not built: the Settings page's
 Workflows section and its Experimental row, the page that lists and starts runs,
-the `octant_workflows` agent tool, child Workflows, and the steps and routes
+the `octant_workflows` agent tool, and the steps and routes
 marked "not built yet" below. This document owns the engine and grows as those parts land. A rule
 marked "not built yet" is the design for that part.
 
@@ -92,7 +92,9 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   and then `step-settled` ([Questions](#questions)). A `wait` journals
   `step-requested` with its deadline, when it has a `timeout`, and for a thread
   wait the baseline it armed with, and then `step-settled`
-  ([Waits](#waits)). `start` steps are not built yet.
+  ([Waits](#waits)). A `start` step journals `step-requested` with the child's
+  Workflow and input, and `step-settled` in the transaction that ends the child
+  ([Child runs](#child-runs)).
 - **The journal holds the full request.** The host canonicalizes a new call's
   arguments (keys sorted, UTF-8), computes `argsDigest`, redacts the request and
   journals `step-requested` with the whole redacted request (see
@@ -368,7 +370,7 @@ answer or journal.
 
 An agent claim reserves one turn of the run tree's agent-turn count when it is
 claimed. A `launch-unsent`, and a turn refused before its provider request, give
-the turn back. A child claim would reserve none (child steps are not built yet).
+the turn back. A child claim reserves none.
 At the limit the run pauses as `limit` before or after a slot exists.
 
 ## The refusal map
@@ -602,8 +604,12 @@ evidence appends nothing unless it finds proof.
 | Any state              | A drain obligation of an earlier attempt or a settled step            | Observe it, interrupt by identity, record its evidence and end. The settled step does not change.                                           |
 | Scheduled continue     | Due                                                                   | Append `continued` with cause `usage-reset`, if the pause is still current and the continuation is not superseded.                          |
 
-An open `start` step has no recovery row yet. This host journals none, and a run
-that somehow holds one is left to its cancel.
+An open `start` step recovers in two rows:
+
+| Folded state | Condition | Action                                                                                                                                                           |
+| ------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open `start` | No claim  | Claim the child ([Child runs](#child-runs)).                                                                                                                     |
+| Open `start` | Claimed   | Drive the existing child and never claim again; the parent step settles in the child's `run-ended` transaction. A child that already ended settles the step now. |
 
 - **Holds are re-taken at start.** The output store is process-local. At host
   start, before any submission is admitted, the driver holds again the expectation
@@ -742,8 +748,9 @@ services (`scriptedWorkflowHost.ts`).
     not built yet.
   - A Resume now that a person or an older client sends anyway is an ordinary turn,
     and supersedes the workflow's continuation by the predecessor rule.
-- **Outside content** is not built yet: output is admitted with no outside-content
-  mark.
+- **Outside content** is built only for child runs: a marked parent's child starts
+  `inherited`, and a child's result marks its parent as `child-result`. The other
+  marks are not built yet: other output is admitted with no outside-content mark.
 
 ## Pauses, buttons and commands
 
@@ -809,6 +816,40 @@ the state lifts.
 - **Worker failures** pause the run only while the script runs. Open host-driven
   steps go on without a worker, and an activation starts when they settle.
 
+## Child runs
+
+`w.start(workflow, input)` runs another enabled Workflow of the same Project as a
+child run and returns its outcome. The child is an ordinary run with its own
+journal, and the parent's step settles from the child's `run-ended`.
+
+- **Level.** A child runs at the lower of its reviewed level and the parent's run
+  level. When that is below its reviewed level, the child's `run-started` carries
+  an `attenuated` approval (snapshot and facts digest), stored apart from the
+  reviewed maximum. The fence and the authority check hold against the attenuated
+  approval, and a reauthorize keeps the attenuated level.
+- **Chain.** A Workflow already among the ancestors is refused as `cycle`, and a
+  chain deeper than 16 as `depth`. Children take no queue slot, reserve no agent
+  turn and share the run tree's agent-turn count.
+- **Claim.** One transaction appends the parent's `launch-claimed`, the child's
+  `run-started` and the child's `run-admitted`. The child's id derives from the
+  parent run, step and attempt, so a replay finds the same child. The child's
+  `run-started` records `origin: "parent"`, the parent's run, step and attempt,
+  the root and the ancestors.
+- **Before the claim** the host checks that the child's file still has the
+  reviewed digest, and refuses as `changed-since-review`, `file-missing` or
+  `file-unreadable`. It also refuses as `not-enabled` and as `authority` when an
+  attenuated approval cannot be made.
+- **Refusal.** A refused start fails the step as `failed` with a reason that
+  begins with the cause and a colon. The plain form pauses the run `step-failed`;
+  `.try` returns `{ ok: false, outcome: "failed", reason }`.
+- **Revocation.** Disabling a parent revokes its children: a run is Revoked when
+  its own epoch or any ancestor's differs from its definition's. Reauthorizing the
+  parent lifts it.
+- **Cancel.** A parent's cancel reaches live children as `cancel-requested` with
+  cause `parent`, and the fence refuses their sends at once.
+- **Erasure.** The erasure scope follows `parentRunId`, so purging the owner or the
+  Project removes the child runs with the parent.
+
 ## Cancel and the winner table
 
 Cancel works in six steps:
@@ -825,8 +866,9 @@ Cancel works in six steps:
 4. Wait for in-flight sends and creations to answer, record their evidence, and
    interrupt any turn they report accepted. Repeat until nothing changes.
 5. Settle open steps `cancelled`: a callback's step, an agent step once its turns
-   have ended, a question, a sleep, a wait. A `start` step is settled the same
-   way once it is built.
+   have ended, a question, a sleep, a wait. A `start` step: the cancel appends
+   `cancel-requested` with cause `parent` on each live child, wakes it, and waits
+   for its end; the step then settles `cancelled` in the child's end transaction.
 6. Append `ended@1`: `cancelled`, or for `run-failed`, `failed` with the recorded
    failure. A crash between steps 1 and 6 still ends the run Failed.
 
@@ -1233,9 +1275,9 @@ activation of one run, then exits.
   active-run limit's live activations plus one describe worker, because the
   definitions service runs describes one at a time, host-wide. The setting is
   therefore an upper bound on workers, not a memory budget: the limit is the
-  most that can be live at once, and most runs hold fewer. Child steps are
-  not built: a parent waiting on one holds no worker, but several children of
-  one parent can run at once, so the count is checked again when they land. The replay benchmark
+  most that can be live at once, and most runs hold fewer. A parent
+  waiting on a child holds no worker, because its activation parks at idle, so a
+  run tree has one live worker at a time. The replay benchmark
   records the worker's peak resident memory: a worker that replayed 1,000 steps
   of 64 KiB values peaked at about 94 MiB on macOS (arm64) and 139 MiB on hosted
   Linux (x64).
@@ -1366,7 +1408,7 @@ order is a protocol break (`worker-failed`).
 - Child runs take no slot and no queue position: a child is admitted in its
   claim's transaction, so a parent never waits for a slot its own child needs.
   `w.start` refuses a Workflow already in its chain of ancestors as `cycle`, and a
-  chain deeper than 16 as `depth`. Child steps are not built yet.
+  chain deeper than 16 as `depth`. See [Child runs](#child-runs).
 - The agent-turn count covers the whole run tree. Agent claims read and reserve
   it, and child claims do not. Unsent claims and turns refused before their
   provider request give a turn back (Turn count, above).

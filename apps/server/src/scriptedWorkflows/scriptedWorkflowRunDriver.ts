@@ -32,6 +32,7 @@ import {
   type ScriptedWorkflowPrincipal,
   type ScriptedWorkflowRefusalReason,
   type ScriptedWorkflowReleasedTurn,
+  type ScriptedWorkflowRunEnded,
   type ScriptedWorkflowRunFailure,
   type ScriptedWorkflowRunFailureKind,
   type ScriptedWorkflowStepSettled,
@@ -50,7 +51,6 @@ import {
   isScriptedWorkflowContinuationPause,
   isScriptedWorkflowDrainObligation,
   isScriptedWorkflowRefIssued,
-  isScriptedWorkflowRevoked,
   judgeScriptedWorkflowFinish,
   judgeScriptedWorkflowIdle,
   judgeScriptedWorkflowThreadWait,
@@ -95,6 +95,17 @@ import type {
   ScriptedWorkflowOwnership,
   ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
+import {
+  planScriptedWorkflowChild,
+  readScriptedWorkflowStartRequest,
+  scriptedWorkflowChildFileRefusal,
+  scriptedWorkflowChildRefusalReason,
+  scriptedWorkflowChildRunId,
+  type ScriptedWorkflowChildApprovalAnswer,
+  type ScriptedWorkflowChildApprovalRequest,
+  type ScriptedWorkflowChildFileRead,
+  type ScriptedWorkflowChildRefusal,
+} from "./scriptedWorkflowChildRun";
 import {
   isValidScriptedWorkflowAnswer,
   normalizeScriptedWorkflowAsk,
@@ -231,6 +242,22 @@ export interface ScriptedWorkflowRunDriverOptions {
     run: ScriptedWorkflowFoldedRun,
     request: { readonly principal: ScriptedWorkflowPrincipal; readonly factsDigest: string },
   ) => ScriptedWorkflowApprovalAnswer | undefined;
+  /**
+   * The approval a child below its reviewed level runs under, read from the
+   * facts at that level in the synchronous section that claims the child.
+   * Absent, such a child is refused: nothing can approve it.
+   */
+  readonly childApproval?: (
+    request: ScriptedWorkflowChildApprovalRequest,
+  ) => ScriptedWorkflowChildApprovalAnswer;
+  /**
+   * A workflow's file as it is on disk now, read before each new child. Absent,
+   * a start has no file to compare with the reviewed digest.
+   */
+  readonly childFile?: (
+    projectId: string,
+    workflow: string,
+  ) => Promise<ScriptedWorkflowChildFileRead>;
   /** How long a purge waits for runs to go quiet before it stops; 10 seconds. */
   readonly quiesceTimeoutMs?: number;
   /**
@@ -289,7 +316,7 @@ const QUIESCE_POLL_MS = 25;
 export interface ScriptedWorkflowRecovery {
   readonly status: ScriptedWorkflowRunStatus | "missing";
   readonly overlay: ScriptedWorkflowOverlay;
-  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`, `answer`, `signal`. */
+  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`, `answer`, `signal`, `child`. */
   readonly waiting: ReadonlyArray<string>;
   readonly wakeAt?: string;
 }
@@ -541,6 +568,8 @@ export class ScriptedWorkflowRunDriver {
   readonly #uuid: () => string;
   readonly #authorizes: (principal: ScriptedWorkflowPrincipal, projectId: string) => boolean;
   readonly #approval: ScriptedWorkflowRunDriverOptions["approval"];
+  readonly #childApproval: ScriptedWorkflowRunDriverOptions["childApproval"];
+  readonly #childFile: ScriptedWorkflowRunDriverOptions["childFile"];
   readonly #queues = new Map<string, Promise<unknown>>();
   readonly #inFlight = new Map<string, Promise<void>>();
   /** When each turn was last asked to stop; a restart forgets it, so the request goes out again. */
@@ -565,6 +594,8 @@ export class ScriptedWorkflowRunDriver {
     this.#uuid = options.uuid;
     this.#authorizes = options.authorizes ?? (() => true);
     this.#approval = options.approval;
+    this.#childApproval = options.childApproval;
+    this.#childFile = options.childFile;
     this.#quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_TIMEOUT_MS;
     this.#recovered = options.recovered;
   }
@@ -589,14 +620,13 @@ export class ScriptedWorkflowRunDriver {
   }
 
   /**
-   * Revoked when the run's epoch is older than its definition's or the
-   * definition is gone; Suspended while Workflows is off. A disabled
-   * definition's run that was reauthorized holds the current epoch and is not
-   * Revoked.
+   * Revoked when the run's epoch, or an ancestor's, is older than its
+   * definition's or the definition is gone; Suspended while Workflows is off.
+   * A disabled definition's run that was reauthorized holds the current epoch
+   * and is not Revoked, and its children go with it.
    */
   overlay(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowOverlay {
-    const definition = this.#store.projection.definition(String(run.started.definitionId));
-    if (isScriptedWorkflowRevoked(run.authorizationEpoch, definition?.epoch)) return "revoked";
+    if (this.#ownership.revoked(run)) return "revoked";
     return this.#policy.switchedOn() ? "none" : "suspended";
   }
 
@@ -1203,9 +1233,23 @@ export class ScriptedWorkflowRunDriver {
         }
         return this.#driveWait(run, wait, overlay, now, waits) ? "again" : result();
       }
-      case "start":
-        // Built in a later change; a run that holds one is left to its cancel.
-        return result();
+      case "start": {
+        // A claimed child is driven by its own recovery; its end settles this step.
+        const child = this.#claimedChildOf(attempt);
+        if (child !== undefined) {
+          const ended = this.#store.readRun(child);
+          if (ended?.ended !== undefined) {
+            // Its end and this settlement commit together, so only a history this host did not write lands here.
+            this.#appendFresh(runId, (fresh) => this.#startSettlement(fresh, ended));
+            return "again";
+          }
+          if (ended !== undefined) this.#wake(child);
+          waits.push({ wait: "child" });
+          return result();
+        }
+        if (overlay !== "none") return result();
+        return (await this.#startChild(run, step.seq, attempt.attempt)) ? "again" : result();
+      }
       case "agent": {
         if (openAttemptWaits > 0) return result();
         // A purge of this step's thread holds the step until its erasure ends:
@@ -2326,6 +2370,291 @@ export class ScriptedWorkflowRunDriver {
   }
 
   // -------------------------------------------------------------------------
+  // Child runs
+
+  /** The child run the attempt's claim names, if it claimed one. */
+  #claimedChildOf(attempt: ScriptedWorkflowFoldedAttempt): string | undefined {
+    const identity = attempt.claims.at(-1)?.identity;
+    return identity?.mode === "child" ? String(identity.childRunId) : undefined;
+  }
+
+  /**
+   * Starts the child an open `start` step asks for. The checks that need a
+   * file read come first, because a claim is one synchronous transaction; the
+   * claim then reads the child's workflow again and refuses to go on if it
+   * changed in between. A child that cannot start fails the step with its
+   * cause named. Returns whether the journal changed.
+   */
+  async #startChild(
+    run: ScriptedWorkflowFoldedRun,
+    seq: number,
+    attemptNo: number,
+  ): Promise<boolean> {
+    const step = run.steps[seq - 1];
+    const request = step === undefined ? undefined : readScriptedWorkflowStartRequest(step.request);
+    if (request === undefined) {
+      this.#failRun(run.runId, {
+        kind: "invalid-arguments",
+        message: "The start step's request cannot be read.",
+        seq,
+      });
+      return true;
+    }
+    const refuse = (cause: ScriptedWorkflowChildRefusal): true => {
+      this.#settle(run.runId, seq, attemptNo, {
+        outcome: "failed",
+        failure: "failed",
+        reason: fitRedactedText(
+          scriptedWorkflowChildRefusalReason(request.workflow, cause),
+          MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+        ),
+      });
+      return true;
+    };
+    const plan = planScriptedWorkflowChild({
+      projection: this.#store.projection,
+      parent: run,
+      workflow: request.workflow,
+    });
+    if (plan.status === "refused") return refuse(plan.cause);
+    if (this.#childFile !== undefined) {
+      const file = await this.#childFile(String(run.started.projectId), request.workflow);
+      const refusal = scriptedWorkflowChildFileRefusal(file, plan.enabled.sourceDigest);
+      if (refusal !== undefined) return refuse(refusal);
+    }
+    const outcome = this.#claimChild(run.runId, seq, attemptNo, request, plan.revisionId);
+    if (outcome.status === "refused") return refuse(outcome.cause);
+    if (outcome.status === "claimed") this.#wake(outcome.childRunId);
+    return outcome.status !== "unchanged";
+  }
+
+  /**
+   * One transaction: the parent's `launch-claimed` naming the child, and the
+   * child's `run-started` and `run-admitted`. A child takes no queue slot and
+   * reserves no agent turn, so nothing here counts against the tree.
+   */
+  #claimChild(
+    runId: string,
+    seq: number,
+    attemptNo: number,
+    request: { readonly workflow: string; readonly input: unknown },
+    checkedRevisionId: string,
+  ):
+    | { readonly status: "claimed"; readonly childRunId: string }
+    | { readonly status: "refused"; readonly cause: ScriptedWorkflowChildRefusal }
+    | { readonly status: "unchanged" | "changed" } {
+    let answer:
+      | { readonly status: "claimed"; readonly childRunId: string }
+      | { readonly status: "refused"; readonly cause: ScriptedWorkflowChildRefusal }
+      | { readonly status: "unchanged" | "changed" } = { status: "unchanged" };
+    try {
+      this.#store.transaction(() => {
+        const run = this.#store.readRun(runId);
+        if (
+          this.#closed ||
+          run === undefined ||
+          scriptedWorkflowRunStatus(run) !== "running" ||
+          this.overlay(run) !== "none" ||
+          this.#ownership.erasingRun(run) ||
+          this.#ownership.refusesStart(String(run.started.projectId))
+        )
+          return;
+        const open = openScriptedWorkflowStep(run);
+        if (
+          open === undefined ||
+          open.step.seq !== seq ||
+          open.attempt.attempt !== attemptNo ||
+          open.attempt.claims.length > 0
+        )
+          return;
+        const plan = planScriptedWorkflowChild({
+          projection: this.#store.projection,
+          parent: run,
+          workflow: request.workflow,
+        });
+        if (plan.status === "refused") {
+          answer = plan;
+          return;
+        }
+        // The file was checked against another revision: look again before claiming.
+        if (plan.revisionId !== checkedRevisionId) {
+          answer = { status: "changed" };
+          return;
+        }
+        const canonical = canonicalizeScriptedWorkflowJson(request.input);
+        if (canonical.status !== "canonical") {
+          answer = { status: "refused", cause: "not-enabled" };
+          return;
+        }
+        let attenuated:
+          | {
+              readonly snapshot: ScriptedWorkflowApprovalSnapshot;
+              readonly factsDigest: string;
+              readonly approvalDigest: string;
+            }
+          | undefined;
+        if (plan.attenuated) {
+          const approved = this.#childApproval?.({
+            parent: run,
+            definitionId: plan.definitionId,
+            revisionId: plan.revisionId,
+            level: plan.level,
+          });
+          if (approved === undefined || approved.status === "refused") {
+            answer = { status: "refused", cause: "authority" };
+            return;
+          }
+          attenuated = approved;
+        }
+        const childRunId = scriptedWorkflowChildRunId(runId, seq, attemptNo);
+        const ref: ScriptedWorkflowClaimRef = {
+          runId,
+          seq,
+          attempt: attemptNo,
+          slot: open.attempt.dueSlot,
+          claim: 1,
+        };
+        this.#store.appendRun(run, [
+          {
+            name: "launch-claimed",
+            payload: {
+              ...claimFields(ref),
+              identity: { mode: "child", childRunId: toRunId(childRunId) },
+            },
+          },
+        ]);
+        this.#store.appendRun({ runId: childRunId, version: 0 }, [
+          {
+            name: "run-started",
+            payload: {
+              projectId: plan.enabled.projectId,
+              definitionId: plan.enabled.definitionId,
+              revisionId: plan.enabled.revisionId,
+              authorizationEpoch: plan.epoch,
+              approvalDigest: attenuated?.approvalDigest ?? plan.enabled.approvalDigest,
+              workflow: plan.enabled.name,
+              runLevel: plan.level,
+              rootRunId: run.started.rootRunId,
+              parentRunId: toRunId(runId),
+              parentSeq: seq,
+              parentAttempt: attemptNo,
+              ancestors: plan.ancestors,
+              origin: "parent",
+              input: request.input,
+              requestDigest: scriptedWorkflowDigest(canonical.text),
+              ...(run.outsideContent ? { outsideContent: "inherited" as const } : {}),
+              ...(attenuated === undefined
+                ? {}
+                : {
+                    attenuated: {
+                      snapshot: attenuated.snapshot,
+                      factsDigest: attenuated.factsDigest,
+                    },
+                  }),
+            },
+          },
+          { name: "run-admitted", payload: {} },
+        ]);
+        answer = { status: "claimed", childRunId };
+      });
+    } catch (error) {
+      if (!isRace(error)) throw error;
+      this.#store.reloadRun(runId);
+      this.#store.reloadRun(scriptedWorkflowChildRunId(runId, seq, attemptNo));
+      return { status: "changed" };
+    }
+    return answer;
+  }
+
+  /**
+   * What ending a child does to its parent: the open `start` step it was
+   * claimed for settles, `cancelled` once the parent asked to stop, and a
+   * marked child marks its parent before the result reaches the script.
+   * Nothing when the parent is no longer waiting for this child.
+   */
+  #startSettlement(
+    parent: ScriptedWorkflowFoldedRun,
+    child: ScriptedWorkflowFoldedRun,
+  ): ReadonlyArray<ScriptedWorkflowRunEventDraft> | undefined {
+    if (parent.ended !== undefined) return undefined;
+    const open = openScriptedWorkflowStep(parent);
+    if (
+      open === undefined ||
+      open.step.kind !== "start" ||
+      open.step.seq !== child.started.parentSeq ||
+      open.attempt.attempt !== child.started.parentAttempt ||
+      this.#claimedChildOf(open.attempt) !== child.runId
+    )
+      return undefined;
+    return [
+      ...(child.outsideContent && !parent.outsideContent
+        ? [{ name: "outside-content" as const, payload: { source: "child-result" as const } }]
+        : []),
+      {
+        name: "step-settled",
+        payload: {
+          seq: open.step.seq,
+          attempt: open.attempt.attempt,
+          outcome: parent.cancel === undefined ? "done" : "cancelled",
+        },
+      },
+    ];
+  }
+
+  /** A start step's child end, for the script's recorded result. */
+  #childEndOf(run: ScriptedWorkflowFoldedRun, seq: number): ScriptedWorkflowRunEnded | undefined {
+    const step = run.steps[seq - 1];
+    if (step?.kind !== "start") return undefined;
+    const attempt = step.attempts.at(-1);
+    const child = attempt === undefined ? undefined : this.#claimedChildOf(attempt);
+    return child === undefined ? undefined : this.#store.readRun(child)?.ended?.payload;
+  }
+
+  /**
+   * Ends a run. Its `run-ended` and, for a child, its parent's settlement of
+   * the `start` step commit together, so a parent never waits on a child that
+   * has ended. Builds from the run as it is now and tries again when it loses
+   * a race. Returns whether the run ended here.
+   */
+  #endRun(
+    runId: string,
+    build: (
+      run: ScriptedWorkflowFoldedRun,
+    ) => ReadonlyArray<ScriptedWorkflowRunEventDraft> | undefined,
+  ): boolean {
+    let parentRunId: string | undefined;
+    let ended = false;
+    for (let tries = 0; tries < 4 && !ended; tries += 1) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) return false;
+      const drafts = build(run);
+      if (drafts === undefined || drafts.length === 0) return false;
+      parentRunId =
+        run.started.parentRunId === undefined ? undefined : String(run.started.parentRunId);
+      const parent = parentRunId === undefined ? undefined : this.#store.readRun(parentRunId);
+      const settlement = parent === undefined ? undefined : this.#startSettlement(parent, run);
+      try {
+        this.#store.transaction(() => {
+          this.#store.appendRun(run, drafts);
+          if (parent !== undefined && settlement !== undefined) {
+            this.#store.appendRun(parent, settlement);
+          }
+        });
+        ended = true;
+      } catch (error) {
+        if (!isRace(error)) throw error;
+        this.#store.reloadRun(runId);
+        if (parentRunId !== undefined) this.#store.reloadRun(parentRunId);
+      }
+    }
+    if (!ended) return false;
+    this.#releaseAll(runId);
+    this.#track(this.admitQueued());
+    if (parentRunId !== undefined) this.#wake(parentRunId);
+    return true;
+  }
+
+  // -------------------------------------------------------------------------
   // Cancel
 
   async #finishCancel(
@@ -2343,10 +2672,25 @@ export class ScriptedWorkflowRunDriver {
       if (observed === "appended") return "again";
       if (observed !== "nothing") waits.push(observed);
     }
+    // A child still running is told to stop, and its end settles this step.
+    const open = openScriptedWorkflowStep(run);
+    const childId = open?.step.kind === "start" ? this.#claimedChildOf(open.attempt) : undefined;
+    const child = childId === undefined ? undefined : this.#store.readRun(childId);
+    if (child !== undefined && child.ended === undefined) {
+      if (child.cancel === undefined) {
+        this.#appendFresh(child.runId, (fresh) =>
+          fresh.cancel !== undefined || fresh.ended !== undefined
+            ? undefined
+            : [{ name: "cancel-requested", payload: { cause: "parent" } }],
+        );
+      }
+      this.#wake(child.runId);
+      waits.push({ wait: "child" });
+    }
     if (waits.length > 0) return waits;
     const cancel = run.cancel;
     if (cancel === undefined) return "again";
-    const appended = this.#appendFresh(run.runId, (fresh) => {
+    const appended = this.#endRun(run.runId, (fresh) => {
       if (fresh.ended !== undefined) return undefined;
       const drafts: ScriptedWorkflowRunEventDraft[] = [];
       const open = openScriptedWorkflowStep(fresh);
@@ -2367,11 +2711,7 @@ export class ScriptedWorkflowRunDriver {
       });
       return drafts;
     });
-    if (appended !== undefined) {
-      this.#releaseAll(run.runId);
-      this.#track(this.admitQueued());
-    }
-    return appended === undefined ? [] : "again";
+    return appended ? "again" : [];
   }
 
   #failRun(runId: string, failure: ScriptedWorkflowRunFailure): void {
@@ -3187,7 +3527,12 @@ export class ScriptedWorkflowRunDriver {
       });
       return this.#answer(state, { type: "stop" });
     }
-    const answer = answerScriptedWorkflowCall(run, call, state.nextSeq);
+    const answer = answerScriptedWorkflowCall(
+      run,
+      call,
+      state.nextSeq,
+      this.#childEndOf(run, call.seq),
+    );
     switch (answer.answer) {
       case "out-of-order":
         return this.#workerBroke(runId, state, "The worker called steps out of order.");
@@ -3312,8 +3657,17 @@ export class ScriptedWorkflowRunDriver {
         }
         break;
       }
-      case "start":
-        return fail("invalid-arguments", `This host does not run ${call.kind} steps yet.`);
+      case "start": {
+        const normalized = readScriptedWorkflowStartRequest(redacted.value);
+        if (normalized === undefined) {
+          return fail(
+            "invalid-arguments",
+            "w.start needs the name of an enabled workflow and a JSON input.",
+          );
+        }
+        request = normalized;
+        break;
+      }
       case "sleep": {
         const duration =
           args !== null &&
@@ -3535,7 +3889,7 @@ export class ScriptedWorkflowRunDriver {
       return this.#answer(state, { type: "stop" });
     }
     this.#stopActivation(runId);
-    const ended = this.#appendFresh(runId, (fresh) =>
+    this.#endRun(runId, (fresh) =>
       fresh.ended !== undefined || fresh.cancel !== undefined || fresh.pause !== undefined
         ? undefined
         : [
@@ -3553,10 +3907,6 @@ export class ScriptedWorkflowRunDriver {
             },
           ],
     );
-    if (ended !== undefined) {
-      this.#releaseAll(runId);
-      this.#track(this.admitQueued());
-    }
     return this.#answer(state, { type: "stop" });
   }
 
@@ -3826,8 +4176,13 @@ function remainingOf(deadline: string | undefined, from: string): number | undef
   return Math.max(0, Date.parse(deadline) - Date.parse(from));
 }
 
+/** Every claim of a launched turn. A child's claim is not a turn: it has no evidence to look up. */
 function allClaims(run: ScriptedWorkflowFoldedRun): ReadonlyArray<ScriptedWorkflowFoldedClaim> {
-  return run.steps.flatMap((step) => step.attempts.flatMap((attempt) => attempt.claims));
+  return run.steps.flatMap((step) =>
+    step.attempts.flatMap((attempt) =>
+      attempt.claims.filter((claim) => claim.identity.mode !== "child"),
+    ),
+  );
 }
 
 function findClaim(

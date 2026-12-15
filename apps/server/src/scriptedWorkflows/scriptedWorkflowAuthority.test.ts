@@ -24,6 +24,7 @@ import {
   scriptedWorkflowThreadLinkId,
 } from "./scriptedWorkflowEventStore";
 import { scriptedWorkflowAgentRunId } from "./scriptedWorkflowRunDriver";
+import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
 import { scriptedWorkflowQuestionRequestId } from "./scriptedWorkflowWait";
 import type { ScriptedWorkflowAgentCaller } from "./scriptedWorkflowService";
 import {
@@ -161,6 +162,30 @@ describe("the live authority facts", () => {
       const other = { ...run, started: { ...run.started, runLevel: level } };
       expect(host.engine.policy.liveFacts(other)).toBe("authority");
     }
+  });
+
+  it("a child below its reviewed level holds against its attenuated approval and never against the reviewed one", async () => {
+    const host = await realHost();
+    const parentDef = host.enable("parent", "auto");
+    host.enable("kid", "full-access");
+    const parentId = await host.startRun(parentDef);
+    host.script(parentId).start("run-kid", "kid", {});
+    await host.settle(parentId);
+    const child = runOf(host, scriptedWorkflowChildRunId(parentId, 1, 1));
+    const reviewed = host.engine.store.projection.revision(
+      String(child.started.revisionId),
+    )?.snapshot;
+    if (reviewed === undefined) throw new Error("the child's revision is not in the journal");
+
+    expect(child.started.runLevel).toBe("auto");
+    expect(reviewed.level).toBe("full-access");
+    expect(host.engine.policy.liveFacts(child)).toBe("hold");
+    // The reviewed approval is for another level, so it never holds for this child.
+    const againstReviewed = {
+      ...child,
+      approved: { revisionId: String(child.started.revisionId), snapshot: reviewed },
+    };
+    expect(host.engine.policy.liveFacts(againstReviewed)).toBe("authority");
   });
 
   it("a snapshot whose facts differ from the facts read now never holds, whatever its digest", async () => {

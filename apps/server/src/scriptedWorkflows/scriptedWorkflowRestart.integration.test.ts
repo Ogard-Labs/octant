@@ -14,6 +14,7 @@ import {
   type FakeTurn,
   type ScriptedTestScript,
 } from "./scriptedTestScript.test-support";
+import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 
 const SECOND = 1_000;
@@ -131,6 +132,18 @@ async function openThreadWait(h: ScriptedTestHarness) {
   });
   await h.settle(runId);
   return { runId, threadId };
+}
+
+/** A run that has called `w.start`, with the host switched off so nothing claims the child yet. */
+async function startedChild(h: ScriptedTestHarness, options: { readonly claimed: boolean }) {
+  const parentDef = h.enable("parent", "auto");
+  h.enable("kid", "auto");
+  const runId = await h.start(parentDef, "start-parent");
+  h.script(runId).start("run-kid", "kid", { x: 1 });
+  // Switched off in the same tick the step is journaled, before its claim runs.
+  if (!options.claimed) h.policy.on = false;
+  await h.driver.idle();
+  return { runId, childId: scriptedWorkflowChildRunId(runId, 1, 1) };
 }
 
 /** A host crash and restart, then host start's recovery. */
@@ -743,6 +756,46 @@ const ROWS: ReadonlyArray<RestartRow> = [
         value: null,
       });
       expect(h.host.activations.current(ctx.runId)).toBeDefined();
+    },
+  },
+  {
+    state: "has a start step requested and no claim",
+    action: "claiming the child with its start and admission in one transaction",
+    drive: async (h) => {
+      const { runId, childId } = await startedChild(h, { claimed: false });
+      expect(h.names(runId).at(-1)).toBe("step-requested");
+      return { runId, otherRunId: childId };
+    },
+    recover: async (h) => {
+      h.restart();
+      h.policy.on = true;
+      await h.driver.recoverAll();
+      await h.driver.idle();
+    },
+    expectRecovered: (h, ctx) => {
+      const claims = claimsOf(h, ctx.runId);
+      expect(claims.map((claim) => [claim.slot, claim.claim])).toEqual([["first", 1]]);
+      expect(claims[0]?.identity).toEqual({ mode: "child", childRunId: ctx.otherRunId });
+      expect(h.names(ctx.otherRunId ?? "").slice(0, 2)).toEqual(["run-started", "run-admitted"]);
+      expect(h.host.activations.current(ctx.otherRunId ?? "")).toBeDefined();
+      expect(h.receiver.sends).toHaveLength(0);
+    },
+  },
+  {
+    state: "has a start step whose child was claimed",
+    action: "driving that child and never claiming another",
+    drive: async (h) => {
+      const { runId, childId } = await startedChild(h, { claimed: true });
+      expect(h.names(runId).at(-1)).toBe("launch-claimed");
+      return { runId, otherRunId: childId };
+    },
+    expectRecovered: async (h, ctx) => {
+      const claims = claimsOf(h, ctx.runId);
+      expect(claims).toHaveLength(1);
+      expect(claims[0]?.identity).toEqual({ mode: "child", childRunId: ctx.otherRunId });
+      expect(h.store.projection.runIds()).toHaveLength(2);
+      expect(h.host.activations.current(ctx.otherRunId ?? "")).toBeDefined();
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({ waiting: ["child"] });
     },
   },
   {

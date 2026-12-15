@@ -6,6 +6,7 @@ import { changeProjectLifecycle } from "@octant/domain/project-policy";
 import { WorkThreadProjection } from "../work/workThreadProjection";
 import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
 import { Gate, type ScriptedTestScript } from "./scriptedTestScript.test-support";
+import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
   RealWorkflowHost,
@@ -1334,6 +1335,30 @@ describe("Project erasure on both sides of each real Work barrier", () => {
     },
     90_000,
   );
+});
+
+describe("a child run when its Project is archived", () => {
+  it("pauses at its first claim as its parent would, and leaves the parent waiting on it", async () => {
+    const host = await realPolicyHost();
+    const parentDef = host.enable("parent", "auto");
+    host.enable("kid", "auto");
+    const parentId = await host.startRun(parentDef);
+    host.script(parentId).start("run-kid", "kid", {});
+    await host.settle(parentId);
+    const childId = scriptedWorkflowChildRunId(parentId, 1, 1);
+    setProjectLifecycle(host, "archived");
+
+    host.script(childId).agent("look", { brief: `${MARKER} Label the report.` });
+    await vi.waitFor(
+      () => expect(runOf(host, childId).pause?.payload.reason).toBe("authority-changed"),
+      WAIT,
+    );
+
+    expect(host.provider.requests).toHaveLength(0);
+    expect(runOf(host, parentId).pause).toBeUndefined();
+    expect(runOf(host, parentId).ended).toBeUndefined();
+    expect(runOf(host, parentId).steps[0]?.attempts[0]?.settled).toBeUndefined();
+  }, 60_000);
 });
 
 describe("the first new claim after a Project is unarchived", () => {

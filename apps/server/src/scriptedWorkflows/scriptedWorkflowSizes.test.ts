@@ -177,6 +177,7 @@ const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
       input: json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
       requestDigest: DIGEST,
       outsideContent: "agent-settlement",
+      attenuated: { snapshot: fullSnapshot(), factsDigest: DIGEST },
     },
   ],
   ["run admitted", SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted, { runId: uuid(1) }],

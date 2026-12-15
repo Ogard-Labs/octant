@@ -37,6 +37,7 @@ import {
   type ScriptedWorkflowReview,
   type ScriptedWorkflowValidation,
 } from "./scriptedWorkflowDefinitions";
+import type { ScriptedWorkflowChildApprovalAnswer } from "./scriptedWorkflowChildRun";
 import {
   scriptedWorkflowReceiptId,
   type ScriptedWorkflowEventStore,
@@ -146,6 +147,48 @@ export function createScriptedWorkflowApproval(
       };
     } catch {
       return unreadable;
+    }
+  };
+}
+
+/**
+ * The approval a child below its reviewed level runs under: its own revision's
+ * choices at the level it runs at, with the facts read now. It is stored in
+ * the child's start, apart from the revision, so the fence compares the child
+ * with the level it actually has.
+ */
+export function createScriptedWorkflowChildApproval(
+  options: ScriptedWorkflowApprovalOptions,
+): NonNullable<ScriptedWorkflowRunDriverOptions["childApproval"]> {
+  return (request): ScriptedWorkflowChildApprovalAnswer => {
+    const revision = options.store.projection.revision(request.revisionId);
+    if (revision === undefined) return { status: "refused", reason: "authority" };
+    try {
+      const snapshot: ScriptedWorkflowApprovalSnapshot = {
+        ...revision.snapshot,
+        level: request.level,
+      };
+      const read = readRunFacts(options.sources, request.parent, snapshot, revision.principal);
+      if (read.status !== "read") return { status: "refused", reason: "authority" };
+      if (
+        factThatCannotHold(options, String(request.parent.started.projectId), snapshot) !==
+        undefined
+      ) {
+        return { status: "refused", reason: "authority" };
+      }
+      const approved: ScriptedWorkflowApprovalSnapshot = { ...snapshot, facts: { ...read.facts } };
+      return {
+        status: "approved",
+        snapshot: approved,
+        factsDigest: read.factsDigest,
+        approvalDigest: digestOfJson({
+          sourceDigest: scriptedWorkflowDigest(revision.source),
+          declarationDigest: revision.declarationDigest,
+          snapshot: approved,
+        }),
+      };
+    } catch {
+      return { status: "refused", reason: "authority" };
     }
   };
 }
