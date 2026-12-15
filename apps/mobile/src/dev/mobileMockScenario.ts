@@ -1,4 +1,5 @@
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { getDefaultToken } from "@octant/theme/tokens";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { decodeTodoCommand, decodeTodoListView } from "@octant/contracts/todos";
 import {
@@ -1448,7 +1449,11 @@ function createMockTransport(input: {
             ...DEFAULT_THEME_SETTINGS,
             lightPresetId: preset,
             darkPresetId: preset,
-            semanticOverrides: [{ role: "accent", color: "#ba7b42" }],
+            semanticOverrides: (["light", "dark"] as const).map((mode) => ({
+              role: "accent",
+              mode,
+              color: getDefaultToken("palette-orange", mode),
+            })),
           },
         });
       }
