@@ -12,10 +12,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
-import type { ProcessConfinementPort } from "../process/seatbeltProfile";
+import {
+  gitLinkedWorktreeMetadataRules,
+  prepareGitSeatbeltLaunch,
+} from "../process/gitSeatbeltLaunch";
+import type {
+  ProcessConfinementPort,
+  ProcessConfinementPrepareInput,
+} from "../process/seatbeltProfile";
 import { GitMutationPort, type GitMutationDependencies } from "./gitMutationPort";
 
 const directories: string[] = [];
@@ -25,6 +32,19 @@ afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
+
+/** The launches one checkpoint makes, in order, by Git subcommand or file tool. */
+const CHECKPOINT_LAUNCHES = [
+  "rev-parse",
+  "cp",
+  "write-tree",
+  "add",
+  "write-tree",
+  "rev-parse",
+  "update-ref",
+  "update-ref",
+  "rm",
+];
 
 /** A checkout id shaped the way the host mints them: a UUID. */
 const checkoutId = "1e4d8b52-0c37-4a91-9f26-8b3d5c7e0a14";
@@ -1447,6 +1467,115 @@ describe("GitMutationPort", () => {
     expect(
       readdirSync(gitdir).filter((name) => name.startsWith("octant-checkpoint-index")),
     ).toEqual([]);
+  });
+
+  it("each of the checkpoint's launches gets the profile today's builder makes for it", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const linked = join(root, "linked");
+    git(repository, "worktree", "add", "--detach", linked);
+    writeFileSync(join(linked, "edited.txt"), "edited\n");
+    const fake = createFakeSandboxConfinement();
+    directories.push(fake.root);
+    const prepared: ProcessConfinementPrepareInput[] = [];
+    const port = new GitMutationPort(
+      { execFile: liveExecFile, pathExists: async (path) => existsSync(path) },
+      {
+        confinement: {
+          prepare: (input) => {
+            prepared.push(input);
+            return fake.confinement.prepare(input);
+          },
+        },
+        temporaryDirectory: fake.temporaryDirectory,
+        gitExecutable: "/usr/bin/git",
+      },
+    );
+
+    await expect(
+      port.snapshotWorkingTree({ checkoutRoot: linked, checkoutId }),
+    ).resolves.toMatchObject({ status: "captured" });
+
+    // What today's builders hand the sandbox for one command, built afresh.
+    const gitProfile = (args: ReadonlyArray<string>) => {
+      let built: ProcessConfinementPrepareInput | undefined;
+      prepareGitSeatbeltLaunch({
+        confinement: {
+          prepare: (input) => {
+            built = input;
+            return { command: input.executable, args: input.args };
+          },
+        },
+        platform: process.platform,
+        gitExecutable: "/usr/bin/git",
+        checkoutRoot: linked,
+        args,
+        temporaryDirectory: fake.temporaryDirectory,
+        networkEgress: "allow",
+        writable: true,
+      });
+      return built;
+    };
+    const fileToolProfile = (input: ProcessConfinementPrepareInput) => {
+      const extraRules = gitLinkedWorktreeMetadataRules(linked, { writable: true });
+      return {
+        executable: input.executable,
+        args: input.args,
+        boundRoot: linked,
+        temporaryDirectory: fake.temporaryDirectory,
+        networkEgress: "none",
+        allowFileReadStar: true,
+        allowProcessExec: false,
+        allowProcessFork: false,
+        readRoots: [linked, dirname(input.executable)],
+        ...(extraRules.length === 0 ? {} : { extraRules }),
+      };
+    };
+    const isGit = (input: ProcessConfinementPrepareInput) => input.executable === "/usr/bin/git";
+    // Each launch is prepared on its own; none shares another's profile.
+    expect(
+      prepared.map((input) => (isGit(input) ? input.args[2] : basename(input.executable))),
+    ).toEqual(CHECKPOINT_LAUNCHES);
+    for (const input of prepared)
+      expect(input).toEqual(isGit(input) ? gitProfile(input.args) : fileToolProfile(input));
+  });
+
+  it("answers a capture before its scratch index is removed, and removes it after", async () => {
+    const repository = createRepository(temporaryDirectory());
+    const fake = createFakeSandboxConfinement();
+    directories.push(fake.root);
+    let releaseRemoval: (() => void) | undefined;
+    const removalHeld = new Promise<void>((resolve) => {
+      releaseRemoval = resolve;
+    });
+    let scratch: string | undefined;
+    const port = new GitMutationPort(
+      {
+        execFile: async (file, args, environment, signal) => {
+          const removal = args.indexOf("-f");
+          if (removal !== -1) {
+            scratch = args[removal + 1];
+            await removalHeld;
+          }
+          return liveExecFile(file, args, environment, signal);
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      {
+        confinement: fake.confinement,
+        temporaryDirectory: fake.temporaryDirectory,
+        gitExecutable: "/usr/bin/git",
+      },
+    );
+
+    const capture = await port.captureWorkingTree({ checkoutRoot: repository, checkoutId });
+    expect(capture.result).toMatchObject({ status: "captured" });
+    expect(checkpointRefs(repository, checkoutId)).toHaveLength(2);
+    await vi.waitFor(() => expect(scratch).toBeDefined());
+    expect(existsSync(scratch ?? "")).toBe(true);
+    releaseRemoval?.();
+    await capture.removed;
+    expect(existsSync(scratch ?? "")).toBe(false);
   });
 
   it("refuses to capture against a checkout id it cannot name a ref from", async () => {

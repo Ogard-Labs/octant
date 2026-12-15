@@ -322,6 +322,38 @@ describe("GitService", () => {
     expect(maximumActive).toBe(1);
   });
 
+  it("a turn starts before its scratch index is removed, and the checkout's next Git work waits for the removal", async () => {
+    const mutation = mutationPort();
+    let finishRemoval: (() => void) | undefined;
+    const removed = new Promise<void>((resolve) => {
+      finishRemoval = resolve;
+    });
+    const captureWorkingTree = vi.fn(async () => ({
+      result: {
+        status: "captured" as const,
+        snapshot: { worktree: "d".repeat(40), index: "e".repeat(40) },
+        anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",
+      },
+      removed,
+    }));
+    const service = new GitService(
+      { observe: vi.fn(async () => readyObservation()) },
+      { ...mutation, captureWorkingTree },
+    );
+    const base = { checkoutId: "checkout-1", checkoutRoot: "/repo" } as const;
+
+    // The checkpoint answers while its scratch index is still being removed.
+    await expect(service.checkpoint(base)).resolves.toMatchObject({ status: "captured" });
+    const next = service.checkpoint(base);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(captureWorkingTree).toHaveBeenCalledOnce();
+    expect(mutation.snapshotWorkingTree).not.toHaveBeenCalled();
+
+    finishRemoval?.();
+    await expect(next).resolves.toMatchObject({ status: "captured" });
+    expect(captureWorkingTree).toHaveBeenCalledTimes(2);
+  });
+
   it("checkpoints the working tree without committing, and records what a restore replaced", async () => {
     const observation = readyObservation();
     const mutation = mutationPort();
