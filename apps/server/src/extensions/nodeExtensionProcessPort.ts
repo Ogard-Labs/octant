@@ -58,7 +58,9 @@ import type {
   CanvasExportProcessSandbox,
   CloudMachineProcessSandbox,
   MediaToolProcessSandbox,
+  ScriptedWorkflowWorkerProcessSandbox,
 } from "./extensionSupervisor";
+import { SCRIPTED_WORKFLOW_WORKER_ARGS } from "./extensionSupervisor";
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 2_000;
 const SAFE_PATH = "/usr/bin:/bin";
@@ -443,7 +445,8 @@ async function prepareProcessLaunch(
     input.sandbox.kind === "outside-driver" ||
     input.sandbox.kind === "canvas-export" ||
     input.sandbox.kind === "cloud-machine" ||
-    input.sandbox.kind === "media-tool"
+    input.sandbox.kind === "media-tool" ||
+    input.sandbox.kind === "scripted-workflow-worker"
   ) {
     const launch = await prepareOutsideDriverLaunch(
       input,
@@ -933,7 +936,8 @@ function outsideDriverEnvironment(
     | OutsideDriverProcessSandbox
     | CanvasExportProcessSandbox
     | CloudMachineProcessSandbox
-    | MediaToolProcessSandbox,
+    | MediaToolProcessSandbox
+    | ScriptedWorkflowWorkerProcessSandbox,
 ): Readonly<Record<string, string>> {
   return {
     PATH: SAFE_PATH,
@@ -1065,7 +1069,8 @@ async function assertOwnTemporaryFolder(
     | OutsideDriverProcessSandbox
     | CanvasExportProcessSandbox
     | CloudMachineProcessSandbox
-    | MediaToolProcessSandbox,
+    | MediaToolProcessSandbox
+    | ScriptedWorkflowWorkerProcessSandbox,
   homeDirectory: string | undefined,
 ): Promise<void> {
   const folder = sandbox.temporaryDirectory;
@@ -1107,7 +1112,8 @@ async function prepareOutsideDriverLaunch(
     | OutsideDriverProcessSandbox
     | CanvasExportProcessSandbox
     | CloudMachineProcessSandbox
-    | MediaToolProcessSandbox,
+    | MediaToolProcessSandbox
+    | ScriptedWorkflowWorkerProcessSandbox,
   platform: NodeJS.Platform,
   sandboxPath: string,
   execOnlyHelperPath: string | undefined,
@@ -1121,7 +1127,21 @@ async function prepareOutsideDriverLaunch(
   }
   await assertOwnTemporaryFolder(sandbox, homeDirectory);
   let args = input.args;
-  if (
+  if (sandbox.kind === "scripted-workflow-worker") {
+    // The workflow worker takes no argument of its own: its source and input
+    // arrive over IPC, so anything else on the command line is refused.
+    if (
+      args.length !== SCRIPTED_WORKFLOW_WORKER_ARGS.length + 1 ||
+      SCRIPTED_WORKFLOW_WORKER_ARGS.some((arg, index) => args[index] !== arg) ||
+      args[SCRIPTED_WORKFLOW_WORKER_ARGS.length] !== sandbox.workerEntryPoint
+    ) {
+      throw new Error("Worker bootstrap does not match its launch.");
+    }
+    const stagedWorker = join(sandbox.temporaryDirectory, "scripted-workflow-bootstrap.mjs");
+    await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
+    await chmod(stagedWorker, 0o400);
+    args = [...SCRIPTED_WORKFLOW_WORKER_ARGS, stagedWorker];
+  } else if (
     sandbox.kind === "canvas-export" ||
     sandbox.kind === "cloud-machine" ||
     sandbox.kind === "media-tool"
@@ -1217,8 +1237,13 @@ async function prepareOutsideDriverLaunch(
     networkEgress: "none",
     // The builder lets every launch read the system's public TLS files so
     // that an offline one fails at the socket rather than before it. A
-    // driver never opens a socket, so it reads none of them.
-    additionalDenyReadPaths: ["/private/etc/ssl"],
+    // driver never opens a socket, so it reads none of them. The workflow
+    // worker also names the hosts file, which the deny-default profile
+    // already leaves unread, so its own profile says so on both platforms.
+    additionalDenyReadPaths:
+      sandbox.kind === "scripted-workflow-worker"
+        ? ["/private/etc/ssl", "/private/etc/hosts"]
+        : ["/private/etc/ssl"],
     // Denied after the read roots, not among the denials above: those come
     // before the roots, so a later `/System` grant would open the volume again.
     isolatedRoots: OUTSIDE_DRIVER_DENIED_SYSTEM_ROOTS,

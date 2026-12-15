@@ -1,0 +1,604 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createServer, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { text } from "node:stream/consumers";
+import {
+  decodeBindingReceiptId,
+  decodeProjectCommandResult,
+  LOCAL_HOST_ID,
+  type WorkTurnState,
+} from "@octant/contracts";
+import {
+  SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_EVENT_NAMES,
+  type ScriptedWorkflowLevel,
+} from "@octant/contracts/scripted-workflows";
+import { Effect } from "effect";
+import { deterministicUuid } from "../deterministicUuid";
+import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
+import type { PersistenceService } from "../persistence/persistenceService";
+import { OCTANT_CAPABILITY_ECHO_TOOL_NAME } from "../providers/openAiToolEncoding";
+import { startOctantServer, type ServeOptions } from "../server";
+import {
+  createScriptedWorkflowWorkLaunchPort,
+  scriptedWorkflowWorkPredecessorHolds,
+} from "./scriptedWorkflowAgentLaunchPort";
+import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
+import {
+  wakeScriptedWorkflowRunsOnWorkTurns,
+  type ScriptedWorkflowHost,
+} from "./scriptedWorkflowHost";
+import {
+  ScriptedWorkflowOwnership,
+  type ScriptedWorkflowErasureScope,
+  type ScriptedWorkflowPolicy,
+} from "./scriptedWorkflowOwnership";
+import { ScriptedWorkflowRunDriver } from "./scriptedWorkflowRunDriver";
+import {
+  FakeActivations,
+  ScriptedTestPolicy,
+  ScriptedTestScript,
+  digestOfArgs,
+} from "./scriptedTestScript.test-support";
+
+/*
+ * Test support for workflow agent steps through the real Work runtime: a
+ * loopback provider that keeps its own log of every request in the test
+ * process, outside the host, and a host that boots on one data directory
+ * as many times as a test restarts it, with the workflow engine attached
+ * at the host's own startup point. The engine's policy and activations are
+ * the state machine's test stand-ins; Work, its journal, its tools and the
+ * provider path are real.
+ */
+
+export const FIXTURE_MODEL = "workflow-fixture:latest";
+
+/** One `/api/chat` request the provider received, as the provider saw it. */
+export interface FixtureRequest {
+  readonly ordinal: number;
+  /** Every user message's text, in order. */
+  readonly userMessages: ReadonlyArray<string>;
+  /** The names of the tools the request offered. */
+  readonly tools: ReadonlyArray<string>;
+  /** The answers of the tools the turn called so far, oldest first; empty on a turn's first request. */
+  readonly toolResults: ReadonlyArray<string>;
+}
+
+export type FixtureReply =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "tool"; readonly name: string; readonly arguments: Record<string, unknown> }
+  /** Holds the response until the test releases it, or the provider closes. */
+  | { readonly kind: "hold"; readonly release: Promise<FixtureReply> };
+
+export type FixtureResponder = (request: FixtureRequest) => FixtureReply | Promise<FixtureReply>;
+
+export interface FixtureProvider {
+  readonly baseUrl: string;
+  readonly requests: ReadonlyArray<FixtureRequest>;
+  readonly errors: ReadonlyArray<unknown>;
+  respond: FixtureResponder;
+  /** Requests whose user messages carry `marker`: the provider's count for one prompt. */
+  readonly requestsMarked: (marker: string) => ReadonlyArray<FixtureRequest>;
+  /**
+   * A crash: every request still open never gets an answer, even one the test
+   * releases later, so the stopped host's turns never end on a closed journal.
+   */
+  readonly abandonOpen: () => void;
+  readonly close: () => Promise<void>;
+}
+
+/** The final text reply by default; a test replaces `respond` to script a turn. */
+export async function startFixtureProvider(): Promise<FixtureProvider> {
+  const requests: FixtureRequest[] = [];
+  const errors: unknown[] = [];
+  const open = new Set<ServerResponse>();
+  const abandoned = new Set<ServerResponse>();
+  const provider: FixtureProvider = {
+    baseUrl: "",
+    requests,
+    errors,
+    respond: () => ({ kind: "text", text: "Done." }),
+    requestsMarked: (marker) =>
+      requests.filter((request) => request.userMessages.some((text) => text.includes(marker))),
+    abandonOpen: () => {
+      for (const response of open) abandoned.add(response);
+      open.clear();
+    },
+    close: async () => undefined,
+  };
+  const server = createServer(async (request, response) => {
+    const json = (data: unknown) => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify(data));
+    };
+    try {
+      if (request.method === "GET" && request.url === "/api/version") {
+        return json({ version: "0.1.0" });
+      }
+      if (request.method === "GET" && request.url === "/api/tags") {
+        return json({ models: [{ name: FIXTURE_MODEL, model: FIXTURE_MODEL }] });
+      }
+      if (request.method === "POST" && request.url === "/api/show") {
+        request.resume();
+        return json({
+          capabilities: ["completion", "tools"],
+          model_info: { "test.context_length": 65536 },
+        });
+      }
+      if (request.method === "POST" && request.url === "/api/chat") {
+        const body = JSON.parse(await text(request)) as {
+          readonly messages: ReadonlyArray<{ readonly role: string; readonly content?: string }>;
+          readonly tools?: ReadonlyArray<{ readonly function?: { readonly name?: string } }>;
+        };
+        const userMessages = body.messages
+          .filter(({ role }) => role === "user")
+          .map(({ content }) => content ?? "");
+        let reply: FixtureReply;
+        if (userMessages.some((content) => content.includes(OCTANT_CAPABILITY_ECHO_TOOL_NAME))) {
+          reply = {
+            kind: "tool",
+            name: OCTANT_CAPABILITY_ECHO_TOOL_NAME,
+            arguments: { echo: "ready" },
+          };
+        } else {
+          const logged: FixtureRequest = {
+            ordinal: requests.length + 1,
+            userMessages,
+            tools: (body.tools ?? []).flatMap((tool) =>
+              tool.function?.name === undefined ? [] : [tool.function.name],
+            ),
+            toolResults: body.messages
+              .filter(({ role }) => role === "tool")
+              .map(({ content }) => content ?? ""),
+          };
+          requests.push(logged);
+          open.add(response);
+          reply = await provider.respond(logged);
+          while (reply.kind === "hold") reply = await reply.release;
+          if (abandoned.has(response)) return;
+          open.delete(response);
+        }
+        const message =
+          reply.kind === "text"
+            ? { role: "assistant", content: reply.text }
+            : {
+                role: "assistant",
+                content: "",
+                tool_calls: [{ function: { name: reply.name, arguments: reply.arguments } }],
+              };
+        response.setHeader("content-type", "application/x-ndjson");
+        response.end(
+          `${JSON.stringify({ model: FIXTURE_MODEL, message, done: true, done_reason: "stop" })}\n`,
+        );
+        return;
+      }
+      response.writeHead(404).end();
+    } catch (error) {
+      errors.push(error);
+      if (!response.headersSent) response.writeHead(500);
+      response.end();
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    server.close();
+    throw new Error("The fixture provider did not bind to loopback.");
+  }
+  return Object.assign(provider, {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: async () => {
+      for (const response of open) response.destroy();
+      if (abandoned.size === 0) {
+        const closed = once(server, "close");
+        server.close();
+        server.closeAllConnections();
+        await closed;
+        return;
+      }
+      // A stopped host still waits on these; ending them would end its turns
+      // on a closed journal. They stay open, unreferenced, until the process ends.
+      for (const response of abandoned) response.socket?.unref();
+      server.close();
+      server.closeIdleConnections();
+      server.unref();
+    },
+  });
+}
+
+/** A reply that submits `value` through `octant_submit_output`. */
+export function submitOutput(value: unknown): FixtureReply {
+  return { kind: "tool", name: "octant_submit_output", arguments: { json: JSON.stringify(value) } };
+}
+
+/** A hold the test releases with the reply it chooses. */
+export function heldReply(): {
+  readonly reply: FixtureReply;
+  readonly release: (reply: FixtureReply) => void;
+} {
+  let release: (reply: FixtureReply) => void = () => undefined;
+  const promise = new Promise<FixtureReply>((resolve) => {
+    release = resolve;
+  });
+  return { reply: { kind: "hold", release: promise }, release: (reply) => release(reply) };
+}
+
+// ---------------------------------------------------------------------------
+// The host
+
+const HOST_URL = "http://127.0.0.1:13773";
+const DIGEST = `sha256:${"0".repeat(64)}`;
+
+/** The engine one boot attached, over that boot's journal and Work. */
+export interface RealWorkflowEngine {
+  readonly host: ScriptedWorkflowHost;
+  readonly store: ScriptedWorkflowEventStore;
+  readonly ownership: ScriptedWorkflowOwnership;
+  readonly driver: ScriptedWorkflowRunDriver;
+  readonly activations: FakeActivations;
+}
+
+export interface RealWorkflowBoot {
+  readonly engine: RealWorkflowEngine;
+  readonly persistence: PersistenceService;
+  /** Host start's workflow recovery, which runs after the restart continuation paths. */
+  readonly recovered: Promise<void>;
+  /** Host routes, as the desktop window this boot registered. */
+  readonly json: (path: string, method: "GET" | "POST", body?: unknown) => Promise<unknown>;
+  /** Stops the host through its scope, as a restart would; nothing in flight is drained. */
+  readonly stop: () => Promise<void>;
+}
+
+/**
+ * One Work Project, one fixture provider and one data directory, kept across
+ * boots. `boot()` starts the host; a test stops it and boots again to restart.
+ */
+export class RealWorkflowHost {
+  readonly policy = new ScriptedTestPolicy();
+  readonly provider: FixtureProvider;
+  readonly directory: string;
+  readonly projectId = randomUUID();
+  readonly providerInstanceId = randomUUID();
+  readonly windowId = randomUUID();
+  /** Called in order to log each step the host takes at startup, for the startup-order test. */
+  readonly startupLog: string[] = [];
+  /** How long a purge waits for runs to go quiet; the engine's own bound when unset. */
+  quiesceTimeoutMs: number | undefined;
+  #boot: RealWorkflowBoot | undefined;
+  #setUp = false;
+  #uuidCounter = 0;
+
+  private constructor(directory: string, provider: FixtureProvider) {
+    this.directory = directory;
+    this.provider = provider;
+  }
+
+  static async create(): Promise<RealWorkflowHost> {
+    const directory = await mkdtemp(join(tmpdir(), "octant-workflow-real-"));
+    await mkdir(join(directory, "project"));
+    return new RealWorkflowHost(directory, await startFixtureProvider());
+  }
+
+  get boot(): RealWorkflowBoot {
+    if (this.#boot === undefined) throw new Error("The host is not running.");
+    return this.#boot;
+  }
+
+  get engine(): RealWorkflowEngine {
+    return this.boot.engine;
+  }
+
+  /** Starts the host on this directory; the first boot also creates the Project and provider. */
+  async start(): Promise<RealWorkflowBoot> {
+    if (this.#boot !== undefined) throw new Error("The host is already running.");
+    const desktopSecret = randomBytes(32).toString("base64url");
+    const capability = randomBytes(32).toString("base64url");
+    const rendererIdentity = randomBytes(32).toString("base64url");
+    let dispatch: ServeOptions["fetch"] | undefined;
+    let engine: RealWorkflowEngine | undefined;
+    let persistence: PersistenceService | undefined;
+    let recoveredResolve: () => void = () => undefined;
+    let recoveredReject: (error: unknown) => void = () => undefined;
+    const recovered = new Promise<void>((resolve, reject) => {
+      recoveredResolve = resolve;
+      recoveredReject = reject;
+    });
+    // A test that crashes the host during recovery never awaits this one.
+    recovered.catch(() => undefined);
+    let stopSignal: () => void = () => undefined;
+    const stopped = new Promise<void>((resolve) => {
+      stopSignal = resolve;
+    });
+    let readyResolve: () => void = () => undefined;
+    let readyReject: (error: unknown) => void = () => undefined;
+    const ready = new Promise<void>((resolve, reject) => {
+      readyResolve = resolve;
+      readyReject = reject;
+    });
+    const base = this.policy;
+    const uuid = () =>
+      deterministicUuid(`real-workflow-uuid:${this.directory}:${(this.#uuidCounter += 1)}`);
+    const attach = (host: ScriptedWorkflowHost) => {
+      const store = new ScriptedWorkflowEventStore({
+        journal: host.journal,
+        projection: host.projection,
+        clock: () => new Date().toISOString(),
+      });
+      // The state machine's test policy, with the predecessor rule read from Work's own turns.
+      const predecessorHolds = scriptedWorkflowWorkPredecessorHolds(host.work);
+      const policy: ScriptedWorkflowPolicy = {
+        ...base,
+        predecessorHolds: (run, claim, phase) =>
+          base.predecessor && predecessorHolds(run, claim, phase),
+      };
+      const ownership = new ScriptedWorkflowOwnership({ store, policy });
+      const activations = new FakeActivations();
+      let driver: ScriptedWorkflowRunDriver | undefined;
+      const launch = createScriptedWorkflowWorkLaunchPort({
+        store,
+        ownership,
+        outputs: host.structuredOutputs,
+        work: host.work,
+        admitOutput: (claim, value, outsideContent) =>
+          driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent),
+      });
+      driver = new ScriptedWorkflowRunDriver({
+        store,
+        ownership,
+        policy,
+        launch,
+        activations,
+        uuid,
+        approval: (run) => ({
+          snapshot: snapshotFor(run.started.runLevel, this.providerInstanceId),
+          factsDigest: DIGEST,
+          approvalDigest: DIGEST,
+        }),
+        ...(this.quiesceTimeoutMs === undefined ? {} : { quiesceTimeoutMs: this.quiesceTimeoutMs }),
+      });
+      engine = { host, store, ownership, driver, activations };
+      const woken = driver;
+      const unsubscribe = wakeScriptedWorkflowRunsOnWorkTurns({
+        journal: host.journal,
+        projection: host.projection,
+        wake: (runId) => void woken.recover(runId).catch(() => undefined),
+      });
+      this.startupLog.push("workflow-attached");
+      const quiescing = driver;
+      return {
+        stop: unsubscribe,
+        quiesce: (scope: ScriptedWorkflowErasureScope) => quiescing.quiesce(scope),
+        recover: async () => {
+          this.startupLog.push("workflow-recovery");
+          try {
+            await driver?.recoverAll();
+            await driver?.idle();
+            recoveredResolve();
+          } catch (error) {
+            recoveredReject(error);
+            throw error;
+          }
+        },
+      };
+    };
+    const done = Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          persistence = yield* Persistence;
+          yield* startOctantServer({
+            hostname: "127.0.0.1",
+            port: 0,
+            desktopBridgeSecret: desktopSecret,
+            serve: ({ fetch }) => {
+              dispatch = fetch;
+              return { url: new URL(HOST_URL), stop: () => undefined };
+            },
+            scriptedWorkflows: attach,
+          });
+          readyResolve();
+          yield* Effect.promise(() => stopped);
+        }),
+      ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: this.directory }))),
+    ).catch((error: unknown) => {
+      readyReject(error);
+      throw error;
+    });
+    await ready;
+    const request = (path: string, method: "GET" | "POST", body?: unknown) => {
+      if (dispatch === undefined) throw new Error("The test host has not started.");
+      return dispatch(
+        new Request(`${HOST_URL}${path}`, {
+          method,
+          headers: {
+            "content-type": "application/json",
+            ...(path.startsWith("/api/desktop/")
+              ? { "x-octant-desktop-secret": desktopSecret }
+              : {
+                  "x-octant-window-capability": capability,
+                  "x-octant-renderer-identity": rendererIdentity,
+                }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+    };
+    const json = async (path: string, method: "GET" | "POST", body?: unknown) => {
+      const response = await request(path, method, body);
+      const result: unknown = await response.json();
+      if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(result)}`);
+      return result;
+    };
+    const registration = await request("/api/desktop/window-authorities", "POST", {
+      windowId: this.windowId,
+      capability,
+      rendererIdentity,
+    });
+    if (registration.status !== 204) throw new Error("The test window was not registered.");
+    if (engine === undefined || persistence === undefined) {
+      throw new Error("The host started without attaching the workflow engine.");
+    }
+    const boot: RealWorkflowBoot = {
+      engine,
+      persistence,
+      recovered,
+      json,
+      stop: async () => {
+        stopSignal();
+        await done;
+        this.#boot = undefined;
+      },
+    };
+    this.#boot = boot;
+    if (!this.#setUp) {
+      await this.#setUpProject(json);
+      this.#setUp = true;
+    }
+    return boot;
+  }
+
+  /** Stops the running host and boots it again on the same directory. */
+  async restart(): Promise<RealWorkflowBoot> {
+    // As in a crash, nothing the stopped host was waiting on ever answers it.
+    this.provider.abandonOpen();
+    await this.boot.stop();
+    return this.start();
+  }
+
+  async close(): Promise<void> {
+    try {
+      if (this.#boot !== undefined) await this.#boot.stop();
+    } finally {
+      try {
+        await this.provider.close();
+      } finally {
+        await rm(this.directory, { recursive: true, force: true });
+      }
+    }
+  }
+
+  async #setUpProject(
+    json: (path: string, method: "GET" | "POST", body?: unknown) => Promise<unknown>,
+  ): Promise<void> {
+    const receipt = await json("/api/desktop/project-binding-receipts", "POST", {
+      windowId: this.windowId,
+      projectType: "work",
+      path: join(this.directory, "project"),
+    });
+    if (typeof receipt !== "object" || receipt === null || !("receiptId" in receipt)) {
+      throw new Error("The Project binding receipt is unavailable.");
+    }
+    const created = decodeProjectCommandResult(
+      await json("/api/projects/commands", "POST", {
+        kind: "create-work-project",
+        projectId: this.projectId,
+        expectedVersion: 0,
+        hostId: LOCAL_HOST_ID,
+        name: "Workflow test",
+        receiptId: decodeBindingReceiptId(receipt.receiptId),
+      }),
+    );
+    if (created.kind !== "work-project-created") throw new Error("Work Project creation failed.");
+    await json("/api/providers/commands", "POST", {
+      kind: "create-ollama-provider",
+      instanceId: this.providerInstanceId,
+      expectedVersion: 0,
+      displayName: "Loopback fixture",
+      configuration: { kind: "ollama-native-http", baseUrl: this.provider.baseUrl },
+    });
+  }
+
+  /** Enables a workflow at `level` on the fixture model; returns its definition id. */
+  enable(name = "triage", level: ScriptedWorkflowLevel = "auto"): string {
+    const store = this.engine.store;
+    const definitionId = deterministicUuid(
+      `scripted-workflow-definition:${this.projectId}:${name}`,
+    );
+    const prior = store.projection.definition(definitionId);
+    store.append(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definitionId, prior?.version ?? 0, [
+      {
+        eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled,
+        payload: {
+          definitionId,
+          projectId: this.projectId,
+          name,
+          revisionId: deterministicUuid(`revision:${name}:${prior?.version ?? 0}`),
+          sourceDigest: DIGEST,
+          source: "export default workflow({ run: async () => null })",
+          declaration: { concurrency: 1 },
+          declarationDigest: digestOfArgs({ concurrency: 1 }),
+          snapshot: snapshotFor(level, this.providerInstanceId),
+          factsDigest: DIGEST,
+          approvalDigest: DIGEST,
+          authorizationEpoch: (prior?.epoch ?? 0) + 1,
+          principal: { kind: "local-user" },
+        },
+      },
+    ]);
+    return definitionId;
+  }
+
+  /** Disable: a new epoch, so every run of the definition is Revoked. */
+  disable(definitionId: string): void {
+    const store = this.engine.store;
+    const prior = store.projection.definition(definitionId);
+    if (prior === undefined) throw new Error("not enabled");
+    store.append(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definitionId, prior.version, [
+      {
+        eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.definitionDisabled,
+        payload: { definitionId, authorizationEpoch: prior.epoch + 1 },
+      },
+    ]);
+  }
+
+  /** Starts and admits a run from the page; returns its id. */
+  async startRun(definitionId: string, commandId = randomUUID()): Promise<string> {
+    const started = this.engine.driver.startRun({
+      definitionId,
+      input: {},
+      origin: "person",
+      commandId,
+      principal: { kind: "local-user" },
+    });
+    if (started.status !== "started") throw new Error(`start refused: ${started.reason}`);
+    await this.engine.driver.idle();
+    return started.runId;
+  }
+
+  /** A script for the run's current activation on this boot. */
+  script(runId: string): ScriptedTestScript {
+    const activationId = this.engine.activations.current(runId);
+    if (activationId === undefined) throw new Error(`run ${runId} has no activation`);
+    return new ScriptedTestScript(this.engine.driver, runId, activationId);
+  }
+
+  /** Recovers the run until it waits on something outside the driver. */
+  async settle(runId: string): Promise<void> {
+    await this.engine.driver.idle();
+    await this.engine.driver.recover(runId);
+    await this.engine.driver.idle();
+  }
+
+  /** The Work turn a claim's request id names, read from the host's Work projection. */
+  turn(requestId: string): WorkTurnState | undefined {
+    const read = this.engine.host.work.observeTurn(requestId);
+    return read.status === "found" ? read.turn : undefined;
+  }
+
+  /** The run's event names in journal order. */
+  names(runId: string): string[] {
+    return this.engine.store.projection.runEvents(runId).map((event) => event.name);
+  }
+}
+
+function snapshotFor(level: ScriptedWorkflowLevel, providerInstanceId: string) {
+  return {
+    level,
+    defaultModel: { providerInstanceId, model: FIXTURE_MODEL },
+    models: {},
+    facts: { projectActive: true },
+  };
+}

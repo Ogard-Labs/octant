@@ -77,6 +77,8 @@ const PULL_REQUEST_SUBCOMMANDS = new Set([
   "review",
   "lock",
   "unlock",
+  "update-branch",
+  "revert",
 ]);
 const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"]);
 const PUSH_OPTIONS_WITH_VALUE = new Set([
@@ -310,9 +312,9 @@ function readGh(args: ReadonlyArray<string>, text: string, expands: boolean): Fo
   if (group !== "api") return [];
   const rest = args.slice(1);
   if (rest.includes("graphql")) {
-    return /\b(?:mergePullRequest|enablePullRequestAutoMerge)\b/.test(text)
+    return /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b/.test(text)
       ? [{ kind: "merge", unreadable: expands }]
-      : /\b(?:createPullRequest|updatePullRequest|closePullRequest|reopenPullRequest|addPullRequestReview\w*)\b/.test(
+      : /\b(?:createPullRequest|closePullRequest|reopenPullRequest|(?:un)?archivePullRequest|revertPullRequest|markPullRequestReadyForReview|convertPullRequestToDraft|disablePullRequestAutoMerge|dequeuePullRequest|(?:re)?requestReviews\w*|(?:un)?resolveReviewThread|(?:update|add|submit|delete|dismiss)PullRequest\w*)\b/.test(
             text,
           )
         ? [{ kind: "pull-request", unreadable: expands }]

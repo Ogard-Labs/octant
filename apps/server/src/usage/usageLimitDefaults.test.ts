@@ -156,6 +156,21 @@ describe("usage-limit defaults", () => {
     expect(snoozeAtReset).toHaveBeenCalledTimes(1);
   });
 
+  it("creates no record and arms nothing for a turn a workflow owns, with both defaults on", async () => {
+    const records = { has: vi.fn(() => false), note: vi.fn() };
+    const { service, scheduleResume, snoozeAtReset } = defaults({
+      ownedTurn: (candidate) => candidate.turnId === TURN,
+      records,
+    });
+    expect(await service.arm(stop({ kind: "exhausted", resetsAt: AHEAD }))).toEqual({
+      resumed: false,
+      snoozed: false,
+    });
+    expect(records.note).not.toHaveBeenCalled();
+    expect(scheduleResume).not.toHaveBeenCalled();
+    expect(snoozeAtReset).not.toHaveBeenCalled();
+  });
+
   it("leave a stop to the thread's account handoff, arming neither the resume nor the snooze", async () => {
     const { service, scheduleResume, snoozeAtReset } = defaults({
       leftToAccountHandoff: (candidate) => candidate.turnId === TURN,

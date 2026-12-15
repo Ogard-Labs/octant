@@ -1,7 +1,7 @@
 import { decodeCodeThread } from "@octant/contracts";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -61,6 +61,45 @@ describe("thread rest from the sidebar", () => {
     );
   }
 
+  it("validates a custom local wake time before snoozing the selected thread", async () => {
+    const api: CodeClient = {
+      ...codes(),
+      execute: vi.fn(async () => {
+        throw { category: "invalid", message: "This thread is waiting on you." };
+      }),
+    };
+    render(shell(api));
+    const row = within(await screen.findByRole("navigation", { name: "Projects" })).getByRole(
+      "button",
+      { name: /Controller foundation/ },
+    );
+    await userEvent.pointer({ target: row, keys: "[MouseRight]" });
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "Snooze" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Custom…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Snooze until" });
+    const date = within(dialog).getByLabelText("Date");
+    const time = within(dialog).getByLabelText("Time");
+    const submit = within(dialog).getByRole("button", { name: "Snooze" });
+    fireEvent.change(date, { target: { value: "2000-01-01" } });
+    expect(submit).toBeDisabled();
+    expect(api.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "snooze-code-thread" }),
+    );
+    fireEvent.change(date, { target: { value: "2099-02-16" } });
+    fireEvent.change(time, { target: { value: "13:45" } });
+    await userEvent.click(submit);
+    await waitFor(() =>
+      expect(api.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "snooze-code-thread",
+          threadId: codeThreadId,
+          until: new Date(2099, 1, 16, 13, 45).toISOString(),
+        }),
+      ),
+    );
+    expect(await screen.findByText("This thread is waiting on you.")).toBeVisible();
+  });
+
   it("says why the host refused to snooze a Code thread from its sidebar row", async () => {
     const codeApi: CodeClient = {
       ...codes(),
@@ -77,7 +116,8 @@ describe("thread rest from the sidebar", () => {
     await userEvent.click(
       within(row.closest("div")!).getByRole("button", { name: "Thread actions" }),
     );
-    await userEvent.click(await screen.findByRole("menuitem", { name: /Snooze · In 1 hour/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+    await userEvent.click(await screen.findByRole("button", { name: /In 1 hour/ }));
 
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
@@ -104,6 +144,13 @@ describe("thread rest from the sidebar", () => {
       expect(
         within(projectsNav).getByRole("button", { name: /Controller foundation/ }),
       ).toHaveAttribute("aria-current", "page"),
+    );
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.click(await screen.findByRole("option", { name: /^Snooze · Custom…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Snooze until" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(codeApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "snooze-code-thread" }),
     );
     await userEvent.keyboard("{Control>}k{/Control}");
     await userEvent.click(await screen.findByRole("option", { name: /^Snooze · In 1 hour/ }));

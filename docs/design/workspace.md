@@ -215,8 +215,8 @@ choices under the row menu's own words and conditions: **Pin** or **Unpin**
 (Code only), **Settle**, or **Un-settle** or **Reopen** once the thread is
 closed, **Never settle automatically** or **Settle automatically by default**,
 and **Wake** on a snoozed thread or else one **Snooze · <time>**
-command for each wake time the row menu offers, since the palette has no
-submenu. They run the row menu's own actions, so a refusal reads where the
+command for each wake time, **Snooze · Indefinitely** and **Snooze · Custom…**.
+They run the row menu's own actions, so a refusal reads where the
 row's does, and a wake time is worked out when its command runs. An open
 worker keeps these commands when **Show workers** hides its sidebar row.
 The window must have loaded the thread's navigation data to offer its
@@ -972,6 +972,36 @@ thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
 
+**Choosing a snooze.** On desktop and web the row and selection menus share
+one **Snooze** submenu. The compact ⋯ menu puts **Snooze…** in one row and
+keeps Archive last, apart. The compact chooser and Review's **Z** offer
+the same choices. The chooser uses a compact 320px dialog with the thread
+name under its heading and a close button in the header. Focus the first
+choice. Use 32px rows with a pointer and 44px targets on touchscreens,
+including in narrow windows. Show times in local chronological order with a single
+clock at the entry point. Align times on the right, include the weekday
+when a relative choice crosses midnight, and show just one choice per
+minute. The relative choice wins over **This evening**. Use the preferred
+clock or the locale default for menu and palette times, the custom preview
+and wake tooltips. Pad the hour on a 24-hour clock (09:00). Let the locale
+supply the day period on a 12-hour clock.
+
+**Indefinitely** has no timed wake. It keeps all the early wakes above,
+**Wake** and Undo. The last four-digit UTC instant,
+`9999-12-31T23:59:59.999Z`, is reserved for this user choice so existing
+journals and paired clients can keep their required timestamp. Show
+**Indefinitely** in place of a countdown. Usage-limit resets keep their
+own rules.
+
+After a divider, **Custom…** opens a local date and time for the named thread
+or the captured selection. Start at 09:00 tomorrow, preview the local zone
+and reject past or nonexistent local times, including a skipped hour.
+The date field takes focus. **Back** returns to the choices for the same
+target and focuses **Custom…**, even when opened directly. Keep both fields
+until the dialog closes. Check again on submit and send the resulting UTC
+instant through each thread's usual command. Back, Cancel and Escape send
+nothing.
+
 A heading-wide settle (the phone's **Settle all N** on Ready for review and
 Idle) sends one settle command per thread, one after another, so each thread's
 own refusals and version apply and a running or asking thread is refused in the
@@ -1186,7 +1216,7 @@ row is pinned; on the **Settled** shelf a row is settled. Dragged out of the
 Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere else in the
 list, a row is unpinned, un-settled or woken (with the list's headings off a
 pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never a target,
-because a snooze needs a time; the row menu and the palette keep it. While the
+because snoozing requires a choice in the row menu or the palette. While the
 row is over a target, that group or shelf takes the pane drop's wash and the
 dragged label leads with what letting go does ("Pin", "Unpin", "Settle",
 "Un-settle", "Wake"); a list that shows no Pinned group (the Project tree, or
@@ -1205,9 +1235,9 @@ reopened thread that was marked Done; Wake for a snooze), and the host may
 refuse it like any other, its sentence then showing. Mark done on a thread that
 was already settled is undone by Reopen, then Settle, and then Pin if the
 thread had been pinned (since Settle clears the pin); any refused step stops
-there. Undoing a wake snoozes the
-thread again only while its old wake time is still ahead; otherwise the thread
-stays awake and the notice says so. A newer change replaces the notice.
+there. Undoing a wake restores an indefinite snooze or a time still ahead.
+If the time has passed, the thread stays awake and the notice says so.
+A newer change replaces the notice.
 Settle on a pinned thread clears its pin, so Undo of a Settle puts the pin back
 after the reopen. Archive has no Undo, because no command takes it back. While the notice shows,
 ⌘Z (Ctrl+Z off Apple platforms) runs it, but only with focus outside a text

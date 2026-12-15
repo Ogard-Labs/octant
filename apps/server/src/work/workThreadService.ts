@@ -255,6 +255,8 @@ export interface WorkThreadServiceDependencies {
   };
   /** Whether a thread is marked as having taken in outside content now. */
   readonly isMarked?: (threadId: WorkThreadId) => boolean;
+  /** The workflow whose run claimed this turn, by name; that run alone continues it. */
+  readonly workflowOwnerOfTurn?: (threadId: string, turnId: string) => string | undefined;
   readonly probeProvider?: (
     providerInstanceId: WorkThread["providerInstanceId"],
     selection?: ProjectModelSelection,
@@ -405,6 +407,7 @@ export class WorkThreadService {
   readonly #projection: WorkThreadProjection;
   readonly #turnProjection: WorkThreadServiceDependencies["turnProjection"];
   readonly #isMarked: WorkThreadServiceDependencies["isMarked"];
+  readonly #workflowOwnerOfTurn: WorkThreadServiceDependencies["workflowOwnerOfTurn"];
   readonly #probeProvider: WorkThreadServiceDependencies["probeProvider"];
   readonly #verifyModelToolsOnFirstUse: WorkThreadServiceDependencies["verifyModelToolsOnFirstUse"];
   readonly #readProviderModel: WorkThreadServiceDependencies["readProviderModel"];
@@ -449,6 +452,7 @@ export class WorkThreadService {
     this.#readProviderModel = dependencies.readProviderModel;
     this.#turnProjection = dependencies.turnProjection;
     this.#isMarked = dependencies.isMarked;
+    this.#workflowOwnerOfTurn = dependencies.workflowOwnerOfTurn;
     this.#uuid = dependencies.uuid;
     this.#clock = dependencies.clock;
     this.#workingDirectories = dependencies.workingDirectories;
@@ -1877,6 +1881,14 @@ export class WorkThreadService {
         }
         if (turn.status !== "waiting" || turn.failure?.usageLimit === undefined) {
           throw this.#failure("invalid", "The turn is not waiting on a usage limit.");
+        }
+        // Category `invalid`, not a new one: an older client decodes it.
+        const workflow = this.#workflowOwnerOfTurn?.(String(current.id), String(turn.turnId));
+        if (workflow !== undefined) {
+          throw this.#failure(
+            "invalid",
+            `This turn belongs to the workflow run "${workflow}". Continue it from the run.`,
+          );
         }
         if (turn.failure.usageLimit.resetsAt === undefined) {
           throw this.#failure("invalid", "The provider did not disclose when the limit resets.");

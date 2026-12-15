@@ -4393,6 +4393,90 @@ describe("WorkTurnService", () => {
     expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
+  it("lets its caller record a spend refusal before it answers it, typed as spend-ceiling", async () => {
+    const order: string[] = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({
+      spendCeiling: {
+        admit: vi.fn().mockReturnValue({
+          status: "refused",
+          refusal: { message: "This Project reached its spend ceiling." },
+        }),
+        settle: vi.fn(),
+      },
+      turnRuntime: { run },
+    });
+
+    const refused = await fixture.service
+      .startFirstTurn(ids.window, startCommand(), {
+        recordSpendRefusal: () => order.push("recorded"),
+      })
+      .catch((error: unknown) => {
+        order.push("answered");
+        return error;
+      });
+
+    expect(order).toEqual(["recorded", "answered"]);
+    expect(refused).toMatchObject({
+      failure: { category: "unavailable", cause: "spend-ceiling" },
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("asks its caller's admission check by phase, and a refusal in preparation fails the accepted turn as admission-withdrawn before its provider request", async () => {
+    const phases: Array<string | undefined> = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({ turnRuntime: { run } });
+
+    const accepted = await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      admissionCurrent: (phase) => {
+        phases.push(phase);
+        return phase !== "preparation";
+      },
+    });
+    await fixture.waitForIdle();
+
+    expect(accepted.kind).toBe("accepted");
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.projection.lookup(ids.request)).toMatchObject({
+      status: "failed",
+      failure: { category: "unauthorized", cause: "admission-withdrawn" },
+    });
+    const firstPreparation = phases.indexOf("preparation");
+    expect(phases.slice(0, firstPreparation).every((phase) => phase === "admission")).toBe(true);
+    expect(phases.slice(firstPreparation).every((phase) => phase === "preparation")).toBe(true);
+    expect(firstPreparation).toBeGreaterThan(0);
+  });
+
+  it("a caller's refusal at the last check before the provider request also fails the turn as admission-withdrawn", async () => {
+    let sending = false;
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async (input) => {
+      sending = true;
+      return input.admissionCurrent?.() === false
+        ? {
+            kind: "failed",
+            failure: {
+              category: "unauthorized",
+              message: "Work turn admission is no longer current.",
+            },
+          }
+        : { kind: "completed", response: "Provider reply" };
+    });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+
+    await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      admissionCurrent: (phase) => !(sending && phase === "preparation"),
+    });
+    await fixture.waitForIdle();
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(fixture.projection.lookup(ids.request)).toMatchObject({
+      status: "failed",
+      failure: { category: "unauthorized", cause: "admission-withdrawn" },
+    });
+  });
+
   it("releases the spend reservation when a Work turn is cancelled", async () => {
     const gate = deferred<void>();
     const settle = vi.fn();
@@ -8841,6 +8925,58 @@ describe("continuing a Work turn a restart cut off", () => {
     });
     expect(releaseQueue).not.toHaveBeenCalled();
     expect(continuations(host)).toHaveLength(0);
+  });
+
+  it("neither continues nor holds a cut-off turn a workflow owns, and still continues another thread's", async () => {
+    const connection = await hostStore();
+    const before = await runningTurn();
+    const [ownedCut] = before.projection.markInterruptedOnRestart(restartedAt);
+    const accepted = before.projection.lookup(ids.request);
+    if (ownedCut === undefined || accepted === undefined) throw new Error("Expected a cut turn.");
+    const otherThreadId = decodeWorkThreadId("72000000-0000-4000-8000-000000000014");
+    const otherCut = {
+      ...ownedCut,
+      threadId: otherThreadId,
+      requestId: decodeWorkTurnRequestId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+    };
+    const startFirstTurn = vi.fn<WorkTurnService["startFirstTurn"]>(async () => ({
+      kind: "accepted",
+      turn: accepted,
+    }));
+    const liftHarnessRecovery = vi.fn(async (_threadId: string) => ({ kind: "none" as const }));
+
+    const recovery = await continueWorkTurns({
+      cutOff: [ownedCut, otherCut],
+      quitByPerson: false,
+      ownsTurn: (cut) => cut.threadId === ids.thread,
+      work: {
+        startFirstTurn,
+        restartContinuationReadiness: (_thread, cut) => ({
+          kind: "owed",
+          continuationOf: String(cut.requestId),
+          optedOut: false,
+        }),
+      },
+      goalLoops: noGoalLoops,
+      readThread: (threadId) => ({ ...thread(), id: threadId }),
+      enabled: () => true,
+      modeEnabled: () => true,
+      connection,
+      liftHarnessRecovery,
+      uncertainToolCall: () => undefined,
+      releaseQueue: async () => {},
+    });
+
+    expect(recovery).toEqual({
+      continued: [{ mode: "work", threadId: String(otherThreadId) }],
+      held: [],
+    });
+    expect(startFirstTurn).toHaveBeenCalledOnce();
+    expect(startFirstTurn.mock.calls[0]?.[1]).toMatchObject({ threadId: otherThreadId });
+    expect(liftHarnessRecovery).toHaveBeenCalledExactlyOnceWith(String(otherThreadId));
+    const attempts = createCodeRestartContinuationAttempts(connection);
+    expect(attempts.read(String(ids.thread))).toBeUndefined();
+    expect(attempts.read(String(otherThreadId))).toBeDefined();
   });
 
   it("continues a cut-off turn whose only unfinished tool call reads", async () => {

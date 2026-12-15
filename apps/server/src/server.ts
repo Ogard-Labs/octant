@@ -167,6 +167,7 @@ import {
   type PersistenceService,
   PersistenceStartupFailed,
 } from "./persistence/persistenceService";
+import { readThreadPurgeTombstone } from "./persistence/threadRetentionProjection";
 import { LatencyStatsProjection } from "./latencyStatsProjection";
 import { HostHealthRecorder } from "./metrics/hostHealthRecorder";
 import {
@@ -226,6 +227,7 @@ import { wireProviderCloudSessions } from "./wiring/providerCloudSessions";
 import { wireCanvas } from "./wiring/canvas";
 import { wireAutomation } from "./wiring/automation";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
+import { createScriptedWorkflowWorkReceiver } from "./scriptedWorkflows/scriptedWorkflowHost";
 import { wireBenchmarks, type BenchmarkThreadPurgeSlot } from "./wiring/benchmarks";
 import { integrationEventSources } from "./integration/integrationEventSources";
 import { wireThreadNotifications } from "./wiring/notifications";
@@ -2452,7 +2454,7 @@ export function startOctantServer(
         ?.terminate(workAgentTerminalId(threadId))
         .catch(() => undefined);
     });
-    const { restartRecovery } = yield* wireContinuation({
+    const continuation = yield* wireContinuation({
       helperQuestions,
       nativeHarnessQuestions,
       onHarnessQuestionAsked,
@@ -2506,6 +2508,47 @@ export function startOctantServer(
         }),
       )
       .catch(() => undefined);
+    const { restartRecovery } = continuation;
+    // The workflow engine recovers its runs after every restart path has
+    // decided its cut-off turns, which leave a workflow's own turns to it.
+    const scriptedWorkflowAttachment = options.scriptedWorkflows?.({
+      journal: persistence.journal,
+      projection: persistence.scriptedWorkflowProjection,
+      structuredOutputs,
+      work: createScriptedWorkflowWorkReceiver({
+        threads: workThreadService,
+        turns: workTurnService,
+        readThread: (threadId) => workThreadProjection.read(threadId),
+        purgeRecorded: (threadId) => {
+          try {
+            return (
+              readThreadPurgeTombstone(
+                persistence.connection,
+                "work",
+                decodeThreadRetentionThreadId(threadId),
+              ) !== undefined
+            );
+          } catch {
+            return false;
+          }
+        },
+        turnsOnThread: (threadId) => workTurnProjection.listForThread(threadId),
+        liftRestartRecovery,
+        readProject: (projectId) => persistence.readProject(projectId),
+        resetValid: continuation.usageResetValid,
+        cutOffHold: continuation.cutOffToolCallHold,
+      }),
+    });
+    if (scriptedWorkflowAttachment !== undefined) {
+      yield* Effect.addFinalizer(() => Effect.sync(() => scriptedWorkflowAttachment.stop?.()));
+      // A restart path that failed logged it already; the runs still recover.
+      void continuation.restartContinuationSettled
+        .catch(() => undefined)
+        .then(() => scriptedWorkflowAttachment.recover())
+        .catch((error: unknown) => {
+          console.error("[scripted-workflows] Recovery did not finish.", error);
+        });
+    }
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
         connectorHistory,
@@ -3792,6 +3835,9 @@ export function startOctantServer(
                   : undefined,
         };
       },
+      ...(scriptedWorkflowAttachment === undefined
+        ? {}
+        : { scriptedWorkflows: scriptedWorkflowAttachment }),
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       codeThreadActionsFor,
       workThreadActionsSlot,

@@ -6,7 +6,10 @@ import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { openAdmittedSqlite, openSqlite } from "../persistence/sqlitePort";
 import { ChildWorktreeSourceService } from "../code/childWorktreeSourceService";
 import { GitObservationPort } from "../code/gitObservationPort";
-import { WorktreePreparationService } from "../code/worktreePreparationService";
+import {
+  WorktreePreparationService,
+  readWorktreeSetupReceipt,
+} from "../code/worktreePreparationService";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
 import { createLocalUsageHistoryCheckpointStore } from "../persistence/localUsageHistoryCheckpointStore";
 import { createLocalUsageHistoryLastReadStore } from "../persistence/localUsageHistoryLastReadStore";
@@ -2005,7 +2008,11 @@ export function wireProviders(deps: ProvidersDependencies) {
     const worktreePreparation = new WorktreePreparationService({
       processRecovery: preparationRecovered ? "ready" : "uncertain",
       journal: persistence.journal,
-      loadReceipt: (id) => managedWorktreeReceipts.load(id),
+      loadReceipt: (id) =>
+        readWorktreeSetupReceipt(
+          { single: managedWorktreeReceipts, sets: managedWorktreeSetReceipts },
+          id,
+        ),
       execute: (input, signal) => preparationProcess.executeReviewedAction(input, signal),
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       clock: () => new Date().toISOString(),

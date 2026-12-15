@@ -1474,10 +1474,21 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   justify-content: flex-end;
 }
 
+/* Long wake times and "Indefinitely" can outgrow the action slot. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-state {
+  :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-when[data-wake]) {
   inline-size: auto;
   min-inline-size: 50px;
+}
+
+.sidebar-navigation__thread-when[data-wake] .sidebar-navigation__thread-age {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-1);
+  white-space: nowrap;
+  inline-size: auto;
+  min-inline-size: 28px;
 }
 
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
@@ -1523,6 +1534,28 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 @media not ((pointer: coarse) or (max-width: 560px)) {
+  /* When both facts move below, keep the title clear of the two hover
+     buttons. The fork mark has its own trailing space outside this slot. */
+  .sidebar-navigation__thread-row[data-has-actions="true"]
+    .sidebar-navigation__thread-copy[data-status-below]
+    > .sidebar-navigation__thread-main:only-child::after {
+    flex: none;
+    inline-size: 50px;
+    content: "";
+  }
+
+  .sidebar-navigation__thread-row[data-has-actions="true"][data-has-lineage="true"]:has(
+    .sidebar-navigation__thread-main:only-child > [data-wake]
+  ) {
+    > .sidebar-navigation__thread {
+      padding-inline-end: 40px;
+    }
+
+    .sidebar-navigation__thread-main {
+      padding-inline-end: 0;
+    }
+  }
+
   .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
     .sidebar-navigation__thread-context
     > .sidebar-navigation__thread-provider:last-child {
@@ -2123,6 +2156,28 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   position: relative;
 }
 
+/* A snooze has its own trailing time. Leave no gap for the moved word,
+   and give it a line when a fitting row has no other metadata. */
+.sidebar-navigation__thread-copy[data-status-below]
+  .sidebar-navigation__thread-state:has(+ [data-wake]) {
+  display: contents;
+}
+
+/* Without project details, pair the wake time with the state below.
+   Keep the hover actions' slot clear beside the title. */
+.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-main:only-child {
+  padding-block-end: calc(max(16px, var(--thread-line-context)) + 2px);
+}
+
+.sidebar-navigation__thread-copy[data-status-below]
+  .sidebar-navigation__thread-main:only-child
+  [data-wake] {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  block-size: max(16px, var(--thread-line-context));
+}
+
 .sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-word {
   position: absolute;
   inset-inline-start: 0;
@@ -2391,25 +2446,28 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
    drawn over the other. On custom layouts, only the trailing item on the top
    line shares the hover-action slot so time/status moved left or onto another
    line stays visible. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
-    :hover,
-    :focus-within,
-    :has([aria-expanded="true"]),
-    :has([data-popup-open])
-  )
-  :is(
-    .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
-      :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-    .sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-time,
-    .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
-      .sidebar-navigation__thread-main
-      > :is(
-        .sidebar-navigation__thread-when,
-        .sidebar-navigation__thread-state,
-        .sidebar-navigation__thread-pinned-status
-      ):last-child
-  ) {
-  opacity: 0;
+@media (pointer: fine) and (width > 560px) {
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]),
+      :has([data-popup-open])
+    )
+    :is(
+      .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
+        :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
+      .sidebar-navigation__thread-copy[data-status-below]
+        :is(.sidebar-navigation__thread-state-time, [data-wake]:last-child),
+      .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
+        .sidebar-navigation__thread-main
+        > :is(
+          .sidebar-navigation__thread-when,
+          .sidebar-navigation__thread-state,
+          .sidebar-navigation__thread-pinned-status
+        ):last-child
+    ) {
+    opacity: 0;
+  }
 }
 
 .sidebar-navigation__thread-action {
@@ -2555,27 +2613,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   flex: 1 1 auto;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.thread-row-context-menu__snooze-item .thread-row-context-menu__item-label {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.thread-row-context-menu__snooze-label {
-  min-width: 0;
-  overflow: hidden;
-  flex: 1 1 auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread-row-context-menu__snooze-when {
-  flex: 0 0 auto;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
 }
 
 .sidebar-navigation__thread-rename {

@@ -43,7 +43,7 @@ import {
   type PurgeThreadsRequest,
   type SetThreadRetentionRequest,
 } from "@octant/contracts/thread-retention";
-import type { ThreadRetentionService } from "./threadRetentionService";
+import { ThreadPurgeStopped, type ThreadRetentionService } from "./threadRetentionService";
 import {
   actsAsHostPerson,
   authorizeHostControlAction,
@@ -812,9 +812,16 @@ async function handlePurgeThreads(
     // Its own message says what stopped it and what to do; that message can
     // name a file on this computer, so, as with the files a purge leaves, a
     // paired device is told where to look and not the path.
+    // A purge that stopped part way says how far it got, to either caller.
+    const remote =
+      error instanceof ThreadPurgeStopped
+        ? `The purge stopped after it erased ${error.erasedThreads} ${
+            error.erasedThreads === 1 ? "thread" : "threads"
+          }. Run it again on that computer to finish and to see why.`
+        : "The purge stopped before it finished. Run it again on that computer to see why.";
     return failure(
       caller.principalKind !== "local-window"
-        ? "The purge stopped before it finished. Run it again on that computer to see why."
+        ? remote
         : error instanceof Error
           ? error.message
           : "The purge stopped before it finished.",

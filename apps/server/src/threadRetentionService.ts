@@ -41,6 +41,7 @@ import {
 import {
   erasePurgedProjectData,
   erasePurgedThread,
+  type AggregateKey,
   listProjectCanvasIds,
   listProjectedThreadSubjects,
   listThreadFileAnchors,
@@ -65,6 +66,38 @@ export interface ThreadRetentionWorkThread {
   readonly updatedAt: string;
 }
 
+interface ProjectErase {
+  readonly deleted: ReadonlyArray<"project-memory" | "project-canvases">;
+  readonly notDeleted: ReadonlyArray<MirrorFileCandidate>;
+}
+
+/** What a workflow quiesce holds quiet until the purge ends it. */
+export type ThreadRetentionWorkflowScope =
+  | { readonly kind: "thread"; readonly threadId: string }
+  | { readonly kind: "project"; readonly projectId: string };
+
+/**
+ * A purge that stopped after it had erased some threads. The threads before
+ * it are gone; the rest, and a Project's own records, are not. A retry takes
+ * a fresh selection and finishes them.
+ */
+export class ThreadPurgeStopped extends Error {
+  readonly erasedThreads: number;
+  readonly projectRecordsLeft: boolean;
+
+  constructor(cause: unknown, erasedThreads: number, projectRecordsLeft: boolean) {
+    const reason = cause instanceof Error ? cause.message : "The purge stopped before it finished.";
+    super(
+      `${reason} It erased ${erasedThreads} ${erasedThreads === 1 ? "thread" : "threads"} first${
+        projectRecordsLeft ? "; the Project's own records are not erased yet" : ""
+      }. Run the purge again to finish.`,
+    );
+    this.name = "ThreadPurgeStopped";
+    this.erasedThreads = erasedThreads;
+    this.projectRecordsLeft = projectRecordsLeft;
+  }
+}
+
 export interface ThreadRetentionServiceOptions {
   readonly connection: SqliteConnection;
   readonly journal: Journal;
@@ -83,11 +116,25 @@ export interface ThreadRetentionServiceOptions {
   ) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
   /** Drops what live services hold for an erased Project's data, such as its egress rules. */
   readonly forgetProjectData?: (projectId: string) => void;
-  /** Removes a thread's files and side stores, and returns the mirrored files it did not delete. */
+  /**
+   * Removes a thread's files and side stores, and returns the mirrored files
+   * it did not delete. It runs `beforeRemoval` once it may remove anything,
+   * before it does; a throw there stops the purge with the thread whole.
+   */
   readonly purgeThreadArtifacts?: (input: {
     readonly mode: OctantMode;
     readonly threadId: ThreadRetentionThreadId;
+    readonly beforeRemoval: () => Promise<void>;
   }) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
+  /**
+   * Makes workflow runs in the scope quiet before anything is removed, and
+   * holds new ones back until `end`. A throw stops the purge, nothing erased.
+   */
+  readonly quiesceWorkflows?: (
+    scope: ThreadRetentionWorkflowScope,
+  ) => Promise<{ readonly end: () => void }>;
+  /** Drops erased journal aggregates from live projections that hold them in memory. */
+  readonly forgetErasedAggregates?: (aggregates: ReadonlyArray<AggregateKey>) => void;
   /**
    * Drops presentation choices kept for erased threads outside their own
    * records, such as a thread's own Reply detail level in shell settings, so
@@ -113,6 +160,8 @@ export class ThreadRetentionService {
   readonly #purgeThreadArtifacts: ThreadRetentionServiceOptions["purgeThreadArtifacts"];
   readonly #forgetProjectData: ThreadRetentionServiceOptions["forgetProjectData"];
   readonly #forgetThreadPresentation: ThreadRetentionServiceOptions["forgetThreadPresentation"];
+  readonly #quiesceWorkflows: ThreadRetentionServiceOptions["quiesceWorkflows"];
+  readonly #forgetErasedAggregates: ThreadRetentionServiceOptions["forgetErasedAggregates"];
 
   constructor(options: ThreadRetentionServiceOptions) {
     this.#connection = options.connection;
@@ -126,6 +175,8 @@ export class ThreadRetentionService {
     this.#purgeThreadArtifacts = options.purgeThreadArtifacts;
     this.#forgetProjectData = options.forgetProjectData;
     this.#forgetThreadPresentation = options.forgetThreadPresentation;
+    this.#quiesceWorkflows = options.quiesceWorkflows;
+    this.#forgetErasedAggregates = options.forgetErasedAggregates;
   }
 
   readState(): ThreadRetentionState {
@@ -206,53 +257,45 @@ export class ThreadRetentionService {
     const notDeleted: MirrorFileCandidate[] = [];
     const erased: Array<{ readonly mode: OctantMode; readonly threadId: ThreadRetentionThreadId }> =
       [];
-    for (const subject of selected) {
-      if (this.#purgeThreadArtifacts !== undefined) {
-        let kept: ReadonlyArray<MirrorFileCandidate> | void;
+    // A Project's barrier covers the whole Project, whatever threads the
+    // selection picked, and holds until its own records are erased.
+    const projectQuiet =
+      request.scope.kind === "project"
+        ? await this.#quiesceWorkflows?.({
+            kind: "project",
+            projectId: String(request.scope.projectId),
+          })
+        : undefined;
+    let projectErase: ProjectErase;
+    try {
+      for (const subject of selected) {
         try {
-          kept = await this.#purgeThreadArtifacts({
-            mode: subject.mode,
-            threadId: subject.threadId,
-          });
+          await this.#purgeOne(subject, occurredAt, notDeleted, actor);
         } catch (error) {
           // A step that cannot finish stops the purge on this thread, after
           // the threads before it were erased: their presentation choices go
           // now, not at the next purge.
           if (erased.length > 0) this.#forgetThreadPresentation?.(erased);
-          throw error;
+          if (erased.length === 0) throw error;
+          throw new ThreadPurgeStopped(error, erased.length, request.scope.kind === "project");
         }
-        if (kept !== undefined) notDeleted.push(...kept);
+        erased.push({ mode: subject.mode, threadId: subject.threadId });
       }
-      this.#append(
-        THREAD_RETENTION_EVENT_NAMES.threadPurged,
-        {
-          kind: "thread-purged",
-          mode: subject.mode,
-          threadId: subject.threadId,
-          ...(subject.projectId === undefined ? {} : { projectId: subject.projectId }),
-          purgedAt: occurredAt,
-        },
-        actor,
-      );
-      const canvasIds = listThreadFileAnchors(
-        this.#connection,
-        subject.mode,
-        String(subject.threadId),
-      ).canvasIds;
-      erasePurgedThread({
-        connection: this.#connection,
-        mode: subject.mode,
-        threadId: subject.threadId,
-      });
-      if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
-      if (subject.mode === "work") this.#forgetWorkThread?.(String(subject.threadId));
-      erased.push({ mode: subject.mode, threadId: subject.threadId });
+      if (erased.length > 0) this.#forgetThreadPresentation?.(erased);
+      try {
+        projectErase =
+          request.scope.kind === "project"
+            ? await this.#eraseProjectData(String(request.scope.projectId))
+            : { deleted: [], notDeleted: [] };
+      } catch (error) {
+        // The threads are gone already; the report says so, and that the
+        // Project's own records wait for the retry.
+        if (erased.length === 0) throw error;
+        throw new ThreadPurgeStopped(error, erased.length, true);
+      }
+    } finally {
+      projectQuiet?.end();
     }
-    if (erased.length > 0) this.#forgetThreadPresentation?.(erased);
-    const projectErase =
-      request.scope.kind === "project"
-        ? await this.#eraseProjectData(String(request.scope.projectId))
-        : { deleted: [], notDeleted: [] };
     const projectScopeDeleted = projectErase.deleted;
     // Checked once, after every thread's removals and the Project's, so a
     // file one of them went on to delete is not named as left.
@@ -278,6 +321,65 @@ export class ThreadRetentionService {
       ...keptFilesReport(keptFiles, principalKind),
       occurredAt,
     };
+  }
+
+  /**
+   * One thread: its workflow runs made quiet, its files and side stores
+   * removed, its purge recorded, then its journal and projections erased.
+   * The workflow hold ends once the erasure is done or the thread stopped.
+   */
+  async #purgeOne(
+    subject: ThreadRetentionSubject,
+    occurredAt: UtcTimestamp,
+    notDeleted: MirrorFileCandidate[],
+    actor: EventActor | undefined,
+  ): Promise<void> {
+    let quiet: { readonly end: () => void } | undefined;
+    const beforeRemoval = async () => {
+      quiet ??= await this.#quiesceWorkflows?.({
+        kind: "thread",
+        threadId: String(subject.threadId),
+      });
+    };
+    try {
+      if (this.#purgeThreadArtifacts !== undefined) {
+        const kept = await this.#purgeThreadArtifacts({
+          mode: subject.mode,
+          threadId: subject.threadId,
+          beforeRemoval,
+        });
+        if (kept !== undefined) notDeleted.push(...kept);
+      }
+      // Without an artifact step that reached its removal hook, the runs
+      // still go quiet before the journal is erased.
+      await beforeRemoval();
+      this.#append(
+        THREAD_RETENTION_EVENT_NAMES.threadPurged,
+        {
+          kind: "thread-purged",
+          mode: subject.mode,
+          threadId: subject.threadId,
+          ...(subject.projectId === undefined ? {} : { projectId: subject.projectId }),
+          purgedAt: occurredAt,
+        },
+        actor,
+      );
+      const canvasIds = listThreadFileAnchors(
+        this.#connection,
+        subject.mode,
+        String(subject.threadId),
+      ).canvasIds;
+      const aggregates = erasePurgedThread({
+        connection: this.#connection,
+        mode: subject.mode,
+        threadId: subject.threadId,
+      });
+      this.#forgetErasedAggregates?.(aggregates);
+      if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
+      if (subject.mode === "work") this.#forgetWorkThread?.(String(subject.threadId));
+    } finally {
+      quiet?.end();
+    }
   }
 
   #subjects(): ReadonlyArray<ThreadRetentionSubject> {
@@ -362,18 +464,16 @@ export class ThreadRetentionService {
    * Returns the scopes this pass deleted and the mirrored files it did not
    * delete, so the report names what went and what may remain.
    */
-  async #eraseProjectData(projectId: string): Promise<{
-    readonly deleted: ReadonlyArray<"project-memory" | "project-canvases">;
-    readonly notDeleted: ReadonlyArray<MirrorFileCandidate>;
-  }> {
+  async #eraseProjectData(projectId: string): Promise<ProjectErase> {
     const canvasIds = listProjectCanvasIds(this.#connection, projectId);
     const notDeleted =
       canvasIds.length === 0 ? undefined : await this.#purgeCanvasFiles?.(canvasIds);
-    const { memoryErased } = erasePurgedProjectData({
+    const { memoryErased, erased } = erasePurgedProjectData({
       connection: this.#connection,
       projectId,
       canvasIds,
     });
+    this.#forgetErasedAggregates?.(erased);
     if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
     this.#forgetProjectData?.(projectId);
     return {

@@ -1,0 +1,98 @@
+.thread-snooze {
+  --octant-dialog-width: 320px;
+}
+.thread-snooze .octant-dialog__head {
+  align-items: center;
+}
+.thread-snooze:not(.thread-snooze--choosing) .octant-dialog__head {
+  justify-content: flex-start;
+  gap: var(--oct-space-1);
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+}
+.thread-snooze--choosing .octant-dialog__head {
+  margin-inline-end: calc(-1 * var(--oct-space-1));
+}
+.thread-snooze .octant-dialog__title {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+.thread-snooze__subject {
+  margin: var(--oct-space-1) 0 var(--oct-space-4);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-snooze--choosing .thread-snooze__subject {
+  margin-block: 0 var(--oct-space-2);
+}
+.thread-snooze--choosing .thread-snooze__choices {
+  margin-inline: calc(-1 * var(--oct-menu-row-inset));
+}
+.thread-snooze--choosing .thread-snooze__divider {
+  margin-inline: var(--oct-menu-row-inset);
+}
+.thread-snooze__choices {
+  display: grid;
+  min-width: 0;
+}
+.thread-snooze__choice.thread-snooze__choice {
+  width: 100%;
+  padding-inline: var(--oct-menu-row-inset);
+  justify-content: space-between;
+  gap: var(--oct-space-4);
+  white-space: normal;
+  text-align: left;
+  min-height: calc(var(--oct-menu-row-h) + var(--oct-space-1));
+  height: auto;
+}
+.thread-snooze__when {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.thread-snooze__divider {
+  height: 1px;
+  background: var(--oct-border);
+  margin: var(--oct-space-1) 0;
+}
+.thread-snooze__fields {
+  display: flex;
+  gap: var(--oct-space-3);
+  flex-wrap: wrap;
+}
+.thread-snooze__fields label {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 8rem;
+  gap: var(--oct-space-1);
+  font-size: var(--oct-text-sm);
+  color: var(--octant-text-secondary);
+}
+.thread-snooze__fields label:first-child {
+  flex: 1.4 1 10rem;
+}
+.thread-snooze__fields input,
+.thread-snooze .octant-dialog__actions button {
+  min-height: var(--oct-control-height-sm);
+}
+.thread-snooze__summary {
+  margin: var(--oct-space-3) 0 0;
+  font-size: var(--oct-text-sm);
+  color: var(--octant-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.thread-snooze__summary[data-invalid="true"] {
+  color: var(--oct-danger-fg);
+}
+@media (pointer: coarse) {
+  .thread-snooze__choices .thread-snooze__choice {
+    min-height: var(--oct-menu-row-two-h);
+  }
+  .thread-snooze .octant-dialog__head {
+    --oct-rail-button-h: var(--oct-menu-row-two-h);
+  }
+}

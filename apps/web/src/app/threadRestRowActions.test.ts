@@ -1,3 +1,4 @@
+import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { couldNotDo } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";
@@ -134,6 +135,10 @@ describe("Undo after a sidebar state change", () => {
     const asleep = { title: "T", snooze: { until: "2026-11-26T12:00:00.000Z", at: "x" } };
     expect(inverseThreadRestChange({ kind: "wake" }, asleep, now)).toEqual([
       { kind: "snooze", until: "2026-11-26T12:00:00.000Z" },
+    ]);
+    const indefinite = { title: "T", snooze: { until: INDEFINITE_SNOOZE_UNTIL, at: "x" } };
+    expect(inverseThreadRestChange({ kind: "wake" }, indefinite, now)).toEqual([
+      { kind: "snooze", until: INDEFINITE_SNOOZE_UNTIL },
     ]);
     const passed = { title: "T", snooze: { until: "2026-11-26T09:00:00.000Z", at: "x" } };
     expect(inverseThreadRestChange({ kind: "wake" }, passed, now)).toMatchObject({ kind: "none" });

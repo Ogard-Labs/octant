@@ -1,3 +1,4 @@
+import type { ScriptedWorkflowAttach } from "../scriptedWorkflows/scriptedWorkflowHost";
 import type { networkInterfaces } from "node:os";
 import type {
   WindowsAuthorityStateFiles,
@@ -254,6 +255,12 @@ export interface StartOctantServerOptions {
     readonly services: Omit<RemoteGatewayServices, "config" | "serve">;
   };
   readonly remoteServe?: Serve;
+  /**
+   * Attaches the scripted workflow engine to this host's Work runtime. No
+   * production host passes it yet; tests do, to run workflow steps through
+   * the real runtime and its real startup order.
+   */
+  readonly scriptedWorkflows?: ScriptedWorkflowAttach;
 }
 
 /** What the composition root resolves before any wiring module runs. */

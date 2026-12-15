@@ -3255,6 +3255,16 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 135,
+    name: "record_why_a_work_turn_failed",
+    // Changes no table. A Work turn a restart cut off, or whose host caller
+    // withdrew it before its provider request, now records why in its
+    // failure (`cause`), which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of failing to
+    // read the journal.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 136,
     name: "create_work_turn_projection_snapshot",
     // The in-memory Work turn projection as it stood at a journal sequence, so
     // a start replays only the Work rows after it. Disposable: deleting the row

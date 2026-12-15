@@ -23,13 +23,8 @@ export const WINDOWS_UPDATE_INSTALLER_ARGUMENTS: ReadonlyArray<string> = ["/S", 
 
 /**
  * How long the signature check may take; past this it is unavailable, never
- * passed. The time is Windows' own: starting its PowerShell, loading the
- * security module, and reading a file its scanner may still be going through.
- * On hosted `windows-2025` runners on 30 November 2026 the read of a freshly
- * built installer passed 60 seconds on four of eleven runs, which refused a
- * good installer as unchecked, and the runs that passed spent 38 to 84
- * seconds on two reads. Three minutes leaves room for a read three times as
- * slow as the old bound allowed; a computer slower than that is still refused
+ * passed. The read itself takes about a second, even for a 180 MB installer;
+ * the bound leaves room for a slow or busy computer, which is still refused
  * when no answer comes.
  */
 const AUTHENTICODE_CHECK_TIMEOUT_MS = 180_000;
@@ -274,19 +269,30 @@ export async function runVerifiedInstaller(input: {
  * The PowerShell that asks Windows for one file's signature.
  *
  * The path arrives in an environment variable, never in the script text, so
- * nothing about the file name is parsed as code. The module is loaded from
- * Windows' own PowerShell folder and the cmdlet named with it, so no
- * same-named command elsewhere is run and no module search is needed.
+ * nothing about the file name is parsed as code. The two modules it uses are
+ * loaded from Windows' own PowerShell folder and their cmdlets named with
+ * them, so no same-named command elsewhere is run.
+ *
+ * Command auto-loading is off, so no command, not even `Join-Path`, sends
+ * PowerShell looking through its modules. That search analyses every module
+ * in Windows' own folder unless a module analysis cache already holds them,
+ * and these short non-interactive runs never fill one. On hosted
+ * `windows-2025` runners on 15 December 2026 each read spent 15 to 35 seconds
+ * of CPU on it, whatever the file, and one passed the three-minute bound and
+ * refused the installer as unchecked; with auto-loading off the same reads
+ * took 0.4 to 1.6 seconds.
  */
 const AUTHENTICODE_SCRIPT = [
+  "$PSModuleAutoLoadingPreference = 'None'",
   "$ErrorActionPreference = 'Stop'",
-  "Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1')",
+  "Import-Module ([System.IO.Path]::Combine($PSHOME, 'Modules', 'Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Security.psd1'))",
+  "Import-Module ([System.IO.Path]::Combine($PSHOME, 'Modules', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Utility.psd1'))",
   "$s = Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath $env:OCTANT_AUTHENTICODE_TARGET",
   "$p = $null",
   "if ($s.SignerCertificate) { $p = $s.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) }",
   // Node decodes stdout as UTF-8, including the certificate’s non-ASCII common name.
   "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
-  "[Console]::Out.Write((ConvertTo-Json -Compress -InputObject ([ordered]@{ status = [string]$s.Status; publisher = $p })))",
+  "[Console]::Out.Write((Microsoft.PowerShell.Utility\\ConvertTo-Json -Compress -InputObject ([ordered]@{ status = [string]$s.Status; publisher = $p })))",
 ].join("\n");
 
 /**

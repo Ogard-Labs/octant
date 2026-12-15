@@ -121,6 +121,22 @@ import {
   CodePullRequestLinkDisplayUpdated,
   CODE_PULL_REQUEST_LINK_MERGED_INTO,
   CodePullRequestLinkMergedInto,
+  CODE_PULL_REQUEST_LINK_CREATED_V2,
+  CodePullRequestLinkCreatedV2,
+  CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2,
+  CodePullRequestLinkDisplayUpdatedV2,
+  CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2,
+  CodeProjectPullRequestMergeRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED_V2,
+  CodeProjectPullRequestActionRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED_V2,
+  CodeProjectPullRequestStackRebaseRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2,
+  CodeProjectPullRequestMergeWhenReadyRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2,
+  CodeProjectPullRequestAutoFixRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2,
+  CodeProjectPullRequestWatchRecordedV2,
   WorkProjectStatusFileChanged,
   ProjectAgentMemoryWritesChanged,
   ProjectCrossProjectThreadReadsChanged,
@@ -667,6 +683,8 @@ import {
 import { ImageJobProjection } from "../image/imageJobProjection";
 import { VideoJobProjection } from "../video/videoJobProjection";
 import { registerBenchmarkEvents } from "../benchmarks/benchmarkEventStore";
+import { registerScriptedWorkflowEvents } from "../scriptedWorkflows/scriptedWorkflowEventStore";
+import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { registerPullRequestReviewEvents } from "../pullRequestReviewers/pullRequestReviewService";
 import { registerPullRequestGuideEvents } from "../pullRequestGuides/pullRequestGuideService";
 import { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
@@ -695,6 +713,7 @@ export interface Phase1RuntimeRegistries {
   readonly githubCloneProjection: GithubCloneProjection;
   readonly imageJobProjection: ImageJobProjection;
   readonly videoJobProjection: VideoJobProjection;
+  readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
   readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
@@ -769,6 +788,32 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED, 1, CodePullRequestLinkForgeIdsBackfilled)
     .register(CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED, 1, CodePullRequestLinkDisplayUpdated)
     .register(CODE_PULL_REQUEST_LINK_MERGED_INTO, 1, CodePullRequestLinkMergedInto)
+    // The `@2` identity events, for a repository `@1` cannot hold (such as a
+    // nested GitLab path). Readers branch on the name; both stay registered.
+    .register(CODE_PULL_REQUEST_LINK_CREATED_V2, 1, CodePullRequestLinkCreatedV2)
+    .register(CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2, 1, CodePullRequestLinkDisplayUpdatedV2)
+    .register(CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2, 1, CodeProjectPullRequestMergeRecordedV2)
+    .register(
+      CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED_V2,
+      1,
+      CodeProjectPullRequestActionRecordedV2,
+    )
+    .register(
+      CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED_V2,
+      1,
+      CodeProjectPullRequestStackRebaseRecordedV2,
+    )
+    .register(
+      CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2,
+      1,
+      CodeProjectPullRequestMergeWhenReadyRecordedV2,
+    )
+    .register(
+      CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2,
+      1,
+      CodeProjectPullRequestAutoFixRecordedV2,
+    )
+    .register(CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2, 1, CodeProjectPullRequestWatchRecordedV2)
     .register("project.provider-policy-changed@1", 1, ProjectProviderPolicyChanged)
     .register("project.native-providers-changed@1", 1, ProjectNativeProvidersChanged)
     .register("project.hooks-changed@1", 1, ProjectHooksChanged)
@@ -1259,6 +1304,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerReplicaStoreSettingsEvents(events);
   registerDesktopLeaseEvents(events);
   registerBenchmarkEvents(events);
+  registerScriptedWorkflowEvents(events);
   registerPullRequestReviewEvents(events);
   registerPullRequestGuideEvents(events);
   registerThreadFolderEvents(events);
@@ -1271,6 +1317,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   const githubCloneProjection = new GithubCloneProjection();
   const imageJobProjection = new ImageJobProjection();
   const videoJobProjection = new VideoJobProjection();
+  const scriptedWorkflowProjection = new ScriptedWorkflowProjection();
   const benchmarkProjection = new BenchmarkProjection();
   const desktopLeaseProjection = new DesktopLeaseProjection();
   const replicaMembershipProjection = new ReplicaMembershipProjection();
@@ -1285,6 +1332,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     githubCloneProjection,
     imageJobProjection,
     videoJobProjection,
+    scriptedWorkflowProjection,
     benchmarkProjection,
     desktopLeaseProjection,
     replicaMembershipProjection,
@@ -1308,6 +1356,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(githubCloneProjection)
       .register(imageJobProjection)
       .register(videoJobProjection)
+      .register(scriptedWorkflowProjection)
       .register(benchmarkProjection)
       .register(desktopLeaseProjection)
       .register(new ZenProjection())

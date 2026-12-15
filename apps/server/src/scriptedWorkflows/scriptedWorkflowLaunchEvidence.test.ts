@@ -1,0 +1,1128 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { decodeProjectId } from "@octant/contracts";
+import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
+import { WorkThreadProjection } from "../work/workThreadProjection";
+import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
+import { Gate } from "./scriptedTestScript.test-support";
+import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
+import { RealWorkflowHost, heldReply } from "./scriptedWorkflowRealHost.test-support";
+import { redactScriptedWorkflowValue } from "./scriptedWorkflowRedaction";
+
+/*
+ * Launch evidence through the real Work runtime. Work, its journal, its turn
+ * projection and the provider path are real; the tests hold Work at a barrier
+ * by wrapping the receiver's calls (thread creation, the turn start and its
+ * fence), the provider's own reply, or a Work service call, and "crash" with
+ * the host's restart. Every claim is read back from the workflow's journal and
+ * from the provider's log, which lives outside the host.
+ */
+
+const hosts: RealWorkflowHost[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const host of hosts.splice(0)) await host.close();
+});
+
+async function realHost(): Promise<RealWorkflowHost> {
+  const host = await RealWorkflowHost.create();
+  hosts.push(host);
+  await host.start();
+  return host;
+}
+
+const PERSON = { kind: "local-user" } as const;
+const WAIT = { timeout: 20_000, interval: 25 } as const;
+const settled = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+type EventName = ScriptedWorkflowRunEvent["name"];
+
+function eventsNamed<N extends EventName>(
+  host: RealWorkflowHost,
+  runId: string,
+  name: N,
+): Array<Extract<ScriptedWorkflowRunEvent, { name: N }>> {
+  return host.engine.store.projection
+    .runEvents(runId)
+    .filter(
+      (event): event is Extract<ScriptedWorkflowRunEvent, { name: N }> => event.name === name,
+    );
+}
+
+function runOf(host: RealWorkflowHost, runId: string) {
+  const run = host.engine.store.readRun(runId);
+  if (run === undefined) throw new Error(`no run ${runId}`);
+  return run;
+}
+
+function linkedThreadId(host: RealWorkflowHost, runId: string): string | undefined {
+  return host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1))
+    ?.workflowLinkedThreadId;
+}
+
+/** The first claim's Work identity, as Work's own records name it. */
+function firstClaim(host: RealWorkflowHost, runId: string) {
+  const claim = runOf(host, runId).steps[0]?.attempts[0]?.claims[0];
+  if (claim?.identity.mode !== "work") throw new Error("the step has no Work claim");
+  return { claim, requestId: claim.identity.requestId, turnId: claim.identity.turnId };
+}
+
+/** Starts a run whose one agent step is `marker`'s brief. */
+async function startAgent(
+  host: RealWorkflowHost,
+  marker: string,
+  options: Readonly<Record<string, unknown>> = {},
+) {
+  const definitionId = host.enable();
+  const runId = await host.startRun(definitionId);
+  host.script(runId).agent("triage", { brief: `${marker} Label the report.`, ...options });
+  return { definitionId, runId };
+}
+
+async function waitForEvent(host: RealWorkflowHost, runId: string, name: EventName) {
+  await vi.waitFor(() => expect(host.names(runId)).toContain(name), WAIT);
+}
+
+/** A crash and the boot after it, once host start's workflow recovery has run. */
+async function crash(host: RealWorkflowHost): Promise<void> {
+  await host.restart();
+  await host.boot.recovered;
+  await host.engine.driver.idle();
+}
+
+/** Holds Work's thread creation: at the call, or once it has created the thread. */
+function holdCreation(host: RealWorkflowHost, side: "before" | "after"): Gate {
+  const gate = new Gate();
+  const work = host.engine.host.work;
+  const original = work.createThread;
+  vi.spyOn(work, "createThread").mockImplementation(async (command) => {
+    if (side === "before") await gate.arrive();
+    await original(command);
+    if (side === "after") await gate.arrive();
+  });
+  return gate;
+}
+
+interface StartTurnHooks {
+  readonly before?: () => Promise<void>;
+  /** Called with each fence question Work asks, before the workflow answers it. */
+  readonly onFence?: (phase: string | undefined) => void;
+  /** Called with the workflow's answer, before Work sees it. */
+  readonly afterFence?: (phase: string | undefined, current: boolean) => void;
+  readonly after?: () => Promise<void>;
+}
+
+/** Wraps Work's turn start so a test sees the fence's phases and holds the call at either end. */
+function interceptStartTurn(host: RealWorkflowHost, hooks: StartTurnHooks) {
+  const work = host.engine.host.work;
+  const original = work.startTurn;
+  return vi.spyOn(work, "startTurn").mockImplementation(async (command, options) => {
+    await hooks.before?.();
+    const admission = await original(command, {
+      ...options,
+      admissionCurrent: (phase) => {
+        hooks.onFence?.(phase);
+        const current = options.admissionCurrent?.(phase) ?? true;
+        hooks.afterFence?.(phase, current);
+        return current;
+      },
+    });
+    await hooks.after?.();
+    return admission;
+  });
+}
+
+/** Runs `commit` once, at Work's first fence question in `phase`. */
+function commitAtFence(
+  host: RealWorkflowHost,
+  phase: "admission" | "preparation",
+  commit: () => void,
+) {
+  let done = false;
+  return interceptStartTurn(host, {
+    onFence: (asked) => {
+      if (asked !== phase || done) return;
+      done = true;
+      commit();
+    },
+  });
+}
+
+/** Makes the workflow's appends of the named events fail while `failing.on` is set. */
+function failAppends(host: RealWorkflowHost, names: ReadonlyArray<EventName>) {
+  const failing = { on: true };
+  const store = host.engine.store;
+  const original = store.appendRun.bind(store);
+  vi.spyOn(store, "appendRun").mockImplementation((run, drafts, actor) => {
+    if (failing.on && drafts.some((draft) => names.includes(draft.name))) {
+      throw new Error("The journal refused the append.");
+    }
+    return original(run, drafts, actor);
+  });
+  return failing;
+}
+
+/** Makes every read of the turn by `requestId` fail while `failing.on` is set, whichever boot reads it. */
+function failTurnReads(requestId: string) {
+  const failing = { on: true };
+  const original = WorkTurnService.prototype.observeTurn;
+  vi.spyOn(WorkTurnService.prototype, "observeTurn").mockImplementation(
+    function (this: WorkTurnService, id) {
+      if (failing.on && String(id) === requestId) return { status: "read-failed" };
+      return original.call(this, id);
+    },
+  );
+  return failing;
+}
+
+/** Counts the workflow's reads of the turn by `requestId` through the receiver. */
+function countTurnReads(host: RealWorkflowHost, requestId: string) {
+  const work = host.engine.host.work;
+  const original = work.observeTurn;
+  const counted = { reads: 0 };
+  vi.spyOn(work, "observeTurn").mockImplementation((id) => {
+    if (id === requestId) counted.reads += 1;
+    return original(id);
+  });
+  return counted;
+}
+
+type Column = "cancel" | "disable" | "switch-off";
+
+function commit(host: RealWorkflowHost, definitionId: string, runId: string, column: Column): void {
+  switch (column) {
+    case "cancel": {
+      const outcome = host.engine.driver.command({
+        kind: "cancel",
+        runId,
+        commandId: "cancel-1",
+        principal: PERSON,
+      });
+      expect(outcome.status).toBe("done");
+      return;
+    }
+    case "disable":
+      host.disable(definitionId);
+      return;
+    case "switch-off":
+      host.policy.on = false;
+      return;
+  }
+}
+
+async function archiveProject(host: RealWorkflowHost): Promise<void> {
+  const projectId = decodeProjectId(host.projectId);
+  const project = host.boot.persistence.readProject(projectId);
+  if (project === undefined) throw new Error("the Project is missing");
+  await host.boot.json("/api/projects/commands", "POST", {
+    kind: "change-project-lifecycle",
+    projectId: host.projectId,
+    expectedVersion: project.version,
+    lifecycle: "archived",
+  });
+}
+
+async function markThreadDone(host: RealWorkflowHost, threadId: string): Promise<void> {
+  const thread = host.engine.host.work.readThread(threadId);
+  if (thread === undefined) throw new Error("the thread is missing");
+  await host.boot.json("/api/work/threads/commands", "POST", {
+    kind: "confirm-work-thread-completion",
+    threadId,
+    expectedVersion: thread.version,
+    deliveryTarget: thread.title,
+  });
+}
+
+describe("a launch refused or deferred by the receiving service", () => {
+  it("a refusal and draining are unsent", async () => {
+    // Draining answers as a value: the claim is unsent and waits to be claimed again.
+    const draining = await realHost();
+    await draining.boot.json("/api/host-control/drain", "POST", { action: "drain", minutes: 1 });
+    const drained = await startAgent(draining, "[fx:drain]");
+    await waitForEvent(draining, drained.runId, "launch-unsent");
+    expect(eventsNamed(draining, drained.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "capacity",
+    });
+    expect(draining.names(drained.runId)).not.toContain("launch-accepted");
+    expect(draining.turn(firstClaim(draining, drained.runId).requestId)).toBeUndefined();
+    expect(runOf(draining, drained.runId).agentTurnsReserved).toBe(0);
+    expect(draining.provider.requests).toHaveLength(0);
+
+    // A refusal by Work's own standing check: the Project went away between creation and start.
+    const refusing = await realHost();
+    const gate = new Gate();
+    interceptStartTurn(refusing, { before: () => gate.arrive() });
+    const refused = await startAgent(refusing, "[fx:refuse]");
+    await gate.reached;
+    await archiveProject(refusing);
+    gate.open();
+    await waitForEvent(refusing, refused.runId, "launch-unsent");
+    expect(eventsNamed(refusing, refused.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "authority",
+    });
+    await vi.waitFor(
+      () => expect(runOf(refusing, refused.runId).pause?.payload.reason).toBe("authority-changed"),
+      WAIT,
+    );
+    expect(runOf(refusing, refused.runId).agentTurnsReserved).toBe(0);
+    expect(refusing.provider.requests).toHaveLength(0);
+
+    // The same refusal from Work's thread creation is an authority change too.
+    const creating = await realHost();
+    const creation = holdCreation(creating, "before");
+    const uncreated = await startAgent(creating, "[fx:uncreated]");
+    await creation.reached;
+    await archiveProject(creating);
+    creation.open();
+    await waitForEvent(creating, uncreated.runId, "launch-unsent");
+    expect(eventsNamed(creating, uncreated.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "authority",
+    });
+    await vi.waitFor(
+      () =>
+        expect(runOf(creating, uncreated.runId).pause?.payload.reason).toBe("authority-changed"),
+      WAIT,
+    );
+    expect(creating.provider.requests).toHaveLength(0);
+  }, 120_000);
+
+  it("a stale answer waits for the thread only while it is busy, and otherwise pauses the run with one claim", async () => {
+    // A changed binding, folder or model also answers stale, and no wait clears it.
+    const changed = await realHost();
+    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockRejectedValueOnce(
+      new WorkTurnServiceError({
+        category: "stale",
+        message: "Work Project binding changed; reload and retry.",
+      }),
+    );
+    const refused = await startAgent(changed, "[fx:stale]");
+    await vi.waitFor(
+      () => expect(runOf(changed, refused.runId).pause?.payload.reason).toBe("turn-refused"),
+      WAIT,
+    );
+    await changed.settle(refused.runId);
+    expect(eventsNamed(changed, refused.runId, "launch-claimed")).toHaveLength(1);
+    expect(eventsNamed(changed, refused.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "turn-refused",
+    });
+    expect(changed.provider.requests).toHaveLength(0);
+    vi.restoreAllMocks();
+
+    // A compaction that starts while the send is under way holds the thread for now.
+    const compacted = await realHost();
+    let compacting = false;
+    vi.spyOn(WorkTurnService.prototype, "holdsThreadForNow").mockImplementation(() => compacting);
+    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockImplementationOnce(async () => {
+      compacting = true;
+      throw new WorkTurnServiceError({
+        category: "stale",
+        message: "This session is being compacted. Send again when it finishes.",
+      });
+    });
+    const waiting = await startAgent(compacted, "[fx:compacting]");
+    await waitForEvent(compacted, waiting.runId, "launch-unsent");
+    expect(eventsNamed(compacted, waiting.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      reason: "thread-busy",
+    });
+    // While the compaction runs, the claim waits and nothing more is claimed.
+    await compacted.settle(waiting.runId);
+    expect(eventsNamed(compacted, waiting.runId, "launch-claimed")).toHaveLength(1);
+    expect(runOf(compacted, waiting.runId).pause).toBeUndefined();
+
+    compacting = false;
+    await vi.waitFor(async () => {
+      await compacted.settle(waiting.runId);
+      expect(compacted.names(waiting.runId)).toContain("step-settled");
+    }, WAIT);
+    expect(eventsNamed(compacted, waiting.runId, "launch-claimed")).toHaveLength(2);
+    expect(compacted.provider.requestsMarked("[fx:compacting]")).toHaveLength(1);
+  }, 90_000);
+
+  it("a fenced refusal journals its cause before Work answers, and reads the same after a crash", async () => {
+    const host = await realHost();
+    const answered: string[][] = [];
+    // The fence answers Work synchronously; what the journal held at that moment is what a crash would keep.
+    let runId = "";
+    let off = false;
+    interceptStartTurn(host, {
+      onFence: (phase) => {
+        if (phase === "admission" && !off) {
+          off = true;
+          host.policy.on = false;
+        }
+      },
+      afterFence: (phase, current) => {
+        if (phase === "admission" && !current) answered.push(host.names(runId));
+      },
+    });
+    const unsentBlocked = failAppends(host, ["launch-unsent"]);
+    const started = await startAgent(host, "[fx:fence]");
+    runId = started.runId;
+    await vi.waitFor(() => expect(answered).toHaveLength(1), WAIT);
+    expect(answered[0]).toContain("launch-refused");
+    expect(answered[0]).not.toContain("launch-unsent");
+
+    // Crash before the workflow recorded the answer: only the fence's own record is left.
+    await settled(200);
+    expect(host.names(runId)).toContain("launch-refused");
+    expect(host.names(runId)).not.toContain("launch-unsent");
+    unsentBlocked.on = false;
+    await crash(host);
+
+    expect(eventsNamed(host, runId, "launch-refused")).toHaveLength(1);
+    expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+      cause: "suspended",
+      phase: "admission",
+    });
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "suspended",
+    });
+    expect(host.provider.requests).toHaveLength(0);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+
+    // Switch-on claims again, and the one turn that follows is the only provider request.
+    host.policy.on = true;
+    await host.settle(runId);
+    await waitForEvent(host, runId, "step-settled");
+    expect(host.provider.requestsMarked("[fx:fence]")).toHaveLength(1);
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(2);
+  }, 90_000);
+
+  it("a thread marked Done during preparation pauses the run as thread-changed", async () => {
+    const host = await realHost();
+    const gate = new Gate();
+    interceptStartTurn(host, { before: () => gate.arrive() });
+    const { runId } = await startAgent(host, "[fx:done]");
+    await gate.reached;
+    const threadId = linkedThreadId(host, runId);
+    if (threadId === undefined) throw new Error("the step's thread is not linked");
+    await markThreadDone(host, threadId);
+    gate.open();
+
+    await waitForEvent(host, runId, "launch-unsent");
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "thread-changed",
+    });
+    await vi.waitFor(
+      () => expect(runOf(host, runId).pause?.payload.reason).toBe("thread-changed"),
+      WAIT,
+    );
+    expect(host.engine.host.work.readThread(threadId)?.completionConfirmed).toBe(true);
+    expect(host.engine.host.work.turnsOnThread(threadId)).toHaveLength(0);
+    expect(host.provider.requests).toHaveLength(0);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+  }, 60_000);
+
+  it("a restart before turn-accepted is unsent, after it accepted", async () => {
+    // Before: the claim and its thread exist, Work has accepted nothing.
+    const before = await realHost();
+    const gate = new Gate();
+    interceptStartTurn(before, { before: () => gate.arrive() });
+    const unsent = await startAgent(before, "[fx:before-accept]");
+    await gate.reached;
+    expect(before.names(unsent.runId)).not.toContain("launch-accepted");
+    await crash(before);
+    await waitForEvent(before, unsent.runId, "step-settled");
+    expect(eventsNamed(before, unsent.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "absent",
+    });
+    // The next claim adopts the thread the first created and sends the turn once.
+    expect(eventsNamed(before, unsent.runId, "launch-claimed")).toHaveLength(2);
+    expect(before.provider.requestsMarked("[fx:before-accept]")).toHaveLength(1);
+    const threadId = linkedThreadId(before, unsent.runId);
+    expect(before.engine.host.work.turnsOnThread(String(threadId))).toHaveLength(1);
+
+    // After: Work accepted the turn and its provider request is out.
+    const after = await realHost();
+    const held = heldReply();
+    after.provider.respond = () => held.reply;
+    const accepted = await startAgent(after, "[fx:after-accept]");
+    await vi.waitFor(
+      () => expect(after.provider.requestsMarked("[fx:after-accept]")).toHaveLength(1),
+      WAIT,
+    );
+    await crash(after);
+    held.release({ kind: "text", text: "Too late." });
+    expect(eventsNamed(after, accepted.runId, "launch-unsent")).toHaveLength(0);
+    expect(eventsNamed(after, accepted.runId, "launch-accepted")).toHaveLength(1);
+    expect(eventsNamed(after, accepted.runId, "launch-claimed")).toHaveLength(1);
+    expect(eventsNamed(after, accepted.runId, "turn-ended")[0]?.payload.outcome).toBe("cut-off");
+    expect(runOf(after, accepted.runId).pause?.payload.reason).toBe("cut-off");
+    expect(after.provider.requestsMarked("[fx:after-accept]")).toHaveLength(1);
+  }, 120_000);
+
+  it("Disable during preparation of an accepted turn refuses it before the provider request and gives its turn back", async () => {
+    const host = await realHost();
+    let definitionId = "";
+    let runId = "";
+    commitAtFence(host, "preparation", () => host.disable(definitionId));
+    const started = await startAgent(host, "[fx:disable]");
+    definitionId = started.definitionId;
+    runId = started.runId;
+    await vi.waitFor(() => expect(eventsNamed(host, runId, "turn-ended")).toHaveLength(1), WAIT);
+    const { requestId } = firstClaim(host, runId);
+    expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+      cause: "revoked",
+      phase: "preparation",
+    });
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(1);
+    expect(eventsNamed(host, runId, "turn-ended")[0]?.payload).toMatchObject({
+      outcome: "refused",
+      refusedBecause: "revoked",
+    });
+    expect(host.turn(requestId)).toMatchObject({
+      status: "failed",
+      failure: { cause: "admission-withdrawn" },
+    });
+    expect(host.provider.requests).toHaveLength(0);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+    expect(host.names(runId)).not.toContain("step-settled");
+    expect(host.engine.driver.overlay(runOf(host, runId))).toBe("revoked");
+  }, 60_000);
+
+  it("a crash after that refusal was journaled reads refused once, before and after Work wrote its failure, with zero provider requests", async () => {
+    // Before: Work never wrote the withdrawal, so its restart settlement records an interruption.
+    const before = await realHost();
+    let beforeDefinition = "";
+    commitAtFence(before, "preparation", () => before.disable(beforeDefinition));
+    const journal = before.engine.host.journal;
+    const append = journal.append.bind(journal);
+    vi.spyOn(journal, "append").mockImplementation((input, options) => {
+      if (JSON.stringify(input).includes("admission-withdrawn")) {
+        throw new Error("The journal refused the append.");
+      }
+      return append(input, options);
+    });
+    const unwritten = await startAgent(before, "[fx:crash-before]");
+    beforeDefinition = unwritten.definitionId;
+    await waitForEvent(before, unwritten.runId, "launch-refused");
+    await waitForEvent(before, unwritten.runId, "launch-accepted");
+    const beforeRequestId = firstClaim(before, unwritten.runId).requestId;
+    expect(before.turn(beforeRequestId)?.status).toBe("running");
+    await crash(before);
+    await vi.waitFor(
+      () => expect(eventsNamed(before, unwritten.runId, "turn-ended")).toHaveLength(1),
+      WAIT,
+    );
+    expect(before.turn(beforeRequestId)).toMatchObject({
+      status: "failed",
+      failure: { cause: "restart" },
+    });
+    expect(eventsNamed(before, unwritten.runId, "turn-ended")[0]?.payload).toMatchObject({
+      outcome: "refused",
+      refusedBecause: "revoked",
+    });
+    expect(before.provider.requests).toHaveLength(0);
+    expect(runOf(before, unwritten.runId).agentTurnsReserved).toBe(0);
+
+    // After: Work wrote the withdrawal, and the workflow had not yet recorded the end.
+    const after = await realHost();
+    let afterDefinition = "";
+    commitAtFence(after, "preparation", () => after.disable(afterDefinition));
+    const endBlocked = failAppends(after, ["turn-ended"]);
+    const written = await startAgent(after, "[fx:crash-after]");
+    afterDefinition = written.definitionId;
+    await waitForEvent(after, written.runId, "launch-refused");
+    await vi.waitFor(
+      () =>
+        expect(after.turn(firstClaim(after, written.runId).requestId)).toMatchObject({
+          status: "failed",
+          failure: { cause: "admission-withdrawn" },
+        }),
+      WAIT,
+    );
+    expect(after.names(written.runId)).not.toContain("turn-ended");
+    endBlocked.on = false;
+    await crash(after);
+    await vi.waitFor(
+      () => expect(eventsNamed(after, written.runId, "turn-ended")).toHaveLength(1),
+      WAIT,
+    );
+    expect(eventsNamed(after, written.runId, "turn-ended")[0]?.payload).toMatchObject({
+      outcome: "refused",
+      refusedBecause: "revoked",
+    });
+    expect(after.turn(firstClaim(after, written.runId).requestId)?.failure?.cause).toBe(
+      "admission-withdrawn",
+    );
+    expect(after.provider.requests).toHaveLength(0);
+    expect(runOf(after, written.runId).agentTurnsReserved).toBe(0);
+  }, 120_000);
+
+  it("a refusal whose record failed is never dispatched", async () => {
+    // At admission: the refusal is not journaled, so Work is refused without a cause.
+    const admission = await realHost();
+    const recordBlocked = failAppends(admission, ["launch-refused"]);
+    commitAtFence(admission, "admission", () => {
+      admission.policy.on = false;
+    });
+    const refused = await startAgent(admission, "[fx:unrecorded]");
+    await waitForEvent(admission, refused.runId, "launch-unsent");
+    expect(eventsNamed(admission, refused.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "unknown",
+    });
+    expect(admission.names(refused.runId)).not.toContain("launch-refused");
+    await settled(300);
+    expect(admission.provider.requests).toHaveLength(0);
+    expect(runOf(admission, refused.runId).agentTurnsReserved).toBe(0);
+
+    // The next claim, once the record can be written, sends the one turn.
+    recordBlocked.on = false;
+    admission.policy.on = true;
+    await admission.settle(refused.runId);
+    await waitForEvent(admission, refused.runId, "step-settled");
+    expect(admission.provider.requestsMarked("[fx:unrecorded]")).toHaveLength(1);
+
+    // In preparation: the accepted turn is withdrawn before its provider request all the same.
+    const preparation = await realHost();
+    preparation.provider.respond = () => ({ kind: "text", text: "Done." });
+    const preparationBlocked = failAppends(preparation, ["launch-refused"]);
+    commitAtFence(preparation, "preparation", () => {
+      preparation.policy.on = false;
+    });
+    const withdrawn = await startAgent(preparation, "[fx:unrecorded-prep]");
+    await waitForEvent(preparation, withdrawn.runId, "turn-ended");
+    expect(preparation.names(withdrawn.runId)).not.toContain("launch-refused");
+    expect(preparation.turn(firstClaim(preparation, withdrawn.runId).requestId)).toMatchObject({
+      status: "failed",
+      failure: { cause: "admission-withdrawn" },
+    });
+    await settled(300);
+    expect(preparation.provider.requests).toHaveLength(0);
+    expect(runOf(preparation, withdrawn.runId).agentTurnsReserved).toBe(0);
+    preparationBlocked.on = false;
+  }, 120_000);
+});
+
+describe("a claim whose thread may not exist", () => {
+  it("a crash after the claim and before thread creation is unsent, and the next claim creates the thread", async () => {
+    const host = await realHost();
+    const gate = holdCreation(host, "before");
+    const { runId } = await startAgent(host, "[fx:no-thread]");
+    await gate.reached;
+    expect(linkedThreadId(host, runId)).toBeUndefined();
+    await crash(host);
+
+    await waitForEvent(host, runId, "step-settled");
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "absent",
+    });
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(2);
+    const threadId = linkedThreadId(host, runId);
+    expect(host.engine.host.work.readThread(String(threadId))).toBeDefined();
+    expect(host.engine.host.work.turnsOnThread(String(threadId))).toHaveLength(1);
+    expect(host.provider.requestsMarked("[fx:no-thread]")).toHaveLength(1);
+  }, 90_000);
+
+  it("a linked thread missing with no recorded purge is uncertain", async () => {
+    const host = await realHost();
+    const gate = new Gate();
+    interceptStartTurn(host, { before: () => gate.arrive() });
+    const { runId } = await startAgent(host, "[fx:missing-thread]");
+    await gate.reached;
+    const threadId = linkedThreadId(host, runId);
+    expect(threadId).toBeDefined();
+    // On the next start the thread is gone, and nothing recorded a purge of it.
+    const read = WorkThreadProjection.prototype.read;
+    vi.spyOn(WorkThreadProjection.prototype, "read").mockImplementation(
+      function (this: WorkThreadProjection, id) {
+        return String(id) === threadId ? undefined : read.call(this, id);
+      },
+    );
+    await crash(host);
+
+    await waitForEvent(host, runId, "launch-uncertain");
+    expect(eventsNamed(host, runId, "launch-uncertain")[0]?.payload.message).toBe(
+      "The step's thread is missing and no purge is recorded.",
+    );
+    expect(host.names(runId)).not.toContain("launch-unsent");
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(host.provider.requests).toHaveLength(0);
+  }, 90_000);
+});
+
+describe("a lookup of a claim's evidence", () => {
+  it("a lookup is not used while a send or preparation is in flight", async () => {
+    // A send in flight: Work has not begun the turn's preparation.
+    const sending = await realHost();
+    const sendGate = new Gate();
+    const sendStart = interceptStartTurn(sending, { before: () => sendGate.arrive() });
+    const sent = await startAgent(sending, "[fx:in-flight]");
+    await sendGate.reached;
+    const sendRequestId = firstClaim(sending, sent.runId).requestId;
+    const sendReads = countTurnReads(sending, sendRequestId);
+    for (let pass = 0; pass < 3; pass += 1) await sending.engine.driver.recover(sent.runId);
+    expect(sendReads.reads).toBe(0);
+    expect(sending.names(sent.runId)).not.toContain("launch-unsent");
+    sendGate.open();
+    await waitForEvent(sending, sent.runId, "step-settled");
+    expect(sendStart).toHaveBeenCalledTimes(1);
+    expect(sending.provider.requestsMarked("[fx:in-flight]")).toHaveLength(1);
+
+    // Preparation in flight: Work accepted the turn, but its answer has not reached the workflow.
+    const preparing = await realHost();
+    const held = heldReply();
+    preparing.provider.respond = () => held.reply;
+    const answerGate = new Gate();
+    const preparationStart = interceptStartTurn(preparing, {
+      after: async () => {
+        await vi.waitFor(
+          () => expect(preparing.provider.requestsMarked("[fx:preparing]")).toHaveLength(1),
+          WAIT,
+        );
+        await answerGate.arrive();
+      },
+    });
+    const prepared = await startAgent(preparing, "[fx:preparing]");
+    await answerGate.reached;
+    const preparingReads = countTurnReads(
+      preparing,
+      firstClaim(preparing, prepared.runId).requestId,
+    );
+    for (let pass = 0; pass < 3; pass += 1) await preparing.engine.driver.recover(prepared.runId);
+    expect(preparingReads.reads).toBe(0);
+    expect(preparing.names(prepared.runId)).not.toContain("launch-accepted");
+    answerGate.open();
+    await waitForEvent(preparing, prepared.runId, "launch-accepted");
+    held.release({ kind: "text", text: "Done." });
+    await waitForEvent(preparing, prepared.runId, "step-settled");
+    expect(preparationStart).toHaveBeenCalledTimes(1);
+    expect(preparing.provider.requestsMarked("[fx:preparing]")).toHaveLength(1);
+  }, 120_000);
+
+  it("a failed or partial read is never proof", async () => {
+    const host = await realHost();
+    const gate = new Gate();
+    interceptStartTurn(host, { before: () => gate.arrive() });
+    const { runId } = await startAgent(host, "[fx:read-failed]");
+    await gate.reached;
+    const { requestId } = firstClaim(host, runId);
+    const reads = failTurnReads(requestId);
+    await crash(host);
+
+    // With the read failing, the claim has no evidence either way: no proof, no second claim, no pause.
+    for (let pass = 0; pass < 3; pass += 1) {
+      const recovery = await host.engine.driver.recover(runId);
+      expect(recovery.waiting).toContain("evidence");
+    }
+    const names = host.names(runId);
+    expect(names).not.toContain("launch-unsent");
+    expect(names).not.toContain("launch-uncertain");
+    expect(names).not.toContain("launch-accepted");
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(runOf(host, runId).pause).toBeUndefined();
+    expect(host.provider.requests).toHaveLength(0);
+
+    // A read that completes is proof: the turn never existed, so the claim is unsent.
+    reads.on = false;
+    await host.settle(runId);
+    await waitForEvent(host, runId, "step-settled");
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.proof).toBe("absent");
+    expect(host.provider.requestsMarked("[fx:read-failed]")).toHaveLength(1);
+  }, 90_000);
+
+  it("a read that keeps failing past the deadline keeps the claim open and interrupts its turn, and never makes it uncertain", async () => {
+    const host = await realHost();
+    const held = heldReply();
+    host.provider.respond = () => held.reply;
+    const answerGate = new Gate();
+    interceptStartTurn(host, {
+      after: async () => {
+        await vi.waitFor(
+          () => expect(host.provider.requestsMarked("[fx:past-deadline]")).toHaveLength(1),
+          WAIT,
+        );
+        await answerGate.arrive();
+      },
+    });
+    const { runId } = await startAgent(host, "[fx:past-deadline]", { timeout: "1 second" });
+    await answerGate.reached;
+    const { requestId } = firstClaim(host, runId);
+    const reads = failTurnReads(requestId);
+    const stopRequests: unknown[] = [];
+    const stopTurn = WorkTurnService.prototype.cancelFirstTurn;
+    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(
+      function (this: WorkTurnService, windowId, command) {
+        stopRequests.push(command);
+        return stopTurn.call(this, windowId, command);
+      },
+    );
+    await crash(host);
+
+    await settled(1_300);
+    for (let pass = 0; pass < 3; pass += 1) await host.engine.driver.recover(runId);
+    expect(host.names(runId)).not.toContain("launch-uncertain");
+    expect(host.names(runId)).not.toContain("step-settled");
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(runOf(host, runId).pause?.payload.reason).not.toBe("unknown-outcome");
+    // The claim's turn is stopped by identity while its read keeps failing.
+    expect(JSON.stringify(stopRequests)).toContain(requestId);
+
+    reads.on = false;
+    await host.settle(runId);
+    await host.settle(runId);
+    expect(host.names(runId)).not.toContain("launch-uncertain");
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    held.release({ kind: "text", text: "Too late." });
+  }, 90_000);
+
+  it("a read delayed past the deadline makes no replacement claim, and the acceptance it then reveals is recorded and drained, its hold kept until the turn ends", async () => {
+    const host = await realHost();
+    const held = heldReply();
+    host.provider.respond = () => held.reply;
+    // The answer is lost after Work accepted the turn: the workflow has no evidence from its send.
+    // It is lost only once reads fail, or the workflow would find the turn by reading it.
+    const lost = new Gate();
+    interceptStartTurn(host, {
+      after: async () => {
+        await vi.waitFor(
+          () => expect(host.provider.requestsMarked("[fx:delayed]")).toHaveLength(1),
+          WAIT,
+        );
+        await lost.arrive();
+        throw new Error("The answer was lost.");
+      },
+    });
+    const output = {
+      type: "object",
+      properties: { label: { type: "string" } },
+      required: ["label"],
+      additionalProperties: false,
+    };
+    const { runId } = await startAgent(host, "[fx:delayed]", {
+      timeout: "1 second",
+      output,
+    });
+    await lost.reached;
+    const { requestId } = firstClaim(host, runId);
+    const threadId = linkedThreadId(host, runId);
+    if (threadId === undefined) throw new Error("the step's thread is not linked");
+    const reads = failTurnReads(requestId);
+    lost.open();
+    // The stop waits at Work, so the turn still runs until the test opens the gate.
+    const stop = new Gate();
+    const stopRequested: string[] = [];
+    const cancelTurn = WorkTurnService.prototype.cancelFirstTurn;
+    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(
+      async function (this: WorkTurnService, windowId, command) {
+        stopRequested.push(
+          typeof command === "object" && command !== null && "requestId" in command
+            ? String(command.requestId)
+            : "",
+        );
+        await stop.arrive();
+        return cancelTurn.call(this, windowId, command);
+      },
+    );
+
+    await settled(1_400);
+    // Not awaited: past the deadline the workflow stops the claim's turn by
+    // identity on its linked thread, though it cannot read it, and that stop
+    // waits at the gate.
+    void host.engine.driver.recover(runId);
+    await vi.waitFor(() => expect(stopRequested).toEqual([requestId]), {
+      timeout: 3_000,
+      interval: 25,
+    });
+    // Unread, the claim proves nothing: no replacement claim and no settlement.
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(host.names(runId)).not.toContain("launch-accepted");
+    expect(host.names(runId)).not.toContain("step-settled");
+    // Nothing else writes to the thread's expectation while the turn may still run.
+    const other = {
+      key: "another-writer",
+      turnId: "another-turn",
+      redact: redactScriptedWorkflowValue,
+      maxValueBytes: 1024,
+      admit: () => "not-recorded" as const,
+    };
+    expect(host.engine.host.structuredOutputs.hold(threadId, other, output)).toBe("busy");
+
+    reads.on = false;
+    stop.open();
+    await host.engine.driver.recover(runId);
+    await waitForEvent(host, runId, "launch-accepted");
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    await waitForEvent(host, runId, "turn-ended");
+    await host.settle(runId);
+    await waitForEvent(host, runId, "step-settled");
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(eventsNamed(host, runId, "step-settled")[0]?.payload.outcome).toBe("timed-out");
+    expect(host.engine.host.structuredOutputs.hold(threadId, other, output)).toBe("held");
+    host.engine.host.structuredOutputs.release(threadId, other.key);
+    held.release({ kind: "text", text: "Too late." });
+  }, 90_000);
+});
+
+describe("a crash around the provider request", () => {
+  it("a crash just before the provider request leaves zero requests in the provider's log, and one just after leaves exactly one", async () => {
+    // Just before: the request is held on the way to the provider.
+    const before = await realHost();
+    const realFetch = globalThis.fetch;
+    const chat = new Gate();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      // Only the turn's own request: Octant's capability probe goes to the same path.
+      if (
+        url.startsWith(before.provider.baseUrl) &&
+        url.endsWith("/api/chat") &&
+        typeof init?.body === "string" &&
+        init.body.includes("[fx:before-request]")
+      ) {
+        await chat.arrive();
+      }
+      return realFetch(input, init);
+    });
+    const unreached = await startAgent(before, "[fx:before-request]");
+    await chat.reached;
+    expect(before.provider.requests).toHaveLength(0);
+    fetchSpy.mockRestore();
+    await crash(before);
+    expect(before.provider.requests).toHaveLength(0);
+    expect(eventsNamed(before, unreached.runId, "launch-accepted")).toHaveLength(1);
+    expect(runOf(before, unreached.runId).pause?.payload.reason).toBe("cut-off");
+
+    // Just after: the provider logged the request and is still working on it.
+    const after = await realHost();
+    const held = heldReply();
+    after.provider.respond = () => held.reply;
+    const reached = await startAgent(after, "[fx:after-request]");
+    await vi.waitFor(() => expect(after.provider.requests).toHaveLength(1), WAIT);
+    await crash(after);
+    held.release({ kind: "text", text: "Too late." });
+    await settled(300);
+    expect(after.provider.requests).toHaveLength(1);
+    expect(eventsNamed(after, reached.runId, "launch-claimed")).toHaveLength(1);
+    expect(runOf(after, reached.runId).pause?.payload.reason).toBe("cut-off");
+  }, 120_000);
+});
+
+describe("which of two events wins", () => {
+  it("a deadline that passes at the fence settles timed out", async () => {
+    const host = await realHost();
+    const gate = new Gate();
+    interceptStartTurn(host, { before: () => gate.arrive() });
+    const { runId } = await startAgent(host, "[fx:expired]", { timeout: "1 second" });
+    await gate.reached;
+    await settled(1_300);
+    gate.open();
+
+    await waitForEvent(host, runId, "step-settled");
+    expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+      cause: "expired",
+      phase: "admission",
+    });
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.reason).toBe("expired");
+    expect(eventsNamed(host, runId, "step-settled")[0]?.payload.outcome).toBe("timed-out");
+    expect(host.provider.requests).toHaveLength(0);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+  }, 60_000);
+
+  it("startup with an ended run interrupts its accepted turn", async () => {
+    const host = await realHost();
+    const held = heldReply();
+    host.provider.respond = () => held.reply;
+    const { runId } = await startAgent(host, "[fx:ended]");
+    await vi.waitFor(
+      () => expect(host.provider.requestsMarked("[fx:ended]")).toHaveLength(1),
+      WAIT,
+    );
+    const { requestId } = firstClaim(host, runId);
+    host.engine.store.appendRun(runOf(host, runId), [
+      { name: "run-ended", payload: { outcome: "cancelled" } },
+    ]);
+    await crash(host);
+    held.release({ kind: "text", text: "Too late." });
+
+    // Work's own start has already settled the turn the crash cut off, so no live turn is left to stop.
+    await vi.waitFor(() => expect(eventsNamed(host, runId, "turn-ended")).toHaveLength(1), WAIT);
+    expect(host.turn(requestId)?.status).toBe("failed");
+    expect(host.engine.host.work.threadBusy(String(linkedThreadId(host, runId)))).toBe(false);
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(runOf(host, runId).ended?.payload.outcome).toBe("cancelled");
+    expect(host.provider.requests).toHaveLength(1);
+  }, 90_000);
+});
+
+type Row = "before-creation" | "after-creation" | "fence" | "acceptance" | "dispatch" | "receipt";
+
+interface Cell {
+  readonly runId: string;
+  readonly definitionId: string;
+  readonly held: ReturnType<typeof heldReply>;
+  /** Lets whatever the row held go on. */
+  readonly release: () => void;
+}
+
+const MARKER = "[fx:grid]";
+
+/** Starts a run with one agent step and commits the column's event at the row's moment. */
+async function arrive(host: RealWorkflowHost, row: Row, column: Column): Promise<Cell> {
+  const held = heldReply();
+  host.provider.respond = () => held.reply;
+  let gate = new Gate();
+  let release = () => gate.open();
+  const definitionId = host.enable();
+  const runId = await host.startRun(definitionId);
+  const now = () => commit(host, definitionId, runId, column);
+  switch (row) {
+    case "before-creation":
+      gate = holdCreation(host, "before");
+      break;
+    case "after-creation":
+      gate = holdCreation(host, "after");
+      break;
+    case "fence":
+      interceptStartTurn(host, { before: () => gate.arrive() });
+      break;
+    case "acceptance":
+      // The last fence question before the provider request: Work accepted the turn already.
+      commitAtFence(host, "preparation", now);
+      release = () => undefined;
+      break;
+    case "dispatch":
+      release = () => undefined;
+      break;
+    case "receipt":
+      // The provider request is out before the answer reaches the workflow.
+      interceptStartTurn(host, {
+        after: async () => {
+          await vi.waitFor(
+            () => expect(host.provider.requestsMarked(MARKER)).toHaveLength(1),
+            WAIT,
+          );
+          await gate.arrive();
+        },
+      });
+      break;
+  }
+  host.script(runId).agent("triage", { brief: `${MARKER} Label the report.` });
+  if (row === "dispatch") {
+    await vi.waitFor(() => expect(host.provider.requestsMarked(MARKER)).toHaveLength(1), WAIT);
+    now();
+  } else if (row !== "acceptance") {
+    await gate.reached;
+    now();
+  }
+  return { runId, definitionId, held, release: () => release() };
+}
+
+const BEFORE_ACCEPTANCE: ReadonlyArray<Row> = ["before-creation", "after-creation", "fence"];
+const AFTER_DISPATCH: ReadonlyArray<Row> = ["dispatch", "receipt"];
+const REFUSAL_CAUSE = {
+  cancel: "cancelled",
+  disable: "revoked",
+  "switch-off": "suspended",
+} as const;
+
+describe("each of cancel, Disable and switch-off on both sides of creation, the fence, acceptance, dispatch and receipt has its table outcome", () => {
+  const cells = (
+    [...BEFORE_ACCEPTANCE, "acceptance", ...AFTER_DISPATCH] as ReadonlyArray<Row>
+  ).flatMap((row) =>
+    (["cancel", "disable", "switch-off"] as const).map((column) => ({ row, column })),
+  );
+
+  it.each(cells)(
+    "$column at $row",
+    async ({ row, column }) => {
+      const host = await realHost();
+      const cell = await arrive(host, row, column);
+      cell.release();
+      const { runId } = cell;
+      const cause = REFUSAL_CAUSE[column];
+      const overlay = () => host.engine.driver.overlay(runOf(host, runId));
+      const claimed = () => eventsNamed(host, runId, "launch-claimed").length;
+
+      if (AFTER_DISPATCH.includes(row)) {
+        // The request is out: a cancel stops the turn by identity, the others leave it to end.
+        expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+        expect(runOf(host, runId).agentTurnsReserved).toBe(1);
+        if (column === "cancel") {
+          await waitForEvent(host, runId, "run-ended");
+          expect(eventsNamed(host, runId, "turn-ended")[0]?.payload.outcome).toBe("stopped");
+          expect(eventsNamed(host, runId, "step-settled")[0]?.payload.outcome).toBe("cancelled");
+          expect(runOf(host, runId).ended?.payload.outcome).toBe("cancelled");
+        } else {
+          await host.settle(runId);
+          expect(host.names(runId)).not.toContain("turn-ended");
+          expect(overlay()).toBe(column === "disable" ? "revoked" : "suspended");
+          cell.held.release({ kind: "text", text: "Done." });
+          await waitForEvent(host, runId, "step-settled");
+          expect(eventsNamed(host, runId, "turn-ended")[0]?.payload.outcome).toBe("completed");
+          expect(eventsNamed(host, runId, "step-settled")[0]?.payload.outcome).toBe("done");
+          expect(runOf(host, runId).pause).toBeUndefined();
+        }
+        expect(claimed()).toBe(1);
+        expect(host.provider.requests).toHaveLength(1);
+        return;
+      }
+
+      const phase = row === "acceptance" ? "preparation" : "admission";
+      await vi.waitFor(
+        () =>
+          expect(
+            eventsNamed(host, runId, phase === "preparation" ? "turn-ended" : "launch-unsent"),
+          ).toHaveLength(1),
+        WAIT,
+      );
+      await host.settle(runId);
+      // Nothing reached the provider and the turn went back to the count.
+      expect(host.provider.requests).toHaveLength(0);
+      expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+      expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+        cause,
+        phase,
+      });
+      if (phase === "preparation") {
+        expect(eventsNamed(host, runId, "turn-ended")[0]?.payload).toMatchObject({
+          outcome: "refused",
+          refusedBecause: cause,
+        });
+        expect(host.turn(firstClaim(host, runId).requestId)?.failure?.cause).toBe(
+          "admission-withdrawn",
+        );
+      } else {
+        expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+          proof: "answer",
+          reason: cause,
+        });
+      }
+      switch (column) {
+        case "cancel":
+          await waitForEvent(host, runId, "run-ended");
+          expect(eventsNamed(host, runId, "step-settled")[0]?.payload.outcome).toBe("cancelled");
+          expect(runOf(host, runId).ended?.payload.outcome).toBe("cancelled");
+          break;
+        case "disable":
+          expect(overlay()).toBe("revoked");
+          expect(runOf(host, runId).pause).toBeUndefined();
+          expect(host.names(runId)).not.toContain("step-settled");
+          expect(claimed()).toBe(1);
+          break;
+        case "switch-off":
+          expect(overlay()).toBe("suspended");
+          expect(runOf(host, runId).pause).toBeUndefined();
+          expect(claimed()).toBe(1);
+          // Switch-on claims the slot again, and that claim sends the one turn.
+          host.policy.on = true;
+          await host.settle(runId);
+          await vi.waitFor(
+            () => expect(host.provider.requestsMarked(MARKER)).toHaveLength(1),
+            WAIT,
+          );
+          expect(claimed()).toBe(2);
+          cell.held.release({ kind: "text", text: "Done." });
+          await waitForEvent(host, runId, "step-settled");
+          expect(eventsNamed(host, runId, "step-settled")[0]?.payload.outcome).toBe("done");
+          break;
+      }
+    },
+    60_000,
+  );
+});

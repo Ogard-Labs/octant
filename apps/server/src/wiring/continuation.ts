@@ -1,4 +1,9 @@
-import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import {
+  storedUsageLimitDefaultRecords,
+  UsageLimitDefaults,
+  type UsageLimitStop,
+} from "../usage/usageLimitDefaults";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
@@ -293,6 +298,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
       },
     };
     const usageResumeService = new UsageResumeService({
+      ownedTurn: (aggregateType, record) =>
+        aggregateType === "work-thread" &&
+        scriptedWorkflowTurnOwner(
+          persistence.scriptedWorkflowProjection,
+          { mode: "work", turnId: record.turnId },
+          record.threadId,
+        ).status === "owned",
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
       journal: persistence.journal,
       connection: persistence.connection,
@@ -357,6 +369,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // ordinary command, as the host. The resume then fires through the
     // scheduler above.
     const usageLimitDefaults = new UsageLimitDefaults({
+      // A turn a purge released from its run is the person's, with every
+      // automatic action off: the stop is offered to the person, never armed.
+      ownedTurn: (stop) =>
+        stop.mode === "work" &&
+        scriptedWorkflowTurnOwner(
+          persistence.scriptedWorkflowProjection,
+          { mode: "work", turnId: stop.turnId },
+          stop.threadId,
+        ).status !== "not-owned",
       settings: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return {
@@ -840,8 +861,14 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     agentRunProviderSlotScheduler.start();
-    const restartRecovery = startRestartContinuation(deps);
-    return { restartRecovery };
+    const restart = startRestartContinuation(deps);
+    return {
+      restartRecovery: restart.summary,
+      restartContinuationSettled: restart.settled,
+      usageResetValid: (stop: Omit<UsageLimitStop, "mode">) =>
+        usageLimitDefaults.resetValid({ mode: "work", ...stop }),
+      cutOffToolCallHold: cutOffToolCallHold(deps),
+    };
   });
 }
 
@@ -851,9 +878,11 @@ export function wireContinuation(deps: ContinuationDependencies) {
  * once per start, after the queues have recovered, and answers the summary
  * the restart notice reads.
  */
-function startRestartContinuation(
-  deps: ContinuationDependencies,
-): () => HostRestartRecovery | undefined {
+function startRestartContinuation(deps: ContinuationDependencies): {
+  readonly summary: () => HostRestartRecovery | undefined;
+  /** Every mode's restart path has decided its cut-off turns. */
+  readonly settled: Promise<void>;
+} {
   // Read and removed on every start, whether or not anything was cut off, so
   // a quit with nothing running holds nothing after a later crash.
   const quitByPerson = consumePersonQuit(deps.persistence.dataDirectory);
@@ -867,7 +896,7 @@ function startRestartContinuation(
     deps.agentRunsCutOffByRestart.length === 0 &&
     openWakes.length === 0
   )
-    return () => undefined;
+    return { summary: () => undefined, settled: Promise.resolve() };
   let summary: HostRestartRecovery | undefined;
   const settled = <T>(promise: Promise<T>, mode: string) =>
     promise.catch((error: unknown) => {
@@ -875,7 +904,7 @@ function startRestartContinuation(
       return undefined;
     });
   const uncertainToolCall = cutOffToolCallHold(deps);
-  void (async () => {
+  const decided = (async () => {
     const code = await settled(continueCodeTurns(deps, quitByPerson), "Code");
     const chat = await settled(
       continueChatTurns({
@@ -902,6 +931,18 @@ function startRestartContinuation(
         work: deps.workTurnService,
         goalLoops: deps.goalLoopService,
         readThread: (threadId) => deps.workThreadProjection.read(threadId),
+        // A released turn's cut-off is recorded and offered to the person;
+        // nothing continues it on its own.
+        ownsTurn: (cut) =>
+          scriptedWorkflowTurnOwner(
+            deps.persistence.scriptedWorkflowProjection,
+            {
+              mode: "work",
+              requestId: String(cut.requestId),
+              turnId: String(cut.settlement.turnId),
+            },
+            String(cut.threadId),
+          ).status !== "not-owned",
         enabled: () => deps.workThreadProjection.settings()?.restartContinuation !== false,
         modeEnabled: () =>
           enabledModes(
@@ -961,7 +1002,7 @@ function startRestartContinuation(
       wakes,
     ]);
   })();
-  return () => summary;
+  return { summary: () => summary, settled: decided };
 }
 
 /** What continuing Chat answers after a restart reads and does. */
@@ -1096,6 +1137,12 @@ export interface WorkRestartContinuationDependencies {
   /** Why the cut-off turn must wait for a tool call nobody saw finish. */
   readonly uncertainToolCall: (turn: CutOffTurn) => string | undefined;
   readonly releaseQueue: (threadId: string) => Promise<void>;
+  /**
+   * A workflow claimed the cut-off turn. Its run continues it: Work's restart
+   * settlement already recorded the cut-off, and nothing more happens here,
+   * no continuation attempt, no harness lift.
+   */
+  readonly ownsTurn?: (turn: WorkTurnCutOffByRestart) => boolean;
 }
 
 /**
@@ -1152,7 +1199,9 @@ export async function continueWorkTurns(deps: WorkRestartContinuationDependencie
     goalLoops.holdAfterRestart(threadId);
     held.push(reason);
   }
-  const cutOff = deps.cutOff.filter((cut) => !crashHeld.has(String(cut.threadId)));
+  const cutOff = deps.cutOff.filter(
+    (cut) => !crashHeld.has(String(cut.threadId)) && deps.ownsTurn?.(cut) !== true,
+  );
   const recovered = await continueCutOffWorkTurns({ ...deps, cutOff });
   const decided = new Set(cutOff.map((cut) => String(cut.threadId)));
   for (const entry of recovered.held) goalLoops.holdAfterRestart(entry.threadId);

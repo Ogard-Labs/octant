@@ -17,7 +17,7 @@ import {
 } from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackPlaceSentence } from "../code/stackPlace";
-import { Bot, Layers, Network, HostTower, Monitor, Terminal, Ticket } from "../ui/icons";
+import { Bot, Clock, Layers, Network, HostTower, Monitor, Terminal, Ticket } from "../ui/icons";
 import { CheckoutGlyph } from "./CheckoutGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
@@ -148,6 +148,7 @@ export function sidebarThreadRowLabel(input: {
   /** What a running turn is doing, in plain words. */
   readonly activity?: string | undefined;
   readonly age?: string | undefined;
+  readonly wakes?: boolean | undefined;
   readonly pullRequest?: ThreadRowPullRequest | undefined;
   /** The thread's pull requests beyond `pullRequest`. */
   readonly morePullRequests?: number | undefined;
@@ -175,7 +176,8 @@ export function sidebarThreadRowLabel(input: {
     input.runningSubagentCount === undefined || input.runningSubagentCount <= 0
       ? undefined
       : subagentCountWords(input.runningSubagentCount),
-    input.state ?? input.age,
+    input.state,
+    input.wakes || input.state === undefined ? input.age : undefined,
     input.activity,
     hostSuffix,
   ]
@@ -210,8 +212,7 @@ function oneLineTitle(title: string): ReactNode {
   );
 }
 
-/** Only a compact title + status row with an existing metadata line can move
- * its status. Measure the full inline combination even while the mark and
+/** Measure the full inline combination even while the mark and
  * word are below, so a resize back to the wider layout cannot oscillate. */
 function fitThreadStatus(copy: HTMLSpanElement | null) {
   if (copy === null || typeof ResizeObserver === "undefined") return;
@@ -220,6 +221,7 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
   const top = title?.parentElement;
   const state = word?.parentElement;
   if (!title || !word || !top || !state) return;
+  const wake = top.querySelector<HTMLElement>(".sidebar-navigation__thread-when[data-wake]");
   const observer = new ResizeObserver(() => {
     const age = state.querySelector<HTMLElement>(".sidebar-navigation__thread-state-time");
     const titleWidth =
@@ -230,8 +232,8 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
     const stateWidth =
       wordWidth +
       (age ? age.offsetWidth + Number.parseFloat(getComputedStyle(state).columnGap) : 0);
-    const required =
-      titleWidth + stateWidth + 2 * Number.parseFloat(getComputedStyle(top).columnGap);
+    const gap = Number.parseFloat(getComputedStyle(top).columnGap);
+    const required = titleWidth + stateWidth + 2 * gap + (wake ? wake.offsetWidth + gap : 0);
     const crowded = required > top.clientWidth;
     copy.toggleAttribute("data-status-below", crowded);
     if (crowded) copy.style.setProperty("--thread-state-width", `${wordWidth}px`);
@@ -240,6 +242,7 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
   observer.observe(title);
   observer.observe(word);
   observer.observe(state);
+  if (wake) observer.observe(wake);
   return () => {
     observer.disconnect();
     copy.removeAttribute("data-status-below");
@@ -367,8 +370,9 @@ export function SidebarThreadRowContent(props: {
 
   const whenNode =
     props.age === undefined ? null : (
-      <span className="sidebar-navigation__thread-when">
+      <span className="sidebar-navigation__thread-when" data-wake={props.age.wakes}>
         <span className="sidebar-navigation__thread-age" title={props.age.title}>
+          {props.age.wakes && <Clock aria-hidden="true" size={12} />}
           {props.age.label}
         </span>
       </span>
@@ -812,7 +816,6 @@ export function SidebarThreadRowContent(props: {
     const canMoveStatus =
       props.state !== undefined &&
       labelsState &&
-      props.age?.wakes !== true &&
       !props.workerCounts &&
       prunedTop.length === 3 &&
       prunedTop[0]?.kind === "field" &&
@@ -821,8 +824,8 @@ export function SidebarThreadRowContent(props: {
       prunedTop[1]?.kind === "spacer" &&
       prunedTop[2]?.kind === "field" &&
       prunedTop[2].field === "time-and-status" &&
-      prunedMiddle.length > 0 &&
-      !foldProviderOntoTop &&
+      ((prunedMiddle.length > 0 && !foldProviderOntoTop) ||
+        (props.age?.wakes === true && layout.rowHeight === "fit")) &&
       prunedBottom.length === 0;
 
     const resolvedLines: ReadonlyArray<{

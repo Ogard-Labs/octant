@@ -152,10 +152,10 @@ describe("Oh My Pi process probe", () => {
 
   it("rejects relative binaries before spawn", async () => {
     const processPort = port();
-    const exit = await Effect.runPromiseExit(
-      Effect.scoped(processPort.start(probe("omp", "/tmp/octant-omp"))),
+    const failure = await Effect.runPromise(
+      Effect.flip(Effect.scoped(processPort.start(probe("omp", "/tmp/octant-omp")))),
     );
-    expect(Exit.isFailure(exit)).toBe(true);
+    expect(failure).toMatchObject({ category: "invalid-configuration" });
   });
 
   it("reports the installed and supported versions when the version pin is incompatible", async () => {

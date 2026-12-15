@@ -177,6 +177,7 @@ import {
   readProviderInstances,
   readRemovedProviderInstanceIds,
 } from "../providers/providerProjection";
+import type { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import {
   readShellSettings,
@@ -236,6 +237,8 @@ export interface PersistenceService {
   readonly githubCloneProjection: GithubCloneProjection;
   readonly imageJobProjection: ImageJobProjection;
   readonly videoJobProjection: VideoJobProjection;
+  /** Workflow runs, read by every host path that asks whether a workflow owns a turn. */
+  readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
   readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
@@ -778,6 +781,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       githubCloneProjection: runtime.githubCloneProjection,
       imageJobProjection: runtime.imageJobProjection,
       videoJobProjection: runtime.videoJobProjection,
+      scriptedWorkflowProjection: runtime.scriptedWorkflowProjection,
       benchmarkProjection: runtime.benchmarkProjection,
       desktopLeaseProjection: runtime.desktopLeaseProjection,
       replicaMembershipProjection: runtime.replicaMembershipProjection,

@@ -1,3 +1,25 @@
+import {
+  INDEFINITE_SNOOZE_UNTIL,
+  snoozeClockOptions,
+} from "@octant/domain/thread-completion-policy";
+import { timestampFormatHour12, type TimestampFormatPreference } from "../theme/timestampFormat";
+
+export function threadWakeTitle(
+  until: string,
+  format: TimestampFormatPreference | undefined,
+): string {
+  if (until === INDEFINITE_SNOOZE_UNTIL) return "Snoozed indefinitely";
+  const wake = new Date(until);
+  if (Number.isNaN(wake.getTime())) return "Snoozed";
+  return `Wakes ${wake.toLocaleString(undefined, {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    ...snoozeClockOptions(timestampFormatHour12(format)),
+  })}`;
+}
+
 /**
  * The row's own age: the shortest true reading, because the row has one word
  * of room at its edge and the card beside it spells the rest out. Minutes,

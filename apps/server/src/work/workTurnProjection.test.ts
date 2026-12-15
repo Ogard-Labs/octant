@@ -307,6 +307,42 @@ describe("a Work turn's steered child results and messages", () => {
     expect(projection.lastSequenceOf(decodeWorkThreadId(ids.thread))).toBe(9);
   });
 
+  it("marks a turn a restart cut off with a restart cause that says whether it reached its provider", () => {
+    const firstRow = rows[0];
+    if (firstRow === undefined) throw new Error("Expected accepted row");
+    for (const running of [false, true]) {
+      const projection = new WorkTurnProjection();
+      projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+      if (running) {
+        projection.apply(
+          {
+            kind: "turn-updated",
+            requestId: ids.request,
+            threadId: ids.thread,
+            turnId: ids.turn,
+            status: "running",
+            updatedAt: now,
+          } as never,
+          { aggregateVersion: 2 },
+        );
+      }
+
+      const settled = settleWorkTurnsCutOffByRestart({
+        projection,
+        journal: { append: () => [] as never },
+        actorId: ids.provider,
+        uuid: () => ids.run,
+        settledAt: "2026-08-11T12:05:00.000Z",
+      });
+
+      expect(settled[0]?.reachedRuntime).toBe(running);
+      expect(projection.lookup(decodeWorkTurnRequestId(ids.request))?.failure).toMatchObject({
+        category: "interrupted",
+        cause: running ? "restart" : "restart-before-provider",
+      });
+    }
+  });
+
   it("clears partial in-memory turn state and fails closed on malformed steered events or scan cap", () => {
     const firstRow = rows[0];
     if (firstRow === undefined) throw new Error("Expected accepted row");

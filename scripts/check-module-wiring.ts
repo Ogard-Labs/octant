@@ -107,6 +107,14 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "apps/server/src/persistence/sqlitePort.conformance.ts",
     "Conformance kit that sqlitePort.test.ts and sqlitePort.smoke.ts run against the SQLite port; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the port's last conformance test is retired.",
   ],
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowRunDriver.ts",
+    "The Workflows engine's run driver, proven against fakes before its script worker and Work receiver exist; the host has nothing to drive until then (docs/design/workflows.md). Remove once the host wiring constructs the driver.",
+  ],
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowAgentLaunchPort.ts",
+    "The Workflows engine's Work launch port, which only the unwired run driver above uses; the host hands Work to an attached engine, and no production host attaches one yet (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
+  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",
@@ -811,7 +819,9 @@ const CALLER_ROOTS = [
 export function findUncalledEndpoints(
   files: ReadonlyArray<ScannedFile>,
 ): ReadonlyArray<WiringViolation> {
-  const isTest = (path: string) => /\.test\.(ts|tsx)$/.test(path) || path.endsWith(".smoke.ts");
+  // Shared test support serves fixture routes too (a loopback provider), and
+  // those are no more the host's endpoints than a test file's.
+  const isTest = isTestScaffolding;
   const served = new Set<string>();
   const prefixes = new Set<string>();
   const called = new Set<string>();

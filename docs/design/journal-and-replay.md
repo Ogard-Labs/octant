@@ -161,6 +161,15 @@ flowchart LR
   map of those locations (and per-Project facts) so a person can see what
   this host stores without opening a document. Categories the host cannot
   verify are `unknown`; the map never carries secret values.
+- **Workflow records in a purge.** A thread purge erases the workflow runs
+  whose `ownerThreadId` is the thread, with every aggregate that names one of
+  those runs as `runId` or `parentRunId` (child runs, thread links, receipts),
+  and the thread's own links (`workflowLinkedThreadId`) and released-turn
+  record (`threadId`). A Project erase erases every definition, run, link and
+  receipt whose `projectId` is the Project. A released-turn record names no
+  Project and stays with its thread. The purge first makes the runs quiet and
+  writes the released-turn records, so nothing is removed while a run may
+  still act; [Workflows](workflows.md#purge-and-erasure) owns those steps.
 
 ## Code cache, journal writes, and projections
 
@@ -311,7 +320,8 @@ flowchart LR
     refuse to start the host past it.
   - Work promotions and workflows collect every frame in memory before
     applying them, keep a 100,000-row cap, and refuse to start the host past
-    it.
+    it. The workflow store loads its released-turn records with the rest,
+    before the restart continuation paths ask who owns a turn.
   - Work research keeps a 100,000-row cap; past it the host starts and
     research reports unavailable.
   - Automations apply rows one batch at a time under the 1,000,000-row cap.
