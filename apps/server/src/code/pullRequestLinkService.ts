@@ -6,7 +6,9 @@ import {
   CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED,
   CODE_PULL_REQUEST_LINK_AGGREGATE,
   CODE_PULL_REQUEST_LINK_CREATED,
+  CODE_PULL_REQUEST_LINK_CREATED_V2,
   CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED,
+  CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2,
   CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED,
   CODE_PULL_REQUEST_LINK_MERGED_INTO,
   CODE_PULL_REQUEST_LINK_THREAD_ATTACHED,
@@ -15,7 +17,9 @@ import {
   decodeCodeProjectPullRequestMergeWhenReadyRecorded,
   decodeCodeProjectPullRequestWatchRecorded,
   decodeCodePullRequestLinkCreated,
+  decodeCodePullRequestLinkCreatedV2,
   decodeCodePullRequestLinkDisplayUpdated,
+  decodeCodePullRequestLinkDisplayUpdatedV2,
   decodeCodePullRequestLinkForgeIdsBackfilled,
   decodeCodePullRequestLinkMergedInto,
   decodeCodePullRequestLinkThreadAttached,
@@ -42,9 +46,11 @@ import {
   listMergedPullRequestLinkIds,
   listPullRequestDisplayAliases,
   missingPullRequestForgeIds,
+  pullRequestLinkEventFromV1,
   pullRequestDisplayFieldsChanged,
   projectLinkHost,
   pullRequestDisplayLookupKey,
+  pullRequestPathLookupKey,
   resolveCanonicalPullRequestLink,
   resolvePullRequestLink,
   selectSurvivingPullRequestLink,
@@ -52,6 +58,7 @@ import {
   type PullRequestLinkJournalEvent,
   type PullRequestLinkRecord,
   type PullRequestLinkRegistryState,
+  type PullRequestLinkV1JournalEvent,
 } from "@octant/domain/pull-request-identity-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
@@ -346,9 +353,11 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     pullRequestNodeId: string,
   ): PullRequestLinkRecord | undefined {
     for (const link of this.#state.byId.values()) {
+      // A GitHub node ID never matches another forge's change request id.
       if (
         link.status === "active" &&
         String(link.projectId) === String(projectId) &&
+        link.forge === "github" &&
         link.pullRequestNodeId === pullRequestNodeId
       ) {
         return link;
@@ -1044,11 +1053,10 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
   #recordKnownDisplayKey(event: PullRequestLinkJournalEvent): void {
     if (event.kind === "created") {
       this.#knownDisplayKeys.add(
-        pullRequestDisplayLookupKey(
+        pullRequestPathLookupKey(
           event.payload.projectId,
-          event.payload.repositoryOwner,
-          event.payload.repositoryName,
-          event.payload.number,
+          event.payload.repository.path,
+          event.payload.changeRequest.number,
         ),
       );
       return;
@@ -1057,10 +1065,9 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       const existing = this.#state.byId.get(String(event.payload.linkId));
       if (existing !== undefined) {
         this.#knownDisplayKeys.add(
-          pullRequestDisplayLookupKey(
+          pullRequestPathLookupKey(
             existing.projectId,
-            event.payload.repositoryOwner,
-            event.payload.repositoryName,
+            event.payload.repositoryPath,
             event.payload.number,
           ),
         );
@@ -1071,7 +1078,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
   #appendEvent(
     linkId: PullRequestLinkId,
     eventName: string,
-    event: PullRequestLinkJournalEvent,
+    event: PullRequestLinkV1JournalEvent,
     actor: EventActor,
   ): void {
     const key = String(linkId);
@@ -1098,8 +1105,9 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     const envelope = committed.events[0];
     this.#versions.set(key, envelope?.aggregateVersion ?? expectedVersion + 1);
     this.#sequence = envelope?.globalSequence ?? this.#sequence + 1;
-    this.#recordKnownDisplayKey(event);
-    this.#state = applyPullRequestLinkEvent(this.#state, event, this.#sequence);
+    const neutral = pullRequestLinkEventFromV1(event);
+    this.#recordKnownDisplayKey(neutral);
+    this.#state = applyPullRequestLinkEvent(this.#state, neutral, this.#sequence);
   }
 
   #resetAndReplay(): void {
@@ -1224,6 +1232,10 @@ function safeDecode<T>(value: string | undefined, decode: (input: unknown) => T)
   }
 }
 
+/**
+ * Decodes one link event by its name, each version with its own schema, and
+ * reads a `@1` created or display-updated event as its neutral form.
+ */
 export function decodePullRequestLinkEnvelopeEvent(
   eventName: string,
   payload: unknown,
@@ -1231,7 +1243,12 @@ export function decodePullRequestLinkEnvelopeEvent(
   try {
     switch (eventName) {
       case CODE_PULL_REQUEST_LINK_CREATED:
-        return { kind: "created", payload: decodeCodePullRequestLinkCreated(payload) };
+        return pullRequestLinkEventFromV1({
+          kind: "created",
+          payload: decodeCodePullRequestLinkCreated(payload),
+        });
+      case CODE_PULL_REQUEST_LINK_CREATED_V2:
+        return { kind: "created", payload: decodeCodePullRequestLinkCreatedV2(payload) };
       case CODE_PULL_REQUEST_LINK_THREAD_ATTACHED:
         return {
           kind: "thread-attached",
@@ -1243,9 +1260,14 @@ export function decodePullRequestLinkEnvelopeEvent(
           payload: decodeCodePullRequestLinkForgeIdsBackfilled(payload),
         };
       case CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED:
-        return {
+        return pullRequestLinkEventFromV1({
           kind: "display-updated",
           payload: decodeCodePullRequestLinkDisplayUpdated(payload),
+        });
+      case CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2:
+        return {
+          kind: "display-updated",
+          payload: decodeCodePullRequestLinkDisplayUpdatedV2(payload),
         };
       case CODE_PULL_REQUEST_LINK_MERGED_INTO:
         return {

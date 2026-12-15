@@ -1,4 +1,11 @@
 import {
+  CODE_PULL_REQUEST_LINK_CREATED,
+  CODE_PULL_REQUEST_LINK_CREATED_V2,
+  CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED,
+  CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2,
+  CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED,
+  CODE_PULL_REQUEST_LINK_MERGED_INTO,
+  CODE_PULL_REQUEST_LINK_THREAD_ATTACHED,
   MAX_CODE_PULL_REQUEST_LINK_THREADS,
   type CodePullRequestLinkCreated,
   type CodePullRequestLinkDisplayUpdated,
@@ -13,20 +20,38 @@ import {
   type PullRequestSwitchKind,
 } from "@octant/contracts";
 
+/**
+ * One linked change request, forge-neutral: a GitHub pull request or a GitLab
+ * merge request. Its forge ids are read according to `forge`.
+ */
 export interface PullRequestLinkRecord {
   readonly linkId: PullRequestLinkId;
   readonly projectId: ProjectId;
   readonly status: "active" | "merged-into";
   readonly mergedIntoLinkId?: PullRequestLinkId;
-  /** github.com or the GitHub Enterprise host the link was made on, with its port. */
+  /** The forge the repository is on, such as `github`. */
+  readonly forge: string;
+  /** The host the link was made on, with its port. A link never changes host. */
   readonly host: string;
-  readonly repositoryOwner: string;
-  readonly repositoryName: string;
+  /** The repository's path as last observed, such as GitHub's `owner/name`. */
+  readonly repositoryPath: string;
+  /** GitHub's `#n` or GitLab's `!iid`. */
   readonly number: number;
   readonly url?: string;
   readonly baseBranch?: string;
   readonly headOwner?: string;
   readonly headBranch?: string;
+  /** GitHub's pull-request node ID, or a GitLab merge request's global id. */
+  readonly changeRequestForgeId?: string;
+  /** The base (target) repository's forge id. */
+  readonly repositoryForgeId?: string;
+  /**
+   * GitHub's coordinates, derived from the fields above whenever they change
+   * ({@link withGithubCoordinates}) so GitHub readers keep reading a link as
+   * they always have. A path's last segment is the name.
+   */
+  readonly repositoryOwner: string;
+  readonly repositoryName: string;
   readonly pullRequestNodeId?: GithubPullRequestNodeId;
   readonly baseRepositoryNodeId?: GithubRepositoryNodeId;
   readonly threadIds: ReadonlyArray<CodeThreadId>;
@@ -37,7 +62,49 @@ export interface PullRequestLinkRecord {
   readonly displayOrder: number;
 }
 
+/** A link's first record, forge-neutral; the payload of `created@2`. */
+export interface PullRequestLinkCreatedIdentity {
+  readonly linkId: PullRequestLinkId;
+  readonly projectId: ProjectId;
+  readonly threadIds: ReadonlyArray<CodeThreadId>;
+  readonly repository: {
+    readonly forge: string;
+    readonly host: string;
+    readonly path: string;
+    readonly forgeId?: string | undefined;
+  };
+  readonly changeRequest: { readonly number: number; readonly forgeId?: string | undefined };
+  readonly url?: string | undefined;
+  readonly baseBranch?: string | undefined;
+  readonly headOwner?: string | undefined;
+  readonly headBranch?: string | undefined;
+  readonly linkedAt: string;
+}
+
+/** A link's display update, forge-neutral; the payload of `display-updated@2`. */
+export interface PullRequestLinkDisplayIdentity {
+  readonly linkId: PullRequestLinkId;
+  readonly repositoryPath: string;
+  readonly number: number;
+  readonly url?: string | undefined;
+  readonly baseBranch?: string | undefined;
+  readonly headOwner?: string | undefined;
+  readonly headBranch?: string | undefined;
+}
+
+/** The link events apply functions see: created and display-updated in their neutral form. */
 export type PullRequestLinkJournalEvent =
+  | { readonly kind: "created"; readonly payload: PullRequestLinkCreatedIdentity }
+  | { readonly kind: "thread-attached"; readonly payload: CodePullRequestLinkThreadAttached }
+  | {
+      readonly kind: "forge-ids-backfilled";
+      readonly payload: CodePullRequestLinkForgeIdsBackfilled;
+    }
+  | { readonly kind: "display-updated"; readonly payload: PullRequestLinkDisplayIdentity }
+  | { readonly kind: "merged-into"; readonly payload: CodePullRequestLinkMergedInto };
+
+/** The link events as `@1` writes them. */
+export type PullRequestLinkV1JournalEvent =
   | { readonly kind: "created"; readonly payload: CodePullRequestLinkCreated }
   | { readonly kind: "thread-attached"; readonly payload: CodePullRequestLinkThreadAttached }
   | {
@@ -47,15 +114,232 @@ export type PullRequestLinkJournalEvent =
   | { readonly kind: "display-updated"; readonly payload: CodePullRequestLinkDisplayUpdated }
   | { readonly kind: "merged-into"; readonly payload: CodePullRequestLinkMergedInto };
 
+/** GitHub's repository path: its owner and name. */
+export function githubRepositoryPath(repositoryOwner: string, repositoryName: string): string {
+  return `${repositoryOwner}/${repositoryName}`;
+}
+
+/**
+ * Splits a path into GitHub's owner and name: the last segment is the name.
+ * For a GitHub path, which has exactly two segments, it is the path's owner
+ * and name.
+ */
+export function githubCoordinatesOfPath(path: string): {
+  readonly repositoryOwner: string;
+  readonly repositoryName: string;
+} {
+  const slash = path.lastIndexOf("/");
+  return { repositoryOwner: path.slice(0, slash), repositoryName: path.slice(slash + 1) };
+}
+
+type NeutralPullRequestLinkFields = Omit<
+  PullRequestLinkRecord,
+  "repositoryOwner" | "repositoryName" | "pullRequestNodeId" | "baseRepositoryNodeId"
+>;
+
+/** Derives a link's GitHub coordinates from its neutral fields. */
+export function withGithubCoordinates(link: NeutralPullRequestLinkFields): PullRequestLinkRecord {
+  return {
+    ...link,
+    ...githubCoordinatesOfPath(link.repositoryPath),
+    ...(link.changeRequestForgeId === undefined
+      ? {}
+      : { pullRequestNodeId: link.changeRequestForgeId }),
+    ...(link.repositoryForgeId === undefined
+      ? {}
+      : { baseRepositoryNodeId: link.repositoryForgeId }),
+  };
+}
+
+/**
+ * Reads a `@1` link event as its neutral form: forge `github`, path
+ * `owner/name`, and the node IDs as the change request's and the base
+ * repository's forge ids. Nothing is written back.
+ */
+export function pullRequestLinkEventFromV1(
+  event: PullRequestLinkV1JournalEvent,
+): PullRequestLinkJournalEvent {
+  switch (event.kind) {
+    case "created": {
+      const p = event.payload;
+      return {
+        kind: "created",
+        payload: {
+          linkId: p.linkId,
+          projectId: p.projectId,
+          threadIds: p.threadIds,
+          repository: {
+            forge: "github",
+            host: p.host,
+            path: githubRepositoryPath(p.repositoryOwner, p.repositoryName),
+            ...(p.baseRepositoryNodeId === undefined ? {} : { forgeId: p.baseRepositoryNodeId }),
+          },
+          changeRequest: {
+            number: p.number,
+            ...(p.pullRequestNodeId === undefined ? {} : { forgeId: p.pullRequestNodeId }),
+          },
+          ...(p.url === undefined ? {} : { url: p.url }),
+          ...(p.baseBranch === undefined ? {} : { baseBranch: p.baseBranch }),
+          ...(p.headOwner === undefined ? {} : { headOwner: p.headOwner }),
+          ...(p.headBranch === undefined ? {} : { headBranch: p.headBranch }),
+          linkedAt: p.linkedAt,
+        },
+      };
+    }
+    case "display-updated": {
+      const p = event.payload;
+      return {
+        kind: "display-updated",
+        payload: {
+          linkId: p.linkId,
+          repositoryPath: githubRepositoryPath(p.repositoryOwner, p.repositoryName),
+          number: p.number,
+          ...(p.url === undefined ? {} : { url: p.url }),
+          ...(p.baseBranch === undefined ? {} : { baseBranch: p.baseBranch }),
+          ...(p.headOwner === undefined ? {} : { headOwner: p.headOwner }),
+          ...(p.headBranch === undefined ? {} : { headBranch: p.headBranch }),
+        },
+      };
+    }
+    default:
+      return event;
+  }
+}
+
+function neutralPullRequestLinkEvent(
+  event: PullRequestLinkJournalEvent | PullRequestLinkV1JournalEvent,
+): PullRequestLinkJournalEvent {
+  if (event.kind === "created" && !("repository" in event.payload)) {
+    return pullRequestLinkEventFromV1({ kind: "created", payload: event.payload });
+  }
+  if (event.kind === "display-updated" && !("repositoryPath" in event.payload)) {
+    return pullRequestLinkEventFromV1({ kind: "display-updated", payload: event.payload });
+  }
+  return event as PullRequestLinkJournalEvent;
+}
+
+/**
+ * The repository a `@1` merge, action or stack-rebase record names: forge
+ * `github`, path `owner/name`, and its `repositoryHost`, which `@1` leaves out
+ * for github.com.
+ */
+export function forgeRepositoryFromV1Record(record: {
+  readonly repositoryHost?: string | undefined;
+  readonly repositoryOwner: string;
+  readonly repositoryName: string;
+}): { readonly forge: string; readonly host: string; readonly path: string } {
+  return {
+    forge: "github",
+    host: record.repositoryHost ?? "github.com",
+    path: githubRepositoryPath(record.repositoryOwner, record.repositoryName),
+  };
+}
+
+const GITHUB_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
+const GITHUB_NAME = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+const GITHUB_HEAD_OWNER = /^[A-Za-z0-9_.-]{1,128}$/;
+
+/**
+ * Whether a repository fits the `@1` journal events: forge `github` and a path
+ * of one owner and one name that GitHub's `@1` patterns admit. A writer
+ * appends `@1` when it does, and `@2` otherwise.
+ */
+export function forgeRepositoryFitsV1(repository: {
+  readonly forge: string;
+  readonly path: string;
+}): boolean {
+  if (repository.forge !== "github") return false;
+  const segments = repository.path.split("/");
+  const [owner = "", name = ""] = segments;
+  return segments.length === 2 && GITHUB_OWNER.test(owner) && GITHUB_NAME.test(name);
+}
+
+/**
+ * The journal entry a writer appends for a neutral link event: the `@1` name
+ * and payload when the identity fits `@1` (including its head owner), else
+ * `@2`. Events that are forge-neutral already stay `@1`.
+ */
+export function pullRequestLinkJournalEntry(
+  event: PullRequestLinkJournalEvent,
+  repository: { readonly forge: string },
+): { readonly eventName: string; readonly payload: unknown } {
+  const headOwnerFits =
+    event.kind !== "created" && event.kind !== "display-updated"
+      ? true
+      : event.payload.headOwner === undefined || GITHUB_HEAD_OWNER.test(event.payload.headOwner);
+  if (event.kind === "created") {
+    const p = event.payload;
+    if (!headOwnerFits || !forgeRepositoryFitsV1(p.repository)) {
+      return { eventName: CODE_PULL_REQUEST_LINK_CREATED_V2, payload: p };
+    }
+    const { repositoryOwner, repositoryName } = githubCoordinatesOfPath(p.repository.path);
+    return {
+      eventName: CODE_PULL_REQUEST_LINK_CREATED,
+      payload: {
+        linkId: p.linkId,
+        projectId: p.projectId,
+        threadIds: p.threadIds,
+        host: p.repository.host,
+        repositoryOwner,
+        repositoryName,
+        number: p.changeRequest.number,
+        ...(p.url === undefined ? {} : { url: p.url }),
+        ...(p.baseBranch === undefined ? {} : { baseBranch: p.baseBranch }),
+        ...(p.headOwner === undefined ? {} : { headOwner: p.headOwner }),
+        ...(p.headBranch === undefined ? {} : { headBranch: p.headBranch }),
+        ...(p.changeRequest.forgeId === undefined
+          ? {}
+          : { pullRequestNodeId: p.changeRequest.forgeId }),
+        ...(p.repository.forgeId === undefined
+          ? {}
+          : { baseRepositoryNodeId: p.repository.forgeId }),
+        linkedAt: p.linkedAt,
+      },
+    };
+  }
+  if (event.kind === "display-updated") {
+    const p = event.payload;
+    if (
+      !headOwnerFits ||
+      !forgeRepositoryFitsV1({ forge: repository.forge, path: p.repositoryPath })
+    ) {
+      return { eventName: CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2, payload: p };
+    }
+    const { repositoryOwner, repositoryName } = githubCoordinatesOfPath(p.repositoryPath);
+    return {
+      eventName: CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED,
+      payload: {
+        linkId: p.linkId,
+        repositoryOwner,
+        repositoryName,
+        number: p.number,
+        ...(p.url === undefined ? {} : { url: p.url }),
+        ...(p.baseBranch === undefined ? {} : { baseBranch: p.baseBranch }),
+        ...(p.headOwner === undefined ? {} : { headOwner: p.headOwner }),
+        ...(p.headBranch === undefined ? {} : { headBranch: p.headBranch }),
+      },
+    };
+  }
+  return { eventName: PULL_REQUEST_LINK_V1_NAMES[event.kind], payload: event.payload };
+}
+
+const PULL_REQUEST_LINK_V1_NAMES = {
+  "thread-attached": CODE_PULL_REQUEST_LINK_THREAD_ATTACHED,
+  "forge-ids-backfilled": CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED,
+  "merged-into": CODE_PULL_REQUEST_LINK_MERGED_INTO,
+} as const;
+
 export interface PullRequestDisplayCoordinate {
   readonly repositoryOwner: string;
   readonly repositoryName: string;
   readonly number: number;
 }
 
-export interface PullRequestHistoricalDisplay extends PullRequestDisplayCoordinate {
+export interface PullRequestHistoricalDisplay {
   readonly linkId: PullRequestLinkId;
   readonly projectId: ProjectId;
+  readonly repositoryPath: string;
+  readonly number: number;
 }
 
 export interface PullRequestLinkRegistryState {
@@ -91,7 +375,23 @@ export function pullRequestDisplayLookupKey(
   repositoryName: string,
   number: number,
 ): string {
-  return `${String(projectId)}:${repositoryOwner.toLowerCase()}/${repositoryName.toLowerCase()}#${number}`;
+  return pullRequestPathLookupKey(
+    projectId,
+    githubRepositoryPath(repositoryOwner, repositoryName),
+    number,
+  );
+}
+
+/**
+ * Case-insensitive path lookup key, `projectId:path#number`. For a GitHub
+ * path it is exactly the owner/name display key.
+ */
+export function pullRequestPathLookupKey(
+  projectId: ProjectId | string,
+  repositoryPath: string,
+  number: number,
+): string {
+  return `${String(projectId)}:${repositoryPath.toLowerCase()}#${number}`;
 }
 
 export function pullRequestForgeLookupKey(
@@ -108,45 +408,48 @@ export function pullRequestForgeLookupKey(
  */
 export function applyPullRequestLinkEvent(
   state: PullRequestLinkRegistryState,
-  event: PullRequestLinkJournalEvent,
+  journalEvent: PullRequestLinkJournalEvent | PullRequestLinkV1JournalEvent,
   sequence: number,
 ): PullRequestLinkRegistryState {
+  // A `@1` event is read as its neutral form first, so the fold below sees
+  // only the neutral record.
+  const event = neutralPullRequestLinkEvent(journalEvent);
   const byId = new Map(state.byId);
   const historicalDisplayByKey = new Map(state.historicalDisplayByKey);
   switch (event.kind) {
     case "created": {
       const p = event.payload;
-      byId.set(String(p.linkId), {
-        linkId: p.linkId,
-        projectId: p.projectId,
-        status: "active",
-        host: p.host,
-        repositoryOwner: p.repositoryOwner,
-        repositoryName: p.repositoryName,
-        number: p.number,
-        ...(p.url === undefined ? {} : { url: p.url }),
-        ...(p.baseBranch === undefined ? {} : { baseBranch: p.baseBranch }),
-        ...(p.headOwner === undefined ? {} : { headOwner: p.headOwner }),
-        ...(p.headBranch === undefined ? {} : { headBranch: p.headBranch }),
-        ...(p.pullRequestNodeId === undefined ? {} : { pullRequestNodeId: p.pullRequestNodeId }),
-        ...(p.baseRepositoryNodeId === undefined
-          ? {}
-          : { baseRepositoryNodeId: p.baseRepositoryNodeId }),
-        threadIds: [...p.threadIds],
-        linkedAt: p.linkedAt,
-        createdOrder: sequence,
-        displayOrder: sequence,
-      });
-      recordHistoricalDisplay(
-        historicalDisplayByKey,
-        pullRequestDisplayLookupKey(p.projectId, p.repositoryOwner, p.repositoryName, p.number),
-        {
+      const number = p.changeRequest.number;
+      byId.set(
+        String(p.linkId),
+        withGithubCoordinates({
           linkId: p.linkId,
           projectId: p.projectId,
-          repositoryOwner: p.repositoryOwner,
-          repositoryName: p.repositoryName,
-          number: p.number,
-        },
+          status: "active",
+          forge: p.repository.forge,
+          host: p.repository.host,
+          repositoryPath: p.repository.path,
+          number,
+          ...(p.url === undefined ? {} : { url: p.url }),
+          ...(p.baseBranch === undefined ? {} : { baseBranch: p.baseBranch }),
+          ...(p.headOwner === undefined ? {} : { headOwner: p.headOwner }),
+          ...(p.headBranch === undefined ? {} : { headBranch: p.headBranch }),
+          ...(p.changeRequest.forgeId === undefined
+            ? {}
+            : { changeRequestForgeId: p.changeRequest.forgeId }),
+          ...(p.repository.forgeId === undefined
+            ? {}
+            : { repositoryForgeId: p.repository.forgeId }),
+          threadIds: [...p.threadIds],
+          linkedAt: p.linkedAt,
+          createdOrder: sequence,
+          displayOrder: sequence,
+        }),
+      );
+      recordHistoricalDisplay(
+        historicalDisplayByKey,
+        pullRequestPathLookupKey(p.projectId, p.repository.path, number),
+        { linkId: p.linkId, projectId: p.projectId, repositoryPath: p.repository.path, number },
       );
       return { byId, historicalDisplayByKey };
     }
@@ -166,14 +469,16 @@ export function applyPullRequestLinkEvent(
     case "forge-ids-backfilled": {
       const existing = byId.get(String(event.payload.linkId));
       if (existing === undefined) return state;
-      const pullRequestNodeId = event.payload.pullRequestNodeId ?? existing.pullRequestNodeId;
-      const baseRepositoryNodeId =
-        event.payload.baseRepositoryNodeId ?? existing.baseRepositoryNodeId;
-      byId.set(String(existing.linkId), {
-        ...existing,
-        ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
-        ...(baseRepositoryNodeId === undefined ? {} : { baseRepositoryNodeId }),
-      });
+      const changeRequestForgeId = event.payload.pullRequestNodeId ?? existing.changeRequestForgeId;
+      const repositoryForgeId = event.payload.baseRepositoryNodeId ?? existing.repositoryForgeId;
+      byId.set(
+        String(existing.linkId),
+        withGithubCoordinates({
+          ...existing,
+          ...(changeRequestForgeId === undefined ? {} : { changeRequestForgeId }),
+          ...(repositoryForgeId === undefined ? {} : { repositoryForgeId }),
+        }),
+      );
       return { byId, historicalDisplayByKey };
     }
     case "display-updated": {
@@ -184,30 +489,26 @@ export function applyPullRequestLinkEvent(
       const baseBranch = p.baseBranch ?? existing.baseBranch;
       const headOwner = p.headOwner ?? existing.headOwner;
       const headBranch = p.headBranch ?? existing.headBranch;
-      byId.set(String(existing.linkId), {
-        ...existing,
-        repositoryOwner: p.repositoryOwner,
-        repositoryName: p.repositoryName,
-        number: p.number,
-        ...(url === undefined ? {} : { url }),
-        ...(baseBranch === undefined ? {} : { baseBranch }),
-        ...(headOwner === undefined ? {} : { headOwner }),
-        ...(headBranch === undefined ? {} : { headBranch }),
-        displayOrder: sequence,
-      });
+      byId.set(
+        String(existing.linkId),
+        withGithubCoordinates({
+          ...existing,
+          repositoryPath: p.repositoryPath,
+          number: p.number,
+          ...(url === undefined ? {} : { url }),
+          ...(baseBranch === undefined ? {} : { baseBranch }),
+          ...(headOwner === undefined ? {} : { headOwner }),
+          ...(headBranch === undefined ? {} : { headBranch }),
+          displayOrder: sequence,
+        }),
+      );
       recordHistoricalDisplay(
         historicalDisplayByKey,
-        pullRequestDisplayLookupKey(
-          existing.projectId,
-          p.repositoryOwner,
-          p.repositoryName,
-          p.number,
-        ),
+        pullRequestPathLookupKey(existing.projectId, p.repositoryPath, p.number),
         {
           linkId: existing.linkId,
           projectId: existing.projectId,
-          repositoryOwner: p.repositoryOwner,
-          repositoryName: p.repositoryName,
+          repositoryPath: p.repositoryPath,
           number: p.number,
         },
       );
@@ -217,27 +518,33 @@ export function applyPullRequestLinkEvent(
       const p = event.payload;
       const merged = byId.get(String(p.linkId));
       if (merged !== undefined) {
-        const pullRequestNodeId = merged.pullRequestNodeId ?? p.pullRequestNodeId;
-        const baseRepositoryNodeId = merged.baseRepositoryNodeId ?? p.baseRepositoryNodeId;
-        byId.set(String(merged.linkId), {
-          ...merged,
-          status: "merged-into",
-          mergedIntoLinkId: p.survivingLinkId,
-          pullRequestNodeId,
-          ...(baseRepositoryNodeId === undefined ? {} : { baseRepositoryNodeId }),
-        });
+        const changeRequestForgeId = merged.changeRequestForgeId ?? p.pullRequestNodeId;
+        const repositoryForgeId = merged.repositoryForgeId ?? p.baseRepositoryNodeId;
+        byId.set(
+          String(merged.linkId),
+          withGithubCoordinates({
+            ...merged,
+            status: "merged-into",
+            mergedIntoLinkId: p.survivingLinkId,
+            changeRequestForgeId,
+            ...(repositoryForgeId === undefined ? {} : { repositoryForgeId }),
+          }),
+        );
       }
       const survivor = byId.get(String(p.survivingLinkId));
       if (survivor !== undefined) {
         const mergedThreads = appendUniqueThreads(survivor.threadIds, p.movedThreadIds);
-        const pullRequestNodeId = survivor.pullRequestNodeId ?? p.pullRequestNodeId;
-        const baseRepositoryNodeId = survivor.baseRepositoryNodeId ?? p.baseRepositoryNodeId;
-        byId.set(String(survivor.linkId), {
-          ...survivor,
-          threadIds: mergedThreads,
-          pullRequestNodeId,
-          ...(baseRepositoryNodeId === undefined ? {} : { baseRepositoryNodeId }),
-        });
+        const changeRequestForgeId = survivor.changeRequestForgeId ?? p.pullRequestNodeId;
+        const repositoryForgeId = survivor.repositoryForgeId ?? p.baseRepositoryNodeId;
+        byId.set(
+          String(survivor.linkId),
+          withGithubCoordinates({
+            ...survivor,
+            threadIds: mergedThreads,
+            changeRequestForgeId,
+            ...(repositoryForgeId === undefined ? {} : { repositoryForgeId }),
+          }),
+        );
       }
       return { byId, historicalDisplayByKey };
     }
@@ -267,15 +574,15 @@ function forgeIdCompatible(
 ): boolean {
   if (
     pullRequestNodeId !== undefined &&
-    link.pullRequestNodeId !== undefined &&
-    link.pullRequestNodeId !== pullRequestNodeId
+    link.changeRequestForgeId !== undefined &&
+    link.changeRequestForgeId !== pullRequestNodeId
   ) {
     return false;
   }
   if (
     baseRepositoryNodeId !== undefined &&
-    link.baseRepositoryNodeId !== undefined &&
-    link.baseRepositoryNodeId !== baseRepositoryNodeId
+    link.repositoryForgeId !== undefined &&
+    link.repositoryForgeId !== baseRepositoryNodeId
   ) {
     return false;
   }
@@ -307,8 +614,12 @@ export function resolvePullRequestLink(
   state: PullRequestLinkRegistryState,
   query: {
     readonly projectId: ProjectId | string;
+    /** The forge the ids are read by; absent means `github`. */
+    readonly forge?: string;
     readonly repositoryOwner?: string;
     readonly repositoryName?: string;
+    /** The repository's path, in place of `repositoryOwner`/`repositoryName`. */
+    readonly repositoryPath?: string;
     readonly number?: number;
     readonly pullRequestNodeId?: string;
     readonly baseRepositoryNodeId?: string;
@@ -322,42 +633,35 @@ export function resolvePullRequestLink(
 ): PullRequestLinkRecord | undefined {
   const projectKey = String(query.projectId);
   const host = query.host ?? projectLinkHost(state, projectKey) ?? "github.com";
+  const forge = query.forge ?? "github";
   if (query.pullRequestNodeId !== undefined) {
     for (const link of state.byId.values()) {
       if (
         link.status === "active" &&
         String(link.projectId) === projectKey &&
         link.host === host &&
-        link.pullRequestNodeId === query.pullRequestNodeId &&
+        link.forge === forge &&
+        link.changeRequestForgeId === query.pullRequestNodeId &&
         forgeIdCompatible(link, query.pullRequestNodeId, query.baseRepositoryNodeId)
       ) {
         return link;
       }
     }
   }
-  if (
-    query.repositoryOwner === undefined ||
-    query.repositoryName === undefined ||
-    query.number === undefined
-  ) {
+  const repositoryPath =
+    query.repositoryPath ??
+    (query.repositoryOwner === undefined || query.repositoryName === undefined
+      ? undefined
+      : githubRepositoryPath(query.repositoryOwner, query.repositoryName));
+  if (repositoryPath === undefined || query.number === undefined) {
     return undefined;
   }
-  const wanted = pullRequestDisplayLookupKey(
-    query.projectId,
-    query.repositoryOwner,
-    query.repositoryName,
-    query.number,
-  );
+  const wanted = pullRequestPathLookupKey(query.projectId, repositoryPath, query.number);
   for (const link of state.byId.values()) {
     if (
       link.status === "active" &&
       link.host === host &&
-      pullRequestDisplayLookupKey(
-        link.projectId,
-        link.repositoryOwner,
-        link.repositoryName,
-        link.number,
-      ) === wanted &&
+      pullRequestPathLookupKey(link.projectId, link.repositoryPath, link.number) === wanted &&
       forgeIdCompatible(link, query.pullRequestNodeId, query.baseRepositoryNodeId)
     ) {
       return link;
@@ -413,24 +717,18 @@ export function listPullRequestDisplayAliases(
   if (canonical === undefined) return [];
   const canonicalId = String(canonical.linkId);
   const byKey = new Map<string, PullRequestDisplayCoordinate>();
-  const add = (coord: PullRequestDisplayCoordinate) => {
-    const key = `${coord.repositoryOwner.toLowerCase()}/${coord.repositoryName.toLowerCase()}#${coord.number}`;
-    if (!byKey.has(key)) byKey.set(key, coord);
+  const add = (coord: { readonly repositoryPath: string; readonly number: number }) => {
+    const key = `${coord.repositoryPath.toLowerCase()}#${coord.number}`;
+    if (!byKey.has(key)) {
+      byKey.set(key, { ...githubCoordinatesOfPath(coord.repositoryPath), number: coord.number });
+    }
   };
-  add({
-    repositoryOwner: canonical.repositoryOwner,
-    repositoryName: canonical.repositoryName,
-    number: canonical.number,
-  });
+  add(canonical);
   for (const entries of state.historicalDisplayByKey.values()) {
     for (const entry of entries) {
       const resolved = resolveCanonicalPullRequestLink(state, entry.linkId);
       if (resolved !== undefined && String(resolved.linkId) === canonicalId) {
-        add({
-          repositoryOwner: entry.repositoryOwner,
-          repositoryName: entry.repositoryName,
-          number: entry.number,
-        });
+        add(entry);
       }
     }
   }
@@ -438,9 +736,9 @@ export function listPullRequestDisplayAliases(
 }
 
 interface RepositoryEquivalenceGroup {
-  readonly baseRepositoryNodeId?: GithubRepositoryNodeId;
+  readonly baseRepositoryNodeId?: string;
   readonly names: Set<string>;
-  canonical: { readonly owner: string; readonly name: string; readonly order: number };
+  canonical: { readonly path: string; readonly order: number };
 }
 
 function projectRepositoryGroups(
@@ -451,9 +749,7 @@ function projectRepositoryGroups(
   const byCanonicalLinkId = new Map<string, Set<string>>();
   for (const link of state.byId.values()) {
     if (link.status !== "active" || String(link.projectId) !== projectKey) continue;
-    const names = new Set<string>([
-      `${link.repositoryOwner.toLowerCase()}/${link.repositoryName.toLowerCase()}`,
-    ]);
+    const names = new Set<string>([link.repositoryPath.toLowerCase()]);
     byCanonicalLinkId.set(String(link.linkId), names);
   }
   for (const entries of state.historicalDisplayByKey.values()) {
@@ -462,7 +758,7 @@ function projectRepositoryGroups(
       const resolved = resolveCanonicalPullRequestLink(state, entry.linkId);
       if (resolved === undefined || resolved.status !== "active") continue;
       const names = byCanonicalLinkId.get(String(resolved.linkId));
-      names?.add(`${entry.repositoryOwner.toLowerCase()}/${entry.repositoryName.toLowerCase()}`);
+      names?.add(entry.repositoryPath.toLowerCase());
     }
   }
 
@@ -471,45 +767,34 @@ function projectRepositoryGroups(
   const currentNodeIdsByName = new Map<string, Set<string>>();
   for (const link of state.byId.values()) {
     if (link.status !== "active" || String(link.projectId) !== projectKey) continue;
-    const currentName = `${link.repositoryOwner.toLowerCase()}/${link.repositoryName.toLowerCase()}`;
-    if (link.baseRepositoryNodeId !== undefined) {
+    const currentName = link.repositoryPath.toLowerCase();
+    const baseRepositoryNodeId = link.repositoryForgeId;
+    if (baseRepositoryNodeId !== undefined) {
       let currentOwners = currentNodeIdsByName.get(currentName);
       if (currentOwners === undefined) {
         currentOwners = new Set<string>();
         currentNodeIdsByName.set(currentName, currentOwners);
       }
-      currentOwners.add(String(link.baseRepositoryNodeId));
+      currentOwners.add(baseRepositoryNodeId);
     }
     const names = byCanonicalLinkId.get(String(link.linkId)) ?? new Set<string>();
     const existing =
-      link.baseRepositoryNodeId === undefined
-        ? undefined
-        : byNodeId.get(String(link.baseRepositoryNodeId));
+      baseRepositoryNodeId === undefined ? undefined : byNodeId.get(baseRepositoryNodeId);
     if (existing !== undefined) {
       for (const name of names) existing.names.add(name);
       if (link.displayOrder >= existing.canonical.order) {
-        existing.canonical = {
-          owner: link.repositoryOwner,
-          name: link.repositoryName,
-          order: link.displayOrder,
-        };
+        existing.canonical = { path: link.repositoryPath, order: link.displayOrder };
       }
       continue;
     }
     const group: RepositoryEquivalenceGroup = {
-      ...(link.baseRepositoryNodeId === undefined
-        ? {}
-        : { baseRepositoryNodeId: link.baseRepositoryNodeId }),
+      ...(baseRepositoryNodeId === undefined ? {} : { baseRepositoryNodeId }),
       names: new Set(names),
-      canonical: {
-        owner: link.repositoryOwner,
-        name: link.repositoryName,
-        order: link.displayOrder,
-      },
+      canonical: { path: link.repositoryPath, order: link.displayOrder },
     };
     groups.push(group);
-    if (link.baseRepositoryNodeId !== undefined) {
-      byNodeId.set(String(link.baseRepositoryNodeId), group);
+    if (baseRepositoryNodeId !== undefined) {
+      byNodeId.set(baseRepositoryNodeId, group);
     }
   }
 
@@ -625,9 +910,10 @@ export function canonicalPullRequestRepositoryInProject(
     }
   }
   if (best === undefined) return undefined;
+  const { repositoryOwner, repositoryName } = githubCoordinatesOfPath(best.canonical.path);
   return {
-    owner: best.canonical.owner,
-    name: best.canonical.name,
+    owner: repositoryOwner,
+    name: repositoryName,
     ...(best.baseRepositoryNodeId === undefined
       ? {}
       : { baseRepositoryNodeId: best.baseRepositoryNodeId }),
@@ -682,9 +968,9 @@ export function missingPullRequestForgeIds(
     }
   | undefined {
   const pullRequestNodeId =
-    link.pullRequestNodeId === undefined ? observed.pullRequestNodeId : undefined;
+    link.changeRequestForgeId === undefined ? observed.pullRequestNodeId : undefined;
   const baseRepositoryNodeId =
-    link.baseRepositoryNodeId === undefined ? observed.baseRepositoryNodeId : undefined;
+    link.repositoryForgeId === undefined ? observed.baseRepositoryNodeId : undefined;
   if (pullRequestNodeId === undefined && baseRepositoryNodeId === undefined) return undefined;
   return {
     ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
@@ -709,8 +995,8 @@ export function pullRequestDisplayFieldsChanged(
   },
 ): boolean {
   if (
-    link.repositoryOwner !== observed.repositoryOwner ||
-    link.repositoryName !== observed.repositoryName ||
+    link.repositoryPath !==
+      githubRepositoryPath(observed.repositoryOwner, observed.repositoryName) ||
     link.number !== observed.number
   ) {
     return true;

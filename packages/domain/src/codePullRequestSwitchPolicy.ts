@@ -149,8 +149,24 @@ export type PullRequestSwitchEvent =
  * One pull request's identity as a map key. GitHub owner and repository
  * names are case-insensitive, so two spellings are one pull request.
  */
-export function pullRequestSwitchKey(target: CodeProjectPullRequestSwitchTarget): string {
-  return `${String(target.projectId)}:${target.repositoryOwner.toLowerCase()}/${target.repositoryName.toLowerCase()}#${target.number}`;
+/**
+ * A switch's key, `projectId:path#number` with the path lowercased. A GitHub
+ * target's path is its `owner/name`, so its key is unchanged.
+ */
+export function pullRequestSwitchKey(
+  target:
+    | CodeProjectPullRequestSwitchTarget
+    | {
+        readonly projectId: CodeProjectPullRequestSwitchTarget["projectId"];
+        readonly repositoryPath: string;
+        readonly number: number;
+      },
+): string {
+  const path =
+    "repositoryPath" in target
+      ? target.repositoryPath
+      : `${target.repositoryOwner}/${target.repositoryName}`;
+  return `${String(target.projectId)}:${path.toLowerCase()}#${target.number}`;
 }
 
 export function failureIdentity(failure: CodeProjectPullRequestAutoFixFailure): string {
