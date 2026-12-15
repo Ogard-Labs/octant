@@ -54,7 +54,7 @@ export interface PushTokenRecord {
   readonly platform: RemotePushPlatform;
   readonly token: string;
   readonly preferences: RemotePushPreferencesV1;
-  readonly viewProfiles?: RemotePushViewProfiles;
+  readonly viewProfiles?: RemotePushViewProfiles | undefined;
   /** The host's own key for this destination's collapse ids, base64url. */
   readonly collapseKey: string;
   readonly updatedAt: string;
