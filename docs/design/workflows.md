@@ -961,3 +961,28 @@ order is a protocol break (`worker-failed`).
 - The limits (active runs, steps per run, agent turns per run, and the highest
   value the agent-turn setting may take) come from the injected policy. At the
   maximum, a `limit` pause offers Cancel only.
+
+## Settings
+
+Workflows are off by default. The switch and the limits are fields of the shell
+settings (`workflowsEnabled` and the four limits below, constants in
+`octantLimits.ts`); a store from before they existed decodes to off and the
+defaults, and the store's version advances so an older build refuses it. The
+engine reads them when it decides, never from a copy.
+
+- **Off** means no workflow file is described, validated, reviewed or enabled,
+  and no worker starts. Runs already journaled take Cancel and the commands that
+  answer their pause (see Pauses, buttons and commands). Nothing else new starts.
+
+| Setting                         | Default | Range    | When reached                                                                               |
+| ------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------ |
+| `workflowRunsActiveLimit`       | 8       | 1-64     | A new root run queues until a slot frees.                                                  |
+| `workflowStepsPerRunLimit`      | 200     | 10-1,000 | The run pauses as `limit`; Continue after raising the setting, Cancel only at the maximum. |
+| `workflowAgentTurnsPerRunLimit` | 25      | 1-1,000  | The run pauses as `limit`; the count covers the whole run tree.                            |
+| `workflowScriptSeconds`         | 30      | 1-600    | The worker stops: Invalid while describing, `worker-failed` in a run.                      |
+
+None protects a hard line: each is a setting the person can lift, and each top
+stays finite so a mistyped number cannot mean "without end". The step limit's top
+is the replay benchmark's recorded maximum (1,000, see Replay): the largest step
+count whose last activation replays within the 2-second bound on both measured
+hosts.

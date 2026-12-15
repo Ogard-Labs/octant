@@ -139,6 +139,11 @@ const settings = {
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
   toolingCommandConfirmMinutes: 10,
+  workflowsEnabled: false,
+  workflowRunsActiveLimit: 8,
+  workflowStepsPerRunLimit: 200,
+  workflowAgentTurnsPerRunLimit: 25,
+  workflowScriptSeconds: 30,
   agentRoutinesStartActiveAtFullAccess: true,
   agentInThreadRoutinesWaitForCard: false,
   navigatorAssistant: {},
@@ -652,6 +657,27 @@ describe("shell bootstrap contracts", () => {
     expect(
       decodeShellSettings({ ...settings, automaticUpdateChecks: true }).automaticUpdateChecks,
     ).toBe(true);
+  });
+
+  it("an older settings document decodes with workflows off and default limits", () => {
+    const {
+      workflowsEnabled: _switch,
+      workflowRunsActiveLimit: _runs,
+      workflowStepsPerRunLimit: _steps,
+      workflowAgentTurnsPerRunLimit: _turns,
+      workflowScriptSeconds: _seconds,
+      ...older
+    } = settings;
+    const decoded = decodeShellSettings(older);
+    expect(decoded).toMatchObject({
+      workflowsEnabled: false,
+      workflowRunsActiveLimit: 8,
+      workflowStepsPerRunLimit: 200,
+      workflowAgentTurnsPerRunLimit: 25,
+      workflowScriptSeconds: 30,
+    });
+    expect(() => decodeShellSettings({ ...settings, workflowStepsPerRunLimit: 1_001 })).toThrow();
+    expect(() => decodeShellSettings({ ...settings, workflowScriptSeconds: 0 })).toThrow();
   });
 
   it("decodes a store that never recorded the quit-shortcut choice to needing a second press", () => {
