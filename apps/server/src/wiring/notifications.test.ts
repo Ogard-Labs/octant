@@ -9,6 +9,7 @@ import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-poli
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
+import { WorkCoordinatorProjection } from "../work/workCoordinatorProjection";
 import { wireThreadNotifications } from "./notifications";
 
 describe("wireThreadNotifications live-status precedence", () => {
@@ -126,6 +127,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               pushRateWindows: new RemotePushRateWindows(),
               pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
               chatHiddenThreadIds: () => new Set<string>(),
+              workCoordinatorProjection: new WorkCoordinatorProjection(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {
                 read: (threadId: string) => activeTurns.get(threadId) as never,

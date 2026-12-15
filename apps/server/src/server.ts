@@ -2754,6 +2754,7 @@ export function startOctantServer(
         pushNotificationTokenStore,
         pushRateWindows,
         pushReceivingDevicesSlot,
+        workCoordinatorProjection,
         workThreadProjection,
       });
     waitingAskAnnouncement.notify = notifyWaitingAsk;

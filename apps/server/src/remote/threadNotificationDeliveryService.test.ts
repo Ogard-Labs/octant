@@ -412,6 +412,64 @@ describe("ordinary-thread notifications", () => {
     expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum + 1);
   });
 
+  it("groups matching completions once per phone, preserves decisions and rechecks the view at send time", async () => {
+    let at = Date.parse(now);
+    const scheduled: Array<{ readonly run: () => void; readonly delayMs: number }> = [];
+    const filterId = "10000000-0000-4000-8000-000000000001";
+    const filters = [{ id: filterId, name: "Private view", mode: "chat", projectIds: [] }] as const;
+    let visible = true;
+    const { registrations, register, service, transport } = host({
+      clock: () => new Date(at).toISOString(),
+      schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
+      readThread: (id) =>
+        visible && id === chatThread
+          ? { mode: "chat", title: "Private title", filters }
+          : undefined,
+    });
+    registrations.register({
+      hostId,
+      deviceId: phone,
+      platform: "ios",
+      token: "phone-token",
+      now,
+      preferences: { ...allKinds, threadTitles: true },
+      viewProfiles: [{ filterId, profile: { completions: "grouped" } }],
+    });
+    register(tablet, { ...allKinds, approvalNeeded: false });
+    service.onCommittedAppend(facts.chatCompleted());
+    service.onCommittedAppend(facts.chatCompleted());
+    service.onCommittedAppend(facts.chatCompleted("second"));
+    service.onCommittedAppend(facts.chatHarnessApproval());
+    await vi.waitFor(() =>
+      expect(transport?.sent.at(-1)?.message).toMatchObject({ alert: { kind: "approval-needed" } }),
+    );
+    expect(transport?.sent.map((send) => send.destination.deviceId)).toEqual([
+      tablet,
+      tablet,
+      phone,
+    ]);
+    expect(scheduled.map((task) => task.delayMs)).toEqual([60_000]);
+    at += 60_000;
+    scheduled[0]?.run();
+    await vi.waitFor(() => expect(transport?.sent).toHaveLength(4));
+    const summary = transport?.sent.at(-1)?.message;
+    expect(summary).toMatchObject({
+      alert: { kind: "held-summary", body: "2 more · On Studio Mac" },
+    });
+    expect(JSON.stringify(summary)).not.toMatch(/Private|filterId|threadId|profile/);
+    service.onCommittedAppend(facts.chatCompleted("second"));
+    service.onCommittedAppend(facts.chatCompleted("third"));
+    await vi.waitFor(() => expect(transport?.sent).toHaveLength(5));
+    visible = false;
+    at += 60_000;
+    scheduled[1]?.run();
+    service.notifyDeviceJoined({ alertId: "done", deviceName: "Phone", joined: "host" });
+    await vi.waitFor(() =>
+      expect(transport?.sent.at(-1)?.message).toMatchObject({ alert: { kind: "device-joined" } }),
+    );
+    expect(transport?.sent).toHaveLength(7);
+  });
+
   it("sends the completions it held back as one More threads finished summary with their count once the minute passes", async () => {
     let at = Date.parse(now);
     const scheduled: Array<{ readonly run: () => void; readonly delayMs: number }> = [];

@@ -1138,7 +1138,8 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 8_192,
-    maxResponseBytes: 4_096,
+    // GET can include this phone’s saved profiles from an 8 KiB PUT.
+    maxResponseBytes: 16_384,
   },
   // A test notification to the asking device's own registration. The device
   // comes only from the authenticated principal; no body or query names one.

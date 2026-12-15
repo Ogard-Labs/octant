@@ -5,7 +5,6 @@ import {
   decodeWorkThreadId,
   decodeHostPushReceivingDevicesV1,
   type LiveStatusRowState,
-  type OctantMode,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { defaultShellSettings, enabledModes } from "@octant/domain";
@@ -21,6 +20,7 @@ import {
 import {
   ThreadNotificationDeliveryService,
   threadNotificationFactOf,
+  type ThreadNotificationDeliveryOptions,
 } from "../remote/threadNotificationDeliveryService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { ServerStart } from "./serverShape";
@@ -40,7 +40,7 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     | "pushReceivingDevicesSlot"
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
-  Pick<FoundationsWiring, "workThreadProjection"> & {
+  Pick<FoundationsWiring, "workThreadProjection" | "workCoordinatorProjection"> & {
     readonly liveTurns?: Pick<LiveTurnRegistry, "read">;
   };
 
@@ -73,6 +73,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     pushRateWindows,
     pushReceivingDevicesSlot,
     workThreadProjection,
+    workCoordinatorProjection,
   } = deps;
   return Effect.gen(function* () {
     const projectNameFor = (projectId: string | undefined): string | undefined => {
@@ -83,14 +84,11 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     // A thread a paired device could read: it still exists, is not being
     // deleted, is not a hidden lane, and its mode is on. Anything else names
     // nothing to the phone.
-    const readThread = (
-      threadId: string,
-    ):
-      | { readonly mode: OctantMode; readonly title: string; readonly projectName?: string }
-      | undefined => {
-      const modes = enabledModes(
-        persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-      );
+    const readThread: ThreadNotificationDeliveryOptions["readThread"] = (threadId) => {
+      const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
+      const modes = enabledModes(settings);
+      const filters = settings.mobileThreadViews?.filters ?? [];
+      const needsCoordinator = filters.some((filter) => filter.mode === "coordinators");
       const chatId = decoded(decodeChatThreadId, threadId);
       const chat = chatId === undefined ? undefined : persistence.readChatThread(chatId);
       if (chat !== undefined) {
@@ -102,6 +100,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         return {
           mode: "chat",
           title: chat.title,
+          filters,
+          ...(chat.projectId === undefined ? {} : { projectId: String(chat.projectId) }),
           ...(projectName === undefined ? {} : { projectName }),
         };
       }
@@ -111,9 +111,17 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         if (!modes.includes("work")) return undefined;
         if (work.lifecycle === "deleting" || work.lifecycle === "deleted") return undefined;
         const projectName = projectNameFor(String(work.projectId));
+        const designation = needsCoordinator
+          ? workCoordinatorProjection.readDesignation(work.projectId)
+          : undefined;
         return {
           mode: "work",
           title: work.title,
+          filters,
+          projectId: String(work.projectId),
+          coordinator:
+            designation?.kind === "designated" &&
+            String(designation.coordinatorThreadId) === threadId,
           ...(projectName === undefined ? {} : { projectName }),
         };
       }
@@ -124,6 +132,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         return {
           mode: "code",
           title: code.title,
+          filters,
+          projectId: String(code.projectId),
+          coordinator:
+            code.coordinator === true ||
+            (needsCoordinator &&
+              String(persistence.readCodePlannerThreadId(code.projectId)) === threadId),
           ...(projectName === undefined ? {} : { projectName }),
         };
       }

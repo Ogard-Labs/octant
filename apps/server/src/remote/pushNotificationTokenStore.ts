@@ -28,6 +28,7 @@ import {
   REMOTE_PUSH_REGISTRATION_EVENT_NAMES,
   RemotePushPlatform,
   RemotePushPreferencesV1,
+  RemotePushViewProfiles,
   decodeRemotePushRegistrationClearedV1,
   decodeRemotePushRegistrationRecordedV1,
   type RemotePushRegistrationClearReason,
@@ -53,6 +54,7 @@ export interface PushTokenRecord {
   readonly platform: RemotePushPlatform;
   readonly token: string;
   readonly preferences: RemotePushPreferencesV1;
+  readonly viewProfiles?: RemotePushViewProfiles;
   /** The host's own key for this destination's collapse ids, base64url. */
   readonly collapseKey: string;
   readonly updatedAt: string;
@@ -83,6 +85,7 @@ export interface PushNotificationTokenStore {
     readonly platform: RemotePushPlatform;
     readonly token: string;
     readonly preferences: RemotePushPreferencesV1;
+    readonly viewProfiles?: RemotePushViewProfiles;
     readonly now: string;
   }) => Pick<RemotePushTokenReceiptV1, "result">;
   readonly clear: (input: {
@@ -199,6 +202,7 @@ const StoredRegistrationV2 = Schema.Struct({
   platform: RemotePushPlatform,
   token: Schema.NonEmptyString,
   preferences: RemotePushPreferencesV1,
+  viewProfiles: Schema.optional(RemotePushViewProfiles),
   collapseKey: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
   updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
 });
@@ -395,11 +399,15 @@ export function createPushNotificationTokenStore(
     register(input) {
       const key = keyOf(input.hostId, input.deviceId);
       const existing = records.get(key);
+      // Token rotation and older phones replace the per-kind switches only.
+      const viewProfiles = input.viewProfiles ?? existing?.viewProfiles;
       if (
         existing !== undefined &&
         existing.token === input.token &&
         existing.platform === input.platform &&
-        samePreferences(existing.preferences, input.preferences)
+        samePreferences(existing.preferences, input.preferences) &&
+        (viewProfiles === existing.viewProfiles ||
+          JSON.stringify(viewProfiles ?? []) === JSON.stringify(existing.viewProfiles ?? []))
       ) {
         return { result: "already-registered" as const };
       }
@@ -417,6 +425,7 @@ export function createPushNotificationTokenStore(
         platform: input.platform,
         token: input.token,
         preferences: input.preferences,
+        ...(viewProfiles?.length ? { viewProfiles } : {}),
         // A changed registration keeps its collapse key, so a notification
         // still replaces the one it updates on the phone.
         collapseKey: existing?.collapseKey ?? randomBytes(32).toString("base64url"),
