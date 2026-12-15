@@ -52,6 +52,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const { rows, loading, refreshIfStale } = useMobileThreads();
   useFollowThreadList();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });
+  const pairing = emptyState !== undefined;
   useFocusEffect(
     useCallback(() => {
       void refreshIfStale();
@@ -85,7 +86,9 @@ export function HomeScreen(props: HomeScreenProps) {
           width: "100%",
           maxWidth: 680,
           alignSelf: "center",
-          paddingHorizontal: space.md,
+          // The tiles and lists already have gutters. Only the full-width
+          // pairing card needs the column to supply them.
+          paddingHorizontal: pairing ? space.md : 0,
           gap: space.md,
         },
         stageCard: {
@@ -100,7 +103,7 @@ export function HomeScreen(props: HomeScreenProps) {
         firstRun: {
           gap: space.md,
           padding: space.lg,
-          marginHorizontal: space.md,
+          marginHorizontal: embedded ? 0 : space.md,
           marginTop: embedded ? space.xl : 0,
           width: embedded ? "100%" : undefined,
           maxWidth: embedded ? 460 : undefined,
@@ -169,7 +172,7 @@ export function HomeScreen(props: HomeScreenProps) {
         seeAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         seeAllLabel: { color: colors.accent, fontSize: typography.detail.fontSize },
       }),
-    [colors, embedded, stacked],
+    [colors, embedded, pairing, stacked],
   );
 
   return (
@@ -210,7 +213,7 @@ export function HomeScreen(props: HomeScreenProps) {
           {transports.map((transport) => (
             <IncomingMoveCards key={transport.hostId} transport={transport} />
           ))}
-          {emptyState !== undefined ? (
+          {pairing ? (
             <View style={styles.firstRun} testID="mobile-home-first-run">
               <Text style={styles.firstRunTitle}>{emptyState.title}</Text>
               <Text style={styles.firstRunBody}>{emptyState.body}</Text>
