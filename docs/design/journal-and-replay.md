@@ -203,16 +203,20 @@ flowchart LR
 - **Startup check.** Startup decodes journal rows to prove the journal is
   readable, then records a disposable watermark: the sequence it verified
   through plus a fingerprint of the exact server build (a hash of every chunk of
-  the bundled server plus the `effect` version beside it, the only external
-  dependency that runs the journal's schemas), the registry's event names and
-  versions, and the schema head. A source run (no bundle) or an unreadable build
-  has no identity: it neither reads nor writes a watermark and scans
-  everything. A start that migrated scans everything too, and records the
+  the bundled server, which inlines `effect`, the only dependency that runs
+  the journal's schemas; when an `effect` also resolves beside the bundle, as
+  in a repository checkout or the headless package, its version is added), the
+  registry's event names and versions, and the schema head. A source run (no
+  bundle) or an unreadable build has no identity: it neither reads nor writes
+  a watermark and scans everything. Desktop packages built from 2026-11-22,
+  when `effect` was first bundled, required an `effect` beside the bundle,
+  found none (the desktop app ships it only inside the bundle), and so had no
+  identity: every desktop start scanned the whole journal. A start that migrated scans everything too, and records the
   watermark once that scan has proved the journal, under a fingerprint taken
   after its migrations (maintainer decision, 2026-12-13): the start after an
   update that migrated used to pay a second full scan. The first start of
-  every new build therefore runs one full scan; hashing the bundle costs about
-  10 ms. A full-scan start checks SQLite with `quick_check` (maintainer
+  every new build therefore runs one full scan; hashing the packaged bundle
+  (38 chunks, 32 MiB) took 13–18 ms on a Mac mini. A full-scan start checks SQLite with `quick_check` (maintainer
   decision, 2026-12-13), which walks pages and records but does not compare
   indexes with their tables; diagnostics with `fresh`, `db:verify`, and
   `db:rebuild` run the full `integrity_check`. The next start of the same build
@@ -332,6 +336,28 @@ flowchart LR
     read. The journal is untouched; the state clears on a start that can read
     it.
   - Work requests and the uncapped stores read all of their own rows.
+- **Work turns catch up from a snapshot.** The Work turn projection lives in
+  memory, and replaying every Work turn row grew with every thread (11,362
+  rows on a 6,000-thread store). The `work_turn_projection_snapshot` row holds
+  its whole state (turns with the steered messages, results and questions
+  folded into them, each thread's turn order, rewinds, the rewound-since-latest
+  set and each thread's last journal position) as of a journal sequence, under
+  the startup watermark's fingerprint and the snapshot's own encoding version
+  (maintainer decision, 2026-12-15). It is written on a timer after the start's
+  hydration and restart settlement, after about every 500 Work rows, and at a
+  clean stop; readiness never waits on a write, and a failed write is logged
+  and skipped. A start uses it only when the fingerprint and encoding version
+  match, its sequence is at or below the journal head, and its state decodes
+  (each turn once through the turn schema, as a rebuild checks each rebuilt
+  turn): it restores the state and replays only the Work rows after that
+  sequence; anything else means a full rebuild that replaces the row. Restart
+  settlement then runs as before. The journal stays authoritative: a trigger
+  clears the row when a Work turn or steering row is rewritten or deleted,
+  `db:rebuild` and an import drop it, and a run whose memory may lack a
+  journaled row (a live apply failed, or a purge deleted rows the projection
+  still holds) writes no more snapshots. Deleting the row only costs one full
+  rebuild. Hydrating on the first Work read instead was rejected: it moves
+  restart settlement off the start.
 - **Reads while a window is open stay off the full journal.** Every service
   checks that the store is usable before each read, and that check answers
   from the latest store inspection (the integrity check plus a decode of every

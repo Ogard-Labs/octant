@@ -75,6 +75,7 @@ import {
 import { CLAUDE_SERVER_STRICT_REFUSAL, claudeServerSignInRefusal } from "./claudeServerProcess";
 import type { ClaudeResumeIdentity, ClaudeResumeIdentityPort } from "./claudeDriver";
 import {
+  makeClaudeEnvironmentScope,
   REQUIRED_GUARDS,
   sanitizeClaudeEnvironment,
   type ClaudeEnvironmentScope,
@@ -84,6 +85,7 @@ import {
   claudeLoginKeychainPath,
   claudePlanRunsCommands,
   claudeProjectFolderName,
+  claudeSignInEnvironmentDigest,
   makeClaudeProcessLive,
   type ClaudeProcessPort,
 } from "./claudeProcess";
@@ -349,6 +351,7 @@ function harness(
   const process: ClaudeProcessPort = {
     probeVersion: vi.fn(() => Effect.succeed(options.runtimeVersion ?? "2.1.211")),
     probeSubscription: vi.fn(() => Effect.succeed("authenticated" as const)),
+    forget: vi.fn(),
     spawn: vi.fn() as ClaudeProcessPort["spawn"],
   };
   const credentialResolver: ProviderCredentialResolver = {
@@ -12691,5 +12694,150 @@ describe("Claude Code Mode", () => {
     } finally {
       await acquired.close();
     }
+  });
+});
+
+describe("Claude remembered launch checks", () => {
+  const binaryPath = "/opt/homebrew/bin/claude";
+
+  it("hands two turns of one thread the same sign-in environment, so they share a remembered answer", async () => {
+    const f = harness("subscription", "current-session", {
+      makeEnvironmentScope: (selected, scopeOptions) =>
+        makeClaudeEnvironmentScope(selected, scopeOptions),
+    });
+    const acquired = await acquire(f.driver, "code");
+    try {
+      for (const id of [sessionId, otherSessionId]) {
+        await Effect.runPromise(
+          acquired.connection.start({ sessionId: id, modelId, executionPolicy: "approval-gated" }),
+        );
+      }
+    } finally {
+      await acquired.close();
+    }
+    const calls = vi.mocked(f.process.probeSubscription).mock.calls;
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call[2]).toBeUndefined();
+      expect(call[3]).toBe(String(instanceId));
+    }
+    expect(claudeSignInEnvironmentDigest(calls[0]?.[1] ?? {})).toBe(
+      claudeSignInEnvironmentDigest(calls[1]?.[1] ?? {}),
+    );
+  });
+
+  it("names no account to remember a Plan turn's sign-in under", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver, "code");
+    try {
+      await Effect.runPromise(
+        acquired.connection.start({ sessionId, modelId, executionPolicy: "plan" }),
+      );
+    } finally {
+      await acquired.close();
+    }
+    const call = vi.mocked(f.process.probeSubscription).mock.calls[0];
+    expect(call?.[2]).toMatchObject({ executionPolicy: "plan" });
+    expect(call?.[3]).toBeUndefined();
+  });
+
+  it("a turn that fails as signed out forgets the sign-in, and the next send is refused before anything starts", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver, "code");
+    try {
+      const terminalEvent = Effect.runPromise(
+        collectTerminal(Stream.unwrap(acquired.connection.subscribe)),
+      );
+      await Effect.runPromise(
+        acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "hei", attachments: [], tools: [] }),
+      );
+      await f.queries[0]!.emit({
+        kind: "authentication",
+        sessionId: "sdk-session-1",
+        authenticating: false,
+        failed: true,
+      });
+      await expect(terminalEvent).resolves.toMatchObject({
+        value: { kind: "failed", failure: { category: "unauthenticated" } },
+      });
+      expect(f.process.forget).toHaveBeenCalledWith(binaryPath, String(instanceId));
+      expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+
+      // The account is signed out for real: the next send checks it afresh
+      // and is refused before Claude Code starts.
+      vi.mocked(f.process.probeSubscription).mockReturnValue(Effect.succeed("unauthenticated"));
+      const opened = f.opens.length;
+      const exit = await Effect.runPromiseExit(
+        acquired.connection.start({
+          sessionId: otherSessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+        }),
+      );
+      expect(String(exit)).toContain("Claude is not signed in.");
+      expect(f.opens).toHaveLength(opened);
+    } finally {
+      await acquired.close();
+    }
+  });
+
+  it("fails a turn whose runtime reports another version than the one checked, and forgets that version", async () => {
+    const f = harness();
+    vi.mocked(f.process.probeVersion).mockReturnValue(Effect.succeed("2.1.300"));
+    const acquired = await acquire(f.driver, "code");
+    try {
+      const terminalEvent = Effect.runPromise(
+        collectTerminal(Stream.unwrap(acquired.connection.subscribe)),
+      );
+      const changed =
+        "Claude Code changed version while this turn started. Send the message again.";
+      const started = await Effect.runPromiseExit(
+        acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+      );
+      expect(String(started)).toContain(changed);
+      await expect(terminalEvent).resolves.toMatchObject({
+        value: { kind: "failed", failure: { message: changed } },
+      });
+      expect(f.process.forget).toHaveBeenCalledWith(binaryPath, String(instanceId));
+    } finally {
+      await acquired.close();
+    }
+  });
+
+  it("forgets the remembered answers when a runtime exits before it initializes", async () => {
+    const f = harness();
+    f.setOpenQuery(() =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const query = new FakeQuery("sdk-session-ended", Stream.empty);
+          f.queries.push(query);
+          return query;
+        }),
+        (query) => query.close(),
+      ),
+    );
+    const acquired = await acquire(f.driver, "code");
+    try {
+      await Effect.runPromiseExit(
+        acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+      );
+      await vi.waitFor(() =>
+        expect(f.process.forget).toHaveBeenCalledWith(binaryPath, String(instanceId)),
+      );
+    } finally {
+      await acquired.close();
+    }
+  });
+
+  it("checks the account afresh when the person checks it in Settings", async () => {
+    const f = harness();
+    await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+    expect(f.process.forget).toHaveBeenCalledWith(binaryPath, String(instanceId));
+    expect(vi.mocked(f.process.forget).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(f.process.probeVersion).mock.invocationCallOrder[0] ?? 0,
+    );
   });
 });

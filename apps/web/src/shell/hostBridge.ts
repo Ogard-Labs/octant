@@ -775,6 +775,12 @@ export interface OctantHostBridge
   /** Reports the resolved theme an approval view should draw. */
   readonly setApprovalSurfacePalette?: (palette: ApprovalSurfacePalette) => Promise<void> | void;
   readonly projectWindowCapability: string;
+  /**
+   * Settles once the desktop has registered this window's authority with its
+   * host, and rejects when the host never started. The desktop loads the page
+   * before then, with no host address until it settles.
+   */
+  readonly windowStarted?: () => Promise<void>;
   readonly subscribeProjectWindowCapability?: (
     listener: (capability: string) => void,
   ) => () => void;

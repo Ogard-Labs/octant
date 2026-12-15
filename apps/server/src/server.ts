@@ -296,6 +296,9 @@ export type {
   StartOctantServerOptions,
 } from "./wiring/serverShape";
 
+/** How long after the listener binds the sweeps that read every Code thread start. */
+const CODE_THREAD_SWEEPS_START_DELAY_MS = 10_000;
+
 export function startOctantServer(
   options: InjectedStartOptions,
 ): Effect.Effect<OctantServer, PersistenceStartupFailed | ServerStartupFailed, Scope.Scope>;
@@ -387,6 +390,7 @@ export function startOctantServer(
       workCoordinatorProjection,
       workThreadProjection,
       workTurnProjection,
+      workTurnSnapshots,
       workTurnsCutOffByRestart,
       threadWakeups,
       usageLimitHandoffContinuation,
@@ -395,6 +399,11 @@ export function startOctantServer(
       resolveProjectStrict,
       resolveHostStrict,
     } = wireFoundations({ latencyStats, options, persistence });
+    // Closed on every exit, a failed start included: a keeper left subscribed
+    // with its timer pending could save this start's memory under a later
+    // start's journal head. A clean stop closes it earlier; a second close
+    // saves nothing.
+    yield* Effect.addFinalizer(() => Effect.sync(() => workTurnSnapshots.close()));
     // The member's Act item, which bounds what a device only the hub
     // introduced may do in a Project here. The routes that read it are built
     // before the hub side, which binds it once its spoke link exists.
@@ -4185,6 +4194,7 @@ export function startOctantServer(
     let stopBenchmarkRunner: () => Promise<void> = () => Promise.resolve();
     let stopPlannerStatistics: (() => void) | undefined;
     let stopPublicShareSweep: () => void = () => undefined;
+    let codeThreadSweepsStart: ReturnType<typeof setTimeout> | undefined;
     return yield* Effect.acquireRelease(
       Effect.tryPromise({
         try: async () => {
@@ -4313,14 +4323,21 @@ export function startOctantServer(
                   : "bind-failed";
             }
           }
+          inactiveThreadSettleSweep.start();
           // The completed-thread timer starts only once the host is serving,
           // so a host that fails to bind never archives anything on its own,
-          // and the stop below is registered before the first pass runs.
-          completedThreadArchiveSweep.start();
-          inactiveThreadSettleSweep.start();
-          mergedThreadPutAway?.start();
-          linkedIssueWriteBack?.start();
-          worktreeReclaimSweep.start();
+          // and the stop below is registered before the first pass runs. It
+          // and the three beside it read every Code thread row on their first
+          // pass; started at once, those reads ran just after the listener
+          // bound and held the host's first answers (about 60 ms at 6,000
+          // threads), so they start once launch is over.
+          codeThreadSweepsStart = setTimeout(() => {
+            completedThreadArchiveSweep.start();
+            mergedThreadPutAway?.start();
+            linkedIssueWriteBack?.start();
+            worktreeReclaimSweep.start();
+          }, CODE_THREAD_SWEEPS_START_DELAY_MS);
+          codeThreadSweepsStart.unref?.();
           scratchFolderCleanup.start();
           idleCompactions.start();
           stopPlannerStatistics = startPlannerStatisticsRefresh({
@@ -4447,6 +4464,7 @@ export function startOctantServer(
             shutdownFailure ??= error;
           }
           stopRemoteBackgroundTimers();
+          clearTimeout(codeThreadSweepsStart);
           completedThreadArchiveSweep.stop();
           inactiveThreadSettleSweep.stop();
           mergedThreadPutAway?.stop();
@@ -4463,6 +4481,9 @@ export function startOctantServer(
           } catch (error) {
             shutdownFailure ??= error;
           }
+          // A clean stop saves the Work turns, so the next start replays only
+          // what the rest of the stop journals.
+          workTurnSnapshots.close();
           stopArtifactSync();
           stopPublicShareSweep();
           hostKeepAwake?.dispose();

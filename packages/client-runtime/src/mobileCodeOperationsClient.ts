@@ -1161,11 +1161,14 @@ export type MobileCodeOperationFollow =
   | { readonly status: "unsupported" };
 
 /**
- * One poll of a running Code operation after `afterCursor`. The host answers at
- * once with what it has (at most 100 frames) and the provider text already
- * inline, so a reply that grows costs these frames and not the conversation
- * window with every turn's text behind it. The caller polls again on its own
- * cadence from the returned cursor.
+ * One poll of a running Code operation after `afterCursor`. The host answers
+ * with what it has (at most 100 frames) and the provider text already inline,
+ * or, when nothing follows the cursor yet while the turn runs, with the next
+ * frame once it is journaled (at most five seconds later, then possibly
+ * nothing). An operation that has ended answers at once. A reply that grows
+ * costs these frames and not the conversation window with every turn's text
+ * behind it. The caller polls again on its own cadence from the returned
+ * cursor.
  */
 export async function followMobileCodeOperation(
   transport: MobileRemoteTransport,

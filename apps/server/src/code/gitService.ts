@@ -122,6 +122,8 @@ interface MutationPort {
     input: Parameters<GitMutationPort["snapshotWorkingTree"]>[0],
     signal?: AbortSignal,
   ): Promise<Awaited<ReturnType<GitMutationPort["snapshotWorkingTree"]>>>;
+  /** Optional: a mutation fake without it removes its scratch index before answering. */
+  captureWorkingTree?: GitMutationPort["captureWorkingTree"];
   restoreWorkingTree(
     input: Parameters<GitMutationPort["restoreWorkingTree"]>[0],
     signal?: AbortSignal,
@@ -621,18 +623,30 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitCheckpointResult> {
-    return this.#serialized(input.checkoutId, async () => {
-      const snapshot = await this.#mutation.snapshotWorkingTree(
-        {
-          checkoutRoot: input.checkoutRoot,
-          checkoutId: input.checkoutId,
-          ...mutationPolicy(input.executionPolicy),
-        },
-        signal,
-      );
-      return snapshot.status === "captured"
-        ? { status: "captured", snapshot: snapshot.snapshot }
-        : { status: "unavailable" };
+    const capture = {
+      checkoutRoot: input.checkoutRoot,
+      checkoutId: input.checkoutId,
+      ...mutationPolicy(input.executionPolicy),
+    };
+    // The turn waits for the trees and their anchors, not for the scratch
+    // index's removal: the caller is answered first, and the checkout's queue
+    // stays held until the removal ends, so no other Git work runs beside it.
+    return new Promise<GitCheckpointResult>((resolve, reject) => {
+      this.#serialized(input.checkoutId, async () => {
+        const captured =
+          this.#mutation.captureWorkingTree === undefined
+            ? {
+                result: await this.#mutation.snapshotWorkingTree(capture, signal),
+                removed: Promise.resolve(),
+              }
+            : await this.#mutation.captureWorkingTree(capture, signal);
+        resolve(
+          captured.result.status === "captured"
+            ? { status: "captured", snapshot: captured.result.snapshot }
+            : { status: "unavailable" },
+        );
+        await captured.removed;
+      }).catch(reject);
     });
   }
 

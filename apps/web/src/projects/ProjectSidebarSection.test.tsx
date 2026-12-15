@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import { readSidebarThreadOrder } from "../shell/sidebarThreadOrder";
 import {
   SidebarThreadDragContext,
   useWorkspaceSurfaceDrag,
@@ -35,7 +36,7 @@ type Arrangement = "Status" | "Project tree" | "Activity feed";
 // findByRole's 1s default timeout on the first menu open.
 beforeAll(async () => {
   await import("./ProjectViewFilterMenuItems");
-  await import("../settings/SidebarRowLayoutDialog");
+  await import("./SidebarRowCustomizer");
 });
 
 // The arrangement is the first group of the list's filter menu; with no
@@ -1110,6 +1111,48 @@ describe("ProjectSidebarSection activity view", () => {
       </SidebarThreadDragContext.Provider>,
     );
   }
+
+  it.each(["status", "activity"])(
+    "reveals all snoozed threads from %s without opening one",
+    async (view) => {
+      window.localStorage.clear();
+      if (view === "activity")
+        window.localStorage.setItem("octant.sidebar.activity-view.v1.code", "on");
+      const user = userEvent.setup();
+      const select = vi.fn();
+      renderCodeStatus(
+        sidebarDrag(),
+        [
+          { threadId: "a", title: "Tomorrow", shelf: "snoozed", wakeLabel: "1d" },
+          { threadId: "b", title: "Later", shelf: "snoozed", wakeLabel: "3d" },
+        ],
+        select,
+      );
+      expect(screen.queryByText("No threads yet")).toBeNull();
+      expect(screen.getByText("All threads are snoozed")).toBeVisible();
+      const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
+      show.focus();
+      await user.keyboard("{Enter}");
+      const heading = screen.getByText("Snoozed").closest("summary");
+      expect(heading).toHaveFocus();
+      expect(heading?.parentElement).toHaveAttribute("open");
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("button", { name: /Tomorrow/ })).toHaveFocus();
+      expect(select).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves a mixed set of resting threads on their shelves without a first-run prompt", () => {
+    window.localStorage.clear();
+    renderCodeStatus(sidebarDrag(), [
+      { threadId: "a", title: "Tomorrow", shelf: "snoozed", wakeLabel: "1d" },
+      { threadId: "b", title: "Finished", shelf: "completed" },
+    ]);
+    expect(screen.getByText("Snoozed")).toBeVisible();
+    expect(screen.getByText("Settled")).toBeVisible();
+    expect(screen.queryByText("No threads yet")).toBeNull();
+    expect(screen.queryByText("All threads are snoozed")).toBeNull();
+  });
 
   it("starts a pinned row's drag as leaving Pinned only under the Pinned heading, and offers a Pinned slot when nothing is pinned", () => {
     window.localStorage.clear();
@@ -3718,6 +3761,8 @@ describe("ProjectSidebarSection row property visibility", () => {
     render(<ControlledSidebar />);
 
     await openRowCustomizer(user);
+    await user.click(screen.getByRole("button", { name: "Your threads" }));
+    expect(screen.getByRole("region", { name: "Row preview" })).toHaveTextContent("Planning");
     await user.click(screen.getByRole("button", { name: "Hide Pull request" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
 
@@ -4309,5 +4354,178 @@ describe("ProjectSidebarSection selecting several threads", () => {
     await screen.findByRole("menuitem", { name: "Settle" });
     expect(screen.getByRole("menuitem", { name: "Archive" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: /Move to folder/ })).toBeNull();
+  });
+});
+
+describe("ProjectSidebarSection long Status list", () => {
+  const VIEWPORT = 160;
+  const ROW = 32;
+
+  function manyThreads(count: number): ReadonlyArray<ChatThreadNavigationItem> {
+    const newest = Date.parse("2026-08-14T14:00:00.000Z");
+    return Array.from({ length: count }, (_, index) => ({
+      projectId: String(chatProjectA.id),
+      threadId: `thread-${String(index)}`,
+      title: `Thread ${String(index)}`,
+      updatedAt: new Date(newest - index * 60_000).toISOString(),
+    }));
+  }
+
+  // The sidebar's scroller is 160px tall and each drawn row 32px; jsdom lays
+  // nothing out, so the sizes are given.
+  function renderInViewport(threads: ReadonlyArray<ChatThreadNavigationItem>) {
+    window.localStorage.clear();
+    const viewport = document.createElement("div");
+    viewport.style.overflowY = "auto";
+    let scrollTop = 0;
+    Object.defineProperty(viewport, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    // Marked as the shell marks its sidebar, so the next and numbered thread
+    // jumps read these rows.
+    viewport.setAttribute("data-octant-sidebar-content", "");
+    document.body.append(viewport);
+    const offsetHeight = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this === viewport ? VIEWPORT : this.hasAttribute("data-index") ? ROW : 0;
+      });
+    const view = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T15:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        threads={threads}
+      />,
+      { container: viewport },
+    );
+    const scrollTo = (top: number) => {
+      act(() => {
+        scrollTop = top;
+        viewport.dispatchEvent(new Event("scroll"));
+      });
+    };
+    const drawnRows = () => [...viewport.querySelectorAll<HTMLElement>("button[data-thread-id]")];
+    const done = () => {
+      view.unmount();
+      offsetHeight.mockRestore();
+      viewport.remove();
+      window.localStorage.clear();
+    };
+    return { drawnRows, scrollTo, done };
+  }
+
+  it("a list of 6,000 threads mounts no more rows than fit plus the overscan", () => {
+    const threads = manyThreads(6_000);
+    const list = renderInViewport(threads);
+    try {
+      const rows = list.drawnRows();
+      // What fits, six rows either side, and the list's first and last row.
+      const fit = Math.ceil(VIEWPORT / ROW) + 1;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThanOrEqual(fit + 2 * 6 + 2);
+      expect(rows[0]?.dataset.threadId).toBe("thread-0");
+      // A screen reader still hears each row's place in the whole list.
+      const items = rows.map((row) => row.closest("[role='listitem']"));
+      expect(items[0]).toHaveAttribute("aria-setsize", "6000");
+      expect(items[0]).toHaveAttribute("aria-posinset", "1");
+      expect(items.at(-1)).toHaveAttribute("aria-posinset", "6000");
+    } finally {
+      list.done();
+    }
+  });
+
+  it("arrow keys move through every thread in order across the window edge", () => {
+    const threads = manyThreads(120);
+    // The arrow keys walk the list while a running thread holds the foot.
+    const list = renderInViewport([
+      ...threads,
+      {
+        projectId: String(chatProjectA.id),
+        threadId: "thread-running",
+        title: "Running",
+        activity: "working",
+        updatedAt: "2026-08-14T14:30:00.000Z",
+      },
+    ]);
+    try {
+      expect(list.drawnRows().length).toBeLessThan(threads.length);
+      const first = list.drawnRows()[0];
+      if (first === undefined) throw new Error("no row drawn");
+      act(() => first.focus());
+      const visited = [first.dataset.threadId];
+      for (let step = 1; step < threads.length; step += 1) {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement)) throw new Error("focus left the list");
+        fireEvent.keyDown(focused, { key: "ArrowDown" });
+        visited.push(
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement.dataset.threadId
+            : undefined,
+        );
+      }
+      expect(visited).toEqual(threads.map((thread) => thread.threadId));
+      // And back up again, one row at a time.
+      for (let step = threads.length - 1; step > 0; step -= 1) {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement)) throw new Error("focus left the list");
+        fireEvent.keyDown(focused, { key: "ArrowUp" });
+        expect(document.activeElement).toHaveAttribute(
+          "data-thread-id",
+          threads[step - 1]?.threadId,
+        );
+      }
+      expect(list.drawnRows().length).toBeLessThan(threads.length);
+    } finally {
+      list.done();
+    }
+  });
+
+  it("a focused thread scrolled out of view keeps focus when it scrolls back", () => {
+    const threads = manyThreads(400);
+    const list = renderInViewport(threads);
+    try {
+      // Below the first nine rows, which stay mounted for Mod+1 to Mod+9.
+      list.scrollTo(15 * (ROW + 2));
+      const row = list.drawnRows().find((candidate) => candidate.dataset.threadId === "thread-15");
+      if (row === undefined) throw new Error("thread-15 is not drawn");
+      act(() => row.focus());
+      list.scrollTo(200 * (ROW + 2));
+      // The window has moved on: the rows around the focused one are gone.
+      const drawnIds = list.drawnRows().map((drawn) => drawn.dataset.threadId);
+      expect(drawnIds).not.toContain("thread-18");
+      expect(drawnIds.length).toBeLessThan(40);
+      expect(document.activeElement).toBe(row);
+      list.scrollTo(15 * (ROW + 2));
+      expect(row.isConnected).toBe(true);
+      expect(document.activeElement).toBe(row);
+    } finally {
+      list.done();
+    }
+  });
+
+  it("Mod+1 to Mod+9 still find the list's first nine threads after it is scrolled", () => {
+    const threads = manyThreads(400);
+    const list = renderInViewport(threads);
+    try {
+      list.scrollTo(200 * (ROW + 2));
+      expect(list.drawnRows().length).toBeLessThan(40);
+      expect(readSidebarThreadOrder().slice(0, 9)).toEqual(
+        threads.slice(0, 9).map((thread) => thread.threadId),
+      );
+    } finally {
+      list.done();
+    }
   });
 });

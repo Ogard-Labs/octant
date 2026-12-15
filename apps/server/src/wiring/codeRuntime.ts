@@ -333,8 +333,15 @@ export function withCodeOperationRuntime(
     watchTerminal: (windowId, input) => runtime.watchTerminal(windowId, input),
     subscribe: (windowId, threadId, afterSequence, signal) =>
       service.subscribe(windowId, threadId, afterSequence, signal),
-    subscribeOperation: async function* (windowId, threadId, operationId, afterCursor) {
-      const frames = await runtime.subscribe(windowId, threadId, operationId, afterCursor, 100);
+    subscribeOperation: async function* (windowId, threadId, operationId, afterCursor, signal) {
+      const frames = await runtime.subscribe(
+        windowId,
+        threadId,
+        operationId,
+        afterCursor,
+        100,
+        signal,
+      );
       yield* frames;
     },
     conversation: (windowId, threadId, afterCursor, limit) =>

@@ -96,6 +96,30 @@ export function traceLaunchControl(kind: "setup" | "composer" | "home"): (() => 
   return () => cancelAnimationFrame(frame);
 }
 
+/**
+ * Marks `thread-rows-painted` once a sidebar thread row has been on screen for
+ * a whole frame. With thousands of threads the composer is usable well before
+ * the list is, so the launch benchmark reads this mark on its own. A profile
+ * with no threads never paints one; the watch ends at the deadline.
+ */
+export function traceFirstThreadRows(): void {
+  if (!isEnabled() || typeof requestAnimationFrame !== "function") return;
+  const deadline = performance.now() + 45_000;
+  let seen = false;
+  requestAnimationFrame(check);
+  function check() {
+    if (performance.now() >= deadline) return;
+    const row = document.querySelector("[data-octant-sidebar] [data-thread-id]");
+    const visible = row !== null && row.getBoundingClientRect().height > 0;
+    if (visible && seen) {
+      markInteraction("renderer", "thread-rows-painted");
+      return;
+    }
+    seen = visible;
+    requestAnimationFrame(check);
+  }
+}
+
 export function clearInteractionMarks(): void {
   holder().__OCTANT_PERF_MARKS = [];
 }

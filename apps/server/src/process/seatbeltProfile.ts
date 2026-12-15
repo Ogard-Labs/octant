@@ -560,23 +560,37 @@ function addPythonFrameworkCompanion(interpreter: string, add: (path: string) =>
   add(companion);
 }
 
-function shebangInterpreter(
-  executable: string,
-): { readonly command: string; readonly program?: string } | undefined {
-  let header: string;
+/**
+ * Whether `executable` starts with `#!`, so it runs through an interpreter the
+ * kernel picks from that line (an npm install, a version-manager shim), or
+ * cannot be read. Either way its own file says nothing about the program that
+ * runs. `false` means a native executable.
+ */
+export function startsThroughInterpreter(executable: string): boolean {
+  const header = readExecutableHeader(executable);
+  return header === undefined || header.startsWith("#!");
+}
+
+function readExecutableHeader(executable: string): string | undefined {
   try {
     const descriptor = openSync(executable, "r");
     try {
       const buffer = Buffer.alloc(SHEBANG_BYTES);
       const read = readSync(descriptor, buffer, 0, SHEBANG_BYTES, 0);
-      header = buffer.subarray(0, read).toString("utf8");
+      return buffer.subarray(0, read).toString("utf8");
     } finally {
       closeSync(descriptor);
     }
   } catch {
     return undefined;
   }
-  if (!header.startsWith("#!")) return undefined;
+}
+
+function shebangInterpreter(
+  executable: string,
+): { readonly command: string; readonly program?: string } | undefined {
+  const header = readExecutableHeader(executable);
+  if (header === undefined || !header.startsWith("#!")) return undefined;
   const [firstLine = ""] = header.slice(2).split(/\r?\n/, 1);
   const [command, ...rest] = firstLine.trim().split(/\s+/);
   if (command === undefined || !isAbsolute(command)) return undefined;

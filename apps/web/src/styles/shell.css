@@ -1531,6 +1531,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     .sidebar-navigation__thread-copy[data-status-below]
     > .sidebar-navigation__thread-main:only-child::after {
     flex: none;
+    margin-inline-start: calc(-1 * var(--oct-space-2));
     inline-size: 50px;
     content: "";
   }
@@ -2174,6 +2175,17 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   inset-inline-start: 0;
   inset-block-end: 0;
   line-height: var(--thread-line-context);
+}
+
+/* Retain the folded mark's margin so its one-line fit measurement stays
+   the same before and after it moves. */
+.sidebar-navigation__thread-copy[data-provider-below]
+  .sidebar-navigation__thread-main:only-child
+  > .sidebar-navigation__thread-provider {
+  position: absolute;
+  inset-inline-start: calc(var(--thread-state-width) + var(--oct-space-2) - var(--oct-space-1));
+  inset-block-end: 0;
+  block-size: max(16px, var(--thread-line-context));
 }
 
 .sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-context {

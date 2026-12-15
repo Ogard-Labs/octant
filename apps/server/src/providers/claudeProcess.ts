@@ -12,6 +12,7 @@ import {
 import { DEFAULT_BWRAP_PATH, requireLinuxConfinement } from "../process/linuxConfinement";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { stopWindowsProcessTree } from "../process/windowsProcessTree";
 import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import { EventEmitter } from "node:events";
@@ -62,6 +63,7 @@ import {
   ProcessConfinementError,
   seatbeltAllowLiteralReadRule,
   seatbeltExecRule,
+  startsThroughInterpreter,
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
 import {
@@ -78,7 +80,7 @@ import {
   spawnClaudeOnServer,
 } from "./claudeServerProcess";
 import { awsProfileReadPaths } from "./providerHostEnvironment";
-import { ServerSignIns } from "./serverSignIn";
+import { ServerSignIns, SignedInHold } from "./serverSignIn";
 import type { ProviderProcessStartedListener } from "./providerRuntimeRegistry";
 import type { ProviderRuntimeProxiedNetwork } from "../network/providerRuntimeNetwork";
 
@@ -166,7 +168,19 @@ export interface ClaudeProcessPort {
     binaryPath: string,
     environment: NodeJS.ProcessEnv,
     confinement?: ClaudeRuntimeConfinement,
+    /**
+     * The account instance a turn's standalone check answers for. With it, a
+     * "signed in" from a native runtime is remembered for that account, that
+     * runtime file and this environment (`SIGNED_IN_HOLD_MS`). A Plan check,
+     * a server check and a check with no account are never remembered.
+     */
+    account?: string,
   ) => Effect.Effect<"authenticated" | "unauthenticated", ProviderFailure>;
+  /**
+   * Drops the remembered version of the runtime at `binaryPath` and every
+   * remembered "signed in" of `account`, so the next turn checks both again.
+   */
+  readonly forget: (binaryPath: string, account: string) => void;
   /** Binds one thread's confinement to the callback the Agent SDK will invoke. */
   readonly spawn: (confinement: ClaudeRuntimeConfinement) => SpawnClaudeCodeProcess;
 }
@@ -1722,6 +1736,45 @@ function spawnOwnedClaudeProcess(
   };
 }
 
+/**
+ * The configured runtime file as it stands: its path, the file it resolves to,
+ * and that file's device, inode, size, change and modification times. An
+ * update replaces or rewrites the file and so changes the identity. A runtime
+ * that starts through a `#!` interpreter has none: its file does not name the
+ * program that runs, so its answers are never remembered.
+ */
+function nativeRuntimeIdentity(binaryPath: string): string | undefined {
+  try {
+    const resolved = realpathSync(binaryPath);
+    if (startsThroughInterpreter(resolved)) return undefined;
+    const metadata = statSync(resolved, { bigint: true });
+    return JSON.stringify([
+      binaryPath,
+      resolved,
+      String(metadata.dev),
+      String(metadata.ino),
+      String(metadata.size),
+      String(metadata.ctimeNs),
+      String(metadata.mtimeNs),
+    ]);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A digest of the whole environment a sign-in check receives, `HOME` and
+ * `CLAUDE_CONFIG_DIR` among it: a different account folder or home is a
+ * different sign-in. Two turns of one thread hand the check the same
+ * environment, so they share the digest.
+ */
+export function claudeSignInEnvironmentDigest(environment: NodeJS.ProcessEnv): string {
+  const entries = Object.entries(environment)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+}
+
 export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): ClaudeProcessPort {
   const platform = options.platform ?? process.platform;
   const inheritedEnvironment = { ...(options.inheritedEnvironment ?? process.env) };
@@ -1748,17 +1801,42 @@ export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): Claud
   // On a server Claude Code signs in as that server's login, whichever
   // instance launches it, so its answer is held per server alone.
   const serverSignIns = new ServerSignIns(readClaudeSignInOnServer);
+  // A native runtime's version, per runtime file identity, and the "signed in"
+  // answers of turns' standalone checks, per account, runtime file and
+  // environment. Both live in memory only, so a host restart checks again,
+  // and no process is kept for them.
+  const versions = new Map<string, { readonly binaryPath: string; readonly version: string }>();
+  const signIns = new SignedInHold<string>();
+  const signInKey = (account: string, identity: string, environment: NodeJS.ProcessEnv) =>
+    JSON.stringify([account, identity, claudeSignInEnvironmentDigest(environment)]);
+  const signInAccount = (key: string): unknown => (JSON.parse(key) as ReadonlyArray<unknown>)[0];
 
   return {
     probeVersion: (binaryPath, server) =>
       server === undefined
-        ? runProbe(
-            binaryPath,
-            ["--version"],
-            sanitizeClaudeEnvironment("subscription", resolved.inheritedEnvironment),
-            "version",
-            resolved,
-          )
+        ? Effect.suspend(() => {
+            const identity = nativeRuntimeIdentity(binaryPath);
+            const remembered = identity === undefined ? undefined : versions.get(identity);
+            if (remembered !== undefined) return Effect.succeed(remembered.version);
+            return runProbe(
+              binaryPath,
+              ["--version"],
+              sanitizeClaudeEnvironment("subscription", resolved.inheritedEnvironment),
+              "version",
+              resolved,
+            ).pipe(
+              Effect.tap((version) =>
+                Effect.sync(() => {
+                  // A file replaced while the probe ran answers for neither file.
+                  if (identity === undefined || nativeRuntimeIdentity(binaryPath) !== identity)
+                    return;
+                  for (const [key, entry] of versions)
+                    if (entry.binaryPath === binaryPath) versions.delete(key);
+                  versions.set(identity, { binaryPath, version });
+                }),
+              ),
+            );
+          })
         : Effect.tryPromise({
             try: () => readClaudeVersionOnServer(server),
             catch: () => failure("unavailable", `Octant could not reach ${server.serverName}.`),
@@ -1769,17 +1847,38 @@ export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): Claud
                 : Effect.fail(failure("unavailable", found.message)),
             ),
           ),
-    probeSubscription: (binaryPath, environment, confinement) => {
+    probeSubscription: (binaryPath, environment, confinement, account) => {
       const server = confinement?.server;
       if (server === undefined) {
-        return runProbe(
-          binaryPath,
-          ["auth", "status", "--json"],
-          environment,
-          "authentication",
-          resolved,
-          confinement,
-        );
+        const check = () =>
+          runProbe(
+            binaryPath,
+            ["auth", "status", "--json"],
+            environment,
+            "authentication",
+            resolved,
+            confinement,
+          );
+        // Only a turn's standalone check is remembered. A Plan check attests
+        // that turn's own sandbox, so it runs every turn.
+        if (confinement !== undefined || account === undefined) return check();
+        return Effect.suspend(() => {
+          const identity = nativeRuntimeIdentity(binaryPath);
+          if (identity === undefined) return check();
+          const key = signInKey(account, identity, environment);
+          if (signIns.holds(key)) return Effect.succeed("authenticated" as const);
+          const settle = signIns.checkStarted(key);
+          return check().pipe(
+            Effect.tap((status) =>
+              Effect.sync(() =>
+                settle(
+                  status === "authenticated" && nativeRuntimeIdentity(binaryPath) === identity,
+                ),
+              ),
+            ),
+            Effect.tapError(() => Effect.sync(() => settle(false))),
+          );
+        });
       }
       return Effect.tryPromise({
         try: () => serverSignIns.read(server),
@@ -1795,6 +1894,11 @@ export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): Claud
               ),
         ),
       );
+    },
+    forget: (binaryPath, account) => {
+      for (const [key, entry] of versions)
+        if (entry.binaryPath === binaryPath) versions.delete(key);
+      signIns.forget((key) => signInAccount(key) === account);
     },
     spawn: (confinement) => (spawnOptions) => {
       const server = confinement.server;

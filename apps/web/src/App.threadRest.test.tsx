@@ -61,6 +61,11 @@ describe("thread rest from the sidebar", () => {
     );
   }
 
+  // The Snooze dialog is a lazily loaded chunk that opens after its menu or the
+  // command palette closes. On loaded CI runners on 2026-12-15 it took longer
+  // than Testing Library's default second to appear, in two of these tests.
+  const snoozeDialogWait = { timeout: 5_000 };
+
   it("validates a custom local wake time before snoozing the selected thread", async () => {
     const api: CodeClient = {
       ...codes(),
@@ -76,7 +81,7 @@ describe("thread rest from the sidebar", () => {
     await userEvent.pointer({ target: row, keys: "[MouseRight]" });
     await userEvent.hover(await screen.findByRole("menuitem", { name: "Snooze" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Custom…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Snooze until" });
+    const dialog = await screen.findByRole("dialog", { name: "Snooze until" }, snoozeDialogWait);
     const date = within(dialog).getByLabelText("Date");
     const time = within(dialog).getByLabelText("Time");
     const submit = within(dialog).getByRole("button", { name: "Snooze" });
@@ -117,10 +122,8 @@ describe("thread rest from the sidebar", () => {
       within(row.closest("div")!).getByRole("button", { name: "Thread actions" }),
     );
     await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
-    // The choices open in a dialog after the menu closes; on a loaded CI runner
-    // on 2026-12-15 they took longer than the default second to appear.
     await userEvent.click(
-      await screen.findByRole("button", { name: /In 1 hour/ }, { timeout: 5_000 }),
+      await screen.findByRole("button", { name: /In 1 hour/ }, snoozeDialogWait),
     );
 
     await waitFor(() =>
@@ -151,7 +154,7 @@ describe("thread rest from the sidebar", () => {
     );
     await userEvent.keyboard("{Control>}k{/Control}");
     await userEvent.click(await screen.findByRole("option", { name: /^Snooze · Custom…/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Snooze until" });
+    const dialog = await screen.findByRole("dialog", { name: "Snooze until" }, snoozeDialogWait);
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(codeApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "snooze-code-thread" }),

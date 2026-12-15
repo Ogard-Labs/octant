@@ -107,6 +107,24 @@
   font-weight: var(--oct-weight-medium);
 }
 
+.project-nav__empty .project-nav__show-snoozed {
+  justify-self: start;
+  max-inline-size: 100%;
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  padding-inline: var(--oct-space-2);
+  gap: var(--oct-space-1);
+  font-size: inherit;
+  white-space: normal;
+  text-align: start;
+  height: auto;
+  min-height: var(--oct-control-height-sm);
+}
+
+/* Follow the native disclosure even when find-in-page opens it. */
+.project-nav:has(.project-shelf[data-shelf="snoozed"][open]) .project-nav__show-snoozed {
+  display: none;
+}
+
 .project-nav__status button {
   display: block;
   margin-top: var(--oct-space-2);

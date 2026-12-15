@@ -287,9 +287,35 @@ describe("render fan-out of a streaming Code turn", () => {
   }, 30_000);
 });
 
-// The sidebar mounts every listed row, and jsdom ran out of memory and killed
-// its worker at 6,000 (2026-12-14), so the renderer budget is measured at 1,500.
+// The ceilings below were set over 1,500 listed threads (2026-12-14), when the
+// sidebar still mounted every row and jsdom ran out of memory at 6,000.
 const LISTED_THREADS = 1_500;
+const SIDEBAR_HEIGHT = 640;
+const ROW_HEIGHT = 28;
+let restoreLayout: (() => void) | undefined;
+
+/**
+ * A long run of rows draws only those in view of the sidebar's scroller, and
+ * jsdom lays nothing out: with no scroller and no heights it drew no row at
+ * all. The scroller and each drawn row get the heights a window gives them.
+ */
+function layOutSidebar() {
+  const scroller = document.createElement("style");
+  scroller.textContent = "[data-octant-sidebar-content] { overflow-y: auto; }";
+  document.head.append(scroller);
+  const heights = vi
+    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute("data-octant-sidebar-content")) return SIDEBAR_HEIGHT;
+      return this.parentElement?.classList.contains("project-threads__virtual-list") === true
+        ? ROW_HEIGHT
+        : 0;
+    });
+  restoreLayout = () => {
+    heights.mockRestore();
+    scroller.remove();
+  };
+}
 
 /**
  * Renders the shell over a Code host that lists `LISTED_THREADS` threads, with
@@ -309,6 +335,7 @@ async function renderOverListedThreads() {
   // Mount and measure on the same clock. Rendering 1,500 rows on a busy worker
   // can otherwise let unrelated refresh timers fire during a single notice.
   vi.useFakeTimers();
+  layOutSidebar();
   const { container } = render(
     <App
       chatClient={chats()}
@@ -330,7 +357,11 @@ async function renderOverListedThreads() {
   await act(() => vi.dynamicImportSettled());
   answer = listed;
   await readNavigationNotice(api);
-  expect(container.querySelectorAll("[data-thread-id]")).toHaveLength(LISTED_THREADS);
+  // The sidebar holds every listed thread and draws only the rows in view.
+  const drawn = container.querySelectorAll("[data-octant-sidebar-content] [role='listitem']");
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn.length).toBeLessThan(LISTED_THREADS);
+  expect(drawn[0]).toHaveAttribute("aria-setsize", String(LISTED_THREADS));
   return {
     api,
     rows,
@@ -371,6 +402,8 @@ async function commitsAfterOneNotice(api: CodeClient) {
 describe(`render fan-out of a thread list change over ${LISTED_THREADS} listed threads`, () => {
   afterEach(() => {
     vi.useRealTimers();
+    restoreLayout?.();
+    restoreLayout = undefined;
   });
 
   it("leaves the sidebar, window chrome and readers uncommitted when a navigation read returns the rows it already holds", async () => {

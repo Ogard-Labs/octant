@@ -181,6 +181,11 @@ export function createProjectRootPicker<TWindow extends OwnedWindowPort>(
 }
 
 interface ProjectWindowAuthorityOptions {
+  /**
+   * A capability the window was already built with, for the launch window
+   * that loads while its host starts; registering it is what makes it valid.
+   */
+  readonly capability?: string;
   readonly desktopBridgeSecret: string;
   readonly fetch?: FetchPort;
   readonly randomBytes?: (size: number) => Uint8Array;
@@ -208,7 +213,7 @@ export async function createProjectWindowAuthority(
   readonly revoke: () => Promise<void>;
 }> {
   const fetch = options.fetch ?? globalThis.fetch;
-  const capability = generateProjectBridgeToken(options.randomBytes);
+  const capability = options.capability ?? generateProjectBridgeToken(options.randomBytes);
   const rendererIdentity =
     options.rendererIdentity ?? generateProjectBridgeToken(options.randomBytes);
   const url = authorityUrl(options.serverUrl);

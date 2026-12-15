@@ -226,6 +226,12 @@ export interface PersistenceService {
    */
   readonly createVerifiedBackup: (label: string) => VerifiedStoreBackupReceipt;
   readonly journal: Journal;
+  /**
+   * What this start's decoding depends on (build, event registry, schema
+   * head), as the journal watermark records it. Absent in source runs, which
+   * trust no state an earlier start saved.
+   */
+  readonly journalFingerprint?: string;
   readonly projections: ProjectionRegistry;
   readonly agentRunProjection: AgentRunProjection;
   readonly canvasProjection: CanvasProjection;
@@ -770,6 +776,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         return { ...receipt, path: backupPath };
       },
       journal,
+      ...(fingerprint === undefined ? {} : { journalFingerprint: fingerprint }),
       projections,
       agentRunProjection: runtime.agentRunProjection,
       canvasProjection: runtime.canvasProjection,

@@ -9,13 +9,18 @@ import { fileURLToPath } from "node:url";
  * bundled build. The startup watermark trusts rows verified by an earlier start
  * only if this start would decode them identically.
  *
- * The server ships as one bundle with every `@octant/*` package inlined, split
- * into chunks beside the running module (the journal's schemas live in chunks
- * other than the one that runs this code). `effect` is the only external
- * dependency that defines or runs those schemas (the other externals open
- * files, run processes or parse skill metadata). So the identity is the bytes
- * of every chunk in the bundle folder plus the `effect` version resolved beside
- * it. A source run (bun, tsx, vitest) has no identity.
+ * The server ships as one bundle with every `@octant/*` package and `effect`
+ * inlined, split into chunks beside the running module (the journal's schemas
+ * live in chunks other than the one that runs this code). The remaining
+ * externals open files, run processes or parse skill metadata; none defines or
+ * runs those schemas. So the identity is the bytes of every chunk in the bundle
+ * folder. When an `effect` also resolves beside the bundle (a repository
+ * checkout, the headless package, which ships one for its CLI, or a build that
+ * leaves it external again), its version is added, so an external `effect` that
+ * changes without the chunks still changes the identity. The desktop app ships
+ * no `effect` beside the bundle, and requiring one left it with no identity: on
+ * 2026-12-15 a packaged desktop start skipped the watermark and never kept a
+ * Work turn snapshot. A source run (bun, tsx, vitest) has no identity.
  */
 export type BuildIdentity = () => string | undefined;
 
@@ -51,17 +56,16 @@ export function bundledBuildIdentity(moduleUrl: string): BuildIdentity {
     let value: string | undefined;
     try {
       if (/\.m?js$/.test(moduleUrl)) {
-        const version = effectVersion(moduleUrl);
-        if (version !== undefined) {
-          const directory = dirname(fileURLToPath(moduleUrl));
-          const hash = createHash("sha256");
-          for (const name of readdirSync(directory)
-            .filter((file) => /\.m?js$/.test(file))
-            .sort()) {
-            hash.update(`${name}\n`).update(readFileSync(join(directory, name)));
-          }
-          value = `${hash.digest("hex")}+effect@${version}`;
+        const directory = dirname(fileURLToPath(moduleUrl));
+        const hash = createHash("sha256");
+        for (const name of readdirSync(directory)
+          .filter((file) => /\.m?js$/.test(file))
+          .sort()) {
+          hash.update(`${name}\n`).update(readFileSync(join(directory, name)));
         }
+        const chunks = hash.digest("hex");
+        const version = effectVersion(moduleUrl);
+        value = version === undefined ? chunks : `${chunks}+effect@${version}`;
       }
     } catch {
       value = undefined;

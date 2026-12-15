@@ -1483,6 +1483,7 @@ export interface CodeOperationRuntime {
     operationId: CodeOperationId,
     afterCursor: number,
     limit: number,
+    signal?: AbortSignal,
   ): Promise<readonly import("@octant/contracts").CodeOperationEventFrame[]>;
   readRepositoryTestStatus(
     windowId: WindowId,
@@ -3752,8 +3753,8 @@ export function createCodeOperationRuntime(
         importNativeSession(windowId, threadId, nativeSessionId, before, actor),
       firstRun: { list: firstRunListed, import: firstRunImported },
     },
-    subscribe: (windowId, threadId, operationId, afterCursor, limit) =>
-      service.subscribe(windowId, threadId, operationId, afterCursor, limit),
+    subscribe: (windowId, threadId, operationId, afterCursor, limit, signal) =>
+      service.subscribe(windowId, threadId, operationId, afterCursor, limit, signal),
     readRepositoryTestStatus: (windowId, threadId, checkoutId) =>
       service.readRepositoryTestStatus(windowId, threadId, checkoutId),
     createReviewFinding: (windowId, input, admissionCurrent, actor) =>
@@ -4942,6 +4943,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     for (const active of this.#active.values())
       if (String(active.operationId) === String(operationId)) return true;
     return false;
+  }
+
+  /**
+   * Whether a turn under this operation was noted, or runs (an open ask
+   * included), and has not journaled how it ended. A journaled `waiting` is an
+   * end too: the provider's waiting event stops the turn's event collection,
+   * and the person's reply starts a new turn. A turn that journaled its end can
+   * spend a while stopping its provider session, but no reply follows.
+   */
+  holdsOperation(operationId: CodeOperationId): boolean {
+    for (const active of this.#active.values())
+      if (String(active.operationId) === String(operationId))
+        return active.lastPersistedState === undefined || active.lastPersistedState === "running";
+    return this.#pending.has(String(operationId));
   }
 
   launch(threadId: CodeThreadId): void {

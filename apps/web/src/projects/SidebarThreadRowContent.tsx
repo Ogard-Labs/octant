@@ -222,6 +222,9 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
   const state = word?.parentElement;
   if (!title || !word || !top || !state) return;
   const wake = top.querySelector<HTMLElement>(".sidebar-navigation__thread-when[data-wake]");
+  const provider = top.querySelector<HTMLElement>(
+    "[data-wake] + .sidebar-navigation__thread-provider",
+  );
   const observer = new ResizeObserver(() => {
     const age = state.querySelector<HTMLElement>(".sidebar-navigation__thread-state-time");
     const titleWidth =
@@ -233,9 +236,22 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
       wordWidth +
       (age ? age.offsetWidth + Number.parseFloat(getComputedStyle(state).columnGap) : 0);
     const gap = Number.parseFloat(getComputedStyle(top).columnGap);
-    const required = titleWidth + stateWidth + 2 * gap + (wake ? wake.offsetWidth + gap : 0);
+    const providerWidth = provider?.offsetWidth ?? 0;
+    const providerSpace =
+      provider && providerWidth > 0
+        ? providerWidth + gap + Number.parseFloat(getComputedStyle(provider).marginInlineStart)
+        : 0;
+    const required =
+      titleWidth + stateWidth + 2 * gap + (wake ? wake.offsetWidth + gap : 0) + providerSpace;
     const crowded = required > top.clientWidth;
+    // A folded mark can return to its own line, but never over the wake time.
+    const providerBelow =
+      crowded &&
+      providerWidth > 0 &&
+      wake !== null &&
+      wordWidth + providerWidth + 2 * gap + wake.offsetWidth <= top.clientWidth;
     copy.toggleAttribute("data-status-below", crowded);
+    copy.toggleAttribute("data-provider-below", providerBelow);
     if (crowded) copy.style.setProperty("--thread-state-width", `${wordWidth}px`);
   });
   observer.observe(top);
@@ -243,9 +259,11 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
   observer.observe(word);
   observer.observe(state);
   if (wake) observer.observe(wake);
+  if (provider) observer.observe(provider);
   return () => {
     observer.disconnect();
     copy.removeAttribute("data-status-below");
+    copy.removeAttribute("data-provider-below");
     copy.style.removeProperty("--thread-state-width");
   };
 }
@@ -847,6 +865,8 @@ export function SidebarThreadRowContent(props: {
         className="sidebar-navigation__thread-copy"
         data-custom-layout="true"
         data-row-height={layout.rowHeight}
+        // Reconnect the size observer when a folded mark arrives or leaves.
+        key={canMoveStatus && foldProviderOntoTop ? "folded" : "standard"}
         ref={canMoveStatus ? fitThreadStatus : undefined}
       >
         {resolvedLines.map(({ key, configured, items }) => {

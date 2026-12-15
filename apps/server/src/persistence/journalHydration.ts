@@ -43,6 +43,8 @@ export interface HydrateJournalProjectionInput {
   readonly apply: (envelope: JournalHydrationEnvelope) => void;
   readonly aggregateType?: string;
   readonly maxScan?: number;
+  /** Replays only rows after this sequence; a projection restored from a snapshot passes its sequence. */
+  readonly afterSequence?: number;
 }
 
 export function requireJournalHydration(status: JournalHydrationStatus, label: string): void {
@@ -62,7 +64,7 @@ export function hydrateJournalProjection(
   input: HydrateJournalProjectionInput,
 ): JournalHydrationStatus {
   const maxScan = input.maxScan ?? JOURNAL_HYDRATION_MAX_SCAN;
-  let afterSequence = 0;
+  let afterSequence = input.afterSequence ?? 0;
   let scanned = 0;
   for (;;) {
     const batch = input.replay({

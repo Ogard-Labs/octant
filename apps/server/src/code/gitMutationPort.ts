@@ -1233,80 +1233,108 @@ export class GitMutationPort {
       readonly retention?: "comparison";
     } & GitMutationPolicy,
     signal?: AbortSignal,
-  ): Promise<
-    | {
-        readonly status: "captured";
-        readonly snapshot: GitTreeSnapshot;
-        readonly anchorId?: string;
-      }
-    | { readonly status: "failed" }
-  > {
-    if (checkpointRefNamespace(input.checkoutId) === undefined) return { status: "failed" };
-    const scratch = await this.#gitPath(
+  ): Promise<WorkingTreeCapture> {
+    const capture = await this.captureWorkingTree(input, signal);
+    await capture.removed;
+    return capture.result;
+  }
+
+  /**
+   * {@link snapshotWorkingTree}, answering as soon as the trees and anchors are
+   * written. Removing the scratch index is the one step left: `removed`
+   * settles when it has, and never rejects. A caller that answers early holds
+   * the checkout's Git work until then, so nothing else runs beside the
+   * removal.
+   */
+  async captureWorkingTree(
+    input: {
+      readonly checkoutRoot: string;
+      readonly checkoutId: string;
+      readonly retention?: "comparison";
+    } & GitMutationPolicy,
+    signal?: AbortSignal,
+  ): Promise<{ readonly result: WorkingTreeCapture; readonly removed: Promise<void> }> {
+    const settled = Promise.resolve();
+    if (checkpointRefNamespace(input.checkoutId) === undefined)
+      return { result: { status: "failed" }, removed: settled };
+    const paths = await this.#scratchIndexPaths(input.checkoutRoot, signal, input.executionPolicy);
+    if (paths === undefined) return { result: { status: "failed" }, removed: settled };
+    let result: WorkingTreeCapture;
+    try {
+      result = await this.#captureInto(input, paths, signal);
+    } catch (error) {
+      await this.#discardScratchIndex(input.checkoutRoot, paths.scratch, input.executionPolicy);
+      throw error;
+    }
+    return {
+      result,
+      removed: this.#discardScratchIndex(input.checkoutRoot, paths.scratch, input.executionPolicy),
+    };
+  }
+
+  async #captureInto(
+    input: {
+      readonly checkoutRoot: string;
+      readonly checkoutId: string;
+      readonly retention?: "comparison";
+    } & GitMutationPolicy,
+    paths: { readonly index: string; readonly scratch: string },
+    signal: AbortSignal | undefined,
+  ): Promise<WorkingTreeCapture> {
+    const environment = { GIT_INDEX_FILE: paths.scratch };
+    if (!(await this.#copyIndex(input.checkoutRoot, paths, signal, input.executionPolicy)))
+      return { status: "failed" };
+    const index = await this.#writeTree(
       input.checkoutRoot,
-      checkpointIndexName(),
+      environment,
       signal,
       input.executionPolicy,
     );
-    if (scratch === undefined) return { status: "failed" };
-    const environment = { GIT_INDEX_FILE: scratch };
-    try {
-      if (!(await this.#copyIndex(input.checkoutRoot, scratch, signal, input.executionPolicy)))
-        return { status: "failed" };
-      const index = await this.#writeTree(
+    if (index === undefined) return { status: "failed" };
+    const staged = await this.#run(
+      ["-C", input.checkoutRoot, "add", "-A", "--"],
+      signal,
+      environment,
+      input.executionPolicy,
+    );
+    if (staged.exitCode !== 0) return { status: "failed" };
+    const worktree = await this.#writeTree(
+      input.checkoutRoot,
+      environment,
+      signal,
+      input.executionPolicy,
+    );
+    if (worktree === undefined) return { status: "failed" };
+    const head = await this.#run(
+      ["-C", input.checkoutRoot, "rev-parse", "--verify", "HEAD"],
+      signal,
+      undefined,
+      input.executionPolicy,
+    );
+    const headOid = head.stdout.trim();
+    const snapshot: GitTreeSnapshot = {
+      worktree,
+      index,
+      ...(head.exitCode === 0 && isObjectId(headOid) ? { head: headOid } : {}),
+    };
+    // A comparison is persisted as bounded private diff text, not a restore
+    // point. It must not leave refs that outlive a host crash or subject purge.
+    if (input.retention === "comparison") return { status: "captured", snapshot };
+    const anchorId = randomUUID();
+    if (
+      !(await this.#anchor(
         input.checkoutRoot,
-        environment,
+        input.checkoutId,
+        anchorId,
+        snapshot,
         signal,
         input.executionPolicy,
-      );
-      if (index === undefined) return { status: "failed" };
-      const staged = await this.#run(
-        ["-C", input.checkoutRoot, "add", "-A", "--"],
-        signal,
-        environment,
-        input.executionPolicy,
-      );
-      if (staged.exitCode !== 0) return { status: "failed" };
-      const worktree = await this.#writeTree(
-        input.checkoutRoot,
-        environment,
-        signal,
-        input.executionPolicy,
-      );
-      if (worktree === undefined) return { status: "failed" };
-      const head = await this.#run(
-        ["-C", input.checkoutRoot, "rev-parse", "--verify", "HEAD"],
-        signal,
-        undefined,
-        input.executionPolicy,
-      );
-      const headOid = head.stdout.trim();
-      const snapshot: GitTreeSnapshot = {
-        worktree,
-        index,
-        ...(head.exitCode === 0 && isObjectId(headOid) ? { head: headOid } : {}),
-      };
-      // A comparison is persisted as bounded private diff text, not a restore
-      // point. It must not leave refs that outlive a host crash or subject purge.
-      if (input.retention === "comparison") return { status: "captured", snapshot };
-      const anchorId = randomUUID();
-      if (
-        !(await this.#anchor(
-          input.checkoutRoot,
-          input.checkoutId,
-          anchorId,
-          snapshot,
-          signal,
-          input.executionPolicy,
-        ))
-      ) {
-        await this.releaseCheckpoint({ ...input, anchorId }, signal);
-        return { status: "failed" };
-      }
-      return { status: "captured", snapshot, anchorId };
-    } finally {
-      await this.#discardScratchIndex(input.checkoutRoot, scratch, input.executionPolicy);
+      ))
+    ) {
+      await this.releaseCheckpoint({ ...input, anchorId }, signal);
+      return { status: "failed" };
     }
+    return { status: "captured", snapshot, anchorId };
   }
 
   /**
@@ -1337,7 +1365,7 @@ export class GitMutationPort {
     }
   }
 
-  /** Point this checkout's checkpoint refs at the trees a capture just wrote. */
+  /** Point this checkout's checkpoint refs at the trees a capture just wrote, in one transaction. */
   async #anchor(
     checkoutRoot: string,
     checkoutId: string,
@@ -1348,19 +1376,16 @@ export class GitMutationPort {
   ): Promise<boolean> {
     const names = checkpointRefNames(checkoutId, anchorId);
     if (names === undefined) return false;
-    for (const [name, oid] of [
-      [names[0], snapshot.worktree],
-      [names[1], snapshot.index],
-    ] as const) {
-      const result = await this.#run(
-        ["-C", checkoutRoot, "update-ref", name, oid],
-        signal,
-        undefined,
-        executionPolicy,
-      );
-      if (result.exitCode !== 0) return false;
-    }
-    return true;
+    // One transaction writes both anchors, or neither: `create` refuses a
+    // name that already exists, and Git then writes nothing at all.
+    const result = await this.#run(
+      ["-C", checkoutRoot, "update-ref", "--stdin"],
+      signal,
+      undefined,
+      executionPolicy,
+      `create ${names[0]} ${snapshot.worktree}\ncreate ${names[1]} ${snapshot.index}\n`,
+    );
+    return result.exitCode === 0;
   }
 
   /**
@@ -1495,16 +1520,12 @@ export class GitMutationPort {
     const lock = await this.#lockState(input.checkoutRoot, signal, input.executionPolicy);
     if (lock === "failed") return { status: "failed" };
     if (lock === "locked") return { status: "rejected", reason: "index-locked" };
-    const scratch = await this.#gitPath(
-      input.checkoutRoot,
-      checkpointIndexName(),
-      signal,
-      input.executionPolicy,
-    );
-    if (scratch === undefined) return { status: "failed" };
+    const paths = await this.#scratchIndexPaths(input.checkoutRoot, signal, input.executionPolicy);
+    if (paths === undefined) return { status: "failed" };
+    const scratch = paths.scratch;
     const environment = { GIT_INDEX_FILE: scratch };
     try {
-      if (!(await this.#copyIndex(input.checkoutRoot, scratch, signal, input.executionPolicy)))
+      if (!(await this.#copyIndex(input.checkoutRoot, paths, signal, input.executionPolicy)))
         return { status: "failed" };
       const staged = await this.#run(
         ["-C", input.checkoutRoot, "add", "-A", "--"],
@@ -1722,12 +1743,10 @@ export class GitMutationPort {
    */
   async #copyIndex(
     checkoutRoot: string,
-    scratch: string,
+    { index, scratch }: { readonly index: string; readonly scratch: string },
     signal: AbortSignal | undefined,
     executionPolicy: ProviderExecutionPolicy | undefined,
   ): Promise<boolean> {
-    const index = await this.#gitPath(checkoutRoot, "index", signal, executionPolicy);
-    if (index === undefined) return false;
     try {
       // The scratch index lives in the Git directory, which a linked worktree
       // keeps outside the bound root: this copy has to run confined like every
@@ -1756,20 +1775,41 @@ export class GitMutationPort {
     }
   }
 
-  async #gitPath(
+  /**
+   * The checkout's index and a fresh scratch index beside it, read with one
+   * `rev-parse`: Git prints one absolute path per `--git-path`, in order, in a
+   * main checkout and in a linked worktree alike.
+   */
+  async #scratchIndexPaths(
     checkoutRoot: string,
-    name: string,
     signal: AbortSignal | undefined,
     executionPolicy: ProviderExecutionPolicy | undefined,
-  ): Promise<string | undefined> {
+  ): Promise<{ readonly index: string; readonly scratch: string } | undefined> {
     const result = await this.#run(
-      ["-C", checkoutRoot, "rev-parse", "--path-format=absolute", "--git-path", name],
+      [
+        "-C",
+        checkoutRoot,
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "index",
+        "--git-path",
+        checkpointIndexName(),
+      ],
       signal,
       undefined,
       executionPolicy,
     );
-    const path = result.stdout.trim();
-    return result.exitCode === 0 && isAbsolute(path) ? path : undefined;
+    if (result.exitCode !== 0) return undefined;
+    const lines = result.stdout.split(/\r?\n/).filter((line) => line.length > 0);
+    const [index, scratch] = lines;
+    return lines.length === 2 &&
+      index !== undefined &&
+      scratch !== undefined &&
+      isAbsolute(index) &&
+      isAbsolute(scratch)
+      ? { index, scratch }
+      : undefined;
   }
 
   async #indexLocked(
@@ -2030,6 +2070,14 @@ const PLAN_ON_SERVER: CommandResult = {
   stdout: "",
   stderr: "Plan is read-only, and Octant cannot hold Git to that on a server, so nothing ran.",
 };
+
+type WorkingTreeCapture =
+  | {
+      readonly status: "captured";
+      readonly snapshot: GitTreeSnapshot;
+      readonly anchorId?: string;
+    }
+  | { readonly status: "failed" };
 
 function planGitMutationConfinement(confinement: ProcessConfinementPort): ProcessConfinementPort {
   return {

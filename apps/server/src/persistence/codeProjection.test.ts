@@ -25,6 +25,7 @@ import {
   readCodeThreads,
   readArchivedCodeThreads,
   readListedCodeThreads,
+  readCodeThreadsWithOwnWorkingDirectory,
   readCodeThreadActivity,
   readCodeThreadView,
   reconcileCodeRestart,
@@ -581,6 +582,47 @@ describe("reconcileCodeRestart", () => {
       expect(first.map((thread) => String(thread.id).slice(-1))).toEqual(["5", "6", "4"]);
       expect(second.map((thread) => String(thread.id).slice(-1))).toEqual(["3", "2", "1"]);
       expect(readCodeThreads(connection)).toHaveLength(7);
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("finds for skill discovery only the active threads that run in a folder of their own", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      const clone = (index: number, lifecycle: string, workingDirectory: string | null) =>
+        connection
+          .prepare(
+            `INSERT INTO code_thread_projection
+               (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+                aggregate_version, updated_at, last_sequence)
+             SELECT ?, project_id, checkout_id, ?, schema_version,
+                    CASE WHEN ? IS NULL
+                      THEN json_remove(json_set(thread_json, '$.id', ?, '$.lifecycle', ?), '$.workingDirectory')
+                      ELSE json_set(thread_json, '$.id', ?, '$.lifecycle', ?, '$.workingDirectory', ?)
+                    END,
+                    aggregate_version, updated_at, last_sequence
+             FROM code_thread_projection WHERE thread_id = ?`,
+          )
+          .run(
+            ...[`85000000-0000-4000-8000-${String(index).padStart(12, "0")}`, lifecycle],
+            workingDirectory,
+            ...[`85000000-0000-4000-8000-${String(index).padStart(12, "0")}`, lifecycle],
+            ...[`85000000-0000-4000-8000-${String(index).padStart(12, "0")}`, lifecycle],
+            workingDirectory,
+            ids.thread,
+          );
+      clone(1, "active", "packages/app");
+      clone(2, "active", ".");
+      clone(3, "active", null);
+      clone(4, "archived", "packages/app");
+
+      expect(
+        readCodeThreadsWithOwnWorkingDirectory(connection).map((thread) =>
+          String(thread.id).slice(-1),
+        ),
+      ).toEqual(["1"]);
     } finally {
       connection.close();
     }

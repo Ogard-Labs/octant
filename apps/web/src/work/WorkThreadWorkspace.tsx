@@ -1108,6 +1108,9 @@ async function consumeWorkTurnStream(input: {
   // deltas arrive far faster than a frame paints. Deltas of one request
   // combine into one apply; a frame that supersedes them drops what it makes
   // stale, and any other frame flushes them first so fields merge in order.
+  // A request's first delta applies at once, so its words start to show as
+  // soon as they arrive; only what follows waits for the beat.
+  let streamedRequest: string | undefined;
   let pending:
     | { readonly requestId: WorkTurnRequestId; readonly sequence: number; text: string }
     | undefined;
@@ -1151,6 +1154,12 @@ async function consumeWorkTurnStream(input: {
           }
           cursor = frame.sequence;
           if (frame.kind === "response-delta") {
+            if (String(frame.requestId) !== streamedRequest) {
+              streamedRequest = String(frame.requestId);
+              flushPending();
+              input.apply(frame);
+              continue;
+            }
             if (pending !== undefined && String(pending.requestId) === String(frame.requestId)) {
               pending = { ...pending, text: pending.text + frame.text, sequence: frame.sequence };
             } else {

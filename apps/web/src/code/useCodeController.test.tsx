@@ -2513,6 +2513,106 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it("the first text of a reply reaches the transcript without waiting for the batch", async () => {
+    const promptId = "60000000-0000-4000-8000-000000000053";
+    let startedOperationId: string | undefined;
+    const conversation = vi.fn(async () =>
+      startedOperationId === undefined
+        ? { version: 3 as const, threadId: ids.thread, turns: [], nextCursor: 0, hasMore: false }
+        : {
+            version: 3 as const,
+            threadId: ids.thread,
+            turns: [
+              {
+                operationId: startedOperationId,
+                providerInstanceId: ids.provider,
+                modelId: "model-a",
+                sessionId: "80000000-0000-4000-8000-000000000053",
+                prompt: { contentId: promptId, digest: "a".repeat(64), byteLength: 32 },
+                assistant: [],
+                status: "incomplete" as const,
+                startedAt: now,
+                updatedAt: now,
+              },
+            ],
+            nextCursor: 1,
+            hasMore: false,
+          },
+    );
+    const executeOperation = vi.fn(async (command) => {
+      startedOperationId = command.operationId;
+      return {
+        kind: "provider-turn-state" as const,
+        operationId: command.operationId,
+        state: "running" as const,
+      };
+    });
+    const firstRead = deferred<void>();
+    const sendSecond = deferred<void>();
+    const secondRead = deferred<void>();
+    const chunk = (cursor: number, text: string) =>
+      ({
+        threadId: ids.thread,
+        operationId: startedOperationId,
+        cursor,
+        occurredAt: now,
+        displayText: text,
+        event: {
+          kind: "provider-content",
+          channel: "message",
+          content: {
+            contentId: `60000000-0000-4000-8000-00000000006${cursor}`,
+            digest: "b".repeat(64),
+            byteLength: text.length,
+          },
+        },
+      }) as never;
+    async function* operationFrames(signal: AbortSignal) {
+      yield chunk(2, "First words");
+      firstRead.resolve();
+      await sendSecond.promise;
+      yield chunk(3, " and more");
+      secondRead.resolve();
+      await new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+    }
+    const client = fakeClient({
+      conversation: conversation as never,
+      executeOperation: executeOperation as never,
+      operationContent: vi.fn(async () => new TextEncoder().encode("Start the turn")),
+      subscribeOperation: vi.fn((_threadId, _operationId, _cursor, signal) =>
+        operationFrames(signal),
+      ),
+    });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+    await waitFor(() => expect(result.current.conversation).toEqual([]));
+    await act(async () => {
+      await result.current.startThreadTurn({
+        threadId: ids.thread,
+        checkoutId: ids.checkout as never,
+        prompt: "Start the turn",
+      });
+    });
+    const replyText = () => result.current.conversation.at(-1)?.text;
+
+    // Read with no wait at all: the batch's timer has had no chance to fire.
+    await act(async () => firstRead.promise);
+    expect(replyText()).toBe("First words");
+
+    // Later text still waits for the batch.
+    await act(async () => {
+      sendSecond.resolve();
+      await secondRead.promise;
+    });
+    expect(replyText()).toBe("First words");
+    await waitFor(() => expect(replyText()).toBe("First words and more"));
+    unmount();
+  });
+
   it("shows the first prompt on an already-open thread after a first turn starts from another reader", async () => {
     const promptId = "60000000-0000-4000-8000-000000000052";
     let startedOperationId: string | undefined;

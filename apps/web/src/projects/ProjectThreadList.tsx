@@ -627,7 +627,8 @@ export interface ProjectThreadRowsProps {
   readonly collapsedLimit?: number;
 }
 
-const THREAD_VIRTUALIZATION_THRESHOLD = 40;
+/** Runs of thread rows longer than this draw only the rows in view. */
+export const THREAD_VIRTUALIZATION_THRESHOLD = 40;
 const THREAD_ROW_ESTIMATE = 28;
 const THREAD_ROW_OVERSCAN = 6;
 
@@ -970,90 +971,6 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     return active !== undefined && !shown.includes(active) ? [...shown, active] : shown;
   }, [folded, props.activeThreadId, props.collapsedLimit, props.threads]);
   const foldedCount = props.threads.length - threads.length;
-  const virtualized = threads.length > THREAD_VIRTUALIZATION_THRESHOLD;
-  const listRef = useRef<HTMLDivElement>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
-  const virtualizer = useVirtualizer({
-    count: virtualized ? threads.length : 0,
-    estimateSize: () => THREAD_ROW_ESTIMATE,
-    useAnimationFrameWithResizeObserver: true,
-    getItemKey: (index) => {
-      const thread = threads[index];
-      return thread === undefined ? String(index) : (thread.navigationId ?? thread.threadId);
-    },
-    getScrollElement: () => nearestScrollableAncestor(listRef.current),
-    gap: 2,
-    overscan: THREAD_ROW_OVERSCAN,
-    rangeExtractor: (range) => {
-      const indexes = defaultRangeExtractor(range);
-      if (!virtualized) return indexes;
-      const pinned = new Set(indexes);
-      // Next and previous thread read the rows that are drawn. The open row's
-      // neighbours and this list's first and last row stay mounted, so a step
-      // from a row far down a long list still finds the row below it, and one
-      // off either end reaches the next list; unmounted, the step skipped past
-      // them to another Project or wrapped round.
-      const last = threads.length - 1;
-      for (const id of [renamingThreadId, props.activeThreadId]) {
-        if (id === undefined) continue;
-        const index = threads.findIndex(
-          (thread) => (thread.navigationId ?? thread.threadId) === id,
-        );
-        if (index < 0) continue;
-        pinned.add(index);
-        if (id === props.activeThreadId) {
-          pinned.add(Math.max(0, index - 1));
-          pinned.add(Math.min(last, index + 1));
-        }
-      }
-      pinned.add(0);
-      pinned.add(last);
-      if (pinned.size === indexes.length) return indexes;
-      return [...pinned].sort((left, right) => left - right);
-    },
-    scrollMargin,
-    ...(!virtualized ? { enabled: false } : {}),
-  });
-
-  useLayoutEffect(() => {
-    if (!virtualized) return;
-    const list = listRef.current;
-    const scrollElement = nearestScrollableAncestor(list);
-    if (list === null || scrollElement === null) return;
-    const update = () => {
-      const nextScrollMargin = scrollMarginFor(list, scrollElement);
-      setScrollMargin((currentScrollMargin) =>
-        currentScrollMargin === nextScrollMargin ? currentScrollMargin : nextScrollMargin,
-      );
-    };
-    update();
-    // A sibling project block can grow without resizing this list or the
-    // scroller viewport; ignore mutations strictly inside this list so
-    // virtualized row recycling does not re-trigger its own observer.
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
-    const observeLayout = () => {
-      observer?.observe(list);
-      observer?.observe(scrollElement);
-      for (const child of scrollElement.children) {
-        if (child instanceof Element) observer?.observe(child);
-      }
-    };
-    observeLayout();
-    const mutations =
-      typeof MutationObserver === "undefined"
-        ? undefined
-        : new MutationObserver((records) => {
-            if (records.every((record) => list.contains(record.target))) return;
-            observeLayout();
-            update();
-          });
-    mutations?.observe(scrollElement, { childList: true, subtree: true });
-    return () => {
-      observer?.disconnect();
-      mutations?.disconnect();
-    };
-  }, [threads.length, virtualized]);
-
   const row = (thread: ChatThreadNavigationItem) => {
     if (props.indents?.(thread) !== true) return threadRow(thread);
     // Set here, not in the sidebar's stylesheet: that loads before first paint
@@ -1099,47 +1016,164 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
         {folded ? `Show more (${String(foldedCount)})` : "Show less"}
       </OctantButton>
     );
-  if (!virtualized) {
-    return (
-      <>
-        {threads.map((thread) => row(thread))}
-        {fold}
-      </>
-    );
-  }
-  // The fold sits outside the measured list on this branch too: expanding a
-  // long list is what turns virtualization on, so leaving it to the unmeasured
-  // branch alone takes Show less away exactly when it is needed.
+  // The fold sits outside the measured list: expanding a long list is what
+  // turns windowing on, so leaving it inside takes Show less away exactly
+  // when it is needed.
   return (
     <>
-      <div
-        className="project-threads__virtual-list"
-        ref={listRef}
-        style={{ height: virtualizer.getTotalSize() }}
-      >
-        {virtualizer.getVirtualItems().map((virtualItem) => {
-          const thread = threads[virtualItem.index];
-          if (thread === undefined) return null;
-          return (
-            <div
-              data-index={virtualItem.index}
-              key={virtualItem.key}
-              ref={virtualizer.measureElement}
-              style={{
-                left: 0,
-                position: "absolute",
-                top: 0,
-                transform: `translateY(${String(virtualItem.start - scrollMargin)}px)`,
-                width: "100%",
-              }}
-            >
-              {row(thread)}
-            </div>
-          );
-        })}
-      </div>
+      {threads.length > THREAD_VIRTUALIZATION_THRESHOLD ? (
+        <VirtualThreadRows
+          activeId={props.activeThreadId}
+          id={(thread) => thread.navigationId ?? thread.threadId}
+          items={threads}
+          keptId={renamingThreadId}
+          row={row}
+        />
+      ) : (
+        threads.map((thread) => row(thread))
+      )}
       {fold}
     </>
+  );
+}
+
+/**
+ * A long run of thread rows draws the rows in view and a few either side, not
+ * every row: with 6,000 threads the sidebar mounted thousands of rows and
+ * showed none of them for over a second after first paint. Next and previous
+ * thread, the numbered jumps, the arrow keys and Shift+Arrow read the rows that
+ * are drawn, so the open row, the focused row, their neighbours, the run's first
+ * nine rows and its last row stay mounted: a step from any of them finds the row
+ * beside it, focus is never dropped by scrolling, and one off either end reaches
+ * the next run. Each row
+ * says its place in the whole run, so a screen reader still hears how long the
+ * list is.
+ */
+export function VirtualThreadRows<T>(props: {
+  readonly items: ReadonlyArray<T>;
+  readonly id: (item: T) => string;
+  /** The open thread: kept mounted with its neighbours. */
+  readonly activeId?: string | undefined;
+  /** A row being renamed: kept mounted so its field keeps what was typed. */
+  readonly keptId?: string | undefined;
+  readonly row: (item: T) => ReactNode;
+}) {
+  const { items, id } = props;
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const [focusedId, setFocusedId] = useState<string>();
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    estimateSize: () => THREAD_ROW_ESTIMATE,
+    useAnimationFrameWithResizeObserver: true,
+    getItemKey: (index) => {
+      const item = items[index];
+      return item === undefined ? index : id(item);
+    },
+    getScrollElement: () => nearestScrollableAncestor(listRef.current),
+    gap: 2,
+    overscan: THREAD_ROW_OVERSCAN,
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      const pinned = new Set(indexes);
+      const last = items.length - 1;
+      for (const kept of [props.keptId, props.activeId, focusedId]) {
+        const index = kept === undefined ? -1 : items.findIndex((item) => id(item) === kept);
+        if (index < 0) continue;
+        pinned.add(index);
+        if (kept !== props.keptId) {
+          pinned.add(Math.max(0, index - 1));
+          pinned.add(Math.min(last, index + 1));
+        }
+      }
+      // Mod+1 to Mod+9 open the nth row the sidebar draws, so a scrolled
+      // list keeps its first nine rows where the jumps can read them.
+      for (let index = 0; index < 9; index += 1) pinned.add(Math.min(index, last));
+      pinned.add(last);
+      return [...pinned].sort((left, right) => left - right);
+    },
+    scrollMargin,
+  });
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const scrollElement = nearestScrollableAncestor(list);
+    if (list === null || scrollElement === null) return;
+    const update = () => {
+      const nextScrollMargin = scrollMarginFor(list, scrollElement);
+      setScrollMargin((currentScrollMargin) =>
+        currentScrollMargin === nextScrollMargin ? currentScrollMargin : nextScrollMargin,
+      );
+    };
+    update();
+    // A sibling project block can grow without resizing this list or the
+    // scroller viewport; ignore mutations strictly inside this list so
+    // virtualized row recycling does not re-trigger its own observer.
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    const observeLayout = () => {
+      observer?.observe(list);
+      observer?.observe(scrollElement);
+      for (const child of scrollElement.children) {
+        if (child instanceof Element) observer?.observe(child);
+      }
+    };
+    observeLayout();
+    const mutations =
+      typeof MutationObserver === "undefined"
+        ? undefined
+        : new MutationObserver((records) => {
+            if (records.every((record) => list.contains(record.target))) return;
+            observeLayout();
+            update();
+          });
+    mutations?.observe(scrollElement, { childList: true, subtree: true });
+    return () => {
+      observer?.disconnect();
+      mutations?.disconnect();
+    };
+  }, [items.length]);
+
+  return (
+    <div
+      className="project-threads__virtual-list"
+      // The last row focused stays kept after focus leaves the list. Clearing
+      // it on blur would let the render between one row's blur and the next
+      // row's focus unmount the row focus is moving to.
+      onFocus={(event) => {
+        const item =
+          event.target instanceof Element
+            ? event.target.closest<HTMLElement>("[data-index]")
+            : null;
+        const focused = item === null ? undefined : items[Number(item.dataset.index)];
+        if (focused !== undefined) setFocusedId(id(focused));
+      }}
+      ref={listRef}
+      role="list"
+      style={{ height: virtualizer.getTotalSize() }}
+    >
+      {virtualizer.getVirtualItems().map((virtualItem) => {
+        const item = items[virtualItem.index];
+        return item === undefined ? null : (
+          <div
+            aria-posinset={virtualItem.index + 1}
+            aria-setsize={items.length}
+            data-index={virtualItem.index}
+            key={virtualItem.key}
+            ref={virtualizer.measureElement}
+            role="listitem"
+            style={{
+              left: 0,
+              position: "absolute",
+              top: 0,
+              transform: `translateY(${String(virtualItem.start - scrollMargin)}px)`,
+              width: "100%",
+            }}
+          >
+            {props.row(item)}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

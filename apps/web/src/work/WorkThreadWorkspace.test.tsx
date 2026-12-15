@@ -3673,6 +3673,75 @@ describe("WorkThreadWorkspace", () => {
     }
   });
 
+  it("the first text of a reply reaches the transcript without waiting for the batch", async () => {
+    vi.useFakeTimers();
+    try {
+      const running = workTurn({
+        status: "running",
+        response: undefined,
+        transcript: [
+          { role: "user", text: "Start" },
+          { role: "assistant", text: "", status: "running" },
+        ],
+      });
+      const first = deferred<void>();
+      const rest = deferred<void>();
+      const restTaken = deferred<void>();
+      const delta = (sequence: number, text: string) => ({
+        kind: "response-delta" as const,
+        sequence,
+        threadId,
+        requestId: running.requestId,
+        text,
+      });
+      const transcript = vi.fn(async () => ({ threadId, turns: [running], liveCursor: 0 }));
+      const subscribe = vi.fn(async function* (
+        _threadId: unknown,
+        _cursor: unknown,
+        signal: AbortSignal,
+      ) {
+        await first.promise;
+        yield delta(1, "First words");
+        await rest.promise;
+        yield delta(2, " and more");
+        restTaken.resolve();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+      });
+
+      render(
+        <WorkThreadWorkspace
+          changeRevision={0}
+          initialThread={workThread()}
+          requestClient={{ list: vi.fn(async () => ({ requests: [] })) } as never}
+          threadClient={{ execute: vi.fn() } as never}
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={{ transcript, subscribe } as never}
+        />,
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+
+      await act(async () => {
+        first.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText("First words")).toBeInTheDocument();
+
+      await act(async () => {
+        rest.resolve();
+        await restTaken.promise;
+      });
+      // What follows commits on the beat and is then revealed at an even pace.
+      await act(async () => vi.advanceTimersByTimeAsync(50));
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByText("First words and more")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("adds each streamed tool step to the running turn's tool group, one step a frame", async () => {
     const running = workTurn({
       status: "running",

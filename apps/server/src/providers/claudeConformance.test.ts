@@ -111,6 +111,7 @@ function conformanceDriver(
     process: {
       probeVersion: () => Effect.succeed("2.1.211"),
       probeSubscription: () => Effect.succeed("authenticated" as const),
+      forget: vi.fn(),
       spawn: vi.fn() as ClaudeProcessPort["spawn"],
     },
     sdk,

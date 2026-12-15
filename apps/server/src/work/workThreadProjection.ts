@@ -56,12 +56,21 @@ export class WorkThreadProjection {
   }
 
   apply(event: WorkThreadCreated | WorkThreadUpdated | WorkThreadCompletionConfirmed): void {
-    const thread =
+    this.applyDecoded(
       event.kind === "thread-created"
-        ? decodeWorkThreadCreated(event).thread
+        ? decodeWorkThreadCreated(event)
         : event.kind === "thread-updated"
-          ? decodeWorkThreadUpdated(event).thread
-          : decodeWorkThreadCompletionConfirmed(event).thread;
+          ? decodeWorkThreadUpdated(event)
+          : decodeWorkThreadCompletionConfirmed(event),
+    );
+  }
+
+  /**
+   * Applies an event its caller has just decoded, as replay does, without
+   * decoding it a second time.
+   */
+  applyDecoded(event: WorkThreadCreated | WorkThreadUpdated | WorkThreadCompletionConfirmed): void {
+    const thread = event.thread;
     const existing = this.#threads.get(thread.id);
     if (existing !== undefined && thread.version <= existing.version) return;
     this.#threads.set(thread.id, thread);
@@ -187,7 +196,7 @@ export function hydrateWorkThreadProjectionFromJournal(input: {
         ) {
           return;
         }
-        input.projection.apply(
+        input.projection.applyDecoded(
           envelope.eventName === "work.thread-created@1"
             ? decodeWorkThreadCreated(envelope.payload)
             : envelope.eventName === "work.thread-updated@1"

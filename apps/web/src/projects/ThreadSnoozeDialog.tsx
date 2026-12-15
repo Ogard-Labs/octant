@@ -3,7 +3,7 @@ import { useId, useRef, useState, type RefObject } from "react";
 import { localInputFromUtcInstant, utcInstantFromLocalInput } from "../lib/localDateTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { useSnoozeChoices } from "./useSnoozeChoices";
+import { useSnoozeChoices, useSnoozeMinute } from "./useSnoozeChoices";
 import type { SnoozeRequest } from "./ThreadSnooze";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ArrowLeft, Calendar, Clock, X } from "../ui/icons";
@@ -143,6 +143,7 @@ function CustomSnoozeTime(props: {
   const { date, time } = props.draft;
   const hour12 = timestampFormatHour12(useTimestampFormat());
   const [now, setNow] = useState(Date.now);
+  useSnoozeMinute((current) => setNow(current.getTime()));
   const hint = useId();
   const local = date + "T" + time;
   const value = customTime(local, now);
