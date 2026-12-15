@@ -5,7 +5,7 @@ import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { SHELL_SETTINGS_PATH } from "@octant/contracts";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobileSessionContextValue } from "../session/MobileSessionContext";
 import { DEEP_LINK_HOST_NOT_PAIRED } from "./deepLinkNavigation";
@@ -246,7 +246,8 @@ async function settle(): Promise<void> {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
 }
-async function render(props: RootNavigatorProps = {}): Promise<void> {
+async function render(props: RootNavigatorProps = {}, rightInset = 0): Promise<void> {
+  const navigator = createElement(RootNavigator, props);
   await act(async () =>
     root.render(
       createElement(ThemeProvider, {
@@ -256,7 +257,13 @@ async function render(props: RootNavigatorProps = {}): Promise<void> {
             frame: { x: 0, y: 0, width: 390, height: 844 },
             insets: { top: 47, right: 0, bottom: 34, left: 0 },
           },
-          children: createElement(RootNavigator, props),
+          // The browser provider measures zero in jsdom, even with initial metrics.
+          children: rightInset
+            ? createElement(SafeAreaInsetsContext.Provider, {
+                value: { top: 0, right: rightInset, bottom: 20, left: 0 },
+                children: navigator,
+              })
+            : navigator,
         }),
       }),
     ),
@@ -412,6 +419,34 @@ describe("the phone's navigation", () => {
       await press("mobile-home-thread-row-code-code");
       expect(seen("thread")?.textContent).toBe("code");
       expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
+    } finally {
+      resize(width);
+    }
+  });
+
+  it("leaves the landscape cutout to the controls and one gutter around the overview", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    resize(952);
+    try {
+      await render({}, 84);
+      const controls = seen("mobile-pad-controls");
+      expect(controls && getComputedStyle(controls).paddingRight).toBe("84px");
+      const columns = seen("mobile-place-columns");
+      const tiles = seen("mobile-home-count-tiles");
+      expect(columns?.contains(tiles ?? null)).toBe(true);
+      let right = 0;
+      let left = 0;
+      for (let node = tiles; node && node !== columns; node = node.parentElement ?? undefined) {
+        const style = getComputedStyle(node);
+        right += parseFloat(style.paddingRight) || 0;
+        left += parseFloat(style.paddingLeft) || 0;
+      }
+      expect({ left, right }).toEqual({ left: 16, right: 16 });
     } finally {
       resize(width);
     }

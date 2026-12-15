@@ -737,8 +737,9 @@ function UsageWidgetSyncBridge() {
   return null;
 }
 
-const PAD_STAGE_EDGES: ReadonlyArray<Edge> =
-  Platform.OS === "android" ? ["right"] : ["right", "bottom"];
+// PadControls already reserves the right safe area outside the stage.
+// Applying it again here leaves a second cutout-width gap in landscape.
+const PAD_STAGE_EDGES: ReadonlyArray<Edge> = Platform.OS === "android" ? [] : ["bottom"];
 
 function PadStageStack() {
   const appearance = useAppearance();
