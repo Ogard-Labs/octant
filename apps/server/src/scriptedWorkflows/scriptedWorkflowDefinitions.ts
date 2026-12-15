@@ -374,6 +374,24 @@ export class ScriptedWorkflowDefinitions {
     return { status: "discovered", workflows };
   }
 
+  /**
+   * The file's digest as it is on disk now. A start compares it with the
+   * enabled revision's before it begins, so a file edited since review starts
+   * nothing new. It reads the file and never describes it.
+   */
+  async currentDigest(
+    projectId: string,
+    name: string,
+  ): Promise<
+    | { readonly status: "read"; readonly digest: string }
+    | { readonly status: FolderRefusal | FileRefusal }
+  > {
+    const read = await this.#readByName(projectId, name);
+    return read.status === "read"
+      ? { status: "read", digest: read.digest }
+      : { status: read.status };
+  }
+
   // -------------------------------------------------------------------------
   // Review and validation
 
@@ -1085,7 +1103,7 @@ function refused(
   return { status: "refused", reason, ...detail };
 }
 
-function commandIdRefusal(
+export function commandIdRefusal(
   commandId: string,
 ): "invalid-command-id" | "secret-in-control-value" | undefined {
   if (

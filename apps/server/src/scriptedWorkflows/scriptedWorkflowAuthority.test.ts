@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   ActorId,
@@ -18,12 +18,26 @@ import { Schema } from "effect";
 import { decodeWorkTurnFailure } from "@octant/contracts";
 import { WorkTurnServiceError } from "../work/workTurnService";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
+import type { ClientPrincipal } from "../clientPrincipal";
+import {
+  scriptedWorkflowReceiptId,
+  scriptedWorkflowThreadLinkId,
+} from "./scriptedWorkflowEventStore";
+import { scriptedWorkflowAgentRunId } from "./scriptedWorkflowRunDriver";
+import type { ScriptedWorkflowAgentCaller } from "./scriptedWorkflowService";
 import {
   createScriptedWorkflowLiveFacts,
   type ScriptedWorkflowAuthorityFactSources,
 } from "./scriptedWorkflowAuthorityFacts";
-import { FIXTURE_MODEL, RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
+import {
+  FIXTURE_MODEL,
+  RealWorkflowHost,
+  devicePrincipal,
+  pairDevice,
+  revokeDevice,
+  setDeviceLevel,
+  type RealWorkflowService,
+} from "./scriptedWorkflowRealHost.test-support";
 
 /*
  * The workflow's live authority facts, read from the host's own records. Every
@@ -124,52 +138,6 @@ function providerVersion(host: RealWorkflowHost): number {
   );
   if (instance === undefined) throw new Error("the provider is gone");
   return Number(instance.version);
-}
-
-/** A device the host's person paired, current and at Full, as the device tables record it. */
-function pairDevice(host: RealWorkflowHost, deviceId: string): void {
-  const connection = host.boot.persistence.connection;
-  const now = new Date();
-  connection
-    .prepare(
-      `INSERT INTO remote_device_projection (
-        device_id, host_id, device_key_fingerprint, device_public_key, device_label,
-        origin, protocol_floor, credential_generation, created_at, expires_at, last_seen_at, state
-      ) VALUES (?, 'host', ?, 'key', 'Phone', 'https://phone.example', 1, 1, ?, ?, ?, 'active')`,
-    )
-    .run(
-      deviceId,
-      "b".repeat(64),
-      now.toISOString(),
-      new Date(now.getTime() + 86_400_000).toISOString(),
-      now.toISOString(),
-    );
-  connection
-    .prepare(
-      `INSERT INTO remote_security_audit_projection (
-        event_kind, host_id, device_id, protocol_version, credential_generation,
-        source_class, result_category, reason_code, correlation_id, occurred_at
-      ) VALUES ('device-approved', 'host', ?, 1, 1, 'loopback', 'accepted', 'user-approved', ?, ?)`,
-    )
-    .run(deviceId, randomUUID(), now.toISOString());
-}
-
-function setDeviceLevel(host: RealWorkflowHost, deviceId: string, level: string): void {
-  host.boot.persistence.connection
-    .prepare(
-      `INSERT INTO remote_device_access_level_projection (device_id, host_id, access_level, changed_at)
-       VALUES (?, 'host', ?, ?)
-       ON CONFLICT(device_id) DO UPDATE SET access_level = excluded.access_level`,
-    )
-    .run(deviceId, level, new Date().toISOString());
-}
-
-function revokeDevice(host: RealWorkflowHost, deviceId: string): void {
-  host.boot.persistence.connection
-    .prepare(
-      "UPDATE remote_device_projection SET state = 'revoked', revoked_at = ?, revoked_reason = 'test' WHERE device_id = ?",
-    )
-    .run(new Date().toISOString(), deviceId);
 }
 
 describe("the live authority facts", () => {
@@ -452,6 +420,694 @@ describe("the live authority facts", () => {
 
       await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
       expect(eventsNamed(host, runId, "launch-refused")).toHaveLength(0);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The workflow service: the rows of the authority table for this slice's commands.
+
+const SOURCE = 'export default workflow({ run: async (w) => { await w.agent("look"); } });\n';
+
+async function serviceHost(): Promise<{
+  readonly host: RealWorkflowHost;
+  readonly fx: RealWorkflowService;
+}> {
+  const host = await realHost();
+  const fx = host.workflowService();
+  await fx.write("triage", SOURCE);
+  return { host, fx };
+}
+
+/** Enables the workflow as the window does, and returns its definition id. */
+async function enabled(fx: RealWorkflowService, name = "triage"): Promise<string> {
+  const outcome = await fx.enableAs(fx.window, name);
+  if (outcome.status !== "enabled") throw new Error(`enable refused: ${JSON.stringify(outcome)}`);
+  return outcome.definitionId;
+}
+
+type ConfirmAnswer = "approved" | "denied" | "cancelled" | "expired" | "unavailable";
+
+interface CallerState {
+  level: ScriptedWorkflowLevel | undefined;
+  plan: boolean;
+  full: boolean;
+  strict: boolean;
+  exists: boolean;
+  allowed: boolean;
+  /** Runs while the person decides, and answers for them. */
+  deciding: () => Promise<ConfirmAnswer> | ConfirmAnswer;
+  asked: number;
+}
+
+/** An agent's thread as the tool's turn reads it: every answer is live and the test can move it. */
+function agentCaller(
+  host: RealWorkflowHost,
+  threadId: string = randomUUID(),
+): { readonly caller: ScriptedWorkflowAgentCaller; readonly state: CallerState } {
+  const state: CallerState = {
+    level: "full-access",
+    plan: false,
+    full: true,
+    strict: false,
+    exists: true,
+    allowed: true,
+    deciding: () => "approved",
+    asked: 0,
+  };
+  const caller: ScriptedWorkflowAgentCaller = {
+    threadId,
+    projectId: host.projectId,
+    liveLevel: () => state.level,
+    inPlan: () => state.plan,
+    fullAccess: () => state.full,
+    strict: () => state.strict,
+    threadExists: () => state.exists,
+    allowed: () => state.allowed,
+    confirm: async () => {
+      state.asked += 1;
+      return state.deciding();
+    },
+  };
+  return { caller, state };
+}
+
+function startAs(
+  fx: RealWorkflowService,
+  commandId: string = randomUUID(),
+  input: unknown = {},
+  principal: ClientPrincipal = fx.window,
+) {
+  return fx.service.start(principal, { projectId: fx.projectId, name: "triage", input, commandId });
+}
+
+function actorOf(host: RealWorkflowHost, runId: string, eventName: string) {
+  const events = host.boot.persistence.journal.replayAggregate({
+    aggregateType: "scripted-workflow-run",
+    aggregateId: runId,
+    afterVersion: 0,
+    limit: 100,
+  });
+  return events.find((event) => String(event.eventName).includes(eventName))?.actor;
+}
+
+function receiptOf(host: RealWorkflowHost, commandId: string) {
+  return host.engine.store.projection.receipt(scriptedWorkflowReceiptId("command", commandId));
+}
+
+describe("the workflow service's authority table", () => {
+  describe("the host's person", () => {
+    it("is a window that holds the Project or a device paired at Full, and no other principal", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const [full, steer, readOnly, hub, grant] = [1, 2, 3, 4, 5].map(() => randomUUID());
+      for (const id of [full, steer, readOnly, hub, grant]) {
+        if (id !== undefined) pairDevice(host, id);
+      }
+      if (steer !== undefined) setDeviceLevel(host, steer, "approve-and-steer");
+      if (readOnly !== undefined) setDeviceLevel(host, readOnly, "read-only");
+      const principals: ReadonlyArray<readonly [string, ClientPrincipal]> = [
+        ["window", fx.window],
+        ["full", devicePrincipal(String(full))],
+        ["approve-and-steer", devicePrincipal(String(steer), { accessLevel: "approve-and-steer" })],
+        ["read-only", devicePrincipal(String(readOnly), { accessLevel: "read-only" })],
+        ["hub-introduced", devicePrincipal(String(hub), { admittedBy: "hub-roster" })],
+        ["agent-grant", devicePrincipal(String(grant), { origin: "octant-agent-access" })],
+      ];
+
+      const outcomes: Array<readonly [string, string]> = [];
+      for (const [label, principal] of principals) {
+        const outcome = await startAs(fx, `person-${label}`, { label }, principal);
+        outcomes.push([label, outcome.status === "started" ? "started" : outcome.reason]);
+      }
+
+      expect(outcomes).toEqual([
+        ["window", "started"],
+        ["full", "started"],
+        ["approve-and-steer", "not-the-person"],
+        ["read-only", "not-the-person"],
+        ["hub-introduced", "not-the-person"],
+        ["agent-grant", "not-the-person"],
+      ]);
+    });
+
+    it("is refused by a window whose workspace does not hold the Project", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      fx.held.delete(host.projectId);
+
+      expect(await startAs(fx)).toEqual({ status: "refused", reason: "not-held" });
+      expect(
+        fx.service.runs({ kind: "person", principal: fx.window }, { projectId: host.projectId }),
+      ).toEqual({ status: "refused", reason: "not-held" });
+    });
+
+    it("honors an owner device the host treats as its person, whatever level it was paired at", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const owner = randomUUID();
+      pairDevice(host, owner);
+      setDeviceLevel(host, owner, "read-only");
+      host.ownerDevices.add(owner);
+
+      expect((await startAs(fx, "owner-start", {}, devicePrincipal(owner))).status).toBe("started");
+    });
+
+    it("refuses a device narrowed between review and commit, and enables nothing", async () => {
+      const { host, fx } = await serviceHost();
+      const device = randomUUID();
+      pairDevice(host, device);
+      // A slow Enable: the device is narrowed while the file is described.
+      fx.duringDescribe = () => setDeviceLevel(host, device, "approve-and-steer");
+
+      const outcome = await fx.enableAs(devicePrincipal(device), "triage", "narrowed-enable");
+
+      expect(outcome).toMatchObject({ status: "refused", reason: "unauthorized" });
+      expect(
+        host.engine.store.projection.definitionIdByName(host.projectId, "triage"),
+      ).toBeUndefined();
+      expect(receiptOf(host, "narrowed-enable")).toBeUndefined();
+    });
+
+    it("refuses a device narrowed since its request was authenticated, before the command is journaled", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const device = randomUUID();
+      pairDevice(host, device);
+      const principal = devicePrincipal(device);
+      const started = await startAs(fx, "before-narrowing", {}, principal);
+      if (started.status !== "started") throw new Error("the start was refused");
+      setDeviceLevel(host, device, "approve-and-steer");
+      const before = host.names(started.runId);
+
+      const cancel = fx.service.command(principal, {
+        kind: "cancel",
+        runId: started.runId,
+        commandId: "after-narrowing",
+      });
+
+      expect(cancel).toEqual({ status: "refused", reason: "not-the-person" });
+      expect(host.names(started.runId)).toEqual(before);
+    });
+  });
+
+  describe("definitions whose file is gone", () => {
+    it("a definition whose file was deleted stays listed as missing and can be disabled", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      await rm(join(host.directory, "project", ".octant", "workflows", "triage.ts"));
+      const reader = { kind: "person", principal: fx.window } as const;
+
+      const listed = await fx.service.definitions(reader, host.projectId);
+
+      expect(listed).toMatchObject({
+        status: "page",
+        items: [{ name: "triage", file: { status: "missing" }, enabled: { active: true } }],
+      });
+      const disabled = await fx.service.disable(fx.window, {
+        projectId: host.projectId,
+        name: "triage",
+        commandId: "disable-missing",
+      });
+      expect(disabled).toMatchObject({ status: "disabled" });
+      expect(await fx.service.definitions(reader, host.projectId)).toMatchObject({
+        items: [{ name: "triage", file: { status: "missing" }, enabled: { active: false } }],
+      });
+    });
+  });
+
+  describe("starting from the page", () => {
+    it("refuses a file edited since review, a missing file and an unreadable one, and starts nothing", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const file = join(host.directory, "project", ".octant", "workflows", "triage.ts");
+
+      await fx.write("triage", `${SOURCE}// edited\n`);
+      expect(await startAs(fx, "edited")).toEqual({
+        status: "refused",
+        reason: "changed-since-review",
+      });
+      await rm(file);
+      expect(await startAs(fx, "missing")).toEqual({ status: "refused", reason: "file-missing" });
+      await mkdir(file);
+      expect(await startAs(fx, "unreadable")).toEqual({
+        status: "refused",
+        reason: "file-unreadable",
+      });
+
+      expect(host.engine.store.projection.runIds()).toEqual([]);
+    });
+
+    it("answers a lost answer's retry from its receipt even after the file changed", async () => {
+      const { fx } = await serviceHost();
+      await enabled(fx);
+      const first = await startAs(fx, "lost-answer");
+      if (first.status !== "started") throw new Error("the start was refused");
+
+      await fx.write("triage", `${SOURCE}// edited after the answer was lost\n`);
+
+      expect(await startAs(fx, "lost-answer")).toEqual({
+        status: "started",
+        runId: first.runId,
+        repeated: true,
+      });
+    });
+
+    it("is refused while Workflows is off, and a repeat of an earlier start still answers", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const first = await startAs(fx, "before-off");
+      if (first.status !== "started") throw new Error("the start was refused");
+      host.policy.on = false;
+
+      expect(await startAs(fx, "while-off")).toEqual({
+        status: "refused",
+        reason: "workflows-off",
+      });
+      expect(await startAs(fx, "before-off")).toMatchObject({ status: "started", repeated: true });
+    });
+  });
+
+  describe("receipts", () => {
+    it("answers a repeated command with its first outcome only after authority is checked again", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const device = randomUUID();
+      pairDevice(host, device);
+      const principal = devicePrincipal(device);
+      const first = await startAs(fx, "repeat-me", { n: 1 }, principal);
+      if (first.status !== "started") throw new Error("the start was refused");
+
+      expect(await startAs(fx, "repeat-me", { n: 1 }, principal)).toEqual({
+        status: "started",
+        runId: first.runId,
+        repeated: true,
+      });
+      setDeviceLevel(host, device, "read-only");
+      expect(await startAs(fx, "repeat-me", { n: 1 }, principal)).toEqual({
+        status: "refused",
+        reason: "not-the-person",
+      });
+      expect(host.engine.store.projection.runIds()).toEqual([first.runId]);
+    });
+
+    it("refuses the same command id for another value or another principal as command-id-reused", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const device = randomUUID();
+      pairDevice(host, device);
+      const first = await startAs(fx, "shared-id", { n: 1 });
+      if (first.status !== "started") throw new Error("the start was refused");
+
+      expect(await startAs(fx, "shared-id", { n: 2 })).toEqual({
+        status: "refused",
+        reason: "command-id-reused",
+      });
+      expect(await startAs(fx, "shared-id", { n: 1 }, devicePrincipal(device))).toEqual({
+        status: "refused",
+        reason: "command-id-reused",
+      });
+    });
+
+    it("leaves no receipt for a refused command, so its id is still free", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const device = randomUUID();
+      pairDevice(host, device);
+      setDeviceLevel(host, device, "read-only");
+
+      const refused = await startAs(
+        fx,
+        "freed",
+        {},
+        devicePrincipal(device, { accessLevel: "read-only" }),
+      );
+
+      expect(refused).toEqual({ status: "refused", reason: "not-the-person" });
+      expect(receiptOf(host, "freed")).toBeUndefined();
+      expect((await startAs(fx, "freed")).status).toBe("started");
+    });
+
+    it("refuses a command answering a pause that has moved on as pause-changed, with no receipt", async () => {
+      const { host, fx } = await serviceHost();
+      changeBeforeAdmission(host, async () => {
+        await host.boot.json("/api/projects/commands", "POST", {
+          kind: "change-work-project-permission-mode",
+          projectId: host.projectId,
+          expectedVersion: projectVersion(host),
+          strict: true,
+        });
+      });
+      const runId = await startAgent(host);
+      await expectRefusedAsAuthority(host, runId);
+      const pausedAt = runOf(host, runId).pause?.version ?? 0;
+
+      const stale = fx.service.command(fx.window, {
+        kind: "continue",
+        runId,
+        commandId: "stale-continue",
+        pausedAt: pausedAt + 1,
+      });
+
+      expect(stale).toEqual({ status: "refused", reason: "pause-changed" });
+      expect(receiptOf(host, "stale-continue")).toBeUndefined();
+    });
+  });
+
+  describe("an agent", () => {
+    it("starts with the key as its only receipt, and a repeat answers without asking again", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      state.full = false;
+      state.strict = true;
+
+      const first = await fx.service.agentStart(caller, {
+        name: "triage",
+        input: { n: 1 },
+        key: "k1",
+      });
+      const again = await fx.service.agentStart(caller, {
+        name: "triage",
+        input: { n: 1 },
+        key: "k1",
+      });
+      const reused = await fx.service.agentStart(caller, {
+        name: "triage",
+        input: { n: 2 },
+        key: "k1",
+      });
+
+      if (first.status !== "started") throw new Error(`the start was refused: ${first.reason}`);
+      expect(again).toEqual({ status: "started", runId: first.runId, repeated: true });
+      expect(reused).toEqual({ status: "refused", reason: "key-reused" });
+      expect(state.asked).toBe(1);
+      expect(host.engine.store.projection.runIds()).toEqual([first.runId]);
+      expect(first.runId).toBe(
+        scriptedWorkflowAgentRunId(
+          caller.threadId,
+          host.engine.store.projection.definitionIdByName(host.projectId, "triage") ?? "",
+          "k1",
+        ),
+      );
+    });
+
+    it("is refused a key past 128 bytes, and in Plan every write but not a validation or a read", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+
+      expect(
+        await fx.service.agentStart(caller, { name: "triage", input: {}, key: "k".repeat(129) }),
+      ).toEqual({ status: "refused", reason: "invalid-key" });
+
+      state.plan = true;
+      expect(
+        await fx.service.agentStart(caller, { name: "triage", input: {}, key: "plan" }),
+      ).toEqual({
+        status: "refused",
+        reason: "plan-mode",
+      });
+      const reader = { kind: "agent", caller } as const;
+      expect((await fx.service.definitions(reader, host.projectId)).status).toBe("page");
+      expect(fx.service.runs(reader, { projectId: host.projectId }).status).toBe("page");
+      expect(
+        await fx.service.validate(reader, {
+          projectId: host.projectId,
+          name: "triage",
+          choices: fx.choices,
+        }),
+      ).toMatchObject({ status: "valid" });
+    });
+
+    it("starts only a workflow at or below the thread's live level", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+
+      state.level = "ask-first";
+      expect(
+        await fx.service.agentStart(caller, { name: "triage", input: {}, key: "low" }),
+      ).toEqual({
+        status: "refused",
+        reason: "level-exceeds-thread",
+      });
+      state.level = "auto";
+      expect(
+        (await fx.service.agentStart(caller, { name: "triage", input: {}, key: "equal" })).status,
+      ).toBe("started");
+    });
+
+    it("reads and validates only its own Project, and starts nothing in another", async () => {
+      const { host, fx } = await serviceHost();
+      const { caller } = agentCaller(host);
+      const other = { kind: "agent", caller: { ...caller, projectId: randomUUID() } } as const;
+
+      expect(fx.service.runs(other, { projectId: host.projectId })).toEqual({
+        status: "refused",
+        reason: "not-held",
+      });
+      expect(
+        await fx.service.validate(other, {
+          projectId: host.projectId,
+          name: "triage",
+          choices: fx.choices,
+        }),
+      ).toEqual({ status: "refused", reason: "not-held" });
+    });
+
+    it("cancels a run its thread owns without asking, and not another thread's run, nor in Plan", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      state.full = false;
+      state.strict = true;
+      const owned = await fx.service.agentStart(caller, { name: "triage", input: {}, key: "own" });
+      if (owned.status !== "started") throw new Error("the start was refused");
+      const stranger = agentCaller(host);
+
+      state.plan = true;
+      expect(fx.service.agentCancel(caller, owned.runId)).toEqual({
+        status: "refused",
+        reason: "plan-mode",
+      });
+      state.plan = false;
+      expect(fx.service.agentCancel(stranger.caller, owned.runId)).toEqual({
+        status: "refused",
+        reason: "not-owned",
+      });
+      expect(fx.service.agentCancel(caller, owned.runId)).toEqual({ status: "done" });
+      await host.settle(owned.runId);
+
+      const run = runOf(host, owned.runId);
+      expect(run.ended?.payload.outcome).toBe("cancelled");
+      const cancel = eventsNamed(host, owned.runId, "cancel-requested")[0]?.payload;
+      expect(cancel).toMatchObject({ cause: "agent", by: { kind: "agent" } });
+      // Stopping work asks nothing, even under Strict.
+      expect(state.asked).toBe(1);
+    });
+  });
+
+  describe("an agent's start under Strict", () => {
+    async function strictStart(
+      change: (
+        host: RealWorkflowHost,
+        fx: RealWorkflowService,
+        state: CallerState,
+      ) => Promise<void> | void,
+    ) {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      state.full = false;
+      state.strict = true;
+      state.level = "auto";
+      state.deciding = async () => {
+        await change(host, fx, state);
+        return "approved" as const;
+      };
+      const outcome = await fx.service.agentStart(caller, {
+        name: "triage",
+        input: {},
+        key: "asked",
+      });
+      return { host, outcome, state };
+    }
+
+    it("asks first and starts the run when the person approves", async () => {
+      const { host, outcome, state } = await strictStart(() => undefined);
+
+      expect(outcome.status).toBe("started");
+      expect(state.asked).toBe(1);
+      expect(host.engine.store.projection.runIds()).toHaveLength(1);
+    });
+
+    it("does not ask at Full access", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      state.strict = true;
+
+      expect(
+        (await fx.service.agentStart(caller, { name: "triage", input: {}, key: "full" })).status,
+      ).toBe("started");
+      expect(state.asked).toBe(0);
+    });
+
+    it("refuses when the person declines or no ask can be made, and starts nothing", async () => {
+      const declined = await strictStart(() => undefined);
+      expect(declined.outcome.status).toBe("started");
+
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      state.full = false;
+      state.strict = true;
+      state.deciding = () => "denied";
+      expect(await fx.service.agentStart(caller, { name: "triage", input: {}, key: "no" })).toEqual(
+        {
+          status: "refused",
+          reason: "confirmation-declined",
+        },
+      );
+      const { confirm: _confirm, ...withoutConfirm } = caller;
+      expect(
+        await fx.service.agentStart(withoutConfirm, { name: "triage", input: {}, key: "none" }),
+      ).toEqual({
+        status: "refused",
+        reason: "confirmation-unavailable",
+      });
+      expect(host.engine.store.projection.runIds()).toEqual([]);
+    });
+
+    it("re-checks Plan after the person approved", async () => {
+      const { host, outcome } = await strictStart((_host, _fx, state) => {
+        state.plan = true;
+      });
+
+      expect(outcome).toEqual({ status: "refused", reason: "plan-mode" });
+      expect(host.engine.store.projection.runIds()).toEqual([]);
+    });
+
+    it("re-checks that the calling thread still exists, and its Project authority", async () => {
+      const gone = await strictStart((_host, _fx, state) => {
+        state.exists = false;
+      });
+      expect(gone.outcome).toEqual({ status: "refused", reason: "thread-gone" });
+
+      const lost = await strictStart((_host, _fx, state) => {
+        state.allowed = false;
+      });
+      expect(lost.outcome).toEqual({ status: "refused", reason: "not-held" });
+    });
+
+    it("re-checks the thread's live level after the person approved", async () => {
+      const { outcome } = await strictStart((_host, _fx, state) => {
+        state.level = "ask-first";
+      });
+
+      expect(outcome).toEqual({ status: "refused", reason: "level-exceeds-thread" });
+    });
+
+    it("refuses as revision-changed when another revision was enabled while the person decided", async () => {
+      const { host, outcome } = await strictStart(async (_host, fx) => {
+        await fx.write("triage", `${SOURCE}// a newer revision\n`);
+        const second = await fx.enableAs(fx.window);
+        if (second.status !== "enabled") throw new Error("the second enable was refused");
+      });
+
+      expect(outcome).toEqual({ status: "refused", reason: "revision-changed" });
+      expect(host.engine.store.projection.runIds()).toEqual([]);
+    });
+  });
+
+  describe("a step thread", () => {
+    it("may read and validate but is refused every write until its run ends", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const started = await startAs(fx);
+      if (started.status !== "started") throw new Error("the start was refused");
+      const runId = started.runId;
+      await host.engine.driver.idle();
+      host.script(runId).agent("triage", { brief: "[fx:authority] Label the report." });
+      await vi.waitFor(
+        () =>
+          expect(
+            host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1)),
+          ).toBeDefined(),
+        WAIT,
+      );
+      const threadId =
+        host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1))
+          ?.workflowLinkedThreadId ?? "";
+      const { caller } = agentCaller(host, threadId);
+      const reader = { kind: "agent", caller } as const;
+
+      expect(fx.service.runs(reader, { projectId: host.projectId }).status).toBe("page");
+      expect(
+        (
+          await fx.service.validate(reader, {
+            projectId: host.projectId,
+            name: "triage",
+            choices: fx.choices,
+          })
+        ).status,
+      ).toBe("valid");
+      expect(
+        await fx.service.agentStart(caller, { name: "triage", input: {}, key: "from-step" }),
+      ).toEqual({
+        status: "refused",
+        reason: "from-workflow-step",
+      });
+      expect(fx.service.agentCancel(caller, runId)).toEqual({
+        status: "refused",
+        reason: "from-workflow-step",
+      });
+
+      fx.service.command(fx.window, { kind: "cancel", runId, commandId: "end-the-run" });
+      await host.settle(runId);
+      await vi.waitFor(() => expect(runOf(host, runId).ended).toBeDefined(), WAIT);
+
+      expect(
+        await fx.service.agentStart(caller, { name: "triage", input: {}, key: "after-end" }),
+      ).toMatchObject({ status: "started" });
+    });
+  });
+
+  describe("actors and by", () => {
+    it("journals a person's start with the window or device that sent it, and an agent's with by and no thread", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const device = randomUUID();
+      pairDevice(host, device);
+      const byWindow = await startAs(fx, "actor-window");
+      const byDevice = await startAs(fx, "actor-device", {}, devicePrincipal(device));
+      const { caller } = agentCaller(host);
+      const byAgent = await fx.service.agentStart(caller, {
+        name: "triage",
+        input: {},
+        key: "actor-agent",
+      });
+      if (
+        byWindow.status !== "started" ||
+        byDevice.status !== "started" ||
+        byAgent.status !== "started"
+      ) {
+        throw new Error("a start was refused");
+      }
+
+      expect(actorOf(host, byWindow.runId, "run-started")?.kind).toBe("local-user");
+      expect(actorOf(host, byDevice.runId, "run-started")).toMatchObject({
+        kind: "remote-device",
+        deviceId: device,
+      });
+      expect(eventsNamed(host, byAgent.runId, "run-started")[0]?.payload).toMatchObject({
+        origin: "agent",
+        by: { kind: "agent" },
+      });
+      expect(JSON.stringify(actorOf(host, byAgent.runId, "run-started"))).not.toContain(
+        caller.threadId,
+      );
     });
   });
 });

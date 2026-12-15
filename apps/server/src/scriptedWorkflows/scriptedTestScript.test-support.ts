@@ -547,6 +547,7 @@ export class ScriptedTestHarness {
       activations: workers ?? activations,
       uuid: () => deterministicUuid(`test-uuid:${(this.#uuidCounter += 1)}`),
       approval: (run) => ({
+        status: "approved",
         snapshot: snapshotFor(run.started.runLevel),
         factsDigest: DIGEST,
         approvalDigest: DIGEST,
@@ -744,7 +745,7 @@ export class ScriptedTestHarness {
   }
 }
 
-const DIGEST = `sha256:${"0".repeat(64)}`;
+export const DIGEST = `sha256:${"0".repeat(64)}`;
 
 function snapshotFor(level: ScriptedWorkflowLevel) {
   return {

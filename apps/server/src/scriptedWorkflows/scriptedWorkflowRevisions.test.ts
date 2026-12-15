@@ -1,7 +1,15 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
+import { scriptedWorkflowReceiptId } from "./scriptedWorkflowEventStore";
 import { scriptedWorkflowCommandsAdmitted } from "@octant/domain/scripted-workflow-policy";
-import { Gate, PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import { DIGEST, Gate, PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import {
+  RealWorkflowHost,
+  devicePrincipal,
+  pairDevice,
+  type RealWorkflowService,
+} from "./scriptedWorkflowRealHost.test-support";
 
 /*
  * What a Disable, a re-Enable and a Reauthorize do to a run, on the layer A
@@ -11,8 +19,11 @@ import { Gate, PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test
  */
 
 const harnesses: ScriptedTestHarness[] = [];
-afterEach(() => {
+const realHosts: RealWorkflowHost[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
   for (const h of harnesses.splice(0)) h.close();
+  for (const host of realHosts.splice(0)) await host.close();
 });
 
 function newHarness(): ScriptedTestHarness {
@@ -157,6 +168,8 @@ describe("a run under a disabled workflow", () => {
       runId,
       commandId: "reauthorize-1",
       principal: PERSON,
+      revisionId: String(h.run(runId).started.revisionId),
+      factsDigest: DIGEST,
     });
     expect(outcome.status).toBe("done");
     await h.settle(runId);
@@ -225,3 +238,207 @@ describe("a run's own approval", () => {
     expect(projection.revisionIdByVersion(definitionId, firstVersion)).toBeUndefined();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Reauthorize through the workflow service, over the host's own records.
+
+const WAIT = { timeout: 20_000, interval: 25 } as const;
+const SOURCE = 'export default workflow({ run: async (w) => { await w.agent("look"); } });\n';
+
+/** An enabled workflow and one started run, with the real policy reading the host's records. */
+async function realRun(): Promise<{
+  readonly host: RealWorkflowHost;
+  readonly fx: RealWorkflowService;
+  readonly runId: string;
+}> {
+  const host = await RealWorkflowHost.create();
+  realHosts.push(host);
+  host.realPolicy = true;
+  await host.start();
+  const fx = host.workflowService();
+  await fx.write("triage", SOURCE);
+  const enabled = await fx.enableAs(fx.window);
+  if (enabled.status !== "enabled") throw new Error("the enable was refused");
+  const started = await fx.service.start(fx.window, {
+    projectId: host.projectId,
+    name: "triage",
+    input: {},
+    commandId: "start-1",
+  });
+  if (started.status !== "started") throw new Error("the start was refused");
+  await host.engine.driver.idle();
+  return { host, fx, runId: started.runId };
+}
+
+function disable(fx: RealWorkflowService, projectId: string) {
+  return fx.service.disable(fx.window, { projectId, name: "triage", commandId: "disable-1" });
+}
+
+function sheet(fx: RealWorkflowService, runId: string, principal = fx.window) {
+  const read = fx.service.revision(principal, runId);
+  if (read.status !== "found" || read.current.status !== "read") {
+    throw new Error("the sheet has no facts to approve");
+  }
+  return {
+    revisionId: read.revisionId,
+    factsDigest: read.current.factsDigest,
+    current: read.current,
+  };
+}
+
+/** A new Project version: a fact that changes and still holds. */
+function renameProject(host: RealWorkflowHost) {
+  const project = host.boot.persistence.readProject(host.projectId as never);
+  return host.boot.json("/api/projects/commands", "POST", {
+    kind: "rename-project",
+    projectId: host.projectId,
+    expectedVersion: Number(project?.version),
+    name: `Renamed ${randomUUID()}`,
+  });
+}
+
+describe("reauthorize through the workflow service", () => {
+  it("reauthorize journals the snapshot the person saw and the principal, and the approved facts rebuild after a restart", async () => {
+    const { host, fx, runId } = await realRun();
+    const device = randomUUID();
+    pairDevice(host, device);
+    const approver = devicePrincipal(device);
+    await disable(fx, host.projectId);
+    expect(host.engine.driver.overlay(host.engine.store.readRun(runId) ?? fail())).toBe("revoked");
+    const shown = sheet(fx, runId, approver);
+
+    const outcome = fx.service.command(approver, {
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-1",
+      revisionId: shown.revisionId,
+      factsDigest: shown.factsDigest,
+    });
+
+    expect(outcome.status).toBe("done");
+    const journaled = host.engine.store.projection
+      .runEvents(runId)
+      .find((event) => event.name === "reauthorized");
+    expect(journaled?.payload).toMatchObject({
+      principal: { kind: "remote-device", deviceId: device },
+      factsDigest: shown.factsDigest,
+      snapshot: { level: "auto", facts: shown.current.facts },
+    });
+
+    await host.restart();
+    const rebuilt = host.engine.store.readRun(runId) ?? fail();
+    expect(host.engine.store.projection.approvedSnapshotOf(rebuilt)).toEqual(
+      journaled?.name === "reauthorized" ? journaled.payload.snapshot : undefined,
+    );
+    expect(host.engine.store.projection.approvedPrincipalOf(rebuilt)).toEqual({
+      kind: "remote-device",
+      deviceId: device,
+    });
+    expect(host.engine.driver.overlay(rebuilt)).toBe("none");
+    expect(host.engine.policy.liveFacts(rebuilt)).toBe("hold");
+  });
+
+  it("reauthorize is refused as facts-changed when a fact moved while the sheet was open, also for a disabled definition's run", async () => {
+    const { host, fx, runId } = await realRun();
+    await disable(fx, host.projectId);
+    const shown = sheet(fx, runId);
+    await renameProject(host);
+    const request = {
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-1",
+      revisionId: shown.revisionId,
+    } as const;
+
+    const refused = fx.service.command(fx.window, { ...request, factsDigest: shown.factsDigest });
+
+    expect(refused).toMatchObject({ status: "refused", reason: "facts-changed" });
+    expect(
+      refused.status === "refused" && "factsDigest" in refused ? refused.factsDigest : "",
+    ).not.toBe(shown.factsDigest);
+    expect(host.names(runId)).not.toContain("reauthorized");
+    expect(
+      host.engine.store.projection.receipt(scriptedWorkflowReceiptId("command", "reauthorize-1")),
+    ).toBeUndefined();
+
+    // The sheet shows the new facts; the person acts again, on a definition that stays disabled.
+    const again = sheet(fx, runId);
+    expect(again.factsDigest).not.toBe(shown.factsDigest);
+    expect(
+      fx.service.command(fx.window, { ...request, factsDigest: again.factsDigest }).status,
+    ).toBe("done");
+    const definitionId = String(host.engine.store.readRun(runId)?.started.definitionId);
+    expect(host.engine.store.projection.definition(definitionId)?.active).toBe(false);
+  });
+
+  it("reauthorize is refused, whatever the digest, when a fact cannot hold for any approval", async () => {
+    const { host, fx, runId } = await realRun();
+    await disable(fx, host.projectId);
+    const shown = sheet(fx, runId);
+    await host.boot.json("/api/providers/commands", "POST", {
+      kind: "set-provider-enabled",
+      instanceId: host.providerInstanceId,
+      expectedVersion: Number(
+        host.boot.persistence.readProviderInstance(host.providerInstanceId as never)?.version,
+      ),
+      enabled: false,
+    });
+
+    const refused = fx.service.command(fx.window, {
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-1",
+      revisionId: shown.revisionId,
+      factsDigest: shown.factsDigest,
+    });
+
+    expect(refused).toMatchObject({ status: "refused", reason: "provider-disabled" });
+    expect(host.names(runId)).not.toContain("reauthorized");
+  });
+
+  it("authority-changed offers reauthorize, which approves a new Project version", async () => {
+    const { host, fx, runId } = await realRun();
+    const work = host.engine.host.work;
+    const original = work.startTurn;
+    let moved = false;
+    vi.spyOn(work, "startTurn").mockImplementation(async (command, options) => {
+      if (!moved) {
+        moved = true;
+        await renameProject(host);
+      }
+      return original(command, options);
+    });
+    host.script(runId).agent("triage", { brief: "[fx:revisions] Label the report." });
+    await vi.waitFor(
+      () =>
+        expect(host.engine.store.readRun(runId)?.pause?.payload.reason).toBe("authority-changed"),
+      WAIT,
+    );
+    const paused = host.engine.store.readRun(runId) ?? fail();
+    expect(scriptedWorkflowCommandsAdmitted(paused, "none")).toContain("reauthorize");
+    const before = host.engine.store.projection.approvedSnapshotOf(paused)?.facts;
+    const shown = sheet(fx, runId);
+
+    const outcome = fx.service.command(fx.window, {
+      kind: "reauthorize",
+      runId,
+      commandId: "reauthorize-1",
+      pausedAt: paused.pause?.version ?? 0,
+      revisionId: shown.revisionId,
+      factsDigest: shown.factsDigest,
+    });
+
+    expect(outcome.status).toBe("done");
+    const approved = host.engine.store.projection.approvedSnapshotOf(
+      host.engine.store.readRun(runId) ?? fail(),
+    );
+    expect(approved?.facts).toEqual(shown.current.facts);
+    expect(approved?.facts).not.toEqual(before);
+    await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
+    expect(host.provider.requests).toHaveLength(1);
+  });
+});
+
+function fail(): never {
+  throw new Error("the run is gone");
+}

@@ -18,8 +18,10 @@ engine through `StartOctantServerOptions.scriptedWorkflows`, and no production
 host passes it yet: only the real-runtime tests do. The definitions service
 (discovery, review, validate, Enable and Disable, see
 [Definitions and Enable](#definitions-and-enable)) is built and tested. The
-workflow service that calls it, the routes, the page and its Settings switch are
-not built yet, so no one can start a run. This document owns the engine and grows as those parts land. A rule marked
+workflow service (`scriptedWorkflowService.ts`, see
+[Authority](#authority)) is built and tested, with the reads that back the routes.
+The routes, the page and its Settings switch are not built yet, so no one can
+start a run. This document owns the engine and grows as those parts land. A rule marked
 "not built yet" is the design for that part.
 
 ## Principles
@@ -674,8 +676,17 @@ the state lifts.
   with no pause admit Cancel only. An ended run admits nothing.
 - **Reauthorize** reviews the run's own revision against today's facts and
   journals the snapshot it approved, the principal and a new epoch for that run.
-  Its level and any pause underneath stay. Binding the facts the sheet showed
-  (`facts-changed`) is the command route's job and is not built yet.
+  Its level and any pause underneath stay. The command carries the run's
+  revision id and the `factsDigest` the sheet showed. The driver's approval port
+  reads the authority facts again in the synchronous section that journals and
+  refuses `facts-changed` (with the facts now) when their digest differs. It
+  refuses only a fact that cannot hold for any approval: `project-inactive`,
+  `provider-disabled`, `model-unavailable`, `provider-refuses-unattended` or
+  `unsupported-platform`, and it checks these first, so a stale digest does not
+  hide them. A fact that changed but holds, such as a new Project version, is
+  approved by this act, and the approving person becomes the run's principal.
+  The snapshot journaled is exactly the facts read at commit, which a restart
+  rebuilds from `reauthorized`. A disabled definition's run can be reauthorized.
 - **Commands on a paused run.** Retry, Continue, Continue at reset, Reauthorize
   (for `authority-changed`) and Run again each carry a `commandId` and `pausedAt`,
   the version of the `paused` event they answer. Cancel carries a `commandId` and
@@ -804,6 +815,79 @@ workflow's name is its file's name (`<name>.ts`).
   generation rule after an erasure.
 - **Disable** journals `definition-disabled` with a receipt and raises the epoch.
   It is allowed while Workflows is off and refuses `erasing` under a barrier.
+
+## Authority
+
+`ScriptedWorkflowService` enforces the authority table; the routes and the
+`octant_workflows` tool call only it. Two kinds of caller reach it and share
+nothing.
+
+| Operation                                                  | Host's person | Agent (window or Full-paired device scope)                                                                                               | Any other principal, and a turn the host runs as itself |
+| ---------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Read definitions and runs                                  | Yes           | Its own Project                                                                                                                          | Refused                                                 |
+| Validate a file                                            | Yes           | Any file in its own Project, also in Plan                                                                                                | Refused                                                 |
+| Enable, Disable                                            | Yes           | Refused                                                                                                                                  | Refused                                                 |
+| Start                                                      | Yes           | Enabled workflows of its own Project at or below the thread's live level, with a `key`; not in Plan; asks under Strict below Full access | Refused                                                 |
+| Retry, Continue, Continue at reset, Reauthorize, Run again | Yes           | Refused                                                                                                                                  | Refused                                                 |
+| Cancel                                                     | Yes           | Runs its thread owns; not in Plan; no ask                                                                                                | Refused                                                 |
+| Signal a wait                                              | Not built yet | Not built yet (the seam is `agentWriteGate`)                                                                                             | Refused                                                 |
+
+- **The host's person** is exactly `principalActsAsHostPerson`: a window whose
+  workspace holds the Project, a device the person paired at Full, or an owner
+  device the host honors as its person. Devices paired at Approve and steer or
+  Read only, other hub-introduced devices and agent grant sessions are refused
+  every row (`not-the-person`); a window that does not hold the Project is
+  `not-held`.
+- **Live admission.** Immediately before each journal append of a person's
+  command, with nothing awaited between, the service reads the principal again
+  from the device records (registration current, and an owner device or paired
+  at Full). A device narrowed during a slow Enable is refused there
+  (`unauthorized` for Enable and Disable, `not-the-person` for the rest).
+- **The agent caller** is `{ threadId, projectId, liveLevel(), inPlan(),
+fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
+  read when needed. A start refuses `thread-gone`, `not-held`,
+  `from-workflow-step`, `plan-mode`, `level-exceeds-thread` (the enabled
+  revision's level above the thread's live level) and the start outcomes below.
+  Under Strict below Full access it asks through the turn's own confirmation
+  (`confirmation-declined`, or `confirmation-unavailable` when none can be
+  made). After the answer it re-checks Plan, the thread's existence and that it
+  is not a step thread, the level comparison, the Project's authority, and that
+  the revision is still the current, enabled one (`revision-changed`). A
+  cancel is `cause: agent` with `by: { kind: "agent" }` under the system actor,
+  writes no receipt, and refuses a run another thread owns (`not-owned`).
+- **Step threads.** A thread that a run which has not ended created or
+  continued, by its thread links, may read and validate and is refused every
+  write as `from-workflow-step`. When the run ends it is ordinary again.
+- **Start checks the file.** Before each new start the file is read again and
+  its digest compared with the enabled revision's: `changed-since-review`,
+  `file-missing` or `file-unreadable`, with nothing started. A repeat of an
+  earlier start (a known command id, or an agent key whose run exists) answers
+  its first outcome without reading the file or asking again. A start while
+  Workflows is off is `workflows-off`.
+- **Receipts.** The driver and the definitions service write them as in
+  [Receipts](#receipts): a person's command id and an agent's start `key` are at
+  most 128 bytes, a refused command leaves none, and the service checks the
+  principal again before a repeat answers. A person's start is journaled under
+  the person's actor; an agent's under the system actor with `by`.
+- **Reads.** Definitions are 50 to a page by name, the union of the files on
+  disk and the definitions the journal knows for the Project, each with its file
+  status (`present` with digest, `missing`, `unreadable`, `link`, `too-large`),
+  whether it is enabled and its current revision, so a definition whose file is
+  gone stays listed and can be disabled; runs are newest first,
+  `limit` at most 100, filtered by workflow and status; one run answers with a
+  page of 50 step summaries, its open waits (none yet) and the log lines
+  within a 256 KiB share; one step answers whole. Cursors are opaque and name
+  the last item seen; one that names nothing is `bad-cursor`. A page stops
+  before its encoded size would pass the 2 MiB answer bound, and an item that
+  cannot fit by itself is named as `item-too-large` with a cursor that goes on
+  after it. The run's own revision answer holds its source, declaration and
+  approved snapshot, the current revision beside it and the facts now with the
+  `factsDigest` a Reauthorize carries; only the person reads it.
+- **Run answer budgets.** One run answer sets aside 64 KiB for its header, waits
+  and envelope and 256 KiB for log lines; the step page gets the rest of the
+  2 MiB route bound. Transport integrity: one run answer fits the route bound
+  with room for its header. A start is refused `workflows-off` while the switch
+  is off.
 
 ## Redaction
 

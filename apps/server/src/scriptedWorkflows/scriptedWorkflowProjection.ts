@@ -285,6 +285,14 @@ export class ScriptedWorkflowProjection implements Projection {
     return this.#definitionIdByName.get(`${projectId}:${name}`);
   }
 
+  /** The names a Project has definitions under, whether or not their files still exist. */
+  definitionNamesOf(projectId: string): ReadonlyArray<string> {
+    const prefix = `${projectId}:`;
+    return [...this.#definitionIdByName.keys()]
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length));
+  }
+
   /** The revision the Enable that left the definition at `version` made. */
   revisionIdByVersion(definitionId: string, version: number): string | undefined {
     return this.#revisionIdByVersion.get(`${definitionId}:${version}`);

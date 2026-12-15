@@ -941,7 +941,7 @@ describe("scripted workflow run driver", () => {
     expect(h.host.activations.current(unclaimed)).toBeUndefined();
 
     // Every answer to the pause is refused; only Cancel is admitted.
-    for (const kind of ["continue", "retry", "run-again", "reauthorize"] as const) {
+    for (const kind of ["continue", "retry", "run-again"] as const) {
       expect(
         h.driver.command({
           kind,
@@ -952,6 +952,17 @@ describe("scripted workflow run driver", () => {
         }),
       ).toEqual({ status: "refused", reason: "not-admitted" });
     }
+    expect(
+      h.driver.command({
+        kind: "reauthorize",
+        runId: paused,
+        commandId: "reauthorize-1",
+        principal: PERSON,
+        pausedAt: pauseVersion(h, paused),
+        revisionId: String(h.run(paused).started.revisionId),
+        factsDigest: DIGEST,
+      }),
+    ).toEqual({ status: "refused", reason: "not-admitted" });
     expect(h.receiver.sends).toHaveLength(sends);
 
     for (const [runId, commandId] of [

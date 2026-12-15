@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { scriptedWorkflowCommandsAdmitted } from "@octant/domain/scripted-workflow-policy";
-import { ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import { DIGEST, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 
 /*
  * What a run takes while Workflows is switched off: Cancel and the commands
@@ -77,6 +77,8 @@ describe("a run while Workflows is off", () => {
         runId: disabled.runId,
         commandId: "reauthorize-1",
         principal: PERSON,
+        revisionId: String(h.run(disabled.runId).started.revisionId),
+        factsDigest: DIGEST,
       }).status,
     ).toBe("done");
     expect(h.names(disabled.runId)).toContain("reauthorized");
@@ -105,6 +107,8 @@ describe("a run while Workflows is off", () => {
       commandId: "reauthorize-1",
       principal: PERSON,
       pausedAt: paused.pause?.version ?? -1,
+      revisionId: String(paused.started.revisionId),
+      factsDigest: DIGEST,
     });
     expect(outcome.status).toBe("done");
     await h.settle(runId);
