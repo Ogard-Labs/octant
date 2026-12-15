@@ -58,6 +58,8 @@ public struct WidgetRowV1: Codable, Equatable, Hashable {
   public var deepLinkURL: URL? {
     URL(string: "octant://hosts/\(hostId)/threads/\(mode)/\(threadId)")
   }
+
+  var visibleProject: String? { title == nil ? nil : projectName }
 }
 
 public struct WidgetHostSnapshotV1: Codable, Equatable, Hashable {
@@ -90,17 +92,30 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
   public let hosts: [WidgetHostSnapshotV1]
   public let updatedAt: String
   public let staleAt: String
+  public let arrangement: String?
 
   public init(
     version: Int = 1,
     hosts: [WidgetHostSnapshotV1],
     updatedAt: String,
-    staleAt: String
+    staleAt: String,
+    arrangement: String? = nil
   ) {
     self.version = version
     self.hosts = hosts
     self.updatedAt = updatedAt
     self.staleAt = staleAt
+    self.arrangement = arrangement
+  }
+
+  var orderedRows: [(row: WidgetRowV1, staleAt: String)] {
+    hosts.flatMap { host in host.rows.map { (row: $0, staleAt: host.staleAt) } }
+      .sorted { WidgetSnapshotStore.precedes($0.row, $1.row, arrangement: arrangement) }
+  }
+
+  func staleDeadlines(after now: Date) -> [Date] {
+    let deadlines = hosts.compactMap { WidgetSnapshotStore.parseISO($0.staleAt) }
+    return Set(deadlines.filter { $0 > now }).sorted()
   }
 }
 
@@ -117,6 +132,23 @@ public enum WidgetSnapshotStore {
     "working": 3,
     "done": 4,
   ]
+
+  // A checked alert can change which five rows fit on a computer. Use the
+  // same order before that cut as when combining all the computers.
+  fileprivate static func precedes(
+    _ left: WidgetRowV1, _ right: WidgetRowV1, arrangement: String?
+  ) -> Bool {
+    let lp = statusPriority[left.status] ?? 99
+    let rp = statusPriority[right.status] ?? 99
+    if min(lp, rp) < 3 || (arrangement != "activity" && arrangement != "projects") {
+      if lp != rp { return lp < rp }
+    } else if arrangement == "projects" {
+      let order = (left.visibleProject ?? left.computerName)
+        .localizedCaseInsensitiveCompare(right.visibleProject ?? right.computerName)
+      if order != .orderedSame { return order == .orderedAscending }
+    }
+    return left.updatedAt > right.updatedAt
+  }
 
   public static func appGroupContainerURL() -> URL? {
     guard let group = Bundle.main.object(forInfoDictionaryKey: suiteInfoKey) as? String,
@@ -187,7 +219,8 @@ public enum WidgetSnapshotStore {
       version: 1,
       hosts: remaining,
       updatedAt: isoNow,
-      staleAt: isoStale
+      staleAt: isoStale,
+      arrangement: current.arrangement
     )
     return save(updated, toContainer: containerURL)
   }
@@ -238,12 +271,7 @@ public enum WidgetSnapshotStore {
 
     var hostRows = (existingHost?.rows ?? []).filter { $0.threadId != threadId }
     hostRows.append(newRow)
-    hostRows.sort { left, right in
-      let lp = statusPriority[left.status] ?? 99
-      let rp = statusPriority[right.status] ?? 99
-      if lp != rp { return lp < rp }
-      return left.updatedAt > right.updatedAt
-    }
+    hostRows.sort { precedes($0, $1, arrangement: current?.arrangement) }
     if hostRows.count > maxRowsPerHost {
       hostRows = Array(hostRows.prefix(maxRowsPerHost))
     }
@@ -264,7 +292,8 @@ public enum WidgetSnapshotStore {
       version: 1,
       hosts: hosts,
       updatedAt: isoNow,
-      staleAt: isoStale
+      staleAt: isoStale,
+      arrangement: current?.arrangement
     )
     return save(snapshot, toContainer: containerURL)
   }

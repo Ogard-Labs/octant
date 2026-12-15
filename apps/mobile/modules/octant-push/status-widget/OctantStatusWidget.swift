@@ -1,5 +1,5 @@
 // WidgetKit extension providing:
-// 1. Agent Activity widget (Home Screen small & medium, Lock Screen rectangular)
+// 1. Agent Activity widget (Home Screen small, medium & large, Lock Screen rectangular)
 //    reading checked snapshots from App Group `Library/Caches/` (backup-excluded).
 // 2. Agent Activity Live Activity (Lock Screen banner + Dynamic Island compact,
 //    minimal, and expanded views), one activity per computer.
@@ -37,52 +37,43 @@ private struct AgentActivityTimelineProvider: TimelineProvider {
     let snapshot = WidgetSnapshotStore.load()
     var entries: [AgentActivityEntry] = [AgentActivityEntry(date: now, snapshot: snapshot)]
 
-    // Schedule an explicit transition entry at the earliest stale deadline so
-    // unfinished rows automatically switch to "Out of date" at 10 minutes.
-    if let snapshot {
-      let deadlines = ([snapshot.staleAt] + snapshot.hosts.map { $0.staleAt })
-        .compactMap { WidgetSnapshotStore.parseISO($0) }
-        .filter { $0 > now }
-      if let earliestStale = deadlines.min() {
-        entries.append(AgentActivityEntry(date: earliestStale, snapshot: snapshot))
-      }
+    // An alert can refresh one computer without moving the others' deadlines.
+    for date in snapshot?.staleDeadlines(after: now) ?? [] {
+      entries.append(AgentActivityEntry(date: date, snapshot: snapshot))
     }
     completion(Timeline(entries: entries, policy: .never))
   }
 }
 
-private func flattenedRows(from snapshot: WidgetSnapshotV1?) -> [(row: WidgetRowV1, staleAt: String)] {
-  guard let snapshot else { return [] }
-  let priority: [String: Int] = [
-    "approval-needed": 0,
-    "needs-input": 1,
-    "failed": 2,
-    "working": 3,
-    "done": 4,
-  ]
-  return snapshot.hosts
-    .flatMap { host in host.rows.map { (row: $0, staleAt: host.staleAt) } }
-    .sorted { left, right in
-      let lp = priority[left.row.status] ?? 99
-      let rp = priority[right.row.status] ?? 99
-      if lp != rp { return lp < rp }
-      return left.row.updatedAt > right.row.updatedAt
-    }
-}
-
-private func aggregateCounts(from snapshot: WidgetSnapshotV1?) -> WidgetCountsV1 {
-  guard let snapshot else { return WidgetCountsV1(needsYou: 0, failed: 0, working: 0, done: 0) }
+private struct WidgetSummary {
   var needsYou = 0
   var failed = 0
   var working = 0
   var done = 0
-  for host in snapshot.hosts {
-    needsYou += host.counts.needsYou
-    failed += host.counts.failed
-    working += host.counts.working
-    done += host.counts.done
+  var outOfDate = 0
+
+  init(_ entry: AgentActivityEntry) {
+    for host in entry.snapshot?.hosts ?? [] {
+      if let deadline = WidgetSnapshotStore.parseISO(host.staleAt), entry.date < deadline {
+        needsYou += host.counts.needsYou
+        working += host.counts.working
+      } else {
+        outOfDate += host.counts.needsYou + host.counts.working
+      }
+      failed += host.counts.failed
+      done += host.counts.done
+    }
   }
-  return WidgetCountsV1(needsYou: needsYou, failed: failed, working: working, done: done)
+
+  func text(limit: Int = .max) -> String {
+    var parts: [String] = []
+    if needsYou > 0 { parts.append("\(needsYou) waiting") }
+    if failed > 0 { parts.append("\(failed) failed") }
+    if working > 0 { parts.append("\(working) working") }
+    if outOfDate > 0 { parts.append("\(outOfDate) out of date") }
+    if done > 0 { parts.append("\(done) done") }
+    return parts.isEmpty ? "All caught up" : parts.prefix(limit).joined(separator: " · ")
+  }
 }
 
 private func statusSymbol(for status: String, outOfDate: Bool) -> String {
@@ -110,12 +101,14 @@ private extension View {
 
 private struct AgentActivityWidgetView: View {
   @Environment(\.widgetFamily) private var family
+  @Environment(\.dynamicTypeSize) private var textSize
   let entry: AgentActivityEntry
 
   var body: some View {
-    let rows = flattenedRows(from: entry.snapshot)
-    let counts = aggregateCounts(from: entry.snapshot)
-    let topURL = rows.first?.row.deepLinkURL ?? URL(string: "octant://inbox")
+    let rows = entry.snapshot?.orderedRows ?? []
+    let counts = WidgetSummary(entry)
+    let singleLink = family == .systemSmall || family == .accessoryRectangular
+    let topURL = singleLink ? rows.first?.row.deepLinkURL : nil
 
     Group {
       switch family {
@@ -124,17 +117,17 @@ private struct AgentActivityWidgetView: View {
       case .systemSmall:
         smallView(rows: rows, counts: counts)
       default:
-        mediumView(rows: rows, counts: counts)
+        threadList(rows: rows, counts: counts)
       }
     }
-    .widgetURL(topURL)
+    .widgetURL(topURL ?? URL(string: "octant://inbox"))
     .octantWidgetContainerBackground()
   }
 
   @ViewBuilder
   private func lockScreenRectangularView(
     rows: [(row: WidgetRowV1, staleAt: String)],
-    counts: WidgetCountsV1
+    counts: WidgetSummary
   ) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text("Octant")
@@ -153,7 +146,7 @@ private struct AgentActivityWidgetView: View {
           .foregroundStyle(.secondary)
           .lineLimit(1)
       } else {
-        Text(countsSummary(counts))
+        Text(counts.text())
           .font(.caption2)
           .foregroundStyle(.secondary)
           .lineLimit(2)
@@ -165,7 +158,7 @@ private struct AgentActivityWidgetView: View {
   @ViewBuilder
   private func smallView(
     rows: [(row: WidgetRowV1, staleAt: String)],
-    counts: WidgetCountsV1
+    counts: WidgetSummary
   ) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
@@ -215,19 +208,42 @@ private struct AgentActivityWidgetView: View {
     }
   }
 
+  private var rowLimit: Int {
+    if textSize >= .accessibility3 { return family == .systemLarge ? 2 : 1 }
+    if textSize.isAccessibilitySize { return family == .systemLarge ? 3 : 1 }
+    if textSize >= .xxLarge { return family == .systemLarge ? 5 : 2 }
+    return family == .systemLarge ? 6 : 3
+  }
+
   @ViewBuilder
-  private func mediumView(
+  private func threadList(
     rows: [(row: WidgetRowV1, staleAt: String)],
-    counts: WidgetCountsV1
+    counts: WidgetSummary
   ) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack {
-        Text("Agent Activity")
-          .font(.caption.weight(.semibold))
-        Spacer()
-        Text(countsSummary(counts))
-          .font(.caption2)
+    let large = family == .systemLarge
+    VStack(alignment: .leading, spacing: 0) {
+      if large || textSize < .accessibility3 {
+        HStack {
+          switch entry.snapshot?.arrangement {
+          case "projects": Label("Projects", systemImage: "folder")
+          case "activity": Label("Activity", systemImage: "clock")
+          default: Label("Status", systemImage: "list.bullet")
+          }
+          Spacer(minLength: 4)
+          ViewThatFits(in: .horizontal) {
+            Text(counts.text())
+            Text(counts.text(limit: 2))
+            Text(counts.text(limit: 1))
+            Text("")
+          }
+          .font(large ? .caption : .caption2)
           .foregroundStyle(.secondary)
+          .accessibilityLabel(counts.text())
+          .layoutPriority(-1)
+        }
+        .font(large ? .headline : .subheadline.weight(.semibold))
+        .lineLimit(1)
+        .padding(.bottom, large ? 8 : 4)
       }
       if rows.isEmpty {
         Spacer()
@@ -236,32 +252,15 @@ private struct AgentActivityWidgetView: View {
           .foregroundStyle(.secondary)
         Spacer()
       } else {
-        ForEach(Array(rows.prefix(4).enumerated()), id: \.offset) { _, item in
-          let outOfDate = WidgetSnapshotStore.isRowOutOfDate(
-            status: item.row.status,
-            staleAt: item.staleAt,
-            now: entry.date
-          )
-          let label = WidgetSnapshotStore.statusLabel(
-            for: item.row.status,
-            staleAt: item.staleAt,
-            now: entry.date
-          )
-          HStack(spacing: 6) {
-            Image(systemName: statusSymbol(for: item.row.status, outOfDate: outOfDate))
-              .font(.caption2)
-              .foregroundStyle(outOfDate ? .orange : .secondary)
-            Text(item.row.title ?? label)
-              .font(.caption.weight(.medium))
-              .lineLimit(1)
-            Spacer()
-            Text(item.row.projectName ?? item.row.computerName)
-              .font(.caption2)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-            Text(label)
-              .font(.caption2)
-              .foregroundStyle(outOfDate ? .orange : .secondary)
+        ForEach(Array(rows.prefix(rowLimit).enumerated()), id: \.offset) { index, item in
+          if large && index > 0 { Divider() }
+          if let url = item.row.deepLinkURL {
+            Link(destination: url) {
+              threadRow(item.row, staleAt: item.staleAt, large: large)
+            }
+            .buttonStyle(.plain)
+          } else {
+            threadRow(item.row, staleAt: item.staleAt, large: large)
           }
         }
         Spacer(minLength: 0)
@@ -269,13 +268,57 @@ private struct AgentActivityWidgetView: View {
     }
   }
 
-  private func countsSummary(_ counts: WidgetCountsV1) -> String {
-    var parts: [String] = []
-    if counts.needsYou > 0 { parts.append("\(counts.needsYou) needs you") }
-    if counts.failed > 0 { parts.append("\(counts.failed) failed") }
-    if counts.working > 0 { parts.append("\(counts.working) working") }
-    if counts.done > 0 { parts.append("\(counts.done) done") }
-    return parts.isEmpty ? "All caught up" : parts.joined(separator: " · ")
+  private func threadRow(_ row: WidgetRowV1, staleAt: String, large: Bool) -> some View {
+    let stale = WidgetSnapshotStore.isRowOutOfDate(
+      status: row.status, staleAt: staleAt, now: entry.date
+    )
+    let label = WidgetSnapshotStore.statusLabel(for: row.status, staleAt: staleAt, now: entry.date)
+    let hint = row.visibleProject.map { "\($0) · \(row.computerName)" } ?? row.computerName
+    let glyph = threadGlyph(row.status, stale: stale)
+    let stacked = textSize.isAccessibilitySize
+    let status = Text(label)
+      .font(large ? .caption.weight(.medium) : .caption2.weight(.medium))
+      .foregroundStyle(.secondary)
+      .minimumScaleFactor(0.7)
+    return HStack(spacing: 8) {
+      Image(systemName: glyph.symbol)
+        .font(large ? .body : .subheadline)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .foregroundStyle(glyph.color)
+        .frame(width: stacked ? nil : (large ? 20 : 16))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(row.title ?? row.computerName)
+          .font(large ? .subheadline.weight(.medium) : .caption.weight(.medium))
+          .foregroundStyle(.primary)
+        if stacked {
+          status
+        } else if row.title != nil {
+          Text(hint)
+            .font(large ? .caption : .caption2)
+            .foregroundStyle(.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+      if !stacked { status.layoutPriority(1) }
+    }
+    .lineLimit(1)
+    .frame(maxWidth: .infinity, maxHeight: stacked ? .infinity : (large ? 56 : 44))
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel([row.title, hint, label].compactMap { $0 }.joined(separator: ", "))
+  }
+
+  private func threadGlyph(_ status: String, stale: Bool) -> (symbol: String, color: Color) {
+    if stale { return ("clock.badge.exclamationmark", .secondary) }
+    switch status {
+    case "approval-needed": return ("hand.raised.fill", .orange)
+    case "needs-input": return ("questionmark.circle.fill", .orange)
+    case "failed": return ("xmark.circle.fill", .red)
+    case "working": return ("circle.dotted", .blue)
+    case "done": return ("checkmark.circle.fill", .green)
+    default: return ("circle.fill", .secondary)
+    }
   }
 }
 
@@ -288,7 +331,7 @@ struct AgentActivityWidget: Widget {
     }
     .configurationDisplayName("Agent Activity")
     .description("See which agents are working, waiting for you, or finished.")
-    .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
   }
 }
 
