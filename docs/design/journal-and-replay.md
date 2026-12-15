@@ -359,35 +359,56 @@ flowchart LR
   views, `thread-search` and `code-transcript-search`, declare `batched` and
   apply just after the append commits instead of inside it. Only a derived
   view without in-memory state may be batched, and no inline projection may
-  depend on one. The `Journal` keeps the decoded committed events they
-  apply (a rolled-back unit queues nothing) and applies them in one
-  transaction on the host connection: each live view in its own savepoint,
-  then their checkpoints move to the last committed sequence. While events
-  wait, an append leaves the batched views' checkpoints where they are. When
-  the queue no longer matches the journal (its 10,000-event cap, or events
-  an outer transaction rolled back), the flush reads from the views'
-  checkpoints, as catch-up does. A flush runs 100 ms after the first pending
+  depend on one. The `Journal` keeps the decoded committed events they apply
+  (a rolled-back unit queues nothing) and applies them on the host connection
+  in chunks of at most 32 events, one transaction each: each live view in its
+  own savepoint, then their checkpoints move to the chunk's end. A loaded run
+  measured 30–55 ms for about 56 bursts applied one at a time, so 32 keeps a
+  chunk near 8 ms of apply work. The timer and an overdue flush apply one
+  chunk and let the event loop turn (`setImmediate`) before the next; a reader
+  applies every chunk back to back before it reads. While events wait, an
+  append leaves the batched views' checkpoints where they are. The flush
+  confirms each queued event in the journal by sequence and event id, since a
+  rolled-back transaction gives its sequence back to the next event. When the
+  queue no longer matches the journal (its 10,000-event cap, or events an
+  outer transaction rolled back), the flush reads from the views' checkpoints
+  instead, in the same chunks and only rows of the aggregate types the batched
+  views apply. A flush inside an open transaction applies what that
+  transaction sees, its own appends included, and keeps the queue until a
+  flush outside it commits, so an outer rollback loses nothing; the timer and
+  an overdue flush wait for such a transaction to end. Within one chunk,
+  consecutive Code reply bursts are written with one statement per table
+  instead of one per burst (maintainer decision, 2026-12-16): the Code
+  transcript's part rows and its turn row, and the search index's reply
+  pieces, with the reads they need made once per run. The rows are the ones
+  one-burst-at-a-time writes leave, keyed by each burst's sequence, with the
+  same lead-in and the same cut at 256 pieces; rebuild and catch-up still
+  apply one event at a time. A flush runs 100 ms after the first pending
   event, right after any commit that finds the oldest pending event 200 ms
   old, on the tick after a turn ends in any mode, before every read of a
-  batched table (thread and Code search, Code project reports, a hub
-  visitor's Code read), before a purge, a fresh status and a verified backup,
-  and before the store closes. The read fence is what bounds lag at 250 ms:
-  no read answers from derived state older than the journal it has seen, and
-  an event-loop stall that delays the timer delays every read with it. A view
-  that throws in a flush is quarantined and held as an inline derived view
-  is, keeping its checkpoint, and the others commit. A storage failure rolls
-  the flush back, keeps the queue and retries after 100 ms, 0.5 s, 2 s, 10 s,
-  then every 30 s; a read whose flush fails refuses instead of returning
-  stale rows. A view whose flush keeps failing (five attempts over at least
-  60 s) is held, so the other views carry on and its readers get what it
-  has. A crash before a flush leaves both a view's rows and its checkpoint
-  at the last flush, and startup catch-up applies the rest. Rationale: the
-  full-text index flush put 4–8 ms in `RELEASE` on about 13% of streamed
-  appends (a 5.2–8.5 ms transaction-body p95), and nothing decides from
-  search. Batching all five derived views was rejected: every list read and
-  the diagnostics export's read of its own receipt would then need a flush,
-  for views not measured as slow. Indexing a reply only once its turn
-  settles was rejected because a search must find text right after a burst.
+  batched table (thread and Code search, Code project reports, a hub visitor's
+  Code read), before a purge, a fresh status and a verified backup, and before
+  the store closes. A status, host diagnostics and a backup go ahead when that
+  flush fails: the status shows the lag as `pendingDerivedViews`, and the next
+  start's catch-up applies a backup's. The read fence is what bounds lag at
+  250 ms: no read answers from derived state older than the journal it has
+  seen, and an event-loop stall that delays the timer delays every read with
+  it. A view that throws in a flush is quarantined and held as an inline
+  derived view is, keeping its checkpoint, and the others commit. Any other
+  failure rolls the chunk back, keeps the queue and retries after 100 ms,
+  0.5 s, 2 s, 10 s, then every 30 s; a read whose flush fails refuses instead of
+  returning stale rows. A view whose own apply keeps failing on storage (five
+  attempts over at least 60 s) is held, so the other views carry on and its
+  readers get what it has; lock contention (`SQLITE_BUSY`, `SQLITE_LOCKED`) is
+  retried but never counts toward that hold. A crash before a flush leaves
+  both a view's rows and its checkpoint at the last flush, and startup
+  catch-up applies the rest. Rationale: the full-text index flush put 4–8 ms
+  in `RELEASE` on about 13% of streamed appends (a 5.2–8.5 ms transaction-body
+  p95), and nothing decides from search. Batching all five derived views was
+  rejected: every list read and the diagnostics export's read of its own
+  receipt would then need a flush, for views not measured as slow. Indexing a
+  reply only once its turn settles was rejected because a search must find
+  text right after a burst.
 - **Startup hydration reads a store's own rows.** Every in-memory store and
   projection rebuilds at start from its own aggregate types, read in journal
   order through the (type, sequence) index, so no store reads, decodes, or
@@ -521,7 +542,9 @@ flowchart LR
   (its main file, not the write-ahead log),
   and each host latency measurement's count, p50, p95 and maximum over the
   minute, plus the process start, which marks restarts, and how far the
-  batched derived views lag: pending events, the oldest one's age, failed
+  batched derived views lag: pending events (past the queue's cap, the
+  journal sequences since the oldest live batched checkpoint), the oldest
+  one's age, failed
   flushes in a row, and the last flush's time (an hour keeps the worst and
   the newest). Samples are numbers
   only: no route, SQL, thread, or Project. They live in `host-health.sqlite3`
