@@ -307,6 +307,52 @@ function everythingSent(clients: ReadonlyArray<object>): string {
 }
 
 describe("New thread's drafts", () => {
+  it("saves from the welcome composer and finds a draft by words beyond the preview without sending", async () => {
+    const user = userEvent.setup();
+    const chatApi = chats();
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New chat");
+    await user.click(await screen.findByRole("textbox", { name: "First message" }));
+    await user.keyboard("{Escape}");
+    const welcome = within(await screen.findByRole("region", { name: "Chat welcome" }));
+    const prompt = welcome.getByRole("textbox", { name: "First message" });
+    const text = "Plan the launch. ".repeat(9) + "Book Oslo";
+    await user.click(prompt);
+    await user.paste(text);
+    await user.click(await welcome.findByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(prompt).toHaveValue(""));
+    await user.type(prompt, "Another plan");
+    await user.click(welcome.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(prompt).toHaveValue(""));
+    await user.click(welcome.getByRole("button", { name: "Saved drafts" }));
+    const list = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
+    const search = list.getByRole("searchbox", { name: "Search drafts" });
+    await user.type(search, "OSLO");
+    expect(list.getAllByRole("button", { name: "Restore" })).toHaveLength(1);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(prompt).toHaveValue(text));
+    expect([...disk.saved.values()].map((entry) => entry.draft.text)).toEqual(["Another plan"]);
+    await user.click(welcome.getByRole("button", { name: "Saved drafts" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
+    await user.click(picker.getByRole("button", { name: "Remove saved draft Another plan" }));
+    const confirm = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await user.click(await picker.findByRole("button", { name: "Add to draft" }));
+    await waitFor(() => expect(prompt).toHaveValue(text + "\n\nAnother plan"));
+    expect(disk.saved.size).toBe(0);
+    expect(everythingSent([chatApi])).not.toContain("Book Oslo");
+  });
+
   it("keeps a draft and lists it until it is sent", async () => {
     const user = userEvent.setup();
     const shell = client(chatShellBootstrap());
@@ -531,6 +577,38 @@ describe("New thread's drafts", () => {
     expect(composer).toHaveValue("Tidy the README");
   });
 
+  it("keeps the Project from the start screen when starting a second draft from the sidebar", async () => {
+    const user = userEvent.setup();
+    const home = codeHomeShellBootstrap();
+    const context = home.workspace.contextByMode;
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({
+          ...home,
+          workspace: {
+            ...home.workspace,
+            contextByMode: { ...context, code: { ...context.code, projectId } },
+          },
+        })}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    await user.type(composer, "Check the menu");
+    expect(
+      await screen.findByRole("button", { name: "Draft: Check the menu, in Octant" }),
+    ).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "New draft" }));
+    await waitFor(() => expect([...disk.saved.values()][0]?.source.projectId).toBe(projectId));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
+  });
+
   it("keeps the draft on Save draft and opens a new one in the same Project", async () => {
     const user = userEvent.setup();
     render(
@@ -559,10 +637,26 @@ describe("New thread's drafts", () => {
       }),
     ).toBeVisible();
 
+    // Starting fresh from the sidebar keeps the current words in their Project.
+    await user.type(composer, "Review the parser");
+    const group = within(screen.getByRole("region", { name: "Drafts" }));
+    await user.click(group.getByRole("button", { name: "New draft" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(""),
+    );
+    const next = screen.getByRole("textbox", { name: "First message" });
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    expect(
+      await group.findByRole("button", { name: "Draft: Review the parser, in Octant" }),
+    ).toBeVisible();
+    await user.click(group.getByRole("button", { name: "Collapse drafts" }));
+    expect(group.queryByRole("button", { name: /Draft: Review/ })).toBeNull();
+    await user.click(group.getByRole("button", { name: "Expand drafts" }));
+
     // Mod+S in the new draft's composer keeps that one too.
-    await user.type(composer, "Tidy the README");
+    await user.type(next, "Tidy the README");
     await user.keyboard("{Control>}s{/Control}");
-    await waitFor(() => expect(composer).toHaveValue(""));
+    await waitFor(() => expect(next).toHaveValue(""));
     const drafts = within(screen.getByRole("region", { name: "Drafts" }));
     expect(
       await drafts.findByRole("button", { name: "Draft: Tidy the README, in Octant" }),

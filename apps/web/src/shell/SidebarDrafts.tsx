@@ -7,10 +7,21 @@ import {
 } from "../composer/composerStashStore";
 import { isNewThreadDraftSource } from "../composer/newThreadDrafts";
 import { newThreadDraftScope, type NewTaskDrafts } from "../composer/useNewTaskPrompt";
-import { OctantButton } from "../ui/base/OctantButton";
+import { compactRelativeTimeLabel } from "../lib/relativeTime";
+import { useMinuteTick } from "../polling/useMinuteTick";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { Ellipsis, PencilLine, Trash2 } from "../ui/icons";
+import {
+  ChevronDown,
+  ChevronRight,
+  Ellipsis,
+  FileText,
+  Paperclip,
+  PencilLine,
+  Plus,
+  Trash2,
+} from "../ui/icons";
 import "./sidebarDrafts.css";
 
 export interface SidebarDraftsProps {
@@ -24,12 +35,27 @@ export interface SidebarDraftsProps {
   readonly projectName: (projectId: string) => string | undefined;
   /** Shows the open draft again: what New thread does while it holds words. */
   readonly onOpenDraft: () => void;
+  readonly onNewDraft: () => void;
   readonly onOpenSaved: (entry: SavedComposerDraft) => void;
   readonly onDiscardOpen: () => void;
 }
 
+/** Chat welcome can attach files that the new Chat composer cannot take.
+ * Keep those and provider-bound chips in the compatible composer picker. */
+function opensAsNewThread(entry: SavedComposerDraft): boolean {
+  const { source, draft } = entry;
+  return (
+    isNewThreadDraftSource(source) ||
+    (source.mode === "chat" &&
+      source.threadId === null &&
+      source.composerId.startsWith("chat-welcome:") &&
+      draft.files.length === 0 &&
+      draft.context.length === 0)
+  );
+}
+
 /**
- * The drafts kept from New thread in one mode on this computer, newest first,
+ * The drafts available to New thread in one mode on this computer, newest first,
  * read again whenever this window saves or drops one and when it takes focus.
  */
 export function useSavedNewThreadDrafts(
@@ -46,11 +72,7 @@ export function useSavedNewThreadDrafts(
         .list(host)
         .then((all) => {
           if (!live) return;
-          setEntries(
-            all.filter(
-              (entry) => entry.source.mode === mode && isNewThreadDraftSource(entry.source),
-            ),
-          );
+          setEntries(all.filter((entry) => entry.source.mode === mode && opensAsNewThread(entry)));
         })
         .catch(() => undefined);
     };
@@ -96,6 +118,8 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
   );
   const saved = useSavedNewThreadDrafts(props.host, props.mode);
   const [discarding, setDiscarding] = useState<DraftRow>();
+  const [collapsed, setCollapsed] = useState(false);
+  const now = useMinuteTick().getTime();
   const rows: ReadonlyArray<DraftRow> = [
     ...(openText.trim() === "" && openImages === 0
       ? []
@@ -115,12 +139,39 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
   };
   return (
     <section aria-label="Drafts" className="sidebar-drafts">
-      <p aria-hidden="true" className="sidebar-drafts__label">
-        Drafts
-      </p>
-      <ul className="sidebar-drafts__list">
+      <div className="sidebar-drafts__head">
+        <OctantButton
+          type="button"
+          variant="bare"
+          size="sm"
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "Expand drafts" : "Collapse drafts"}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          Drafts <span>{rows.length}</span>
+          {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+        </OctantButton>
+        <OctantIconButton
+          label="New draft"
+          type="button"
+          onClick={() => {
+            setCollapsed(false);
+            props.onNewDraft();
+          }}
+        >
+          <Plus size={16} />
+        </OctantIconButton>
+      </div>
+      <ul className="sidebar-drafts__list" hidden={collapsed}>
         {rows.map((row) => {
           const { title, project } = describe(row);
+          const files = row.kind === "open" ? openImages : row.entry.draft.files.length;
+          const age =
+            row.kind === "open"
+              ? "Editing"
+              : row.entry.savedAt > 0
+                ? compactRelativeTimeLabel(new Date(row.entry.savedAt).toISOString(), now)
+                : "Saved";
           const name = project === undefined ? `Draft: ${title}` : `Draft: ${title}, in ${project}`;
           return (
             <li
@@ -130,7 +181,7 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
             >
               <OctantButton
                 aria-label={name}
-                className="sidebar-item window-no-drag justify-start"
+                className="sidebar-drafts__open"
                 onClick={() =>
                   row.kind === "open" ? props.onOpenDraft() : props.onOpenSaved(row.entry)
                 }
@@ -138,8 +189,23 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
                 type="button"
                 variant="bare"
               >
-                <PencilLine aria-hidden="true" className="icon" size={16} />
-                <span className="sidebar-label">{title}</span>
+                {row.kind === "open" ? (
+                  <PencilLine aria-hidden="true" size={16} />
+                ) : (
+                  <FileText aria-hidden="true" size={16} />
+                )}
+                <span className="sidebar-drafts__text">
+                  <span>{title}</span>
+                  <span className="sidebar-drafts__meta">
+                    {project && <span>{project}</span>}
+                    {files > 0 && (
+                      <span>
+                        <Paperclip size={12} /> {files}
+                      </span>
+                    )}
+                    <span>{age}</span>
+                  </span>
+                </span>
               </OctantButton>
               <span className="sidebar-drafts__menu window-no-drag">
                 <OctantMenu

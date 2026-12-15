@@ -1851,8 +1851,9 @@ and reads are specified in [Start screen](start-screen.md).
   no coordinator designation or worker settings.
 - **Drafts.** A draft with words is kept, on this client only, until it is sent
   or discarded, survives a restart, and is listed in the sidebar's **Drafts**.
-  Save draft (beside Send, or Mod+S in the draft's composer) keeps it and opens
-  a new one; Discard is in a Draft row's menu and the draft's own menu. Nothing
+  **Save draft** beside Send, Mod+S in the draft or **New draft** in the
+  collapsible heading keeps the current draft before starting another.
+  **Discard draft** is in a row's menu and the draft's own menu. Nothing
   reaches the host before Send. See
   [Start screen: New thread](start-screen.md#new-thread).
 - **Links** open a draft the person reviews; a link never sends, and the

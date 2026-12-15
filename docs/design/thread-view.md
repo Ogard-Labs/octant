@@ -1561,8 +1561,9 @@ exact thread and starts on one model.
 
 ### Saved drafts
 
-The desktop and web composer in Chat, Work, and Code offers **Stash draft** and
-**Saved drafts** in its + menu, for both the first message and follow-ups. A
+The desktop and web composer in Chat, Work, and Code offers **Saved drafts**
+in its + menu. The action that sets the current message aside reads **Save
+draft** on start screens and **Stash draft** in a thread. A
 focused composer uses ⌘S or Ctrl+S by default, remappable under Keyboard
 shortcuts in Settings › Keybindings. With content it stashes the draft. When empty it restores the only
 compatible entry or opens the list. Save and restore can include a draft with
@@ -1583,7 +1584,15 @@ composer in a new window, look in **Saved drafts** for a restored first
 message you left in the closed window. The list orders entries by when the
 draft was last saved or revised, including entries recovered from a closed
 window. Both actions are separate from send and the host's message queue. The
-list offers removal of an individual saved draft.
+list asks before removing an individual saved draft.
+
+Search matches the whole message, file names and mode. Each row shows
+a matching preview, mode, age and file count where available. The full
+row offers **Restore**, **Add to draft** when content would be combined,
+or the reason the draft cannot move. From search, Down focuses the first
+available action, Enter takes a single compatible result when it is the
+only match, and Escape clears a query before closing the dialog. A new
+task waits to move an oversized attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well
 as the menu row and ⌘S: the draft is kept, listed in the sidebar's Drafts, and
