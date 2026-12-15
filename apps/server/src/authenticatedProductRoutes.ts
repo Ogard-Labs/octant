@@ -364,11 +364,7 @@ export function classifyProductAction(request: Request): string | undefined {
     }
     return undefined;
   }
-  // The Reply detail default and the threads' own levels: a presentation read,
-  // never a write. Changing either is a settings replacement: a window's on the
-  // shell route, a person-paired device's on the shell settings route, which
-  // has no catalogued action and so stays closed to every other device.
-  if (path === "/api/conversation-inputs")
+  if (path === "/api/conversation-inputs" || path === "/api/thread-next-messages")
     return method === "GET" ? "project.overview.read" : undefined;
   // The queue serves all three modes from one path and names the mode in the
   // command, so admission is at the least of their send actions. The queue
@@ -378,6 +374,10 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "GET" ? "project.overview.read" : undefined;
   if (path === "/api/thread-message-queue/commands")
     return method === "POST" ? "chat.send-turn" : undefined;
+  // The Reply detail default and the threads' own levels: a presentation read,
+  // never a write. Changing either is a settings replacement: a window's on the
+  // shell route, a person-paired device's on the shell settings route, which
+  // has no catalogued action and so stays closed to every other device.
   if (path === "/api/reply-detail") {
     return method === "GET" ? "settings.read-non-secret" : undefined;
   }

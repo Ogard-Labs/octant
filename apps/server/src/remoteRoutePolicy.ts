@@ -1203,6 +1203,15 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     maxResponseBytes: 128 * 1_024,
   },
+  {
+    id: "thread-next-messages",
+    match: { kind: "exact", path: "/api/thread-next-messages" },
+    surface: "authenticated-product",
+    methods: ["GET"],
+    allowQuery: true,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 8 * 1_024,
+  },
   // The message queue: a paired device reads a thread's queue and queues a
   // message on a thread it may already send to. The service rechecks the
   // device's pairing, the thread and the mode on every command and again at

@@ -3,6 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
+import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
+import type { ThreadReadAuthority } from "../threadReadAuthority";
+import { createThreadNextMessagesRoutes } from "./threadNextMessagesRoutes";
 import {
   EventActor,
   NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
@@ -86,6 +91,79 @@ function storeOn(connection: SqliteConnection, uuid = uuidFactory()) {
 }
 
 describe("thread follow-up suggestions", () => {
+  it("gives a paired reader only the open prediction for the thread it can read", async () => {
+    const store = storeOn(openConnection());
+    const reply = {
+      threadId,
+      mode: "chat",
+      suggestedBy: claude,
+      followUps: suggestions(),
+      nextMessage: "Show me the diff",
+      nextMessageAlternatives: ["Run the tests", "Explain the change"],
+    } as const;
+    store.recordReply(reply);
+    const principal = createRemoteDevicePrincipal({
+      hostId: Schema.decodeUnknownSync(StableHostId)("00000000-0000-4000-8000-000000000001"),
+      deviceId: Schema.decodeUnknownSync(DeviceId)("00000000-0000-4000-8000-000000000002"),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)("00000000-0000-4000-8000-000000000003"),
+      credentialGeneration: 1,
+      origin: "https://octant.example",
+      protocolVersion: 1,
+      capabilityDigest: "b".repeat(64),
+      admittedBy: "host-person",
+      accessLevel: "read-only",
+    });
+    const read = vi.spyOn(store, "read");
+    const authorize = vi.fn<ThreadReadAuthority>(async () => ({
+      kind: "readable",
+      projectId: null,
+    }));
+    let chatEnabled = true;
+    const route = createThreadNextMessagesRoutes({
+      store,
+      authorize,
+      settings: () => ({ enabled: true, modes: chatEnabled ? ["chat", "work"] : ["work"] }),
+    });
+    const dispatch = createAuthenticatedProductDispatch({ dispatch: route });
+    const request = (mode = "chat") =>
+      new Request(`${principal.origin}/api/thread-next-messages?mode=${mode}&threadId=${threadId}`);
+    const get = async (mode = "chat") =>
+      (await dispatch({ request: request(mode), principal }))?.json();
+
+    expect((await route(request()))?.status).toBe(401);
+    for (const other of [
+      { ...principal, admittedBy: "hub-roster" as const },
+      { ...principal, origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      expect((await dispatch({ request: request(), principal: other }))?.status).toBe(403);
+    }
+    expect(authorize).not.toHaveBeenCalled();
+    authorize.mockResolvedValueOnce({ kind: "refused" });
+    expect((await dispatch({ request: request(), principal }))?.status).toBe(403);
+    expect(authorize).toHaveBeenCalledWith(principal.deviceId, { mode: "chat", threadId });
+    expect(read).not.toHaveBeenCalled();
+
+    const turnId = reply.followUps.turnId;
+    const empty = { mode: "chat", threadId, prediction: null };
+    expect(await get()).toEqual({
+      mode: "chat",
+      threadId,
+      prediction: { turnId, messages: [reply.nextMessage, ...reply.nextMessageAlternatives] },
+    });
+    expect(await get("work")).toEqual({ ...empty, mode: "work" });
+    chatEnabled = false;
+    expect(await get()).toEqual(empty);
+    chatEnabled = true;
+    store.dismiss(threadId, turnId);
+    expect(await get()).toEqual(empty);
+    store.recordReply({ ...reply, followUps: undefined });
+    store.spendNextMessage(threadId);
+    expect(await get()).toEqual(empty);
+    store.recordReply({ ...reply, followUps: undefined });
+    store.recordReply({ threadId, mode: "chat", suggestedBy: claude, followUps: undefined });
+    expect(await get()).toEqual(empty);
+  });
+
   it("keeps a non-harness thread's suggestions across a restart and retires them when a later reply offers none", () => {
     const connection = openConnection();
     const store = storeOn(connection);

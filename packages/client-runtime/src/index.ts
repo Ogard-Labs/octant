@@ -113,6 +113,7 @@ export * from "./diagnosticsExportClient";
 export * from "./threadExportClient";
 export * from "./expoSecureDeviceKeyStore";
 export * from "./mobileInboxClient";
+export * from "./mobileNextMessagesClient";
 export * from "./mobileProductFetch";
 export * from "./mobileThreadRestClient";
 export * from "./mobileThreadViewsClient";

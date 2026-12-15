@@ -52,6 +52,27 @@ function handler(overrides: Partial<Parameters<typeof createRemoteRouteHandler>[
 }
 
 describe("remote route policy", () => {
+  it("forwards only the next-message read and keeps follow-up cards and lineage local", () => {
+    const threadId = "00000000-0000-4000-8000-000000000001";
+    const path = `/api/thread-next-messages?mode=chat&threadId=${threadId}`;
+    const remote = policy();
+    expect(remote.inspect(request(path))).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+    });
+    expect(classifyProductAction(request(path))).toBe("project.overview.read");
+    expect(classifyProductAction(request(path, { method: "POST" }))).toBeUndefined();
+    for (const denied of [
+      request(path, { method: "POST" }),
+      request("/api/thread-next-messages/lineage"),
+      request("/api/follow-up-suggestions/lineage"),
+      request(`/api/follow-up-suggestions/${threadId}`),
+      request(`/api/follow-up-suggestions/${threadId}/activate`, { method: "POST" }),
+    ]) {
+      expect(remote.inspect(denied).kind).toBe("reject");
+    }
+  });
+
   it("admits paired image-result reads without admitting image job changes or the library controls", () => {
     const remote = createRemoteRoutePolicy({ origin });
     for (const path of [
