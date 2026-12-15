@@ -46,6 +46,7 @@ and the marketplace and plugin registry are no longer extraction candidates.
 | Linear, Azure Resource Manager reads                                                                                                                                                                                       | Bundled Integration plugins with no switch; integration ports and contributed views                                                                                                                                                                                                                                                                                       |
 | Declarative Code tools                                                                                                                                                                                                     | Installed package declarations through the public Code-tool port; credential policy, consent and execution stay host-owned                                                                                                                                                                                                                                                |
 | Pull request reviewers and guide writers                                                                                                                                                                                   | Code-only plugin seams (`pull-request-reviewer`, `pull-request-guide-writer`); host owns Plan read-only turns, head-staleness, findings/guides, spend ceilings, and opt-ins                                                                                                                                                                                               |
+| Forge adapters                                                                                                                                                                                                             | Public `forge-adapter` seam registered through the integration host port; the host routes by forge host and keeps authority, merge rules, the journal, watches and spend; GitHub is a host-private bridge over `gh`                                                                                                                                                       |
 | Canvas, preview viewers, backgrounds, theme presets                                                                                                                                                                        | Core; scoped artifact contracts, registered viewers, and appearance contributions                                                                                                                                                                                                                                                                                         |
 | Home widgets                                                                                                                                                                                                               | Core board; a plugin adds widgets as data-only `home-widget` components, and the reads, the pieces, every control and each read's availability stay host-owned                                                                                                                                                                                                            |
 | Usage, diagnostics, Navigator, automations UI                                                                                                                                                                              | Core; underlying authority stays in the host                                                                                                                                                                                                                                                                                                                              |
@@ -324,6 +325,46 @@ moves or the plugin becomes inactive during a run, the host withholds
 publication and records the outcome as `stale` or `refused`, and when no writer
 plugin is active guide runs are refused (`not-effective`) before billing
 anything.
+
+**Forge adapters** (seam built; GitHub routed through it). A forge plugin
+answers for change requests (pull requests, merge requests) on one forge
+through `@octant/plugin-api/forge`: four reads every adapter has (repository,
+viewer, list, read), and optional methods tied to a closed list of
+capabilities (`change-request.create`, `change-request.edit`,
+`change-request.retarget`, `comment`, `thread.resolve`, `review`,
+`review.request-changes`, `review.line-comments`, `reviewers`, `merge`,
+`merge.auto`, `merge.queue`, `watch`, `ci.logs`, `ci.rerun`,
+`viewer-permissions`). Requests name the forge-neutral repository
+`{ forge, host, path }` and change request `{ number, forgeId? }`; every
+result includes an `unavailable` answer. An integration registers its adapter
+through `IntegrationHostPort.registerForgeAdapter`; `@octant/plugin-host/forges`
+decides which adapters are offered. Each call gets a host port scoped to the
+request's forge host: HTTPS to that host only, at most three redirects on the
+same origin and none to another, an opaque single-call sign-in reference, and
+nothing else (no shell, filesystem, token, other host, journal, thread or
+Project); the port is revoked when the call settles or the plugin stops being
+effective. The server's forge router picks the adapter for each call by its
+host, with the remote-parsing rule that exactly one offered forge must claim
+it, and refuses an undeclared capability or an ineffective plugin before any
+forge call, answering with the method's existing `unavailable` value. An
+unknown host is never sent to GitHub. The host keeps authority, Plan's refusal
+of forge writes, Agents may merge and Agents may comment, the reviewed-head
+and required-checks checks, the journal, watches and their wakes, spend and
+the rerun cap, and the Project-bound repository; it drops an adapter result
+that names another host or repository. When an adapter declares
+`viewer-permissions`, the host hides an action the viewer may not take
+(merge, approve, push to the head) even though the forge supports it. GitHub
+is a host-private bridge over the unchanged `gh` ports: it runs the person's
+`gh`, which no plugin may run, holds every capability GitHub has, including the
+host-only `labels`, `reactions`, `viewed-files`, `merge.fast-forward`,
+`head-push-target` and `issue-closure` that stay out of the public list, is
+present only when `gh` validates, and is not gated by the GitHub plugin
+switch. This replaces the server-internal forge port as the seam forges plug
+into. The interface changes additively only, and a capability value a host
+does not know is ignored, so an adapter built for a newer Octant still works
+with what this host knows. Stored third-party adapters stay host-prohibited
+until an out-of-process worker class exists; only bundled plugins register
+adapters.
 
 Preserve the sequence: establish a provider-neutral port and renderer seam
 before moving a feature behind them, and keep that work separate from unrelated

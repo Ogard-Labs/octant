@@ -581,6 +581,9 @@ plugins and connectors use the standard extension install/trust/enable flow.
 Public plugin seams enforce trust and activation. The extraction table records
 which capabilities stay in the host and which can move behind a seam in
 dedicated extraction work tracked in Linear.
+Forges plug in through one public forge adapter seam, routed by the
+request's forge host; GitHub is a host-private bridge over `gh` behind the same
+router.
 
 [Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
 
