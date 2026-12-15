@@ -4344,16 +4344,18 @@ describe("ProjectSidebarSection long Status list", () => {
     const threads = manyThreads(400);
     const list = renderInViewport(threads);
     try {
-      const row = list.drawnRows().find((candidate) => candidate.dataset.threadId === "thread-3");
-      if (row === undefined) throw new Error("thread-3 is not drawn");
+      // Below the first nine rows, which stay mounted for Mod+1 to Mod+9.
+      list.scrollTo(15 * (ROW + 2));
+      const row = list.drawnRows().find((candidate) => candidate.dataset.threadId === "thread-15");
+      if (row === undefined) throw new Error("thread-15 is not drawn");
       act(() => row.focus());
       list.scrollTo(200 * (ROW + 2));
-      // The window has moved on: the rows below the first nine are gone.
+      // The window has moved on: the rows around the focused one are gone.
       const drawnIds = list.drawnRows().map((drawn) => drawn.dataset.threadId);
-      expect(drawnIds).not.toContain("thread-12");
+      expect(drawnIds).not.toContain("thread-18");
       expect(drawnIds.length).toBeLessThan(40);
       expect(document.activeElement).toBe(row);
-      list.scrollTo(0);
+      list.scrollTo(15 * (ROW + 2));
       expect(row.isConnected).toBe(true);
       expect(document.activeElement).toBe(row);
     } finally {
