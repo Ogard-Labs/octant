@@ -227,7 +227,11 @@ function defaultProcessGroupExists(pid: number): boolean {
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (nothingLeftToSignal(error, pid)) return false;
+    if (code === "ESRCH") return false;
+    // EPERM keeps the group. On macOS an ended member answers EPERM only until
+    // the event loop reaps it, which every wait here lets it do; asking `ps`
+    // instead would block the loop on each poll of the receipt's endless retry
+    // for as long as a member this process may not signal runs.
     if (code === "EPERM") return true;
     throw error;
   }
