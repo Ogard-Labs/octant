@@ -1573,7 +1573,7 @@ export function createNativeHarnessConnection(
       if (state.background === undefined) return false;
       if (
         commit &&
-        options.backgroundCompaction?.() === true &&
+        options.backgroundCompaction?.(options.instanceId) === true &&
         commitBackgroundSummary(state, undefined)
       )
         return true;
