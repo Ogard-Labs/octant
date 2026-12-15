@@ -11,6 +11,8 @@ import { UtcTimestamp } from "./events";
 export const ThreadSnooze = Schema.Struct({
   until: UtcTimestamp,
   at: UtcTimestamp,
+  /** Most recent conversation activity when snoozed. Older and empty threads may have none. */
+  lastActivityAt: Schema.optional(UtcTimestamp),
   duringTurn: Schema.optional(Schema.Boolean),
   /**
    * Who parked the thread. A snooze the limit-recovery surface wrote carries

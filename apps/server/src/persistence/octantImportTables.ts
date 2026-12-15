@@ -211,6 +211,7 @@ export const EXCLUDED_TABLES = [
   "host_identity_projection",
   "binding_receipt_store",
   "agent_access_credential_store",
+  "agent_access_oauth_connection_store",
   "remote_auth_challenge_store",
   "remote_request_nonce_store",
   "remote_session_store",

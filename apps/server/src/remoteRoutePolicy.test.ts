@@ -6,6 +6,7 @@ import {
   SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
 } from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
+import { AGENT_SIGN_IN_PAGE_POLICY } from "./agentAccess/agentSignInPage";
 import { classifyProductAction } from "./authenticatedProductRoutes";
 import { HUB_LINK_HEADER } from "./hub/hubLink";
 import {
@@ -235,6 +236,58 @@ describe("remote route policy", () => {
       ).status,
     ).toBe(405);
     expect(preAuth).toHaveBeenCalledOnce();
+  });
+
+  it("hands an app's sign-in to the agent-access handler and keeps only a policy its page writes", async () => {
+    const pagePolicy = `${AGENT_SIGN_IN_PAGE_POLICY} http://127.0.0.1:53682`;
+    const preAuth = vi.fn(
+      async () =>
+        new Response("<p>sign in</p>", { headers: { "content-security-policy": pagePolicy } }),
+    );
+    const fixture = handler({ policy: policy({ maxResponseBytes: 1024 }), preAuth });
+    const page = await fixture.route(
+      request("/oauth/agent-access/authorize?client_id=c&state=s", {
+        headers: { "sec-fetch-site": "none" },
+      }),
+    );
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toBe(pagePolicy);
+    await page.arrayBuffer();
+    expect(preAuth).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: "agent-oauth-authorize" }),
+      undefined,
+    );
+
+    // A policy the page did not write is replaced by the page's own base policy.
+    preAuth.mockImplementationOnce(
+      async () =>
+        new Response("<p>sign in</p>", {
+          headers: { "content-security-policy": "default-src *" },
+        }),
+    );
+    const widened = await fixture.route(request("/oauth/agent-access/authorize?client_id=c"));
+    expect(widened.headers.get("content-security-policy")).toBe(AGENT_SIGN_IN_PAGE_POLICY);
+    await widened.arrayBuffer();
+
+    for (const path of [
+      "/.well-known/oauth-protected-resource/api/agent-access/mcp",
+      "/.well-known/oauth-authorization-server",
+    ]) {
+      const metadata = await fixture.route(request(path));
+      expect(metadata.status).toBe(200);
+      await metadata.arrayBuffer();
+      expect((await fixture.route(request(`${path}?x=1`))).status).toBe(404);
+    }
+    const tokenWithQuery = await fixture.route(
+      request("/oauth/agent-access/token?code=leaked", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "grant_type=authorization_code",
+      }),
+    );
+    expect(tokenWithQuery.status).toBe(404);
+    expect(preAuth).toHaveBeenCalledTimes(4);
   });
 
   it("admits bounded Code prompt evidence uploads to the authenticated product surface", async () => {
@@ -551,6 +604,31 @@ describe("remote route policy", () => {
     expect(
       classifyProductAction(new Request(`${origin}/api/agent-grants/commands`, { method: "POST" })),
     ).toBeUndefined();
+  });
+
+  it("forwards a pending app sign-in to paired devices, cataloguing reading and denying it but not approving it", async () => {
+    const fixture = handler();
+    for (const action of ["read", "deny", "approve"]) {
+      const post = await fixture.route(
+        request(`/api/agent-grants/sign-in-requests/${action}`, {
+          method: "POST",
+          headers: { origin, "sec-fetch-site": "same-origin", "content-type": "application/json" },
+          body: "{}",
+        }),
+      );
+      await post.arrayBuffer();
+      expect(post.status).toBe(200);
+    }
+    expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(3);
+    const classify = (action: string) =>
+      classifyProductAction(
+        new Request(`${origin}/api/agent-grants/sign-in-requests/${action}`, { method: "POST" }),
+      );
+    expect([classify("read"), classify("deny"), classify("approve")]).toEqual([
+      "settings.read-non-secret",
+      "agent-access.revoke",
+      undefined,
+    ]);
   });
 
   it("forwards a thread's wake-ups for a device the host's person paired, and names no catalogued action for any other device", async () => {
@@ -1690,6 +1768,37 @@ describe("remote route policy", () => {
         ),
       ).toMatchObject({ kind: "allow", maxResponseBytes });
     }
+  });
+
+  it("caps each workflow answer at 2 MiB through an exact entry, so a prefix never drops the cap", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const headers = { origin, "sec-fetch-site": "same-origin" };
+    for (const path of [
+      "/api/workflows/definitions?projectId=p",
+      "/api/workflows/definition?projectId=p&name=triage",
+      "/api/workflows/runs?projectId=p&limit=100",
+      "/api/workflows/run?runId=r",
+      "/api/workflows/step?runId=r&seq=1",
+      "/api/workflows/revision?runId=r",
+    ]) {
+      expect(routePolicy.inspect(request(path, { headers })), path).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+        maxResponseBytes: 2 * 1_048_576,
+      });
+    }
+    expect(
+      routePolicy.inspect(
+        request("/api/workflows/commands", {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+        }),
+      ),
+    ).toMatchObject({ kind: "allow", maxResponseBytes: 2 * 1_048_576 });
+    // Not a prefix: a path the table does not list is not forwarded.
+    expect(routePolicy.inspect(request("/api/workflows/elsewhere", { headers }))).not.toMatchObject(
+      { kind: "allow" },
+    );
   });
 
   it("forwards the thread list with its query", () => {

@@ -1876,6 +1876,23 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   pointer-events: auto;
 }
 
+/* Edge-to-edge destinations use the same focus boundary as a sheet. Keep
+   the workspace opaque, including during lazy loading and under Glass. */
+.octant-page__viewport {
+  position: fixed;
+  inset: 0;
+  z-index: var(--oct-z-floating);
+}
+
+.octant-page {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: clip;
+  background: var(--octant-workspace-base, var(--oct-bg));
+  color: var(--oct-fg);
+}
+
 /* Settings while it loads: its rail and a page in outline, so the rail and
    the page title are roughly where they will be and nothing swaps places
    when Settings arrives. These rules are here, not in settings.css, because
@@ -1887,11 +1904,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   width: 100%;
   height: 100vh;
   min-height: 0;
-  grid-template-columns: var(--octant-sidebar-width, 248px) minmax(0, 1fr);
-}
-
-.settings-loading[data-presentation="sheet"] {
-  height: 100%;
   grid-template-columns: 232px minmax(0, 1fr);
 }
 

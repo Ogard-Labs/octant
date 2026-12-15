@@ -11,6 +11,7 @@ export const ComposerStashScopeContext = createContext<ComposerStashScope | unde
 
 export interface ComposerStashControlsProps {
   readonly binding: ComposerStashBinding;
+  readonly draftTools?: HTMLSpanElement | null | undefined;
   readonly surface: RefObject<HTMLElement | null>;
 }
 

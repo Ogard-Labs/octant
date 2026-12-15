@@ -12,6 +12,11 @@ import {
   createFolderBrowseClient,
   type FolderBrowseClient,
 } from "@octant/client-runtime/folder-browse-client";
+import { createGithubClient, type GithubClient } from "@octant/client-runtime/github-client";
+import {
+  createGithubCloneClient,
+  type GithubCloneClient,
+} from "@octant/client-runtime/github-clone-client";
 import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
 import { createProviderClient, type ProviderClient } from "@octant/client-runtime/provider-client";
 import {
@@ -34,6 +39,12 @@ export interface PairedComputerCodeClients {
   readonly videoResults: ThreadVideoResults;
   /** That computer's folders, for a new Code Project there; it admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
+  /**
+   * That computer's GitHub accounts and clone queue, for cloning repositories
+   * there; it admits only its own person and runs the clones itself.
+   */
+  readonly github: GithubClient;
+  readonly githubClone: GithubCloneClient;
   /**
    * The session's port for a thread's secret cards on that computer, answered
    * from here; it admits only its own person. The client is built where it is
@@ -72,6 +83,8 @@ export function createPairedComputerCodeClients(
     provider: createProviderClient(port),
     videoResults: createThreadVideoResults(port),
     folderBrowse: createFolderBrowseClient(port),
+    github: createGithubClient(port),
+    githubClone: createGithubCloneClient(port),
     threadSecrets: port,
     credentialRequests: port,
     commandCredentials: createCommandCredentialsClient(port),

@@ -429,11 +429,26 @@ export function classifyProductAction(request: Request): string | undefined {
     // Ending a grant only takes authority away, so a paired device may do it.
     return method === "POST" ? "agent-access.revoke" : undefined;
   }
+  // A pending app sign-in: reading what it asks for changes nothing, and
+  // denying it only refuses authority, so a Read only device may do both.
+  // Approving it is the person's act at Full and names no catalogued action.
+  if (path === "/api/agent-grants/sign-in-requests/read") {
+    return method === "POST" ? "settings.read-non-secret" : undefined;
+  }
+  if (path === "/api/agent-grants/sign-in-requests/deny") {
+    return method === "POST" ? "agent-access.revoke" : undefined;
+  }
   if (path.startsWith("/api/automations")) {
     // Ordinary Automation Center mutations are remote-approvable per the
     // design's per-command policy; the route still re-checks host, Project,
     // and version before journaling.
     if (method === "POST" && path === "/api/automations/commands") return "automation.manage";
+    return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
+  }
+  if (path.startsWith("/api/workflows/")) {
+    // The route and the workflow service still refuse every device that is
+    // not the host's person; this names what a request would be.
+    if (method === "POST" && path === "/api/workflows/commands") return "automation.manage";
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   if (path.startsWith("/api/automation-notifications")) {

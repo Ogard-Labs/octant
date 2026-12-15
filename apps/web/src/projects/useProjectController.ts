@@ -42,6 +42,7 @@ import { createProjectClient, type ProjectClient } from "@octant/client-runtime/
 import type { OctantMode } from "@octant/contracts/modes";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
+import type { FolderAddOutcome, ReceiptedFolder } from "./addSeveralFolders";
 
 const PROJECT_UNAVAILABLE = "Octant Project service is unavailable.";
 const PROJECT_CHANGED_ELSEWHERE = "The Project changed in another window. Review it and try again.";
@@ -904,6 +905,38 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
+   * Makes each receipted folder its own Code Project, named after the folder.
+   * The host skips a folder an active Code Project already holds and names
+   * that Project instead, so adding a folder twice changes nothing.
+   */
+  async function addCodeFolders(
+    folders: ReadonlyArray<ReceiptedFolder>,
+    hostId: HostId = LOCAL_HOST_ID,
+    initializeGit = false,
+  ): Promise<ReadonlyArray<FolderAddOutcome>> {
+    setErrorMessage(undefined);
+    // Loaded on first use: with it in the window's first load, the start-up
+    // bundle grew past its gzip budget (2026-12-14).
+    const several = await import("./addSeveralFolders").catch(() => undefined);
+    if (several === undefined) {
+      return folders.map((folder) => ({
+        status: "failed",
+        displayName: folder.displayName,
+        message: PROJECT_UNAVAILABLE,
+      }));
+    }
+    const { addFoldersAsCodeProjects, describeFolderAdds } = several;
+    const outcomes = await addFoldersAsCodeProjects(fallbackClient, folders, {
+      hostId,
+      initializeGit,
+      unavailable: PROJECT_UNAVAILABLE,
+    });
+    if (outcomes.some((outcome) => outcome.status === "added")) await load("retry");
+    if (mounted.current) announce(describeFolderAdds(outcomes));
+    return outcomes;
+  }
+
+  /**
    * The Project a thread starts in when nobody chose one. The host provisions
    * it under the default folder on first use and hands back the same one after,
    * so the result is the Project to select, created or not.
@@ -1396,6 +1429,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     availabilityByProject,
     client: fallbackClient,
     create,
+    addCodeFolders,
     createScratch,
     ensureDefault,
     promoteScratch,

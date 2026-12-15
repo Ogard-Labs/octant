@@ -871,6 +871,28 @@ shapes, never from a model run, so no before-and-after figure is reported.
 A session carried on to another of the instance's models needs no further
 work: every prompt names the thread's model (`modelSwitch`).
 
+From 2.3.1 OpenCode prepares a compaction's summary in the background by
+default (2.3.0 named it `precompute` and kept it off) and reads
+`compaction.background` from each configuration document, the last winning
+(`config/plugin/compaction.ts` at v2.3.1; the installed 2.5.1 binary reads the
+same key). With the person's Background compaction switch off, a server
+Octant starts on such a release sets it `false` in the inline
+`OPENCODE_CONFIG_CONTENT`, the document OpenCode reads last, so a Project's
+own configuration cannot turn it back on: alone beside Octant's private
+configuration, and merged beside the person's other keys on a launch on their
+own configuration, JSONC included.
+Inline text that does not parse is replaced by Octant's rules, as before. With
+the switch on OpenCode's own setting stands. A running server keeps the value
+it started with, and a parked one is reused only by a session with the same
+switch. An external server is never changed (`backgroundCompaction:
+unsupported`). A compaction that uses a prepared summary is announced like any
+automatic one (`session.compaction.started`, then `ended`), and is journaled
+as an automatic `context-compacted`. Its `ended` event carries the cost and
+tokens of every summary call it used, the background ones included, and that
+figure is added once to the prompt's running usage; `session.usage.recorded`
+repeats it inside OpenCode and stays bookkeeping. A prepared summary OpenCode
+discards is billed by it but never announced, so Octant cannot count it.
+
 OpenCode's own slash commands are listed and run from 2.0.22, the first
 release whose server was read for them (read again at 2.2.0). `GET
 /api/command` (with `location[directory]` set to the Project root) answers
@@ -1292,6 +1314,48 @@ mode, and the reply's `tokensBefore` and `estimatedTokensAfter` are reported
 with the requested compaction, which may take up to ten minutes. A refusal
 from Pi is reported as a failed compaction that may have changed the session,
 since its reply does not say how far it got.
+
+With Background compaction on, Pi 1.6.0 compacts at its own point without
+waiting for its summary ([Background compaction](automatic-compaction.md#background-compaction)).
+Pi 1.6.0 lets an extension's `session_before_compact` handler return a
+`compaction` (summary, first kept entry, tokens), which Pi writes in place of
+its own summary; Octant read that hook in the release's agent session and
+extension types, and only that release reports `backgroundCompaction`
+supported. After a settled turn whose reply's context reached about 65% of
+Pi's own compaction point (the model's window less Pi's default
+`compaction.reserveTokens` of 16,384; the person's own setting is not read),
+the driver reserves the summary against the thread's spend ceiling, as a
+compaction a rule starts does, and on a yes starts a second Pi process with
+the thread's own launch that runs `--fork <session> --session-id
+octant-prepare-<id>`: Pi itself copies the session into Octant's session
+folder, keeping every entry id, and compacts the copy with its RPC `compact`,
+so the summary is Pi's own, made on the same account, model and extensions.
+The thread's session file is only read. The copy is removed and the process
+stopped when the reply comes back. The reply's reported usage is journaled
+under the thread (request shape `background-summary`) whether or not Pi later
+uses the summary, so the thread's and its Project's spend ceilings and the
+usage page count it, and then the reservation is released; a reply that
+reported no usage records nothing, as a requested compaction that fails does. At Pi's own threshold or overflow compaction, Octant's
+bridge, which loads the hook only on such a launch
+(`OCTANT_PI_BACKGROUND_COMPACTION`), asks the host over Pi's extension dialog
+for the prepared summary and hands it to Pi when the live branch still holds
+the entry that was the session's last when the turn settled, the summary's
+first kept entry lies on the path to it, and no compaction or context edit
+follows it; otherwise, or with nothing prepared, Pi summarizes as it always
+does. The fork appends entries of its own as it starts (a thinking-level and
+a model change), which is why the leaf is read from the thread's session and
+not from the fork. A turn prepares at most once per crossing: a refusal, a
+failure or a handed-over summary waits for Pi's next compaction. The driver
+keeps that memory for at most 256 threads between turns, the oldest
+forgotten first; a thread forgotten before Pi compacts may prepare once more
+in the same crossing, and a summary it held is lost. Pi marks a
+handed-over compaction as an extension's, so its next compaction does not
+carry that entry's file lists forward from its details; they stay in the
+summary text. A person's own extension that also answers
+`session_before_compact` loads after the bridge and wins, as in Pi. With the
+switch off the bridge registers no hook and nothing is prepared. Oh My Pi's
+bridge is a different extension and reports `backgroundCompaction`
+unsupported.
 
 An empty Work or Code thread can start from one of the person's own Pi
 sessions in its folder (`piNativeSessions.ts`). Pi keeps each session as a

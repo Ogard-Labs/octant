@@ -697,6 +697,18 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "Language services' diagnostics and definition reads, served by the host since 2026-10-26 ahead of the editor that calls them (docs/design/language-services.md, delivery plan slice 3). Remove once the Code editor shows diagnostics and jumps to definitions.",
   ],
   ...[
+    "/api/workflows/definitions",
+    "/api/workflows/definition",
+    "/api/workflows/runs",
+    "/api/workflows/run",
+    "/api/workflows/step",
+    "/api/workflows/revision",
+    "/api/workflows/commands",
+  ].map((endpoint): [string, string] => [
+    endpoint,
+    "The Workflows routes, served since the workflow service and routes landed and answering `workflows-unavailable` until the host attaches the engine, ahead of the Workflows page that calls them (docs/design/workflows.md, Routes). Remove once the page's client calls them.",
+  ]),
+  ...[
     "/api/hub/join",
     "/api/hub/leave",
     "/api/hub/roster",
@@ -811,7 +823,9 @@ const CALLER_ROOTS = [
 export function findUncalledEndpoints(
   files: ReadonlyArray<ScannedFile>,
 ): ReadonlyArray<WiringViolation> {
-  const isTest = (path: string) => /\.test\.(ts|tsx)$/.test(path) || path.endsWith(".smoke.ts");
+  // Shared test support serves fixture routes too (a loopback provider), and
+  // those are no more the host's endpoints than a test file's.
+  const isTest = isTestScaffolding;
   const served = new Set<string>();
   const prefixes = new Set<string>();
   const called = new Set<string>();

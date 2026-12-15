@@ -10,7 +10,11 @@ import {
 import { ExtensionSelection, ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { createEffectiveSkillReader, createSelectedExtensionResolver } from "./selectedExtensions";
+import {
+  SERVER_CONNECTORS_UNAVAILABLE,
+  createEffectiveSkillReader,
+  createSelectedExtensionResolver,
+} from "./selectedExtensions";
 import {
   ExtensionActivationService,
   createLocalExtensionActivationPolicy,
@@ -35,7 +39,7 @@ const thread = decodeWorkThread({
   createdAt: now,
   updatedAt: now,
 });
-function fixture(mode: "work" | "code") {
+function fixture(mode: "work" | "code", options: { readonly standing?: boolean } = {}) {
   const qualifiedId = `agents-skills-directory:project:review:${digest}`;
   let snapshot = decodeExtensionSnapshot({
     sequence: 1,
@@ -89,6 +93,7 @@ function fixture(mode: "work" | "code") {
     snapshot: async () => snapshot,
     resolveEffectiveState: (state, query) => activation.resolve(state, query),
     providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+    ...(options.standing === true ? { currentSnapshot: () => snapshot } : {}),
     materialLoader: createStoredExtensionMaterialLoader({
       readVerifiedComponentText: async () => {
         throw new Error("No installed package");
@@ -127,6 +132,14 @@ describe("selected skill context", () => {
       });
     },
   );
+  it("stays effective for a standalone skill that only this thread's scope holds", async () => {
+    const test = fixture("work", { standing: true });
+    const result = await test.resolver({ mode: "work", thread, selections: [test.selection] });
+    if (result.kind !== "resolved") throw new Error("Expected the skill to resolve.");
+
+    expect(result.stillEffective?.()).toBe(true);
+  });
+
   it("revalidates a new-task draft selection against its created thread", async () => {
     const test = fixture("code");
     test.update(
@@ -331,7 +344,48 @@ describe("selected MCP servers in Work and Code", () => {
   const packageId = "94000000-0000-4000-8000-000000000012";
   const catalogEpoch = `sha256:${"b".repeat(64)}`;
 
-  function mcpFixture(mode: "work" | "code", options: { readonly carriesTools?: boolean } = {}) {
+  // A second connector beside Notes that runs a program on this host.
+  const commandExtensionId = "94000000-0000-4000-8000-000000000021";
+  const commandPackageId = "94000000-0000-4000-8000-000000000022";
+
+  function mcpFixture(
+    mode: "work" | "code",
+    options: {
+      readonly carriesTools?: boolean;
+      readonly notesState?: { readonly kind: string; readonly reason?: string };
+      readonly connectorOff?: (target: {
+        readonly extensionId: string;
+        readonly componentId: string;
+      }) => Promise<boolean>;
+    } = {},
+  ) {
+    const commandPackageState = {
+      extensionId: commandExtensionId,
+      packageId: commandPackageId,
+      slug: "connector-files",
+      displayName: "Files",
+      stateVersion: 1,
+      version: "1.0.0",
+      digest,
+      source: { kind: "catalog", catalogId: "octant", entryId: "files" },
+      compatibility: {
+        platforms: ["macos"],
+        modes: ["chat", "work", "code"],
+        providerFamilies: [],
+      },
+      components: [
+        {
+          component: {
+            id: "files-server",
+            kind: "mcp-server",
+            displayName: "Files server",
+            declaredCapabilities: ["mcp"],
+          },
+          effectiveState: { kind: "effective" },
+        },
+      ],
+      diagnostics: [],
+    };
     const packageState = {
       extensionId,
       packageId,
@@ -354,7 +408,7 @@ describe("selected MCP servers in Work and Code", () => {
             displayName: "Notes server",
             declaredCapabilities: ["mcp"],
           },
-          effectiveState: { kind: "effective" },
+          effectiveState: options.notesState ?? { kind: "effective" },
         },
       ],
       diagnostics: [],
@@ -362,7 +416,7 @@ describe("selected MCP servers in Work and Code", () => {
     const snapshot = {
       sequence: 1,
       snapshotAt: now,
-      packages: [packageState],
+      packages: [packageState, commandPackageState],
       skills: [],
       collisions: [],
     } as unknown as ExtensionSnapshot;
@@ -389,12 +443,25 @@ describe("selected MCP servers in Work and Code", () => {
       reconcileEffectiveState: reconcile,
       providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
       materialLoader: {
-        load: async () => ({
-          tools: [{ name: "notes_search", inputSchema: { type: "object" } }],
+        load: async ({ entry }) => ({
+          tools: [
+            {
+              name:
+                entry.source.kind === "plugin-package" &&
+                entry.source.componentId === "files-server"
+                  ? "files_read"
+                  : "notes_search",
+              inputSchema: { type: "object" },
+            },
+          ],
         }),
       },
       toolExecution: { availability: () => "available", execute },
       carriesAppManagedTools: () => options.carriesTools ?? true,
+      // Notes is reached over an address; Files starts a program here.
+      mcpServerTransport: async ({ componentId }) =>
+        componentId === "notes-server" ? "streamable-http" : "stdio",
+      ...(options.connectorOff === undefined ? {} : { connectorOff: options.connectorOff }),
     });
     const selection = Schema.decodeUnknownSync(ExtensionSelection)({
       kind: "plugin",
@@ -406,7 +473,17 @@ describe("selected MCP servers in Work and Code", () => {
       catalogEpoch,
       origin: { kind: "draft", reference: "notes" },
     });
-    return { resolve, selection, execute, reconcile, effective };
+    const commandSelection = Schema.decodeUnknownSync(ExtensionSelection)({
+      kind: "plugin",
+      extensionId: commandExtensionId,
+      packageId: commandPackageId,
+      componentId: "files-server",
+      packageVersion: "1.0.0",
+      packageDigest: digest,
+      catalogEpoch,
+      origin: { kind: "draft", reference: "files" },
+    });
+    return { resolve, selection, commandSelection, execute, reconcile, effective };
   }
 
   it.each(["work", "code"] as const)(
@@ -417,7 +494,9 @@ describe("selected MCP servers in Work and Code", () => {
       if (result.kind !== "resolved" || result.tools === undefined) {
         throw new Error(`Expected tools, got ${JSON.stringify(result)}`);
       }
-      expect(test.reconcile).toHaveBeenCalledWith(test.effective);
+      expect(test.reconcile).toHaveBeenCalledWith(test.effective, [
+        { packageId, componentId: "notes-server" },
+      ]);
       expect(result.context).toEqual([]);
       expect(result.tools.definitions.map((definition) => definition.name)).toEqual([
         "notes_search",
@@ -646,6 +725,251 @@ describe("selected MCP servers in Work and Code", () => {
       expect(unplaceable).toEqual({ kind: "resolved", context: [] });
     },
   );
+
+  it.each(["work", "code"] as const)(
+    "offers a hosted connector to a %s thread in a server Project and refuses a command connector there",
+    async (mode) => {
+      const test = mcpFixture(mode);
+      const hosted = await test.resolve({
+        mode,
+        thread,
+        selections: [test.selection],
+        onServer: true,
+        windowId,
+      });
+      if (hosted.kind !== "resolved" || hosted.tools === undefined) {
+        throw new Error(`Expected tools, got ${JSON.stringify(hosted)}`);
+      }
+      expect(hosted.tools.definitions.map((definition) => definition.name)).toEqual([
+        "notes_search",
+      ]);
+      await expect(
+        test.resolve({
+          mode,
+          thread,
+          selections: [test.selection, test.commandSelection],
+          onServer: true,
+          windowId,
+        }),
+      ).resolves.toEqual({ kind: "unavailable", message: SERVER_CONNECTORS_UNAVAILABLE });
+      // The same command connector stays offered to a thread on this computer.
+      const local = await test.resolve({
+        mode,
+        thread,
+        selections: [test.commandSelection],
+        windowId,
+      });
+      if (local.kind !== "resolved" || local.tools === undefined) {
+        throw new Error(`Expected tools, got ${JSON.stringify(local)}`);
+      }
+      expect(local.tools.definitions.map((definition) => definition.name)).toEqual(["files_read"]);
+    },
+  );
+
+  it("refuses a skill on a thread in a server Project", async () => {
+    const test = fixture("code");
+    await expect(
+      test.resolver({ mode: "code", thread, selections: [test.selection], onServer: true }),
+    ).resolves.toEqual({ kind: "unavailable", message: SERVER_CONNECTORS_UNAVAILABLE });
+  });
+
+  it("starts a Project's pinned hosted connector on a server thread and skips a pinned command connector", async () => {
+    const test = mcpFixture("code");
+    const pinned = await test.resolve({
+      mode: "code",
+      thread,
+      selections: [],
+      pinnedExtensionIds: [extensionId, commandExtensionId],
+      onServer: true,
+      windowId,
+    });
+    if (pinned.kind !== "resolved" || pinned.tools === undefined) {
+      throw new Error(`Expected tools, got ${JSON.stringify(pinned)}`);
+    }
+    expect(pinned.tools.definitions.map((definition) => definition.name)).toEqual(["notes_search"]);
+    await expect(
+      test.resolve({
+        mode: "code",
+        thread,
+        selections: [],
+        pinnedExtensionIds: [commandExtensionId],
+        onServer: true,
+        windowId,
+      }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+  });
+
+  // A thread started after the person marked Notes for every new thread.
+  const offeredThread = decodeWorkThread({ ...thread, offeredExtensionIds: [extensionId] });
+
+  it.each(["work", "code"] as const)(
+    "offers a marked connector in a new %s thread beside the Project's pins, once",
+    async (mode) => {
+      const test = mcpFixture(mode);
+      const offeredOnly = await test.resolve({
+        mode,
+        thread: offeredThread,
+        selections: [],
+        windowId,
+      });
+      if (offeredOnly.kind !== "resolved" || offeredOnly.tools === undefined) {
+        throw new Error(`Expected tools, got ${JSON.stringify(offeredOnly)}`);
+      }
+      expect(offeredOnly.tools.definitions.map((definition) => definition.name)).toEqual([
+        "notes_search",
+      ]);
+      // Pinned, marked and named with @ at once still makes one selection.
+      const everywhere = await test.resolve({
+        mode,
+        thread: offeredThread,
+        selections: [test.selection],
+        pinnedExtensionIds: [extensionId],
+        windowId,
+      });
+      if (everywhere.kind !== "resolved" || everywhere.tools === undefined) {
+        throw new Error(`Expected tools, got ${JSON.stringify(everywhere)}`);
+      }
+      expect(everywhere.tools.definitions.map((definition) => definition.name)).toEqual([
+        "notes_search",
+      ]);
+    },
+  );
+
+  it("a connector with Agent access Off is not offered even when marked, and the turn still runs", async () => {
+    const connectorOff = vi.fn(
+      async ({ componentId }: { readonly componentId: string }) => componentId === "notes-server",
+    );
+    const test = mcpFixture("work", { connectorOff });
+    await expect(
+      test.resolve({
+        mode: "work",
+        thread: offeredThread,
+        selections: [],
+        pinnedExtensionIds: [extensionId],
+        windowId,
+      }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+    expect(connectorOff).toHaveBeenCalledWith({ extensionId, componentId: "notes-server" });
+    // Named with @, Off still answers each call; the selection itself stands.
+    const named = await test.resolve({
+      mode: "work",
+      thread: offeredThread,
+      selections: [test.selection],
+      windowId,
+    });
+    expect(named.kind).toBe("resolved");
+  });
+
+  it.each([
+    ["disabled", { kind: "blocked", reason: "disabled" }],
+    ["needs sign-in", { kind: "blocked", reason: "mcp-authentication-required" }],
+  ] as const)(
+    "a marked connector that is %s is skipped rather than failing the turn",
+    async (_label, notesState) => {
+      const test = mcpFixture("code", { notesState });
+      await expect(
+        test.resolve({ mode: "code", thread: offeredThread, selections: [], windowId }),
+      ).resolves.toEqual({ kind: "resolved", context: [] });
+    },
+  );
+
+  it("a server Project thread is never offered a command connector, and its turn is not refused because of a mark", async () => {
+    const test = mcpFixture("work");
+    const both = decodeWorkThread({
+      ...thread,
+      offeredExtensionIds: [extensionId, commandExtensionId],
+    });
+    const result = await test.resolve({
+      mode: "work",
+      thread: both,
+      selections: [],
+      onServer: true,
+      windowId,
+    });
+    if (result.kind !== "resolved" || result.tools === undefined) {
+      throw new Error(`Expected tools, got ${JSON.stringify(result)}`);
+    }
+    expect(result.tools.definitions.map((definition) => definition.name)).toEqual(["notes_search"]);
+    await expect(
+      test.resolve({
+        mode: "work",
+        thread: decodeWorkThread({ ...thread, offeredExtensionIds: [commandExtensionId] }),
+        selections: [],
+        onServer: true,
+        windowId,
+      }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+  });
+
+  it("a server thread's turn starts no program for a command connector, even when one is pinned, offered or enabled", async () => {
+    const test = mcpFixture("work");
+    const both = decodeWorkThread({
+      ...thread,
+      offeredExtensionIds: [extensionId, commandExtensionId],
+    });
+    const result = await test.resolve({
+      mode: "work",
+      thread: both,
+      selections: [],
+      pinnedExtensionIds: [commandExtensionId],
+      onServer: true,
+      windowId,
+    });
+    expect(result.kind).toBe("resolved");
+    // Files is enabled, pinned and marked, yet only Notes is started.
+    expect(test.reconcile).toHaveBeenCalledWith(test.effective, [
+      { packageId, componentId: "notes-server" },
+    ]);
+    test.reconcile.mockClear();
+    await test.resolve({
+      mode: "work",
+      thread: decodeWorkThread({ ...thread, offeredExtensionIds: [commandExtensionId] }),
+      selections: [],
+      pinnedExtensionIds: [commandExtensionId],
+      onServer: true,
+      windowId,
+    });
+    expect(test.reconcile).toHaveBeenCalledWith(test.effective, []);
+  });
+
+  it.each(["work", "code"] as const)(
+    "a turn starts only the connectors it uses, so marking one connector does not start the others for every new %s thread",
+    async (mode) => {
+      const test = mcpFixture(mode);
+      await test.resolve({ mode, thread: offeredThread, selections: [], windowId });
+      expect(test.reconcile).toHaveBeenCalledWith(test.effective, [
+        { packageId, componentId: "notes-server" },
+      ]);
+      // Named with @, a connector is started for that turn as well.
+      test.reconcile.mockClear();
+      await test.resolve({
+        mode,
+        thread: offeredThread,
+        selections: [test.commandSelection],
+        windowId,
+      });
+      expect(test.reconcile).toHaveBeenCalledWith(test.effective, [
+        { packageId: commandPackageId, componentId: "files-server" },
+        { packageId, componentId: "notes-server" },
+      ]);
+    },
+  );
+
+  it("starts no marked connector whose Agent access is Off or whose model cannot carry its tools", async () => {
+    const off = mcpFixture("work", { connectorOff: async () => true });
+    await off.resolve({ mode: "work", thread: offeredThread, selections: [], windowId });
+    expect(off.reconcile).toHaveBeenCalledWith(off.effective, []);
+    const toolless = mcpFixture("work", { carriesTools: false });
+    await toolless.resolve({ mode: "work", thread: offeredThread, selections: [], windowId });
+    expect(toolless.reconcile).toHaveBeenCalledWith(toolless.effective, []);
+  });
+
+  it("skips a marked connector when the provider cannot carry Octant's tools", async () => {
+    const test = mcpFixture("work", { carriesTools: false });
+    await expect(
+      test.resolve({ mode: "work", thread: offeredThread, selections: [], windowId }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+  });
 
   it("refuses a tool the turn did not select", async () => {
     const test = mcpFixture("work");

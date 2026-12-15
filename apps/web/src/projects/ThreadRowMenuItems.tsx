@@ -11,7 +11,6 @@ import {
   BellRing,
   Check,
   CircleCheck,
-  Clock,
   Copy,
   Download,
   Ellipsis,
@@ -40,7 +39,7 @@ import {
   OctantContextMenuSubContent,
   OctantContextMenuSubTrigger,
 } from "../ui/base/OctantContextMenu";
-import { resolveSnoozePresets } from "@octant/domain";
+import { ThreadSnoozeSubmenu } from "./ThreadSnoozeSubmenu";
 
 import { useContext, type ReactNode } from "react";
 import type { IconComponent } from "../ui/icons";
@@ -285,37 +284,14 @@ export function ThreadRowMenu(props: {
                   label="Wake"
                   onClick={() => props.actions.onWakeThread?.(threadId)}
                 >
-                  <MenuContent icon={RotateCcw}>Wake</MenuContent>
+                  <MenuContent icon={BellRing}>Wake</MenuContent>
                 </OctantContextMenuItem>
               )
             ) : props.actions.onSnoozeThread === undefined ? null : (
-              <OctantContextMenuSub>
-                <OctantContextMenuSubTrigger
-                  className="thread-row-context-menu__item"
-                  label="Snooze"
-                >
-                  <MenuContent icon={Clock}>Snooze</MenuContent>
-                </OctantContextMenuSubTrigger>
-                <OctantContextMenuSubContent className="thread-row-context-menu">
-                  {resolveSnoozePresets(new Date()).map((preset) => (
-                    <OctantContextMenuItem
-                      className="thread-row-context-menu__item thread-row-context-menu__snooze-item"
-                      key={preset.id}
-                      label={preset.label}
-                      onClick={() => props.actions.onSnoozeThread?.(threadId, preset.until)}
-                    >
-                      <MenuContent icon={BellRing}>
-                        <span className="thread-row-context-menu__snooze-label">
-                          {preset.label}
-                        </span>
-                        <span className="thread-row-context-menu__snooze-when">
-                          {preset.whenLabel}
-                        </span>
-                      </MenuContent>
-                    </OctantContextMenuItem>
-                  ))}
-                </OctantContextMenuSubContent>
-              </OctantContextMenuSub>
+              <ThreadSnoozeSubmenu
+                title={props.thread.title}
+                onSnooze={(until) => props.actions.onSnoozeThread?.(threadId, until)}
+              />
             )}
           </OctantContextMenuGroup>
         </>

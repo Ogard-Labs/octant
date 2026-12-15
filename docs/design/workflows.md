@@ -1,0 +1,1347 @@
+# Workflows
+
+[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+
+A Workflow is a script that the host drives step by step: agent turns, plain
+steps and sleeps (questions, waits and child Workflows are designed, not built).
+Every step is journaled, so a restart continues where the run stopped, and a run
+spends model tokens only in agent steps. A Workflow differs from a
+[Playbook](coordinator-threads.md#playbooks): a Playbook is a saved plan that a
+coordinator's agent drives, so an agent turn sits between its steps. A Workflow
+needs no agent turn between steps, because the host reads the journal and decides
+the next one. Playbooks do not change.
+
+Status: the engine's state machine, the worker that runs scripts, Work agent
+steps through the real Work runtime, redaction before append, the purge's
+quiescence and erasure of workflow records, the definitions service (discovery,
+review, validate, Enable and Disable, see
+[Definitions and Enable](#definitions-and-enable)), the workflow service (see
+[Authority](#authority)) and the [routes](#routes) over it are built and tested.
+The host constructs the engine at start-up (see
+[Production wiring](#production-wiring)), inert while the switch is off, and the
+switch itself is a field of the shell settings. Not built: the Settings page's
+Workflows section and its Experimental row, the page that lists and starts runs,
+the `octant_workflows` agent tool, and the steps and routes marked "not built
+yet" below. This document owns the engine and grows as those parts land. A rule
+marked "not built yet" is the design for that part.
+
+## Principles
+
+- **The run is a journal aggregate, not a library's workflow.** Run state is an
+  Octant event log with a rebuildable projection, the pattern Playbook runs use.
+  A generic workflow library retries an interrupted activity on its own, keeps
+  short sleeps in memory and keeps its retry count in memory. Each would need an
+  override to meet "never repeat an uncertain side effect" and "the journal is
+  authoritative".
+- **One step at a time.** The host refuses a second step while one is open, so
+  replay compares one ordered list of calls. A new activation starts only after
+  the previous worker has exited.
+- **Claims, fences and positive evidence.** Every agent turn is claimed in one
+  journal transaction with the final admission check. The receiving service asks
+  the engine, synchronously, at its last check before it journals acceptance, and
+  a refusal is journaled before it takes effect. A launch counts as accepted only
+  on the receiver's own durable record, and as unsent only on positive proof.
+  Acceptance is monotonic: missing evidence never turns into "uncertain" at a
+  deadline; only contradictory evidence does. An uncertain launch is repeated only
+  by the person's **Run again**.
+- **Only the Workflow continues its own turns.** Every path that continues a turn
+  or arms a continuation (restart continuation, usage-limit defaults, resume
+  buttons) asks whether a Workflow claimed the turn, and leaves an owned turn to
+  the Workflow. Two owners of one turn would send it twice.
+- **Output belongs to the claim.** A claim holds its thread's output expectation
+  from before the send until every turn of the claim has ended or the claim
+  proved unsent. A submission through a claim's port fills only that claim's
+  expectation, so a later writer's expectation on the same thread is never
+  answered by an old turn.
+- **Disable revokes.** Disabling a definition advances its authorization epoch.
+  A run with an older epoch is Revoked: nothing new starts, accepted turns run to
+  their end, and only the person's **Reauthorize** lifts it. A new Enable never
+  resumes an old run.
+- **Expected failure is a value.** A refusal, a lost race and an unreadable
+  record each have one recorded reason and one next action. Nothing throws past
+  the engine to a person.
+
+## Runs and the journal
+
+Contracts are in `packages/contracts/src/scriptedWorkflows.ts`, the pure policy
+in `packages/domain/src/scriptedWorkflowPolicy.ts`, and the server engine in
+`apps/server/src/scriptedWorkflows/`. Every event is `@1`.
+
+| Aggregate type                    | Id                         | Holds                                                        |
+| --------------------------------- | -------------------------- | ------------------------------------------------------------ |
+| `scripted-workflow-definition`    | the definition id          | `scripted-workflow-definition-enabled@1`, `…-disabled@1`     |
+| `scripted-workflow-run`           | the run id                 | every run event, below                                       |
+| `scripted-workflow-thread-link`   | the thread link id         | `scripted-workflow-thread-link-recorded@1`                   |
+| `scripted-workflow-receipt`       | derived from scope and id  | `scripted-workflow-receipt-recorded@1`                       |
+| `scripted-workflow-released-turn` | derived from the thread id | `scripted-workflow-turn-released@1` (turns a purge released) |
+
+Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
+`step-requested@1`, `launch-claimed@1`, `launch-refused@1`, `launch-accepted@1`,
+`launch-unsent@1`, `launch-uncertain@1`, `output-accepted@1`, `turn-ended@1`,
+`step-settled@1`, `outside-content@1`, `labelled@1`, `paused@1`,
+`continue-scheduled@1`, `continued@1`, `reauthorized@1`, `attempt-authorized@1`,
+`cancel-requested@1` and `ended@1`.
+
+- **Events by step kind.** A `step` or `sleep` journals `step-requested`, then
+  `step-settled`. An `agent` journals `step-requested`; per claim,
+  `launch-claimed` and then `launch-accepted`, `launch-unsent` or
+  `launch-uncertain`; `launch-refused` when the fence or the spend ceiling refused
+  the claim; `output-accepted` when output arrives, which may come before
+  `launch-accepted`; `turn-ended` per accepted claim; and `step-settled`.
+  `ask`, `wait` and `start` steps are not built yet.
+- **The journal holds the full request.** The host canonicalizes a new call's
+  arguments (keys sorted, UTF-8), computes `argsDigest`, redacts the request and
+  journals `step-requested` with the whole redacted request (see
+  [Redaction](#redaction)). Every launch uses
+  that journaled request, never live arguments, so recovery needs no worker.
+- **Event identity comes from aggregate and version.** An event's id is derived
+  from its aggregate type, aggregate id and the version it lands at. Every legal
+  event, such as a second claim, a second pause or a repeated label, lands at a new
+  version and so gets a new id. A writer that loses a race gets
+  `DuplicateEventIdentity` or `ConcurrencyConflict`, reads the run again and
+  decides again. It never replays the effect of the decision that lost.
+- **Operation ids name what a run creates**, so a lookup can find it after a
+  crash: the agent thread (`runId`, `seq`, `attempt`), the thread link, and the
+  launch (`runId`, `seq`, `attempt`, `slot`, `claim`), which seeds the Work
+  request id and turn id.
+- **One driver per run.** The run driver decides for one run at a time through a
+  queue per run and appends with `expectedVersion`. The output path (a claim's
+  `output-accepted`) also appends to a run; it reads the run's version inside its
+  own transaction and runs no effect before the append commits.
+- **Actors.** A person's command uses the actor other person commands use
+  (`local-user`, or `remote-device`). Engine events use `system`. An agent's
+  action uses `system` with `by: { kind: "agent" }` in the payload and never names
+  a thread in an actor. The one place a run event holds a thread id is
+  `ownerThreadId` in `started`, which a purge reads to remove the run tree with its
+  owner.
+
+### Receipts
+
+- Every successful command appends its receipt in the same transaction as its
+  effect: Enable, Disable, and a person's Start, Continue, Continue at reset,
+  Reauthorize, Retry, Run again, Cancel, answer, withdraw and signal. A read writes
+  none, and a refused command writes none. Of these, the engine builds Enable,
+  Disable, Continue, Continue at reset, Reauthorize, Retry, Run again, Cancel and
+  the person's Start; the rest are not built yet.
+- A person's `commandId` is scoped to the host. A `signalId` is scoped to its run.
+  An agent's start `key` is scoped to its thread and definition, and its run id is
+  its receipt.
+- A repeat with the same principal, kind, target and value digest answers the
+  stored outcome, after the caller's authority is checked again. Anything else is
+  `command-id-reused` (`signal-id-reused` for a signal). A second writer with the
+  same scope and id loses on the receipt's version, reads it and answers from it.
+
+### Size limits
+
+Every value lands whole in one journal event, so each limit protects stored data.
+Limits count the encoded JSON, escapes included, except ids, which count their
+own UTF-8 bytes because callers choose them. An event is at most 192 KiB.
+
+| Field                                  | Limit               |
+| -------------------------------------- | ------------------- |
+| Definition source                      | 128 KiB             |
+| Declaration                            | 32 KiB              |
+| Approval snapshot                      | 8 KiB               |
+| Step request                           | 96 KiB              |
+| Agent brief                            | 32 KiB              |
+| Step value, run input                  | 64 KiB              |
+| Accepted agent output                  | 60 KiB              |
+| Reply                                  | 16 KiB              |
+| Messages, reasons, failure text        | 2 KiB               |
+| Output errors                          | 4 KiB               |
+| Hold detail                            | 1 KiB               |
+| Label title                            | 512 bytes           |
+| Label URL                              | 2 KiB               |
+| Label tags                             | 8, of 64 bytes each |
+| Command id, signal id, agent start key | 128 bytes           |
+| Ancestors of a child run               | 16                  |
+
+## Claims and launch identity
+
+Before every agent turn, the driver runs one journal transaction that:
+
+1. reads the run again, and refuses if the run or any ancestor has ended or has
+   `cancel-requested`, if the run is paused, Revoked or Suspended, or if an
+   erasure barrier covers its Project, its run tree's owner thread or the
+   attempt's thread;
+2. checks admission from current records: the Workflows policy (switch on,
+   platform supported, the run's epoch current, the approved snapshot's live
+   facts), the agent-turn count of the run tree, the thread rules for a continued
+   thread (not in Plan, not Done, same level, provider instance, model and
+   execution policy), and that the provider's sign-in permits unattended turns
+   (otherwise the step fails as `unattended-refused`);
+3. appends `launch-claimed@1` with the launch's full identity.
+
+The launch seed is `runId:seq:attempt:slot:claim`.
+
+- `slot` is `first`, `correction-<n>` or `continuation-<n>`. `n` advances only
+  when a claim in the previous slot of that kind was accepted.
+- `claim` counts claims within one slot, starting at 1. A slot is claimed again
+  only after positive proof that the previous claim sent nothing, or that its
+  accepted turn was refused before any provider request. A new identity therefore
+  never duplicates a launch that may have run.
+
+In this build the policy is injected and the only launch mode is Work. Code steps
+are not run yet, and neither are child starts.
+
+## The fence
+
+The engine gives each send a synchronous `admissionCurrent(claim, phase)` check.
+The receiving service calls it at its own admission points: before its spend
+admission and acceptance record with nothing awaited in between (`admission`),
+and again while it prepares an accepted turn, before its provider request
+(`preparation`). The check reads the run's records from the journal synchronously
+and answers `current` only if every condition holds. A read error refuses.
+
+The conditions, and the cause named for the first one that fails, in this order:
+
+| Cause                     | Holds when                                                                              |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `cancelled`               | the run and every ancestor are neither ended nor cancel-requested                       |
+| `superseded`              | this claim is still the step's current claim                                            |
+| `continuation-superseded` | for a continuation, the predecessor rule holds (Recovery, below)                        |
+| `expired`                 | the attempt's deadline has not passed                                                   |
+| `revoked`                 | the definition exists and the run's authorization epoch is not older than its own       |
+| `suspended`               | Workflows is on and the platform is supported                                           |
+| `erasing`                 | no erasure barrier covers the run's Project, its tree's owner or the attempt's thread   |
+| `ingestion`               | for a run marked as holding outside content, the thread's ingestion receipt is recorded |
+| `plan-mode`               | the thread is not in Plan                                                               |
+| `thread-changed`          | the thread's level, provider instance, model and policy match                           |
+| `authority`               | the Project is active and the approved snapshot's live facts hold                       |
+
+**A refusal is journaled before it takes effect.** The first time the fence
+refuses a claim, it appends `launch-refused { cause, phase, by }` to the run,
+synchronously, and only then answers `refused`. At most one refusal is recorded
+per claim; a second answers the first.
+
+- At `admission`, the receiver records nothing for the turn. At `preparation`, it
+  fails the accepted turn as withdrawn before any provider request. Either way
+  nothing is dispatched.
+- A crash after the append reads as that refusal, with its exact cause and phase.
+- If the append fails, the fence answers `refused-unrecorded`. The receiver
+  refuses just the same and never dispatches. The engine, finding no record,
+  decides the claim again (at `admission`), or reads the withdrawn turn's end as
+  `refused` with reason `unknown`, whose row claims again (at `preparation`).
+- The spend ceiling uses the same path. Before the receiver answers a typed spend
+  refusal for a claimed send, it calls the engine's synchronous
+  `recordRefusal(claim, "spend-ceiling")`, which appends
+  `launch-refused { spend-ceiling, admission }` with `by: receiver`. If that append
+  fails, the refusal stands with nothing recorded.
+- Extension trust is not a workflow fact, but a workflow turn must not run on
+  stale extension material. Work resolves a turn's extensions while it prepares
+  the turn and keeps that material until admission. At its admission point for a
+  claimed turn, next to the fence and with nothing awaited between, Work confirms
+  that every extension it resolved is still installed, trusted and enabled: the
+  catalog's epoch is the same, each package has the digest, version and extension
+  it had, each selected component is still effective, and each standalone skill is
+  still at its digest and effective. If one is not, or the catalog cannot be read,
+  Work calls the engine's synchronous `recordRefusal(claim, "authority")` and
+  refuses the turn before its acceptance, with no provider request. The journal
+  holds `launch-refused { authority, admission }` with `by: receiver`, and the run
+  pauses as `authority-changed`. An ordinary Work turn, which has no claim, is
+  admitted as before. Code's turn gets the same check with Code agent steps.
+
+So every cancel, revocation or switch-off that commits before acceptance refuses
+the turn. One that commits later finds an accepted turn, which the receiver may
+still refuse in its own preparation.
+
+### Authority facts
+
+Enable records the approving facts in the snapshot's `facts`, and
+`factsDigest` is the digest of those facts in the engine's canonical JSON form.
+Every claim and the fence read the same facts again, synchronously, through the
+workflow's own reader (`readScriptedWorkflowAuthorityFacts`,
+`scriptedWorkflowAuthorityFacts.ts`), compute the digest of what they read now,
+and compare it with the digest of the facts in the run's own approved snapshot.
+A different digest is `authority`. A captured digest is never checked only for
+being present: the routine reader (`resolveAutomationAuthorityLiveFacts`) counts
+any non-empty digest as a match, so it is not reused.
+
+Each fact is read from its own source, handed to the reader as a narrow function
+rather than a host singleton. A source that throws, or has no answer for a fact
+that must exist, makes the fact unreadable, and an unreadable fact counts as
+changed.
+
+| Fact                  | Live source                                                                                                                                           | Fails closed when                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Host id               | the host's identity                                                                                                                                   | it cannot be read                                                                  |
+| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                                                   | it is missing, archived or has another version, mode or binding                    |
+| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full, or an owner device the host honors) | the device is revoked, expired, narrowed or no longer the person; no device reader |
+| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                                             | it differs from the snapshot's level                                               |
+| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                                        | it is disabled, gone or no longer lists the model; the catalog is unreadable       |
+| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings                        | any of them differs                                                                |
+
+A Work thread takes no agent profile, so the snapshot holds no profile fact for
+Work: a profile's version and default execution policy are not read. The
+execution posture above is what a Work step actually runs under.
+
+For a step on a continued thread, the same reader also answers the two thread
+causes of the table above. A thread in Plan is `plan-mode`. A thread whose level
+differs from the run's, or whose provider instance or model is not one the
+snapshot approved, is `thread-changed`. The posture follows from the level, so
+one comparison covers both. A step's own new thread does not exist before its
+creation and has nothing to compare.
+
+Unreadable and changed facts pause the run as `authority-changed`, whose
+Reauthorize approves the facts as they are now.
+
+## Launch evidence
+
+After the claim, the adapter prepares the thread (creating it with its derived id,
+or adopting one an earlier claim created), records the thread link, holds the
+output expectation, and sends with the fence. Each send is registered in memory as
+in flight until it answers. Each outcome is backed by the receiving service's own
+answer or journal.
+
+- A lookup is used only when no send for the claim is in flight in this process:
+  the send has answered, or the host restarted, which loses every in-memory send.
+- A lookup is host-internal and read-only, and never sends again. It answers
+  `found`, `absent`, `thread-missing`, `conflict` or `read-failed`. Only `absent`,
+  from a complete read, is proof.
+
+| Class     | Meaning                                                                                                                                                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accepted  | The receiver holds the claim's request id with the claim's turn id, or the claim's output was accepted (only the claim's own turn can submit). A `launch-refused { preparation }` still reads accepted: it is the normal withdrawal of an accepted turn. |
+| Unsent    | The send answered a refusal or `draining`; or the run holds `launch-refused { admission }` and a complete read finds no turn; or, with no send in flight, a complete read finds no turn for the request id.                                              |
+| Uncertain | The receiver holds the request id with another turn id or prompt, or with the claim's turn id after a `launch-refused { admission }`.                                                                                                                    |
+
+- **Unavailable evidence is not uncertainty.** A lookup that answers
+  `read-failed` is repeated every 30 seconds, with no limit: past the step's
+  deadline, across restarts, and after a Retry or Run again has moved the step on.
+  Meanwhile the step shows "waiting for evidence" with the time it started. When
+  the deadline passes, the driver interrupts the claim's turn by identity, in case
+  it exists, and keeps looking. A cancel ends the run once the evidence arrives.
+  The reason: a read that failed says nothing about whether a turn ran, and
+  guessing "uncertain" would ask the person to repeat a launch that may have run.
+- **`thread-missing`** is read against what is known. With no link and no Work
+  record, a crash came before creation: the claim is unsent, and the next claim
+  creates the thread. If the thread's purge is recorded and the thread is gone,
+  a claim with nothing accepted is recorded unsent and the step settles
+  `failed { thread-purged }`. If the thread is known to have existed and is
+  missing with no purge, that contradicts the claim, and the launch is uncertain.
+  An accepted claim whose end was never recorded is uncertain either way: a purge
+  quiets an attempt before it erases the thread, so a missing end is not proof.
+- **`launch-accepted@1`** records the receipt (the Work turn id) and `acceptedAt`.
+  **`launch-unsent@1`** records the proof (`answer` or `absent`) and a reason from
+  the refusal map; only an absence with nothing journaled on the run or at the
+  receiver reads as `unknown`. **`launch-uncertain@1`** settles the step as
+  `unknown` and pauses the run as `unknown-outcome` in the same transaction.
+- **Drain obligations outlive the step.** Every claim that is accepted, or that
+  has no conclusive evidence yet, stays on the run's drain list until its turn's
+  end is recorded or it is proven unsent, whichever attempt or step is current.
+  Its output hold stays until then. A late acceptance found for a superseded or
+  settled attempt is recorded with `launch-accepted`; its turn is interrupted by
+  identity and its `turn-ended` recorded, and the settled step does not change.
+- **An earlier obligation does not hold back the next claim.** An earlier
+  attempt's or a settled step's drain obligation does not hold back the open
+  attempt's next claim. Only a claim that continues the same thread waits for it,
+  as for a busy thread, because that is the only claim whose send could meet the
+  old turn. A turn being drained is asked to stop once, and again after each
+  30-second retry or a host restart.
+
+### Turn count
+
+An agent claim reserves one turn of the run tree's agent-turn count when it is
+claimed. A `launch-unsent`, and a turn refused before its provider request, give
+the turn back. A child claim would reserve none (child steps are not built yet).
+At the limit the run pauses as `limit` before or after a slot exists.
+
+## The refusal map
+
+Every refusal has exactly one reason and one next action. A receiver's answer maps
+to a reason, and the reason picks the action
+(`SCRIPTED_WORKFLOW_RECEIVER_ANSWERS`, `SCRIPTED_WORKFLOW_REFUSAL_ACTIONS`). A
+fence cause maps to the reason of the same name, except `erasing` to `cancelled`
+and `ingestion` to `ingestion-unrecorded`.
+
+| Receiver answer or cause                              | Reason                    | Then                                                                                                                                                                 |
+| ----------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fence `cancelled` or `erasing`                        | `cancelled`               | Finish the cancel.                                                                                                                                                   |
+| Fence `superseded`                                    | `superseded`              | Nothing for this claim.                                                                                                                                              |
+| Fence `continuation-superseded`; `predecessor-failed` | `continuation-superseded` | Pause as `continuation-superseded`; a scheduled continue is dropped.                                                                                                 |
+| Fence `expired`                                       | `expired`                 | Settle `timed-out`.                                                                                                                                                  |
+| Fence `revoked`                                       | `revoked`                 | Nothing; the run is Revoked. After Reauthorize the slot is claimed again.                                                                                            |
+| Fence `suspended`                                     | `suspended`               | Claim again at switch-on.                                                                                                                                            |
+| Fence `ingestion`                                     | `ingestion-unrecorded`    | Claim again after 30 seconds. Recording the missing receipt first is not built yet.                                                                                  |
+| Fence `plan-mode`; `plan-mode`                        | `plan-mode`               | Pause as `plan-mode`.                                                                                                                                                |
+| Fence `thread-changed`; `thread-done`                 | `thread-changed`          | Pause as `thread-changed`.                                                                                                                                           |
+| Fence `authority`; `unauthorized`                     | `authority`               | Pause as `authority-changed`.                                                                                                                                        |
+| `draining`                                            | `capacity`                | Claim again after 30 seconds.                                                                                                                                        |
+| `thread-busy`                                         | `thread-busy`             | Claim again when that turn's end is recorded, re-checked every 30 seconds.                                                                                           |
+| `output-busy`                                         | `output-busy`             | As `thread-busy`. This run's own earlier claim is waited for. If the thread is idle and another writer still holds the expectation, the step fails as `output-busy`. |
+| `spend-refused`; `launch-refused { spend-ceiling }`   | `spend-ceiling`           | Pause as `spend-ceiling`.                                                                                                                                            |
+| `harness-paused`                                      | `harness-paused`          | Pause as `harness-paused`.                                                                                                                                           |
+| `unattended-refused`                                  | `unattended-refused`      | The step fails as `unattended-refused`.                                                                                                                              |
+| `cannot-resume`                                       | `cannot-resume`           | Pause as `cut-off` again, with the new detail.                                                                                                                       |
+| `nothing-journaled`                                   | `unknown`                 | Claim again now; the next send records its cause.                                                                                                                    |
+| `other-refusal`                                       | `turn-refused`            | Pause as `turn-refused`, with the service's message.                                                                                                                 |
+
+The reason: a refusal that took effect without a recorded reason would leave a
+run that cannot say why it stopped, and recovery could not tell a fenced claim
+from a lost one.
+
+## Turn ends and settlement
+
+A step's turn has ended when the receiving service records the end of that exact
+turn (the Work request id and turn id). Notifications are only wake-ups. The
+engine reads the outcome from the receiver's records in this order, so a second
+restart reads it the same way (`turn-ended@1`):
+
+1. **refused**: the receiver failed the accepted turn in its own preparation
+   because the fence refused it, before any provider request. It reads like an
+   unsent claim: the turn goes back to the count, and the claim's `launch-refused`
+   cause picks the row of the refusal map. A claim with
+   `launch-refused { preparation }` reads `refused` whatever the receiver recorded
+   after it, because no provider request follows a refusal.
+2. **stopped**: the person stopped the turn.
+3. **usage-limited**, with `resetAt` and `resetValid` when recorded.
+4. **completed**.
+5. **failed**: a provider or service failure other than a restart.
+6. **cut-off**: the turn was interrupted by a host restart. A lost stop marker
+   reads as cut-off, which is the safe side: the person is offered Continue,
+   Retry and Cancel with the warning that the turn may have done part of its work.
+
+A turn that anyone starts later on the same thread never settles or changes the
+step.
+
+**Settlement of an agent step** is decided once every claim of the attempt has
+evidence and no accepted turn of it is running. After a timeout or cancel
+interrupts a turn, the driver waits for in-flight sends, interrupts any turn they
+report accepted, and repeats until nothing changes. Then, inside the settling
+transaction, in this order:
+
+1. `cancel-requested` on the run or an ancestor settles `cancelled`. A cancel
+   that commits while the driver is reading a reply still wins: the settling
+   transaction reads the run again and leaves the step to the cancel.
+2. Accepted output settles `done` with it. Output is accepted only at or before
+   the deadline, so it never loses to it.
+3. The deadline settles `timed-out` when it has passed and the attempt's last
+   accepted turn did not end at or before it. An attempt with no accepted turn
+   counts too.
+4. Otherwise the last accepted turn's outcome decides:
+   - `completed` with no schema settles `done` with the reply. A reply that cannot
+     be read waits 30 seconds and tries again, since settling without it would
+     lose it for good;
+   - `completed` with a schema and corrections left claims `correction-<n>` in the
+     same transaction, when admission passes;
+   - `completed` with a schema and none left settles `failed` (`no-output`);
+   - `failed` or `stopped` settles `failed` (`failed` or `stopped`);
+   - `cut-off` pauses as `cut-off`;
+   - `usage-limited` pauses as `usage-limited`; when the reset is valid and
+     "Resume at reset by default" is on, `continue-scheduled` is appended in the
+     same transaction;
+   - `refused` follows the refusal map.
+
+A correction the outcome calls for after the deadline is refused by the fence as
+`expired`, and the step settles `timed-out`.
+
+### Deadlines and the time rule
+
+Deadlines are absolute timestamps in `step-requested`, `attempt-authorized` and
+`continued`, so recovery rebuilds them without the worker.
+
+- An agent step's `timeout` (default 2 hours) counts only while the run is not
+  paused. `paused` records the time left, measured from the time of the record
+  that caused the pause (a turn's `endedAt`, for example), never from when the
+  driver got to it. The command that ends the pause records a new deadline: the
+  time left from now, or the full timeout for Retry and Run again. A Revoked or
+  Suspended run is not paused, so its agent deadlines keep running and still
+  interrupt.
+- Sleep deadlines are wall-clock times and keep running during a pause.
+- **The time rule.** The winner is decided when the step settles, inside that
+  transaction, after draining, by comparing durable times: a receiver's end
+  event's `occurredAt`, an `output-accepted`'s `occurredAt`. A record at or before
+  the deadline wins; one after it loses. The rule holds whenever settlement
+  happens, so a turn that ended before the deadline still decides after a restart
+  that came later. The reason: comparing against the clock at settlement would
+  let a slow restart turn a finished step into a timeout.
+- Late input is refused at the door (output as `expired`), before anything is
+  journaled, also while the run is Suspended or Revoked and the step is not yet
+  settled. Answers and signals follow the same rule when they are built.
+
+## Recovery
+
+**Recovery reads folded state.** On every activation and at host start, the
+driver folds all of a run's committed events into its state and acts on that
+state. Labels and outside-content marks change no state, so a run whose last
+record is a label recovers like one whose last record came before it. Every
+outcome that pauses the run appends `paused` in the same transaction. Every action
+is one transaction, or is idempotent by derived ids, so a second crash at any
+point leads back into this table. A read never has a recovery effect: looking up
+evidence appends nothing unless it finds proof.
+
+| Folded state           | Condition                                                             | Action                                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Started, not admitted  | none                                                                  | Queue for admission, in start order.                                                                                                        |
+| Ended                  | An accepted turn is still running                                     | Interrupt it by identity.                                                                                                                   |
+| Cancel requested       | none                                                                  | Finish the cancel.                                                                                                                          |
+| Revoked or Suspended   | none                                                                  | Observe accepted turns, record ends and settlements, run deadlines. Claim nothing and start no activation.                                  |
+| Paused                 | none                                                                  | Nothing until a command. Arm a scheduled continue's timer.                                                                                  |
+| Admitted, no open step | none                                                                  | Start an activation.                                                                                                                        |
+| Open `step`            | none                                                                  | Start an activation; answer the replayed call with `run-callback`.                                                                          |
+| Open `sleep`           | none                                                                  | Settle `done` with `null` if due; otherwise arm its timer.                                                                                  |
+| Open `agent`           | No claim in the current slot                                          | Claim the slot, with the next claim number.                                                                                                 |
+| Open `agent`           | A claim, send in flight here                                          | Wait for its answer.                                                                                                                        |
+| Open `agent`           | A claim with no evidence, no send in flight                           | Look up the evidence.                                                                                                                       |
+| Open `agent`           | `launch-refused { admission }`, no `launch-unsent`, no send in flight | Look up the evidence: no turn appends `launch-unsent` with the refused cause; a turn for the claim is uncertain.                            |
+| Open `agent`           | `launch-refused { preparation }`                                      | Append `launch-accepted` if missing; once the receiver's record shows the turn ended, append `turn-ended { refused }` with the cause, once. |
+| Open `agent`           | Output accepted, no `launch-accepted`                                 | Append `launch-accepted` now (acceptance is monotonic), then observe the end.                                                               |
+| Open `agent`           | Lookup keeps failing                                                  | Look again every 30 seconds; past the deadline, also interrupt by identity. Never uncertain on that alone.                                  |
+| Open `agent`           | Latest claim unsent                                                   | Follow the refusal map.                                                                                                                     |
+| Open `agent`           | Accepted, turn running                                                | Hold the expectation again, then wait for the end.                                                                                          |
+| Open `agent`           | Accepted, turn ended                                                  | Append `turn-ended` with the outcome and release that claim's hold.                                                                         |
+| Open `agent`           | Every claim has evidence, no accepted turn running                    | Settle by the settlement rule.                                                                                                              |
+| Open `agent`           | Deadline passed, a turn running                                       | Interrupt it by identity, then wait for its end.                                                                                            |
+| Any state              | A drain obligation of an earlier attempt or a settled step            | Observe it, interrupt by identity, record its evidence and end. The settled step does not change.                                           |
+| Scheduled continue     | Due                                                                   | Append `continued` with cause `usage-reset`, if the pause is still current and the continuation is not superseded.                          |
+
+Open `ask`, `wait` and `start` steps have no recovery rows yet. This host journals
+none of them, and a run that somehow holds one is left to its cancel.
+
+- **Holds are re-taken at start.** The output store is process-local. At host
+  start, before any submission is admitted, the driver holds again the expectation
+  of every drain obligation of every run, and of every uncertain claim in its
+  step's latest attempt of a run that has not ended. A second boot does the same.
+  A purge waits for these holds as for any drain obligation.
+- **Run again gives up an uncertain claim's hold.** Retry or Run again moves the
+  step to a new attempt, and the earlier attempt's uncertain claims release their
+  holds in that command's wake. Run again is the person accepting that the earlier
+  launch may have run; keeping its hold would make a new attempt that continues
+  the same thread fail as `output-busy` for as long as the run lives. A turn that
+  is still running keeps the thread busy, so the new claim waits for it.
+- **A run's end keeps draining holds.** When a run ends, every hold is released
+  except a drain obligation's, which stays until its turn's end is recorded.
+- **A damaged run admits only Cancel.** An event a correct writer never appends
+  (for a step, attempt or claim that does not exist, a step out of order, a second
+  settlement) marks the run as damaged in the fold. Recovery then starts no
+  activation, claims nothing and settles nothing, and Cancel is the only command
+  admitted. A damaged claim of a known step reads as uncertain instead, and pauses
+  the run as `unknown-outcome`.
+- **Startup order**: the receiving services' own restart reconciliation, the
+  projection, the continuation paths (which ask `ownsTurn`), then Workflow
+  recovery. The host runs the attached engine's recovery once every restart
+  continuation path has decided its cut-off turns, and runs it even when one of
+  those paths failed.
+- **Ownership.** `ownsTurn(identity)` answers from the journal: `owned` for a
+  `launch-claimed` with that request or turn id of a run that exists, `released`
+  for a turn a purge released on a surviving thread, otherwise `not-owned`. It
+  holds across a second crash, and needs no engine running, so a host with no
+  engine attached still leaves an owned turn alone. For Work, every continuation
+  path asks it (see [Work agent steps](#work-agent-steps)). A `released` turn
+  is the person's, with every automatic action off: restart continuation records
+  its cut-off and continues nothing, and the usage-limit defaults arm nothing for
+  its stop. The thread's own Resume stays the person's to press.
+- **The predecessor rule** for a continuation. Call the stopped turn A and the
+  continuation's own turn B. Before the receiver accepts B, A is still the thread's
+  latest turn. After it accepted B, the turns after A are exactly B. Throughout,
+  the thread is not Done and keeps A's provider instance and account. When the
+  rule fails, nothing is sent, a scheduled continue is dropped and the run pauses
+  as `continuation-superseded`. A claim that is merely stale is a different cause,
+  `superseded`, and does nothing. Work reads the rule from its own turns in
+  acceptance order. The driver asks it before acceptance while it claims, before
+  the continuation's own claim is journaled. An account move changes the thread's
+  provider instance, so comparing A's instance with the thread's covers it.
+
+## Work agent steps
+
+A Work agent step is a Work turn the host starts as itself: in its own scope, with
+no window, as routines do. The adapter is `createScriptedWorkflowWorkLaunchPort`
+(`scriptedWorkflowAgentLaunchPort.ts`), and the host builds the Work side from its
+services (`scriptedWorkflowHost.ts`).
+
+- **The turn's identity is the claim's.** The claim's request and turn ids are the
+  turn's ids. A repeated send lands on the turn the first one started, and a lookup
+  (`WorkTurnService.observeTurn`, a read with no window and no access check) reads
+  that exact turn. A read that throws answers `read-failed`, never absence.
+- **The thread.** A first claim creates the thread with its derived id. It uses
+  the request's title, or "workflow: step". The model is the approved snapshot's
+  model for the request, or its default. The binding is the Project's current
+  revision, and the run's level is the thread's access. A later claim adopts the
+  thread. A continued thread that is gone refuses.
+- **The level.** The turn runs at the run's level (`runLevel`), whatever access
+  the thread was later given, unless the thread is in Plan.
+- **The prompt.** A first turn sends the brief, with the schema instruction when
+  the step asks for output. A correction quotes the errors journaled with the
+  previous turn's end, and asks generically when none were journaled. A
+  continuation after a cut-off sends the restart continuation prompt. After a
+  usage limit it sends the stopped turn's own prompt again, as Resume now does.
+  "Previous" means earlier in journal order: claim numbers restart in each slot.
+  A claim whose turn ended `refused` sent nothing, so it is never the previous
+  turn, the stopped turn, or another turn after the stopped one.
+- **The fence by phase.** Work asks the claim's fence at every check before it
+  journals acceptance (`admission`), and again while it prepares an accepted turn
+  (`preparation`), the last time just before its provider request. A refusal in
+  preparation fails the accepted turn with the cause `admission-withdrawn` before
+  its provider request. A spend refusal calls the claim's `recordRefusal` before
+  Work answers, and fails with the cause `spend-ceiling`.
+- **Work's answers.** Each answer maps to a receiver answer:
+  - `unauthorized` maps to `unauthorized`.
+  - The refusal for a thread marked Done maps to `thread-done`.
+  - `stale` maps to `thread-busy` only while the thread is busy. Otherwise it is
+    a changed binding, folder or model, which no wait clears, and maps to
+    `other-refusal`.
+  - Draining maps to `draining`.
+  - Anything else maps to `other-refusal`.
+
+  Before it sends, the adapter answers `thread-busy` itself when another turn
+  runs or starts on the thread, or a compaction or session adoption holds it. A
+  turn stopped by a usage limit does not count, because Work accepts a Resume now
+  beside it.
+
+- **Turn ends.** The adapter reads them from the turn record:
+  - `completed` is completed.
+  - `cancelled` is stopped.
+  - `failed` with the cause `restart` or `restart-before-provider` is cut-off,
+    and `admission-withdrawn` is refused.
+  - A usage limit is usage-limited, with `resetValid` by the usage-limit defaults'
+    own rule.
+  - Any other failure is failed.
+  - A turn waiting for the person without a usage limit has not ended.
+
+  Work records the cause on every turn a restart cuts off, a workflow's or
+  not. An older build cannot read it, so the store version advances with it,
+  and that build refuses the data folder instead of failing to read the
+  journal, as for any downgrade.
+
+  The reply is the turn's response, redacted and cut to 16 KiB. A cut-off turn
+  carries the restart hold's detail (`cutOffToolCallHold`, an uncertain tool
+  call).
+
+- **Wake-ups.** Every Work commit on a turn a run owns wakes that run. The run
+  then reads its turn by identity and settles on that alone.
+- **Interrupts** stop the claim's own turn by identity. When the turn cannot be
+  read, the adapter stops it on the claim's linked thread. With no thread to name,
+  it asks again after 30 seconds.
+- **Output.** While a claim holds the thread's output, the thread's turn is
+  offered `octant_submit_output` for that turn only, and its submissions go to that
+  claim (see [Agent tools](agent-tools.md)).
+- **Continuations.** Before a continuation is sent, it is fenced first, so a stale
+  or revoked one lifts nothing. Then come the steps Work's restart path takes,
+  each idempotent: the resumability check and the harness recovery lift. A `held`
+  answer from either is `cannot-resume` with its detail. Whether the stopped turn
+  reached its provider is read from its cause, `restart-before-provider`, so every
+  later start answers as the start that cut it off did. Work never substitutes a
+  goal round: the send is always `start-work-thread-turn` with the claim's ids.
+- **Every continuation path leaves an owned turn to the run:**
+  - Restart continuation records the cut-off and stops there. It records no
+    continuation attempt and lifts no harness recovery.
+  - The usage-limit defaults create no record and arm nothing.
+  - At startup, the usage resume service settles a pending record for an owned
+    turn as invalidated before it arms any timer. At dispatch it answers invalid
+    too.
+  - The person's `schedule-work-usage-resume` is refused as `invalid` with "This
+    turn belongs to the workflow run "<name>". Continue it from the run." It uses
+    no new category, so an older client still decodes it. The link to the run is
+    not built yet.
+  - A Resume now that a person or an older client sends anyway is an ordinary turn,
+    and supersedes the workflow's continuation by the predecessor rule.
+- **Outside content** is not built yet: output is admitted with no outside-content
+  mark.
+
+## Pauses, buttons and commands
+
+No launch that was accepted, or may have been, is sent again without a person's
+button. Revoked and Suspended are states over a run, not pauses: a pause the run
+had stays underneath with its reason and frozen time, and its buttons return when
+the state lifts.
+
+| Pause reason              | Cause                                                                        | Buttons                                                        |
+| ------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `step-failed`             | A failed step without `.try`                                                 | Retry, Cancel                                                  |
+| `unknown-outcome`         | An uncertain launch                                                          | Run again (the earlier launch may have run), Cancel            |
+| `cut-off`                 | A restart cut off the step's turn, with no accepted output                   | Continue, Retry, Cancel                                        |
+| `usage-limited`           | The turn stopped at a usage limit, with no accepted output                   | Continue, Continue at reset (valid reset only), Retry, Cancel  |
+| `diverged`                | Replay differs                                                               | Cancel                                                         |
+| `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived      | Continue, Reauthorize, Cancel                                  |
+| `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done | Continue, Cancel                                               |
+| `plan-mode`               | A continued thread is in Plan                                                | Continue, Cancel                                               |
+| `spend-ceiling`           | The spend ceiling refused a turn                                             | Continue, Cancel                                               |
+| `limit`                   | A step or agent-turn limit                                                   | Continue after raising the setting; Cancel only at the maximum |
+| `harness-paused`          | A harness session for the thread is paused                                   | Continue, Cancel                                               |
+| `turn-refused`            | Any other refusal, with the service's message                                | Continue, Retry, Cancel                                        |
+| `checkout-pending`        | A crashed Code creation could not be rolled back                             | Continue, Cancel (Code steps are not built yet)                |
+| `continuation-superseded` | The predecessor rule failed                                                  | Retry, Cancel                                                  |
+| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time | Continue, Cancel                                               |
+
+- **Journaled effects.** Retry is `attempt-authorized { retry }`: a new attempt
+  with new ids and, for a new-thread step, a new thread. Run again is
+  `attempt-authorized { run-again }`. Continue is `continued { resume }`, which
+  clears the pause so recovery acts on the folded state, or
+  `continued { continuation-turn }` for a cut-off or usage-limited turn, which
+  claims `continuation-<n>` on the same thread in the same attempt. Continue at
+  reset is `continue-scheduled`. Reauthorize is `reauthorized`.
+- **Overlays.** A Revoked run admits Reauthorize and Cancel. A Suspended run
+  (Workflows off) admits Cancel and the commands that answer its pause:
+  Continue, Continue at reset, Retry, Run again and Reauthorize. They journal
+  and start nothing until the switch is on. A run that is cancelling and a run
+  with no pause admit Cancel only. An ended run admits nothing.
+- **Reauthorize** reviews the run's own revision against today's facts and
+  journals the snapshot it approved, the principal and a new epoch for that run.
+  Its level and any pause underneath stay. The command carries the run's
+  revision id and the `factsDigest` the sheet showed. The driver's approval port
+  reads the authority facts again in the synchronous section that journals and
+  refuses `facts-changed` (with the facts now) when their digest differs. It
+  refuses only a fact that cannot hold for any approval: `project-inactive`,
+  `provider-disabled`, `model-unavailable`, `provider-refuses-unattended` or
+  `unsupported-platform`, and it checks these first, so a stale digest does not
+  hide them. A fact that changed but holds, such as a new Project version, is
+  approved by this act, and the approving person becomes the run's principal.
+  The snapshot journaled is exactly the facts read at commit, which a restart
+  rebuilds from `reauthorized`. A disabled definition's run can be reauthorized.
+- **Commands on a paused run.** Retry, Continue, Continue at reset, Reauthorize
+  (for `authority-changed`) and Run again each carry a `commandId` and `pausedAt`,
+  the version of the `paused` event they answer. Cancel carries a `commandId` and
+  no `pausedAt`, and works on any run that has not ended.
+  - A command whose `pausedAt` is not the run's current pause is refused as
+    `pause-changed`, so a delayed duplicate never acts on a later pause.
+  - A repeat from the same principal with the same kind, target and digest answers
+    the first outcome (Receipts). The same id with anything else is refused as
+    `command-id-reused`.
+  - A person's Continue and a reset's `continued` race through `expectedVersion`.
+    The first wins, and the other finds the pause gone.
+- **Worker failures** pause the run only while the script runs. Open host-driven
+  steps go on without a worker, and an activation starts when they settle.
+
+## Cancel and the winner table
+
+Cancel works in six steps:
+
+1. Append `cancel-requested@1` with the actor, `by`, a `cause` (`person`, `agent`,
+   `parent`, `erasure` or `run-failed`) and an optional `reason`. For `run-failed`
+   it also records the failure that ended the script. From here the fence refuses
+   every send of the run and its descendants.
+2. Stop the worker. A worker message already in flight journals nothing: the
+   host answers `stop` to any message for a run that is cancelling, ended,
+   paused, Revoked, Suspended or damaged.
+3. Interrupt the run's accepted turns by identity (request and turn id). Other
+   turns on the same threads are left alone.
+4. Wait for in-flight sends and creations to answer, record their evidence, and
+   interrupt any turn they report accepted. Repeat until nothing changes.
+5. Settle open steps `cancelled`: a callback's step, an agent step once its turns
+   have ended, a sleep.
+6. Append `ended@1`: `cancelled`, or for `run-failed`, `failed` with the recorded
+   failure. A crash between steps 1 and 6 still ends the run Failed.
+
+Agent threads stay ordinary threads. The failures that end a run Failed are
+`unsettled-step`, `parallel-step`, `stalled`, `foreign-ref`, `script-error`,
+`invalid-arguments`, `value-too-large`, `secret-in-key`,
+`secret-in-control-value` and `output-mismatch`.
+
+**Winner table.** Each row is the launch's state when the event commits, for Work.
+Archive is a change of the live facts; erasure is the purge's cancel. Code rows
+are not built yet.
+
+| Launch state                          | Cancel or erasure                                                                                        | Disable                                                                              | Switch-off                                             | Project archive                                                         |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Run paused, nothing outstanding       | The run ends cancelled.                                                                                  | Revoked, over the pause.                                                             | Suspended, over the pause.                             | Nothing until a command; the next claim pauses as `authority-changed`.  |
+| Running, before the claim             | The claim is refused; the cancel finishes.                                                               | The claim is refused; the run is Revoked.                                            | No claim while off.                                    | The claim is refused; pause `authority-changed`.                        |
+| Claimed, thread being created         | The thread is created, empty and linked. Then `launch-unsent { cancelled }`.                             | Creation finishes, then the fence refuses the send: `revoked`.                       | As Disable, with `suspended`.                          | As Disable, with `authority`.                                           |
+| Thread ready, the service preparing   | The fence refuses: `cancelled`.                                                                          | The fence refuses: `revoked`.                                                        | The fence refuses: `suspended`.                        | The fence refuses: `authority`.                                         |
+| Accepted, before its provider request | Interrupted by identity; may be refused in preparation. The step settles `cancelled`.                    | Refused in preparation: the turn goes back and the run is Revoked.                   | As Disable; the slot is claimed again at switch-on.    | As Disable; pause `authority-changed`.                                  |
+| Dispatched                            | Interrupted by identity.                                                                                 | The turn runs to its end, which is recorded. Nothing new starts; the run is Revoked. | The turn runs to its end; nothing new until switch-on. | The turn runs to its end; the next claim pauses as `authority-changed`. |
+| Run already ended                     | An accepted turn still running is interrupted by identity, at host start and on every later observation. | none                                                                                 | none                                                   | none                                                                    |
+
+- **Switch-off suspends.** Suspension is derived from the setting and not
+  journaled. No worker runs and every send is fenced. The driver still observes
+  accepted turns, records evidence, ends and settlements, and runs agent
+  deadlines. No activation starts. Ordinary pauses keep their reason. At
+  switch-on, each run continues from the recovery table.
+- **Disable revokes.** Revocation is derived by age from the run's epoch and the
+  definition's, and not journaled on the run: a run is Revoked when its
+  definition is gone or the run's epoch is older than the definition's. The first
+  Enable sets epoch 1, a later Enable keeps the epoch, and Disable raises it by
+  one, so a run stays Revoked across a re-Enable. Reauthorize takes the current
+  epoch and needs no active definition, so a disabled definition's run can be
+  reauthorized one by one. It behaves like suspension for that run until
+  Reauthorize.
+- **Project archive** fails the live facts, so the fence refuses and the run
+  pauses as `authority-changed`. Unarchiving and Continue resumes it.
+- **Erasure** is the purge's cancel, under a barrier, so no claim lands
+  meanwhile (see [Purge and erasure](#purge-and-erasure)).
+
+## Definitions and Enable
+
+`scriptedWorkflowDefinitions.ts` owns what a Project's `.octant/workflows`
+folder offers and the commands that turn a reviewed file into a revision. A
+workflow's name is its file's name (`<name>.ts`).
+
+- **Discovery** lists names and digests only, and runs on each read: nothing
+  watches the folder or polls it. The folder must canonicalize to the canonical
+  Project root plus `.octant/workflows` with no symbolic link on the way
+  (`folder-link`), and each file is opened without following links, the handle
+  matching its path by device and inode, at most 128 KiB, read to the size the
+  handle reported (the safe read of `.octant/tests.json`). A file holding a
+  control character other than tab, line feed or carriage return is
+  `invalid-text` (`file-invalid-text` in Review and Enable): JSON writes each as
+  six bytes, so 128 KiB of them could not fit the 2 MiB answer that carries the
+  source. A file is `read`
+  (digest and state: needs-review, enabled, changed-since-review or disabled),
+  `link`, `too-large`, `invalid-text` or `unreadable`; a folder is `no-folder`,
+  `folder-link`, `folder-unreadable` or `project-unavailable`.
+- **Describe** runs only on Review, validate and Enable, on a source that
+  redaction left unchanged, one at a time host-wide (a queue in the service). The switch and platform are
+  read again when a queued describe's turn comes. While Workflows is off,
+  describe, validate and Enable are refused as `workflows-off`, and on Windows as
+  `unsupported-platform`, with no worker started; Review still reads the file, and
+  shows a declaration only if this process described that same file digest
+  before, else `unavailable`.
+- **Review** returns the file's digest, the redacted source and whether
+  redaction changed it, the call-site counts, the declaration with its digest
+  (or Invalid with the worker's message; or withheld as `source-contains-secret`,
+  with no declaration, when redaction changed the source: redaction can break
+  the code it rewrites, so the file is refused before describe and never
+  described), the authority facts the person's
+  choices would approve with their `factsDigest` (the facts depend on the level
+  and models, so the sheet asks again as the choices change), and the revision
+  enabled now.
+- **Validate** assembles the whole `definition-enabled` payload Enable would
+  journal (source, declaration, models and snapshot together), decodes it with
+  the contract's strict schema and measures each part and the event (192 KiB),
+  naming the part that is too large. It refuses the same
+  `source-contains-secret` and `provider-refuses-unattended` as Enable. It
+  appends nothing.
+- **Enable** refuses, in this order of meaning: `erasing` (the Project's erasure
+  barrier), a repeat of the command (answered from its receipt before the switch
+  and the file are read, so a lost answer is told its first outcome even when
+  Workflows is off now), `workflows-off`, `unsupported-platform`, the file's own
+  outcomes (`file-missing`, `file-link`, `file-too-large`, `file-unreadable`,
+  `file-invalid-text`, the folder's), `invalid` (the describe failed),
+  `changed-since-review` (the source digest differs), `source-contains-secret`
+  (the narrow rule changed the source; nothing is described), `changed-since-review`
+  (the declaration digest differs), `invalid-choices` (a choice for each declared model key and
+  no other), `provider-refuses-unattended`, and then decided in one
+  synchronous section with the append: `workflows-off` again (the switch can
+  move during the awaits), `facts-changed`, `unauthorized`, and
+  `too-large` or `secret-in-control-value` (the assembled payload, which holds the
+  facts, so it is measured last; Validate runs the same assembly ahead of time).
+  In that section the erasure barrier is checked again, the authority facts are
+  read from their live sources, the caller's live principal check runs, and the
+  definition event and the command's receipt are appended in one transaction,
+  with nothing awaited between. `facts-changed` returns the facts
+  now so the sheet shows them. A `command-id-reused` answers the same id with
+  other content.
+- **The receipt** makes a lost answer safe: a retry with the same command id and
+  content returns the first revision, found by the definition version the receipt
+  names, also after a restart. A refused command writes no receipt.
+- **Identity.** The first Enable of a Project and name mints a random definition
+  id and epoch 1; a re-Enable keeps both. See Queueing and limits for the
+  generation rule after an erasure.
+- **Disable** journals `definition-disabled` with a receipt and raises the epoch.
+  It is allowed while Workflows is off and refuses `erasing` under a barrier.
+
+## Authority
+
+`ScriptedWorkflowService` enforces the authority table; the routes and the
+`octant_workflows` tool call only it. Two kinds of caller reach it and share
+nothing.
+
+| Operation                                                  | Host's person | Agent (window or Full-paired device scope)                                                                                               | Any other principal, and a turn the host runs as itself |
+| ---------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Read definitions and runs                                  | Yes           | Its own Project                                                                                                                          | Refused                                                 |
+| Validate a file                                            | Yes           | Any file in its own Project, also in Plan                                                                                                | Refused                                                 |
+| Enable, Disable                                            | Yes           | Refused                                                                                                                                  | Refused                                                 |
+| Start                                                      | Yes           | Enabled workflows of its own Project at or below the thread's live level, with a `key`; not in Plan; asks under Strict below Full access | Refused                                                 |
+| Retry, Continue, Continue at reset, Reauthorize, Run again | Yes           | Refused                                                                                                                                  | Refused                                                 |
+| Cancel                                                     | Yes           | Runs its thread owns; not in Plan; no ask                                                                                                | Refused                                                 |
+| Signal a wait                                              | Not built yet | Not built yet (the seam is `agentWriteGate`)                                                                                             | Refused                                                 |
+
+- **The host's person** is exactly `principalActsAsHostPerson`: a window whose
+  workspace holds the Project, a device the person paired at Full, or an owner
+  device the host honors as its person. Devices paired at Approve and steer or
+  Read only, other hub-introduced devices and agent grant sessions are refused
+  every row (`not-the-person`); a window that does not hold the Project is
+  `not-held`.
+- **Live admission.** Immediately before each journal append of a person's
+  command, with nothing awaited between, the service reads the principal again
+  from the device records (registration current, and an owner device or paired
+  at Full). A device narrowed during a slow Enable is refused there
+  (`unauthorized` for Enable and Disable, `not-the-person` for the rest).
+- **The agent caller** is `{ threadId, projectId, liveLevel(), inPlan(),
+fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
+  read when needed. A start refuses `thread-gone`, `not-held`,
+  `from-workflow-step`, `plan-mode`, `level-exceeds-thread` (the enabled
+  revision's level above the thread's live level) and the start outcomes below.
+  Under Strict below Full access it asks through the turn's own confirmation
+  (`confirmation-declined`, or `confirmation-unavailable` when none can be
+  made). After the answer it re-checks Plan, the thread's existence and that it
+  is not a step thread, the level comparison, the Project's authority, and that
+  the revision is still the current, enabled one (`revision-changed`). A
+  cancel is `cause: agent` with `by: { kind: "agent" }` under the system actor,
+  writes no receipt, and refuses a run another thread owns (`not-owned`).
+- **Step threads.** A thread that a run which has not ended created or
+  continued, by its thread links, may read and validate and is refused every
+  write as `from-workflow-step`. When the run ends it is ordinary again.
+- **Start checks the file.** Before each new start the file is read again and
+  its digest compared with the enabled revision's: `changed-since-review`,
+  `file-missing` or `file-unreadable`, with nothing started. A repeat of an
+  earlier start (a known command id, or an agent key whose run exists) answers
+  its first outcome without reading the file or asking again. A start while
+  Workflows is off is `workflows-off`.
+- **Receipts.** The driver and the definitions service write them as in
+  [Receipts](#receipts): a person's command id and an agent's start `key` are at
+  most 128 bytes, a refused command leaves none, and the service checks the
+  principal again before a repeat answers. A person's start is journaled under
+  the person's actor; an agent's under the system actor with `by`.
+- **Reads.** Definitions are 50 to a page by name, the union of the files on
+  disk and the definitions the journal knows for the Project, each with its file
+  status (`present` with digest, `missing`, `unreadable`, `link`, `too-large`),
+  whether it is enabled and its current revision, so a definition whose file is
+  gone stays listed and can be disabled; runs are newest first,
+  `limit` at most 100, filtered by workflow and status; one run answers with a
+  page of 50 step summaries, its open waits (none yet) and the log lines
+  within a 256 KiB share; one step answers whole. Cursors are opaque and name
+  the last item seen; one that names nothing is `bad-cursor`. A page stops
+  before its encoded size would pass the 2 MiB answer bound, and an item that
+  cannot fit by itself is named as `item-too-large` with a cursor that goes on
+  after it. The run's own revision answer holds its source, declaration and
+  approved snapshot, the current revision beside it and the facts now with the
+  `factsDigest` a Reauthorize carries; only the person reads it.
+- **Run answer budgets.** One run answer sets aside 64 KiB for its header, waits
+  and envelope and 256 KiB for log lines; the step page gets the rest of the
+  2 MiB route bound. Transport integrity: one run answer fits the route bound
+  with room for its header. A start is refused `workflows-off` while the switch
+  is off.
+
+## Routes
+
+`scriptedWorkflowRoutes.ts` serves `/api/workflows/*`, registered in
+`wiring/routes.ts` as `{ segments: ["workflows"], handle }` and answering through
+`ScriptedWorkflowService` only. Its request and answer schemas are
+`@octant/contracts/scripted-workflow-routes`. The route applies the loopback
+check and the shared principal context, refuses every principal that is not the
+host's person (`not-the-person`, 403) and leaves the authority table to the
+service. That includes Validate: it is a read in the service and a POST here,
+which the remote gate treats as a write, so a device below Full, a hub-introduced
+device and an agent grant are refused it at the route, and the service refuses
+them again.
+
+- `GET definitions?projectId&cursor`: 50 names to a page.
+- `GET definition?projectId&name&choices`: the redacted file text and its
+  digest, what it declares (`described`, `invalid`, or `not-described` with the
+  reason, because a file never described in this process while Workflows is off
+  has no declaration of its own to show), the facts now with their `factsDigest`,
+  the enabled revision with its declaration and its snapshot (level and models),
+  and the file against that revision as one changed region (`diff`: the lines
+  between their common head and tail, with the first changed line). `choices` is
+  the sheet's level and models as JSON; without it the facts are read for the
+  enabled revision's own choices, and `choices-needed` when none is enabled.
+- `GET runs?projectId&workflow&status&cursor&limit` (limit at most 100),
+  `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
+  as the [reads](#authority) do, whole or as `item-too-large`.
+- `POST commands` with `kind`: `enable`, `disable`, `validate`, `start`,
+  `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize` and
+  `cancel`. Every one but `validate` carries a `commandId`; a command that
+  answers a pause, except `cancel`, carries `pausedAt`; `enable` and
+  `reauthorize` carry the `factsDigest` the person reviewed. Decoding is strict,
+  so an unknown field is `malformed`. `answer`, `withdraw` and `signal` are the
+  questions-and-signals slice's: they answer `not-built` (501) until it lands.
+- With Workflows off, `enable` and `validate` are refused `workflows-off`, as is
+  describing a file on the definition route. Reads, `disable`, `cancel` and
+  the pause commands are accepted.
+- **Statuses.** A refusal is `{ status: "refused", reason }` plus what the reason
+  adds (`facts` and `factsDigest` for `facts-changed`). 403 is a principal or
+  Project that may not (`not-the-person`, `not-held`, `unauthorized`), 404 is
+  `not-found`, 400 is a request sent badly (`malformed`, `bad-cursor`, `invalid*`,
+  `too-large`, a secret), 413 a body over 256 KiB, 503 `workflows-unavailable`
+  and every other refusal is 409: the request met a state that has moved on
+  (`workflows-off`, `pause-changed`, `changed-since-review`, `facts-changed`,
+  `command-id-reused`, `revision-changed`).
+- **Size.** Every answer is at most 2 MiB. The service pages its lists inside
+  that bound; the route checks the encoded answer and replaces one past it with
+  a 500 `answer-too-large`, so nothing past it reaches a device. The remote
+  policy lists each route as an exact entry with the same cap, because a prefix
+  entry would drop it.
+- **Remote.** Each GET is catalogued as `project.overview.read` and the POST as
+  `automation.manage`; only the host's person is admitted by the route.
+
+## Redaction
+
+Every string of every workflow event, keys included, passes both redaction
+policies (the host's own secrets, then secret-shaped text) before it is sized or
+cut and before it is appended. The other order would leave the first part of a
+secret that a cut runs through, too short for any rule to recognise. The event
+store redacts every payload it appends; the driver redacts a value before it
+sizes it, so the size check counts what is stored.
+
+- **Keys are refused, never rewritten.** A key that redaction would change, or
+  two keys that redact to one, refuse the whole value as `secret-in-key`: a
+  script's call fails the run, and a start is refused. Rewriting a key could
+  change what the value means.
+- **Control values are refused as `secret-in-control-value`**, never rewritten:
+  step names, model keys, every string inside a JSON Schema, a label's subject
+  URL, a command id, an agent's start key and an approval snapshot. A command or
+  start is refused before any id is derived from its id. A definition whose
+  source, declaration or snapshot holds a secret is not appended; the source
+  would no longer match its digest. Enable names that refusal
+  (`source-contains-secret` for the source, `secret-in-control-value` for the rest).
+- **A workflow's source has a narrower secret rule.** No secret is journaled,
+  and a script's own source is journaled when it is enabled. But a script names
+  `token` and `apiKey` as ordinary code (`token: string`,
+  `const token = await step(…)`, `maxToken: 5000`), which the full
+  secret-shaped rule would refuse. Enable refuses `source-contains-secret`
+  only for these, anywhere in the file: a provider's key prefix (`sk-`, `ghp_`
+  and its siblings, `github_pat_`, `lin_api_`, Slack's `xox`, AWS's `AKIA`,
+  `whsec_`/`whsk_`, and Octant's `oat_` and `oak_`), a private key block, a
+  bearer token, a value the host holds as a secret, and a credential name given
+  a quoted value with no interpolation (`apiKey: "…"`, `token = '…'`). A
+  comment is held to the full rule, because a note beside the code is where a
+  pasted key lands. The source is lexed (comments, strings, templates and
+  regexes told apart: a quoted string ends at an unescaped line break, a slash after `++`, `--` or a plain `)` is division, and one after the `)` of an `if`, `while`, `for` or `with` condition starts a regex), so `//` inside a string is not a comment. A finding is cut at the end of the token it began in, before a comment's end or a closing quote, so the redacted text the sheet shows keeps the file's structure. Every other
+  field of every workflow event, and all run data, keep the full rule.
+- **Data values are redacted in place**: input, step values, briefs, agent
+  output, replies, failure messages, label titles and tags. The worker is
+  answered from the journal, so first execution and replay see the same
+  redacted values.
+- **Digests are taken before redaction.** `argsDigest`, a receipt's value digest
+  and a request digest cover the value the caller sent, so a repeat and a replay
+  still match.
+- **The worker cuts later than the host, and never through a word.** The
+  worker redacts secret-shaped text, then sends a log line of at most 4 KiB and
+  a message of at most 8 KiB; a cut that runs through a word drops the whole
+  word. The host redacts again with its own secrets and shapes, which the
+  worker cannot know, and only then cuts to 1 KiB and 2 KiB. A secret the
+  worker's cut ran through is never sent in part, so the host's redaction,
+  which can shorten the text before it, cannot pull a prefix into what it
+  keeps.
+
+## Purge and erasure
+
+A purge of a thread or an erasure of a Project quiets the workflow runs it
+touches before it removes anything. The retention service runs the step for a
+thread inside the thread's own removal step (`beforeRemoval`), and once for a
+Project before its thread loop. The engine's `quiesce(scope)` lives on the run
+driver, because it drives the cancel and the drain; the barrier it raises lives
+on ownership, beside the fence that reads it.
+
+- **Scope.** A thread scope is every run tree whose `ownerThreadId` is the
+  thread, and every other run's attempt on the thread. A Project scope is every
+  run of the Project, whichever threads the retention selection picks.
+- **Barrier.** Held in memory, counted, until the purge ends it or stops. While
+  it is up, the scope refuses a start (`erasing`), a claim, and every worker
+  message (`stop`), and the fence answers `erasing`. A crash lifts it. Enable and
+  Disable join the barrier: a Project's barrier refuses them as `erasing`, checked
+  again in the synchronous section that appends, so no definition event is
+  written under a purge.
+- **Cancel.** One transaction appends `cancel-requested { cause: "erasure" }` to
+  every run in scope not already ending: the durable part. A crash from here on
+  leaves the cancel to finish at the next start, without the barrier.
+- **Interrupt and wait** until every run in scope has ended, with no drain
+  obligation, no send or creation in flight and no worker running, and every
+  other run's claims on a purged thread have their evidence. A Work thread whose
+  creation commits after the cancel is empty and linked; the fence then refuses
+  its send, and the purge accounts for it as a surviving step thread.
+- **Released turns.** Once quiet, each surviving step thread of a run in scope
+  gets a `scripted-workflow-released-turn` record (aggregate id: the thread id)
+  holding every turn identity the runs claimed there. It is idempotent and runs
+  on every pass, a retry for runs that already ended included, before anything
+  is removed. Holding every claimed identity, not only the latest, keeps an
+  earlier turn released when a rewind exposes it again. The engine's projection
+  loads these records at startup with the rest of the workflow journal, so
+  `ownsTurn` answers `released` before recovery runs.
+- **Bound.** Past 10 seconds the barrier lifts and the purge stops with nothing
+  erased: "A workflow run is still stopping. Try again in a moment." A retry
+  starts again with a fresh selection and a fresh barrier.
+- **Erasure.** A thread purge removes the runs the thread owns, with their child
+  runs, thread links and receipts, and the thread's own links and released
+  turns. It does not follow a released-turn record to its owner's runs. A
+  Project erasure removes every definition, run, link and receipt whose
+  `projectId` is the Project, also when the selection holds no thread; released
+  turns stay with their surviving threads. The live projection then forgets
+  every erased aggregate.
+- **Partial progress.** If a later thread's step stops a Project purge after
+  earlier threads were removed, the purge says how many threads it erased and
+  that the Project's own records are not erased yet; a retry finishes.
+- **A purged step thread** of a run outside the scope: its attempt is
+  interrupted and held (`erasure`) while the barrier is up. The step settles
+  `failed { thread-purged }` only once the thread is gone and its purge
+  recorded, so the outcome commits with the erasure; the attempt's thread is
+  read from the run's own steps, so a crash after the erasure settles the same
+  way. A claim the barrier refused is made again if the purge stopped and the
+  thread is still there.
+- **After erasure** a removed run has no head: no claim, command or worker
+  message for it succeeds, before or after a restart. A surviving step thread is
+  an ordinary thread whose released turns get no automatic action (see
+  Ownership, under [Recovery](#recovery)).
+
+## The worker
+
+The worker (`worker/scriptedWorkflowWorkerMain.ts`, built as the standalone
+`scriptedWorkflowWorker.mjs`) runs a script for the host. The host launches it
+through `scriptedWorkflowWorkerLauncher.ts` and drives it from
+`scriptedWorkflowActivations.ts`. A worker either describes a file or runs one
+activation of one run, then exits.
+
+- **Runtime.** Only Electron's Node runs the worker: the Octant Runtime that a
+  packaged server already runs on, or the pinned Electron binary for a
+  development server on Bun. One Node everywhere gives one `stripTypeScriptTypes`
+  and one `vm`. Windows refuses as `unsupported-platform` before any launch, and
+  a host with no Electron refuses as `runtime-unavailable`.
+- **Launch.** The process port's `scripted-workflow-worker` sandbox kind accepts
+  exactly `--max-old-space-size=256` and the worker file as arguments, and
+  refuses any other list before it spawns. It runs a read-only copy
+  (`scripted-workflow-bootstrap.mjs`, mode 0400) staged in the scratch folder.
+  The host passes the source and input in `load`, never as files or arguments.
+- **Folders.** Each activation gets a fresh folder under the real temporary root
+  holding `scratch/` (0700, the only writable place, also `HOME` and `TMPDIR`)
+  and `root/` (0500 and empty, the working folder). The launch refuses a folder
+  that overlaps a protected root (the Project, the home folder, Octant's data),
+  compared as real paths, in either direction, or that is or contains a shared temporary folder (`/tmp`,
+  `/var/tmp` and their `/private` forms). The host removes the folder after the
+  process exits.
+- **What it can read.** On macOS (Seatbelt, deny by default): the `root` and
+  scratch folders, the runtime's app bundle, `/usr/lib`, `/usr/share`,
+  `/private/var/db/timezone`, `/private/etc/localtime`, the device files `null`,
+  `zero`, `random` and `urandom`, and the metadata of parent folders.
+  `/private/etc/hosts` and `/private/etc/ssl` are denied for this kind. On Linux
+  (Bubblewrap): read-only system folders (`/bin`, `/sbin`, `/usr`, `/lib`,
+  `/lib64`, `/etc`, `/opt`, `/sys`), the `root` folder and the runtime's folder,
+  with `/etc/hosts` covered by an empty file, `/etc/ssl` by an empty folder,
+  and private, read-only `/tmp` and `/var/tmp`. A script cannot read the
+  Project, the home folder, Octant's data, other temporary files or the host's
+  `/etc/hosts`; it cannot write outside scratch, connect, or start a process. The process test measures this on both systems.
+- **Environment.** Exactly `PATH=/usr/bin:/bin`, `LANG=en_US.UTF-8`, `HOME` and
+  `TMPDIR` (both the scratch folder) and `ELECTRON_RUN_AS_NODE=1`.
+- **The script's world.** The source is TypeScript that erases to JavaScript
+  (`stripTypeScriptTypes`). A file using syntax that cannot be erased, such as
+  `enum`, describes as Invalid. The script runs in a fresh `vm` context holding
+  only `workflow`, `console`, a host-made `crypto` (`randomUUID`,
+  `getRandomValues`), `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`,
+  `structuredClone`, `atob` and `btoa`, with WebAssembly and `Atomics.waitAsync`
+  off. `Date.now()`, `new Date()` without arguments, `Math.random()`, `crypto`,
+  `Temporal.Now` and `Intl.DateTimeFormat`'s `format` and `formatToParts`
+  without a date throw outside a `w.step` callback, so replay sees the same
+  values. A rejection the script leaves unhandled ends the worker, and the run
+  pauses as `worker-failed`. The `vm` context keeps a
+  script replayable; it is not the security boundary, the confinement above is.
+- **Memory.** `--max-old-space-size=256` bounds each worker's heap. The active
+  run setting counts runs, not memory, and a paused run counts although it has no
+  worker (Queueing and limits). Each live activation and each describe is one
+  process, and a run with an open host step has none. The worst case is the
+  active-run limit's live activations plus one describe worker, because the
+  definitions service runs describes one at a time, host-wide. The setting is
+  therefore an upper bound on workers, not a memory budget: the limit is the
+  most that can be live at once, and most runs hold fewer. Child steps are
+  not built: a parent waiting on one holds no worker, but several children of
+  one parent can run at once, so the count is checked again when they land. The replay benchmark
+  records the worker's peak resident memory: a worker that replayed 1,000 steps
+  of 64 KiB values peaked at about 94 MiB on macOS (arm64) and 139 MiB on hosted
+  Linux (x64).
+- **Framing.** Messages are JSON, cut into lines of at most 64 KiB (marker and
+  newline included). Each line starts with `+` when more of the message follows
+  or `=` on its last line, and no line splits a surrogate pair. A message is at
+  most 1 MiB. A longer line, a line without a marker, or text that is not JSON
+  breaks protocol. A worker message that would exceed 1 MiB becomes a script
+  error (`value-too-large`).
+- **Describe.** `load { mode: "describe" }` evaluates the file and answers
+  `described { declaration }`: the `workflow({ … })` fields except `run`,
+  canonicalized. Describe never calls `run`, and the worker exits after
+  answering. A script error, or a file still running after `workflowScriptSeconds`
+  (default 30, 1–600), makes it Invalid with its message.
+- **Static call-site counts** are not part of the declaration. The definition
+  service counts the `agent`, `ask`, `wait` and `start` call sites in the code
+  runs of the raw source (the lexer of the secret rule, so a name inside a
+  comment or string is not a call); the source digest already pins them, so replay
+  compares only the described declaration. Review shows the counts.
+- **One canonicalizer.** Review, load, the declaration comparison and replay all
+  use `@octant/domain/scripted-workflow-canonical-json`. A call digests its
+  serializable arguments only: a `w.step` digests `null`, never its callback.
+
+### Activations
+
+An activation's state is starting, loading, live or stopping. The host accepts
+from the worker only the messages its state allows: `ready` while starting;
+`described`, `log` and `script-error` while loading; and `call`, `args`,
+`callback-result`, `idle`, `label`, `log`, `finished` and `script-error` while
+live. Anything else, a protocol break or an exit pauses the run as
+`worker-failed`. The worker counts every host message after `load` as an answer,
+and so does the host, so an idle report names how many answers the worker read.
+
+- **Execute.** After `ready`, the host sends `load { mode: "execute" }` with the
+  revision's source, the run's input and its origin. A `described` declaration
+  whose digest differs from the revision's pauses the run as `diverged`
+  (`declaration-changed`); otherwise the host answers `begin` and the script's
+  `run` starts. Calls then follow Replay, below.
+- **Time.** The worker must be ready within 10 seconds. Each stretch in which
+  the script holds the turn (from a host answer until the worker's next `call`,
+  `args`, `callback-result`, `finished` or `script-error`) may run
+  `workflowScriptSeconds`. An idle report does not end a stretch. The host
+  answers every call synchronously, so it keeps no keep-alive timer: a step
+  callback may run as long as that setting allows.
+- **Precedence.** A `finished` waits one microtask, so a `script-error` read
+  with it decides instead. An exit while a `finished` waits is ignored. A worker
+  message from an activation that has stopped journals nothing.
+- **Stopping.** A park, a pause, an end or a failure stops the activation. The
+  next one for the run starts only after the previous process has exited.
+- **Labels.** `w.title`, `w.subject` and `w.tags` send `label`. A title is at
+  most 512 bytes, a subject an `http` or `https` URL of at most 2 KiB, and tags
+  at most 8 of 64 bytes. An invalid label fails the run as `invalid-arguments`.
+  A label read while journaled steps are still ahead of the script is replay
+  and journals nothing; past the journal, a valid label appends `labelled` with
+  the fields that changed.
+- **Log.** `console` lines go to the host as `log`, each kept at 1 KiB. The host
+  keeps the last 200 lines per run, for the 128 runs that logged last, in memory
+  and not in the journal, so a restart loses them. Labels and log lines are
+  redacted before they are kept (see [Redaction](#redaction)).
+- **Orphans.** The process port records each worker's owned-process receipt
+  when it has a receipt folder, like other owned processes. Stopping, at host
+  start, the workers a crashed host left is not built yet. Until then, a worker
+  waiting for the host exits when its stdin closes, and one stuck in a loop runs
+  until it is stopped.
+
+## Replay
+
+An activation is one worker process for one run, with an activation id. The host
+accepts messages only from the current activation's process (The worker, above).
+
+The worker sends `call { seq, kind, form, name, argsDigest }`. `seq` must be the
+next expected number. The host compares the call with the journaled step at that
+`seq` and answers:
+
+| Answer                          | When                                                                                                                                                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recorded { seq, result }`      | The step is settled. `result` is exactly what the script receives, built from the journal alone.                                                                                                                 |
+| `run-callback { seq, attempt }` | An unsettled `step` of the current attempt.                                                                                                                                                                      |
+| `open { seq }`                  | An open step of another kind, which the worker awaits.                                                                                                                                                           |
+| `new { seq }`                   | Past the end of the journal. The worker then sends `args { seq, args }`; the host recomputes the digest, journals the step and answers `run-callback { attempt: 1 }` for a `step`, or `open` for any other kind. |
+| `diverged`                      | The run is paused as `diverged`.                                                                                                                                                                                 |
+
+A replayed call always matches the latest attempt of its `seq`. A call out of
+order is a protocol break (`worker-failed`).
+
+- **Divergence kinds.** `step-changed` (kind or name), `form-changed` (`call` or
+  `try`), `args-changed` (any difference in the arguments, a thread ref
+  included), `finished-early` (the worker finished before every journaled step was
+  replayed) and `declaration-changed` (a described declaration that differs from
+  the revision's).
+- **New calls.** A new call is checked before its step is journaled: a valid step
+  name that no other step of the run uses, and the run under its step limit.
+  Otherwise the run fails as `invalid-arguments`, or pauses as `limit`.
+- **One outcome per condition.** A call while another is pending fails the run as
+  `parallel-step`. A `finished` while a host call this activation made is still
+  open fails it as `unsettled-step`. Every fatal outcome, and a script error, is
+  journaled first as `cancel-requested { run-failed, failure }`; the Cancel steps
+  then drain the open step and its turns, and the run ends Failed.
+- **Idle.** When the script still runs and its microtasks have drained, the worker
+  sends `idle { openSeq?, callback?, answered }`. The host ignores an idle older
+  than its own latest answer, so it never overtakes a reply in transit. An open
+  host call parks the activation, since the step goes on without a worker. A
+  pending callback with no host call open, or nothing open, can never settle: the
+  run fails as `stalled`.
+- **Thread refs.** The script receives a ref for an agent step's thread. A ref is
+  issued when the run's step of that `seq` is an agent step whose named attempt
+  settled `done`, read from the committed step result and never from the link, so
+  it stays issued after the link is erased. In a new call, a ref this run never
+  issued fails the run as `foreign-ref`. In a replayed call, any difference in the
+  arguments, a ref included, is `args-changed`.
+- **Cost.** Each activation replays the journaled prefix, so total work grows with
+  the number of activations times the prefix length. The benchmark
+  (`scriptedWorkflowReplay.benchmark.test.ts`) replays a run with an activation
+  after every step: the last activation of a 1,000-step run took 595 ms on
+  macOS and 1,437 ms on hosted Linux, within the 2-second bound on both, so the
+  step limit's maximum is 1,000.
+
+## Queueing and limits
+
+- Root admission is serialized host-wide, in the order runs started. A root run
+  waits as Queued while its Workflow is at its concurrency or the host is at its
+  active-run limit. A run that is cancelling is woken instead of waiting.
+- **What holds a slot.** A root run is active from its `run-admitted` until it
+  ends. A run that is paused, Revoked or Suspended and has not ended is still
+  active: it holds its slot, and its Workflow's concurrency slot, with no worker,
+  until it ends or is cancelled. Cancel is how a person frees the slot of a run
+  that will not be continued.
+- Child runs take no slot and no queue position: a child is admitted in its
+  claim's transaction, so a parent never waits for a slot its own child needs.
+  `w.start` refuses a Workflow already in its chain of ancestors as `cycle`, and a
+  chain deeper than 16 as `depth`. Child steps are not built yet.
+- The agent-turn count covers the whole run tree. Agent claims read and reserve
+  it, and child claims do not. Unsent claims and turns refused before their
+  provider request give a turn back (Turn count, above).
+- The limits (active runs, steps per run, agent turns per run, and the highest
+  value each of the step and agent-turn settings may take) come from the
+  injected policy. At the maximum of the limit the pause names (steps, or agent
+  turns for a pause on an agent claim), a `limit` pause offers Cancel only.
+- **Definition ids** are random, minted at a definition's first Enable and kept
+  by later ones; the projection finds a definition again by its Project and name.
+  After an erasure removed a definition, the next Enable mints a new id, a new
+  identity generation: the old id is not in the projection, so a start or command
+  still bound to it is refused as not enabled and never runs under the new one.
+  A run's approval is its own revision's snapshot, or the one its latest
+  reauthorization recorded, never the current revision's.
+- **Agent start keys.** An agent's start with a key it already used and a
+  different input is refused as `key-reused`.
+
+## Settings
+
+Workflows are off by default. The switch and the limits are fields of the shell
+settings (`workflowsEnabled` and the four limits below, constants in
+`octantLimits.ts`); a store from before they existed decodes to off and the
+defaults, and the store's version advances so an older build refuses it. The
+engine reads them when it decides, never from a copy.
+
+- **Off** means no workflow file is described, validated or enabled, and no
+  worker starts and no run is admitted. Review still reads the file and shows a
+  declaration only if this process described that file's digest before. Disable,
+  Cancel and the commands that answer a pause journal while off (see Pauses,
+  buttons and commands), reads answer, and an agent step's deadline still
+  interrupts its turn. Nothing else new starts.
+
+| Setting                         | Default | Range    | When reached                                                                               |
+| ------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------ |
+| `workflowRunsActiveLimit`       | 8       | 1-64     | A new root run queues until a slot frees.                                                  |
+| `workflowStepsPerRunLimit`      | 200     | 10-1,000 | The run pauses as `limit`; Continue after raising the setting, Cancel only at the maximum. |
+| `workflowAgentTurnsPerRunLimit` | 25      | 1-1,000  | The run pauses as `limit`; the count covers the whole run tree.                            |
+| `workflowScriptSeconds`         | 30      | 1-600    | The worker stops: Invalid while describing, `worker-failed` in a run.                      |
+
+### Production wiring
+
+`createScriptedWorkflowEngine` builds the engine once per host, from the host's
+own Project store, provider registry and catalog, device records, Work and the
+settings, when no engine was supplied to the server (a test supplies one). It
+builds the event store over the host's journal and projection, the real policy
+and live-fact reader, the Work launch port and receiver, the activations over the
+real worker launcher, the run driver, one definitions service (so describes are
+serialized host-wide) and the workflow service the routes call. Building starts
+no worker and journals nothing.
+
+- **The switch only suspends.** The policy reads `workflowsEnabled` (and the
+  platform) at each use. While it is false no run is admitted or activated and
+  no file is described; the commands in Off, above, still journal. The host
+  follows `shell.settings-replaced` commits: when the switch's answer changes,
+  one recovery of every run runs, in order with the last change. Off stops the
+  worker of each run it now suspends, and On admits the queued runs and recovers
+  every run from the recovery table. A higher `workflowRunsActiveLimit` with the
+  switch on admits the queued runs that now fit, since no run starting or ending
+  would look at them; a lower one stops nothing and only holds back the next
+  admission.
+- **The policy** is the real one over the live-fact reader and Work's own turns
+  for the predecessor rule. It supplies no ingestion receipt, so a claim for a run
+  marked as holding outside content is fenced `ingestion-unrecorded` until that
+  receipt is built.
+- **Timers.** The driver keeps none. It reports where each recovery left a run
+  and the host arms one timer per run at the `wakeAt` it asked for (a sleep, a
+  deadline, a scheduled continue or a retry), at least 250 ms away, cleared at
+  host stop. A timer fires `recover` for that run, also while off, which is how
+  an agent deadline still interrupts a turn then.
+- **The worker.** The entry is `scriptedWorkflowWorker.mjs`, beside the server
+  bundle in `dist`. A packaged server runs the worker on its own runtime; a
+  development server on Bun takes the pinned Electron binary, and with no
+  runtime, or no built worker, a describe and every launch are refused as
+  `runtime-unavailable`. On Windows describe, validate and Enable answer
+  `unsupported-platform` and no worker starts. The scratch folder keeps clear of
+  every Project root, the home folder and Octant's data.
+- **Host stop.** Stop closes the run driver, clears the timers, and stops every
+  activation's worker; no later launch is accepted, so a recovery under way at
+  the stop starts nothing. A describe is not a run, so stop reaches it
+  separately: a describe under way stops its worker and answers
+  `runtime-unavailable`, and a describe still queued behind it starts none.
+- **A failure to build.** A throw while building the engine is logged once and
+  leaves Workflows unavailable: the routes answer `workflows-unavailable`, no
+  purge step runs, and host start-up goes on. A recovery that fails is logged and
+  retried at the next switch change or host start.
+
+None protects a hard line: each is a setting the person can lift, and each top
+stays finite so a mistyped number cannot mean "without end". The step limit's top
+is the replay benchmark's recorded maximum (1,000, see Replay): the largest step
+count whose last activation replays within the 2-second bound on both measured
+hosts.

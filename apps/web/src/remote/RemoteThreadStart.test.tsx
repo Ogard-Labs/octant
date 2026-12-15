@@ -11,7 +11,7 @@ import {
 import type { CodeCommand } from "@octant/contracts/code";
 import { decodeProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkThread } from "@octant/contracts/work-threads";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
@@ -387,6 +387,177 @@ describe("starting a Code thread from a browser the host's own person paired", (
       hostId: "local",
     });
     expect(browse).toHaveBeenCalledWith(expect.objectContaining({ hostId: "local", mode: "code" }));
+  });
+
+  it("adds several folders on that computer as its own Code Projects in one pick", async () => {
+    const commands: Array<ProjectCommand> = [];
+    const browse = vi.fn<FolderBrowseClient["browse"]>(async () =>
+      decodeFolderBrowseResult({
+        candidates: [
+          {
+            candidateId: "80000000-0000-4000-8000-0000000000c1",
+            displayName: "api",
+            isGitRepository: true,
+            isSelectable: true,
+          },
+          {
+            candidateId: "80000000-0000-4000-8000-0000000000c2",
+            displayName: "web",
+            isGitRepository: true,
+            isSelectable: true,
+          },
+        ],
+        breadcrumbs: [],
+        hasMore: false,
+        browsedAt: "2026-11-20T09:00:00.000Z",
+      }),
+    );
+    const select = vi.fn<FolderBrowseClient["select"]>(async (request) =>
+      decodeFolderSelectionResult({
+        receiptId: String(request.candidateId).endsWith("c1")
+          ? "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          : "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+        displayName: String(request.candidateId).endsWith("c1") ? "api" : "web",
+        selectedAt: "2026-11-20T09:00:01.000Z",
+      }),
+    );
+    // The computer has no Project until the first folder is added, so the
+    // start screen changes shape under the open dialog.
+    const projectClient = {
+      bootstrap: async () =>
+        commands.length === 0
+          ? { active: [], archived: [], availability: [], memory: [] }
+          : {
+              active: [project],
+              archived: [],
+              availability: [
+                {
+                  projectId: project.id,
+                  status: "available",
+                  observedAt: "2026-11-20T09:00:02.000Z",
+                },
+              ],
+              memory: [],
+            },
+      executeProject: vi.fn(async (command: ProjectCommand) => {
+        commands.push(command);
+        return {
+          kind: "code-project-created",
+          project: { ...project, id: command.projectId },
+        };
+      }),
+    } as unknown as ProjectClient;
+    const controller = {
+      bootstrap: { settings },
+      execute: vi.fn(async () => undefined),
+      lastExecuteError: { current: undefined },
+      startThreadTurn: vi.fn(async () => true),
+    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    const user = userEvent.setup();
+    render(
+      <RemoteCodeThreadStart
+        codeClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        }
+        connected
+        controller={controller}
+        folderBrowse={{ browse, select }}
+        onCreated={() => undefined}
+        projectClient={projectClient}
+        providerGroups={[]}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Add several folders on this computer as Projects",
+      }),
+    );
+    // The add dialog loads on first open; under load that took past the default second.
+    await user.click(
+      await screen.findByRole("button", { name: "Choose folders…" }, { timeout: 10_000 }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Tick the 2 Git repositories here" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add 2 folders" }));
+
+    expect(await screen.findByText("2 Code Projects added.")).toBeVisible();
+    // The Projects now listed do not reset the dialog: each folder's outcome
+    // stays. The start form behind the modal dialog is hidden from roles.
+    expect(
+      await screen.findByRole("button", { name: "Start thread", hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 Code Projects added.")).toBeVisible();
+    expect(
+      within(screen.getByRole("list", { name: "Folders added" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
+    expect(commands).toHaveLength(2);
+    for (const command of commands) {
+      expect(command).toMatchObject({
+        kind: "create-code-project",
+        hostId: "local",
+        skipIfAlreadyAProject: true,
+        initializeGit: true,
+      });
+    }
+    expect(commands.map((command) => ("name" in command ? command.name : ""))).toEqual([
+      "api",
+      "web",
+    ]);
+  });
+
+  it("clones GitHub repositories on that computer with its own accounts and clone queue", async () => {
+    const readCatalogue = vi.fn(async () => ({
+      kind: "repositories",
+      page: { rows: [], sort: "pushed-desc", hasNextPage: false, freshness: { status: "fresh" } },
+    }));
+    const listOperations = vi.fn(async () => ({ operations: [] }));
+    const github = {
+      client: {
+        authenticationSnapshot: vi.fn(),
+        executeAuthenticationCommand: vi.fn(),
+        readCatalogue,
+        recordRecentRepository: vi.fn(async () => ({ kind: "recent-repositories", rows: [] })),
+      },
+      cloneClient: { execute: vi.fn(), listOperations },
+    } as unknown as NonNullable<Parameters<typeof RemoteCodeThreadStart>[0]["github"]>;
+    const projectClient = {
+      bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+      executeProject: vi.fn(),
+    } as unknown as ProjectClient;
+    const controller = {
+      bootstrap: { settings },
+      execute: vi.fn(async () => undefined),
+      lastExecuteError: { current: undefined },
+      startThreadTurn: vi.fn(async () => true),
+    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    const user = userEvent.setup();
+    render(
+      <RemoteCodeThreadStart
+        codeClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        }
+        connected
+        controller={controller}
+        folderBrowse={{ browse: vi.fn(), select: vi.fn() }}
+        github={github}
+        hostName="devbox"
+        onCreated={() => undefined}
+        projectClient={projectClient}
+        providerGroups={[]}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Clone GitHub repositories onto this computer" }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Clone repositories" }, { timeout: 10_000 }),
+    ).toBeVisible();
+    await waitFor(() => expect(readCatalogue).toHaveBeenCalled());
+    expect(listOperations).toHaveBeenCalled();
   });
 
   it("shows Clone from this computer only when the window acts as that computer's own person", async () => {

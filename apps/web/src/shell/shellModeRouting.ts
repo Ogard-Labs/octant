@@ -1,4 +1,4 @@
-import { snoozeWakeLabel, threadShelf, threadWoke } from "@octant/domain";
+import { INDEFINITE_SNOOZE_UNTIL, snoozeWakeLabel, threadShelf, threadWoke } from "@octant/domain";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectThreadsAccess } from "../projects/ProjectThreadsSection";
 import type { ChatThreadNavigationItem, ThreadRowActivity } from "./navigationModel";
@@ -64,7 +64,12 @@ export function threadRest(
     ...(shelf === "active" ? {} : { shelf }),
     ...(threadWoke(thread, signals) ? { woke: true } : {}),
     ...(shelf === "snoozed" && thread.snooze !== undefined
-      ? { wakeLabel: snoozeWakeLabel(thread.snooze.until, signals.now) }
+      ? {
+          wakeLabel:
+            thread.snooze.until === INDEFINITE_SNOOZE_UNTIL
+              ? "Indefinitely"
+              : snoozeWakeLabel(thread.snooze.until, signals.now),
+        }
       : {}),
   };
 }

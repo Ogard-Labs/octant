@@ -5,6 +5,10 @@ import { createAuthenticatedProductDispatch } from "../authenticatedProductRoute
 import { compareRemoteForwardListToClassifier } from "../remoteForwardListClassifierGate";
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import { createHostResourceRouteHandler } from "../hostResourceRoutes";
+import {
+  createScriptedWorkflowRouteHandler,
+  type ScriptedWorkflowRouteService,
+} from "../scriptedWorkflows/scriptedWorkflowRoutes";
 import { createAgentRunRouteHandler } from "../agentRun/agentRunRoutes";
 import { createPrefixRouteDispatcher } from "./routeDispatch";
 import type { ServerStart } from "./serverShape";
@@ -46,6 +50,8 @@ export type RoutesDependencies = {
   readonly threadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly pairedThreadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly providerCloudSessionRoutes: (request: Request) => Promise<Response | undefined>;
+  /** The workflow service once the host has attached the engine; routes answer `workflows-unavailable` until then. */
+  readonly scriptedWorkflowService?: () => ScriptedWorkflowRouteService | undefined;
 } & Pick<ServerStart, "latencyStats" | "persistence"> &
   Pick<AgentRunsWiring, "agentRunRouteDependencies" | "agentRunSettingsRoutes"> &
   Pick<
@@ -334,7 +340,12 @@ export function wireRoutes(deps: RoutesDependencies) {
     persistence,
     snapshotCanvas,
     windowAuthorityStore,
+    scriptedWorkflowService,
   } = deps;
+  const scriptedWorkflowRoutes = createScriptedWorkflowRouteHandler({
+    windowAuthorityStore,
+    service: scriptedWorkflowService ?? (() => undefined),
+  });
   const agentRunRoutes = createAgentRunRouteHandler({
     ...agentRunRouteDependencies,
     snapshotCanvas,
@@ -509,6 +520,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["goal-loops"], handle: goalLoopRoutes },
     { segments: ["plans"], handle: planRoutes },
     { segments: ["playbooks"], handle: playbookRoutes },
+    { segments: ["workflows"], handle: scriptedWorkflowRoutes },
     { segments: ["work"], handle: workResearchRoutes },
     { segments: ["agent-messages"], handle: agentMessageRoutes },
     { segments: ["agent-grants"], handle: agentGrantRoutes },

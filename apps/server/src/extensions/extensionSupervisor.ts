@@ -61,7 +61,8 @@ export type ExtensionProcessSandbox =
   | OutsideDriverProcessSandbox
   | CanvasExportProcessSandbox
   | CloudMachineProcessSandbox
-  | MediaToolProcessSandbox;
+  | MediaToolProcessSandbox
+  | ScriptedWorkflowWorkerProcessSandbox;
 
 /** A host-owned protocol worker under the same deny-default isolation as outside drivers. */
 export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
@@ -97,6 +98,24 @@ export interface CloudMachineProcessSandbox extends Omit<OutsideDriverProcessSan
 /** A host-owned media tool worker: deny-default offline Seatbelt/Bubblewrap, host media capabilities via IPC. */
 export interface MediaToolProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
   readonly kind: "media-tool";
+  readonly workerEntryPoint: string;
+}
+
+/** What precedes the worker's entry on its command line, and nothing else. */
+export const SCRIPTED_WORKFLOW_WORKER_ARGS: ReadonlyArray<string> = ["--max-old-space-size=256"];
+
+/**
+ * A host-owned workflow worker: deny-default offline Seatbelt/Bubblewrap,
+ * the workflow's source and every answer over IPC. It runs only on Electron's
+ * Node, because Bun has no `stripTypeScriptTypes`, with exactly
+ * `["--max-old-space-size=256", workerEntryPoint]` as its arguments.
+ */
+export interface ScriptedWorkflowWorkerProcessSandbox extends Omit<
+  OutsideDriverProcessSandbox,
+  "kind" | "runtime"
+> {
+  readonly kind: "scripted-workflow-worker";
+  readonly runtime: "electron-node";
   readonly workerEntryPoint: string;
 }
 
@@ -843,7 +862,8 @@ function sandboxScopeKey(sandbox: ExtensionProcessSandbox | undefined): string {
     sandbox.kind === "outside-driver" ||
     sandbox.kind === "canvas-export" ||
     sandbox.kind === "cloud-machine" ||
-    sandbox.kind === "media-tool"
+    sandbox.kind === "media-tool" ||
+    sandbox.kind === "scripted-workflow-worker"
   )
     return `${sandbox.kind}\u0000${sandbox.instanceId}`;
   const { scope } = sandbox;

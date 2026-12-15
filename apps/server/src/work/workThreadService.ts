@@ -60,6 +60,7 @@ import {
   type WorkTranscriptSearch,
   type ImportedSessionHistory,
   type WorkThreadNavigationRuntime,
+  type ToolExtensionId,
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
@@ -121,6 +122,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import { snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
@@ -255,6 +257,8 @@ export interface WorkThreadServiceDependencies {
   };
   /** Whether a thread is marked as having taken in outside content now. */
   readonly isMarked?: (threadId: WorkThreadId) => boolean;
+  /** The workflow whose run claimed this turn, by name; that run alone continues it. */
+  readonly workflowOwnerOfTurn?: (threadId: string, turnId: string) => string | undefined;
   readonly probeProvider?: (
     providerInstanceId: WorkThread["providerInstanceId"],
     selection?: ProjectModelSelection,
@@ -312,6 +316,12 @@ export interface WorkThreadServiceDependencies {
    */
   readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
   readonly serverProjects?: ServerWorkProjectThreads;
+  /**
+   * The connectors the person marked to be offered in every new thread. A new
+   * thread or a fork copies them as they stand, and its turns read only that
+   * copy, so a later change never alters a thread that already started.
+   */
+  readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /** Reads the thread's latest finished receipt so Done attaches fresh proof. */
   readonly readLatestFinishedReceipt?: (threadId: string) => ThreadFinishedReceipt | undefined;
   /** The person's Settings choice to put a thread away once it is marked Done; absent is off. */
@@ -399,6 +409,7 @@ export class WorkThreadService {
   readonly #projection: WorkThreadProjection;
   readonly #turnProjection: WorkThreadServiceDependencies["turnProjection"];
   readonly #isMarked: WorkThreadServiceDependencies["isMarked"];
+  readonly #workflowOwnerOfTurn: WorkThreadServiceDependencies["workflowOwnerOfTurn"];
   readonly #probeProvider: WorkThreadServiceDependencies["probeProvider"];
   readonly #verifyModelToolsOnFirstUse: WorkThreadServiceDependencies["verifyModelToolsOnFirstUse"];
   readonly #readProviderModel: WorkThreadServiceDependencies["readProviderModel"];
@@ -413,6 +424,7 @@ export class WorkThreadService {
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #recordExternalContentIngestion: RecordExternalContentIngestion | undefined;
   readonly #serverProjects: ServerWorkProjectThreads | undefined;
+  readonly #newThreadOfferIds: (() => ReadonlyArray<ToolExtensionId>) | undefined;
   readonly #readLatestFinishedReceipt:
     | ((threadId: string) => ThreadFinishedReceipt | undefined)
     | undefined;
@@ -442,12 +454,14 @@ export class WorkThreadService {
     this.#readProviderModel = dependencies.readProviderModel;
     this.#turnProjection = dependencies.turnProjection;
     this.#isMarked = dependencies.isMarked;
+    this.#workflowOwnerOfTurn = dependencies.workflowOwnerOfTurn;
     this.#uuid = dependencies.uuid;
     this.#clock = dependencies.clock;
     this.#workingDirectories = dependencies.workingDirectories;
     this.#onWorkingDirectoryChanged = dependencies.onWorkingDirectoryChanged;
     this.#recordExternalContentIngestion = dependencies.recordExternalContentIngestion;
     this.#serverProjects = dependencies.serverProjects;
+    this.#newThreadOfferIds = dependencies.newThreadOfferIds;
     if (dependencies.observeRuntime !== undefined) {
       this.#observeRuntime = dependencies.observeRuntime;
     }
@@ -1587,6 +1601,7 @@ export class WorkThreadService {
           ...(executionContext?.coordinatorThreadId === undefined
             ? {}
             : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+          ...this.#offeredAtCreation(),
           version: 1,
           createdAt: decodeTimestamp(this.#clock()),
           updatedAt: decodeTimestamp(this.#clock()),
@@ -1868,6 +1883,14 @@ export class WorkThreadService {
         }
         if (turn.status !== "waiting" || turn.failure?.usageLimit === undefined) {
           throw this.#failure("invalid", "The turn is not waiting on a usage limit.");
+        }
+        // Category `invalid`, not a new one: an older client decodes it.
+        const workflow = this.#workflowOwnerOfTurn?.(String(current.id), String(turn.turnId));
+        if (workflow !== undefined) {
+          throw this.#failure(
+            "invalid",
+            `This turn belongs to the workflow run "${workflow}". Continue it from the run.`,
+          );
         }
         if (turn.failure.usageLimit.resetsAt === undefined) {
           throw this.#failure("invalid", "The provider did not disclose when the limit resets.");
@@ -2300,6 +2323,7 @@ export class WorkThreadService {
                             ? command.until
                             : this.#usageResetUntil(command),
                         at: updatedAt,
+                        ...snoozeActivity(this.#latestTurn(current.id)?.updatedAt),
                         // A limit-owned snooze is what lets the resume service
                         // lift it when it dispatches without touching a snooze
                         // the person set. For a person's own snooze, a turn
@@ -2567,6 +2591,8 @@ export class WorkThreadService {
         : {}),
       ...(command.fullAccessRunFlag === true ? { fullAccessRunFlag: true } : {}),
       ...(command.strict === undefined ? {} : { strict: command.strict }),
+      // A server thread's turns place only the hosted connectors among these.
+      ...this.#offeredAtCreation(),
       version: 1,
       createdAt: decodeTimestamp(this.#clock()),
       updatedAt: decodeTimestamp(this.#clock()),
@@ -2595,6 +2621,12 @@ export class WorkThreadService {
     }
     this.#projection.apply({ kind: "thread-created", thread: created });
     return { kind: "thread-created", thread: created };
+  }
+
+  /** The marks a thread copies when it is created; empty adds nothing. */
+  #offeredAtCreation(): { readonly offeredExtensionIds?: ReadonlyArray<ToolExtensionId> } {
+    const offered = this.#newThreadOfferIds?.() ?? [];
+    return offered.length === 0 ? {} : { offeredExtensionIds: offered };
   }
 
   #requireInitialSandbox(thread: WorkThread): void {
@@ -3180,6 +3212,9 @@ export class WorkThreadService {
         throughRequestId: command.throughRequestId,
         carriedTurnCount: carried.length,
       },
+      // The fork starts a provider session of its own, so it takes the marks
+      // as they stand now, as any new thread does.
+      ...this.#offeredAtCreation(),
       version: 1,
       createdAt: now,
       updatedAt: now,

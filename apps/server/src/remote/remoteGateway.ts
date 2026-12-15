@@ -166,6 +166,8 @@ export interface RemoteGatewayServices {
   /** Told once when a person approves a device pairing directly, so every connected device hears of it. */
   /** Told after remote access is paused or resumed, so the public entrance closes or reopens with it. */
   readonly onRemoteAccessPauseChanged?: (paused: boolean) => void;
+  /** Told once the host identity is rotated by a recovery, after its devices are revoked. */
+  readonly onHostIdentityRotated?: () => void;
   readonly onDevicePaired?: (device: {
     readonly deviceId: string;
     readonly name: string;
@@ -824,6 +826,9 @@ function assembleServices(
     actorId,
     uuid,
     clock,
+    ...(options.onHostIdentityRotated === undefined
+      ? {}
+      : { onHostKeyRecovered: options.onHostIdentityRotated }),
     onSessionsInvalidated: (input) => {
       let canceled = 0;
       let cancelHookFailures = 0;

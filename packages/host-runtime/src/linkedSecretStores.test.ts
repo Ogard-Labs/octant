@@ -53,6 +53,7 @@ describe("linked secret stores", { timeout: 30_000 }, () => {
   });
 
   it("shows no names listed while the store was unlinked and linked again", async () => {
+    const listing = Promise.withResolvers<void>();
     const listed = Promise.withResolvers<void>();
     const stores = makeLinkedSecretStores({
       statePath: join(mkdtempSync(join(tmpdir(), "octant-browse-")), "state.json"),
@@ -65,6 +66,7 @@ describe("linked secret stores", { timeout: 30_000 }, () => {
           isValidReference: () => true,
           read: async () => ({ status: "missing" }),
           browse: async () => {
+            listing.resolve();
             await listed.promise;
             return { status: "listed", entries: [], truncated: false };
           },
@@ -73,6 +75,10 @@ describe("linked secret stores", { timeout: 30_000 }, () => {
     });
     await stores.link("onepassword");
     const pending = stores.browse?.("onepassword", { kind: "vaults" });
+    // Unlink only once the store lists. Browse reads the link from disk first,
+    // and an unlink whose write lands before that read answers `not-linked`
+    // instead, as a loaded CI runner saw on 2026-12-15.
+    await listing.promise;
     await stores.unlink("onepassword");
     await stores.link("onepassword");
     listed.resolve();

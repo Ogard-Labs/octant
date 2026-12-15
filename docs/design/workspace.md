@@ -225,8 +225,8 @@ choices under the row menu's own words and conditions: **Pin** or **Unpin**
 (Code only), **Settle**, or **Un-settle** or **Reopen** once the thread is
 closed, **Never settle automatically** or **Settle automatically by default**,
 and **Wake** on a snoozed thread or else one **Snooze · <time>**
-command for each wake time the row menu offers, since the palette has no
-submenu. They run the row menu's own actions, so a refusal reads where the
+command for each wake time, **Snooze · Indefinitely** and **Snooze · Custom…**.
+They run the row menu's own actions, so a refusal reads where the
 row's does, and a wake time is worked out when its command runs. An open
 worker keeps these commands when **Show workers** hides its sidebar row.
 The window must have loaded the thread's navigation data to offer its
@@ -982,6 +982,51 @@ thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
 
+For both a manual snooze and a usage-limit snooze, record the last conversation
+activity as `snooze.lastActivityAt` using the same activity time as the inactivity
+check. This lets the sidebar distinguish the last turn from the act of
+snoozing. Leave the field absent for a thread without activity. Older snoozes
+remain valid without it. The snapshot affects only the card, leaving the
+thread's update time, ordering and wake rules unchanged.
+
+**Choosing a snooze.** On desktop and web the row and selection menus share
+one **Snooze** submenu. The compact ⋯ menu puts **Snooze…** in one row and
+keeps Archive last, apart. The compact chooser and Review's **Z** offer
+the same choices. The chooser uses a compact 320px dialog with the thread
+name under its heading and a close button in the header. Focus the first
+choice. Use 32px rows with a pointer and 44px targets on touchscreens,
+including in narrow windows. Show times in local chronological order with a single
+clock at the entry point. Align times on the right, include the weekday
+when a relative choice crosses midnight, and show just one choice per
+minute. The relative choice wins over **This evening**. An open submenu,
+chooser or Review popover updates at each minute boundary and when the
+window returns. Keep focus on the same choice or an adjacent choice if it
+disappears. Count a relative snooze from the press, including the seconds.
+Use the preferred
+clock or the locale default for menu and palette times, the custom preview
+and wake tooltips. Pad the hour on a 24-hour clock (09:00). Let the locale
+supply the day period on a 12-hour clock.
+
+**Indefinitely** has no timed wake. It keeps all the early wakes above,
+**Wake** and Undo. The last four-digit UTC instant,
+`9999-12-31T23:59:59.999Z`, is reserved for this user choice so existing
+journals and paired clients can keep their required timestamp. Show
+**Indefinitely** in place of a countdown. Usage-limit resets keep their
+own rules.
+
+After a divider, **Custom…** opens a local date and time for the named thread
+or the captured selection. Start at 09:00 tomorrow, preview the local zone
+and reject past or nonexistent local times, including a skipped hour.
+Align the two fields side by side where space allows. Put a small clock
+beside a valid preview and replace the preview with the error for an
+invalid time. On touchscreens, give both inputs and actions at least 44px
+of height and split the action row evenly between Cancel and Snooze.
+The date field takes focus. **Back** returns to the choices for the same
+target and focuses **Custom…**, even when opened directly. Keep both fields
+until the dialog closes. Check again on submit and send the resulting UTC
+instant through each thread's usual command. Back, Cancel and Escape send
+nothing.
+
 A heading-wide settle (the phone's **Settle all N** on Ready for review and
 Idle) sends one settle command per thread, one after another, so each thread's
 own refusals and version apply and a running or asking thread is refused in the
@@ -1188,7 +1233,10 @@ does not look again for it.
 A settled thread shows "Settled 19m ago" with an **Un-settle** button above its
 composer in Chat, Work and Code; a Work task marked Done shows its Done banner
 instead. A row's hover slot offers **Settle**, or **Un-settle** once the row
-has settled, in place of Archive, which stays in the row menu.
+has settled, in place of Archive, which stays in the row menu. On the
+**Snoozed** shelf, **Wake** is the leading action on hover or keyboard
+focus. It returns the thread to the list without opening it and offers
+the same Undo as the menu.
 
 **Dragging a row within the sidebar** (maintainer decision, 2026-11-26) uses the
 same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Code
@@ -1196,7 +1244,7 @@ row is pinned; on the **Settled** shelf a row is settled. Dragged out of the
 Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere else in the
 list, a row is unpinned, un-settled or woken (with the list's headings off a
 pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never a target,
-because a snooze needs a time; the row menu and the palette keep it. While the
+because snoozing requires a choice in the row menu or the palette. While the
 row is over a target, that group or shelf takes the pane drop's wash and the
 dragged label leads with what letting go does ("Pin", "Unpin", "Settle",
 "Un-settle", "Wake"); a list that shows no Pinned group (the Project tree, or
@@ -1215,9 +1263,9 @@ reopened thread that was marked Done; Wake for a snooze), and the host may
 refuse it like any other, its sentence then showing. Mark done on a thread that
 was already settled is undone by Reopen, then Settle, and then Pin if the
 thread had been pinned (since Settle clears the pin); any refused step stops
-there. Undoing a wake snoozes the
-thread again only while its old wake time is still ahead; otherwise the thread
-stays awake and the notice says so. A newer change replaces the notice.
+there. Undoing a wake restores an indefinite snooze or a time still ahead.
+If the time has passed, the thread stays awake and the notice says so.
+A newer change replaces the notice.
 Settle on a pinned thread clears its pin, so Undo of a Settle puts the pin back
 after the reopen. Archive has no Undo, because no command takes it back. While the notice shows,
 ⌘Z (Ctrl+Z off Apple platforms) runs it, but only with focus outside a text
@@ -1861,8 +1909,9 @@ and reads are specified in [Start screen](start-screen.md).
   no coordinator designation or worker settings.
 - **Drafts.** A draft with words is kept, on this client only, until it is sent
   or discarded, survives a restart, and is listed in the sidebar's **Drafts**.
-  Save draft (beside Send, or Mod+S in the draft's composer) keeps it and opens
-  a new one; Discard is in a Draft row's menu and the draft's own menu. Nothing
+  **Save draft** beside Send, Mod+S in the draft or **New draft** in the
+  collapsible heading keeps the current draft before starting another.
+  **Discard draft** is in a row's menu and the draft's own menu. Nothing
   reaches the host before Send. See
   [Start screen: New thread](start-screen.md#new-thread).
 - **Links** open a draft the person reviews; a link never sends, and the
@@ -2407,8 +2456,11 @@ repositories into ordinary Code Projects (or disk-only clones when the person op
 Project creation). Entry points are the composer's Project menu ("New Project from GitHub
 repository", targeting the host's managed repository inventory), the Create Project dialog's
 Folder | GitHub source switch, the Projects directory's "Clone repositories" button, the Command
-Palette's "Clone repositories" command, and the paired phone app's "Clone repositories" screen (from
-Home or Computers, targeting any host-person-paired Full computer).
+Palette's "Clone repositories" command, the paired phone app's "Clone repositories" screen (from
+Home or Computers, targeting any host-person-paired Full computer), and "Clone from GitHub…" on the
+Code start of a computer its own person paired directly (a desktop window showing that computer, or
+a browser paired to it). From a paired computer the clones run there, with that computer's `gh`
+accounts, folders and queue, and the Projects are that computer's own.
 
 Repositories come from all signed-in `gh` profiles observed on the host (`GET /api/github/profiles`,
 covering multiple `github.com` accounts and connected GitHub Enterprise hosts, switchable
@@ -2434,6 +2486,27 @@ from; everything is journaled, cancels cleanly, quarantines instead of deleting,
 after restart without re-running work. Paired-device access to profile discovery, catalogue reads,
 and managed clone commands is restricted to host-person-paired Full devices and fails closed with
 403 for hub-introduced devices, restricted pairings, and agent grants.
+
+The host runs a confirmed batch itself. The client sends one `confirm-clone-batch` holding each
+repository's confirmed plan (request, node id, destination digest, mode and Project name); the host
+refuses any item that no longer matches its plan, moves the rest to `queued`, and runs at most three
+clones at a time. With Code Project creation on, the host makes each Project from that clone's own
+receipt and records its `projectId` on the operation, so a receipt never leaves the host. Closing
+the dialog, reloading the window or backgrounding the phone does not stop a batch: reopening "Clone
+repositories" lists the clones still queued or running, and cancelling one removes it from the queue.
+A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
+unasked. One repository picked on its own still confirms and binds in the window that asked.
+
+**Several local folders.** Code's Create Project dialog offers "Add several folders at once…", and
+the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
+folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
+folders…"), the host folder browser lets the person tick folders, including every Git repository in
+the folder they are viewing. The host issues one binding receipt per folder, and each folder becomes
+its own Code Project named after it, four at a time. "Set up Git in folders that do not have it" is
+on by default, as for one folder. The create command carries `skipIfAlreadyAProject`, so a folder an
+active Code Project already holds is answered with `code-project-already-added` naming that Project
+and nothing changes. The dialog then lists each folder as Added, Already a Project, or Not added
+with the host's reason.
 
 Code also has a host-scoped Linear issues workspace contributed by the
 bundled Linear plugin (enabled by default) as `sidebar.destination` `linear-issues`, Code mode
@@ -3018,7 +3091,7 @@ The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
 entry is at most 1,551,242 B (1,515 KiB), the initial CSS at most 664,204 B
-(649 KiB), and the initial JavaScript and CSS at most 1,178,000 B after gzip
+(649 KiB), and the initial JavaScript and CSS at most 1,178,500 B after gzip
 level 6. A change that grows any measure past its budget fails. The budgets
 are a fixed ceiling: a change that shrinks a measure leaves the recorded budget
 as it is, and the bytes it frees stay as headroom any later change may use
@@ -3034,7 +3107,7 @@ kind's payload schema loads with its card, which lowered the gzip budget by the
 phone's React Native needs and the workspace shares, raised it by its own size
 (maintainer decision, 2026-11-25), and the
 Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
-gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). Pull requests, issues and Home on GitHub Enterprise hosts, which also load the release announcement and its notes only when they open, bring the main entry to 1,478,823 B and the gzipped graph to 1,149,792 B, 1,259 B and 483 B less than main 18c72947f, and those two budgets come down by the same amounts, to 1,552,633 B and 1,149,797 B; the CSS is unchanged. Coordinator playbooks moved the Workers panel's body off the first load, to load when **Workers** is first opened, and added the header's Playbooks button and the dialog's lazy load; against main a737c5917, which measured 1,478,823 B of main entry, 659,803 B of CSS and 1,149,792 B gzipped, they measure 1,477,432 B, 659,803 B and 1,149,635 B, so the main entry and gzip budgets come down by those 1,391 B and 157 B, to 1,551,242 B and 1,149,640 B; the CSS is unchanged (2026-12-09). Webhook automations' conditions, delivery log, payload placeholders and signing-secret card bring the main entry to 1,477,598 B, 166 B more than main c3a3c2629 and within its budget, for the launched-shell wiring that hands the Automations view its delivery log; the delivery-log, event-source and list, detail and history answer schemas now load with the lazy automation client, which brings the gzipped graph to 1,149,612 B, 14 B less than main's 1,149,626 B, and the gzip budget comes down by the same amount, to 1,149,626 B; the CSS is unchanged. On 2026-12-09 drawing every icon from Fluent System Icons raised the gzip budget to 1,185,650 B, 7,274 B above the 1,178,376 B that change measured. The shell redesign (the icon rail, one flat thread list and panes that share one header) measures 1,159,688 B gzipped and sets the gzip budget to 1,166,962 B, keeping the 7,274 B of headroom its icon layer had; the main entry and CSS budgets are unchanged (2026-12-09). The maintainer raised it to 1,178,000 B (maintainer decision, 2026-12-14). Twenty pull requests were then open for thread reads at scale, triage, settling, read state, push, thread history and the phone. Merged together on main 689ac8033, which measured 1,162,176 B, they measured 1,174,510 B. The rest, about 3.5 KB, leaves room for main's own growth while they land. The budgets are exact bytes with no margin for measurement noise, because the same
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). Pull requests, issues and Home on GitHub Enterprise hosts, which also load the release announcement and its notes only when they open, bring the main entry to 1,478,823 B and the gzipped graph to 1,149,792 B, 1,259 B and 483 B less than main 18c72947f, and those two budgets come down by the same amounts, to 1,552,633 B and 1,149,797 B; the CSS is unchanged. Coordinator playbooks moved the Workers panel's body off the first load, to load when **Workers** is first opened, and added the header's Playbooks button and the dialog's lazy load; against main a737c5917, which measured 1,478,823 B of main entry, 659,803 B of CSS and 1,149,792 B gzipped, they measure 1,477,432 B, 659,803 B and 1,149,635 B, so the main entry and gzip budgets come down by those 1,391 B and 157 B, to 1,551,242 B and 1,149,640 B; the CSS is unchanged (2026-12-09). Webhook automations' conditions, delivery log, payload placeholders and signing-secret card bring the main entry to 1,477,598 B, 166 B more than main c3a3c2629 and within its budget, for the launched-shell wiring that hands the Automations view its delivery log; the delivery-log, event-source and list, detail and history answer schemas now load with the lazy automation client, which brings the gzipped graph to 1,149,612 B, 14 B less than main's 1,149,626 B, and the gzip budget comes down by the same amount, to 1,149,626 B; the CSS is unchanged. On 2026-12-09 drawing every icon from Fluent System Icons raised the gzip budget to 1,185,650 B, 7,274 B above the 1,178,376 B that change measured. The shell redesign (the icon rail, one flat thread list and panes that share one header) measures 1,159,688 B gzipped and sets the gzip budget to 1,166,962 B, keeping the 7,274 B of headroom its icon layer had; the main entry and CSS budgets are unchanged (2026-12-09). The maintainer raised it to 1,178,000 B (maintainer decision, 2026-12-14). Twenty pull requests were then open for thread reads at scale, triage, settling, read state, push, thread history and the phone. Merged together on main 689ac8033, which measured 1,162,176 B, they measured 1,174,510 B. The rest, about 3.5 KB, leaves room for main's own growth while they land. Automatic compaction that never makes a turn wait (why a thread compacted, said in its divider, the notice for a Claude thread compacted on return, the composer's meter and one Compaction page in Settings) brings the gzipped graph to 1,178,321 B, 417 B more than main b207c7295, which measured 1,177,904 B, and the gzip budget to 1,178,500 B; the main entry and CSS budgets are unchanged (maintainer decision, 2026-12-15). Scripted workflows' switch and four limits in the shared settings bring the gzipped graph to 1,178,605 B, 112 B more than main 9cd46321f, which measured 1,178,493 B, 7 B under its budget; the maintainer raised the gzip budget to 1,179,500 B so the next small start-up change does not meet it at once (maintainer decision, 2026-12-15); the main entry and CSS budgets are unchanged. The budgets are exact bytes with no margin for measurement noise, because the same
 source measures identically on macOS and Linux with Bun 1.4.4.
 
 Host list and thread reads have their own budgets, recorded in

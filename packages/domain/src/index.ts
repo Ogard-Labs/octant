@@ -261,6 +261,7 @@ export * from "./zenFocusZonePolicy";
 export * from "./auditPolicy";
 export * from "./githubCapabilityPolicy";
 export * from "./githubRepositoryReadPolicy";
+export * from "./forgeRemoteIdentity";
 export * from "./githubRemoteIdentity";
 export * from "./trackerReferencePolicy";
 export * from "./trackerMentionPolicy";

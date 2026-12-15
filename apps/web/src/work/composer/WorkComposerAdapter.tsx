@@ -29,6 +29,7 @@ import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { useExtensionDraftSelections } from "../../chat/useExtensionDraftSelections";
+import { useServerConnectorReach } from "../../chat/useServerConnectorReach";
 import {
   useComposerSlashCommands,
   ComposerSlashTypeahead,
@@ -185,8 +186,14 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     props.providerGroups,
     props.selectedProviderInstanceId,
   );
+  // A thread on a server is offered only connectors reached over an address.
+  const serverReach = useServerConnectorReach(
+    props.extensionClient,
+    serverWorkProject !== undefined,
+  );
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
+    ...(serverReach === undefined ? {} : { serverReach }),
     mode: "work",
     projectId: props.projectId ?? null,
     ...(selectedFamily === undefined ? {} : { providerFamily: selectedFamily }),
@@ -211,6 +218,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     draft: prompt,
     onDraftChange: setPrompt,
     onResolveExtensionReference: extensionDraft.resolveReference,
+    serverReach,
   });
   const textareaRef = useRef<ComposerInputElement>(null);
   const appliedPromptRevision = useRef<number | undefined>(undefined);

@@ -5,6 +5,10 @@ import {
   DEFAULT_COORDINATOR_ROUNDS,
   DEFAULT_COORDINATOR_WAKES_PER_HOUR,
   DEFAULT_THREAD_WAKEUPS_WAITING,
+  DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
+  DEFAULT_WORKFLOW_RUNS_ACTIVE,
+  DEFAULT_WORKFLOW_SCRIPT_SECONDS,
+  DEFAULT_WORKFLOW_STEPS_PER_RUN,
   MAX_COORDINATORS_PER_PROJECT,
 } from "@octant/contracts";
 import {
@@ -273,6 +277,11 @@ export function defaultShellSettings(): ShellSettings {
     shieldDenialsPerThread: DEFAULT_SHIELD_DENIALS_PER_THREAD,
     followUpLatenessLimitHours: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
     toolingCommandConfirmMinutes: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
+    workflowsEnabled: false,
+    workflowRunsActiveLimit: DEFAULT_WORKFLOW_RUNS_ACTIVE,
+    workflowStepsPerRunLimit: DEFAULT_WORKFLOW_STEPS_PER_RUN,
+    workflowAgentTurnsPerRunLimit: DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
+    workflowScriptSeconds: DEFAULT_WORKFLOW_SCRIPT_SECONDS,
     agentRoutinesStartActiveAtFullAccess: true,
     agentInThreadRoutinesWaitForCard: false,
     openInApplications: [...DEFAULT_OPEN_IN_APPLICATIONS],

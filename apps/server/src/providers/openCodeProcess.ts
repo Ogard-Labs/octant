@@ -32,6 +32,7 @@ import type { PermissionV2Rule } from "@opencode-ai/sdk/v2/types";
 import { Cause, Effect, Exit, Option, type Scope } from "effect";
 import { childProcessEnvironment } from "../childProcessEnvironment";
 import { prepareConfinedVersionProbe } from "../process/confinedVersionProbe";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import {
   resolveWindowsProviderProgram,
   windowsUnconfinedLaunch,
@@ -218,6 +219,14 @@ export interface OpenCodeProcessStartInput {
    * own (see `openCodeGlobalAgentsInstructionFile`).
    */
   readonly runsAsItself?: true;
+  /**
+   * The person's Background compaction switch for the sessions this process
+   * serves. Off or absent, a release that reads it starts with OpenCode's
+   * background preparation off (`openCodeHoldsBackgroundCompactionOff`); on,
+   * OpenCode's own setting stands. A running process keeps the value it
+   * started with.
+   */
+  readonly backgroundCompaction?: boolean;
 }
 
 export interface OpenCodeProcessPort {
@@ -920,6 +929,41 @@ export function openCodeServesGoals(version: string | undefined): boolean {
   return openCodeVersionAtLeast(version, [2, 2, 5]);
 }
 
+/**
+ * The first release that prepares a compaction's summary in the background by
+ * default and reads `compaction.background` from each configuration document,
+ * the last one setting it winning: 2.3.0 had the preparation as `precompute`,
+ * off by default; 2.3.1 renamed it `background` and turned it on
+ * (`packages/core/src/session/compaction.ts` and
+ * `config/plugin/compaction.ts` at v2.3.1; the installed v2.5.1 binary reads
+ * the same key, 2026-12-14).
+ */
+const OPEN_CODE_2_BACKGROUND_COMPACTION_SINCE = [2, 3, 1] as const;
+
+/** Whether this release reads `compaction.background`. */
+export function openCodeServesBackgroundCompaction(version: string | undefined): boolean {
+  return openCodeVersionAtLeast(version, OPEN_CODE_2_BACKGROUND_COMPACTION_SINCE);
+}
+
+/**
+ * Whether a launch of Octant's own server turns OpenCode's background
+ * preparation off: while the person's switch is off, on a release that reads
+ * the key. A summary prepared for a session that never compacts is spent for
+ * nothing; with the switch on OpenCode's own setting stands.
+ */
+export function openCodeHoldsBackgroundCompactionOff(
+  switchedOn: boolean | undefined,
+  version: string | undefined,
+): boolean {
+  return switchedOn !== true && openCodeServesBackgroundCompaction(version);
+}
+
+/** A configuration document with OpenCode's background preparation off, its other compaction keys kept. */
+function withBackgroundPreparationOff(config: JsonRecord): JsonRecord {
+  const compaction = isRecord(config.compaction) ? config.compaction : {};
+  return { ...config, compaction: { ...compaction, background: false } };
+}
+
 /** Whether this runtime version string names a release read for the routes above. */
 export function openCodeServesNativeRoutes(version: string | undefined): boolean {
   return openCodeVersionAtLeast(version, OPEN_CODE_2_NATIVE_ROUTES_SINCE);
@@ -1003,6 +1047,7 @@ export function createPrivateOpenCodeProfile(
   projectConfig = false,
   chatDenyAll = false,
   selfUpdate = false,
+  backgroundPreparationOff = false,
 ): PrivateOpenCodeProfile {
   const root = temporaryDirectory();
   const directories: string[] = [];
@@ -1058,6 +1103,12 @@ export function createPrivateOpenCodeProfile(
       new Set(Object.keys(environment)),
     );
     if (isRecord(scrubbed)) projected = scrubbed;
+    // The inline document is the last one OpenCode reads, after this file and
+    // after a Project's own configuration when the launch loads one, so a
+    // Project's `compaction.background: true` cannot turn the preparation back
+    // on while the person's switch is off.
+    if (backgroundPreparationOff)
+      environment.OPENCODE_CONFIG_CONTENT = JSON.stringify(withBackgroundPreparationOff({}));
     // These rules are owned by Octant and override any resolver output. The
     // provider can still read its auth data through XDG_DATA_HOME, while
     // executable extensions and compatibility tools stay denied. On Windows
@@ -1149,6 +1200,7 @@ export function createOwnOpenCodeProfile(
   projectConfig = false,
   selfUpdate = false,
   toolServersOff = false,
+  backgroundPreparationOff = false,
 ): PrivateOpenCodeProfile | undefined {
   const environment = childProcessEnvironment(hostEnvironment);
   let inline: JsonRecord = {};
@@ -1161,7 +1213,7 @@ export function createOwnOpenCodeProfile(
     }
   }
   const content = JSON.stringify({
-    ...inline,
+    ...(backgroundPreparationOff ? withBackgroundPreparationOff(inline) : inline),
     ...(toolServersOff
       ? {
           policies: [
@@ -1229,7 +1281,7 @@ function processGroupExists(child: OpenCodeChild): boolean {
     process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return !nothingLeftToSignal(error, child.pid);
   }
 }
 
@@ -1241,7 +1293,7 @@ function signalProcessGroup(child: OpenCodeChild, signal: NodeJS.Signals): void 
     if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error, child.pid)) throw error;
   }
 }
 
@@ -1938,6 +1990,10 @@ function acquireOpenCodeServer(
         ? openCodeGuardedEnvironment(inherited, input)
         : providerHostEnvironment(inherited);
       const selfUpdate = launchOwnChannels(launchIsStrict(input), input.ownChannels).selfUpdate;
+      const backgroundPreparationOff = openCodeHoldsBackgroundCompactionOff(
+        input.backgroundCompaction,
+        version,
+      );
       let profile: PrivateOpenCodeProfile;
       let ownConfiguration = false;
       try {
@@ -1950,6 +2006,7 @@ function acquireOpenCodeServer(
               launchLoadsProjectConfig(input),
               selfUpdate,
               input.ownToolServers === undefined,
+              backgroundPreparationOff,
             )
           : undefined;
         ownConfiguration = own !== undefined;
@@ -1965,6 +2022,7 @@ function acquireOpenCodeServer(
             windowsChatDenyAll ? false : launchLoadsProjectConfig(input),
             windowsChatDenyAll,
             selfUpdate,
+            backgroundPreparationOff,
           );
       } catch {
         resume(

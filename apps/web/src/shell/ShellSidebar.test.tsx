@@ -2,7 +2,7 @@ import { decodeWindowId, type ShellSettings } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
@@ -686,17 +686,29 @@ describe("ShellSidebar", () => {
     }
 
     it("narrows by title at once and adds message matches after a pause", async () => {
-      const user = userEvent.setup();
       const search = vi.fn(async () => ({ hits: [BUDGET_HIT], truncated: false }));
       render(<SearchingSidebar search={search} />);
+      const field = await openSearchField(userEvent.setup());
 
-      const field = await openSearchField(user);
-      await user.type(field, "plan");
-      // The title match needs no answer from the host, and the list it stands
-      // in for is kept but not shown.
-      expect(await screen.findByRole("option", { name: /Release plan/ })).toBeVisible();
-      expect(screen.getByText("Project navigation")).not.toBeVisible();
-      expect(search).not.toHaveBeenCalled();
+      // The pause runs on a held clock until the title match is checked. On a
+      // loaded CI runner the real 20ms pause ended while the check was still
+      // waiting for the row, and the host had been asked by the time it ran.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        fireEvent.change(field, { target: { value: "plan" } });
+        // The results list is lazy; it mounts once its loaded module resolves.
+        await act(async () => {});
+        // The title match needs no answer from the host, and the list it
+        // stands in for is kept but not shown.
+        expect(screen.getByRole("option", { name: /Release plan/ })).toBeVisible();
+        expect(screen.getByText("Project navigation")).not.toBeVisible();
+        expect(search).not.toHaveBeenCalled();
+        await act(async () => {
+          vi.advanceTimersByTime(20);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
 
       const budget = await screen.findByRole("option", { name: /Budget review/ });
       expect(search).toHaveBeenCalledTimes(1);

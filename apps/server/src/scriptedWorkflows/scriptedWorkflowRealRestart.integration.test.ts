@@ -1,0 +1,701 @@
+import { ReplayCursor, type EventEnvelope } from "@octant/contracts";
+import { Schema } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Journal } from "../persistence/journal";
+import { WorkTurnService } from "../work/workTurnService";
+import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
+import {
+  heldReply,
+  RealWorkflowHost,
+  submitOutput,
+  type FixtureRequest,
+} from "./scriptedWorkflowRealHost.test-support";
+
+/*
+ * Criterion 1 on the real Work runtime: one agent step's life is cut at every
+ * committed transaction of the receiver, the workflow and recovery, and the
+ * host boots again on the same store. The provider's own log, kept outside
+ * the host, says whether anything was sent twice.
+ */
+
+const decodeCursor = Schema.decodeUnknownSync(ReplayCursor);
+const MARKER = "[fx:restart]";
+const BRIEF = `${MARKER} Label the report.`;
+const LABEL_SCHEMA = {
+  type: "object",
+  properties: { label: { type: "string" } },
+  required: ["label"],
+  additionalProperties: false,
+};
+const SPEND_CEILING_AGGREGATE = "spend-ceiling";
+const ACCEPTED = "work.turn-accepted@1";
+const TURN_UPDATED = "work.turn-updated@1";
+const CLAIMED = "scripted-workflow-run-launch-claimed@1";
+const LINKED = "scripted-workflow-thread-link-recorded@1";
+const LAUNCH_ACCEPTED = "scripted-workflow-run-launch-accepted@1";
+const LAUNCH_REFUSED = "scripted-workflow-run-launch-refused@1";
+const OUTPUT_ACCEPTED = "scripted-workflow-run-output-accepted@1";
+const TURN_ENDED = "scripted-workflow-run-turn-ended@1";
+const STEP_SETTLED = "scripted-workflow-run-step-settled@1";
+const THREAD_CREATED = "work.thread-created@1";
+const TOOL_ANSWERED = "tool-effect-settled@1";
+
+const hosts: RealWorkflowHost[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const host of hosts.splice(0)) await host.close();
+});
+
+async function realHost(): Promise<RealWorkflowHost> {
+  const host = await RealWorkflowHost.create();
+  hosts.push(host);
+  await host.start();
+  return host;
+}
+
+/** The step's one turn: submit on the first request, reply once the tool answered. */
+function submitThenReply(value: unknown) {
+  return (request: FixtureRequest) =>
+    request.toolResults.length > 0 ? ({ kind: "text", text: "ok" } as const) : submitOutput(value);
+}
+
+// ---------------------------------------------------------------------------
+// The crash
+
+interface JournalCut {
+  readonly when: "before" | "after";
+  readonly event: string;
+  /** Narrows the cut to an event whose payload holds this text. */
+  readonly payloadHas?: string;
+}
+
+interface AppendedEvent {
+  readonly eventName: string;
+  readonly payload: unknown;
+}
+
+function appendedEvents(input: unknown): ReadonlyArray<AppendedEvent> {
+  if (typeof input !== "object" || input === null || !("events" in input)) return [];
+  if (!Array.isArray(input.events)) return [];
+  return input.events.flatMap((event: unknown) =>
+    typeof event === "object" &&
+    event !== null &&
+    "eventName" in event &&
+    typeof event.eventName === "string"
+      ? [{ eventName: event.eventName, payload: "payload" in event ? event.payload : undefined }]
+      : [],
+  );
+}
+
+function aggregateTypeOf(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null || !("aggregate" in input)) return undefined;
+  const aggregate = input.aggregate;
+  return typeof aggregate === "object" &&
+    aggregate !== null &&
+    "aggregateType" in aggregate &&
+    typeof aggregate.aggregateType === "string"
+    ? aggregate.aggregateType
+    : undefined;
+}
+
+interface HostCrash {
+  /** Resolves once the next journal to commit the cut has died. */
+  readonly arm: (cut: JournalCut) => Promise<void>;
+}
+
+/**
+ * A host that dies at an exact journal commit. A journal that died refuses
+ * every later write, as a dead process writes nothing, so what the host does
+ * after the cut (the provider request, Work's next record) never lands. A cut
+ * "after" inside a transaction waits for the outermost commit, so it never
+ * takes back what it follows. Writes to the spend ceiling stay open: they are
+ * the person's, made between two boots.
+ */
+function installHostCrash(): HostCrash {
+  const dead = new WeakSet<Journal>();
+  const depth = new WeakMap<Journal, number>();
+  const pending = new WeakMap<Journal, () => void>();
+  let armed: { readonly cut: JournalCut; readonly died: () => void } | undefined;
+  const append = Journal.prototype.append;
+  const transaction = Journal.prototype.transaction;
+  vi.spyOn(Journal.prototype, "transaction").mockImplementation(function (this: Journal, body) {
+    depth.set(this, (depth.get(this) ?? 0) + 1);
+    try {
+      return transaction.call(this, body);
+    } finally {
+      const remaining = (depth.get(this) ?? 1) - 1;
+      depth.set(this, remaining);
+      const died = remaining === 0 ? pending.get(this) : undefined;
+      if (died !== undefined) {
+        pending.delete(this);
+        dead.add(this);
+        died();
+      }
+    }
+  });
+  vi.spyOn(Journal.prototype, "append").mockImplementation(
+    function (this: Journal, input, options) {
+      if (dead.has(this) && aggregateTypeOf(input) !== SPEND_CEILING_AGGREGATE) {
+        throw new Error("The host crashed.");
+      }
+      const current = armed;
+      const hit =
+        current !== undefined &&
+        appendedEvents(input).some(
+          (event) =>
+            event.eventName === current.cut.event &&
+            (current.cut.payloadHas === undefined ||
+              JSON.stringify(event.payload).includes(current.cut.payloadHas)),
+        );
+      if (hit && current.cut.when === "before") {
+        armed = undefined;
+        dead.add(this);
+        current.died();
+        throw new Error("The host crashed.");
+      }
+      const committed = append.call(this, input, options);
+      if (hit) {
+        armed = undefined;
+        if ((depth.get(this) ?? 0) > 0) {
+          pending.set(this, current.died);
+        } else {
+          dead.add(this);
+          current.died();
+        }
+      }
+      return committed;
+    },
+  );
+  return {
+    arm: (cut) =>
+      new Promise((resolve) => {
+        armed = { cut, died: resolve };
+      }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+
+function journal(host: RealWorkflowHost): ReadonlyArray<EventEnvelope> {
+  return host.boot.persistence.journal.replay(decodeCursor({ afterSequence: 0, limit: 1_000 }));
+}
+
+function acceptedTurns(host: RealWorkflowHost): ReadonlyArray<string> {
+  return journal(host)
+    .filter((event) => event.eventName === ACCEPTED)
+    .map((event) => String(event.aggregateId));
+}
+
+function firstAttempt(host: RealWorkflowHost, runId: string) {
+  return host.engine.store.readRun(runId)?.steps[0]?.attempts[0];
+}
+
+function claimsOf(host: RealWorkflowHost, runId: string) {
+  return firstAttempt(host, runId)?.claims ?? [];
+}
+
+function requestIdOf(host: RealWorkflowHost, runId: string, claimNumber = 0): string {
+  const identity = claimsOf(host, runId)[claimNumber]?.identity;
+  if (identity?.mode !== "work") throw new Error("the step has no Work claim");
+  return identity.requestId;
+}
+
+/** Turn updates Work journaled for one turn, with their text. */
+function turnUpdates(host: RealWorkflowHost, requestId: string): ReadonlyArray<string> {
+  return journal(host)
+    .filter((event) => event.eventName === TURN_UPDATED && String(event.aggregateId) === requestId)
+    .map((event) => JSON.stringify(event.payload));
+}
+
+/** Waits until the step settled or the run paused: the run waits for a person or ends the step. */
+async function untilStepLands(host: RealWorkflowHost, runId: string): Promise<void> {
+  await vi.waitFor(
+    () => {
+      const run = host.engine.store.readRun(runId);
+      expect(run?.steps[0]?.attempts[0]?.settled !== undefined || run?.pause !== undefined).toBe(
+        true,
+      );
+    },
+    { timeout: 20_000, interval: 50 },
+  );
+}
+
+async function untilRequests(host: RealWorkflowHost, count: number): Promise<void> {
+  await vi.waitFor(() => expect(host.provider.requestsMarked(MARKER)).toHaveLength(count), {
+    timeout: 20_000,
+    interval: 50,
+  });
+}
+
+function threadOf(host: RealWorkflowHost, runId: string): string {
+  const link = host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1));
+  if (link === undefined) throw new Error("the step's thread was never linked");
+  return link.workflowLinkedThreadId;
+}
+
+function workflowEventsAfter(host: RealWorkflowHost, runId: string, count: number): string[] {
+  return host.names(runId).slice(count);
+}
+
+// ---------------------------------------------------------------------------
+// The matrix: a cut before and after each committed transaction of one step's life
+
+interface CutRow {
+  readonly title: string;
+  readonly cut: JournalCut;
+  /** The workflow's next durable event after the cut, once the host boots again. */
+  readonly next: string | undefined;
+  /** The provider's request count when the host died. */
+  readonly requestsAtCut: number;
+  /** How the step reads after the restart. */
+  readonly reads: "done" | "cut-off";
+  /** The provider's request count once the run has settled or paused. */
+  readonly requests: number;
+  /** Claims the step ends with; a claim cut before Work accepted it is proven unsent and claimed again. */
+  readonly claims: number;
+}
+
+const CUT_MATRIX: ReadonlyArray<CutRow> = [
+  {
+    title: "a restart just after the claim is journaled reads it unsent and claims again",
+    cut: { when: "after", event: CLAIMED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart just before Work creates the thread reads the claim unsent and claims again",
+    cut: { when: "before", event: THREAD_CREATED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart just after Work created the thread claims again and adopts it",
+    cut: { when: "after", event: THREAD_CREATED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart just before the thread link is journaled claims again",
+    cut: { when: "before", event: LINKED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart just after the thread link is journaled claims again",
+    cut: { when: "after", event: LINKED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart just before Work accepts the turn reads the claim unsent and claims again",
+    cut: { when: "before", event: ACCEPTED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title:
+      "a restart just after Work accepted the turn reads it accepted and cut off, with no provider request",
+    cut: { when: "after", event: ACCEPTED },
+    next: "launch-accepted",
+    requestsAtCut: 0,
+    reads: "cut-off",
+    requests: 0,
+    claims: 1,
+  },
+  {
+    title:
+      "a restart just before launch-accepted is journaled reads the turn accepted and cut off, with no provider request",
+    cut: { when: "before", event: LAUNCH_ACCEPTED },
+    next: "launch-accepted",
+    requestsAtCut: 0,
+    reads: "cut-off",
+    requests: 0,
+    claims: 1,
+  },
+  {
+    title: "a restart just after launch-accepted is journaled reads the turn cut off",
+    cut: { when: "after", event: LAUNCH_ACCEPTED },
+    next: "turn-ended",
+    requestsAtCut: 0,
+    reads: "cut-off",
+    requests: 0,
+    claims: 1,
+  },
+  {
+    title:
+      "a restart just before the output is accepted reads the turn cut off and keeps the one provider request",
+    cut: { when: "before", event: OUTPUT_ACCEPTED },
+    next: "turn-ended",
+    requestsAtCut: 1,
+    reads: "cut-off",
+    requests: 1,
+    claims: 1,
+  },
+  {
+    title: "a restart just after the output is accepted settles the step with that output",
+    cut: { when: "after", event: OUTPUT_ACCEPTED },
+    next: "turn-ended",
+    requestsAtCut: 1,
+    reads: "done",
+    requests: 1,
+    claims: 1,
+  },
+  {
+    title: "a restart just after the tool answered settles the step with the accepted output",
+    cut: { when: "after", event: TOOL_ANSWERED },
+    next: "turn-ended",
+    requestsAtCut: 1,
+    reads: "done",
+    requests: 1,
+    claims: 1,
+  },
+  {
+    title:
+      "a restart just before Work records the turn completed settles the step with the accepted output",
+    cut: { when: "before", event: TURN_UPDATED, payloadHas: "completed" },
+    next: "turn-ended",
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+  {
+    title: "a restart just after Work recorded the turn completed records its end once",
+    cut: { when: "after", event: TURN_UPDATED, payloadHas: "completed" },
+    next: "turn-ended",
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+  {
+    title: "a restart just before the turn's end is journaled records it once",
+    cut: { when: "before", event: TURN_ENDED },
+    next: "turn-ended",
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+  {
+    title: "a restart just after the turn's end is journaled settles the step",
+    cut: { when: "after", event: TURN_ENDED },
+    next: "step-settled",
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+  {
+    title: "a restart just before the step settles settles it from the journaled end",
+    cut: { when: "before", event: STEP_SETTLED },
+    next: "step-settled",
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+  {
+    title: "a restart just after the step settled changes nothing",
+    cut: { when: "after", event: STEP_SETTLED },
+    next: undefined,
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+];
+
+describe("a workflow agent step restarted at every commit of its life", () => {
+  it.each(CUT_MATRIX)(
+    "$title",
+    async (row) => {
+      const host = await realHost();
+      const crash = installHostCrash();
+      host.provider.respond = submitThenReply({ label: "bug" });
+      const runId = await host.startRun(host.enable());
+      const died = crash.arm(row.cut);
+      host.script(runId).agent("triage", { brief: BRIEF, output: LABEL_SCHEMA });
+      await died;
+      const eventsAtCut = host.names(runId).length;
+      expect(host.provider.requests).toHaveLength(row.requestsAtCut);
+
+      await host.restart();
+      await host.boot.recovered;
+      await untilStepLands(host, runId);
+
+      expect(workflowEventsAfter(host, runId, eventsAtCut)[0]).toBe(row.next);
+      const attempt = firstAttempt(host, runId);
+      const run = host.engine.store.readRun(runId);
+      if (row.reads === "done") {
+        expect(attempt?.settled?.payload).toMatchObject({ outcome: "done" });
+        expect(attempt?.claims.at(-1)?.output?.value).toEqual({ label: "bug" });
+        expect(run?.pause).toBeUndefined();
+      } else {
+        expect(attempt?.settled).toBeUndefined();
+        expect(run?.pause?.payload.reason).toBe("cut-off");
+        expect(attempt?.claims.at(-1)?.ended?.payload.outcome).toBe("cut-off");
+      }
+      expect(attempt?.claims).toHaveLength(row.claims);
+      // Nothing was sent twice: each request in the log is distinct, and one turn was ever accepted.
+      expect(host.provider.requests).toHaveLength(row.requests);
+      const answered = host.provider.requests.map((request) => request.toolResults.length);
+      expect(new Set(answered).size).toBe(answered.length);
+      expect(acceptedTurns(host)).toHaveLength(1);
+      // The hold goes with the turn's recorded end, so no other writer is shut out afterwards.
+      expect(attempt?.claims.at(-1)?.ended).toBeDefined();
+      expect(host.engine.host.structuredOutputs.isHeld(threadOf(host, runId))).toBe(false);
+    },
+    60_000,
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Named cases
+
+const TOKEN_CEILING = 1;
+const LIFTED_TOKEN_CEILING = 100_000_000;
+
+/** A spend ceiling too small for any turn, set the way a person sets it. */
+async function setSpendCeiling(host: RealWorkflowHost): Promise<number> {
+  const result = await host.boot.json("/api/spend-ceilings/commands", "POST", {
+    kind: "set-spend-ceiling",
+    scope: { kind: "project", projectId: host.projectId },
+    expectedVersion: 0,
+    policy: { tokenBudget: TOKEN_CEILING },
+    window: { kind: "calendar", period: "day", timeZone: "UTC" },
+  });
+  return ceilingVersion(result);
+}
+
+async function liftSpendCeiling(host: RealWorkflowHost, version: number): Promise<void> {
+  await host.boot.json("/api/spend-ceilings/commands", "POST", {
+    kind: "raise-spend-ceiling",
+    scope: { kind: "project", projectId: host.projectId },
+    expectedVersion: version,
+    tokenBudget: LIFTED_TOKEN_CEILING,
+  });
+}
+
+function ceilingVersion(result: unknown): number {
+  if (
+    typeof result === "object" &&
+    result !== null &&
+    "ceiling" in result &&
+    typeof result.ceiling === "object" &&
+    result.ceiling !== null &&
+    "version" in result.ceiling &&
+    typeof result.ceiling.version === "number"
+  ) {
+    return result.ceiling.version;
+  }
+  throw new Error("The spend ceiling command did not answer a ceiling.");
+}
+
+/** Tokens the host holds back for turns it admitted and has not settled. */
+async function reservedTokens(host: RealWorkflowHost): Promise<number | undefined> {
+  const snapshot = await host.boot.json(
+    `/api/spend-ceilings?projectId=${encodeURIComponent(host.projectId)}`,
+    "GET",
+  );
+  if (typeof snapshot !== "object" || snapshot === null || !("projectRemaining" in snapshot)) {
+    return undefined;
+  }
+  const remaining = snapshot.projectRemaining;
+  return typeof remaining === "object" &&
+    remaining !== null &&
+    "reservedTokens" in remaining &&
+    typeof remaining.reservedTokens === "number"
+    ? remaining.reservedTokens
+    : 0;
+}
+
+describe("named restart cases through the real Work runtime", () => {
+  it("a second boot after Work recorded its restart cut-off and before the workflow recorded the turn's end still reads cut-off", async () => {
+    const host = await realHost();
+    const held = heldReply();
+    host.provider.respond = () => held.reply;
+    const runId = await host.startRun(host.enable());
+    host.script(runId).agent("triage", { brief: BRIEF });
+    await untilRequests(host, 1);
+    const requestId = requestIdOf(host, runId);
+
+    // The first restart: Work journals the cut-off in its own restart settlement. The
+    // workflow cannot read Work's records on this boot, so it records nothing of the turn's end.
+    const unreadable = vi
+      .spyOn(WorkTurnService.prototype, "observeTurn")
+      .mockReturnValue({ status: "read-failed" });
+    await host.restart();
+    await host.boot.recovered;
+    const updatesAtSecondBoot = turnUpdates(host, requestId);
+    expect(
+      updatesAtSecondBoot.filter((update) => update.includes('"cause":"restart"')),
+    ).toHaveLength(1);
+    expect(host.names(runId)).not.toContain("turn-ended");
+    unreadable.mockRestore();
+
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, runId);
+
+    const claim = claimsOf(host, runId)[0];
+    expect(claim?.ended?.payload.outcome).toBe("cut-off");
+    expect(host.engine.store.readRun(runId)?.pause?.payload.reason).toBe("cut-off");
+    // The third boot read the cause Work recorded; it recorded nothing of its own about the turn.
+    expect(turnUpdates(host, requestId)).toEqual(updatesAtSecondBoot);
+    expect(host.turn(requestId)).toMatchObject({ status: "failed", failure: { cause: "restart" } });
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+    expect(acceptedTurns(host)).toEqual([requestId]);
+  }, 90_000);
+
+  it("a crash between output accepted and the tool's answer keeps the output", async () => {
+    const host = await realHost();
+    const crash = installHostCrash();
+    host.provider.respond = submitThenReply({ label: "bug" });
+    const runId = await host.startRun(host.enable());
+    const died = crash.arm({ when: "after", event: OUTPUT_ACCEPTED });
+    host.script(runId).agent("triage", { brief: BRIEF, output: LABEL_SCHEMA });
+    await died;
+    // The agent asked to submit and was never told the answer.
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+    expect(journal(host).some((event) => event.eventName === TOOL_ANSWERED)).toBe(false);
+    const outputsAtCut = claimsOf(host, runId)[0]?.output;
+    expect(outputsAtCut?.value).toEqual({ label: "bug" });
+
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, runId);
+
+    const attempt = firstAttempt(host, runId);
+    expect(attempt?.settled?.payload).toMatchObject({ outcome: "done" });
+    expect(attempt?.claims).toHaveLength(1);
+    expect(attempt?.claims[0]?.output?.value).toEqual({ label: "bug" });
+    expect(host.names(runId).filter((name) => name === "output-accepted")).toHaveLength(1);
+    expect(host.engine.store.readRun(runId)?.pause).toBeUndefined();
+    // No continuation turn and no second request: the accepted output was the answer.
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+    expect(acceptedTurns(host)).toHaveLength(1);
+    expect(host.engine.host.structuredOutputs.isHeld(threadOf(host, runId))).toBe(false);
+  }, 60_000);
+
+  it("a crash just after a journaled spend refusal, with the ceiling lifted before the next boot, still pauses with zero requests and zero reservations", async () => {
+    const host = await realHost();
+    const crash = installHostCrash();
+    const ceilingVersionAtSet = await setSpendCeiling(host);
+    const runId = await host.startRun(host.enable());
+    const died = crash.arm({ when: "after", event: LAUNCH_REFUSED });
+    host.script(runId).agent("triage", { brief: BRIEF });
+    await died;
+    const claim = claimsOf(host, runId)[0];
+    expect(claim?.refused).toMatchObject({ cause: "spend-ceiling", phase: "admission" });
+    expect(claim?.unsent).toBeUndefined();
+    expect(await reservedTokens(host)).toBe(0);
+    await liftSpendCeiling(host, ceilingVersionAtSet);
+    const eventsAtCut = host.names(runId).length;
+
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, runId);
+
+    // The journaled refusal decides the claim: it is not sent again though nothing stops it now.
+    expect(workflowEventsAfter(host, runId, eventsAtCut)).toEqual(["launch-unsent", "paused"]);
+    const attempt = firstAttempt(host, runId);
+    expect(attempt?.claims).toHaveLength(1);
+    expect(attempt?.claims[0]?.unsent).toMatchObject({ reason: "spend-ceiling" });
+    expect(host.engine.store.readRun(runId)?.pause?.payload.reason).toBe("spend-ceiling");
+    expect(attempt?.settled).toBeUndefined();
+    expect(host.provider.requests).toHaveLength(0);
+    expect(acceptedTurns(host)).toHaveLength(0);
+    expect(await reservedTokens(host)).toBe(0);
+  }, 60_000);
+
+  it("a crash before the refusal was journaled decides the claim again", async () => {
+    const host = await realHost();
+    const crash = installHostCrash();
+    host.provider.respond = () => ({ kind: "text", text: "Labelled." });
+    const ceilingVersionAtSet = await setSpendCeiling(host);
+    const runId = await host.startRun(host.enable());
+    const died = crash.arm({ when: "before", event: LAUNCH_REFUSED });
+    host.script(runId).agent("triage", { brief: BRIEF });
+    await died;
+    // Work refused the turn, but the refusal never reached the journal: nothing says it was refused.
+    expect(claimsOf(host, runId)[0]?.refused).toBeUndefined();
+    expect(host.provider.requests).toHaveLength(0);
+    await liftSpendCeiling(host, ceilingVersionAtSet);
+    const eventsAtCut = host.names(runId).length;
+
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, runId);
+
+    // With nothing journaled the claim is unsent for no recorded reason, and the next claim is decided afresh.
+    expect(workflowEventsAfter(host, runId, eventsAtCut).slice(0, 2)).toEqual([
+      "launch-unsent",
+      "launch-claimed",
+    ]);
+    const attempt = firstAttempt(host, runId);
+    expect(attempt?.claims).toHaveLength(2);
+    expect(attempt?.claims[0]?.unsent).toMatchObject({ reason: "unknown" });
+    expect(attempt?.claims[0]?.refused).toBeUndefined();
+    expect(attempt?.settled?.payload).toMatchObject({ outcome: "done", reply: "Labelled." });
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+    expect(acceptedTurns(host)).toHaveLength(1);
+    expect(await reservedTokens(host)).toBe(0);
+  }, 60_000);
+
+  it("a worker that dies with an agent turn open, after the provider logged that turn's one request, dispatches nothing again, and the next activation gets the turn's result", async () => {
+    const host = await realHost();
+    const held = heldReply();
+    host.provider.respond = () => held.reply;
+    const runId = await host.startRun(host.enable());
+    const script = host.script(runId);
+    script.agent("triage", { brief: BRIEF });
+    await untilRequests(host, 1);
+    const requestId = requestIdOf(host, runId);
+
+    host.engine.driver.workerFailed(runId, script.activationId, "The worker died.");
+    await host.engine.driver.idle();
+    // An open host-driven step goes on without a worker: no pause, and no activation until it settles.
+    expect(host.engine.store.readRun(runId)?.pause).toBeUndefined();
+    expect(host.engine.activations.current(runId)).toBeUndefined();
+    await host.settle(runId);
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+    expect(claimsOf(host, runId)).toHaveLength(1);
+
+    held.release({ kind: "text", text: "Labelled it." });
+    await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), {
+      timeout: 20_000,
+      interval: 50,
+    });
+    await vi.waitFor(() => expect(host.engine.activations.current(runId)).toBeDefined(), {
+      timeout: 20_000,
+      interval: 50,
+    });
+    const answer = host.script(runId).agent("triage", { brief: BRIEF });
+    expect(answer).toMatchObject({ type: "recorded", seq: 1 });
+    expect(JSON.stringify(answer)).toContain("Labelled it.");
+    expect(host.engine.store.readRun(runId)?.pause).toBeUndefined();
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+    expect(claimsOf(host, runId)).toHaveLength(1);
+    expect(acceptedTurns(host)).toEqual([requestId]);
+  }, 60_000);
+});

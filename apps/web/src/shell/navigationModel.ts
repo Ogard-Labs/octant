@@ -265,6 +265,7 @@ export interface ChatThreadNavigationItem {
   readonly snooze?: {
     readonly until: string;
     readonly at: string;
+    readonly lastActivityAt?: string | undefined;
     readonly duringTurn?: boolean | undefined;
   };
   /** Where the sidebar files the row now. Absent means the active list. */

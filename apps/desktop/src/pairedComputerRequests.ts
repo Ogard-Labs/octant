@@ -169,7 +169,6 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     "/api/work/threads/bootstrap",
     "/api/work/navigation",
     "/api/reply-detail",
-    "/api/extensions/snapshot",
     "/api/conversation-inputs",
     "/api/work/requests",
     "/api/code/attachments",
@@ -237,6 +236,14 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/repository-bootstrap/clone/cancel" },
   { method: "POST", path: "/api/projects/repository-bootstrap/land-files" },
   { method: "POST", path: "/api/projects/commands" },
+  // Cloning GitHub repositories on that computer with its own gh accounts: the
+  // host admits only its own person's device, runs the clones itself and makes
+  // the Projects there. Signing in to GitHub stays on that computer.
+  { method: "GET", path: "/api/github/profiles" },
+  { method: "POST", path: "/api/github/catalogue/reads" },
+  { method: "POST", path: "/api/github/catalogue/recents" },
+  { method: "POST", path: "/api/github/clone/commands" },
+  { method: "GET", path: "/api/github/clone/operations" },
   // Project memory confirmation cards, one-use credential cards, and saved-command
   // run approvals for a person-paired Full session; the remote host refuses any
   // restricted, guest, or agent session and keeps binding save/remove local-only.
@@ -290,6 +297,19 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Listing and answering a thread's MCP tool approvals, which Needs you opens
   // there; the host answers only its own person's device.
   { method: "POST", path: "/api/extensions/tool-approvals" },
+  // Reading a computer's own connector state and connecting a connector on it
+  // from Settings. Each is the extension API's POST; the host adds, trusts and
+  // enables only for its own person's device, and a view-only session reads the
+  // snapshot alone.
+  { method: "POST", path: "/api/extensions/snapshot" },
+  // Which connectors that computer holds a sign-in for; refused below person standing.
+  { method: "POST", path: "/api/extensions/connections" },
+  // Connect: installs, trusts and enables a connector on that computer in one act.
+  { method: "POST", path: "/api/extensions/user-servers" },
+  // Sign-in status, begin, poll and sign-out run on that computer, keyed to this device.
+  { method: "POST", path: "/api/extensions/sign-in" },
+  // Finishing a relay sign-in by pasting the callback to the computer that began it.
+  { method: "POST", path: "/api/extensions/mcp-sign-in/relay" },
   // Listing and answering a thread's secret cards from a paired computer; the
   // host admits only its own person's device and keeps linked stores off it.
   { method: "POST", path: "/api/thread-secrets/paired" },

@@ -1,3 +1,4 @@
+import { AGENT_OAUTH_ROUTES } from "@octant/contracts/agent-access";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
 import type {
@@ -168,6 +169,7 @@ import {
   type PersistenceService,
   PersistenceStartupFailed,
 } from "./persistence/persistenceService";
+import { readThreadPurgeTombstone } from "./persistence/threadRetentionProjection";
 import { LatencyStatsProjection } from "./latencyStatsProjection";
 import { HostHealthRecorder } from "./metrics/hostHealthRecorder";
 import {
@@ -227,6 +229,14 @@ import { wireProviderCloudSessions } from "./wiring/providerCloudSessions";
 import { wireCanvas } from "./wiring/canvas";
 import { wireAutomation } from "./wiring/automation";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
+import {
+  createScriptedWorkflowEngine,
+  type ScriptedWorkflowEngine,
+} from "./scriptedWorkflows/scriptedWorkflowEngine";
+import {
+  createScriptedWorkflowWorkReceiver,
+  type ScriptedWorkflowHost,
+} from "./scriptedWorkflows/scriptedWorkflowHost";
 import { wireBenchmarks, type BenchmarkThreadPurgeSlot } from "./wiring/benchmarks";
 import { integrationEventSources } from "./integration/integrationEventSources";
 import { wireThreadNotifications } from "./wiring/notifications";
@@ -853,6 +863,8 @@ export function startOctantServer(
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      newThreadOfferIds,
+      connectorOff,
       reviewedModelManifest,
       managedWorktreeService,
       managedWorktreeSetService,
@@ -1179,6 +1191,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       hubActScopeSlot,
@@ -1799,6 +1812,8 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      newThreadOfferIds,
+      connectorOff,
       threadRuntimeScratch,
       threadReadPositionService,
       connectorHistory,
@@ -2080,6 +2095,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      newThreadOfferIds,
       threadRuntimeScratch,
       workThreadActionsSlot,
       codeThreadActionsFor,
@@ -2433,7 +2449,7 @@ export function startOctantServer(
         ?.terminate(workAgentTerminalId(threadId))
         .catch(() => undefined);
     });
-    const { restartRecovery } = yield* wireContinuation({
+    const continuation = yield* wireContinuation({
       helperQuestions,
       nativeHarnessQuestions,
       onHarnessQuestionAsked,
@@ -2487,6 +2503,64 @@ export function startOctantServer(
         }),
       )
       .catch(() => undefined);
+    const { restartRecovery } = continuation;
+    // The workflow engine recovers its runs after every restart path has
+    // decided its cut-off turns, which leave a workflow's own turns to it.
+    const scriptedWorkflowHost: ScriptedWorkflowHost = {
+      journal: persistence.journal,
+      projection: persistence.scriptedWorkflowProjection,
+      structuredOutputs,
+      work: createScriptedWorkflowWorkReceiver({
+        threads: workThreadService,
+        turns: workTurnService,
+        readThread: (threadId) => workThreadProjection.read(threadId),
+        purgeRecorded: (threadId) => {
+          try {
+            return (
+              readThreadPurgeTombstone(
+                persistence.connection,
+                "work",
+                decodeThreadRetentionThreadId(threadId),
+              ) !== undefined
+            );
+          } catch {
+            return false;
+          }
+        },
+        turnsOnThread: (threadId) => workTurnProjection.listForThread(threadId),
+        liftRestartRecovery,
+        readProject: (projectId) => persistence.readProject(projectId),
+        resetValid: continuation.usageResetValid,
+        cutOffHold: continuation.cutOffToolCallHold,
+      }),
+    };
+    // A host that is given no engine builds its own, inert while Workflows is
+    // off. A failure to build it leaves Workflows unavailable and nothing else.
+    let scriptedWorkflowEngine: ScriptedWorkflowEngine | undefined;
+    if (options.scriptedWorkflows === undefined) {
+      try {
+        scriptedWorkflowEngine = createScriptedWorkflowEngine(scriptedWorkflowHost, {
+          persistence,
+          personDevices,
+          windowHoldsProject,
+          readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        });
+      } catch (error) {
+        console.error("[scripted-workflows] Workflows could not start on this host.", error);
+      }
+    }
+    const scriptedWorkflowAttachment =
+      options.scriptedWorkflows?.(scriptedWorkflowHost) ?? scriptedWorkflowEngine?.attachment;
+    if (scriptedWorkflowAttachment !== undefined) {
+      yield* Effect.addFinalizer(() => Effect.sync(() => scriptedWorkflowAttachment.stop?.()));
+      // A restart path that failed logged it already; the runs still recover.
+      void continuation.restartContinuationSettled
+        .catch(() => undefined)
+        .then(() => scriptedWorkflowAttachment.recover())
+        .catch((error: unknown) => {
+          console.error("[scripted-workflows] Recovery did not finish.", error);
+        });
+    }
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
         connectorHistory,
@@ -2523,6 +2597,7 @@ export function startOctantServer(
       browserAutomationRoutes,
       contextRoutes,
       idleCompactions,
+      unsubscribeFinishedThreads,
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
@@ -3627,6 +3702,7 @@ export function startOctantServer(
     });
     const { authenticatedProductDispatch, dispatchMeasuredProductRoutes } = wireRoutes({
       continueOnDesktopRoutes,
+      scriptedWorkflowService: () => scriptedWorkflowEngine?.service,
       projectHookRoutes,
       agentGrantRoutes: agentGrantRouteSlot.routes,
       pairedDeviceRoutes: pairedDeviceRouteSlot.routes,
@@ -3820,6 +3896,9 @@ export function startOctantServer(
                   : undefined,
         };
       },
+      ...(scriptedWorkflowAttachment === undefined
+        ? {}
+        : { scriptedWorkflows: scriptedWorkflowAttachment }),
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       codeThreadActionsFor,
       workThreadActionsSlot,
@@ -4129,6 +4208,9 @@ export function startOctantServer(
               { segments: ["shield"], handle: memberInstallRoutes },
               { segments: ["desktop"], handle: agentAccessAdministrationRoutes },
               { segments: ["agent-access"], handle: agentAccessLoopbackRoutes },
+              // OAuth sign-in for the agent endpoint lives outside `/api`; each
+              // path is its own segment.
+              { segments: Object.values(AGENT_OAUTH_ROUTES), handle: agentAccessLoopbackRoutes },
               { segments: ["desktop"], handle: personQuitRoutes },
               { segments: ["desktop"], handle: desktopAgentWorkRoutes },
               { segments: ["desktop"], handle: desktopHostUpdateRoutes },
@@ -4428,6 +4510,7 @@ export function startOctantServer(
           try {
             unsubscribeMachineChanges();
             unsubscribeThreadArchivals();
+            unsubscribeFinishedThreads();
             unsubscribeRuntimeScratch();
             machineChangeFeed.close();
             workTurnService.closeLiveUpdates();

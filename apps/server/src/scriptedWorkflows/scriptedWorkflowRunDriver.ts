@@ -1,0 +1,3406 @@
+import { createHash } from "node:crypto";
+import { Schema } from "effect";
+import { ProjectId, decodeEventActor, type EventActor, type UtcTimestamp } from "@octant/contracts";
+import {
+  MAX_SCRIPTED_WORKFLOW_HOLD_DETAIL_BYTES,
+  MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES,
+  MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS,
+  MAX_SCRIPTED_WORKFLOW_REPLY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TAGS,
+  MAX_SCRIPTED_WORKFLOW_TAG_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_URL_BYTES,
+  MAX_SCRIPTED_WORKFLOW_VALUE_BYTES,
+  SCRIPTED_WORKFLOW_EVENT_NAMES,
+  SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+  ScriptedWorkflowRunId,
+  decodeScriptedWorkflowAgentRequest,
+  scriptedWorkflowJsonBytes,
+  type ScriptedWorkflowAgentRequest,
+  type ScriptedWorkflowApprovalSnapshot,
+  type ScriptedWorkflowCall,
+  type ScriptedWorkflowHostMessage,
+  type ScriptedWorkflowLaunchIdentity,
+  type ScriptedWorkflowLaunchReceipt,
+  type ScriptedWorkflowPauseReason,
+  type ScriptedWorkflowPrincipal,
+  type ScriptedWorkflowRefusalReason,
+  type ScriptedWorkflowReleasedTurn,
+  type ScriptedWorkflowRunFailure,
+  type ScriptedWorkflowRunFailureKind,
+  type ScriptedWorkflowStepSettled,
+  type ScriptedWorkflowTryOutcome,
+} from "@octant/contracts/scripted-workflows";
+import {
+  SCRIPTED_WORKFLOW_REFUSAL_ACTIONS,
+  SCRIPTED_WORKFLOW_RETRY_DELAY_MS,
+  answerScriptedWorkflowCall,
+  canonicalizeScriptedWorkflowJson,
+  checkScriptedWorkflowNewCall,
+  classifyScriptedWorkflowClaim,
+  consumedScriptedWorkflowSlots,
+  hasScriptedWorkflowDeadlinePassed,
+  isScriptedWorkflowContinuationPause,
+  isScriptedWorkflowDrainObligation,
+  isScriptedWorkflowRefIssued,
+  isScriptedWorkflowRevoked,
+  judgeScriptedWorkflowFinish,
+  judgeScriptedWorkflowIdle,
+  lastScriptedWorkflowTurn,
+  openScriptedWorkflowStep,
+  readScriptedWorkflowDuration,
+  scriptedWorkflowCommandsAdmitted,
+  scriptedWorkflowLimitOfPause,
+  scriptedWorkflowRecordedResult,
+  scriptedWorkflowRefusalReason,
+  scriptedWorkflowRunStatus,
+  scriptedWorkflowThreadRefsIn,
+  scriptedWorkflowTurnEndOutcome,
+  readScriptedWorkflowThreadRef,
+  settleScriptedWorkflowAgentStep,
+  type ScriptedWorkflowFoldedAttempt,
+  type ScriptedWorkflowFoldedClaim,
+  type ScriptedWorkflowFoldedRun,
+  type ScriptedWorkflowFoldedStep,
+  type ScriptedWorkflowOverlay,
+  type ScriptedWorkflowReceiverAnswer,
+  type ScriptedWorkflowReceiverTurnEnd,
+  type ScriptedWorkflowRunStatus,
+} from "@octant/domain/scripted-workflow-policy";
+import { deterministicUuid } from "../deterministicUuid";
+import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
+import { eventActorForPrincipal } from "../principalEventActor";
+import {
+  scriptedWorkflowAttemptThreadId,
+  scriptedWorkflowNewThreadId,
+  scriptedWorkflowReceiptId,
+  scriptedWorkflowThreadLinkId,
+  type ScriptedWorkflowEventStore,
+  type ScriptedWorkflowRunEventDraft,
+} from "./scriptedWorkflowEventStore";
+import type {
+  ScriptedWorkflowClaimRef,
+  ScriptedWorkflowErasureScope,
+  ScriptedWorkflowFenceAnswer,
+  ScriptedWorkflowOwnership,
+  ScriptedWorkflowPolicy,
+} from "./scriptedWorkflowOwnership";
+import {
+  fitRedactedText,
+  redactScriptedWorkflowText,
+  redactScriptedWorkflowValue,
+  scriptedWorkflowJsonHoldsSecret,
+  scriptedWorkflowTextHoldsSecret,
+} from "./scriptedWorkflowRedaction";
+
+// ---------------------------------------------------------------------------
+// Ports
+
+export interface ScriptedWorkflowLaunchClaim extends ScriptedWorkflowClaimRef {
+  readonly identity: ScriptedWorkflowLaunchIdentity;
+}
+
+export type ScriptedWorkflowPrepareThreadAnswer =
+  | { readonly status: "ready" }
+  | {
+      readonly status: "refused";
+      readonly answer: ScriptedWorkflowReceiverAnswer;
+      readonly message?: string;
+    };
+
+export type ScriptedWorkflowSendAnswer =
+  | { readonly status: "accepted"; readonly acceptedAt: UtcTimestamp }
+  | {
+      readonly status: "refused";
+      readonly answer: ScriptedWorkflowReceiverAnswer;
+      readonly message?: string;
+    }
+  /** The fence refused the send; `recorded` says whether `launch-refused` was journaled. */
+  | { readonly status: "fenced"; readonly recorded: boolean };
+
+/** A host-internal, read-only lookup of a claim's turn. It never sends again. */
+export type ScriptedWorkflowLookupAnswer =
+  | {
+      readonly status: "found";
+      readonly acceptedAt: UtcTimestamp;
+      readonly end?: ScriptedWorkflowReceiverTurnEnd;
+      readonly reply?: { readonly text: string; readonly truncated: boolean };
+      readonly outputErrors?: string;
+      readonly holdDetail?: string;
+    }
+  /** The receiver holds the claim's request id with another turn, or another prompt. */
+  | { readonly status: "conflict"; readonly message: string }
+  /** A complete read found no turn; `refusal` when the receiver journaled one. */
+  | {
+      readonly status: "absent";
+      readonly refusal?: {
+        readonly answer: ScriptedWorkflowReceiverAnswer;
+        readonly message?: string;
+      };
+    }
+  | { readonly status: "thread-missing"; readonly known: boolean; readonly purged: boolean }
+  | { readonly status: "read-failed" };
+
+export interface ScriptedWorkflowAgentLaunchPort {
+  /** Creates the step's thread with its derived id, or adopts one an earlier claim created. */
+  readonly prepareThread: (input: {
+    readonly claim: ScriptedWorkflowLaunchClaim;
+    readonly threadId: string;
+    readonly continued: boolean;
+    readonly projectId: string;
+    readonly request: ScriptedWorkflowAgentRequest;
+    readonly run: ScriptedWorkflowFoldedRun;
+  }) => Promise<ScriptedWorkflowPrepareThreadAnswer>;
+  /** Holds the thread's output expectation for this claim; `busy` when another writer holds it. */
+  readonly hold: (claim: ScriptedWorkflowLaunchClaim) => "held" | "busy";
+  readonly release: (claim: ScriptedWorkflowLaunchClaim) => void;
+  readonly send: (input: {
+    readonly claim: ScriptedWorkflowLaunchClaim;
+    readonly threadId: string;
+    readonly request: ScriptedWorkflowAgentRequest;
+    readonly run: ScriptedWorkflowFoldedRun;
+    /** The synchronous fence, called by the receiver at admission and again in preparation. */
+    readonly fence: (phase: "admission" | "preparation") => ScriptedWorkflowFenceAnswer;
+  }) => Promise<ScriptedWorkflowSendAnswer>;
+  readonly lookup: (claim: ScriptedWorkflowLaunchClaim) => Promise<ScriptedWorkflowLookupAnswer>;
+  /** Interrupts the claim's own turn by identity; other turns on the thread are left alone. */
+  readonly interrupt: (claim: ScriptedWorkflowLaunchClaim) => Promise<void>;
+  /** The thread runs no turn now. */
+  readonly threadIdle: (threadId: string) => boolean;
+  /** The thread exists on the receiver now. */
+  readonly threadExists?: (threadId: string) => boolean;
+  /**
+   * A purge erased the thread: its purge is recorded and the thread is gone.
+   * Only then is `thread-purged` an outcome, so it commits with the erasure.
+   */
+  readonly threadPurged?: (threadId: string) => boolean;
+}
+
+/** Starts and stops a run's worker process (`ScriptedWorkflowActivations`, or a test's stand-in). */
+export interface ScriptedWorkflowActivationPort {
+  readonly start: (runId: string, activationId: string) => void;
+  readonly stop: (runId: string, activationId: string) => void;
+  /** The activation's worker is still running or starting; absent, a stopped worker counts as exited. */
+  readonly running?: (activationId: string) => boolean;
+}
+
+export interface ScriptedWorkflowRunDriverOptions {
+  readonly store: ScriptedWorkflowEventStore;
+  readonly ownership: ScriptedWorkflowOwnership;
+  readonly policy: ScriptedWorkflowPolicy;
+  readonly launch: ScriptedWorkflowAgentLaunchPort;
+  readonly activations: ScriptedWorkflowActivationPort;
+  readonly uuid: () => string;
+  /** The person's authority over a run's Project, checked again on every repeat. */
+  readonly authorizes?: (principal: ScriptedWorkflowPrincipal, projectId: string) => boolean;
+  /**
+   * The approval a Reauthorize records: the run's own revision, reviewed
+   * against the facts as they are at this moment. It is called in the
+   * synchronous section that journals, so its answer cannot go stale.
+   */
+  readonly approval?: (
+    run: ScriptedWorkflowFoldedRun,
+    request: { readonly principal: ScriptedWorkflowPrincipal; readonly factsDigest: string },
+  ) => ScriptedWorkflowApprovalAnswer | undefined;
+  /** How long a purge waits for runs to go quiet before it stops; 10 seconds. */
+  readonly quiesceTimeoutMs?: number;
+  /**
+   * Told after every recovery where the run now waits, so the host can arm the
+   * timer a `wakeAt` asks for. The driver keeps no timer of its own.
+   */
+  readonly recovered?: (runId: string, recovery: ScriptedWorkflowRecovery) => void;
+}
+
+/**
+ * What a Reauthorize may be approved with, or why no approval can hold. A
+ * facts-changed refusal carries the facts now so the sheet shows the new diff.
+ */
+export type ScriptedWorkflowApprovalAnswer =
+  | {
+      readonly status: "approved";
+      readonly snapshot: ScriptedWorkflowApprovalSnapshot;
+      readonly factsDigest: string;
+      readonly approvalDigest: string;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: ScriptedWorkflowReauthorizeRefusal;
+      readonly facts?: Readonly<Record<string, unknown>>;
+      readonly factsDigest?: string;
+    };
+
+/** `facts-changed` is the reviewed digest no longer holding; the rest are facts no approval can hold. */
+export type ScriptedWorkflowReauthorizeRefusal =
+  | "facts-changed"
+  | "project-inactive"
+  | "provider-disabled"
+  | "model-unavailable"
+  | "provider-refuses-unattended"
+  | "unsupported-platform";
+
+/** The purge waited its bound and a run still had a turn, a send or a worker going. */
+export class ScriptedWorkflowStillStopping extends Error {
+  constructor() {
+    super("A workflow run is still stopping. Try again in a moment.");
+    this.name = "ScriptedWorkflowStillStopping";
+  }
+}
+
+/** A purge's hold on a scope: released once its erasure is done or the purge stopped. */
+export interface ScriptedWorkflowErasure {
+  readonly end: () => void;
+}
+
+const QUIESCE_TIMEOUT_MS = 10_000;
+const QUIESCE_POLL_MS = 25;
+
+// ---------------------------------------------------------------------------
+// Results
+
+export interface ScriptedWorkflowRecovery {
+  readonly status: ScriptedWorkflowRunStatus | "missing";
+  readonly overlay: ScriptedWorkflowOverlay;
+  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`. */
+  readonly waiting: ReadonlyArray<string>;
+  readonly wakeAt?: string;
+}
+
+export type ScriptedWorkflowCommand =
+  | {
+      readonly kind: "continue" | "continue-at-reset" | "retry" | "run-again";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly principal: ScriptedWorkflowPrincipal;
+      readonly pausedAt: number;
+    }
+  | {
+      readonly kind: "reauthorize";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly principal: ScriptedWorkflowPrincipal;
+      /** For an `authority-changed` pause; absent when it lifts a revocation. */
+      readonly pausedAt?: number;
+      /** The run's own revision, as the sheet showed it. */
+      readonly revisionId: string;
+      /** The digest of the facts the sheet showed. */
+      readonly factsDigest: string;
+    }
+  | {
+      readonly kind: "cancel";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly principal: ScriptedWorkflowPrincipal;
+      readonly reason?: string;
+    };
+
+export type ScriptedWorkflowCommandOutcome =
+  | {
+      readonly status: "done";
+      readonly repeated: boolean;
+      readonly outcome: {
+        readonly aggregateType: string;
+        readonly aggregateId: string;
+        readonly aggregateVersion: number;
+      };
+    }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "not-found"
+        | "unauthorized"
+        | "invalid-command-id"
+        | "secret-in-control-value"
+        | "command-id-reused"
+        | "pause-changed"
+        | "not-admitted"
+        | "wrong-revision"
+        | ScriptedWorkflowReauthorizeRefusal
+        | "ended"
+        | "conflict";
+      /** `facts-changed`: the facts now and their digest. */
+      readonly facts?: Readonly<Record<string, unknown>>;
+      readonly factsDigest?: string;
+    };
+
+export interface ScriptedWorkflowStartRequest {
+  readonly definitionId: string;
+  readonly input: unknown;
+  readonly origin: "person" | "agent";
+  readonly principal?: ScriptedWorkflowPrincipal;
+  readonly commandId?: string;
+  readonly key?: string;
+  readonly ownerThreadId?: string;
+  /** The revision the caller meant to start; another current revision refuses as `revision-changed`. */
+  readonly expectedRevisionId?: string;
+}
+
+export type ScriptedWorkflowStartOutcome =
+  | { readonly status: "started"; readonly runId: string; readonly repeated: boolean }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "not-enabled"
+        | "revision-changed"
+        | "invalid-input"
+        | "value-too-large"
+        | "secret-in-key"
+        | "secret-in-control-value"
+        | "command-id-reused"
+        | "key-reused"
+        | "unauthorized"
+        | "erasing"
+        | "workflows-off";
+    };
+
+/** What the host answers a worker message with; `ignored` for a stale activation or an old idle. */
+export type ScriptedWorkflowActivationAnswer =
+  | ScriptedWorkflowHostMessage
+  | { readonly type: "ignored" };
+
+// ---------------------------------------------------------------------------
+
+interface ActivationState {
+  readonly id: string;
+  nextSeq: number;
+  answers: number;
+  pendingNew?: { readonly call: ScriptedWorkflowCall };
+  openHostCall?: number;
+  pendingCallback?: { readonly seq: number; readonly attempt: number };
+}
+
+type Observation = "appended" | "nothing" | { readonly wait: string; readonly wakeAt?: string };
+
+const DEFAULT_AGENT_TIMEOUT_MS = 2 * 60 * 60 * 1_000;
+const DEFAULT_CORRECTIONS = 2;
+const RECOVERY_PASSES = 64;
+
+const toRunId = Schema.decodeUnknownSync(ScriptedWorkflowRunId);
+const toProjectId = Schema.decodeUnknownSync(ProjectId);
+
+const claimKey = (c: ScriptedWorkflowClaimRef) =>
+  `${c.runId}:${c.seq}:${c.attempt}:${c.slot}:${c.claim}`;
+
+function launchClaim(
+  runId: string,
+  claim: ScriptedWorkflowFoldedClaim,
+): ScriptedWorkflowLaunchClaim {
+  return {
+    runId,
+    seq: claim.seq,
+    attempt: claim.attempt,
+    slot: claim.slot,
+    claim: claim.claim,
+    identity: claim.identity,
+  };
+}
+
+function claimFields(claim: ScriptedWorkflowClaimRef) {
+  return { seq: claim.seq, attempt: claim.attempt, slot: claim.slot, claim: claim.claim };
+}
+
+function receiptOf(identity: ScriptedWorkflowLaunchIdentity): ScriptedWorkflowLaunchReceipt {
+  switch (identity.mode) {
+    case "work":
+      return { mode: "work", turnId: identity.turnId };
+    case "code":
+      return {
+        mode: "code",
+        operationId: identity.operationId,
+        requestedSessionId: identity.sessionId,
+      };
+    case "child":
+      return { mode: "child", childRunId: identity.childRunId };
+  }
+}
+
+/** The run an agent's start key names, so a repeat finds it without asking again. */
+export function scriptedWorkflowAgentRunId(
+  ownerThreadId: string,
+  definitionId: string,
+  key: string,
+): string {
+  return deterministicUuid(`scripted-workflow-run:agent:${ownerThreadId}:${definitionId}:${key}`);
+}
+
+export function scriptedWorkflowDigest(text: string): string {
+  return `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;
+}
+
+function addMs(at: string, ms: number): UtcTimestamp {
+  return new Date(Date.parse(at) + ms).toISOString() as UtcTimestamp;
+}
+
+export function principalActor(principal: ScriptedWorkflowPrincipal): EventActor {
+  if (principal.kind === "remote-device") {
+    return decodeEventActor({
+      kind: "remote-device",
+      actorId: principal.deviceId,
+      deviceId: principal.deviceId,
+    });
+  }
+  return eventActorForPrincipal(undefined);
+}
+
+/**
+ * Drives runs from their journaled state. One decision per run at a time,
+ * through a queue per run, and every append names the version it read, so a
+ * writer that lost a race reads the run again and never replays the effect
+ * that lost. Recovery folds the run's committed events and acts on that
+ * state alone, so a crash at any point leads back into the same table.
+ *
+ * The host constructs one driver per host; it starts nothing while Workflows
+ * is off (the policy's switch), and `recover` stops what a switch-off left.
+ */
+export class ScriptedWorkflowRunDriver {
+  readonly #store: ScriptedWorkflowEventStore;
+  readonly #ownership: ScriptedWorkflowOwnership;
+  readonly #policy: ScriptedWorkflowPolicy;
+  readonly #launch: ScriptedWorkflowAgentLaunchPort;
+  readonly #activations: ScriptedWorkflowActivationPort;
+  readonly #uuid: () => string;
+  readonly #authorizes: (principal: ScriptedWorkflowPrincipal, projectId: string) => boolean;
+  readonly #approval: ScriptedWorkflowRunDriverOptions["approval"];
+  readonly #queues = new Map<string, Promise<unknown>>();
+  readonly #inFlight = new Map<string, Promise<void>>();
+  /** When each turn was last asked to stop; a restart forgets it, so the request goes out again. */
+  readonly #interruptedAt = new Map<string, number>();
+  readonly #background = new Set<Promise<unknown>>();
+  readonly #activation = new Map<string, ActivationState>();
+  /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
+  readonly #stopping = new Map<string, Set<string>>();
+  readonly #quiesceTimeoutMs: number;
+  readonly #recovered: ScriptedWorkflowRunDriverOptions["recovered"];
+  #admission: Promise<unknown> = Promise.resolve();
+  #closed = false;
+
+  constructor(options: ScriptedWorkflowRunDriverOptions) {
+    this.#store = options.store;
+    this.#ownership = options.ownership;
+    this.#policy = options.policy;
+    this.#launch = options.launch;
+    this.#activations = options.activations;
+    this.#uuid = options.uuid;
+    this.#authorizes = options.authorizes ?? (() => true);
+    this.#approval = options.approval;
+    this.#quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_TIMEOUT_MS;
+    this.#recovered = options.recovered;
+  }
+
+  /**
+   * The host is stopping: a recovery already under way, a timer or a Work-turn
+   * wake does nothing further, so no worker starts and no turn is sent that
+   * nothing would stop. The journal keeps every run's state for the next host.
+   */
+  close(): void {
+    this.#closed = true;
+  }
+
+  /** Resolves once no decision, send or wake-up of this driver is pending. */
+  async idle(): Promise<void> {
+    for (let round = 0; round < 1_000; round += 1) {
+      await this.#admission;
+      const pending = [...this.#queues.values(), ...this.#inFlight.values(), ...this.#background];
+      if (pending.length === 0) return;
+      await Promise.allSettled(pending);
+    }
+  }
+
+  /**
+   * Revoked when the run's epoch is older than its definition's or the
+   * definition is gone; Suspended while Workflows is off. A disabled
+   * definition's run that was reauthorized holds the current epoch and is not
+   * Revoked.
+   */
+  overlay(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowOverlay {
+    const definition = this.#store.projection.definition(String(run.started.definitionId));
+    if (isScriptedWorkflowRevoked(run.authorizationEpoch, definition?.epoch)) return "revoked";
+    return this.#policy.switchedOn() ? "none" : "suspended";
+  }
+
+  /** A read: it changes nothing and has no recovery effect. */
+  read(runId: string): ScriptedWorkflowFoldedRun | undefined {
+    return this.#store.readRun(runId);
+  }
+
+  // -------------------------------------------------------------------------
+  // Starting and admission
+
+  startRun(input: ScriptedWorkflowStartRequest): ScriptedWorkflowStartOutcome {
+    return this.#startRun(input, 0);
+  }
+
+  #startRun(input: ScriptedWorkflowStartRequest, pass: number): ScriptedWorkflowStartOutcome {
+    const definition = this.#store.projection.definition(input.definitionId);
+    const enabled = definition?.enabled;
+    // A disabled definition keeps its enabled record, so a repeat of a start
+    // made before the Disable can still find its run below.
+    if (definition === undefined || enabled === undefined) {
+      return { status: "refused", reason: "not-enabled" };
+    }
+    const projectId = String(enabled.projectId);
+    if (input.principal !== undefined && !this.#authorizes(input.principal, projectId)) {
+      return { status: "refused", reason: "unauthorized" };
+    }
+    const canonical = canonicalizeScriptedWorkflowJson(input.input);
+    if (canonical.status !== "canonical") return { status: "refused", reason: "invalid-input" };
+    const redactedInput = redactScriptedWorkflowValue(input.input);
+    if (redactedInput.status === "refused") return { status: "refused", reason: "secret-in-key" };
+    if (scriptedWorkflowJsonBytes(redactedInput.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+      return { status: "refused", reason: "value-too-large" };
+    }
+    const id = input.origin === "person" ? input.commandId : input.key;
+    if (id === undefined || id.length === 0 || utf8Bytes(id) > MAX_SCRIPTED_WORKFLOW_KEY_BYTES) {
+      return { status: "refused", reason: "invalid-input" };
+    }
+    if (input.ownerThreadId !== undefined && !UUID_PATTERN.test(input.ownerThreadId)) {
+      return { status: "refused", reason: "invalid-input" };
+    }
+    // Before the run's and the receipt's ids are derived from it.
+    if (scriptedWorkflowTextHoldsSecret(id)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
+    // A purge of this Project or of the owner thread is under way: a run
+    // started now would be created underneath its erasure.
+    if (this.#ownership.refusesStart(String(enabled.projectId), input.ownerThreadId)) {
+      return { status: "refused", reason: "erasing" };
+    }
+    const runId =
+      input.origin === "person"
+        ? deterministicUuid(`scripted-workflow-run:person:${projectId}:${input.definitionId}:${id}`)
+        : scriptedWorkflowAgentRunId(input.ownerThreadId ?? "", input.definitionId, id);
+    // Digests are of what was asked, not of what the journal keeps after
+    // redaction: a repeat sends the same input, and two inputs that differ only
+    // in a redacted secret are still two requests.
+    const requestDigest = scriptedWorkflowDigest(canonical.text);
+    const principal = input.principal ?? { kind: "local-user" as const };
+    const receiptId = scriptedWorkflowReceiptId("command", id);
+    const valueDigest = scriptedWorkflowDigest(`start:${input.definitionId}:${canonical.text}`);
+    const existing = this.#store.readRun(runId);
+    if (existing !== undefined) {
+      if (input.origin === "agent") {
+        return existing.started.requestDigest === requestDigest
+          ? { status: "started", runId, repeated: true }
+          : { status: "refused", reason: "key-reused" };
+      }
+      const receipt = this.#store.projection.receipt(receiptId)?.payload;
+      if (
+        receipt !== undefined &&
+        receipt.kind === "start" &&
+        isSamePrincipal(receipt.principal, principal) &&
+        receipt.valueDigest === valueDigest
+      ) {
+        return { status: "started", runId, repeated: true };
+      }
+      return { status: "refused", reason: "command-id-reused" };
+    }
+    // A repeat answers its first outcome above; only a new run meets the
+    // current definition, revision and switch.
+    if (!definition.active) return { status: "refused", reason: "not-enabled" };
+    if (
+      input.expectedRevisionId !== undefined &&
+      input.expectedRevisionId !== String(enabled.revisionId)
+    ) {
+      return { status: "refused", reason: "revision-changed" };
+    }
+    // The callers read the switch before they await a file read or a person's
+    // answer, so it is read again here, with nothing awaited before the append.
+    if (!this.#policy.switchedOn()) return { status: "refused", reason: "workflows-off" };
+    if (input.origin === "person" && this.#store.projection.receipt(receiptId) !== undefined) {
+      return { status: "refused", reason: "command-id-reused" };
+    }
+    try {
+      this.#store.transaction(() => {
+        this.#store.appendRun(
+          { runId, version: 0 },
+          [
+            {
+              name: "run-started",
+              payload: {
+                projectId: enabled.projectId,
+                definitionId: enabled.definitionId,
+                revisionId: enabled.revisionId,
+                authorizationEpoch: definition.epoch,
+                approvalDigest: enabled.approvalDigest,
+                workflow: enabled.name,
+                runLevel: enabled.snapshot.level,
+                ...(input.ownerThreadId === undefined
+                  ? {}
+                  : { ownerThreadId: input.ownerThreadId }),
+                rootRunId: toRunId(runId),
+                ancestors: [enabled.definitionId],
+                origin: input.origin,
+                ...(input.origin === "agent" ? { by: { kind: "agent" as const }, key: id } : {}),
+                input: redactedInput.value,
+                requestDigest,
+              },
+            },
+          ],
+          // A person's start names the person; an agent's names no thread.
+          input.origin === "person" ? principalActor(principal) : undefined,
+        );
+        if (input.origin === "person") {
+          this.#store.appendReceipt(
+            receiptId,
+            {
+              scope: "command",
+              id,
+              kind: "start",
+              principal,
+              target: { kind: "definition", definitionId: enabled.definitionId },
+              valueDigest,
+              projectId: enabled.projectId,
+              runId: toRunId(runId),
+              definitionId: enabled.definitionId,
+              outcome: {
+                aggregateType: SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+                aggregateId: runId,
+                aggregateVersion: 1,
+              },
+            },
+            principalActor(principal),
+          );
+        }
+      });
+    } catch (error) {
+      if (!isRace(error) || pass >= 3) throw error;
+      // Another writer started this run, or used this command id, first. Its
+      // records are not in this host's projection yet, so retrying without
+      // reading them again would repeat the same losing append.
+      this.#store.reloadRun(runId);
+      this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+      return this.#startRun(input, pass + 1);
+    }
+    this.#track(this.admitQueued());
+    return { status: "started", runId, repeated: false };
+  }
+
+  /**
+   * Admits queued root runs host-wide, in the order they started: a run waits
+   * while its workflow is at `concurrency` or the host at its active-run limit.
+   */
+  admitQueued(): Promise<void> {
+    const next = this.#admission.then(() => this.#admitQueuedNow());
+    this.#admission = next.catch(() => undefined);
+    return next;
+  }
+
+  #admitQueuedNow(): void {
+    const runs = this.#store.projection
+      .runIds()
+      .map((runId) => this.#store.readRun(runId))
+      .filter(
+        (run): run is ScriptedWorkflowFoldedRun =>
+          run !== undefined && run.started.parentRunId === undefined,
+      );
+    const active = runs.filter((run) => run.admitted && run.ended === undefined);
+    let hostActive = active.length;
+    const perWorkflow = new Map<string, number>();
+    for (const run of active) {
+      const key = String(run.started.definitionId);
+      perWorkflow.set(key, (perWorkflow.get(key) ?? 0) + 1);
+    }
+    for (const run of runs) {
+      if (run.admitted || run.ended !== undefined) continue;
+      if (run.cancel !== undefined) {
+        this.#wake(run.runId);
+        continue;
+      }
+      if (run.conflict !== undefined) continue;
+      if (hostActive >= this.#policy.limits().activeRuns) return;
+      const key = String(run.started.definitionId);
+      if ((perWorkflow.get(key) ?? 0) >= this.#policy.concurrency(key)) continue;
+      if (this.overlay(run) !== "none") continue;
+      if (
+        this.#appendFresh(run.runId, (fresh) =>
+          fresh.admitted ? undefined : [{ name: "run-admitted", payload: {} }],
+        ) === undefined
+      ) {
+        continue;
+      }
+      hostActive += 1;
+      perWorkflow.set(key, (perWorkflow.get(key) ?? 0) + 1);
+      this.#wake(run.runId);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Recovery
+
+  /** Host start: hold every drain obligation's expectation again, then recover every run. */
+  async recoverAll(): Promise<void> {
+    for (const runId of this.#store.projection.runIds()) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) continue;
+      for (const claim of allClaims(run)) {
+        if (isScriptedWorkflowDrainObligation(claim) || holdsWhileUncertain(run, claim)) {
+          this.#launch.hold(launchClaim(runId, claim));
+        }
+      }
+    }
+    for (const runId of this.#store.projection.runIds()) await this.recover(runId);
+    await this.admitQueued();
+  }
+
+  /** Acts on the run's folded state until nothing more can happen now. */
+  recover(runId: string): Promise<ScriptedWorkflowRecovery> {
+    const recovery = this.#enqueue<ScriptedWorkflowRecovery>(runId, async () => {
+      for (let pass = 0; pass < RECOVERY_PASSES; pass += 1) {
+        if (this.#closed) return this.#standingRecovery(runId);
+        const outcome = await this.#recoverOnce(runId);
+        if (outcome !== "again") return outcome;
+      }
+      // Still changing after every pass: report where it stands and look again later.
+      const run = this.#store.readRun(runId);
+      if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
+      return {
+        status: scriptedWorkflowRunStatus(run),
+        overlay: this.overlay(run),
+        waiting: ["timer"],
+        wakeAt: addMs(this.#store.now(), SCRIPTED_WORKFLOW_RETRY_DELAY_MS),
+      };
+    });
+    const notify = this.#recovered;
+    if (notify === undefined) return recovery;
+    return recovery.then((outcome) => {
+      try {
+        notify(runId, outcome);
+      } catch {
+        // A host's timer failing never changes what the run decided.
+      }
+      return outcome;
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Purge
+
+  /**
+   * Makes a scope quiet before a purge erases it, and holds it quiet until
+   * the purge ends the returned erasure. A thread scope is the thread's own
+   * run trees, and every other run's attempt on that thread; a Project scope
+   * is every run of the Project. Runs in scope are cancelled (cause
+   * `erasure`, one transaction, the durable part), their turns interrupted
+   * and drained, their workers stopped, and then each surviving step thread
+   * they claimed turns on is given a released-turn record, before anything
+   * is removed. Another run's attempt on a purged thread is interrupted and
+   * held; it settles `thread-purged` once the erasure is done. Past the
+   * bound the barrier lifts and the purge stops with nothing erased.
+   */
+  async quiesce(scope: ScriptedWorkflowErasureScope): Promise<ScriptedWorkflowErasure> {
+    const release = this.#ownership.raiseBarrier(scope);
+    const deadline = Date.now() + this.#quiesceTimeoutMs;
+    const inScope = this.#store.projection
+      .runIds()
+      .filter((runId) => this.#inErasureScope(runId, scope));
+    const onThread =
+      scope.kind === "thread"
+        ? this.#store.projection
+            .runIds()
+            .filter(
+              (runId) =>
+                !inScope.includes(runId) && this.#claimsOnThread(runId, scope.threadId).length > 0,
+            )
+        : [];
+    const end = () => {
+      release();
+      for (const runId of onThread) this.#wake(runId);
+    };
+    try {
+      this.#cancelForErasure(inScope);
+      for (;;) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new ScriptedWorkflowStillStopping();
+        await within(
+          Promise.all([...inScope, ...onThread].map((runId) => this.recover(runId))),
+          remaining,
+        );
+        const quiet =
+          inScope.every((runId) => this.#quietForErasure(runId)) &&
+          (scope.kind !== "thread" ||
+            onThread.every((runId) => this.#threadQuiet(runId, scope.threadId)));
+        if (quiet) break;
+        await delay(Math.min(QUIESCE_POLL_MS, Math.max(0, deadline - Date.now())));
+      }
+      this.#recordReleasedTurns(inScope, scope);
+    } catch (error) {
+      end();
+      throw error;
+    }
+    return { end };
+  }
+
+  #inErasureScope(runId: string, scope: ScriptedWorkflowErasureScope): boolean {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return false;
+    if (scope.kind === "project") return String(run.started.projectId) === scope.projectId;
+    let current: ScriptedWorkflowFoldedRun | undefined = run;
+    for (let depth = 0; current !== undefined && depth <= 17; depth += 1) {
+      if (String(current.started.ownerThreadId ?? "") === scope.threadId) return true;
+      const parentId: string | undefined =
+        current.started.parentRunId === undefined ? undefined : String(current.started.parentRunId);
+      current = parentId === undefined ? undefined : this.#store.readRun(parentId);
+    }
+    return false;
+  }
+
+  /** The run's claims whose attempt runs on this thread. */
+  #claimsOnThread(runId: string, threadId: string): ReadonlyArray<ScriptedWorkflowFoldedClaim> {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return [];
+    return run.steps.flatMap((step) =>
+      step.attempts.flatMap((attempt) =>
+        attempt.claims.length > 0 && this.#threadOf(run, step, attempt) === threadId
+          ? attempt.claims
+          : [],
+      ),
+    );
+  }
+
+  /** One transaction: every run of the scope not already ending gets `cancel-requested`. */
+  #cancelForErasure(runIds: ReadonlyArray<string>): void {
+    for (let pass = 0; ; pass += 1) {
+      try {
+        this.#store.transaction(() => {
+          for (const runId of runIds) {
+            const run = this.#store.readRun(runId);
+            if (run === undefined || run.ended !== undefined || run.cancel !== undefined) continue;
+            this.#store.appendRun(run, [
+              { name: "cancel-requested", payload: { cause: "erasure" } },
+            ]);
+          }
+        });
+        break;
+      } catch (error) {
+        if (!isRace(error) || pass >= 3) throw error;
+        for (const runId of runIds) this.#store.reloadRun(runId);
+      }
+    }
+    for (const runId of runIds) this.#stopActivation(runId);
+  }
+
+  /** Ended, with no turn that may still run, no send or creation in flight and no worker left. */
+  #quietForErasure(runId: string): boolean {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return true;
+    if (run.ended === undefined) return false;
+    return (
+      allClaims(run).every(
+        (claim) =>
+          !isScriptedWorkflowDrainObligation(claim) &&
+          !this.#inFlight.has(claimKey(launchClaim(runId, claim))),
+      ) && this.#workersExited(runId)
+    );
+  }
+
+  /** Every claim this run made on the thread has its evidence and no turn left running. */
+  #threadQuiet(runId: string, threadId: string): boolean {
+    return this.#claimsOnThread(runId, threadId).every(
+      (claim) =>
+        !isScriptedWorkflowDrainObligation(claim) &&
+        !this.#inFlight.has(claimKey(launchClaim(runId, claim))),
+    );
+  }
+
+  /**
+   * Gives each surviving step thread of these runs a record of every turn
+   * identity the runs claimed there, so the turns read as released, not as
+   * nobody's, once the runs are erased. Idempotent: a retry adds only what is
+   * missing, also for runs a previous pass already ended.
+   */
+  #recordReleasedTurns(runIds: ReadonlyArray<string>, scope: ScriptedWorkflowErasureScope): void {
+    const byThread = new Map<string, ScriptedWorkflowReleasedTurn[]>();
+    for (const runId of runIds) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) continue;
+      for (const step of run.steps) {
+        for (const attempt of step.attempts) {
+          if (attempt.claims.length === 0) continue;
+          const threadId = this.#threadOf(run, step, attempt);
+          if (threadId === undefined) continue;
+          if (scope.kind === "thread" && threadId === scope.threadId) continue;
+          if (this.#launch.threadExists?.(threadId) === false) continue;
+          const turns = byThread.get(threadId) ?? [];
+          for (const claim of attempt.claims) {
+            const identity = claim.identity;
+            if (identity.mode === "work") {
+              turns.push({ mode: "work", requestId: identity.requestId, turnId: identity.turnId });
+            } else if (identity.mode === "code") {
+              turns.push({ mode: "code", operationId: identity.operationId });
+            }
+          }
+          byThread.set(threadId, turns);
+        }
+      }
+    }
+    for (const [threadId, turns] of byThread) this.#appendReleased(threadId, turns);
+  }
+
+  #appendReleased(threadId: string, turns: ReadonlyArray<ScriptedWorkflowReleasedTurn>): void {
+    for (let pass = 0; ; pass += 1) {
+      const recorded = new Set(this.#store.projection.releasedTurnsOn(threadId).map(releasedKey));
+      const missing = [
+        ...new Map(
+          turns.filter((turn) => !recorded.has(releasedKey(turn))).map((t) => [releasedKey(t), t]),
+        ).values(),
+      ];
+      if (missing.length === 0) return;
+      const events: Array<{ readonly eventName: string; readonly payload: unknown }> = [];
+      for (let at = 0; at < missing.length; at += MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS) {
+        events.push({
+          eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.turnReleased,
+          payload: {
+            threadId,
+            released: missing.slice(at, at + MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS),
+          },
+        });
+      }
+      try {
+        this.#store.append(
+          SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE,
+          threadId,
+          this.#store.projection.releasedVersion(threadId),
+          events,
+        );
+        return;
+      } catch (error) {
+        if (!isRace(error) || pass >= 3) throw error;
+        this.#store.reload(SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE, threadId);
+      }
+    }
+  }
+
+  /** Where a run stands, with nothing waited on: a closed driver acts on no run. */
+  #standingRecovery(runId: string): ScriptedWorkflowRecovery {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
+    return { status: scriptedWorkflowRunStatus(run), overlay: this.overlay(run), waiting: [] };
+  }
+
+  async #recoverOnce(runId: string): Promise<ScriptedWorkflowRecovery | "again"> {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
+    const now = this.#store.now();
+    const status = scriptedWorkflowRunStatus(run);
+    const overlay = this.overlay(run);
+    const open = openScriptedWorkflowStep(run);
+    const waits: Array<{ readonly wait: string; readonly wakeAt?: string }> = [];
+    const result = (): ScriptedWorkflowRecovery => {
+      const wakeAt = waits
+        .map((w) => w.wakeAt)
+        .filter((at): at is string => at !== undefined)
+        .sort()[0];
+      return {
+        status,
+        overlay,
+        waiting: [...new Set(waits.map((w) => w.wait))],
+        ...(wakeAt === undefined ? {} : { wakeAt }),
+      };
+    };
+
+    if (status === "cancelling") {
+      const outcome = await this.#finishCancel(run);
+      if (outcome === "again") return "again";
+      waits.push(...outcome);
+      return result();
+    }
+    if (status === "queued") {
+      waits.push({ wait: "admission" });
+      return result();
+    }
+    if (status === "ended" || status === "paused" || overlay !== "none")
+      this.#stopActivation(runId);
+    if (run.conflict !== undefined) {
+      // An impossible history: acting on it could repeat or lose a launch. Only Cancel is admitted.
+      this.#stopActivation(runId);
+      return result();
+    }
+
+    // Observe every claim whose turn may still run, whichever step or attempt it belongs to.
+    // Only the open attempt's own claims hold back its next claim: an earlier attempt's turn
+    // runs on its own thread, and one continuing the same thread is waited for as a busy thread.
+    let openAttemptWaits = 0;
+    for (const claim of allClaims(run)) {
+      const evidence = classifyScriptedWorkflowClaim(claim);
+      const needsRecord =
+        (evidence.kind === "uncertain" && !evidence.recorded) ||
+        (evidence.kind === "accepted" && !evidence.acceptanceRecorded);
+      if (!isScriptedWorkflowDrainObligation(claim) && !needsRecord) continue;
+      const inOpenAttempt =
+        open !== undefined && claim.seq === open.step.seq && claim.attempt === open.attempt.attempt;
+      const interrupt =
+        status === "ended" ||
+        !inOpenAttempt ||
+        (status !== "paused" && hasScriptedWorkflowDeadlinePassed(now, open.attempt.deadline)) ||
+        this.#ownership.attemptThreadErasing(run, claim.seq, claim.attempt);
+      const observed = await this.#observe(runId, claim, interrupt);
+      if (observed === "appended") return "again";
+      if (observed === "nothing") continue;
+      waits.push(observed);
+      if (inOpenAttempt) openAttemptWaits += 1;
+    }
+    if (status === "ended") return result();
+
+    if (status === "paused") {
+      const scheduled = run.pause?.scheduled;
+      if (scheduled === undefined || overlay !== "none") return result();
+      if (Date.parse(now) < Date.parse(scheduled.at)) {
+        waits.push({ wait: "timer", wakeAt: scheduled.at });
+        return result();
+      }
+      return this.#continueAtReset(run) ? "again" : result();
+    }
+
+    if (open === undefined) {
+      if (overlay === "none") {
+        // An activation parked on a host call that has since settled replays it in a new one.
+        if (this.#activation.get(runId)?.openHostCall !== undefined) this.#stopActivation(runId);
+        this.#ensureActivation(runId);
+        waits.push({ wait: "activation" });
+      }
+      return result();
+    }
+    const { step, attempt } = open;
+    switch (step.kind) {
+      case "step":
+        if (overlay === "none") {
+          this.#ensureActivation(runId);
+          waits.push({ wait: "activation" });
+        }
+        return result();
+      case "sleep":
+        if (overlay !== "none") return result();
+        if (attempt.deadline !== undefined && Date.parse(now) < Date.parse(attempt.deadline)) {
+          waits.push({ wait: "timer", wakeAt: attempt.deadline });
+          return result();
+        }
+        this.#settle(runId, step.seq, attempt.attempt, { outcome: "done", value: null });
+        return "again";
+      case "ask":
+      case "wait":
+      case "start":
+        // Layer A journals no such step; a host that does not run them leaves them to the run's cancel.
+        return result();
+      case "agent": {
+        if (openAttemptWaits > 0) return result();
+        // A purge of this step's thread holds the step until its erasure ends:
+        // the step then settles `thread-purged`, or, if the purge stopped, goes on.
+        if (this.#ownership.attemptThreadErasing(run, step.seq, attempt.attempt)) {
+          waits.push({ wait: "erasure" });
+          return result();
+        }
+        const outcome = await this.#decideAgent(run, step, attempt, overlay, now);
+        if (outcome === "again") return "again";
+        waits.push(...outcome);
+        return result();
+      }
+    }
+  }
+
+  /** Records a claim's evidence and its turn's end from the receiver's own records. */
+  async #observe(
+    runId: string,
+    claim: ScriptedWorkflowFoldedClaim,
+    interrupt: boolean,
+  ): Promise<Observation> {
+    const ref = launchClaim(runId, claim);
+    if (this.#inFlight.has(claimKey(ref))) return { wait: "send" };
+    const evidence = classifyScriptedWorkflowClaim(claim);
+    if (evidence.kind === "unsent") return "nothing";
+    if (evidence.kind === "uncertain") {
+      if (evidence.recorded) return "nothing";
+      return this.#recordUncertain(ref, evidence.message) ? "appended" : "nothing";
+    }
+    // Acceptance is monotonic: output, or a withdrawal in preparation, proves it.
+    if (evidence.kind === "accepted" && !evidence.acceptanceRecorded) {
+      const acceptedAt = (claim.output?.occurredAt ?? this.#store.now()) as UtcTimestamp;
+      const appended = this.#appendFresh(runId, (run) => {
+        const fresh = findClaim(run, ref);
+        if (fresh === undefined || fresh.accepted !== undefined) return undefined;
+        return [
+          {
+            name: "launch-accepted",
+            payload: { ...claimFields(ref), receipt: receiptOf(ref.identity), acceptedAt },
+          },
+        ];
+      });
+      return appended === undefined ? "nothing" : "appended";
+    }
+    if (evidence.kind === "accepted" && evidence.ended !== undefined) return "nothing";
+
+    const lookup = await this.#lookup(ref);
+    const fresh = this.#store.readRun(runId);
+    const freshClaim = fresh === undefined ? undefined : findClaim(fresh, ref);
+    if (fresh === undefined || freshClaim === undefined) return "nothing";
+    if (classifyScriptedWorkflowClaim(freshClaim).kind !== evidence.kind) return "appended";
+    const now = this.#store.now();
+    switch (lookup.status) {
+      case "read-failed":
+        // Unavailable evidence is not uncertainty: look again, and past the deadline also interrupt.
+        if (interrupt) await this.#interrupt(ref);
+        return { wait: "evidence", wakeAt: addMs(now, SCRIPTED_WORKFLOW_RETRY_DELAY_MS) };
+      case "conflict":
+        return this.#recordUncertain(ref, lookup.message) ? "appended" : "nothing";
+      case "thread-missing":
+        // A purge quiets an attempt before it erases the thread, so an
+        // accepted turn whose end was never recorded is not proof of anything.
+        if (evidence.kind === "accepted") {
+          return this.#recordUncertain(
+            ref,
+            lookup.purged
+              ? "The step's thread was purged before its turn's end was recorded."
+              : "The step's thread is missing and no purge is recorded.",
+          )
+            ? "appended"
+            : "nothing";
+        }
+        if (lookup.purged) return this.#recordPurged(ref) ? "appended" : "nothing";
+        if (lookup.known) {
+          return this.#recordUncertain(
+            ref,
+            "The step's thread is missing and no purge is recorded.",
+          )
+            ? "appended"
+            : "nothing";
+        }
+        return this.#recordUnsent(ref, "absent", "unknown") ? "appended" : "nothing";
+      case "absent": {
+        if (evidence.kind === "accepted") {
+          return this.#recordUncertain(ref, "The receiver has no record of an accepted turn.")
+            ? "appended"
+            : "nothing";
+        }
+        const reason =
+          evidence.kind === "refused-at-admission"
+            ? scriptedWorkflowRefusalReason({ from: "fence", cause: evidence.cause })
+            : lookup.refusal !== undefined
+              ? scriptedWorkflowRefusalReason({ from: "receiver", answer: lookup.refusal.answer })
+              : "unknown";
+        const proof =
+          evidence.kind === "refused-at-admission" || lookup.refusal !== undefined
+            ? "answer"
+            : "absent";
+        return this.#recordUnsent(ref, proof, reason, lookup.refusal?.message)
+          ? "appended"
+          : "nothing";
+      }
+      case "found": {
+        if (evidence.kind === "refused-at-admission") {
+          return this.#recordUncertain(
+            ref,
+            "A turn exists for a claim the fence refused at admission.",
+          )
+            ? "appended"
+            : "nothing";
+        }
+        if (evidence.kind !== "accepted" || !evidence.acceptanceRecorded) {
+          const appended = this.#appendFresh(runId, (run) => {
+            const current = findClaim(run, ref);
+            if (current === undefined || current.accepted !== undefined) return undefined;
+            return [
+              {
+                name: "launch-accepted",
+                payload: {
+                  ...claimFields(ref),
+                  receipt: receiptOf(ref.identity),
+                  acceptedAt: lookup.acceptedAt,
+                },
+              },
+            ];
+          });
+          return appended === undefined ? "nothing" : "appended";
+        }
+        if (lookup.end !== undefined) {
+          const end = lookup.end;
+          const appended = this.#appendFresh(runId, (run) => {
+            const current = findClaim(run, ref);
+            if (current === undefined || current.ended !== undefined) return undefined;
+            return [
+              {
+                name: "turn-ended",
+                payload: {
+                  ...claimFields(ref),
+                  ...scriptedWorkflowTurnEndOutcome(current, end),
+                  ...(lookup.outputErrors === undefined
+                    ? {}
+                    : {
+                        outputErrors: fitRedactedText(
+                          lookup.outputErrors,
+                          MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES,
+                        ),
+                      }),
+                  ...(lookup.holdDetail === undefined
+                    ? {}
+                    : {
+                        holdDetail: fitRedactedText(
+                          lookup.holdDetail,
+                          MAX_SCRIPTED_WORKFLOW_HOLD_DETAIL_BYTES,
+                        ),
+                      }),
+                },
+              },
+            ];
+          });
+          if (appended !== undefined) this.#release(ref);
+          return appended === undefined ? "nothing" : "appended";
+        }
+        this.#launch.hold(ref);
+        if (interrupt) await this.#interrupt(ref);
+        return { wait: "turn", wakeAt: addMs(now, SCRIPTED_WORKFLOW_RETRY_DELAY_MS) };
+      }
+    }
+  }
+
+  /**
+   * Asks the receiver to stop a turn once, and again only after the retry delay:
+   * recovery observes a draining turn on every pass, and each pass would
+   * otherwise repeat the request.
+   */
+  async #interrupt(ref: ScriptedWorkflowLaunchClaim): Promise<void> {
+    const key = claimKey(ref);
+    const now = Date.parse(this.#store.now());
+    const last = this.#interruptedAt.get(key);
+    if (last !== undefined && now - last < SCRIPTED_WORKFLOW_RETRY_DELAY_MS) return;
+    this.#interruptedAt.set(key, now);
+    try {
+      await this.#launch.interrupt(ref);
+    } catch {
+      // Not delivered: the next observation asks again.
+      this.#interruptedAt.delete(key);
+    }
+  }
+
+  #release(ref: ScriptedWorkflowLaunchClaim): void {
+    this.#interruptedAt.delete(claimKey(ref));
+    this.#launch.release(ref);
+  }
+
+  /**
+   * Decides an open agent step once every claim of its attempt has evidence
+   * and no accepted turn runs: claim the slot that is due, follow the latest
+   * refusal, or settle by the settlement rule. Under Revoked or Suspended it
+   * records settlements but claims nothing.
+   */
+  async #decideAgent(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+    overlay: ScriptedWorkflowOverlay,
+    now: UtcTimestamp,
+  ): Promise<"again" | Array<{ readonly wait: string; readonly wakeAt?: string }>> {
+    const request = readAgentRequest(step.request);
+    if (request === undefined) {
+      this.#failRun(run.runId, {
+        kind: "invalid-arguments",
+        message: "The agent step's request cannot be read.",
+      });
+      return "again";
+    }
+    // Every turn of the attempt has ended, and a purge erased its thread:
+    // the purge's record is the outcome's evidence, so it commits only once
+    // the thread is gone, and a crash after the erasure settles the same way.
+    if (this.#attemptThreadPurged(run, step, attempt)) {
+      this.#settle(run.runId, step.seq, attempt.attempt, {
+        outcome: "failed",
+        failure: "thread-purged",
+      });
+      return "again";
+    }
+    const deadlinePassed = hasScriptedWorkflowDeadlinePassed(now, attempt.deadline);
+    const latest = attempt.claims.at(-1);
+    const slotClaimed = attempt.claims.some((claim) => claim.slot === attempt.dueSlot);
+    if (latest === undefined || !slotClaimed) {
+      if (deadlinePassed) {
+        this.#settle(run.runId, step.seq, attempt.attempt, {
+          outcome: "timed-out",
+          failure: "timed-out",
+        });
+        return "again";
+      }
+      if (overlay !== "none") return [];
+      return this.#claim(run.runId, step.seq, attempt.attempt, attempt.dueSlot) ? "again" : [];
+    }
+    const evidence = classifyScriptedWorkflowClaim(latest);
+    const refusal =
+      evidence.kind === "unsent"
+        ? { reason: evidence.reason, version: evidence.version, at: evidence.occurredAt }
+        : evidence.kind === "accepted" && evidence.ended?.outcome === "refused"
+          ? {
+              reason:
+                evidence.ended.refusedBecause === undefined
+                  ? ("unknown" as const)
+                  : scriptedWorkflowRefusalReason({
+                      from: "fence",
+                      cause: evidence.ended.refusedBecause,
+                    }),
+              version: latest.ended?.version ?? 0,
+              at: evidence.ended.endedAt,
+            }
+          : undefined;
+    if (refusal !== undefined) {
+      if (deadlinePassed) {
+        this.#settle(run.runId, step.seq, attempt.attempt, {
+          outcome: "timed-out",
+          failure: "timed-out",
+        });
+        return "again";
+      }
+      if (overlay !== "none") return [];
+      // The erasure barrier refused it and the purge has since stopped: the
+      // thread is still there, so the claim is made again.
+      if (latest.refused?.cause === "erasing") {
+        if (
+          this.#ownership.erasingRun(run) ||
+          this.#ownership.attemptThreadErasing(run, step.seq, attempt.attempt)
+        )
+          return [{ wait: "erasure" }];
+        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+      }
+      if (run.lastResumeVersion > refusal.version) {
+        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+      }
+      return this.#followRefusal(run, step, attempt, latest, refusal.reason, refusal.at, now);
+    }
+    if (evidence.kind !== "accepted" || evidence.ended === undefined) return [];
+
+    const output = attempt.claims.find((claim) => claim.output !== undefined)?.output;
+    const lastTurn = lastScriptedWorkflowTurn(attempt);
+    const decision = settleScriptedWorkflowAgentStep({
+      cancelRequested: false,
+      now,
+      ...(attempt.deadline === undefined ? {} : { deadline: attempt.deadline }),
+      ...(output === undefined ? {} : { output: { occurredAt: output.occurredAt } }),
+      ...(lastTurn === undefined ? {} : { lastTurn }),
+      hasSchema: request.output !== undefined,
+      corrections: request.corrections,
+      correctionsUsed: consumedScriptedWorkflowSlots(attempt, "correction"),
+      resumeAtResetByDefault: this.#policy.resumeAtResetByDefault(),
+    });
+    switch (decision.decision) {
+      case "settle": {
+        if (decision.outcome === "done") {
+          const read = await this.#readReply(run.runId, attempt);
+          // A reply that could not be read is unavailable, not absent: settling now would lose it.
+          if (read.status === "read-failed") {
+            return [{ wait: "evidence", wakeAt: addMs(now, SCRIPTED_WORKFLOW_RETRY_DELAY_MS) }];
+          }
+          const reply = read.reply;
+          this.#settle(run.runId, step.seq, attempt.attempt, {
+            outcome: "done",
+            ...(reply === undefined ? {} : { reply: reply.text, truncated: reply.truncated }),
+          });
+          return "again";
+        }
+        if (decision.outcome === "failed") {
+          this.#settle(run.runId, step.seq, attempt.attempt, {
+            outcome: "failed",
+            failure: decision.failure,
+          });
+          return "again";
+        }
+        if (decision.outcome === "timed-out") {
+          this.#settle(run.runId, step.seq, attempt.attempt, {
+            outcome: "timed-out",
+            failure: "timed-out",
+          });
+          return "again";
+        }
+        this.#settle(run.runId, step.seq, attempt.attempt, { outcome: "cancelled" });
+        return "again";
+      }
+      case "claim-correction":
+        if (overlay !== "none") return [];
+        return this.#claim(run.runId, step.seq, attempt.attempt, decision.slot) ? "again" : [];
+      case "pause": {
+        const ended = lastTurn;
+        const nextContinuation = `continuation-${consumedScriptedWorkflowSlots(attempt, "continuation") + 1}`;
+        const remainingMs = remainingOf(attempt.deadline, ended?.endedAt ?? now);
+        const appended = this.#appendFresh(run.runId, (fresh) => {
+          if (
+            fresh.pause !== undefined ||
+            openScriptedWorkflowStep(fresh)?.attempt.attempt !== attempt.attempt
+          )
+            return undefined;
+          const paused: ScriptedWorkflowRunEventDraft = {
+            name: "paused",
+            payload: {
+              reason: decision.reason,
+              seq: step.seq,
+              attempt: attempt.attempt,
+              slot: nextContinuation,
+              message:
+                decision.reason === "cut-off"
+                  ? (ended?.holdDetail ??
+                    "A host restart cut off the step's turn; it may have done part of its work.")
+                  : "The step's turn stopped at a usage limit.",
+              ...(ended?.resetAt === undefined ? {} : { resetAt: ended.resetAt }),
+              ...(remainingMs === undefined ? {} : { remainingMs }),
+            },
+          };
+          if (decision.reason === "usage-limited" && decision.scheduleContinueAt !== undefined) {
+            return [
+              paused,
+              {
+                name: "continue-scheduled",
+                payload: {
+                  pausedAt: fresh.version + 1,
+                  at: decision.scheduleContinueAt as UtcTimestamp,
+                  cause: "default",
+                },
+              },
+            ];
+          }
+          return [paused];
+        });
+        return appended === undefined ? [] : "again";
+      }
+      case "refused":
+      case "no-turn":
+        return [];
+    }
+  }
+
+  #followRefusal(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+    latest: ScriptedWorkflowFoldedClaim,
+    reason: ScriptedWorkflowRefusalReason,
+    recordedAt: string,
+    now: UtcTimestamp,
+  ): "again" | Array<{ readonly wait: string; readonly wakeAt?: string }> {
+    const action = SCRIPTED_WORKFLOW_REFUSAL_ACTIONS[reason];
+    switch (action.action) {
+      case "finish-cancel":
+        return [];
+      case "nothing":
+        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+      case "settle-timed-out":
+        this.#settle(run.runId, step.seq, attempt.attempt, {
+          outcome: "timed-out",
+          failure: "timed-out",
+        });
+        return "again";
+      case "fail-step":
+        this.#settle(run.runId, step.seq, attempt.attempt, {
+          outcome: "failed",
+          failure: action.failure,
+        });
+        return "again";
+      case "pause":
+        return this.#pause(run.runId, action.reason, `The step's turn was refused (${reason}).`, {
+          seq: step.seq,
+          attempt: attempt.attempt,
+          slot: latest.slot,
+          remainingMs: remainingOf(attempt.deadline, recordedAt),
+        })
+          ? "again"
+          : [];
+      case "claim-again": {
+        if (action.when === "after-delay") {
+          const due = addMs(recordedAt, action.delayMs ?? SCRIPTED_WORKFLOW_RETRY_DELAY_MS);
+          if (Date.parse(now) < Date.parse(due)) return [{ wait: "timer", wakeAt: due }];
+        }
+        if (action.when === "thread-idle") {
+          const threadId = this.#threadOf(run, step, attempt);
+          if (threadId !== undefined && !this.#launch.threadIdle(threadId)) {
+            return [
+              {
+                wait: "thread",
+                wakeAt: addMs(now, action.delayMs ?? SCRIPTED_WORKFLOW_RETRY_DELAY_MS),
+              },
+            ];
+          }
+          if (action.failsIfHeldElsewhere === true) {
+            // This run's own earlier claim is waited for until its end is recorded.
+            if (threadId !== undefined && this.#ownObligationOnThread(run, threadId, latest)) {
+              return [
+                {
+                  wait: "thread",
+                  wakeAt: addMs(now, action.delayMs ?? SCRIPTED_WORKFLOW_RETRY_DELAY_MS),
+                },
+              ];
+            }
+            const probe = launchClaim(run.runId, latest);
+            if (this.#launch.hold(probe) === "busy") {
+              this.#settle(run.runId, step.seq, attempt.attempt, {
+                outcome: "failed",
+                failure: "output-busy",
+              });
+              return "again";
+            }
+            this.#launch.release(probe);
+          }
+        }
+        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+      }
+    }
+  }
+
+  #ownObligationOnThread(
+    run: ScriptedWorkflowFoldedRun,
+    threadId: string,
+    latest: ScriptedWorkflowFoldedClaim,
+  ): boolean {
+    return allClaims(run).some((claim) => {
+      if (claim === latest || !isScriptedWorkflowDrainObligation(claim)) return false;
+      const step = run.steps[claim.seq - 1];
+      const attempt = step?.attempts.find((candidate) => candidate.attempt === claim.attempt);
+      return (
+        step !== undefined &&
+        attempt !== undefined &&
+        this.#threadOf(run, step, attempt) === threadId
+      );
+    });
+  }
+
+  /**
+   * Claims a slot in one transaction: reads the run again, checks admission
+   * from current records, and appends `launch-claimed` with the launch's full
+   * identity. The send runs after the commit, in the background.
+   */
+  #claim(runId: string, seq: number, attemptNo: number, slot: string): boolean {
+    const now = this.#store.now();
+    let claimed: { readonly claim: ScriptedWorkflowLaunchClaim } | undefined;
+    let changed = false;
+    const write = () =>
+      this.#store.transaction(() => {
+        const run = this.#store.readRun(runId);
+        if (
+          this.#closed ||
+          run === undefined ||
+          scriptedWorkflowRunStatus(run) !== "running" ||
+          this.overlay(run) !== "none"
+        )
+          return;
+        if (
+          this.#ownership.erasingRun(run) ||
+          this.#ownership.attemptThreadErasing(run, seq, attemptNo)
+        )
+          return;
+        const open = openScriptedWorkflowStep(run);
+        if (open === undefined || open.step.seq !== seq || open.attempt.attempt !== attemptNo)
+          return;
+        const { step, attempt } = open;
+        const latest = attempt.claims.at(-1);
+        if (
+          latest !== undefined &&
+          latest.slot === slot &&
+          isScriptedWorkflowDrainObligation(latest)
+        )
+          return;
+        const claimNo = attempt.claims.filter((claim) => claim.slot === slot).length + 1;
+        const ref: ScriptedWorkflowClaimRef = {
+          runId,
+          seq,
+          attempt: attemptNo,
+          slot,
+          claim: claimNo,
+        };
+        const remainingMs = remainingOf(attempt.deadline, now);
+        const pauseAt = (reason: ScriptedWorkflowPauseReason, message: string) => {
+          this.#store.appendRun(run, [
+            {
+              name: "paused",
+              payload: {
+                reason,
+                seq,
+                attempt: attemptNo,
+                slot,
+                message,
+                ...(remainingMs === undefined ? {} : { remainingMs }),
+              },
+            },
+          ]);
+          changed = true;
+        };
+        if (
+          slot.startsWith("continuation-") &&
+          this.#policy.predecessorHolds?.(run, ref, "before-acceptance") === false
+        ) {
+          pauseAt(
+            "continuation-superseded",
+            "Another turn ran on the thread after the stopped one.",
+          );
+          return;
+        }
+        const facts = this.#policy.liveFacts(run, ref);
+        if (facts !== "hold") {
+          pauseAt(
+            facts === "authority" ? "authority-changed" : facts,
+            facts === "authority"
+              ? "A fact the workflow was approved with no longer holds."
+              : facts === "plan-mode"
+                ? "The step's thread is in Plan."
+                : "The step's thread changed since the workflow was approved.",
+          );
+          return;
+        }
+        if (this.#treeAgentTurns(run) >= this.#policy.limits().agentTurnsPerRun) {
+          pauseAt("limit", "The run reached its agent-turn limit.");
+          return;
+        }
+        if (this.#policy.refusesUnattended?.(run) === true) {
+          this.#store.appendRun(
+            run,
+            settleDrafts(step, attemptNo, { outcome: "failed", failure: "unattended-refused" }),
+          );
+          changed = true;
+          return;
+        }
+        const seed = `scripted-workflow-launch:${runId}:${seq}:${attemptNo}:${slot}:${claimNo}`;
+        const identity: ScriptedWorkflowLaunchIdentity = {
+          mode: "work",
+          requestId: deterministicUuid(`${seed}:request`),
+          turnId: deterministicUuid(`${seed}:turn`),
+        };
+        this.#store.appendRun(run, [
+          { name: "launch-claimed", payload: { ...claimFields(ref), identity } },
+        ]);
+        claimed = { claim: { ...ref, identity } };
+      });
+    try {
+      write();
+    } catch (error) {
+      if (!isRace(error)) throw error;
+      this.#store.reloadRun(runId);
+      return true;
+    }
+    if (claimed !== undefined) {
+      this.#launchClaim(claimed.claim);
+      return true;
+    }
+    return changed;
+  }
+
+  #treeAgentTurns(run: ScriptedWorkflowFoldedRun): number {
+    let total = 0;
+    for (const runId of this.#store.projection.runIds()) {
+      const other = this.#store.readRun(runId);
+      if (
+        other !== undefined &&
+        String(other.started.rootRunId) === String(run.started.rootRunId)
+      ) {
+        total += other.agentTurnsReserved;
+      }
+    }
+    return total;
+  }
+
+  #threadOf(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+  ): string | undefined {
+    return scriptedWorkflowAttemptThreadId(
+      this.#store.projection,
+      run.runId,
+      step.seq,
+      attempt.attempt,
+    );
+  }
+
+  /** A purge erased the thread this attempt runs on, and recorded it. */
+  #attemptThreadPurged(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+  ): boolean {
+    const threadId = this.#threadOf(run, step, attempt);
+    return threadId !== undefined && this.#launch.threadPurged?.(threadId) === true;
+  }
+
+  /** Thread, link, hold and send for a committed claim; its answer is recorded as evidence. */
+  #launchClaim(claim: ScriptedWorkflowLaunchClaim): void {
+    const key = claimKey(claim);
+    const send = (async () => {
+      if (this.#closed) return;
+      const run = this.#store.readRun(claim.runId);
+      const step = run?.steps[claim.seq - 1];
+      const request = step === undefined ? undefined : readAgentRequest(step.request);
+      if (run === undefined || step === undefined || request === undefined) return;
+      let threadId: string;
+      if (request.thread !== undefined) {
+        const parts = readScriptedWorkflowThreadRef(request.thread);
+        const link = this.#store.projection.link(
+          scriptedWorkflowThreadLinkId(parts.runId, parts.seq, parts.attempt),
+        );
+        if (link === undefined) {
+          this.#recordUnsent(
+            claim,
+            "answer",
+            "turn-refused",
+            "The step's thread was purged.",
+            "thread-purged",
+          );
+          return;
+        }
+        threadId = link.workflowLinkedThreadId;
+      } else {
+        threadId = scriptedWorkflowNewThreadId(claim.runId, claim.seq, claim.attempt);
+      }
+      const prepared = await this.#launch.prepareThread({
+        claim,
+        threadId,
+        continued: request.thread !== undefined,
+        projectId: String(run.started.projectId),
+        request,
+        run,
+      });
+      if (prepared.status === "refused") {
+        this.#recordUnsent(
+          claim,
+          "answer",
+          scriptedWorkflowRefusalReason({ from: "receiver", answer: prepared.answer }),
+          prepared.message,
+        );
+        return;
+      }
+      // The host stopped while the thread was prepared: the next host finds
+      // the claim without evidence and settles it from the journal.
+      if (this.#closed) return;
+      this.#recordLink(claim, threadId, String(run.started.projectId));
+      if (this.#launch.hold(claim) === "busy") {
+        this.#recordUnsent(claim, "answer", "output-busy");
+        return;
+      }
+      const answer = await this.#launch.send({
+        claim,
+        threadId,
+        request,
+        run,
+        fence: (phase) => this.#ownership.admissionCurrent(claim, phase),
+      });
+      switch (answer.status) {
+        case "accepted":
+          this.#appendFresh(claim.runId, (fresh) => {
+            const current = findClaim(fresh, claim);
+            if (
+              current === undefined ||
+              current.accepted !== undefined ||
+              current.unsent !== undefined
+            )
+              return undefined;
+            return [
+              {
+                name: "launch-accepted",
+                payload: {
+                  ...claimFields(claim),
+                  receipt: receiptOf(claim.identity),
+                  acceptedAt: answer.acceptedAt,
+                },
+              },
+            ];
+          });
+          return;
+        case "refused":
+          this.#recordUnsent(
+            claim,
+            "answer",
+            scriptedWorkflowRefusalReason({ from: "receiver", answer: answer.answer }),
+            answer.message,
+          );
+          return;
+        case "fenced": {
+          const current = this.#store.readRun(claim.runId);
+          const refused = current === undefined ? undefined : findClaim(current, claim)?.refused;
+          // A refusal the fence could not record leaves nothing journaled: the claim is decided again.
+          const reason =
+            answer.recorded && refused !== undefined
+              ? scriptedWorkflowRefusalReason({ from: "fence", cause: refused.cause })
+              : "unknown";
+          if (refused?.phase === "preparation") return;
+          this.#recordUnsent(claim, "answer", reason);
+          return;
+        }
+      }
+    })()
+      .catch(() => {
+        // A send that threw has no answer; its evidence is looked up once nothing is in flight.
+      })
+      .finally(() => {
+        this.#inFlight.delete(key);
+        this.#wake(claim.runId);
+      });
+    this.#inFlight.set(key, send);
+  }
+
+  #recordLink(claim: ScriptedWorkflowClaimRef, threadId: string, projectId: string): void {
+    const linkId = scriptedWorkflowThreadLinkId(claim.runId, claim.seq, claim.attempt);
+    if (this.#store.projection.link(linkId) !== undefined) return;
+    try {
+      this.#store.appendThreadLink(linkId, {
+        workflowLinkedThreadId: threadId,
+        runId: toRunId(claim.runId),
+        projectId: toProjectId(projectId),
+        seq: claim.seq,
+        attempt: claim.attempt,
+      });
+    } catch (error) {
+      if (!isRace(error)) throw error;
+    }
+  }
+
+  /**
+   * `launch-unsent` with its proof and reason, and in the same transaction the
+   * refusal map's pause or settlement when the claim is still the current
+   * attempt's latest. The claim's turn goes back to the count.
+   */
+  #recordUnsent(
+    claim: ScriptedWorkflowLaunchClaim,
+    proof: "answer" | "absent",
+    reason: ScriptedWorkflowRefusalReason,
+    message?: string,
+    failure?: ScriptedWorkflowTryOutcome,
+  ): boolean {
+    const now = this.#store.now();
+    const appended = this.#appendFresh(claim.runId, (run) => {
+      const current = findClaim(run, claim);
+      if (current === undefined) return undefined;
+      const evidence = classifyScriptedWorkflowClaim(current);
+      if (evidence.kind !== "none" && evidence.kind !== "refused-at-admission") return undefined;
+      const drafts: ScriptedWorkflowRunEventDraft[] = [
+        {
+          name: "launch-unsent",
+          payload: {
+            ...claimFields(claim),
+            proof,
+            reason,
+            ...(message === undefined
+              ? {}
+              : { message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+          },
+        },
+      ];
+      const open = openScriptedWorkflowStep(run);
+      const isLatest =
+        open !== undefined &&
+        open.step.seq === claim.seq &&
+        open.attempt.attempt === claim.attempt &&
+        open.attempt.claims.at(-1) === current;
+      if (!isLatest || scriptedWorkflowRunStatus(run) !== "running") return drafts;
+      if (failure !== undefined)
+        return [
+          ...drafts,
+          ...settleDrafts(open.step, claim.attempt, { outcome: "failed", failure }),
+        ];
+      const action = SCRIPTED_WORKFLOW_REFUSAL_ACTIONS[reason];
+      if (action.action === "pause") {
+        const remainingMs = remainingOf(open.attempt.deadline, now);
+        drafts.push({
+          name: "paused",
+          payload: {
+            reason: action.reason,
+            seq: claim.seq,
+            attempt: claim.attempt,
+            slot: claim.slot,
+            message:
+              (message === undefined
+                ? undefined
+                : fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES)) ??
+              `The step's turn was refused (${reason}).`,
+            ...(remainingMs === undefined ? {} : { remainingMs }),
+          },
+        });
+      } else if (action.action === "settle-timed-out") {
+        drafts.push(
+          ...settleDrafts(open.step, claim.attempt, { outcome: "timed-out", failure: "timed-out" }),
+        );
+      } else if (action.action === "fail-step") {
+        drafts.push(
+          ...settleDrafts(open.step, claim.attempt, { outcome: "failed", failure: action.failure }),
+        );
+      }
+      return drafts;
+    });
+    if (appended !== undefined) this.#release(claim);
+    return appended !== undefined;
+  }
+
+  /** An uncertain launch settles its step `unknown` and pauses the run, in one transaction. */
+  #recordUncertain(claim: ScriptedWorkflowLaunchClaim, message: string): boolean {
+    return (
+      this.#appendFresh(claim.runId, (run) => {
+        const current = findClaim(run, claim);
+        if (current === undefined || current.uncertain !== undefined) return undefined;
+        const drafts: ScriptedWorkflowRunEventDraft[] = [
+          {
+            name: "launch-uncertain",
+            payload: {
+              ...claimFields(claim),
+              message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+            },
+          },
+        ];
+        const open = openScriptedWorkflowStep(run);
+        if (
+          open !== undefined &&
+          open.step.seq === claim.seq &&
+          open.attempt.attempt === claim.attempt &&
+          run.cancel === undefined &&
+          run.ended === undefined
+        ) {
+          drafts.push(...settleDrafts(open.step, claim.attempt, { outcome: "unknown" }));
+        }
+        return drafts;
+      }) !== undefined
+    );
+  }
+
+  #recordPurged(claim: ScriptedWorkflowLaunchClaim): boolean {
+    return this.#recordUnsent(
+      claim,
+      "absent",
+      "unknown",
+      "The step's thread was purged.",
+      "thread-purged",
+    );
+  }
+
+  async #readReply(
+    runId: string,
+    attempt: ScriptedWorkflowFoldedAttempt,
+  ): Promise<
+    | {
+        readonly status: "read";
+        readonly reply?: { readonly text: string; readonly truncated: boolean };
+      }
+    | { readonly status: "read-failed" }
+  > {
+    for (let index = attempt.claims.length - 1; index >= 0; index -= 1) {
+      const claim = attempt.claims[index];
+      if (
+        claim === undefined ||
+        claim.ended === undefined ||
+        claim.ended.payload.outcome === "refused"
+      )
+        continue;
+      const lookup = await this.#lookup(launchClaim(runId, claim));
+      if (lookup.status === "read-failed") return { status: "read-failed" };
+      if (lookup.status !== "found" || lookup.reply === undefined) return { status: "read" };
+      const whole = redactScriptedWorkflowText(lookup.reply.text);
+      const text = fitRedactedText(whole, MAX_SCRIPTED_WORKFLOW_REPLY_BYTES);
+      return {
+        status: "read",
+        reply: {
+          text,
+          truncated: lookup.reply.truncated || text.length < whole.length,
+        },
+      };
+    }
+    return { status: "read" };
+  }
+
+  /** A lookup that throws says nothing about the turn, so it reads as a failed read. */
+  async #lookup(ref: ScriptedWorkflowLaunchClaim): Promise<ScriptedWorkflowLookupAnswer> {
+    try {
+      return await this.#launch.lookup(ref);
+    } catch {
+      return { status: "read-failed" };
+    }
+  }
+
+  #settle(runId: string, seq: number, attempt: number, settled: SettleFields): void {
+    this.#appendFresh(runId, (run) => {
+      // A cancel settles the step itself, as `cancelled`, once its turns have drained.
+      if (run.cancel !== undefined || run.ended !== undefined) return undefined;
+      const open = openScriptedWorkflowStep(run);
+      if (open === undefined || open.step.seq !== seq || open.attempt.attempt !== attempt)
+        return undefined;
+      return settleDrafts(open.step, attempt, settled);
+    });
+  }
+
+  #pause(
+    runId: string,
+    reason: ScriptedWorkflowPauseReason,
+    message: string,
+    at: {
+      readonly seq?: number;
+      readonly attempt?: number;
+      readonly slot?: string;
+      readonly remainingMs?: number | undefined;
+    } = {},
+  ): boolean {
+    this.#stopActivation(runId);
+    return (
+      this.#appendFresh(runId, (run) => {
+        if (run.pause !== undefined || run.ended !== undefined || run.cancel !== undefined)
+          return undefined;
+        return [
+          {
+            name: "paused",
+            payload: {
+              reason,
+              message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+              ...(at.seq === undefined ? {} : { seq: at.seq }),
+              ...(at.attempt === undefined ? {} : { attempt: at.attempt }),
+              ...(at.slot === undefined ? {} : { slot: at.slot }),
+              ...(at.remainingMs === undefined ? {} : { remainingMs: at.remainingMs }),
+            },
+          },
+        ];
+      }) !== undefined
+    );
+  }
+
+  /** A due scheduled continue, if the pause it answers is still current. */
+  #continueAtReset(run: ScriptedWorkflowFoldedRun): boolean {
+    const pause = run.pause;
+    if (pause === undefined || pause.scheduled === undefined) return false;
+    const { seq, attempt, slot } = pause.payload;
+    if (seq !== undefined && attempt !== undefined && slot !== undefined) {
+      const ref = { runId: run.runId, seq, attempt, slot, claim: 1 };
+      if (this.#policy.predecessorHolds?.(run, ref, "before-acceptance") === false) {
+        // The continuation is superseded: the scheduled continue is dropped with a new pause.
+        return (
+          this.#appendFresh(run.runId, (fresh) =>
+            fresh.pause?.version === pause.version
+              ? [
+                  {
+                    name: "paused",
+                    payload: {
+                      reason: "continuation-superseded",
+                      seq,
+                      attempt,
+                      message: "Another turn ran on the thread after the stopped one.",
+                    },
+                  },
+                ]
+              : undefined,
+          ) !== undefined
+        );
+      }
+    }
+    const now = this.#store.now();
+    return (
+      this.#appendFresh(run.runId, (fresh) => {
+        if (fresh.pause?.version !== pause.version) return undefined;
+        return [
+          {
+            name: "continued",
+            payload: {
+              pausedAt: pause.version,
+              cause: "usage-reset",
+              action: "continuation-turn",
+              ...(seq === undefined ? {} : { seq }),
+              ...(attempt === undefined ? {} : { attempt }),
+              ...(slot === undefined ? {} : { slot }),
+              ...(pause.payload.remainingMs === undefined
+                ? {}
+                : { deadline: addMs(now, pause.payload.remainingMs) }),
+            },
+          },
+        ];
+      }) !== undefined
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Cancel
+
+  async #finishCancel(
+    run: ScriptedWorkflowFoldedRun,
+  ): Promise<"again" | Array<{ readonly wait: string; readonly wakeAt?: string }>> {
+    this.#stopActivation(run.runId);
+    const waits: Array<{ readonly wait: string; readonly wakeAt?: string }> = [];
+    for (const claim of allClaims(run)) {
+      const evidence = classifyScriptedWorkflowClaim(claim);
+      const needsRecord =
+        (evidence.kind === "uncertain" && !evidence.recorded) ||
+        (evidence.kind === "accepted" && !evidence.acceptanceRecorded);
+      if (!isScriptedWorkflowDrainObligation(claim) && !needsRecord) continue;
+      const observed = await this.#observe(run.runId, claim, true);
+      if (observed === "appended") return "again";
+      if (observed !== "nothing") waits.push(observed);
+    }
+    if (waits.length > 0) return waits;
+    const cancel = run.cancel;
+    if (cancel === undefined) return "again";
+    const appended = this.#appendFresh(run.runId, (fresh) => {
+      if (fresh.ended !== undefined) return undefined;
+      const drafts: ScriptedWorkflowRunEventDraft[] = [];
+      const open = openScriptedWorkflowStep(fresh);
+      if (open !== undefined) {
+        drafts.push({
+          name: "step-settled",
+          payload: { seq: open.step.seq, attempt: open.attempt.attempt, outcome: "cancelled" },
+        });
+      }
+      const failed = cancel.payload.cause === "run-failed";
+      const reason = failed ? cancel.payload.failure?.message : cancel.payload.reason;
+      drafts.push({
+        name: "run-ended",
+        payload: {
+          outcome: failed ? "failed" : "cancelled",
+          ...(reason === undefined ? {} : { reason }),
+        },
+      });
+      return drafts;
+    });
+    if (appended !== undefined) {
+      this.#releaseAll(run.runId);
+      this.#track(this.admitQueued());
+    }
+    return appended === undefined ? [] : "again";
+  }
+
+  #failRun(runId: string, failure: ScriptedWorkflowRunFailure): void {
+    this.#stopActivation(runId);
+    this.#appendFresh(runId, (run) =>
+      run.cancel !== undefined || run.ended !== undefined
+        ? undefined
+        : [
+            {
+              name: "cancel-requested",
+              payload: {
+                cause: "run-failed",
+                // A message can quote a name or a path out of the script's own values.
+                failure: {
+                  ...failure,
+                  message: fitRedactedText(failure.message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+                },
+              },
+            },
+          ],
+    );
+    this.#wake(runId);
+  }
+
+  /** At run end: every hold except a drain obligation's, which stays until its turn's end is recorded. */
+  #releaseAll(runId: string): void {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return;
+    for (const claim of allClaims(run)) {
+      if (!isScriptedWorkflowDrainObligation(claim)) this.#release(launchClaim(runId, claim));
+    }
+  }
+
+  /** After Retry or Run again: an uncertain claim of an earlier attempt gives up its hold. */
+  #releaseSupersededUncertain(runId: string): void {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return;
+    for (const claim of allClaims(run)) {
+      const uncertain = classifyScriptedWorkflowClaim(claim).kind === "uncertain";
+      if (
+        uncertain &&
+        !holdsWhileUncertain(run, claim) &&
+        !isScriptedWorkflowDrainObligation(claim)
+      ) {
+        this.#release(launchClaim(runId, claim));
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Output admission
+
+  /**
+   * Admits a claim's submitted output in one transaction: the run and its
+   * ancestors are live, this claim is still the step's current claim, and the
+   * attempt's deadline has not passed. Validation and redaction happen in the
+   * output port before this call.
+   */
+  admitOutput(
+    claim: ScriptedWorkflowClaimRef,
+    value: unknown,
+    outsideContent: boolean,
+  ): "accepted" | "expired" | "already-accepted" | "stale-output" | "not-recorded" {
+    try {
+      return this.#store.transaction(() => {
+        const run = this.#store.readRun(claim.runId);
+        const current = run === undefined ? undefined : findClaim(run, claim);
+        if (run === undefined || current === undefined) return "stale-output";
+        if (current.output !== undefined) {
+          const before = canonicalizeScriptedWorkflowJson(current.output.value);
+          const after = canonicalizeScriptedWorkflowJson(value);
+          return before.status === "canonical" &&
+            after.status === "canonical" &&
+            before.text === after.text
+            ? "accepted"
+            : "already-accepted";
+        }
+        const open = openScriptedWorkflowStep(run);
+        const latest = open?.attempt.claims.at(-1);
+        if (
+          run.cancel !== undefined ||
+          run.ended !== undefined ||
+          open === undefined ||
+          latest !== current
+        ) {
+          return "stale-output";
+        }
+        if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), open.attempt.deadline))
+          return "expired";
+        this.#store.appendRun(run, [
+          { name: "output-accepted", payload: { ...claimFields(claim), value, outsideContent } },
+        ]);
+        return "accepted";
+      });
+    } catch {
+      return "not-recorded";
+    } finally {
+      this.#wake(claim.runId);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Commands
+
+  /**
+   * A person's command on a run. Its receipt commits in the command's own
+   * transaction, only on success. A repeat from the same principal with the
+   * same kind, target and value answers its first outcome after authority
+   * is checked again; the id with anything else is `command-id-reused`.
+   */
+  command(command: ScriptedWorkflowCommand): ScriptedWorkflowCommandOutcome {
+    if (
+      command.commandId.length === 0 ||
+      utf8Bytes(command.commandId) > MAX_SCRIPTED_WORKFLOW_KEY_BYTES
+    ) {
+      return { status: "refused", reason: "invalid-command-id" };
+    }
+    // Before the receipt's id is derived from it.
+    if (scriptedWorkflowTextHoldsSecret(command.commandId)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
+    const run = this.#store.readRun(command.runId);
+    if (run === undefined) return { status: "refused", reason: "not-found" };
+    if (!this.#authorizes(command.principal, String(run.started.projectId))) {
+      return { status: "refused", reason: "unauthorized" };
+    }
+    if (command.kind === "reauthorize" && command.revisionId !== String(run.started.revisionId)) {
+      return { status: "refused", reason: "wrong-revision" };
+    }
+    const receiptId = scriptedWorkflowReceiptId("command", command.commandId);
+    const valueDigest = scriptedWorkflowDigest(
+      `${command.kind}:${command.runId}:${"pausedAt" in command ? String(command.pausedAt ?? "") : ""}:${
+        command.kind === "cancel" ? (command.reason ?? "") : ""
+      }${command.kind === "reauthorize" ? `:${command.revisionId}:${command.factsDigest}` : ""}`,
+    );
+    const answerFromReceipt = (): ScriptedWorkflowCommandOutcome | undefined => {
+      const receipt = this.#store.projection.receipt(receiptId);
+      if (receipt === undefined) return undefined;
+      const p = receipt.payload;
+      const sameTarget = p.target.kind === "run" && String(p.target.runId) === command.runId;
+      const samePrincipal = isSamePrincipal(p.principal, command.principal);
+      if (
+        !sameTarget ||
+        !samePrincipal ||
+        p.kind !== command.kind ||
+        p.valueDigest !== valueDigest
+      ) {
+        return { status: "refused", reason: "command-id-reused" };
+      }
+      return { status: "done", repeated: true, outcome: p.outcome };
+    };
+    const repeated = answerFromReceipt();
+    if (repeated !== undefined) return repeated;
+
+    if (run.ended !== undefined) return { status: "refused", reason: "ended" };
+    const overlay = this.overlay(run);
+    const answersPause =
+      command.kind !== "cancel" && !(command.kind === "reauthorize" && overlay === "revoked");
+    if (answersPause && (run.pause === undefined || command.pausedAt !== run.pause.version)) {
+      return { status: "refused", reason: "pause-changed" };
+    }
+    if (
+      !scriptedWorkflowCommandsAdmitted(run, overlay, this.#commandContext(run)).includes(
+        command.kind,
+      )
+    ) {
+      return { status: "refused", reason: "not-admitted" };
+    }
+    // Read in the same synchronous section as the append below, so the
+    // approval the person reviewed is checked against the facts at commit.
+    let approved: Extract<ScriptedWorkflowApprovalAnswer, { status: "approved" }> | undefined;
+    if (command.kind === "reauthorize") {
+      const answer = this.#approval?.(run, {
+        principal: command.principal,
+        factsDigest: command.factsDigest,
+      });
+      if (answer === undefined) return { status: "refused", reason: "not-admitted" };
+      if (answer.status === "refused") {
+        return {
+          status: "refused",
+          reason: answer.reason,
+          ...(answer.facts === undefined ? {} : { facts: answer.facts }),
+          ...(answer.factsDigest === undefined ? {} : { factsDigest: answer.factsDigest }),
+        };
+      }
+      approved = answer;
+    }
+    const drafts = this.#commandDrafts(run, command, overlay, approved);
+    if (drafts === undefined) return { status: "refused", reason: "not-admitted" };
+    // A new approval is what the run may do from here on: it is kept whole or not at all.
+    if (
+      drafts.some(
+        (draft) =>
+          draft.name === "reauthorized" && scriptedWorkflowJsonHoldsSecret(draft.payload.snapshot),
+      )
+    ) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
+    let outcomeVersion = 0;
+    try {
+      this.#store.transaction(() => {
+        if (drafts.length > 0) {
+          outcomeVersion = this.#store.appendRun(run, drafts, principalActor(command.principal));
+        } else {
+          outcomeVersion = run.cancel?.version ?? run.version;
+        }
+        this.#store.appendReceipt(
+          receiptId,
+          {
+            scope: "command",
+            id: command.commandId,
+            kind: command.kind,
+            principal: command.principal,
+            target: { kind: "run", runId: toRunId(command.runId) },
+            valueDigest,
+            projectId: run.started.projectId,
+            runId: toRunId(command.runId),
+            definitionId: run.started.definitionId,
+            outcome: {
+              aggregateType: SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+              aggregateId: command.runId,
+              aggregateVersion: outcomeVersion,
+            },
+          },
+          principalActor(command.principal),
+        );
+      });
+    } catch (error) {
+      if (!isRace(error)) throw error;
+      this.#store.reloadRun(command.runId);
+      this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+      return answerFromReceipt() ?? { status: "refused", reason: "conflict" };
+    }
+    if (command.kind === "cancel") this.#stopActivation(command.runId);
+    if (command.kind === "retry" || command.kind === "run-again") {
+      this.#releaseSupersededUncertain(command.runId);
+    }
+    this.#wake(command.runId);
+    return {
+      status: "done",
+      repeated: false,
+      outcome: {
+        aggregateType: SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+        aggregateId: command.runId,
+        aggregateVersion: outcomeVersion,
+      },
+    };
+  }
+
+  /**
+   * An agent stopping a run its thread owns. It journals `cancel-requested`
+   * with the agent as its cause, under the system actor (an event never names
+   * a thread), and writes no receipt: stopping a run twice is the same stop.
+   */
+  agentCancel(
+    runId: string,
+  ):
+    | { readonly status: "done" }
+    | { readonly status: "refused"; readonly reason: "not-found" | "ended" | "conflict" } {
+    for (let pass = 0; pass < 4; pass += 1) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) return { status: "refused", reason: "not-found" };
+      if (run.ended !== undefined) return { status: "refused", reason: "ended" };
+      if (run.cancel !== undefined) return { status: "done" };
+      try {
+        this.#store.transaction(() =>
+          this.#store.appendRun(run, [
+            {
+              name: "cancel-requested",
+              payload: { cause: "agent", by: { kind: "agent" } },
+            },
+          ]),
+        );
+      } catch (error) {
+        if (!isRace(error)) throw error;
+        this.#store.reloadRun(runId);
+        continue;
+      }
+      this.#stopActivation(runId);
+      this.#wake(runId);
+      return { status: "done" };
+    }
+    return { status: "refused", reason: "conflict" };
+  }
+
+  #commandContext(run: ScriptedWorkflowFoldedRun): {
+    readonly validReset: boolean;
+    readonly limitAtMaximum: boolean;
+  } {
+    const limits = this.#policy.limits();
+    const resetAt = run.pause?.payload.resetAt;
+    const open = openScriptedWorkflowStep(run);
+    const last = open === undefined ? undefined : lastScriptedWorkflowTurn(open.attempt);
+    return {
+      validReset:
+        resetAt !== undefined &&
+        last?.resetValid === true &&
+        Date.parse(resetAt) > Date.parse(this.#store.now()),
+      limitAtMaximum:
+        run.pause === undefined
+          ? false
+          : scriptedWorkflowLimitOfPause(run.pause.payload) === "steps"
+            ? limits.stepsPerRun >= limits.stepsMaximum
+            : limits.agentTurnsPerRun >= limits.agentTurnsMaximum,
+    };
+  }
+
+  #commandDrafts(
+    run: ScriptedWorkflowFoldedRun,
+    command: ScriptedWorkflowCommand,
+    overlay: ScriptedWorkflowOverlay,
+    approved: Extract<ScriptedWorkflowApprovalAnswer, { status: "approved" }> | undefined,
+  ): ReadonlyArray<ScriptedWorkflowRunEventDraft> | undefined {
+    const now = this.#store.now();
+    const pause = run.pause;
+    const open = openScriptedWorkflowStep(run);
+    const remaining = pause?.payload.remainingMs;
+    switch (command.kind) {
+      case "cancel":
+        if (run.cancel !== undefined) return [];
+        return [
+          {
+            name: "cancel-requested",
+            payload: {
+              cause: "person",
+              commandId: command.commandId,
+              ...(command.reason === undefined
+                ? {}
+                : { reason: fitRedactedText(command.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+            },
+          },
+        ];
+      case "continue": {
+        if (pause === undefined) return undefined;
+        const continuation = isScriptedWorkflowContinuationPause(pause.payload.reason);
+        const attempt = open?.attempt;
+        return [
+          {
+            name: "continued",
+            payload: {
+              pausedAt: pause.version,
+              commandId: command.commandId,
+              cause: "person",
+              action: continuation ? "continuation-turn" : "resume",
+              ...(pause.payload.seq === undefined ? {} : { seq: pause.payload.seq }),
+              ...(pause.payload.attempt === undefined ? {} : { attempt: pause.payload.attempt }),
+              ...(continuation && attempt !== undefined
+                ? {
+                    slot: `continuation-${consumedScriptedWorkflowSlots(attempt, "continuation") + 1}`,
+                  }
+                : {}),
+              ...(remaining === undefined ? {} : { deadline: addMs(now, remaining) }),
+            },
+          },
+        ];
+      }
+      case "continue-at-reset": {
+        const resetAt = pause?.payload.resetAt;
+        if (pause === undefined || resetAt === undefined) return undefined;
+        return [
+          {
+            name: "continue-scheduled",
+            payload: {
+              pausedAt: pause.version,
+              commandId: command.commandId,
+              at: resetAt,
+              cause: "person",
+            },
+          },
+        ];
+      }
+      case "retry":
+      case "run-again": {
+        const seq = pause?.payload.seq ?? open?.step.seq ?? run.steps.at(-1)?.seq;
+        const step = seq === undefined ? undefined : run.steps[seq - 1];
+        if (pause === undefined || step === undefined) return undefined;
+        const attempt = (step.attempts.at(-1)?.attempt ?? 0) + 1;
+        const timeoutMs =
+          step.kind === "agent" ? readAgentRequest(step.request)?.timeoutMs : undefined;
+        return [
+          {
+            name: "attempt-authorized",
+            payload: {
+              pausedAt: pause.version,
+              commandId: command.commandId,
+              seq: step.seq,
+              attempt,
+              kind: command.kind,
+              ...(timeoutMs === undefined ? {} : { deadline: addMs(now, timeoutMs) }),
+            },
+          },
+        ];
+      }
+      case "reauthorize": {
+        const definition = this.#store.projection.definition(String(run.started.definitionId));
+        // A disabled definition's run can still be reauthorized, one by one:
+        // Disable keeps every revision, and the run takes the current epoch.
+        if (definition === undefined || approved === undefined) return undefined;
+        const answers =
+          overlay === "revoked"
+            ? { definitionEpoch: definition.epoch }
+            : pause !== undefined
+              ? { pausedAt: pause.version }
+              : undefined;
+        if (answers === undefined) return undefined;
+        return [
+          {
+            name: "reauthorized",
+            payload: {
+              answers,
+              commandId: command.commandId,
+              principal: command.principal,
+              revisionId: run.started.revisionId,
+              authorizationEpoch: definition.epoch,
+              snapshot: approved.snapshot,
+              factsDigest: approved.factsDigest,
+              approvalDigest: approved.approvalDigest,
+              ...("pausedAt" in answers && remaining !== undefined
+                ? { deadline: addMs(now, remaining) }
+                : {}),
+            },
+          },
+        ];
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Activations: the host side of the worker protocol
+
+  #ensureActivation(runId: string): void {
+    if (this.#activation.has(runId)) return;
+    const id = this.#uuid();
+    this.#activation.set(runId, { id, nextSeq: 1, answers: 0 });
+    this.#activations.start(runId, id);
+  }
+
+  #stopActivation(runId: string): void {
+    const state = this.#activation.get(runId);
+    if (state === undefined) return;
+    this.#activation.delete(runId);
+    this.#activations.stop(runId, state.id);
+    if (this.#activations.running === undefined) return;
+    const stopping = this.#stopping.get(runId) ?? new Set<string>();
+    stopping.add(state.id);
+    this.#stopping.set(runId, stopping);
+  }
+
+  /** The run's worker, and every worker it was asked to stop, has exited. */
+  #workersExited(runId: string): boolean {
+    if (this.#activation.has(runId)) return false;
+    const stopping = this.#stopping.get(runId);
+    if (stopping === undefined) return true;
+    for (const id of stopping) if (this.#activations.running?.(id) !== true) stopping.delete(id);
+    if (stopping.size > 0) return false;
+    this.#stopping.delete(runId);
+    return true;
+  }
+
+  #current(runId: string, activationId: string): ActivationState | undefined {
+    const state = this.#activation.get(runId);
+    return state?.id === activationId ? state : undefined;
+  }
+
+  /**
+   * Whether the run's worker may still change it. A cancel, a pause, Revoked,
+   * Suspended or a damaged history stops the worker, and a message already in
+   * flight when one commits must journal nothing.
+   */
+  #workerMayAct(run: ScriptedWorkflowFoldedRun): boolean {
+    return (
+      run.ended === undefined &&
+      run.cancel === undefined &&
+      run.pause === undefined &&
+      run.conflict === undefined &&
+      this.overlay(run) === "none" &&
+      !this.#ownership.erasingRun(run)
+    );
+  }
+
+  #refuseWorker(runId: string, state: ActivationState): ScriptedWorkflowHostMessage {
+    this.#stopActivation(runId);
+    return this.#answer(state, { type: "stop" });
+  }
+
+  #answer(
+    state: ActivationState,
+    message: ScriptedWorkflowHostMessage,
+  ): ScriptedWorkflowHostMessage {
+    state.answers += 1;
+    return message;
+  }
+
+  /**
+   * The worker's `described` on an execute load: the declaration as the
+   * script evaluated it, compared by digest with the run's own revision
+   * before `run` is called.
+   */
+  described(
+    runId: string,
+    activationId: string,
+    declaration: unknown,
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    const revision = this.#store.projection.revision(run.started.revisionId);
+    if (revision === undefined) {
+      return this.#workerBroke(runId, state, "The run's revision is not in the journal.");
+    }
+    const canonical = canonicalizeScriptedWorkflowJson(declaration);
+    if (
+      canonical.status !== "canonical" ||
+      scriptedWorkflowDigest(canonical.text) !== revision.declarationDigest
+    ) {
+      this.#pause(
+        runId,
+        "diverged",
+        "Replay differs from the journal: the declaration changed (declaration-changed).",
+      );
+      return this.#answer(state, { type: "diverged" });
+    }
+    return this.#answer(state, { type: "begin" });
+  }
+
+  /**
+   * `w.title`, `w.subject` and `w.tags`: display only, never a step. A label
+   * read while journaled steps are still ahead of the script is replay and
+   * journals nothing; compared with the run's latest label instead, an early
+   * title would be journaled again on every activation and the shown title
+   * would flip back and forth. Past the journal, a field is journaled only
+   * when its value changes. It is not a request, so the worker waits for no
+   * answer; a refused label fails the run and stops the worker.
+   */
+  label(
+    runId: string,
+    activationId: string,
+    label: {
+      readonly title?: unknown;
+      readonly subject?: unknown;
+      readonly tags?: unknown;
+    },
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    const read = readScriptedWorkflowLabel(label);
+    if (read.status === "refused") {
+      this.#failRun(runId, { kind: read.kind, message: read.message });
+      return this.#answer(state, { type: "stop" });
+    }
+    if (state.nextSeq <= run.steps.length) return { type: "ignored" };
+    const changed = Object.fromEntries(
+      Object.entries(read.label).filter(
+        ([field, value]) =>
+          JSON.stringify(value) !==
+          JSON.stringify((run.label as Readonly<Record<string, unknown>>)[field]),
+      ),
+    );
+    if (Object.keys(changed).length === 0) return { type: "ignored" };
+    this.#appendFresh(runId, (fresh) =>
+      this.#workerMayAct(fresh) ? [{ name: "labelled", payload: changed }] : undefined,
+    );
+    return { type: "ignored" };
+  }
+
+  /** The worker's `call`: the next step, compared with the journal before anything launches. */
+  call(
+    runId: string,
+    activationId: string,
+    call: ScriptedWorkflowCall,
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    if (
+      state.pendingNew !== undefined ||
+      state.openHostCall !== undefined ||
+      state.pendingCallback !== undefined
+    ) {
+      this.#failRun(runId, {
+        kind: "parallel-step",
+        message: "A step was called while another was still pending.",
+        seq: call.seq,
+      });
+      return this.#answer(state, { type: "stop" });
+    }
+    const answer = answerScriptedWorkflowCall(run, call, state.nextSeq);
+    switch (answer.answer) {
+      case "out-of-order":
+        return this.#workerBroke(runId, state, "The worker called steps out of order.");
+      case "diverged":
+        this.#pause(
+          runId,
+          "diverged",
+          `Replay differs from the journal at step ${answer.seq} (${answer.divergence}).`,
+          {
+            seq: answer.seq,
+          },
+        );
+        return this.#answer(state, { type: "diverged" });
+      case "recorded":
+        state.nextSeq += 1;
+        return this.#answer(state, { type: "recorded", seq: answer.seq, result: answer.result });
+      case "run-callback":
+        state.nextSeq += 1;
+        state.pendingCallback = { seq: answer.seq, attempt: answer.attempt };
+        return this.#answer(state, {
+          type: "run-callback",
+          seq: answer.seq,
+          attempt: answer.attempt,
+        });
+      case "open":
+        state.nextSeq += 1;
+        state.openHostCall = answer.seq;
+        return this.#answer(state, { type: "open", seq: answer.seq });
+      case "new":
+        state.pendingNew = { call };
+        return this.#answer(state, { type: "new", seq: answer.seq });
+    }
+  }
+
+  /** The worker's `args` for a new step: checked, digested again and journaled with its deadline. */
+  args(
+    runId: string,
+    activationId: string,
+    seq: number,
+    args: unknown,
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    const pending = state.pendingNew;
+    if (pending === undefined || pending.call.seq !== seq) {
+      return this.#workerBroke(runId, state, "The worker sent arguments no call asked for.");
+    }
+    delete state.pendingNew;
+    const call = pending.call;
+    const fail = (kind: ScriptedWorkflowRunFailureKind, message: string) => {
+      this.#failRun(runId, { kind, message, seq });
+      return this.#answer(state, { type: "stop" });
+    };
+    const canonical = canonicalizeScriptedWorkflowJson(args);
+    if (canonical.status !== "canonical")
+      return fail(
+        "invalid-arguments",
+        `Step arguments hold ${canonical.reason} at ${canonical.path}.`,
+      );
+    if (scriptedWorkflowDigest(canonical.text) !== call.argsDigest) {
+      return this.#workerBroke(
+        runId,
+        state,
+        "The worker's argument digest does not match its arguments.",
+      );
+    }
+    const check = checkScriptedWorkflowNewCall(run, call, this.#policy.limits().stepsPerRun);
+    if (check.status === "refused") return fail(check.failure, check.message);
+    if (check.status === "limit") {
+      this.#pause(runId, "limit", "The run reached its step limit.");
+      return this.#answer(state, { type: "stop" });
+    }
+    for (const ref of scriptedWorkflowThreadRefsIn(args)) {
+      if (!isScriptedWorkflowRefIssued(run, ref))
+        return fail("foreign-ref", "A step names a thread this run never issued.");
+    }
+    if (scriptedWorkflowTextHoldsSecret(call.name))
+      return fail("secret-in-control-value", "A step's name holds a secret.");
+    if (call.kind === "agent" && args !== null && typeof args === "object") {
+      const options = args as Readonly<Record<string, unknown>>;
+      if (scriptedWorkflowJsonHoldsSecret(options["model"]))
+        return fail("secret-in-control-value", "w.agent's model holds a secret.");
+      if (scriptedWorkflowJsonHoldsSecret(options["output"]))
+        return fail("secret-in-control-value", "w.agent's output schema holds a secret.");
+    }
+    // The digest above stays that of the raw arguments, which is what a replaying worker sends.
+    const redacted = redactScriptedWorkflowValue(args);
+    if (redacted.status === "refused")
+      return fail("secret-in-key", "A key in a step's arguments holds a secret.");
+    const now = this.#store.now();
+    let request: unknown = redacted.value;
+    let deadline: UtcTimestamp | undefined;
+    switch (call.kind) {
+      case "ask":
+      case "wait":
+      case "start":
+        return fail("invalid-arguments", `This host does not run ${call.kind} steps yet.`);
+      case "sleep": {
+        const duration =
+          args !== null &&
+          typeof args === "object" &&
+          "duration" in args &&
+          typeof args.duration === "string"
+            ? readScriptedWorkflowDuration(args.duration)
+            : undefined;
+        if (duration?.status !== "read")
+          return fail("invalid-arguments", 'A sleep needs a duration such as "5 minutes".');
+        deadline = addMs(now, duration.ms);
+        break;
+      }
+      case "agent": {
+        const normalized = normalizeAgentArgs(redacted.value);
+        if (normalized.status !== "read") return fail("invalid-arguments", normalized.message);
+        request = normalized.request;
+        deadline = addMs(now, normalized.request.timeoutMs);
+        break;
+      }
+      case "step":
+        break;
+    }
+    if (scriptedWorkflowJsonBytes(request) > MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES) {
+      return fail("value-too-large", "A step's request is over 96 KiB.");
+    }
+    const appended = this.#appendFresh(runId, (fresh) =>
+      fresh.steps.length !== seq - 1
+        ? undefined
+        : [
+            {
+              name: "step-requested",
+              payload: {
+                seq,
+                attempt: 1,
+                kind: call.kind,
+                form: call.form,
+                name: call.name,
+                argsDigest: call.argsDigest,
+                request,
+                ...(deadline === undefined ? {} : { deadline }),
+              },
+            },
+          ],
+    );
+    if (appended === undefined)
+      return this.#workerBroke(runId, state, "The step could not be journaled.");
+    state.nextSeq += 1;
+    if (call.kind === "step") {
+      state.pendingCallback = { seq, attempt: 1 };
+      return this.#answer(state, { type: "run-callback", seq, attempt: 1 });
+    }
+    state.openHostCall = seq;
+    this.#wake(runId);
+    return this.#answer(state, { type: "open", seq });
+  }
+
+  /** A `w.step` callback's result, journaled as the step's settlement. */
+  callbackResult(
+    runId: string,
+    activationId: string,
+    result: {
+      readonly seq: number;
+      readonly outcome: "done" | "failed";
+      readonly value?: unknown;
+      readonly reason?: string;
+    },
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    if (state === undefined) return { type: "ignored" };
+    const before = this.#store.readRun(runId);
+    if (before === undefined || !this.#workerMayAct(before))
+      return this.#refuseWorker(runId, state);
+    const pending = state.pendingCallback;
+    if (pending === undefined || pending.seq !== result.seq) {
+      return this.#workerBroke(runId, state, "The worker reported a callback no call started.");
+    }
+    delete state.pendingCallback;
+    if (result.outcome === "done") {
+      const value = result.value ?? null;
+      const canonical = canonicalizeScriptedWorkflowJson(value);
+      if (canonical.status !== "canonical") {
+        this.#failRun(runId, {
+          kind: "invalid-arguments",
+          message: `A step returned ${canonical.reason}.`,
+          seq: result.seq,
+        });
+        return this.#answer(state, { type: "stop" });
+      }
+      const redacted = redactScriptedWorkflowValue(value);
+      if (redacted.status === "refused") {
+        this.#failRun(runId, {
+          kind: "secret-in-key",
+          message: "A key in a step's value holds a secret.",
+          seq: result.seq,
+        });
+        return this.#answer(state, { type: "stop" });
+      }
+      if (scriptedWorkflowJsonBytes(redacted.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+        this.#failRun(runId, {
+          kind: "value-too-large",
+          message: "A step's value is over 64 KiB.",
+          seq: result.seq,
+        });
+        return this.#answer(state, { type: "stop" });
+      }
+      this.#settle(runId, result.seq, pending.attempt, {
+        outcome: "done",
+        value: redacted.value,
+      });
+    } else {
+      this.#settle(runId, result.seq, pending.attempt, {
+        outcome: "failed",
+        failure: "failed",
+        reason: fitRedactedText(
+          result.reason ?? "The step failed.",
+          MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+        ),
+      });
+    }
+    const run = this.#store.readRun(runId);
+    const step = run?.steps[result.seq - 1];
+    if (run === undefined || step === undefined || run.pause !== undefined) {
+      this.#stopActivation(runId);
+      return this.#answer(state, { type: "stop" });
+    }
+    return this.#answer(state, {
+      type: "result",
+      seq: result.seq,
+      result: scriptedWorkflowRecordedResult(run, step),
+    });
+  }
+
+  /** The worker's `idle`: park on an open host call; a pending callback, or nothing open, is stalled. */
+  idleReport(
+    runId: string,
+    activationId: string,
+    idle: { readonly answered: number },
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    if (state === undefined) return { type: "ignored" };
+    const judgement = judgeScriptedWorkflowIdle({
+      answered: idle.answered,
+      latestHostAnswer: state.answers,
+      ...(state.openHostCall === undefined ? {} : { openHostCallSeq: state.openHostCall }),
+      ...(state.pendingCallback === undefined
+        ? {}
+        : { pendingCallbackSeq: state.pendingCallback.seq }),
+    });
+    switch (judgement.status) {
+      case "ignored":
+        return { type: "ignored" };
+      case "park":
+        this.#stopActivation(runId);
+        return this.#answer(state, { type: "stop" });
+      case "stalled":
+        this.#failRun(runId, {
+          kind: "stalled",
+          message: "The script awaits something that can never settle.",
+          ...(judgement.seq === undefined ? {} : { seq: judgement.seq }),
+        });
+        return this.#answer(state, { type: "stop" });
+    }
+  }
+
+  /** The script returned (or called `w.stop` or `w.skip`). */
+  finished(
+    runId: string,
+    activationId: string,
+    finished: {
+      readonly outcome: "completed" | "stopped" | "skipped";
+      readonly value?: unknown;
+      readonly reason?: string;
+    },
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    const judgement = judgeScriptedWorkflowFinish({
+      journaledSteps: run.steps.length,
+      replayedThrough: state.nextSeq - 1,
+      // A call the host answered `new` is open too: the script returned
+      // before sending its arguments, so the step never reached the journal.
+      openHostCall:
+        state.openHostCall !== undefined ||
+        state.pendingCallback !== undefined ||
+        state.pendingNew !== undefined,
+    });
+    if (judgement.status === "unsettled-step") {
+      this.#failRun(runId, {
+        kind: "unsettled-step",
+        message: "The script finished with a step still open.",
+      });
+      return this.#answer(state, { type: "stop" });
+    }
+    if (judgement.status === "diverged") {
+      this.#pause(runId, "diverged", "The script finished before replaying every journaled step.");
+      return this.#answer(state, { type: "diverged" });
+    }
+    const redacted = redactScriptedWorkflowValue(finished.value);
+    if (redacted.status === "refused") {
+      this.#failRun(runId, {
+        kind: "secret-in-key",
+        message: "A key in the run's result holds a secret.",
+      });
+      return this.#answer(state, { type: "stop" });
+    }
+    const value = redacted.value;
+    if (
+      value !== undefined &&
+      scriptedWorkflowJsonBytes(value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES
+    ) {
+      this.#failRun(runId, {
+        kind: "value-too-large",
+        message: "The run's result is over 64 KiB.",
+      });
+      return this.#answer(state, { type: "stop" });
+    }
+    this.#stopActivation(runId);
+    const ended = this.#appendFresh(runId, (fresh) =>
+      fresh.ended !== undefined || fresh.cancel !== undefined || fresh.pause !== undefined
+        ? undefined
+        : [
+            {
+              name: "run-ended",
+              payload: {
+                outcome: finished.outcome,
+                ...(value === undefined ? {} : { value }),
+                ...(finished.reason === undefined
+                  ? {}
+                  : {
+                      reason: fitRedactedText(finished.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+                    }),
+              },
+            },
+          ],
+    );
+    if (ended !== undefined) {
+      this.#releaseAll(runId);
+      this.#track(this.admitQueued());
+    }
+    return this.#answer(state, { type: "stop" });
+  }
+
+  /** A script error is journaled as the run's failure first; the cancel steps then drain the open step. */
+  scriptError(
+    runId: string,
+    activationId: string,
+    error: { readonly kind: ScriptedWorkflowRunFailureKind; readonly message: string },
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    // An error in flight when a pause, Revoked or Suspended commits fails
+    // nothing: the run must stay continuable, as for every other message.
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    this.#failRun(runId, { kind: error.kind, message: error.message });
+    return this.#answer(state, { type: "stop" });
+  }
+
+  /**
+   * The worker could not start, died, broke protocol or ran past its script
+   * time. That pauses the run only while the script runs: an open host-driven
+   * step goes on without a worker.
+   */
+  workerFailed(runId: string, activationId: string, message: string): void {
+    const state = this.#current(runId, activationId);
+    if (state === undefined) return;
+    this.#stopActivation(runId);
+    const run = this.#store.readRun(runId);
+    const open = run === undefined ? undefined : openScriptedWorkflowStep(run);
+    if (open !== undefined && open.step.kind !== "step") {
+      this.#wake(runId);
+      return;
+    }
+    this.#pause(runId, "worker-failed", message);
+  }
+
+  #workerBroke(
+    runId: string,
+    state: ActivationState,
+    message: string,
+  ): ScriptedWorkflowActivationAnswer {
+    this.workerFailed(runId, state.id, message);
+    return this.#answer(state, { type: "stop" });
+  }
+
+  // -------------------------------------------------------------------------
+  // Plumbing
+
+  #enqueue<A>(runId: string, task: () => Promise<A>): Promise<A> {
+    const previous = this.#queues.get(runId) ?? Promise.resolve();
+    const next = previous.then(task, task);
+    const tail = next.catch(() => undefined);
+    this.#queues.set(runId, tail);
+    void tail.then(() => {
+      if (this.#queues.get(runId) === tail) this.#queues.delete(runId);
+    });
+    return next;
+  }
+
+  #wake(runId: string): void {
+    this.#track(this.recover(runId));
+  }
+
+  #track(work: Promise<unknown>): void {
+    const tracked = work.catch(() => undefined);
+    this.#background.add(tracked);
+    void tracked.then(() => this.#background.delete(tracked));
+  }
+
+  /**
+   * Builds drafts from the run as it is now and appends them at its version.
+   * A writer that lost the race reads the run again from the journal and
+   * decides again; it never replays the drafts it built before.
+   */
+  #appendFresh(
+    runId: string,
+    build: (
+      run: ScriptedWorkflowFoldedRun,
+    ) => ReadonlyArray<ScriptedWorkflowRunEventDraft> | undefined,
+  ): number | undefined {
+    for (let tries = 0; tries < 4; tries += 1) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) return undefined;
+      const drafts = build(run);
+      if (drafts === undefined || drafts.length === 0) return undefined;
+      try {
+        return this.#store.transaction(() => this.#store.appendRun(run, drafts));
+      } catch (error) {
+        if (!isRace(error)) throw error;
+        this.#store.reloadRun(runId);
+      }
+    }
+    return undefined;
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+type SettleFields = Omit<ScriptedWorkflowStepSettled, "runId" | "seq" | "attempt">;
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Ids count their own UTF-8 bytes, as the contract's key schema does. */
+type ScriptedWorkflowLabelRead =
+  | {
+      readonly status: "read";
+      readonly label: {
+        readonly title?: string;
+        readonly subject?: string;
+        readonly tags?: ReadonlyArray<string>;
+      };
+    }
+  | {
+      readonly status: "refused";
+      readonly kind: ScriptedWorkflowRunFailureKind;
+      readonly message: string;
+    };
+
+/** A label's fields within their bounds: a title, an http(s) link and up to 8 tags. */
+function readScriptedWorkflowLabel(label: {
+  readonly title?: unknown;
+  readonly subject?: unknown;
+  readonly tags?: unknown;
+}): ScriptedWorkflowLabelRead {
+  const read: { title?: string; subject?: string; tags?: ReadonlyArray<string> } = {};
+  const refused = (message: string) =>
+    ({ status: "refused", kind: "invalid-arguments", message }) as const;
+  if (label.title !== undefined) {
+    const title =
+      typeof label.title === "string" ? redactScriptedWorkflowText(label.title) : undefined;
+    if (title === undefined || scriptedWorkflowJsonBytes(title) > MAX_SCRIPTED_WORKFLOW_TITLE_BYTES)
+      return refused("w.title takes text of at most 512 bytes.");
+    read.title = title;
+  }
+  if (label.subject !== undefined) {
+    if (
+      typeof label.subject !== "string" ||
+      scriptedWorkflowJsonBytes(label.subject) > MAX_SCRIPTED_WORKFLOW_URL_BYTES ||
+      !/^https?:\/\//i.test(label.subject) ||
+      !URL.canParse(label.subject)
+    )
+      return refused("w.subject takes an http(s) link of at most 2 KiB.");
+    if (scriptedWorkflowTextHoldsSecret(label.subject))
+      return {
+        status: "refused",
+        kind: "secret-in-control-value",
+        message: "w.subject's link holds a secret.",
+      };
+    read.subject = label.subject;
+  }
+  if (label.tags !== undefined) {
+    const tags =
+      Array.isArray(label.tags) && label.tags.every((tag): tag is string => typeof tag === "string")
+        ? label.tags.map(redactScriptedWorkflowText)
+        : undefined;
+    if (
+      tags === undefined ||
+      tags.length > MAX_SCRIPTED_WORKFLOW_TAGS ||
+      !tags.every((tag) => scriptedWorkflowJsonBytes(tag) <= MAX_SCRIPTED_WORKFLOW_TAG_BYTES)
+    )
+      return refused("w.tags takes up to 8 tags of at most 64 bytes.");
+    read.tags = tags;
+  }
+  return { status: "read", label: read };
+}
+
+function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
+export function isSamePrincipal(
+  a: ScriptedWorkflowPrincipal,
+  b: ScriptedWorkflowPrincipal,
+): boolean {
+  if (a.kind !== b.kind) return false;
+  return (
+    a.kind === "local-user" ||
+    (b.kind === "remote-device" && String(a.deviceId) === String(b.deviceId))
+  );
+}
+
+/**
+ * An uncertain claim keeps its hold while its attempt is the step's latest and
+ * the run lives: its turn may still be running. Retry or Run again moves on,
+ * which is the person accepting that the earlier launch may have run.
+ */
+function holdsWhileUncertain(
+  run: ScriptedWorkflowFoldedRun,
+  claim: ScriptedWorkflowFoldedClaim,
+): boolean {
+  if (run.ended !== undefined || classifyScriptedWorkflowClaim(claim).kind !== "uncertain")
+    return false;
+  const latest = run.steps[claim.seq - 1]?.attempts.at(-1);
+  return latest?.attempt === claim.attempt;
+}
+
+/**
+ * `step-settled`, and for a failure of the plain form the `step-failed`
+ * pause in the same transaction; an uncertain launch pauses `unknown-outcome`.
+ */
+function settleDrafts(
+  step: ScriptedWorkflowFoldedStep,
+  attempt: number,
+  settled: SettleFields,
+): ScriptedWorkflowRunEventDraft[] {
+  const drafts: ScriptedWorkflowRunEventDraft[] = [
+    { name: "step-settled", payload: { seq: step.seq, attempt, ...settled } },
+  ];
+  if (settled.outcome === "unknown") {
+    drafts.push({
+      name: "paused",
+      payload: {
+        reason: "unknown-outcome",
+        seq: step.seq,
+        attempt,
+        message: "The step's launch may have run; its outcome is unknown.",
+      },
+    });
+  } else if (
+    (settled.outcome === "failed" || settled.outcome === "timed-out") &&
+    step.form === "call"
+  ) {
+    drafts.push({
+      name: "paused",
+      payload: {
+        reason: "step-failed",
+        seq: step.seq,
+        attempt,
+        message:
+          settled.reason ??
+          `Step "${step.name}" ${settled.outcome === "timed-out" ? "timed out" : "failed"}.`,
+      },
+    });
+  }
+  return drafts;
+}
+
+function remainingOf(deadline: string | undefined, from: string): number | undefined {
+  if (deadline === undefined) return undefined;
+  return Math.max(0, Date.parse(deadline) - Date.parse(from));
+}
+
+function allClaims(run: ScriptedWorkflowFoldedRun): ReadonlyArray<ScriptedWorkflowFoldedClaim> {
+  return run.steps.flatMap((step) => step.attempts.flatMap((attempt) => attempt.claims));
+}
+
+function findClaim(
+  run: ScriptedWorkflowFoldedRun,
+  ref: ScriptedWorkflowClaimRef,
+): ScriptedWorkflowFoldedClaim | undefined {
+  return run.steps[ref.seq - 1]?.attempts
+    .find((attempt) => attempt.attempt === ref.attempt)
+    ?.claims.find((claim) => claim.slot === ref.slot && claim.claim === ref.claim);
+}
+
+function readAgentRequest(request: unknown): ScriptedWorkflowAgentRequest | undefined {
+  try {
+    return decodeScriptedWorkflowAgentRequest(request);
+  } catch {
+    return undefined;
+  }
+}
+
+/** `w.agent`'s options as the script wrote them, normalized into the journaled request. */
+function normalizeAgentArgs(
+  args: unknown,
+):
+  | { readonly status: "read"; readonly request: ScriptedWorkflowAgentRequest }
+  | { readonly status: "refused"; readonly message: string } {
+  if (args === null || typeof args !== "object" || Array.isArray(args)) {
+    return { status: "refused", message: "w.agent needs an options object with a brief." };
+  }
+  const { timeout, corrections, ...rest } = args as Readonly<Record<string, unknown>>;
+  let timeoutMs = DEFAULT_AGENT_TIMEOUT_MS;
+  if (timeout !== undefined) {
+    const duration =
+      typeof timeout === "string" ? readScriptedWorkflowDuration(timeout) : undefined;
+    if (duration?.status !== "read")
+      return { status: "refused", message: "w.agent's timeout is not a duration." };
+    timeoutMs = duration.ms;
+  }
+  const hasOutput = rest["output"] !== undefined;
+  const request = {
+    ...rest,
+    corrections: hasOutput ? (corrections ?? DEFAULT_CORRECTIONS) : 0,
+    timeoutMs,
+  };
+  const decoded = readAgentRequest(request);
+  if (decoded === undefined)
+    return { status: "refused", message: "w.agent's options are not valid." };
+  return { status: "read", request: decoded };
+}
+
+function isRace(error: unknown): boolean {
+  return error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity;
+}
+
+function releasedKey(turn: ScriptedWorkflowReleasedTurn): string {
+  return turn.mode === "work"
+    ? `work:${turn.requestId}:${turn.turnId}`
+    : `code:${turn.operationId}`;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Waits for the work, or for `ms`, whichever comes first; the work goes on either way. */
+async function within(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work.then(
+        () => undefined,
+        () => undefined,
+      ),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}

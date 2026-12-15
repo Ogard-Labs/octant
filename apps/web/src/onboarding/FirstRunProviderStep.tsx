@@ -229,7 +229,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
     const FoldIcon = showAll ? ChevronUp : ChevronDown;
 
     return (
-      <div className="first-run__step">
+      <div className="first-run__step first-run__provider-step">
         <div className="first-run__intro">
           <p>
             {readiness.overall === "ready"
@@ -417,57 +417,55 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                         </>
                       )}
                     </p>
-                    {canManage && (signIn || expanded) ? (
+                    {signIn ? (
+                      <div className="first-run__connection first-run__sign-in">
+                        <AccountSignIn
+                          disabled={busy || waiting !== undefined}
+                          onWaitingChange={(active) => setWaiting(active ? id : undefined)}
+                          displayName={provider.displayName}
+                          instanceId={id}
+                          onBegin={(instanceId) => {
+                            holdRows();
+                            setFeedbackFor(id);
+                            return setup.onBeginProviderAuthentication(instanceId);
+                          }}
+                          onComplete={setup.onCompleteProviderAuthentication}
+                          onSignedIn={() => void setup.onProbe(id, { quiet: true })}
+                          {...(setup.onOpenExternalUrl === undefined
+                            ? {}
+                            : { onOpenExternalUrl: setup.onOpenExternalUrl })}
+                        />
+                      </div>
+                    ) : null}
+                    {canManage && expanded ? (
                       <div className="first-run__connection">
-                        {signIn ? (
-                          <AccountSignIn
-                            disabled={busy || waiting !== undefined}
-                            onWaitingChange={(active) => setWaiting(active ? id : undefined)}
-                            displayName={provider.displayName}
-                            instanceId={id}
-                            onBegin={(instanceId) => {
-                              holdRows();
+                        <OctantButton
+                          aria-label={`Check connection for ${provider.displayName}`}
+                          disabled={busy}
+                          onClick={() => {
+                            setFeedbackFor(id);
+                            void setup.onProbe(id);
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          {checking ? "Checking…" : "Check connection"}
+                        </OctantButton>
+                        {canUpdate ? (
+                          <OctantButton
+                            aria-label={`Update CLI for ${provider.displayName}`}
+                            disabled={busy}
+                            onClick={() => {
                               setFeedbackFor(id);
-                              return setup.onBeginProviderAuthentication(instanceId);
+                              void setup.onUpdateProviderCli?.(id);
                             }}
-                            onComplete={setup.onCompleteProviderAuthentication}
-                            onSignedIn={() => void setup.onProbe(id, { quiet: true })}
-                            {...(setup.onOpenExternalUrl === undefined
-                              ? {}
-                              : { onOpenExternalUrl: setup.onOpenExternalUrl })}
-                          />
-                        ) : null}
-                        {expanded ? (
-                          <>
-                            <OctantButton
-                              aria-label={`Check connection for ${provider.displayName}`}
-                              disabled={busy}
-                              onClick={() => {
-                                setFeedbackFor(id);
-                                void setup.onProbe(id);
-                              }}
-                              size="sm"
-                              type="button"
-                              variant="secondary"
-                            >
-                              {checking ? "Checking…" : "Check connection"}
-                            </OctantButton>
-                            {canUpdate ? (
-                              <OctantButton
-                                aria-label={`Update CLI for ${provider.displayName}`}
-                                disabled={busy}
-                                onClick={() => {
-                                  setFeedbackFor(id);
-                                  void setup.onUpdateProviderCli?.(id);
-                                }}
-                                size="sm"
-                                type="button"
-                                variant="secondary"
-                              >
-                                {updating ? "Updating…" : "Update CLI"}
-                              </OctantButton>
-                            ) : null}
-                          </>
+                            size="sm"
+                            type="button"
+                            variant="secondary"
+                          >
+                            {updating ? "Updating…" : "Update CLI"}
+                          </OctantButton>
                         ) : null}
                       </div>
                     ) : null}

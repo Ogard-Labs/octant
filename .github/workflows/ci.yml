@@ -105,15 +105,83 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap socat
+      # The workflow worker runs only on Electron's Node, so its confinement
+      # and protocol tests need the pinned binary.
+      - name: Read the pinned Electron version
+        id: electron
+        run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - name: Install pinned Electron for the workflow worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
+        run: bun scripts/ensure-ci-electron.ts
       - name: Native process ownership and policy effects
         env:
           OCTANT_REQUIRE_LINUX_ISOLATION: "1"
+          OCTANT_REQUIRE_WORKFLOW_WORKER: "1"
         run: >-
           bun run --cwd apps/server test --
           src/process/macosSandboxScopeProcess.test.ts src/process/macosSandboxSupervisorProcess.test.ts
           src/process/sandboxLaunchPolicyProcess.test.ts src/process/claudeApprovalProcess.test.ts
           src/projectHooks/projectHookRunner.process.test.ts
           src/environment/personalCodeMoves.integration.test.ts
+          src/scriptedWorkflows/scriptedWorkflowWorker.process.test.ts
+          src/scriptedWorkflows/scriptedWorkflowIpc.test.ts
+
+  # How many steps a workflow run may hold follows from this benchmark: the
+  # last activation of a run that replays after every step must finish within
+  # two seconds. It records numbers rather than guarding a merge, so `checks`
+  # does not need it, and its own limit keeps it out of the native job's ten
+  # minutes.
+  scripted-workflow-replay:
+    name: Scripted workflow replay benchmark (Linux)
+    needs: scope
+    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+      - name: Read the pinned Electron version
+        id: electron
+        run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - name: Install pinned Electron for the workflow worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
+        run: bun scripts/ensure-ci-electron.ts
+      - name: Replay benchmark
+        env:
+          OCTANT_REQUIRE_LINUX_ISOLATION: "1"
+          OCTANT_REQUIRE_WORKFLOW_WORKER: "1"
+          OCTANT_BENCHMARK_OUT: ${{ runner.temp }}/scripted-workflow-replay.json
+        run: >-
+          bun run --cwd apps/server test:evidence --
+          src/scriptedWorkflows/scriptedWorkflowReplay.benchmark.test.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scripted-workflow-replay
+          path: ${{ runner.temp }}/scripted-workflow-replay.json
+          if-no-files-found: ignore
 
   # One machine ran every step below in a row and took about 28 minutes, 25 of
   # them in the web and server suites. The jobs now run side by side, and the
@@ -206,7 +274,12 @@ jobs:
           if (Test-Path -LiteralPath $octantVerification) { throw 'Verification dependency folder already exists' }
           if (Test-Path -LiteralPath node_modules) { throw 'Checkout dependency folder already exists' }
           [void](New-Item -ItemType Directory -Path $octantVerification)
-          npm install --prefix $octantVerification --no-save --package-lock=false --ignore-scripts --no-audit --no-fund "electron@$octantElectronVersion" "vitest@$octantVitestVersion"
+          # Only the two pins are exact; their own dependencies resolve fresh.
+          # On 2026-12-15 vite 8.4.4 was published at 11:32:38Z and this install
+          # asked for it at 11:35, before the registry served its tarball (404).
+          # Nothing published in the last hour is chosen; a pin that new waits.
+          $octantResolvedBefore = [DateTime]::UtcNow.AddHours(-1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+          npm install --prefix $octantVerification --no-save --package-lock=false --ignore-scripts --no-audit --no-fund "--before=$octantResolvedBefore" "electron@$octantElectronVersion" "vitest@$octantVitestVersion"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [void](New-Item -ItemType Junction -Path (Join-Path $pwd 'node_modules') -Target (Join-Path $octantVerification 'node_modules'))
       - name: Prove actual Windows held-child cancellation and recovery boundaries

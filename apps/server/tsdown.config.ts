@@ -89,4 +89,14 @@ export default defineConfig([
     deps: { alwaysBundle: [MEDIATION_STANDALONE_RUNTIME_PATTERN], onlyBundle: false },
     entry: { linuxMediationSupervisor: "src/process/linuxMediationSupervisor.ts" },
   },
+  // The workflow worker is copied alone into each activation's scratch
+  // folder and run from there, so it is one complete file as well.
+  {
+    ...runtime,
+    clean: false,
+    deps: { alwaysBundle: [MEDIATION_STANDALONE_RUNTIME_PATTERN], onlyBundle: false },
+    entry: {
+      scriptedWorkflowWorker: "src/scriptedWorkflows/worker/scriptedWorkflowWorkerMain.ts",
+    },
+  },
 ]);

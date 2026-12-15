@@ -151,6 +151,7 @@ import {
   type UsageResumeRecord,
   type UsageResumeThreadState,
   type WindowId,
+  type ToolExtensionId,
 } from "@octant/contracts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import {
@@ -221,6 +222,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
@@ -876,6 +878,7 @@ export interface ChatServiceOptions {
   readonly spendCeiling?: {
     readonly admit: import("../spendCeilingService").SpendCeilingService["admit"];
     readonly settle: import("../spendCeilingService").SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: import("../context/backgroundSummarySpend").RecordBackgroundSummaryUsage;
   };
   /** The notes connector apps left for the model, sent with each turn. */
   readonly connectorAppNotes?: ChatTurnRunnerOptions["connectorAppNotes"];
@@ -942,6 +945,12 @@ export interface ChatServiceOptions {
     readonly coordinationDepth?: number;
   }) => AppManagedToolSet | undefined;
   readonly resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
+  /**
+   * The connectors the person marked to be offered in every new thread. A new
+   * thread or a branch keeps the list it was created with, so a later change
+   * to the marks never alters a running thread's tools.
+   */
+  readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /**
    * Runs Verify tools for a direct-endpoint model nobody has verified yet,
    * where a turn starts. Never rejects: a model it could not verify takes the
@@ -1174,6 +1183,11 @@ export type ChatExtensionSelectionContextResolver = (input: {
   readonly thread: ChatThread;
   readonly selections: ReadonlyArray<ExtensionSelection>;
   readonly windowId?: WindowId;
+  /**
+   * Leave out the connectors the thread was created with: the turn's model
+   * cannot carry Octant's tools, so they are skipped rather than failing it.
+   */
+  readonly skipOffered?: true;
 }) => Promise<{
   readonly selections: ReadonlyArray<ExtensionSelection>;
   readonly entries: ReadonlyArray<ResolvedChatExtensionContextEntry>;
@@ -1450,6 +1464,7 @@ export class ChatService {
   readonly #describeImages?: ChatServiceOptions["describeImages"];
   readonly #nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly #resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
+  readonly #newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   readonly #verifyModelToolsOnFirstUse: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly #resolveComputerUseTools?: ChatServiceOptions["resolveComputerUseTools"];
   readonly #resolveHostRunTools?: ChatServiceOptions["resolveHostRunTools"];
@@ -1552,6 +1567,8 @@ export class ChatService {
     if (options.resolveExtensionSelectionContext !== undefined) {
       this.#resolveExtensionSelectionContext = options.resolveExtensionSelectionContext;
     }
+    if (options.newThreadOfferIds !== undefined)
+      this.#newThreadOfferIds = options.newThreadOfferIds;
     this.#verifyModelToolsOnFirstUse = options.verifyModelToolsOnFirstUse;
     if (options.resolveComputerUseTools !== undefined)
       this.#resolveComputerUseTools = options.resolveComputerUseTools;
@@ -3015,6 +3032,7 @@ export class ChatService {
       researchEnabled: settings.defaultResearchEnabled,
       researchRouting: settings.defaultResearchRouting,
       personalityInstructions: settings.defaultPersonalityInstructions,
+      offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
       createdAt: timestamp,
     });
     await this.#scratchStore.acquire(thread.id);
@@ -3414,6 +3432,7 @@ export class ChatService {
         snooze: {
           until: command.until,
           at: timestamp,
+          ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, current.id)),
           // An answer running now is what "something happened" means later:
           // its end wakes the thread early.
           ...(executing ? { duringTurn: true } : {}),
@@ -3721,7 +3740,9 @@ export class ChatService {
       // Resolve them before route gathering because a provider probe can touch
       // a CLI, credentials, or network.  Preparation reuses these approved
       // facts after route resolution rather than resolving them twice.
-      // With no selections there is nothing to check.
+      // With no selections there is nothing to check. The connectors a
+      // thread was created with are left to preparation, which knows whether
+      // the turn's model can carry their tools.
       const resolvedExtensions =
         command.extensionSelections === undefined || command.extensionSelections.length === 0
           ? undefined
@@ -3730,6 +3751,7 @@ export class ChatService {
               command.extensionSelections,
               "send",
               executionContext?.windowId,
+              "skipped",
             );
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
@@ -4689,6 +4711,9 @@ export class ChatService {
         omittedAttachmentCount,
         branchedAt: timestamp,
       },
+      // A branch starts a provider session of its own, so it takes the marks
+      // as they stand now, as any new thread does.
+      offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
       createdAt: timestamp,
     });
     const settled = decodeChatThread({
@@ -5506,7 +5531,12 @@ export class ChatService {
     // lifts it when it dispatches and nothing else may touch it.
     const updatedThread = {
       ...withoutThreadRest(thread),
-      snooze: { until: resetsAt, at: timestamp, origin: "usage-limit" as const },
+      snooze: {
+        until: resetsAt,
+        at: timestamp,
+        ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, thread.id)),
+        origin: "usage-limit" as const,
+      },
       version: (command.expectedVersion + 1) as AggregateVersion,
       updatedAt: timestamp,
     };
@@ -5642,6 +5672,7 @@ export class ChatService {
           turn.extensionSelections,
           "resume",
           executionContext?.windowId,
+          "skipped",
         );
       }
       const timestamp = decodeTimestamp(this.#clock());
@@ -6419,14 +6450,21 @@ export class ChatService {
       computerTools === undefined && searchTools === undefined
         ? hostAppTools
         : combineAppManagedToolSets(searchTools, hostAppTools, computerTools);
+    // A model that cannot carry Octant's tools skips the connectors the
+    // thread was created with, as Work and Code do, so a mark never makes a
+    // Chat turn fail; a connector named with @ is still checked and refused.
+    const offers =
+      toolsSupported && (thread.offeredExtensionIds?.length ?? 0) > 0 ? "included" : "skipped";
     const resolvedExtensions =
-      preResolvedExtensions ??
-      (await this.#resolveExtensionContext(
-        thread,
-        extensionSelections,
-        extensionPhase,
-        executionContext?.windowId,
-      ));
+      preResolvedExtensions !== undefined && offers === "skipped"
+        ? preResolvedExtensions
+        : await this.#resolveExtensionContext(
+            thread,
+            extensionSelections,
+            extensionPhase,
+            executionContext?.windowId,
+            offers,
+          );
     let tools = this.#mergeToolSets(
       appManagedTools,
       resolvedExtensions.toolSet,
@@ -6554,6 +6592,18 @@ export class ChatService {
             "The saved session has different tools. Choose Continue with updated tools to start a fresh session with the conversation handed over as text. Your draft and saved conversation are preserved.",
         });
       }
+      // A summary a rule prepared in the background after an earlier turn is
+      // committed now, before the session decision reads it, when the part it
+      // summarized is unchanged; otherwise it is discarded. One still being
+      // written is left alone: this message never waits for it.
+      this.#contextHarness.usePreparedCompaction(
+        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: String(thread.id) }),
+        {
+          conversation: () => this.sessionCompactionConversation(thread.id),
+          providerInstanceId: thread.providerInstanceId,
+          modelId: thread.modelId,
+        },
+      );
       const sessionDecision = decideConversationSession({
         recipient: {
           providerInstanceId: String(thread.providerInstanceId),
@@ -7397,6 +7447,7 @@ export class ChatService {
     selections: ReadonlyArray<ExtensionSelection> | undefined,
     phase: "send" | "replay" | "resume" | "provider-handoff",
     windowId?: WindowId,
+    offers: "included" | "skipped" = "included",
   ): Promise<{
     readonly selections: ReadonlyArray<ExtensionSelection>;
     readonly entries: ReadonlyArray<ResolvedChatExtensionContextEntry>;
@@ -7414,14 +7465,19 @@ export class ChatService {
         message: "Selected extension context is unavailable.",
       });
     }
+    // The connectors the thread was created with are resolved from the thread
+    // itself on every phase, so a retry or resume offers what the send did.
+    const hasOffers = (thread.offeredExtensionIds?.length ?? 0) > 0;
+    const offered = offers === "included" && hasOffers;
     const resolved =
-      other.length === 0 || this.#resolveExtensionSelectionContext === undefined
+      (other.length === 0 && !offered) || this.#resolveExtensionSelectionContext === undefined
         ? { selections: other, entries: [] }
         : await this.#resolveExtensionSelectionContext({
             phase,
             thread,
             selections: other,
             ...(windowId === undefined ? {} : { windowId }),
+            ...(hasOffers && !offered ? { skipOffered: true as const } : {}),
           });
     const externalTools = "toolSet" in resolved ? resolved.toolSet : undefined;
     return {
@@ -8847,11 +8903,13 @@ export class ChatService {
 
     try {
       if (input.prepared.extensionSelections.length > 0) {
+        // Revalidates the turn's own selections; a mark is skipped, never refused.
         await this.#resolveExtensionContext(
           input.thread,
           input.prepared.extensionSelections,
           input.mode === "resume" ? "resume" : "provider-handoff",
           input.windowId,
+          "skipped",
         );
       }
       const providerInstanceId = decodeProviderInstanceId(input.thread.providerInstanceId);

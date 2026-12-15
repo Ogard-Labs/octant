@@ -32,6 +32,7 @@ import {
   decodeCodeWorktreeSourcePreview,
   decodeProjectId,
   decodeUtcTimestamp,
+  type UtcTimestamp,
   decodeWindowId,
   type AgentProfile,
   type AgentProfileScope,
@@ -2346,6 +2347,27 @@ describe("CodeService commands", () => {
       fixture.service.execute(ids.window, { kind: "create-code-thread", thread: spoofed }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("starts a Code thread with the connectors marked for every new thread, never the ones its command carries", async () => {
+    const marked = "30000000-0000-4000-8000-000000000009";
+    const fixture = serviceFixture({ threads: [], newThreadOfferIds: () => [marked as never] });
+    const carried = thread({
+      offeredExtensionIds: ["30000000-0000-4000-8000-000000000008"],
+    } as never);
+    await expect(
+      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: carried }),
+    ).resolves.toMatchObject({
+      kind: "thread-created",
+      thread: { offeredExtensionIds: [marked] },
+    });
+    const unmarked = serviceFixture({ threads: [] });
+    const created = await unmarked.service.execute(ids.window, {
+      kind: "create-code-thread",
+      thread: carried,
+    });
+    expect(created).toMatchObject({ kind: "thread-created" });
+    expect(created).not.toHaveProperty("thread.offeredExtensionIds");
   });
 
   it("refuses a new thread's per-run Full access flag under Strict and starts it outside Strict", async () => {
@@ -8108,6 +8130,7 @@ function serviceFixture(
     readonly readCodeFileReferencesByContentId?: CodePersistencePort["readCodeFileReferencesByContentId"];
     readonly threadStrict?: CodeServiceOptions["threadStrict"];
     readonly resolveThreadExtraFolders?: CodeServiceOptions["resolveThreadExtraFolders"];
+    readonly newThreadOfferIds?: CodeServiceOptions["newThreadOfferIds"];
   } = {},
 ) {
   const threads = options.threads ?? [thread()];
@@ -8173,6 +8196,7 @@ function serviceFixture(
     readCodeThreadActivity: vi.fn(
       () => options.activity ?? ([] as ReturnType<CodePersistencePort["readCodeThreadActivity"]>),
     ),
+    readCodeThreadActivityTime: vi.fn((_id: CodeThreadId): UtcTimestamp | undefined => undefined),
     readCodeRuntimeWorks: vi.fn(
       (_threadId: CodeThreadId) => [] as ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>,
     ),
@@ -8241,6 +8265,9 @@ function serviceFixture(
   });
   const service = new CodeService({
     ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.newThreadOfferIds === undefined
+      ? {}
+      : { newThreadOfferIds: options.newThreadOfferIds }),
     ...(options.resolveThreadExtraFolders === undefined
       ? {}
       : { resolveThreadExtraFolders: options.resolveThreadExtraFolders }),
@@ -8992,6 +9019,8 @@ describe("completing and snoozing a Code thread", () => {
     });
 
     const idle = serviceFixture();
+    const lastActivityAt = decodeUtcTimestamp("2026-07-20T22:30:00.000Z");
+    idle.persistence.readCodeThreadActivityTime.mockReturnValue(lastActivityAt);
     await expect(
       idle.service.execute(ids.window, {
         kind: "snooze-code-thread",
@@ -9008,6 +9037,8 @@ describe("completing and snoozing a Code thread", () => {
       }
     ).events[0]?.payload.thread.snooze;
     expect(recorded).not.toHaveProperty("duringTurn");
+    expect(recorded).toHaveProperty("lastActivityAt", lastActivityAt);
+    expect(idle.persistence.readCodeThreadActivityTime).toHaveBeenCalledWith(ids.thread);
   });
 
   it("refuses to snooze a thread that waits on the person or past a wake time already gone", async () => {

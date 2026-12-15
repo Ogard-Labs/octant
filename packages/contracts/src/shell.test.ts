@@ -139,6 +139,11 @@ const settings = {
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
   toolingCommandConfirmMinutes: 10,
+  workflowsEnabled: false,
+  workflowRunsActiveLimit: 8,
+  workflowStepsPerRunLimit: 200,
+  workflowAgentTurnsPerRunLimit: 25,
+  workflowScriptSeconds: 30,
   agentRoutinesStartActiveAtFullAccess: true,
   agentInThreadRoutinesWaitForCard: false,
   navigatorAssistant: {},
@@ -248,6 +253,45 @@ describe("default folder paths", () => {
 });
 
 describe("shell bootstrap contracts", () => {
+  it("reads an older settings record's cache rule as the choice it meant", () => {
+    // Written before the three-way choice existed: only the switch is there,
+    // and it decodes unchanged so `resolveClaudeQuietCompaction` can read it.
+    const older = decodeShellSettings({ ...settings, claudeCacheCompaction: true });
+    expect(older.claudeCacheCompaction).toBe(true);
+    expect(older.claudeQuietCompaction).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, claudeQuietCompaction: "when-you-return" })
+        .claudeQuietCompaction,
+    ).toBe("when-you-return");
+    expect(() => decodeShellSettings({ ...settings, claudeQuietCompaction: "always" })).toThrow();
+  });
+
+  it("reads a settings record with no account choices as every account using the default", () => {
+    const older = decodeShellSettings(settings);
+    expect(older.accountCompaction).toBeUndefined();
+    expect(older).toEqual(decodeShellSettings({ ...settings }));
+    const account = "11111111-1111-4111-8111-111111111111";
+    // An account's own choice keeps `null` (never) apart from no choice at all.
+    const chosen = decodeShellSettings({
+      ...settings,
+      accountCompaction: {
+        [account]: { autoCompactIdleMinutes: null, backgroundCompaction: true },
+      },
+    });
+    expect(chosen.accountCompaction).toEqual({
+      [account]: { autoCompactIdleMinutes: null, backgroundCompaction: true },
+    });
+    expect(() =>
+      decodeShellSettings({
+        ...settings,
+        accountCompaction: { [account]: { autoCompactRuntimeWindowPercent: 10 } },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeShellSettings({ ...settings, accountCompaction: { "not-an-account": {} } }),
+    ).toThrow();
+  });
+
   it("defaults the picker's property reads to 32 and depth to 8 and refuses values outside their range", () => {
     const { pickComponentPropertyReads: _reads, pickComponentDepth: _depth, ...saved } = settings;
     expect(decodeShellSettings(saved)).toMatchObject({
@@ -660,6 +704,27 @@ describe("shell bootstrap contracts", () => {
     expect(
       decodeShellSettings({ ...settings, automaticUpdateChecks: true }).automaticUpdateChecks,
     ).toBe(true);
+  });
+
+  it("an older settings document decodes with workflows off and default limits", () => {
+    const {
+      workflowsEnabled: _switch,
+      workflowRunsActiveLimit: _runs,
+      workflowStepsPerRunLimit: _steps,
+      workflowAgentTurnsPerRunLimit: _turns,
+      workflowScriptSeconds: _seconds,
+      ...older
+    } = settings;
+    const decoded = decodeShellSettings(older);
+    expect(decoded).toMatchObject({
+      workflowsEnabled: false,
+      workflowRunsActiveLimit: 8,
+      workflowStepsPerRunLimit: 200,
+      workflowAgentTurnsPerRunLimit: 25,
+      workflowScriptSeconds: 30,
+    });
+    expect(() => decodeShellSettings({ ...settings, workflowStepsPerRunLimit: 1_001 })).toThrow();
+    expect(() => decodeShellSettings({ ...settings, workflowScriptSeconds: 0 })).toThrow();
   });
 
   it("decodes a store that never recorded the quit-shortcut choice to needing a second press", () => {

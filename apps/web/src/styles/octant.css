@@ -5427,6 +5427,15 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
       backdrop-filter: blur(9px) saturate(140%);
     }
 
+    /* Defocus the moving start artwork behind the writing line. Keep
+       the lighter glass for a thread that scrolls under its composer. */
+    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      .thread-composer__surface:has(> .composer-top-context) {
+      background-color: color-mix(in srgb, var(--oct-composer-tint) 64%, transparent);
+      -webkit-backdrop-filter: blur(18px) saturate(110%);
+      backdrop-filter: blur(18px) saturate(110%);
+    }
+
     /* Keep the picture visible behind the writing area. A denser lower
        edge protects the smaller controls over bright or busy artwork. */
     .shell--app-backdrop .thread-composer__surface {

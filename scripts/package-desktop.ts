@@ -303,6 +303,7 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   "apps/server/dist/canvasExportWorker.mjs",
   "apps/server/dist/cloudMachineWorker.mjs",
   "apps/server/dist/mediaToolWorker.mjs",
+  "apps/server/dist/scriptedWorkflowWorker.mjs",
   "apps/server/dist/dbMaintenance.mjs",
   "apps/web/dist/index.html",
   "apps/web/dist/canvas-preview/canvas-preview.html",
@@ -1374,6 +1375,13 @@ export async function stageDesktopRuntime(
 /** Desktop dependencies the system passkey ceremony loads at run time. */
 export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn", "tldts"] as const;
 
+// The check loads native modules that were rebuilt moments earlier, and macOS
+// holds the first load of newly written native code before any of it runs. On a
+// loaded Mac mini on 2026-12-15, a fresh copy of the computer-use driver took
+// 12 s and 69 s to answer for the first time, and a packaging run failed at this
+// check, then limited to 10 s, right after the native rebuild.
+const RUNTIME_IMPORT_TIMEOUT_MS = 120_000;
+
 export async function validatePackagedRuntimeImports(
   stageRoot: string,
   imports: ReadonlyArray<string> = PACKAGED_RUNTIME_IMPORTS,
@@ -1419,11 +1427,18 @@ export async function validatePackagedRuntimeImports(
                   : { SystemRoot: process.env.SystemRoot }),
               }
             : { PATH: "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/exec-daemon" },
-        timeout: 10_000,
+        timeout: RUNTIME_IMPORT_TIMEOUT_MS,
       },
       (error) => {
         if (error === null) resolvePromise();
-        else reject(new Error("Packaged server runtime imports did not resolve under Node."));
+        else
+          reject(
+            new Error(
+              error.killed
+                ? `Packaged server runtime imports did not resolve under Node within ${RUNTIME_IMPORT_TIMEOUT_MS / 1000} s.`
+                : "Packaged server runtime imports did not resolve under Node.",
+            ),
+          );
       },
     );
   });

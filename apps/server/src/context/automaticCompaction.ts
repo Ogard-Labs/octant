@@ -15,6 +15,8 @@ export interface AutomaticCompactionSighting {
   readonly tokensBefore?: KnownTokenMeasurement;
   /** The window after it, when the runtime said. */
   readonly tokensAfter?: number;
+  /** Written beside the turn's steps and swapped in, so nothing waited for it. */
+  readonly background?: true;
 }
 
 /**
@@ -63,6 +65,7 @@ export class TurnCompactions {
       position: this.#position,
       ...(tokensBefore === undefined ? {} : { tokensBefore }),
       ...(event.tokensAfter === undefined ? {} : { tokensAfter: event.tokensAfter }),
+      ...(event.background === true ? { background: true } : {}),
     };
   }
 

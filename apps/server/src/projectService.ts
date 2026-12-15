@@ -20,6 +20,7 @@ import {
   type ActiveMemoryEntry,
   type AgentAuthoredMemoryProvenance,
   type BoundProject,
+  type CodeProject,
   type ConnectedGitHubRepository,
   type DesktopCredentialRef,
   type DesktopRecipe,
@@ -924,6 +925,17 @@ export class ProjectService implements ProjectServiceApi {
             projectType: type,
             now: this.#now(),
           });
+          const skipIfAdded =
+            command.kind === "create-code-project" && command.skipIfAlreadyAProject === true;
+          const alreadyAdded = skipIfAdded
+            ? this.#activeCodeProjectAt(binding.canonicalRoot)
+            : undefined;
+          if (alreadyAdded !== undefined) {
+            return decodeProjectCommandResult({
+              kind: "code-project-already-added",
+              project: alreadyAdded,
+            });
+          }
           if (
             type === "code" &&
             command.kind === "create-code-project" &&
@@ -934,6 +946,19 @@ export class ProjectService implements ProjectServiceApi {
               throw new ProjectServiceError({
                 category: "unavailable",
                 message: initialized.message,
+              });
+            }
+            // Another create may have saved a Project on this folder while Git
+            // was set up: two picked folders can be one folder through a
+            // symlink. Nothing awaits between here and the journal append, so
+            // this second look decides.
+            const addedMeanwhile = skipIfAdded
+              ? this.#activeCodeProjectAt(binding.canonicalRoot)
+              : undefined;
+            if (addedMeanwhile !== undefined) {
+              return decodeProjectCommandResult({
+                kind: "code-project-already-added",
+                project: addedMeanwhile,
               });
             }
           }
@@ -1559,6 +1584,15 @@ export class ProjectService implements ProjectServiceApi {
         ),
       ],
     });
+  }
+
+  #activeCodeProjectAt(canonicalRoot: string): CodeProject | undefined {
+    return this.#persistence
+      .readProjects({ type: "code", lifecycle: "active" })
+      .find(
+        (candidate): candidate is CodeProject =>
+          candidate.type === "code" && candidate.binding.canonicalRoot === canonicalRoot,
+      );
   }
 
   #pendingEvent(eventName: string, payload: unknown, eventActor?: EventActor) {

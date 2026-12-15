@@ -210,7 +210,11 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       ) : null}
       {activeOpen === "agents" ? (
         props.reachable.has("agent-access") ? (
-          <RemoteAgentAccess client={props.agentGrants} projectClient={props.projectClient} />
+          <RemoteAgentAccess
+            client={props.agentGrants}
+            origin={props.origin}
+            projectClient={props.projectClient}
+          />
         ) : (
           <RemoteAgentRevoke
             client={props.agentGrants}
@@ -394,6 +398,7 @@ function RemoteProviderSettings(props: {
  */
 function RemoteAgentAccess(props: {
   readonly client: AgentGrantClient;
+  readonly origin: string;
   readonly projectClient: Pick<ProjectClient, "bootstrap">;
 }) {
   const { client } = props;
@@ -416,6 +421,7 @@ function RemoteAgentAccess(props: {
     <AgentAccessSettingsSection
       administration={administration}
       client={client}
+      endpoints={{ pairedOrigin: props.origin }}
       projectNames={projectNames}
     />
   );

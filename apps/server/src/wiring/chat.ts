@@ -215,6 +215,8 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "reviewedModelManifest"
     | "skillDiscoveryService"
     | "verifyModelToolsOnFirstUse"
+    | "newThreadOfferIds"
+    | "connectorOff"
   > &
   Pick<CodeRuntimeWiring, "codeService" | "routeCodeService"> &
   Pick<CanvasWiring, "canvasAgentToolPort"> &
@@ -520,6 +522,7 @@ export function wireChat(deps: ChatDependencies) {
     const chatService = new ChatService({
       runtimeScratch: deps.threadRuntimeScratch,
       connectorHistory: deps.connectorHistory,
+      newThreadOfferIds: deps.newThreadOfferIds,
       connectorAppNotes: (threadId) =>
         connectorAppNotesContext(
           persistence.connection,
@@ -997,8 +1000,8 @@ export function wireChat(deps: ChatDependencies) {
         snapshot: () => extensionApiService.snapshot(),
         resolveEffectiveState: (snapshot, query) =>
           extensionActivationService.resolve(snapshot, query),
-        reconcileEffectiveState: async (effective) => {
-          await agentPluginMcpSessionManager.reconcile(effective);
+        reconcileEffectiveState: async (effective, placed) => {
+          await agentPluginMcpSessionManager.reconcile(effective, placed);
           return agentPluginMcpSessionManager.projectEffectiveState(effective);
         },
         providerFamily: (thread) => {
@@ -1012,6 +1015,7 @@ export function wireChat(deps: ChatDependencies) {
         }),
         toolExecution:
           options.extensionToolExecution ?? agentPluginMcpSessionManager.createToolExecutionPort(),
+        connectorOff: deps.connectorOff,
       }),
     });
     const projectMentionLabel = (projectId: string) =>

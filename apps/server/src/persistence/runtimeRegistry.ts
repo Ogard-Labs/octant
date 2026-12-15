@@ -121,6 +121,22 @@ import {
   CodePullRequestLinkDisplayUpdated,
   CODE_PULL_REQUEST_LINK_MERGED_INTO,
   CodePullRequestLinkMergedInto,
+  CODE_PULL_REQUEST_LINK_CREATED_V2,
+  CodePullRequestLinkCreatedV2,
+  CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2,
+  CodePullRequestLinkDisplayUpdatedV2,
+  CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2,
+  CodeProjectPullRequestMergeRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED_V2,
+  CodeProjectPullRequestActionRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED_V2,
+  CodeProjectPullRequestStackRebaseRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2,
+  CodeProjectPullRequestMergeWhenReadyRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2,
+  CodeProjectPullRequestAutoFixRecordedV2,
+  CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2,
+  CodeProjectPullRequestWatchRecordedV2,
   WorkProjectStatusFileChanged,
   ProjectAgentMemoryWritesChanged,
   ProjectCrossProjectThreadReadsChanged,
@@ -274,6 +290,8 @@ import {
   ExtensionToolGrantRevoked,
   EXTENSION_PROJECT_PIN_EVENT_NAMES,
   ExtensionProjectPinChanged,
+  EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES,
+  ExtensionNewThreadOfferChanged,
   BUNDLED_PLUGIN_SWITCH_EVENT_NAMES,
   BundledPluginSwitched,
   ProductFeedbackCaptured,
@@ -543,6 +561,7 @@ import { ThemeProjection } from "./themeProjection";
 import { ExtensionProjection, EXTENSION_LIFECYCLE_EVENT } from "./extensionProjection";
 import { ExtensionToolGrantProjection } from "./extensionToolGrantProjection";
 import { ExtensionProjectPinProjection } from "./extensionProjectPinProjection";
+import { ExtensionNewThreadOfferProjection } from "./extensionNewThreadOfferProjection";
 import { BundledPluginSwitchProjection } from "./bundledPluginSwitchProjection";
 import { ThreadNativeSetupProjection } from "./threadNativeSetupProjection";
 import {
@@ -570,6 +589,8 @@ import {
   AgentGrantRevokedV1,
   AgentKeyEnrolledV1,
   AgentKeyRemovedV1,
+  AgentOAuthConnectedV1,
+  AgentOAuthDisconnectedV1,
   AgentThreadStartedV1,
   AgentTurnSentV1,
 } from "@octant/contracts/agent-access";
@@ -662,6 +683,8 @@ import {
 import { ImageJobProjection } from "../image/imageJobProjection";
 import { VideoJobProjection } from "../video/videoJobProjection";
 import { registerBenchmarkEvents } from "../benchmarks/benchmarkEventStore";
+import { registerScriptedWorkflowEvents } from "../scriptedWorkflows/scriptedWorkflowEventStore";
+import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { registerPullRequestReviewEvents } from "../pullRequestReviewers/pullRequestReviewService";
 import { registerPullRequestGuideEvents } from "../pullRequestGuides/pullRequestGuideService";
 import { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
@@ -690,6 +713,7 @@ export interface Phase1RuntimeRegistries {
   readonly githubCloneProjection: GithubCloneProjection;
   readonly imageJobProjection: ImageJobProjection;
   readonly videoJobProjection: VideoJobProjection;
+  readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
   readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
@@ -764,6 +788,32 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED, 1, CodePullRequestLinkForgeIdsBackfilled)
     .register(CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED, 1, CodePullRequestLinkDisplayUpdated)
     .register(CODE_PULL_REQUEST_LINK_MERGED_INTO, 1, CodePullRequestLinkMergedInto)
+    // The `@2` identity events, for a repository `@1` cannot hold (such as a
+    // nested GitLab path). Readers branch on the name; both stay registered.
+    .register(CODE_PULL_REQUEST_LINK_CREATED_V2, 1, CodePullRequestLinkCreatedV2)
+    .register(CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2, 1, CodePullRequestLinkDisplayUpdatedV2)
+    .register(CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2, 1, CodeProjectPullRequestMergeRecordedV2)
+    .register(
+      CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED_V2,
+      1,
+      CodeProjectPullRequestActionRecordedV2,
+    )
+    .register(
+      CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED_V2,
+      1,
+      CodeProjectPullRequestStackRebaseRecordedV2,
+    )
+    .register(
+      CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2,
+      1,
+      CodeProjectPullRequestMergeWhenReadyRecordedV2,
+    )
+    .register(
+      CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2,
+      1,
+      CodeProjectPullRequestAutoFixRecordedV2,
+    )
+    .register(CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2, 1, CodeProjectPullRequestWatchRecordedV2)
     .register("project.provider-policy-changed@1", 1, ProjectProviderPolicyChanged)
     .register("project.native-providers-changed@1", 1, ProjectNativeProvidersChanged)
     .register("project.hooks-changed@1", 1, ProjectHooksChanged)
@@ -1079,6 +1129,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded, 1, ExtensionToolGrantRecorded)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.revoked, 1, ExtensionToolGrantRevoked)
     .register(EXTENSION_PROJECT_PIN_EVENT_NAMES.changed, 1, ExtensionProjectPinChanged)
+    .register(EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES.changed, 1, ExtensionNewThreadOfferChanged)
     .register(BUNDLED_PLUGIN_SWITCH_EVENT_NAMES.switched, 1, BundledPluginSwitched)
     .register(THREAD_NATIVE_SETUP_EVENT_NAMES.changed, 1, ThreadNativeSetupChanged)
     .register(REMOTE_ACCESS_EVENT_NAMES.hostIdentityInitialized, 1, HostIdentityInitializedV1)
@@ -1153,6 +1204,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(AGENT_ACCESS_EVENT_NAMES.grantRevoked, 1, AgentGrantRevokedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.threadStarted, 1, AgentThreadStartedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.turnSent, 1, AgentTurnSentV1)
+    .register(AGENT_ACCESS_EVENT_NAMES.oauthConnected, 1, AgentOAuthConnectedV1)
+    .register(AGENT_ACCESS_EVENT_NAMES.oauthDisconnected, 1, AgentOAuthDisconnectedV1)
     .register(REMOTE_SERVER_GRANT_OPENED, 1, RemoteServerGrantOpenedPayload)
     .register(REMOTE_SERVER_GRANT_CLOSED, 1, RemoteServerGrantClosedPayload)
     .register(REMOTE_PORT_FORWARD_OPENED, 1, RemotePortForwardOpenedPayload)
@@ -1251,6 +1304,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerReplicaStoreSettingsEvents(events);
   registerDesktopLeaseEvents(events);
   registerBenchmarkEvents(events);
+  registerScriptedWorkflowEvents(events);
   registerPullRequestReviewEvents(events);
   registerPullRequestGuideEvents(events);
   registerThreadFolderEvents(events);
@@ -1263,6 +1317,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   const githubCloneProjection = new GithubCloneProjection();
   const imageJobProjection = new ImageJobProjection();
   const videoJobProjection = new VideoJobProjection();
+  const scriptedWorkflowProjection = new ScriptedWorkflowProjection();
   const benchmarkProjection = new BenchmarkProjection();
   const desktopLeaseProjection = new DesktopLeaseProjection();
   const replicaMembershipProjection = new ReplicaMembershipProjection();
@@ -1277,6 +1332,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     githubCloneProjection,
     imageJobProjection,
     videoJobProjection,
+    scriptedWorkflowProjection,
     benchmarkProjection,
     desktopLeaseProjection,
     replicaMembershipProjection,
@@ -1300,6 +1356,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(githubCloneProjection)
       .register(imageJobProjection)
       .register(videoJobProjection)
+      .register(scriptedWorkflowProjection)
       .register(benchmarkProjection)
       .register(desktopLeaseProjection)
       .register(new ZenProjection())
@@ -1309,6 +1366,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new ExtensionProjection())
       .register(new ExtensionToolGrantProjection())
       .register(new ExtensionProjectPinProjection())
+      .register(new ExtensionNewThreadOfferProjection())
       .register(new BundledPluginSwitchProjection())
       .register(new ThreadNativeSetupProjection())
       .register(new RemoteAccessProjection())

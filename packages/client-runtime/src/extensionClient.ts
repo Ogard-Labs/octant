@@ -110,10 +110,14 @@ export interface ExtensionClient {
 export class ExtensionClientFailure extends Error {
   readonly category: "invalid" | "unauthorized" | "blocked" | "unavailable" | "protocol";
 
-  constructor(category: ExtensionClientFailure["category"], message: string) {
+  /** The HTTP status the computer answered with; absent when no answer arrived. */
+  readonly httpStatus: number | undefined;
+
+  constructor(category: ExtensionClientFailure["category"], message: string, httpStatus?: number) {
     super(message);
     this.name = "ExtensionClientFailure";
     this.category = category;
+    this.httpStatus = httpStatus;
   }
 }
 
@@ -594,6 +598,7 @@ async function request<T>(
     throw new ExtensionClientFailure(
       response.status === 401 ? "unauthorized" : response.status >= 500 ? "unavailable" : "invalid",
       "Extension request failed.",
+      response.status,
     );
   }
   try {

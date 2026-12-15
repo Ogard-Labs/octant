@@ -12,6 +12,7 @@ import {
 import {
   applyPullRequestLinkEvent,
   pullRequestDisplayLookupKey,
+  pullRequestPathLookupKey,
   resolveCanonicalPullRequestLink,
   type PullRequestLinkJournalEvent,
   type PullRequestLinkRecord,
@@ -69,11 +70,10 @@ export function stepPullRequestLinkReplay(
   };
 
   if (event.kind === "created") {
-    const legacyKey = pullRequestDisplayLookupKey(
+    const legacyKey = pullRequestPathLookupKey(
       event.payload.projectId,
-      event.payload.repositoryOwner,
-      event.payload.repositoryName,
-      event.payload.number,
+      event.payload.repository.path,
+      event.payload.changeRequest.number,
     );
     const hadPriorOwner = state.historicalDisplayByKey.has(legacyKey);
     const nextState = applyPullRequestLinkEvent(state, event, sequence);
@@ -99,10 +99,9 @@ export function stepPullRequestLinkReplay(
     const nextLegacyKey =
       before === undefined
         ? undefined
-        : pullRequestDisplayLookupKey(
+        : pullRequestPathLookupKey(
             before.projectId,
-            event.payload.repositoryOwner,
-            event.payload.repositoryName,
+            event.payload.repositoryPath,
             event.payload.number,
           );
     const hadPriorOwner =

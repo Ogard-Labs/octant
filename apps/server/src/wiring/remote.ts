@@ -6,6 +6,7 @@ import { RemotePortForwardService } from "../remote/remotePortForwardService";
 import { createOwnerApprovalHost } from "../hub/ownerApprovalHost";
 import { createOwnerApprovalJournal } from "../hub/ownerApprovalJournal";
 import type { WorkRequestStateWiring } from "./workRequestState";
+import type { ScriptedWorkflowAttachment } from "../scriptedWorkflows/scriptedWorkflowHost";
 import { CodeService } from "../code/codeService";
 import { randomUUID } from "node:crypto";
 import { homedir, networkInterfaces } from "node:os";
@@ -138,6 +139,8 @@ import {
   type AgentGrantRoutes,
 } from "../agentAccess/agentGrantRoutes";
 import { createAgentAccessListenerRouteHandler } from "../agentAccess/agentAccessRoutes";
+import { createAgentOAuthRouteHandler } from "../agentAccess/agentOAuthRoutes";
+import { AgentOAuthService } from "../agentAccess/agentOAuthService";
 import { AgentEventRoutes } from "../agentAccess/agentEventRoutes";
 import { AgentEventWebhooks, webhookOrigins } from "../agentAccess/agentEventWebhooks";
 import { AgentMilestoneEvents, milestoneCursorKey } from "../agentAccess/agentMilestoneEvents";
@@ -322,6 +325,8 @@ export type RemoteDependencies = {
     readonly bind: (routes: ReadonlyArray<PairedDeviceRoutes>) => void;
   };
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
+  /** The workflow engine, when one is attached: a purge quiets its runs before removal. */
+  readonly scriptedWorkflows?: Pick<ScriptedWorkflowAttachment, "quiesce">;
 } & Pick<ServerStart, "options" | "persistence" | "serve" | "startedAt" | "version"> &
   Pick<
     HarnessWiring,
@@ -804,6 +809,9 @@ export function wireRemote(deps: RemoteDependencies) {
       onDeviceKeyRotated: () => {
         publicEntranceSlot.deviceKeyRotated();
       },
+      // A host identity rotation voids every agent grant's credentials
+      // (docs/design/agent-access.md, Revocation and expiry).
+      onHostIdentityRotated: () => agentAccessService.voidEveryGrant(),
       hostId: identity.hostId,
       displayName: identity.displayName,
       serverBuildVersion: version,
@@ -923,7 +931,8 @@ export function wireRemote(deps: RemoteDependencies) {
             })),
         remoteServerGrants: services.remoteServerGrants ?? remoteServerGrantGatewayPort,
         remotePortForwards: services.remotePortForwards ?? remotePortForwards,
-        agentAccess: (request, facts, pauseSignal) =>
+        agentAccess: async (request, facts, pauseSignal) =>
+          (await agentOAuthRoutes(request, facts)) ??
           agentAccessListenerRoutes(request, facts, pauseSignal),
         relayAddressFor:
           services.relayAddressFor ??
@@ -2743,9 +2752,26 @@ export function wireRemote(deps: RemoteDependencies) {
     version,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
   });
+  // OAuth sign-in for the agent endpoint: on this loopback server, and on
+  // the listener only at its Tailscale name with Tailscale's certificate.
+  const agentOAuthService = new AgentOAuthService({ access: agentAccessService });
+  const agentOAuthRoutes = createAgentOAuthRouteHandler({
+    service: agentOAuthService,
+    remoteAccessOn: () => agentAccessService.listenerOn(),
+    tailscaleOrigin: () => {
+      const name = privateListenerController.tailnetCertificateName();
+      const status = privateListenerController.status();
+      if (name === undefined || status.state !== "ready" || status.origin === null) {
+        return undefined;
+      }
+      const origin = new URL(status.origin);
+      return origin.hostname.toLowerCase() === name.toLowerCase() ? origin.origin : undefined;
+    },
+  });
   // This loopback server serves the agent endpoint to an MCP client on this
   // computer; only a request here is ever judged as coming from loopback.
-  const agentAccessLoopbackRoutes = (request: Request) =>
+  const agentAccessLoopbackRoutes = async (request: Request) =>
+    (await agentOAuthRoutes(request, { sourceClass: "loopback", sourceKey: "loopback" })) ??
     agentAccessListenerRoutes(request, { sourceClass: "loopback" });
   const stopAgentGrantTurns = async (grantId: string): Promise<void> => {
     const grant = agentAccessService.read(grantId);
@@ -2773,6 +2799,7 @@ export function wireRemote(deps: RemoteDependencies) {
   deps.agentGrantRouteSlot.bind(
     createAgentGrantRouteHandler({
       service: agentAccessService,
+      signIns: agentOAuthService,
       windowAuthorityStore,
       stopRunningTurns: stopAgentGrantTurns,
       memberStartedThreads: () => {
@@ -3000,6 +3027,9 @@ export function wireRemote(deps: RemoteDependencies) {
     hostIdentityFingerprint: () => readHostIdentity(persistence.connection)?.key_fingerprint,
     control: () => privateListenerController,
     setting: privateListenerSetting,
+    // Turning remote access off voids every agent grant's credentials
+    // (docs/design/agent-access.md, Revocation and expiry).
+    onTurnedOff: () => agentAccessService.voidEveryGrant(),
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
   // One diagnostics composer is shared by the owner control socket (through
@@ -3066,6 +3096,14 @@ export function wireRemote(deps: RemoteDependencies) {
     forgetWorkThread: (threadId) => {
       workThreadProjection.forget(threadId as never);
     },
+    ...(deps.scriptedWorkflows?.quiesce === undefined
+      ? {}
+      : { quiesceWorkflows: deps.scriptedWorkflows.quiesce }),
+    // Workflow records live only in memory between starts, so the live view
+    // forgets what the purge erased; a read then agrees with a rebuild.
+    forgetErasedAggregates: (aggregates) => {
+      persistence.scriptedWorkflowProjection.forgetAggregates(aggregates);
+    },
     // A purged thread's own Reply detail level goes with it. The purge has
     // already happened; a settings write that loses a race is left to the
     // 500-entry bound rather than failing the purge.
@@ -3128,7 +3166,7 @@ export function wireRemote(deps: RemoteDependencies) {
       debugConfigurationApprovals.forgetProject(decodeProjectId(projectId));
       void debugService.endProject(decodeProjectId(projectId)).catch(() => undefined);
     },
-    purgeThreadArtifacts: async ({ mode, threadId }) => {
+    purgeThreadArtifacts: async ({ mode, threadId, beforeRemoval: quietWorkflows }) => {
       const purgedCheckoutId =
         mode === "code"
           ? persistence.readCodeThread(decodeCodeThreadId(String(threadId)))?.checkoutId
@@ -3138,6 +3176,8 @@ export function wireRemote(deps: RemoteDependencies) {
       // whole: its queue, its debug session and its remote children included.
       const kept = await purgeThreadArtifacts({
         beforeRemoval: async () => {
+          // Workflow runs go quiet first: nothing they start lands after this.
+          await quietWorkflows();
           // A running debug session ends before the purge takes its records and
           // its checkout, so nothing it writes as it ends outlives the purge.
           if (mode === "code") await debugService.endThread(decodeCodeThreadId(String(threadId)));

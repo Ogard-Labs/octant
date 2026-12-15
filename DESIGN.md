@@ -23,7 +23,7 @@ palette, type scale, radius or control.
 | Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)        |
 | Turn header, transcript, composer behaviour, model picker, mode picker, context meter, message queue                                      | [Thread view](docs/design/thread-view.md)                               |
 | Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
-| Settings sheet, groups and pages, Appearance, Permissions, Usage                                                                          | [Settings](docs/design/settings.md)                                     |
+| Settings navigation, groups and pages, Appearance, Permissions, Usage                                                                     | [Settings](docs/design/settings.md)                                     |
 | The picture or drawn field behind pages                                                                                                   | [Application ground](docs/design/application-ground.md)                 |
 | Canvas charts, tables, mockups and designs                                                                                                | [Canvas visuals](docs/design/canvas-visuals.md)                         |
 | Moving a thread, Prepare to shut down                                                                                                     | [Hub and spokes](docs/design/hub-and-spokes.md#moving-a-thread-screens) |
@@ -53,7 +53,7 @@ same stylesheets and described in
    is 8px, a container 12px, a floating surface 16px, a dialog 20px; a corner
    inside another corner is concentric.
 4. **Depth only for what floats.** Menus, popovers, hover cards, toasts,
-   dialogs, the Settings sheet and the composer cast a shadow. Nothing else
+   dialogs, sheets and the composer cast a shadow. Nothing else
    does.
 5. **Translucent when asked, legible always.** With window glass on, the
    window is one see-through coat and every card, row and control is an ink
@@ -480,13 +480,13 @@ transparent desktop window can skip that blur.
 | Board lane (well)                                                                      | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                        | ink 3% mixed into the page colour                                     |
 | Control fill, chip, segmented track                                                    | control roles                                                                                                                                        | ink 7%, 11% hover, 15% pressed; chosen ink 12%                                                                | control roles                                                         |
 | Outline button                                                                         | rests on the page colour                                                                                                                             | rests on the card step                                                                                        | page colour                                                           |
-| Composer box                                                                           | neutral tint at 42%, 9px blur, inset hairline and resting shadow                                                                                     | same tint and fallback fade                                                                                   | opaque tint, stronger edge under increased contrast                   |
+| Composer box                                                                           | neutral tint over blur (42% at 9px in a thread, 64% at 18px on start), inset hairline and resting shadow                                             | same tint and fallback fade                                                                                   | opaque tint, stronger edge under increased contrast                   |
 | Person's message (bubble)                                                              | card colour, no hairline                                                                                                                             | ink 4%, no blur                                                                                               | card colour; strong border under increased contrast                   |
 | Card that asks (approval, question, sign-in, proposal)                                 | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
 | Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
 | Menu, popover, select, combobox, palette, typeahead, widget gallery                    | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
 | Hover card, toast, tour card                                                           | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
-| Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer                     | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
+| Dialog, narrow dock sheet, Settings' narrow drawer                                     | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
 | Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
 
 - **Why the ground keeps most of the veil, and the sheet's step is small.** Under
@@ -590,28 +590,14 @@ transparent desktop window can skip that blur.
   Usage, Today and This week share one card surface with inset dividers.
   Saved boards and Customize retain fixed in-page tiles. Neither layout uses
   frost or shadow.
-- **Settings and a dialog dim and soften the window behind them.** Behind
-  the Settings sheet, in every window that shows it (the desktop app on any
-  system, full screen included, and a browser), and behind a dialog in the
-  desktop app's Mac window, the layers that hold content (the window's controls, the rail, the
-  sidebar, the workspace and its docks, and what
-  Navigator's panel holds) blur past reading
-  (5px) and stay at 92%. Reduced transparency, the app's setting or the
-  system's, and increased contrast draw no blur. Settings' scrim is the
-  sheet's own, lighter than a dialog's (the scrim colour at 34%, 20% in a
-  light theme), and it is the same on every Settings page, Appearance and
-  Sidebar included (maintainer decision, 2026-11-26: over an untouched window,
-  with a 6% shade in the Mac window, the thread behind competed with Settings'
-  own text). In the desktop app the sheet
-  itself is solid, the float with no blur (maintainer request, 2026-11-15):
-  under Glass the window lets the apps behind it through, and no blur in the
-  page can reach them. An 80% fill over a 28px backdrop blur, then a 96% fill,
-  both left another app's text readable through Settings. Modal dialogs stay solid elevated floats (`--octant-float`, `--oct-hairline-strong` outline, and `--octant-shadow-dialog`) in desktop and browser windows alike so background headings, sidebar rows, or backdrops never bleed through modal text. Where a ground is drawn (a picture, pixels or characters) a
-  modal is the dense float with no blur. The ground stays one layer under the
-  sidebar, the stage, the sheet and its scrim, never over any of them. Only
-  paint changes: the content stays in place and inert, focus returns to its
-  trigger, and it comes back exactly as it was on close. A menu or popover is
-  not modal and keeps the dense float; a toast and a notice do too.
+- **Settings** fills the window with the workspace surface. No background
+  content shows through, including under Glass. The workspace stays mounted
+  behind the page. See [Full-window Settings](docs/design/settings.md#full-window-settings).
+- **Dialogs** use a solid float, a strong hairline and the dialog shadow.
+  A desktop Mac window softens the underlying controls, sidebar, workspace,
+  docks and Navigator with 5px blur at 92% opacity. Reduced transparency
+  and increased contrast suppress the blur. Menus, popovers and notices
+  retain their own surface treatments.
 - **Zen's panes are clear glass that draws its own ground.** Every pane on
   the desk (a window, the docked browser, a sheet, the dock, the collapsed bar,
   the spaces bar, the empty desk's line) is one material: the ground reads
@@ -850,7 +836,7 @@ token.
 | `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a status chip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners                                                |
 | `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, a card that asks on a Canvas page, an empty state, a well, a person's message, the window's sheet, Navigator's panel                                                                                                                                                                                                                                |
 | `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card (and a tooltip that wraps to several lines), palette, toast, the guided tour's card, composer popups; the Environment card; a card that asks above the composer; and the in-page card (`octant-card`: `OctantCard`, a Home tile, a callout and composer notice, a pull-request page card) |
-| `--oct-radius-xl`    | 20px   | The composer, a dialog, the Settings sheet, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                                                                           |
+| `--oct-radius-xl`    | 20px   | The composer, a dialog, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                                                                                               |
 | `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                                                                                                                |
 | `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                                                                                                               |
 
@@ -1027,17 +1013,17 @@ fetched, never emoji.
 
 ### Depth
 
-| Level      | What                                                                          | Fill                                                       | Edge and shadow                                   |
-| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| 0 Ground   | The rail and the thread list                                                  | the window's ground (the Glass ground under Glass)         | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page         | card or wash                                               | one hairline; no shadow                           |
-| 2 Composer | The writing surface                                                           | `--oct-composer-tint` (see [Composer row](#composer-row))  | `--oct-hairline` and `--oct-shadow-rest`          |
-| 2 Panel    | Environment                                                                   | `--octant-workspace-base`                                  | a pane line between columns                       |
-| 2 Decision | A card that asks                                                              | `--octant-decision-surface`                                | `--oct-hairline` and `--octant-shadow-card-float` |
-| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                    | control fill or wash                                       | none; an outline button or a field has one border |
-| 3 Well     | A segmented track, a history capsule, a command block, a stepper              | `--octant-well` or the field paint                         | one hairline at most                              |
-| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline and `--octant-shadow-pop`            |
+| Level      | What                                                                   | Fill                                                       | Edge and shadow                                   |
+| ---------- | ---------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| 0 Ground   | The rail and the thread list                                           | the window's ground (the Glass ground under Glass)         | none                                              |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
+| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page  | card or wash                                               | one hairline; no shadow                           |
+| 2 Composer | The writing surface                                                    | `--oct-composer-tint` (see [Composer row](#composer-row))  | `--oct-hairline` and `--oct-shadow-rest`          |
+| 2 Panel    | Environment                                                            | `--octant-workspace-base`                                  | a pane line between columns                       |
+| 2 Decision | A card that asks                                                       | `--octant-decision-surface`                                | `--oct-hairline` and `--octant-shadow-card-float` |
+| 3 Control  | A filled button, a chip, a selected row, a segmented thumb             | control fill or wash                                       | none; an outline button or a field has one border |
+| 3 Well     | A segmented track, a history capsule, a command block, a stepper       | `--octant-well` or the field paint                         | one hairline at most                              |
+| 4 Floating | A menu, popover, hover card, toast, dialog, sheet, the tour card       | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline and `--octant-shadow-pop`            |
 
 | Shadow token                 | Dark                                                                      | Light                                                                         | Use                                                                                        |
 | ---------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -1057,22 +1043,22 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
 
 ### Motion
 
-| Token                         | Value                            | Use                                  |
-| ----------------------------- | -------------------------------- | ------------------------------------ |
-| `--oct-motion-fast`           | 150ms                            | Feedback; an overlay arriving        |
-| `--oct-motion-base`           | 200ms                            | Geometry; a switch thumb             |
-| `--oct-dur-fast`              | 100ms                            | An overlay leaving                   |
-| `--oct-motion-panel`          | 300ms                            | The sidebar sliding open or closed   |
-| `--oct-motion-spring-surface` | 240ms                            | A dialog or Settings' sheet settling |
-| `--oct-motion-spin`           | 900ms                            | A spinner turn                       |
-| `--oct-motion-crawl`          | 2s                               | A spinner turn under reduced motion  |
-| `--oct-motion-pulse`          | 1.6s                             | A live dot                           |
-| `--oct-motion-flowing`        | 36s                              | The Flowing ground's CSS fallback    |
-| `--oct-motion-ground-in`      | 1200ms                           | A drawn ground fading in             |
-| `--oct-ease-standard`         | `ease`                           | Ordinary transitions                 |
-| `--oct-ease-motion`           | `cubic-bezier(0.22, 1, 0.36, 1)` | Overlays arriving                    |
-| `--oct-ease-color`            | `cubic-bezier(0.4, 0, 0.2, 1)`   | Overlays leaving, colour             |
-| `--oct-ease-spring-surface`   | `linear()`, a damped spring      | The three large surfaces below       |
+| Token                         | Value                            | Use                                 |
+| ----------------------------- | -------------------------------- | ----------------------------------- |
+| `--oct-motion-fast`           | 150ms                            | Feedback; an overlay arriving       |
+| `--oct-motion-base`           | 200ms                            | Geometry; a switch thumb            |
+| `--oct-dur-fast`              | 100ms                            | An overlay leaving                  |
+| `--oct-motion-panel`          | 300ms                            | The sidebar sliding open or closed  |
+| `--oct-motion-spring-surface` | 240ms                            | A dialog or a sheet settling        |
+| `--oct-motion-spin`           | 900ms                            | A spinner turn                      |
+| `--oct-motion-crawl`          | 2s                               | A spinner turn under reduced motion |
+| `--oct-motion-pulse`          | 1.6s                             | A live dot                          |
+| `--oct-motion-flowing`        | 36s                              | The Flowing ground's CSS fallback   |
+| `--oct-motion-ground-in`      | 1200ms                           | A drawn ground fading in            |
+| `--oct-ease-standard`         | `ease`                           | Ordinary transitions                |
+| `--oct-ease-motion`           | `cubic-bezier(0.22, 1, 0.36, 1)` | Overlays arriving                   |
+| `--oct-ease-color`            | `cubic-bezier(0.4, 0, 0.2, 1)`   | Overlays leaving, colour            |
+| `--oct-ease-spring-surface`   | `linear()`, a damped spring      | The three large surfaces below      |
 
 - **Overlays** (menu, context menu, select, combobox, popover, tooltip, hover
   card, dialog, sheet, their scrims) fade in over 150ms and out over 100ms. A
@@ -1080,7 +1066,7 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
   sheet rises 8px. Only opacity, scale and translate change. A recipe carries
   no arrival classes of its own.
 - **The spring** belongs to three large surfaces and nothing else: a dialog
-  and Settings' sheet settling into place (their scale or rise, over
+  and a sheet settling into place (their scale or rise, over
   `--oct-motion-spring-surface`; the fade keeps 150ms), and the sidebar
   sliding open or shut (over `--oct-motion-panel`). It is a damped spring
   (damping ratio 0.9) written as CSS `linear()`, so no motion library ships:
@@ -1823,8 +1809,8 @@ is costly to render mounts only while open.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
   returns as the exit starts (`useLeavingFocus`).
-- **Do** declare a wider dialog with `--octant-dialog-width`. **Don't** give a
-  dialog its own width, title size or answer height.
+- **Do** use `--octant-dialog-width` for wider dialogs and the compact Snooze
+  chooser. **Don't** override the shared viewport clamp, title size or answer height.
 
 ### OctantDialogPresence
 
@@ -2490,7 +2476,9 @@ narrowest pane's width.
 
 - **The box** is a neutral glass writing surface. The tint
   follows the workspace, mixed with 6.2% white in dark and 90% in light.
-  It covers 42% of a 9px blur with 140% saturation. Pictures stay visible
+  In a thread it covers 42% of a 9px blur with 140% saturation. A start
+  composer with a top context row uses 64% tint over an 18px blur at 110%
+  saturation so moving artwork stays soft behind the writing line. Pictures stay visible
   through the prompt with a denser coat under the controls. Unobstructed
   transcripts fade beneath the field while scrolling. A pending decision,
   queue, handoff or visible progress row stops the overlap. Engines without
@@ -2527,8 +2515,12 @@ narrowest pane's width.
     stays **Set up a provider**. Wrap controls when their targets no longer fit.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
-    when selectable, and "Create from…"); the model, approval mode, voice, Save
-    draft, and Send anchor the right side.
+    when selectable, and "Create from…"). The model, approval mode, voice,
+    draft actions and Send anchor the right side. **Drafts** opens the picker.
+    Once there is content it becomes an icon beside **Save draft**. When
+    the controls share a narrow row, both actions use icons with accessible
+    names. At phone width reserve a second row for the actions so Send stays
+    in place while typing. Show the action label there when it fits.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
     labeled approval pill (icon, mode name, and chevron) anchor the left side;
@@ -2644,12 +2636,13 @@ The kit is `settings/primitives.tsx`; contents are in
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Pages of four sections or more (General,
-  Providers & Models, Octant Harness, Code, Computer use, Integrations,
+  Providers & Models, Octant Harness, Compaction, Code, Computer use, Integrations,
   Permissions, Limits, Data & storage, Sync, Host; the list is
   `SETTINGS_OUTLINE_PAGES`) carry
   a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
-  wash, the section in view marked as the page scrolls. It never wraps: it
-  scrolls sideways under a fade at the edge that has more. Its slot is a fixed
+  wash, the section in view marked as the page scrolls. Only whole links
+  appear. **More** holds the rest and marks the current section when
+  it is in the menu. The row adapts to text and window size. Its slot is a fixed
   28px on those pages, so chips arriving as sections mount move nothing. Other
   pages, and any page whose sections change with a sub-tab, have no row.
 - **Section**: a heading (13/600 primary, so it never reads as the 12px
@@ -2666,8 +2659,15 @@ The kit is `settings/primitives.tsx`; contents are in
   below it and moves nothing beside it. A value control (a stepper, a select)
   whose setting has a default names it beside the control in meta ink,
   "Default 8", once the value differs; while the value is the default the note
-  keeps its width, hidden, so the sentence never rewraps. A switch needs no
-  default note: its sentence says what on does.
+  keeps its width, hidden, so the sentence never rewraps. In narrow Appearance
+  rows the note reserves a line below the choices instead. A switch needs no
+  default note. Its sentence says what on does.
+- **Per-account choices**: a rule that can differ per provider account
+  (Compaction) keeps its default as the page's row and lists the accounts as
+  compact rows under **Each account**, each saying "Uses the defaults" or how
+  many own choices it keeps; its name opens one select per rule that applies
+  to its runtime, led by "Use default (…)" naming the default it follows. A
+  grid of every account by every rule is not used.
 - **Long pages**: long lists draw as compact rows (the name opening the row's
   detail of paths, permissions and secondary actions, a short state in the
   meta ink, the one main control trailing), and only reference or empty
@@ -2731,6 +2731,17 @@ sheets share `--oct-z-floating`; popups stand above them.
   above that thread's composer, in the one tone set (neutral, warning, danger).
   It uses the composer's notice recipe; the cards that ask are a separate,
   locked family ([Cards above the composer](#cards-above-the-composer)).
+- **The offer to compact on return** is such a notice, neutral, announced as a
+  status: when the person comes back to a Claude Code thread whose prompt
+  cache has probably expired, it reads "The cache for this thread has expired.
+  Compacting first makes this message and the ones after it cheaper." and
+  holds an `OctantToggleGroup` (**Compact first**, pressed, and **Keep full
+  history**) as its action. It is not a card that asks: a choice is already
+  made, nothing waits on the person, and Send applies it. When the compaction
+  is refused or fails, the same notice turns warning and says why and that the
+  message went with the full history. Its rules and the Settings row that
+  turns it off (Compaction → **Claude threads after the cache
+  expires**, also per account) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
 - **Questions about the whole app**, such as the quit confirmation, are an
   `OctantConfirmDialog` centred in the window the person is using, never a
   native sheet (maintainer request, 2026-12-10). The native dialog is only the
@@ -3186,7 +3197,7 @@ landed. `Visual check` is a required check: on any other pull request, and in
 the merge queue, it reports passed without drawing, since the pull request's own
 run already compared the change. The scenes (`apps/web/visual-check.html`, source in
 `apps/web/src/visualCheck/`) are New thread, its command and model menus, the Code side panel, the
-Appearance and Usage Settings pages, Settings as the sheet on its Sidebar page
+Appearance and Usage Settings pages, full-window Settings on its Sidebar page
 (the sheet's size and the thread rows editor on the page), the Agents, Artifacts and Automations
 tables, the Where, Project and approval menus open, the icon rail alone
 and beside the sidebar with the account menu open, a thread's subagent progress (the transcript rows, a finished

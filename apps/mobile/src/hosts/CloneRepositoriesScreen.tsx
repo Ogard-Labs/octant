@@ -5,7 +5,6 @@ import { Text, TextInput } from "../ui/Text";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   browseMobileFolders,
-  createMobileCodeProject,
   executeMobileGithubClone,
   listMobileGithubCloneOperations,
   listMobileGithubProfiles,
@@ -38,12 +37,15 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import {
   detectMobileFolderCollisions,
   formatMobileCloneStatus,
+  mobileCloneStatusOf,
   isValidMobileSubfolderName,
+  mobileClonesInFlight,
   mobileProfileKey,
   mobileProfileLabel,
   mobileRepoKey,
   parseMobileRepoReference,
   resolveMobileCollisions,
+  settleUnansweredMobileBatch,
   type MobileCloneQueueItem,
   type MobileCloneRunEntry,
   type MobileDestinationFolder,
@@ -86,14 +88,6 @@ const REFUSAL_MESSAGES: Readonly<Record<GithubCloneRefusalReason, string>> = {
   collision: "The destination already contains something else on the computer.",
   unavailable: "Managed cloning is unavailable on this computer right now.",
 };
-
-const PROGRESS_LABELS: Readonly<Record<string, string>> = {
-  cloning: "Cloning",
-  verifying: "Verifying",
-  attaching: "Attaching",
-};
-
-const CLONE_CONCURRENCY = 3;
 
 export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
   const { colors } = useTheme();
@@ -155,8 +149,6 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
   // Host folder browser sheet state
   const [folderPickerTarget, setFolderPickerTarget] = useState<"default" | string>();
 
-  const cancelRemainingRef = useRef(false);
-  const cancelledIdsRef = useRef(new Set<string>());
   const aliveRef = useRef(true);
   const profileGenRef = useRef(0);
   const repoGenRef = useRef(0);
@@ -189,7 +181,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
-      cancelRemainingRef.current = true;
+      // Only repositories still waiting for confirmation are released; a
+      // confirmed batch belongs to the computer and keeps going.
       const pending = awaitingConfirmationRef.current;
       awaitingConfirmationRef.current = undefined;
       if (pending !== undefined) {
@@ -206,7 +199,6 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
   // Reset host-bound state whenever the user switches target computer.
   const selectHost = (hostId: string) => {
     if (hostId === selectedHostId) return;
-    cancelRemainingRef.current = true;
     const pending = awaitingConfirmationRef.current;
     awaitingConfirmationRef.current = undefined;
     if (pending !== undefined) {
@@ -440,11 +432,29 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     transport,
   ]);
 
-  // Poll live redacted progress while batch clones run.
-  const hasRunningEntry =
-    step.kind === "running" && step.entries.some((entry) => entry.status.kind === "running");
+  // Opening the screen while the computer still works through an earlier
+  // batch shows that batch instead of an empty picker.
   useEffect(() => {
-    if (!hasRunningEntry || transport === undefined) return;
+    if (environment.kind === "mock" || transport === undefined) return;
+    let current = true;
+    void listMobileGithubCloneOperations(transport).then((result) => {
+      if (!current || !aliveRef.current || result.status !== "ready") return;
+      const entries = mobileClonesInFlight(result.value.operations);
+      if (entries.length === 0) return;
+      setStep((step) => (step.kind === "pick" ? { kind: "running", entries } : step));
+    });
+    return () => {
+      current = false;
+    };
+  }, [environment.kind, transport]);
+
+  // The computer runs the batch; the phone reads where each repository is,
+  // including after it comes back from the background.
+  const hasPendingEntry =
+    step.kind === "running" &&
+    step.entries.some((entry) => entry.status.kind === "queued" || entry.status.kind === "running");
+  useEffect(() => {
+    if (!hasPendingEntry || transport === undefined) return;
     const interval = setInterval(() => {
       void listMobileGithubCloneOperations(transport).then((result) => {
         if (!aliveRef.current || result.status !== "ready") return;
@@ -455,27 +465,25 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           if (current.kind !== "running") return current;
           let changed = false;
           const nextEntries = current.entries.map((entry) => {
-            if (entry.status.kind !== "running") return entry;
+            if (entry.status.kind !== "queued" && entry.status.kind !== "running") return entry;
             const live = byId.get(entry.operation.requestId);
-            if (live === undefined || live.progress === undefined) return entry;
-            const phaseLabel = PROGRESS_LABELS[live.progress.phase] ?? live.progress.phase;
-            const progressMessage = `${phaseLabel}…${
-              live.progress.message === undefined ? "" : ` ${live.progress.message}`
-            }`;
-            if (progressMessage === entry.status.progressMessage) return entry;
+            if (live === undefined) return entry;
+            const status = mobileCloneStatusOf(live.operation, live.progress);
+            if (
+              live.operation.version === entry.operation.version &&
+              JSON.stringify(status) === JSON.stringify(entry.status)
+            ) {
+              return entry;
+            }
             changed = true;
-            return {
-              ...entry,
-              operation: live.operation,
-              status: { kind: "running" as const, progressMessage },
-            };
+            return { ...entry, operation: live.operation, status };
           });
           return changed ? { kind: "running", entries: nextEntries } : current;
         });
       });
     }, 900);
     return () => clearInterval(interval);
-  }, [hasRunningEntry, transport]);
+  }, [hasPendingEntry, transport]);
 
   const distinctOwners = useMemo(() => {
     const owners = new Set<string>();
@@ -832,31 +840,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     });
   };
 
-  const bindProjectForEntry = async (
-    activeTransport: MobileRemoteTransport,
-    requestId: string,
-    projectName: string,
-    receiptId: string,
-  ) => {
-    updateRunEntry(requestId, (entry) => ({
-      ...entry,
-      status: { kind: "creating-project", receiptId },
-    }));
-    const created = await createMobileCodeProject(activeTransport, {
-      name: projectName,
-      receiptId,
-    });
-    if (!aliveRef.current) return;
-    if (created.status === "created") {
-      updateRunEntry(requestId, (entry) => ({ ...entry, status: { kind: "completed" } }));
-      return;
-    }
-    updateRunEntry(requestId, (entry) => ({
-      ...entry,
-      status: { kind: "project-failed", receiptId, message: created.message },
-    }));
-  };
-
+  /**
+   * Hands the whole confirmed batch to the computer in one command. It queues
+   * the repositories, clones a few at a time, and makes each one a Code
+   * Project itself, so the phone can lock or leave this screen meanwhile.
+   */
   const runBatchClones = async (prepared: ReadonlyArray<PreparedItem>) => {
     const activeTransport = transport;
     if (activeTransport === undefined) return;
@@ -865,145 +853,96 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     );
     if (readyEntries.length === 0) return;
 
-    cancelRemainingRef.current = false;
-    cancelledIdsRef.current.clear();
-
     setStep({
       kind: "running",
       entries: readyEntries.map((entry) => ({
-        item: entry.item,
         operation: entry.operation,
         status: { kind: "queued" },
       })),
     });
-
-    let nextIndex = 0;
-    const workerCount = Math.min(CLONE_CONCURRENCY, readyEntries.length);
-
-    const runOne = async (entry: Extract<PreparedItem, { kind: "ready" }>) => {
+    // A refused, unreadable or lost answer may hide repositories the computer
+    // already queued; read its list before calling any of them failed, and
+    // release the ones still waiting so they stop holding their repositories.
+    const failPending = async (message: string) => {
+      const listed = await listMobileGithubCloneOperations(activeTransport);
       if (!aliveRef.current) return;
-      const requestId = entry.operation.requestId;
-      if (cancelRemainingRef.current || cancelledIdsRef.current.has(requestId)) {
-        if (!cancelledIdsRef.current.has(requestId)) {
-          cancelledIdsRef.current.add(requestId);
-          void executeMobileGithubClone(activeTransport, { kind: "cancel-clone", requestId });
-        }
-        updateRunEntry(requestId, (current) => ({ ...current, status: { kind: "cancelled" } }));
-        return;
+      const onComputer = listed.status === "ready" ? listed.value.operations : undefined;
+      const batch = new Set(readyEntries.map((entry) => entry.operation.requestId));
+      for (const entry of onComputer ?? []) {
+        const requestId = entry.operation.requestId;
+        if (!batch.has(requestId) || entry.operation.state !== "awaiting-confirmation") continue;
+        void executeMobileGithubClone(activeTransport, { kind: "cancel-clone", requestId });
       }
-      updateRunEntry(requestId, (current) => ({ ...current, status: { kind: "running" } }));
-      const outcome = await executeMobileGithubClone(
-        activeTransport,
-        entry.operation.mode === "clone"
-          ? {
-              kind: "confirm-clone",
-              requestId,
-              nodeId: entry.operation.repository.nodeId,
-              confirmation: "confirm-github-managed-clone",
-              destinationDigest: entry.operation.destination.digest,
-              ...(addAsCodeProjects ? {} : { issueBinding: false }),
-            }
+      setStep((current) =>
+        current.kind !== "running"
+          ? current
           : {
-              kind: "attach-existing",
-              requestId,
-              nodeId: entry.operation.repository.nodeId,
-              confirmation: "confirm-github-attach-existing",
-              destinationDigest: entry.operation.destination.digest,
-              ...(addAsCodeProjects ? {} : { issueBinding: false }),
+              kind: "running",
+              entries: settleUnansweredMobileBatch(current.entries, onComputer, message),
             },
-      );
-      if (!aliveRef.current) return;
-      if (outcome.status !== "ready") {
-        updateRunEntry(requestId, (current) => ({
-          ...current,
-          status: { kind: "failed", message: outcome.message },
-        }));
-        return;
-      }
-      if (outcome.value.kind === "refused") {
-        const refused = outcome.value;
-        if (
-          refused.reason === "conflict" &&
-          (cancelRemainingRef.current || cancelledIdsRef.current.has(requestId))
-        ) {
-          updateRunEntry(requestId, (current) => ({
-            ...current,
-            status: { kind: "cancelled" },
-          }));
-          return;
-        }
-        updateRunEntry(requestId, (current) => ({
-          ...current,
-          status: {
-            kind: "failed",
-            message: refused.remediation ?? REFUSAL_MESSAGES[refused.reason],
-          },
-        }));
-        return;
-      }
-      if (outcome.value.kind !== "operation") {
-        updateRunEntry(requestId, (current) => ({
-          ...current,
-          status: { kind: "failed", message: "Unexpected answer from computer." },
-        }));
-        return;
-      }
-      const terminal = outcome.value.operation;
-      if (terminal.state === "cancelled") {
-        updateRunEntry(requestId, (current) => ({
-          ...current,
-          operation: terminal,
-          status: { kind: "cancelled" },
-        }));
-        return;
-      }
-      if (terminal.state !== "completed") {
-        updateRunEntry(requestId, (current) => ({
-          ...current,
-          operation: terminal,
-          status: {
-            kind: "failed",
-            message: terminal.failure?.remediation ?? "The clone did not complete.",
-          },
-        }));
-        return;
-      }
-      if (!addAsCodeProjects) {
-        updateRunEntry(requestId, (current) => ({
-          ...current,
-          operation: terminal,
-          status: { kind: "completed" },
-        }));
-        return;
-      }
-      if (outcome.value.binding === undefined) {
-        updateRunEntry(requestId, (current) => ({
-          ...current,
-          operation: terminal,
-          status: { kind: "failed", message: "No Project binding receipt was returned." },
-        }));
-        return;
-      }
-      const projectName = entry.item.folderName.trim() || terminal.repository.name;
-      await bindProjectForEntry(
-        activeTransport,
-        requestId,
-        projectName,
-        outcome.value.binding.receiptId,
       );
     };
 
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (true) {
-          if (!aliveRef.current) return;
-          const index = nextIndex;
-          nextIndex += 1;
-          const nextEntry = readyEntries[index];
-          if (nextEntry === undefined) return;
-          await runOne(nextEntry);
-        }
-      }),
+    const outcome = await executeMobileGithubClone(activeTransport, {
+      kind: "confirm-clone-batch",
+      confirmation: "confirm-github-managed-clone-batch",
+      items: readyEntries.map((entry) => ({
+        requestId: entry.operation.requestId,
+        nodeId: entry.operation.repository.nodeId,
+        destinationDigest: entry.operation.destination.digest,
+        mode: entry.operation.mode,
+        projectName: entry.item.folderName.trim() || entry.operation.repository.name,
+      })),
+      ...(addAsCodeProjects ? {} : { addAsCodeProjects: false }),
+    });
+    if (!aliveRef.current) return;
+    if (outcome.status !== "ready") {
+      await failPending(outcome.message);
+      return;
+    }
+    if (outcome.value.kind === "refused") {
+      await failPending(outcome.value.remediation ?? REFUSAL_MESSAGES[outcome.value.reason]);
+      return;
+    }
+    if (outcome.value.kind !== "batch") {
+      await failPending("Unexpected answer from computer.");
+      return;
+    }
+    for (const result of outcome.value.results) {
+      const itemOutcome = result.outcome;
+      updateRunEntry(result.requestId, (current) =>
+        itemOutcome.kind === "operation"
+          ? {
+              ...current,
+              operation: itemOutcome.operation,
+              status: mobileCloneStatusOf(itemOutcome.operation, undefined),
+            }
+          : {
+              ...current,
+              status: {
+                kind: "failed",
+                message: itemOutcome.remediation ?? REFUSAL_MESSAGES[itemOutcome.reason],
+              },
+            },
+      );
+    }
+  };
+
+  const cancelRunEntry = (activeTransport: MobileRemoteTransport, requestId: string) => {
+    void executeMobileGithubClone(activeTransport, { kind: "cancel-clone", requestId }).then(
+      (outcome) => {
+        if (!aliveRef.current || outcome.status !== "ready") return;
+        if (outcome.value.kind !== "operation") return;
+        const operation = outcome.value.operation;
+        updateRunEntry(requestId, (current) => ({
+          ...current,
+          operation,
+          status: mobileCloneStatusOf(
+            operation,
+            outcome.value.kind === "operation" ? outcome.value.progress : undefined,
+          ),
+        }));
+      },
     );
   };
 
@@ -1759,48 +1698,17 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   <Text style={styles.cardTitle}>
                     {entry.operation.repository.owner}/{entry.operation.repository.name}
                   </Text>
-                  <Text style={styles.cardDetail}>
-                    {formatMobileCloneStatus(entry.status, addAsCodeProjects)}
-                  </Text>
+                  <Text style={styles.cardDetail}>{formatMobileCloneStatus(entry.status)}</Text>
                 </View>
                 <Text style={styles.monoPath}>{entry.operation.destination.destinationPath}</Text>
-                {entry.status.kind === "queued" || entry.status.kind === "running" ? (
+                {(entry.status.kind === "queued" || entry.status.kind === "running") &&
+                transport !== undefined ? (
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => {
-                      cancelledIdsRef.current.add(entry.operation.requestId);
-                      if (entry.status.kind === "queued") {
-                        updateRunEntry(entry.operation.requestId, (current) => ({
-                          ...current,
-                          status: { kind: "cancelled" },
-                        }));
-                      }
-                      if (transport !== undefined) {
-                        void executeMobileGithubClone(transport, {
-                          kind: "cancel-clone",
-                          requestId: entry.operation.requestId,
-                        });
-                      }
-                    }}
+                    onPress={() => cancelRunEntry(transport, entry.operation.requestId)}
                     style={styles.smallButton}
                   >
                     <Text style={styles.smallButtonLabel}>Cancel</Text>
-                  </Pressable>
-                ) : null}
-                {entry.status.kind === "project-failed" && transport !== undefined ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() =>
-                      void bindProjectForEntry(
-                        transport,
-                        entry.operation.requestId,
-                        entry.item.folderName.trim() || entry.operation.repository.name,
-                        entry.status.kind === "project-failed" ? entry.status.receiptId : "",
-                      )
-                    }
-                    style={styles.smallButton}
-                  >
-                    <Text style={styles.smallButtonLabel}>Retry Project creation</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -1882,30 +1790,15 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       {step.kind === "running" ? (
         <View style={styles.primaryBar}>
           {step.entries.some(
-            (entry) =>
-              entry.status.kind === "queued" ||
-              entry.status.kind === "running" ||
-              entry.status.kind === "creating-project",
+            (entry) => entry.status.kind === "queued" || entry.status.kind === "running",
           ) ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                cancelRemainingRef.current = true;
+                if (transport === undefined) return;
                 for (const entry of step.entries) {
                   if (entry.status.kind === "queued" || entry.status.kind === "running") {
-                    cancelledIdsRef.current.add(entry.operation.requestId);
-                    if (entry.status.kind === "queued") {
-                      updateRunEntry(entry.operation.requestId, (current) => ({
-                        ...current,
-                        status: { kind: "cancelled" },
-                      }));
-                    }
-                    if (transport !== undefined) {
-                      void executeMobileGithubClone(transport, {
-                        kind: "cancel-clone",
-                        requestId: entry.operation.requestId,
-                      });
-                    }
+                    cancelRunEntry(transport, entry.operation.requestId);
                   }
                 }
               }}

@@ -29,6 +29,7 @@ import {
   decodeProviderModel,
   decodeWorkThreadBootstrap,
   decodeWorkThreadId,
+  decodeToolExtensionId,
   decodeProjectId,
   decodeProviderInstance,
   decodeEventActor,
@@ -456,6 +457,76 @@ describe("WorkThreadService", () => {
       thread: { access: "full-access", fullAccessSandbox: true, version: 1 },
     });
     expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
+  });
+
+  describe("connectors marked for every new thread", () => {
+    const marked = decodeToolExtensionId("30000000-0000-4000-8000-000000000009");
+    const create = (threadId: string) => ({
+      kind: "create-work-thread" as const,
+      threadId: decodeWorkThreadId(threadId),
+      projectId: ids.project,
+      title: "Draft brief",
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+      hostId: "local" as const,
+      bindingRevisionId: ids.binding,
+    });
+
+    it("marking a connector does not change a Codex thread that started before", async () => {
+      let marks: ReadonlyArray<typeof marked> = [];
+      const fixture = serviceFixture({
+        threads: [],
+        providerDriverKind: "codex",
+        newThreadOfferIds: () => marks,
+      });
+      const before = await fixture.service.execute(
+        ids.window,
+        create("72000000-0000-4000-8000-0000000000a1"),
+      );
+      marks = [marked];
+      const after = await fixture.service.execute(
+        ids.window,
+        create("72000000-0000-4000-8000-0000000000a2"),
+      );
+      expect(before).toMatchObject({ kind: "thread-created" });
+      expect(after).toMatchObject({
+        kind: "thread-created",
+        thread: { offeredExtensionIds: [marked] },
+      });
+      const earlier = fixture.projection.read(
+        decodeWorkThreadId("72000000-0000-4000-8000-0000000000a1"),
+      );
+      expect(earlier?.title).toBe("Draft brief");
+      expect(earlier).not.toHaveProperty("offeredExtensionIds");
+      expect(fixture.persistence.journal.append).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          events: [
+            expect.objectContaining({
+              eventName: "work.thread-created@1",
+              payload: {
+                kind: "thread-created",
+                thread: expect.objectContaining({ offeredExtensionIds: [marked] }),
+              },
+            }),
+          ],
+        }),
+      );
+    });
+
+    it("unmarking a connector leaves the threads that started with it unchanged", async () => {
+      let marks: ReadonlyArray<typeof marked> = [marked];
+      const fixture = serviceFixture({ threads: [], newThreadOfferIds: () => marks });
+      const started = await fixture.service.execute(
+        ids.window,
+        create("72000000-0000-4000-8000-0000000000a3"),
+      );
+      expect(started).toMatchObject({ kind: "thread-created" });
+      marks = [];
+      expect(
+        fixture.projection.read(decodeWorkThreadId("72000000-0000-4000-8000-0000000000a3"))
+          ?.offeredExtensionIds,
+      ).toEqual([marked]);
+    });
   });
 
   it("journals the local person's per-run Full access flag with Work thread creation", async () => {
@@ -3107,6 +3178,7 @@ function serviceFixture(
     readonly terminalSessions?: TerminalSessionImportPort;
     readonly turnProjection?: WorkThreadServiceDependencies["turnProjection"];
     readonly isMarked?: WorkThreadServiceDependencies["isMarked"];
+    readonly workflowOwnerOfTurn?: WorkThreadServiceDependencies["workflowOwnerOfTurn"];
     readonly readLatestFinishedReceipt?: WorkThreadServiceDependencies["readLatestFinishedReceipt"];
     readonly putAwayWhenDone?: WorkThreadServiceDependencies["putAwayWhenDone"];
     readonly unfinishedWork?: WorkThreadServiceDependencies["unfinishedWork"];
@@ -3114,6 +3186,7 @@ function serviceFixture(
     readonly threadsWaitingSince?: WorkThreadServiceDependencies["threadsWaitingSince"];
     readonly uuid?: () => string;
     readonly serverProjects?: WorkThreadServiceDependencies["serverProjects"];
+    readonly newThreadOfferIds?: WorkThreadServiceDependencies["newThreadOfferIds"];
   } = {},
 ) {
   const projection = new WorkThreadProjection();
@@ -3192,6 +3265,9 @@ function serviceFixture(
     turnProjection,
     uuid: options.uuid ?? (() => "72000000-0000-4000-8000-000000000099"),
     ...(options.isMarked === undefined ? {} : { isMarked: options.isMarked }),
+    ...(options.workflowOwnerOfTurn === undefined
+      ? {}
+      : { workflowOwnerOfTurn: options.workflowOwnerOfTurn }),
     ...(options.readLatestFinishedReceipt === undefined
       ? {}
       : { readLatestFinishedReceipt: options.readLatestFinishedReceipt }),
@@ -3226,6 +3302,9 @@ function serviceFixture(
       ? {}
       : { terminalSessions: options.terminalSessions }),
     ...(options.serverProjects === undefined ? {} : { serverProjects: options.serverProjects }),
+    ...(options.newThreadOfferIds === undefined
+      ? {}
+      : { newThreadOfferIds: options.newThreadOfferIds }),
   });
   return {
     service,
@@ -3727,6 +3806,33 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     );
   });
 
+  it("refuses to schedule a resume on a turn a workflow owns, naming the workflow", async () => {
+    const turn = usageLimitTurn();
+    const fixture = serviceFixture({
+      threads: [thread()],
+      turns: [turn],
+      workflowOwnerOfTurn: (threadId, turnId) =>
+        threadId === String(ids.thread) && turnId === String(turn.turnId)
+          ? "Weekly digest"
+          : undefined,
+    });
+
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: "schedule-work-usage-resume",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        turnId: turn.turnId,
+      }),
+    ).rejects.toEqual(
+      new WorkThreadServiceError({
+        category: "invalid",
+        message: 'This turn belongs to the workflow run "Weekly digest". Continue it from the run.',
+      }),
+    );
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
   it("arms the default resume at reset and the default snooze as the host, through the ordinary commands", async () => {
     const turn = usageLimitTurn({ kind: "exhausted", resetsAt: "2099-07-19T13:00:00.000Z" });
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
@@ -3866,7 +3972,11 @@ describe("scheduling a Work thread's usage-limit resume", () => {
   });
 
   it("hides the thread until the provider's declared reset without a provider turn", async () => {
-    const turn = usageLimitTurn({ kind: "exhausted", resetsAt: "2099-01-02T09:00:00.000Z" });
+    const lastActivityAt = decodeUtcTimestamp("2026-07-26T20:50:00.000Z");
+    const turn = {
+      ...usageLimitTurn({ kind: "exhausted", resetsAt: "2099-01-02T09:00:00.000Z" }),
+      updatedAt: lastActivityAt,
+    };
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
 
     const result = await fixture.service.execute(ids.window, {
@@ -3883,6 +3993,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     expect(fixture.projection.read(ids.thread)?.snooze).toMatchObject({
       until: "2099-01-02T09:00:00.000Z",
       origin: "usage-limit",
+      lastActivityAt,
     });
   });
 

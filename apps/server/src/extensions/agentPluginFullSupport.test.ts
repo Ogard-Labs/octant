@@ -704,6 +704,86 @@ describe("Agent Plugin MCP session manager", () => {
     await manager.drainAll();
   });
 
+  it("a turn starts only the connectors it uses, so marking one connector does not start the others for every new thread", async () => {
+    let started = 0;
+    let stops = 0;
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async (_version, componentId) =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { [componentId]: { type: "stdio", command: "./server" } },
+          }),
+      },
+      stdioSupervisor: {
+        startInteractive: async () => {
+          started += 1;
+          const stdin = new PassThrough();
+          const stdout = new PassThrough();
+          stdin.on("data", (chunk) => {
+            const message = JSON.parse(String(chunk).split("\n")[0] ?? "{}") as {
+              id?: number;
+              method?: string;
+            };
+            if (message.id === undefined) return;
+            stdout.write(
+              `${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: message.method === "tools/list" ? { tools: [] } : { ok: true } })}\n`,
+            );
+          });
+          return {
+            receipt: { state: "ready" },
+            process: {
+              pid: 9004,
+              ready: Promise.resolve(),
+              wait: new Promise(() => undefined),
+              stop: async () => {
+                stops += 1;
+              },
+              cancel: async () => undefined,
+              stdin,
+              stdout,
+              once: () => undefined,
+            },
+          } as never;
+        },
+      },
+    });
+    // One thread's scope holds two enabled command connectors; its turns use only "marked".
+    const single = effectiveMcpSnapshot("marked", "marked", { threadId: "thread-a" });
+    const [packageState] = single.packages;
+    if (packageState === undefined) throw new Error("Expected a package.");
+    const [component] = packageState.components;
+    if (component === undefined) throw new Error("Expected a component.");
+    const effective: ExtensionEffectiveSnapshot = {
+      ...single,
+      packages: [
+        {
+          ...packageState,
+          components: [
+            component,
+            {
+              ...component,
+              component: { ...component.component, id: "other" as never, displayName: "other" },
+            },
+          ],
+        },
+      ],
+    };
+    const marked = [{ packageId: String(packageState.packageId), componentId: "marked" }];
+    await manager.reconcile(effective, marked);
+    expect(started).toBe(1);
+    // The next turn reuses the running session rather than restarting it.
+    await manager.reconcile(effective, marked);
+    expect(started).toBe(1);
+    // A turn that uses neither stops neither, and starts nothing.
+    await manager.reconcile(effective, []);
+    expect(started).toBe(1);
+    expect(stops).toBe(0);
+    await manager.drainAll();
+  });
+
   it("gives a stdio server only a loopback proxy port on macOS and a Unix-socket proxy on Linux when its catalog entry lists hosts", async () => {
     const macos = await launchWithEgress(["*.example.com"], "darwin");
     expect(macos?.sandbox).toMatchObject({ kind: "macos-seatbelt", allowNetwork: false });

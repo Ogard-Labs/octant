@@ -2,8 +2,10 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  nothingLeftToSignal,
   processGroupHasRunningMember,
   type ProcessGroupObservation,
+  type SignalRefusalObservation,
 } from "./processGroupRunningMember";
 
 interface GroupFixture {
@@ -157,5 +159,49 @@ describe.skipIf(process.platform !== "linux")("process group running member", ()
   it("reports a group with a member that can still run as running", async () => {
     const group = await groupLedByChild(false);
     await expect(processGroupHasRunningMember(group)).resolves.toBe(true);
+  });
+});
+
+describe("refused signal to a process group", () => {
+  const refused = (code: string) => Object.assign(new Error(`kill ${code}`), { code });
+  const host = (
+    platform: NodeJS.Platform,
+    states: ReadonlyArray<string> | undefined,
+  ): SignalRefusalObservation => ({ platform, memberStates: () => states });
+
+  it("counts a group whose members all wait to be reaped as having nothing left on macOS", () => {
+    expect(nothingLeftToSignal(refused("EPERM"), -4321, host("darwin", ["Z", "Z"]))).toBe(true);
+  });
+
+  it("counts a group reaped since the refusal as having nothing left on macOS", () => {
+    expect(nothingLeftToSignal(refused("EPERM"), 4321, host("darwin", []))).toBe(true);
+  });
+
+  it("keeps a group with a member this process may not signal, such as one sudo runs as root", () => {
+    expect(nothingLeftToSignal(refused("EPERM"), 4321, host("darwin", ["Z", "Ss"]))).toBe(false);
+  });
+
+  it("keeps a group refused on macOS when the process list cannot be read", () => {
+    expect(nothingLeftToSignal(refused("EPERM"), 4321, host("darwin", undefined))).toBe(false);
+  });
+
+  it("keeps a group refused on Linux, which still signals exited members", () => {
+    expect(nothingLeftToSignal(refused("EPERM"), 4321, host("linux", []))).toBe(false);
+  });
+
+  it("counts a group that no longer exists as having nothing left", () => {
+    expect(nothingLeftToSignal(refused("ESRCH"), 4321, host("linux", undefined))).toBe(true);
+  });
+
+  it("reads the members of the group it was given, whatever sign the caller used", () => {
+    const asked: number[] = [];
+    nothingLeftToSignal(refused("EPERM"), -4321, {
+      platform: "darwin",
+      memberStates: (pgid) => {
+        asked.push(pgid);
+        return [];
+      },
+    });
+    expect(asked).toEqual([4321]);
   });
 });

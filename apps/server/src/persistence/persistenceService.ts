@@ -41,11 +41,13 @@ import type {
   ProviderInstanceId,
   ThreadCheckpoint,
   ThreadCheckpointId,
+  UtcTimestamp,
   WindowId,
   ZenSpace,
   ZenSpaceId,
 } from "@octant/contracts";
 import { Context, Data, Effect, Layer } from "effect";
+import { readCodeThreadActivityTime } from "../inactiveThreadActivity";
 import { classifySqliteFailure } from "./journalErrors";
 import { Journal } from "./journal";
 import {
@@ -177,6 +179,7 @@ import {
   readProviderInstances,
   readRemovedProviderInstanceIds,
 } from "../providers/providerProjection";
+import type { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import {
   readShellSettings,
@@ -230,6 +233,8 @@ export interface PersistenceService {
   readonly githubCloneProjection: GithubCloneProjection;
   readonly imageJobProjection: ImageJobProjection;
   readonly videoJobProjection: VideoJobProjection;
+  /** Workflow runs, read by every host path that asks whether a workflow owns a turn. */
+  readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
   readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
@@ -312,6 +317,7 @@ export interface PersistenceService {
   /** The thread a Code Project designated as its planner, if any. */
   readonly readCodePlannerThreadId: (projectId: ProjectId) => CodeThreadId | undefined;
   readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
+  readonly readCodeThreadActivityTime: (threadId: CodeThreadId) => UtcTimestamp | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readCodeCheckoutAggregateVersion: (checkoutId: CodeCheckoutId) => number;
   readonly readCodeCheckouts: () => ReadonlyArray<CodeCheckoutIdentity>;
@@ -771,6 +777,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       githubCloneProjection: runtime.githubCloneProjection,
       imageJobProjection: runtime.imageJobProjection,
       videoJobProjection: runtime.videoJobProjection,
+      scriptedWorkflowProjection: runtime.scriptedWorkflowProjection,
       benchmarkProjection: runtime.benchmarkProjection,
       desktopLeaseProjection: runtime.desktopLeaseProjection,
       replicaMembershipProjection: runtime.replicaMembershipProjection,
@@ -828,6 +835,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         return designation?.kind === "designated" ? designation.plannerThreadId : undefined;
       },
       readCodeThreadActivity: () => readCodeThreadActivity(connection),
+      readCodeThreadActivityTime: (threadId) => readCodeThreadActivityTime(connection, threadId),
       readCodeCheckout: (checkoutId) => readCodeCheckout(connection, checkoutId),
       readCodeCheckoutAggregateVersion: (checkoutId) =>
         readCodeCheckoutAggregateVersion(connection, checkoutId),

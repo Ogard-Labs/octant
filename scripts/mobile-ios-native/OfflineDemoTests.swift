@@ -58,14 +58,37 @@ final class OfflineDemoTests: XCTestCase {
 
     /// The picture and log line for a gesture about to be made a second time.
     @MainActor
-    private func noteRepeat(_ name: String) {
+    private func noteRepeat(_ name: String, _ outcome: String = "had no effect") {
         let before = screenFacts()
         let evidence = XCTAttachment(screenshot: app.screenshot())
-        evidence.name = "Gesture \(name) had no effect"
+        evidence.name = "Gesture \(name) \(outcome)"
         evidence.lifetime = .keepAlways
         add(evidence)
         XCTContext.runActivity(named: "OCTANT_GESTURE_REPEATED \(name) attempt 2; \(before)") { _ in }
         print("OCTANT_GESTURE_REPEATED \(name) attempt 2; \(before)")
+    }
+
+    /// A swipe made only to scroll the place in view. On a hosted Simulator a
+    /// swipe down the scrolled Threads list landed as a tap on the row under
+    /// its start: that thread opened, and the swipes meant to bring back New
+    /// thread scrolled its transcript instead. These tests make the swipe
+    /// rather than check it, so a row it opens is recorded with a picture and
+    /// closed, and the swipe is made once more.
+    @MainActor
+    private func scrollPlace(_ name: String, _ swipe: @MainActor () -> Void) {
+        let place = ["mobile-inbox", "mobile-settings", "mobile-threads"]
+            .map { element($0) }
+            .first { $0.exists }
+        swipe()
+        guard let place, !place.exists else { return }
+        noteRepeat(name, "opened a row")
+        tap(app.navigationBars.buttons["BackButton"].firstMatch)
+        XCTAssertTrue(
+            place.waitForExistence(timeout: 15),
+            "OCTANT_GESTURE \(name): the place did not come back; \(screenFacts())"
+        )
+        swipe()
+        XCTAssertTrue(place.exists, "OCTANT_GESTURE \(name): opened a row after 2 attempts; \(screenFacts())")
     }
 
     /// At large text sizes a single swipe back can leave the bar collapsed,
@@ -74,7 +97,7 @@ final class OfflineDemoTests: XCTestCase {
     private func revealedBarButton(_ button: XCUIElement) -> XCUIElement {
         var tries = 0
         while !(button.exists && button.isHittable) && tries < 5 {
-            app.swipeDown()
+            scrollPlace("bar-reveal-swipe") { app.swipeDown() }
             tries += 1
         }
         return button
@@ -130,12 +153,12 @@ final class OfflineDemoTests: XCTestCase {
             evidence.lifetime = .keepAlways
             add(evidence)
             // Rows pass under the place's bar, which has to keep its name readable.
-            app.swipeUp()
+            scrollPlace("\(screen)-swipe-up") { app.swipeUp() }
             let scrolled = XCTAttachment(screenshot: app.screenshot())
             scrolled.name = "Place \(screen) scrolled"
             scrolled.lifetime = .keepAlways
             add(scrolled)
-            app.swipeDown()
+            scrollPlace("\(screen)-swipe-down") { app.swipeDown() }
         }
     }
 

@@ -422,8 +422,9 @@ refuse by name on Windows.
   verify and the person confirms install with no work in flight, it writes the
   installer to a new private temporary folder, verifies PE headers, hashes it
   again from disk, and asks Windows (`Get-AuthenticodeSignature`, through
-  PowerShell by absolute path, no shell, the path in an environment variable)
-  for its signature, which must be Valid and name exactly Octant's publisher
+  PowerShell by absolute path, no shell, the path in an environment variable,
+  with command auto-loading off so no module search costs time) for its
+  signature, which must be Valid and name exactly Octant's publisher
   (`OCTANT_WINDOWS_PUBLISHER`). That is the Windows counterpart of the macOS
   code-signature check, never "validly signed" alone, so unsigned QA or dev
   installers are discarded and reported honestly. Only after every check passes

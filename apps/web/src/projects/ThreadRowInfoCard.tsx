@@ -24,13 +24,15 @@ import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navig
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { CircleCheck, CircleDot, Cpu, ExternalLink, GitFork } from "../ui/icons";
+import { CircleCheck, CircleDot, Clock, Cpu, ExternalLink, GitFork } from "../ui/icons";
 import { CheckoutGlyph } from "./CheckoutGlyph";
 import { useContext, type ReactNode } from "react";
 import { ProjectMark } from "./ProjectMark";
 import { SidebarRequestActions } from "./SidebarRequestActions";
 import { threadEngine } from "./threadEngine";
 import { ThreadRowAskContext } from "./threadRowAsk";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { threadWakeTitle } from "./threadRowShortAge";
 import { threadRowState } from "./threadRowState";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import {
@@ -52,7 +54,6 @@ function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string
   if (thread.unread === true) states.push("Ready for review");
   if (thread.pinned === true) states.push("Pinned");
   if (thread.woke === true) states.push("Snooze ended");
-  else if (thread.shelf === "snoozed") states.push("Snoozed");
   if (thread.shelf === "completed") states.push("Settled");
   return states;
 }
@@ -463,8 +464,10 @@ export function ThreadRowInfoCard(props: {
   readonly threadInView?: boolean;
 }) {
   const states = threadRowStates(props.thread);
+  const format = useTimestampFormat();
+  const snoozed = props.thread.shelf === "snoozed" && !props.thread.woke;
   const issues = threadCardIssues(props.thread);
-  const age = threadRowAge(props.thread.updatedAt);
+  const age = threadRowAge(snoozed ? props.thread.snooze?.lastActivityAt : props.thread.updatedAt);
   const live = threadLiveFact(props.thread);
   const facts = threadRowFacts({
     ...(props.lineageParentTitle === undefined
@@ -478,8 +481,21 @@ export function ThreadRowInfoCard(props: {
     <span className="thread-row-info-card">
       <span className="thread-row-info-card__header">
         <span className="thread-row-info-card__title">{props.thread.title}</span>
-        {age === undefined ? null : <span className="thread-row-info-card__age">{age}</span>}
+        {!snoozed && age !== undefined && <span className="thread-row-info-card__age">{age}</span>}
       </span>
+      {snoozed && (
+        <span className="thread-row-info-card__wake">
+          <Clock aria-hidden="true" size={16} />
+          <span>
+            {props.thread.snooze === undefined
+              ? "Snoozed"
+              : threadWakeTitle(props.thread.snooze.until, format)}
+          </span>
+          {age !== undefined && (
+            <span className="thread-row-info-card__age">Last active {age}</span>
+          )}
+        </span>
+      )}
       {states.length === 0 ? null : (
         <span className="thread-row-info-card__states">
           {states.map((state) => (

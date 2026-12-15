@@ -8,6 +8,11 @@ import {
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
+import { SERVER_CONNECTORS_UNAVAILABLE } from "../extensions/selectedExtensions";
+import {
+  createWorkExtensionCatalog,
+  type WorkExtensionCatalog,
+} from "../extensions/selectedExtensionCatalog.test-support";
 import { continueWorkTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { threadRestartContinuationId } from "../harness/threadRestartContinuation";
@@ -4392,6 +4397,204 @@ describe("WorkTurnService", () => {
     expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
+  it("lets its caller record a spend refusal before it answers it, typed as spend-ceiling", async () => {
+    const order: string[] = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({
+      spendCeiling: {
+        admit: vi.fn().mockReturnValue({
+          status: "refused",
+          refusal: { message: "This Project reached its spend ceiling." },
+        }),
+        settle: vi.fn(),
+      },
+      turnRuntime: { run },
+    });
+
+    const refused = await fixture.service
+      .startFirstTurn(ids.window, startCommand(), {
+        recordSpendRefusal: () => order.push("recorded"),
+      })
+      .catch((error: unknown) => {
+        order.push("answered");
+        return error;
+      });
+
+    expect(order).toEqual(["recorded", "answered"]);
+    expect(refused).toMatchObject({
+      failure: { category: "unavailable", cause: "spend-ceiling" },
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  describe("a selected extension that changes between Work's preparation and its admission", () => {
+    const changes = [
+      ["its trust is withdrawn", (catalog: WorkExtensionCatalog) => catalog.distrust()],
+      ["it is disabled", (catalog: WorkExtensionCatalog) => catalog.disable()],
+      ["it is removed", (catalog: WorkExtensionCatalog) => catalog.uninstall()],
+    ] as const;
+    const draftThread = () =>
+      decodeWorkThread({
+        id: ids.thread,
+        projectId: ids.project,
+        title: "Draft brief",
+        lifecycle: "active",
+        providerInstanceId: ids.provider,
+        modelId: "model-a",
+        bindingRevisionId: ids.binding,
+        workingDirectory: ".",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+    /** Resolves with the real catalog, then holds Work in the gap before its admission. */
+    async function heldInTheGap() {
+      const catalog = await createWorkExtensionCatalog(draftThread());
+      let reached: () => void = () => undefined;
+      let release: () => void = () => undefined;
+      const inTheGap = new Promise<void>((resolve) => (reached = resolve));
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
+        kind: "completed",
+        response: "Ready",
+      }));
+      const fixture = serviceFixture({
+        resolveSelectedExtensions: async (input) => {
+          const resolved = await catalog.resolve(input);
+          reached();
+          await released;
+          return resolved;
+        },
+        turnRuntime: { run },
+      });
+      const command = { ...startCommand(), extensionSelections: [catalog.selection] };
+      return { catalog, fixture, run, command, inTheGap, release };
+    }
+
+    it.each(changes)(
+      "refuses the claimed turn as authority with no provider request when %s",
+      async (_change, change) => {
+        const { catalog, fixture, run, command, inTheGap, release } = await heldInTheGap();
+        try {
+          const order: string[] = [];
+          const started = fixture.service
+            .startFirstTurn(ids.window, command, {
+              admissionCurrent: () => true,
+              recordAuthorityRefusal: () => order.push("recorded"),
+            })
+            .catch((error: unknown) => {
+              order.push("answered");
+              return error;
+            });
+          await inTheGap;
+          await change(catalog);
+          release();
+
+          expect(await started).toMatchObject({ failure: { category: "unauthorized" } });
+          expect(order).toEqual(["recorded", "answered"]);
+          expect(run).not.toHaveBeenCalled();
+          expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+        } finally {
+          release();
+          await catalog.close();
+        }
+      },
+    );
+
+    it("admits the claimed turn while every extension it resolved is still in force", async () => {
+      const { catalog, fixture, run, command, inTheGap, release } = await heldInTheGap();
+      try {
+        const recorded = vi.fn();
+        const started = fixture.service.startFirstTurn(ids.window, command, {
+          admissionCurrent: () => true,
+          recordAuthorityRefusal: recorded,
+        });
+        await inTheGap;
+        release();
+
+        expect((await started).kind).toBe("accepted");
+        await fixture.waitForIdle();
+        expect(recorded).not.toHaveBeenCalled();
+        expect(run).toHaveBeenCalledTimes(1);
+      } finally {
+        release();
+        await catalog.close();
+      }
+    });
+
+    it("admits an ordinary turn as before, whatever changed in the gap", async () => {
+      const { catalog, fixture, run, command, inTheGap, release } = await heldInTheGap();
+      try {
+        const started = fixture.service.startFirstTurn(ids.window, command);
+        await inTheGap;
+        await catalog.distrust();
+        release();
+
+        expect((await started).kind).toBe("accepted");
+        await fixture.waitForIdle();
+        expect(run).toHaveBeenCalledTimes(1);
+      } finally {
+        release();
+        await catalog.close();
+      }
+    });
+  });
+
+  it("asks its caller's admission check by phase, and a refusal in preparation fails the accepted turn as admission-withdrawn before its provider request", async () => {
+    const phases: Array<string | undefined> = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({ turnRuntime: { run } });
+
+    const accepted = await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      admissionCurrent: (phase) => {
+        phases.push(phase);
+        return phase !== "preparation";
+      },
+    });
+    await fixture.waitForIdle();
+
+    expect(accepted.kind).toBe("accepted");
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.projection.lookup(ids.request)).toMatchObject({
+      status: "failed",
+      failure: { category: "unauthorized", cause: "admission-withdrawn" },
+    });
+    const firstPreparation = phases.indexOf("preparation");
+    expect(phases.slice(0, firstPreparation).every((phase) => phase === "admission")).toBe(true);
+    expect(phases.slice(firstPreparation).every((phase) => phase === "preparation")).toBe(true);
+    expect(firstPreparation).toBeGreaterThan(0);
+  });
+
+  it("a caller's refusal at the last check before the provider request also fails the turn as admission-withdrawn", async () => {
+    let sending = false;
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async (input) => {
+      sending = true;
+      return input.admissionCurrent?.() === false
+        ? {
+            kind: "failed",
+            failure: {
+              category: "unauthorized",
+              message: "Work turn admission is no longer current.",
+            },
+          }
+        : { kind: "completed", response: "Provider reply" };
+    });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+
+    await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      admissionCurrent: (phase) => !(sending && phase === "preparation"),
+    });
+    await fixture.waitForIdle();
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(fixture.projection.lookup(ids.request)).toMatchObject({
+      status: "failed",
+      failure: { category: "unauthorized", cause: "admission-withdrawn" },
+    });
+  });
+
   it("releases the spend reservation when a Work turn is cancelled", async () => {
     const gate = deferred<void>();
     const settle = vi.fn();
@@ -7647,6 +7850,10 @@ describe("a Work turn in a Project on a server", () => {
   // local Work Project is open to the window.
   function onServer(
     bind: ReturnType<NonNullable<WorkTurnServiceDependencies["serverProjects"]>["bind"]>,
+    extensions: Pick<
+      NonNullable<Parameters<typeof serviceFixture>[0]>,
+      "resolveSelectedExtensions" | "pinnedExtensionIds"
+    > = {},
   ) {
     const observe = vi.fn(() => undefined);
     const resolveAppManagedTools = vi.fn(() => undefined);
@@ -7655,6 +7862,7 @@ describe("a Work turn in a Project on a server", () => {
       response: "Done there",
     }));
     const fixture = serviceFixture({
+      ...extensions,
       serverProjects: { holds: () => true, bind: () => bind },
       turnRuntime: { run },
       resolveAppManagedTools,
@@ -7689,6 +7897,104 @@ describe("a Work turn in a Project on a server", () => {
     expect(resolveAppManagedTools).not.toHaveBeenCalled();
     expect(observe).not.toHaveBeenCalled();
     expect(fixture.workingDirectories.resolve).not.toHaveBeenCalled();
+  });
+
+  it("a Work turn on a server may use a hosted connector", async () => {
+    const serverTools = {
+      definitions: [{ name: "octant_shell", inputSchema: { type: "object" } }],
+      execute: async () => ({ result: "shell" }),
+      close: async () => undefined,
+    };
+    const resolveSelectedExtensions = vi.fn<
+      NonNullable<WorkTurnServiceDependencies["resolveSelectedExtensions"]>
+    >(async () => ({
+      kind: "resolved",
+      context: [],
+      tools: {
+        definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+        execute: async () => ({ result: "framed notes" }),
+      },
+    }));
+    const { fixture, run } = onServer(
+      {
+        status: "bound",
+        folder: "/srv/notes",
+        tools: serverTools,
+        transferAttachments: async () => ({ status: "transferred", files: [] }),
+      },
+      {
+        resolveSelectedExtensions,
+        pinnedExtensionIds: () => ["94000000-0000-4000-8000-000000000031"],
+      },
+    );
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        extensionSelections: [
+          {
+            kind: "plugin",
+            extensionId: "94000000-0000-4000-8000-000000000011",
+            packageId: "94000000-0000-4000-8000-000000000012",
+            componentId: "notes-server",
+            packageVersion: "1.0.0",
+            packageDigest: `sha256:${"a".repeat(64)}`,
+            catalogEpoch: `sha256:${"b".repeat(64)}`,
+            origin: { kind: "draft", reference: "notes" },
+          },
+        ],
+      }),
+    ).resolves.toMatchObject({ kind: "accepted" });
+    await fixture.waitForIdle();
+    // The resolver is asked as a server thread, so only a hosted connector
+    // and the Project's hosted pins come back.
+    expect(resolveSelectedExtensions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "work",
+        onServer: true,
+        pinnedExtensionIds: ["94000000-0000-4000-8000-000000000031"],
+      }),
+    );
+    expect(run).toHaveBeenCalledOnce();
+    expect(
+      run.mock.calls[0]?.[0].appManagedTools?.definitions.map((definition) => definition.name),
+    ).toEqual(["octant_shell", "notes_search"]);
+  });
+
+  it("refuses a Work turn on a server whose connector runs a program on this computer", async () => {
+    const { fixture, run } = onServer(
+      {
+        status: "bound",
+        folder: "/srv/notes",
+        tools: { definitions: [], execute: async () => ({ result: {} }) },
+        transferAttachments: async () => ({ status: "transferred", files: [] }),
+      },
+      {
+        resolveSelectedExtensions: async () => ({
+          kind: "unavailable" as const,
+          message: SERVER_CONNECTORS_UNAVAILABLE,
+        }),
+      },
+    );
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        extensionSelections: [
+          {
+            kind: "plugin",
+            extensionId: "94000000-0000-4000-8000-000000000021",
+            packageId: "94000000-0000-4000-8000-000000000022",
+            componentId: "files-server",
+            packageVersion: "1.0.0",
+            packageDigest: `sha256:${"a".repeat(64)}`,
+            catalogEpoch: `sha256:${"b".repeat(64)}`,
+            origin: { kind: "draft", reference: "files" },
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      failure: { message: SERVER_CONNECTORS_UNAVAILABLE },
+    });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("copies a file it names by path to the thread's attachments folder on its server, and names the copy", async () => {
@@ -7884,6 +8190,7 @@ function serviceFixture(
     readonly contextFacts?: ProviderDriver["contextFacts"];
     readonly safeInputBudgetTokens?: number;
     readonly resolveSelectedExtensions?: WorkTurnServiceDependencies["resolveSelectedExtensions"];
+    readonly pinnedExtensionIds?: WorkTurnServiceDependencies["pinnedExtensionIds"];
     readonly resolveSideChatReturns?: WorkTurnServiceDependencies["resolveSideChatReturns"];
     readonly resolveThreadMentionContext?: WorkTurnServiceDependencies["resolveThreadMentionContext"];
     readonly connectorHistory?: WorkTurnServiceDependencies["connectorHistory"];
@@ -8088,6 +8395,9 @@ function serviceFixture(
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
     ...(options.serverProjects === undefined ? {} : { serverProjects: options.serverProjects }),
+    ...(options.pinnedExtensionIds === undefined
+      ? {}
+      : { pinnedExtensionIds: options.pinnedExtensionIds }),
     ...(options.threadDesktopDestination === undefined
       ? {}
       : { threadDesktopDestination: options.threadDesktopDestination }),
@@ -8733,6 +9043,58 @@ describe("continuing a Work turn a restart cut off", () => {
     });
     expect(releaseQueue).not.toHaveBeenCalled();
     expect(continuations(host)).toHaveLength(0);
+  });
+
+  it("neither continues nor holds a cut-off turn a workflow owns, and still continues another thread's", async () => {
+    const connection = await hostStore();
+    const before = await runningTurn();
+    const [ownedCut] = before.projection.markInterruptedOnRestart(restartedAt);
+    const accepted = before.projection.lookup(ids.request);
+    if (ownedCut === undefined || accepted === undefined) throw new Error("Expected a cut turn.");
+    const otherThreadId = decodeWorkThreadId("72000000-0000-4000-8000-000000000014");
+    const otherCut = {
+      ...ownedCut,
+      threadId: otherThreadId,
+      requestId: decodeWorkTurnRequestId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+    };
+    const startFirstTurn = vi.fn<WorkTurnService["startFirstTurn"]>(async () => ({
+      kind: "accepted",
+      turn: accepted,
+    }));
+    const liftHarnessRecovery = vi.fn(async (_threadId: string) => ({ kind: "none" as const }));
+
+    const recovery = await continueWorkTurns({
+      cutOff: [ownedCut, otherCut],
+      quitByPerson: false,
+      ownsTurn: (cut) => cut.threadId === ids.thread,
+      work: {
+        startFirstTurn,
+        restartContinuationReadiness: (_thread, cut) => ({
+          kind: "owed",
+          continuationOf: String(cut.requestId),
+          optedOut: false,
+        }),
+      },
+      goalLoops: noGoalLoops,
+      readThread: (threadId) => ({ ...thread(), id: threadId }),
+      enabled: () => true,
+      modeEnabled: () => true,
+      connection,
+      liftHarnessRecovery,
+      uncertainToolCall: () => undefined,
+      releaseQueue: async () => {},
+    });
+
+    expect(recovery).toEqual({
+      continued: [{ mode: "work", threadId: String(otherThreadId) }],
+      held: [],
+    });
+    expect(startFirstTurn).toHaveBeenCalledOnce();
+    expect(startFirstTurn.mock.calls[0]?.[1]).toMatchObject({ threadId: otherThreadId });
+    expect(liftHarnessRecovery).toHaveBeenCalledExactlyOnceWith(String(otherThreadId));
+    const attempts = createCodeRestartContinuationAttempts(connection);
+    expect(attempts.read(String(ids.thread))).toBeUndefined();
+    expect(attempts.read(String(otherThreadId))).toBeDefined();
   });
 
   it("continues a cut-off turn whose only unfinished tool call reads", async () => {

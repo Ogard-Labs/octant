@@ -368,6 +368,10 @@ import {
   type RecordedThreadPlanRef,
 } from "../plan/planProposalTools";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import {
+  backgroundSummarySpend,
+  type RecordBackgroundSummaryUsage,
+} from "../context/backgroundSummarySpend";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -1125,6 +1129,7 @@ export interface CodeOperationRuntimeOptions {
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: RecordBackgroundSummaryUsage;
   };
   /** The harness around a turn: stable instructions in front, the reply observed after. */
   /**
@@ -5665,8 +5670,6 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
       if (bound.status === "bound") serverTools = bound.tools;
       else serverPlacement = bound.placement;
-      // Extensions' tools act on this host; the server tool set is the turn's whole set.
-      await input.extensionTools?.close?.().catch(() => undefined);
     }
     const providerRoot = input.providerRoot ?? input.checkoutRoot;
     const threadExtraFolders =
@@ -5870,9 +5873,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           : {}),
       ...(forkMerges.records.length === 0 ? {} : { pendingForkMerges: forkMerges.records }),
       ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
-      ...(input.extensionTools === undefined || remoteThread
-        ? {}
-        : { extensionTools: input.extensionTools }),
+      ...(input.extensionTools === undefined ? {} : { extensionTools: input.extensionTools }),
       // A server thread's runtime runs on its server, where this host's
       // attachments folder is not.
       ...(input.attachmentsFolder === undefined || remoteThread
@@ -8611,12 +8612,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.routineRun === undefined &&
       isCoordinatorHostTurn(active.windowId, thread);
     if (active.serverTools !== undefined || active.serverPlacement !== undefined) {
-      // The server tools and the few sets that touch only this host's
-      // records: every other set reads or acts on a folder or a device of
-      // this host. The runner closes them when the turn ends. A runtime on
-      // the server brings its own tools there, so only the latter join it.
+      // The server tools, the few sets that touch only this host's records,
+      // and the connectors reached over an address the turn was resolved
+      // with: every other set reads or acts on a folder or a device of this
+      // host. The runner closes them when the turn ends. A runtime on the
+      // server brings its own tools there, so only the latter two join it.
       const tools = combineAppManagedToolSets(
         active.serverTools,
+        active.extensionTools,
         this.#options.serverTurnTools?.({
           windowId: active.windowId,
           thread: active.thread,
@@ -9322,6 +9325,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const harnessAutoReviewEnabled = this.resolveHarnessAutoReview(active.thread);
     const nativeSetup = this.#options.resolveProviderNativeSetup?.(active.thread);
     const wakeups = this.#options.resolveThreadWakeups?.(active.thread);
+    const spendCeiling = this.#options.spendCeiling;
+    const summarySpend = backgroundSummarySpend(
+      spendCeiling,
+      {
+        threadId: String(active.thread.id),
+        threadType: "code-thread",
+        projectId: String(active.thread.projectId),
+        providerInstanceId: active.thread.providerInstanceId,
+      },
+      this.#options.uuid,
+    );
     // Read once as the turn launches: the session starts with it, and the
     // journal records what it kept beside the session it opened.
     const launchStrict = this.#strict(active.thread.id);
@@ -9521,6 +9535,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           strict: launchStrict,
           ...(nativeSetup === undefined ? {} : { nativeSetup }),
           ...(wakeups === undefined ? {} : { wakeups }),
+          ...(summarySpend === undefined ? {} : { backgroundSummarySpend: summarySpend }),
           ...(active.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
           signal: active.abort.signal,
           provider: {

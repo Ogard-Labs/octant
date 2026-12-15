@@ -217,6 +217,7 @@ import {
   markInteractionAfterPaint,
   traceLaunchControl,
 } from "./polling/interactionTrace";
+import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
 import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
@@ -1091,12 +1092,14 @@ export function App(props: AppProps) {
         windowId: resolvedWindowId,
       };
       return (
-        <LaunchedShell
-          {...props}
-          launch={resolvedLaunch}
-          {...(launchSession.renew === undefined ? {} : { onUnauthorized: launchSession.renew })}
-          projectWindowCapability={launchSession.capability}
-        />
+        <ThreadSnoozeProvider>
+          <LaunchedShell
+            {...props}
+            launch={resolvedLaunch}
+            {...(launchSession.renew === undefined ? {} : { onUnauthorized: launchSession.renew })}
+            projectWindowCapability={launchSession.capability}
+          />
+        </ThreadSnoozeProvider>
       );
     }
     return (
@@ -1147,7 +1150,13 @@ export function App(props: AppProps) {
     windowId: desktopWindowId,
   };
   return (
-    <LaunchedShell {...props} launch={desktopLaunch} projectWindowCapability={injectedCapability} />
+    <ThreadSnoozeProvider>
+      <LaunchedShell
+        {...props}
+        launch={desktopLaunch}
+        projectWindowCapability={injectedCapability}
+      />
+    </ThreadSnoozeProvider>
   );
 }
 
@@ -1161,6 +1170,7 @@ function LaunchedShell(
     readonly projectWindowCapability: string;
   },
 ) {
+  const openSnooze = useSnoozeDialog();
   // Only the macOS hiddenInset window hands its titlebar area to the renderer.
   // A system-framed host (Windows, Linux) and a remote client in a browser both
   // keep their own title bar, so reserving the inset there wastes a strip of the
@@ -1295,17 +1305,6 @@ function LaunchedShell(
       shellControllerRef.current.openCodeThread(...args),
     [],
   );
-  // How Settings is presented is decided when it opens and kept until it
-  // closes. Deciding it from the live window width remounted Settings when a
-  // resize crossed the narrow breakpoint, and the page a person was on went
-  // back to the first one.
-  const [settingsSheetAtOpen, setSettingsSheetAtOpen] = useState<boolean>();
-  if (!controller.settingsOpen && settingsSheetAtOpen !== undefined) {
-    setSettingsSheetAtOpen(undefined);
-  }
-  if (controller.settingsOpen && settingsSheetAtOpen === undefined) {
-    setSettingsSheetAtOpen(!isNarrow);
-  }
   const themeController = useThemeController({
     ...(props.themeClient === undefined ? {} : { client: props.themeClient }),
     serverUrl: props.launch.serverUrl,
@@ -1435,6 +1434,7 @@ function LaunchedShell(
     undefined,
   );
   const [projectCreateBulk, setProjectCreateBulk] = useState(false);
+  const [projectCreateSeveralFolders, setProjectCreateSeveralFolders] = useState(false);
   const [projectCreateInitialRepository, setProjectCreateInitialRepository] = useState<
     GithubRepositoryRow | undefined
   >(undefined);
@@ -1444,11 +1444,13 @@ function LaunchedShell(
       readonly source?: "folder" | "github";
       readonly bulk?: boolean;
       readonly initialRepository?: GithubRepositoryRow;
+      readonly severalFolders?: boolean;
     },
   ) {
     setProjectCreateMode(mode);
     setProjectCreateSource(options?.source);
     setProjectCreateBulk(options?.bulk === true);
+    setProjectCreateSeveralFolders(options?.severalFolders === true);
     setProjectCreateInitialRepository(options?.initialRepository);
     setCreateOpen(true);
   }
@@ -2033,8 +2035,13 @@ function LaunchedShell(
     () => setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
     [presentedSidebarCollapsed, setSidebarCollapsedPersistent],
   );
-  useSidebarToggleShortcut(toggleSidebarFromKeyboard);
-  useHomeShortcut(openHome);
+  // Window shortcuts and the native View menu still fire when Settings has focus.
+  // A command must not change the workspace the person will return to.
+  function workspaceShortcut<Args extends readonly unknown[]>(action: (...args: Args) => void) {
+    return controller.settingsOpen ? () => {} : action;
+  }
+  useSidebarToggleShortcut(workspaceShortcut(toggleSidebarFromKeyboard));
+  useHomeShortcut(workspaceShortcut(openHome));
   // Home asks for a list a hidden sidebar cannot show, so it expands the
   // sidebar first; an open sidebar only switches its list.
   const openSidebarList = useCallback(
@@ -2142,7 +2149,10 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const activeMode = controller.workspace?.activeMode ?? "chat";
-  useNewThreadShortcut(startNewThread, activeMode === "code" ? startNewCoordinator : undefined);
+  useNewThreadShortcut(
+    workspaceShortcut(startNewThread),
+    activeMode === "code" ? workspaceShortcut(startNewCoordinator) : undefined,
+  );
   // Opening a Chat or Work thread from anywhere also counts as using that kind.
   useEffect(() => {
     if (activeMode === "code") return;
@@ -2212,10 +2222,11 @@ function LaunchedShell(
       : activeDraftTabKey(controller.workspace.layouts[activeMode], activePaneId);
   // The welcome screen and a new task before its thread exists. Neither has
   // tools, a dock or a change count of its own.
-  const activePaneSurfaceKind =
+  const activePaneSurface =
     controller.workspace === undefined || activePaneId === undefined
       ? undefined
-      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface.kind;
+      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface;
+  const activePaneSurfaceKind = activePaneSurface?.kind;
   const startScreenActive =
     activePaneSurfaceKind === "welcome" || activePaneSurfaceKind === "draft-thread";
   // The active pane is the only source of truth for the dock's thread. A click
@@ -2672,8 +2683,7 @@ function LaunchedShell(
     if (!zen.active) return;
     void zen.refreshThreads();
   }, [zen.active, zen.refreshThreads]);
-  // Opening Settings on a narrow viewport renders it inside the shell that Zen
-  // hides (`display: none`), so exit Zen first so Settings always opens visibly.
+  // The page is portalled, so Zen can remain mounted behind it on wide windows.
   const openSettingsVisible = useCallback<typeof controller.openSettings>(
     (target) => {
       if (zen.active && isNarrow) zen.exitZen();
@@ -2681,29 +2691,16 @@ function LaunchedShell(
     },
     [controller.openSettings, isNarrow, zen.active, zen.exitZen],
   );
-  // Settings floats over the workspace as a sheet in a wide window, so a
-  // change to how the app looks can be seen behind it as it is made. A narrow
-  // window has no room around a sheet, so Settings covers it there, as the
-  // Usage page does at every width.
-  const settingsAsSheet = controller.settingsOpen && (settingsSheetAtOpen ?? !isNarrow);
-  // The search key goes to the sidebar's field while the sidebar shows it, and
-  // opens the full search where it does not: a hidden sidebar, Zen, or a page
-  // standing in for the shell.
   const [threadSearchFocusRequest, setThreadSearchFocusRequest] = useState(0);
   useThreadSearchShortcut(() => {
-    const sidebarShowsSearch =
-      !presentedSidebarCollapsed &&
-      !zen.active &&
-      !(controller.settingsOpen && !settingsAsSheet) &&
-      !usageOpen;
-    if (sidebarShowsSearch) setThreadSearchFocusRequest((request) => request + 1);
+    if (controller.settingsOpen) return;
+    if (!presentedSidebarCollapsed && !zen.active && !usageOpen)
+      setThreadSearchFocusRequest((request) => request + 1);
     else openThreadSearch();
   });
   useEffect(() => {
-    if (zen.active && controller.settingsOpen && !settingsAsSheet) {
-      zen.exitZen();
-    }
-  }, [controller.settingsOpen, settingsAsSheet, zen.active, zen.exitZen]);
+    if (zen.active && controller.settingsOpen && isNarrow) zen.exitZen();
+  }, [controller.settingsOpen, isNarrow, zen.active, zen.exitZen]);
   // This window's reads go to the host that keeps them for its person, so a
   // thread read here stops reading Ready for review in their other windows and
   // on their phone. The stores below stay the cache and the whole answer for a
@@ -3865,6 +3862,8 @@ function LaunchedShell(
   // True when it moved to another thread: with nothing waiting, or only the
   // open thread, a send that goes on to the next thread stays where it is.
   const jumpToNextWaiting = (): boolean => {
+    // A send can finish while Settings covers the workspace.
+    if (controller.settingsOpen) return false;
     if (nextWaiting === undefined || nextWaiting.threadId === watchedThreadId) return false;
     openCommandThread({
       threadId: nextWaiting.threadId,
@@ -3883,6 +3882,7 @@ function LaunchedShell(
   useThreadSequenceShortcuts({
     currentThreadId: watchedThreadId,
     open: (threadId) => {
+      if (controller.settingsOpen) return;
       const thread = drawnThreadToOpen(
         {
           activeMode,
@@ -3976,6 +3976,7 @@ function LaunchedShell(
   const composersCovered = workspaceHidden || controller.settingsOpen || usageOpen || zen.active;
   useEffect(() => noteWorkspaceCovered(composersCovered), [composersCovered]);
   useReplyDetailShortcut(() => {
+    if (controller.settingsOpen) return false;
     const setThreadLevel = replyDetailSource.setThreadLevel;
     if (replyDetailThread === undefined || setThreadLevel === undefined) return false;
     const next = nextReplyDetailLevel(
@@ -5722,7 +5723,7 @@ function LaunchedShell(
     } else if (navigatorOpen) closeNavigator();
     else openNavigator();
   };
-  useNavigatorShortcut(toggleNavigatorHere, navigatorAvailable);
+  useNavigatorShortcut(toggleNavigatorHere, navigatorAvailable && !controller.settingsOpen);
   // The sidebar is memoised and a streamed reply re-renders this window, so
   // the rail's Navigator props keep their identity until what they say changes.
   const toggleNavigatorNow = useRef(toggleNavigatorHere);
@@ -7065,9 +7066,9 @@ function LaunchedShell(
     if (value === "to-bottom") openBottomTool(surface);
   }
   useViewMenuCommands(props.hostBridge, {
-    toggleSidebar: toggleSidebarFromKeyboard,
-    toggleTerminal: (opener) => toggleDockTool("terminal", opener, true),
-    toggleEnvironment: (opener) => toggleDockTool("environment", opener),
+    toggleSidebar: workspaceShortcut(toggleSidebarFromKeyboard),
+    toggleTerminal: workspaceShortcut((opener) => toggleDockTool("terminal", opener, true)),
+    toggleEnvironment: workspaceShortcut((opener) => toggleDockTool("environment", opener)),
   });
   function toggleDock(opener: HTMLElement) {
     dockOpener.current = { element: opener, logicalTarget: "dock" };
@@ -8074,6 +8075,7 @@ function LaunchedShell(
       openCitedFileForThread,
       openRunningService,
       openSavedNewThreadDraft,
+      startBlankDraft,
       openSelectedProject,
       openSettings: openSettingsVisible,
       openSideChat: controller.openSideChat,
@@ -8246,7 +8248,34 @@ function LaunchedShell(
 
   // The sidebar is memoized, so its Drafts keep one identity while the shell
   // renders again for a streamed event.
-  const openDraftProjectId = draftProjectSelection[activeMode];
+  // Welcome and a restored pane can already name a Project before the
+  // person has used the picker. Keep it with their words when they leave.
+  const inheritedProjectId =
+    activePaneSurface?.kind === "draft-thread"
+      ? activePaneSurface.projectId
+      : activePaneSurface?.kind === "welcome" && activeMode !== "chat"
+        ? (controller.workspace?.contextByMode[activeMode].projectId ?? undefined)
+        : undefined;
+  const inheritedProject =
+    inheritedProjectId === undefined
+      ? undefined
+      : projectController.allProjects.find((project) => project.id === inheritedProjectId);
+  const draftSelection = draftProjectSelection[activeMode];
+  const openDraftProjectId =
+    draftSelection ?? (isScratchProject(inheritedProject) ? undefined : inheritedProjectId);
+  useEffect(() => {
+    if (draftSelection !== undefined || openDraftProjectId === undefined) return;
+    const remember = () => {
+      if (!newThreadDraftHasContent(newTaskDrafts, activeMode)) return;
+      setDraftProjectSelection((current) =>
+        current[activeMode] !== undefined
+          ? current
+          : { ...current, [activeMode]: openDraftProjectId },
+      );
+    };
+    remember();
+    return newTaskDrafts.subscribe(remember);
+  }, [activeMode, draftSelection, newTaskDrafts, openDraftProjectId]);
   const hasCoordinatorDraft =
     pendingDraftCoordinator !== undefined && pendingDraftCoordinator === draftProjectSelection.code;
   const allProjects = projectController.allProjects;
@@ -8254,12 +8283,14 @@ function LaunchedShell(
     () => (
       <Suspense fallback={null}>
         <SidebarDrafts
+          key={activeMode}
           drafts={newTaskDrafts}
           host={String(LOCAL_HOST_ID)}
           mode={activeMode}
           onDiscardOpen={() => void actions.resetNewTaskDraft(activeMode, undefined, "discarded")}
           onOpenDraft={() => actions.startNewThreadDraft(activeMode, hasCoordinatorDraft)}
           onOpenSaved={actions.openSavedNewThreadDraft}
+          onNewDraft={() => actions.startBlankDraft(activeMode)}
           openProjectId={openDraftProjectId === undefined ? undefined : String(openDraftProjectId)}
           projectName={(projectId) =>
             allProjects.find((project) => String(project.id) === projectId)?.name
@@ -8741,6 +8772,7 @@ function LaunchedShell(
     ],
   );
   useSidePanelToggleShortcut(() => {
+    if (controller.settingsOpen) return;
     // Only where a thread has a side panel: its toggle lives on the expanded
     // side panel bar or at the end of the focused thread header.
     if (allDockToolButtons(dockToolButtons).length === 0) return;
@@ -9818,6 +9850,45 @@ function LaunchedShell(
 
   function startNewThread() {
     startNewThreadDraft(activeMode);
+  }
+
+  // New thread resumes a draft. The explicit + in Drafts starts another
+  // in its place, without rerunning Project placement or losing the first.
+  function startBlankDraft(mode: OctantMode) {
+    const scope = newThreadDraftScope(mode);
+    if (newThreadDraftHasContent(newTaskDrafts, mode)) {
+      if (newTaskDrafts.saveActive.current) {
+        closeWorkspaceReaders();
+        newTaskDrafts.saveActive.current();
+        return;
+      }
+      // A hidden composer must verify its own attachments and provider
+      // selections before it can be saved. Bring it back intact.
+      if (
+        newTaskDrafts.readImages(scope).length > 0 ||
+        newTaskDrafts.readExtensionReceipts(scope).length > 0 ||
+        todoStartRef.current !== undefined
+      ) {
+        startNewThreadDraft(mode, hasCoordinatorDraft);
+        setWindowNotice({
+          title: "Save this draft first",
+          detail: "Choose Save draft in the composer to keep its attachments and selections.",
+        });
+        return;
+      }
+    }
+    const projectId = draftProjectSelection[mode];
+    void afterDraftKept(resetNewTaskDraft(mode), () => {
+      closeWorkspaceReaders();
+      setDraftStartFrom(undefined);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      void controller.openDraftThread(
+        mode,
+        projectId,
+        mode === "chat" && projectId === undefined ? { unfiled: true } : undefined,
+      );
+    });
   }
 
   function startNewCoordinator() {
@@ -11482,7 +11553,7 @@ function LaunchedShell(
           const started = await workTurnClient.startFirstTurn({
             kind: "start-work-thread-turn",
             ...(computerUseSelection === undefined || onServer ? {} : { computerUseSelection }),
-            ...(extensionSelections === undefined || extensionSelections.length === 0 || onServer
+            ...(extensionSelections === undefined || extensionSelections.length === 0
               ? {}
               : { extensionSelections }),
             requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
@@ -11848,6 +11919,7 @@ function LaunchedShell(
       : {
           frontThread: {
             thread: frontThreadRow,
+            onCustomSnooze: openSnooze,
             actions: threadRestRowActions(actions)[replyDetailThread.mode],
             ...(controller.workspace?.contextByMode[replyDetailThread.mode].host === "local" &&
             props.launch.serverUrl &&
@@ -11872,6 +11944,11 @@ function LaunchedShell(
       : {
           onCloneRepositories: () => openProjectCreate("code", { source: "github", bulk: true }),
         }),
+    ...(enabledModes(controller.settings ?? { chatEnabled: true, workEnabled: true }).includes(
+      "code",
+    )
+      ? { onAddFolders: () => openProjectCreate("code", { severalFolders: true }) }
+      : {}),
     ...(nextWaiting === undefined ? {} : { onJumpToNextWaiting: jumpToNextWaiting }),
     ...(navigatorAvailable ? { onOpenNavigator: openNavigatorHere } : {}),
     ...(zen.enabled
@@ -11998,7 +12075,7 @@ function LaunchedShell(
   const loadedSettings = controller.settings;
   // Settings' own boundary lives inside the lazy chunk, so it cannot catch
   // that chunk failing to load; this one keeps the workspace mounted.
-  const settingsContainer = (surface: "settings" | "usage", presentation: "page" | "sheet") => (
+  const settingsContainer = (surface: "settings" | "usage") => (
     <DockModuleBoundary
       onClose={surface === "usage" ? () => setUsageOpen(false) : controller.closeSettings}
     >
@@ -12035,9 +12112,7 @@ function LaunchedShell(
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}
           {...(hostFederationTransports === undefined ? {} : { hostFederationTransports })}
-          hostReservesTitlebarInset={
-            (presentation === "page" || isNarrow) && hostReservesTitlebarInset
-          }
+          hostReservesTitlebarInset={hostReservesTitlebarInset}
           isNarrow={isNarrow}
           linearClient={linearClient}
           nativeBoundsAvailable={nativeHost !== undefined}
@@ -12046,7 +12121,6 @@ function LaunchedShell(
           actProjectNamesById={actProjectNamesById}
           providerController={providerController}
           settings={loadedSettings}
-          presentation={presentation}
           surface={surface}
           glassOffNote={glassOffNote(glassRefusal, props.hostBridge !== undefined)}
           sidebarVibrancySupported={sidebarVibrancySupported}
@@ -12097,24 +12171,17 @@ function LaunchedShell(
       )}
       <AddRepositoryToComputerContext.Provider value={openBootstrap}>
         <ShellFrame
-          standaloneSurface={
-            controller.settingsOpen && !settingsAsSheet
-              ? settingsContainer("settings", "page")
-              : usageOpen
-                ? settingsContainer("usage", "page")
-                : undefined
-          }
+          standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
           sheet={
-            // The sheet stays in the tree and is told when it is open, so it can
-            // leave the way it arrived. Rendered only while Settings was open, it
-            // was gone the moment Settings closed, with nothing to fade.
+            // The portal keeps the workspace, drafts and native tool hosts in place.
             <OctantSheet
-              {...(material === "translucent" ? { className: "octant-sheet--over-glass" } : {})}
+              fullPage
+              className={material === "translucent" ? "shell shell--material-translucent" : "shell"}
               label="Settings"
               onClose={controller.closeSettings}
-              open={settingsAsSheet}
+              open={controller.settingsOpen}
             >
-              {settingsContainer("settings", "sheet")}
+              {settingsContainer("settings")}
             </OctantSheet>
           }
           {...(shellBackdrop === undefined
@@ -12645,6 +12712,7 @@ function LaunchedShell(
               ? {}
               : { createInitialSource: projectCreateSource })}
             {...(projectCreateBulk ? { createInitialGithubMode: "bulk" as const } : {})}
+            {...(projectCreateSeveralFolders ? { createInitialSeveralFolders: true } : {})}
             {...(projectCreateInitialRepository === undefined
               ? {}
               : { createInitialGithubRepository: projectCreateInitialRepository })}
@@ -12663,6 +12731,7 @@ function LaunchedShell(
               setProjectCreateMode(undefined);
               setProjectCreateSource(undefined);
               setProjectCreateBulk(false);
+              setProjectCreateSeveralFolders(false);
               setProjectCreateInitialRepository(undefined);
             }}
             onCreateProject={(mode, name, receiptId, initializeGit) => {
@@ -12682,6 +12751,26 @@ function LaunchedShell(
                 destinationHostId,
                 initializeGit,
               );
+            }}
+            onAddCodeFolders={async (folders, initializeGit) => {
+              let refusal = "This computer cannot add Code Projects here.";
+              const destinationHostId = refuseUnlessCreatableDestination({
+                action: "create-project",
+                requiredCapability: "code",
+                onlyThisHost: true,
+                onRefuse: (reason) => {
+                  refusal = reason;
+                  setDraftError(reason);
+                },
+              });
+              if (destinationHostId === undefined) {
+                return folders.map((folder) => ({
+                  status: "failed" as const,
+                  displayName: folder.displayName,
+                  message: refusal,
+                }));
+              }
+              return projectController.addCodeFolders(folders, destinationHostId, initializeGit);
             }}
             onCreatedProject={(projectId, mode, name, options) => {
               // Bulk cloning adds multiple Code Projects without stealing focus
@@ -12854,6 +12943,7 @@ function LaunchedShell(
         onQuestionShown={() => setQuitHintVisible(false)}
       />
       <BusyTerminalCloseHost />
+      <ThreadSnoozeHost />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
         <LazyPartBoundary what="repository bootstrap">

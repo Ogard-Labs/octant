@@ -27,6 +27,12 @@ import {
   CODE_DEBUG_SESSION_AGGREGATE,
 } from "@octant/contracts/code-debug";
 import { SERVER_ATTACHMENT_CLEANUP_AGGREGATE } from "@octant/contracts/server-projects";
+import {
+  SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
+} from "@octant/contracts/scripted-workflows";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
 import { purgeThreadContent } from "./chatProjection";
 import { purgeContextCompactions, purgeContextSubjectContent } from "./contextProjection";
@@ -36,16 +42,17 @@ import { REPLICA_MEMBERSHIP_AGGREGATE_TYPE } from "../replica/replicaMembershipP
 import type { SqliteConnection } from "./sqlitePort";
 import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
 
-interface AggregateKey {
+export interface AggregateKey {
   readonly aggregateType: string;
   readonly aggregateId: string;
 }
 
+/** Erases what a thread owns and returns the journal aggregates it erased. */
 export function erasePurgedThread(input: {
   readonly connection: SqliteConnection;
   readonly mode: OctantMode;
   readonly threadId: ThreadRetentionThreadId;
-}): void {
+}): ReadonlyArray<AggregateKey> {
   const threadId = String(input.threadId);
   const aggregates = collectOwnedAggregates(input.connection, input.mode, threadId);
   input.connection.pragma("foreign_keys = OFF");
@@ -77,6 +84,7 @@ export function erasePurgedThread(input: {
   } finally {
     input.connection.pragma("foreign_keys = ON");
   }
+  return aggregates;
 }
 
 /**
@@ -223,6 +231,26 @@ const THREAD_OWNERSHIP_PATHS = [
   // A wake-up is its own `thread-wakeup` aggregate; without this a purged
   // thread's wake-ups and their prompts survive the purge.
   "$.wakeup.threadId",
+  // A workflow run names the thread that started it here and nowhere else,
+  // so purging that thread takes the run tree; a step thread's link to its
+  // run names the step thread here, so purging it takes only its links.
+  "$.ownerThreadId",
+  "$.workflowLinkedThreadId",
+] as const;
+
+/** The workflow records a removed run takes with it. */
+const SCRIPTED_WORKFLOW_RUN_FAMILY = new Set<string>([
+  SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
+]);
+
+/** Every workflow record of a Project, found by the Project id it carries. */
+const SCRIPTED_WORKFLOW_PROJECT_AGGREGATE_TYPES = [
+  SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
 ] as const;
 
 const CANVAS_LINK_PATHS = [
@@ -358,13 +386,14 @@ export function listProjectCanvasIds(
  * history leaves with the projection rows; aggregate heads and quarantine rows
  * that point at it are cleaned in the same pass, so a rebuild cannot bring
  * either back. Returns whether any memory existed, so the report names only
- * scopes that actually held data.
+ * scopes that actually held data, and the aggregates it erased, so a live
+ * projection that holds them in memory can forget them.
  */
 export function erasePurgedProjectData(input: {
   readonly connection: SqliteConnection;
   readonly projectId: string;
   readonly canvasIds: ReadonlyArray<string>;
-}): { readonly memoryErased: boolean } {
+}): { readonly memoryErased: boolean; readonly erased: ReadonlyArray<AggregateKey> } {
   const { connection, projectId } = input;
   const memoryAggregate = { aggregateType: "project-memory", aggregateId: projectId };
   const memoryErased =
@@ -458,6 +487,20 @@ export function erasePurgedProjectData(input: {
       aggregates.set(`${aggregate.aggregateType}:${aggregate.aggregateId}`, aggregate);
     }
   }
+  // The Project's workflows are its data: definitions, runs, thread links and
+  // receipts each carry the Project id, so they go whatever threads the
+  // retention selection picked, also when it picked none. A released-turn
+  // record carries no Project and stays with its surviving thread.
+  for (const aggregateType of SCRIPTED_WORKFLOW_PROJECT_AGGREGATE_TYPES) {
+    for (const aggregate of projectOwnedAggregates(
+      connection,
+      aggregateType,
+      "$.projectId",
+      projectId,
+    )) {
+      aggregates.set(`${aggregate.aggregateType}:${aggregate.aggregateId}`, aggregate);
+    }
+  }
   connection.pragma("foreign_keys = OFF");
   try {
     connection.transaction(() => {
@@ -473,7 +516,7 @@ export function erasePurgedProjectData(input: {
   } finally {
     connection.pragma("foreign_keys = ON");
   }
-  return { memoryErased };
+  return { memoryErased, erased: [...aggregates.values()] };
 }
 
 function collectOwnedAggregates(
@@ -513,6 +556,18 @@ function collectOwnedAggregates(
     add("canvas-network-access", canvasId);
   }
   followLinkedAggregates(connection, keys, add, "agent-run", RUN_LINK_PATHS);
+  // A removed workflow run takes its thread links, its receipts and its
+  // child runs. Only workflow records are followed: a released-turn record
+  // names no run, so it stays with its surviving step thread.
+  followLinkedAggregates(
+    connection,
+    keys,
+    (aggregateType, aggregateId) => {
+      if (SCRIPTED_WORKFLOW_RUN_FAMILY.has(aggregateType)) add(aggregateType, aggregateId);
+    },
+    SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+    ["$.runId", "$.parentRunId"],
+  );
   for (const sessionId of [
     ...providerSessionsStartedBy(connection, keys),
     ...childRunSessions(connection, mode, threadId),

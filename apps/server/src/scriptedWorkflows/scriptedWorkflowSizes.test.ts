@@ -1,0 +1,731 @@
+import {
+  MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES,
+  MAX_SCRIPTED_WORKFLOW_ANCESTORS,
+  MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES,
+  MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
+  MAX_SCRIPTED_WORKFLOW_HOLD_DETAIL_BYTES,
+  MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES,
+  MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS,
+  MAX_SCRIPTED_WORKFLOW_REPLY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES,
+  MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES,
+  MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TAGS,
+  MAX_SCRIPTED_WORKFLOW_TAG_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_URL_BYTES,
+  MAX_SCRIPTED_WORKFLOW_VALUE_BYTES,
+  SCRIPTED_WORKFLOW_EVENT_NAMES,
+  ScriptedWorkflowKey,
+  decodeScriptedWorkflowHostMessage,
+  decodeScriptedWorkflowWorkerMessage,
+  scriptedWorkflowJsonBytes,
+} from "@octant/contracts/scripted-workflows";
+import {
+  decodeScriptedWorkflowRouteAnswer,
+  SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
+} from "@octant/contracts/scripted-workflow-routes";
+import { Schema } from "effect";
+import { afterEach, describe, expect, it } from "vitest";
+import type { WindowId } from "@octant/contracts";
+import { EventRegistry } from "../persistence/eventRegistry";
+import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import { createScriptedWorkflowRouteHandler } from "./scriptedWorkflowRoutes";
+import { ScriptedWorkflowService } from "./scriptedWorkflowService";
+import { registerScriptedWorkflowEvents } from "./scriptedWorkflowEventStore";
+import {
+  SCRIPTED_WORKFLOW_IPC_FRAME_BYTES,
+  SCRIPTED_WORKFLOW_IPC_MESSAGE_BYTES,
+  encodeScriptedWorkflowFrames,
+} from "./scriptedWorkflowIpcFrames";
+
+const KIB = 1_024;
+
+/** What the journal stores: `append` decodes through the registry, then `JSON.stringify`s the payload. */
+const registry = registerScriptedWorkflowEvents(new EventRegistry());
+
+function storedBytes(eventName: string, payload: unknown): number {
+  const decoded = registry.decode(eventName, 1, payload);
+  const encoded = JSON.stringify(decoded);
+  return new TextEncoder().encode(encoded).byteLength;
+}
+
+// Units that JSON encodes in 6, 2, 2, 2, 4, 3, 2 and 1 bytes.
+const WORST_UNITS = ["\u0001", '"', "\\", "\n", "\u{1F600}", "漢", "é", "a"] as const;
+
+/** A string whose JSON encoding, quotes included, is exactly `jsonBytes` bytes. */
+function worstText(jsonBytes: number): string {
+  let remaining = jsonBytes - 2;
+  let text = "";
+  for (let index = 0; remaining > 0; index += 1) {
+    const unit = WORST_UNITS[index % WORST_UNITS.length] ?? "a";
+    const width = scriptedWorkflowJsonBytes(unit) - 2;
+    if (width > remaining) {
+      text += "a";
+      remaining -= 1;
+    } else {
+      text += unit;
+      remaining -= width;
+    }
+  }
+  expect(scriptedWorkflowJsonBytes(text)).toBe(jsonBytes);
+  return text;
+}
+
+/** `wrap(worstText(...))` sized so the whole wrapped value is exactly `limit` JSON bytes. */
+function exactly<T>(limit: number, wrap: (text: string) => T): T {
+  const overhead = scriptedWorkflowJsonBytes(wrap("")) - 2;
+  const value = wrap(worstText(limit - overhead));
+  expect(scriptedWorkflowJsonBytes(value)).toBe(limit);
+  return value;
+}
+
+const text = (limit: number) => worstText(limit);
+const json = (limit: number) => exactly(limit, (s) => ({ text: s }));
+
+/** A key at the byte limit whose JSON encoding is as large as it can be. */
+const WORST_KEY = "\u0001".repeat(MAX_SCRIPTED_WORKFLOW_KEY_BYTES);
+
+/** An id another part of the host makes: bounded like a key. */
+const ID_TEXT = WORST_KEY;
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const DIGEST = `sha256:${"f".repeat(64)}`;
+const AT = "2099-12-31T23:59:59.999Z";
+const DEVICE = { kind: "remote-device", deviceId: uuid(9) } as const;
+
+/** The snapshot with its facts sized so the whole snapshot is exactly at its bound. */
+function fullSnapshot() {
+  const base = {
+    level: "full-access",
+    defaultModel: { providerInstanceId: "p", model: "m" },
+    models: {},
+  };
+  const overhead = scriptedWorkflowJsonBytes({ ...base, facts: { text: "" } }) - 2;
+  const value = {
+    ...base,
+    facts: { text: worstText(MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES - overhead) },
+  };
+  expect(scriptedWorkflowJsonBytes(value)).toBe(MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES);
+  return value;
+}
+
+const claim = {
+  runId: uuid(1),
+  seq: 999_999,
+  attempt: 999_999,
+  slot: "continuation-999999",
+  claim: 999_999,
+};
+
+const releasedTurns = Array.from({ length: MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS }, (_, index) => ({
+  mode: "work",
+  requestId: uuid(index),
+  turnId: uuid(index),
+}));
+
+const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
+  [
+    "definition enabled",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled,
+    {
+      definitionId: uuid(1),
+      projectId: uuid(2),
+      name: "a".repeat(63),
+      revisionId: uuid(3),
+      sourceDigest: DIGEST,
+      source: text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES),
+      declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
+      declarationDigest: DIGEST,
+      snapshot: fullSnapshot(),
+      factsDigest: DIGEST,
+      approvalDigest: DIGEST,
+      authorizationEpoch: Number.MAX_SAFE_INTEGER,
+      principal: DEVICE,
+    },
+  ],
+  [
+    "definition disabled",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.definitionDisabled,
+    { definitionId: uuid(1), authorizationEpoch: Number.MAX_SAFE_INTEGER },
+  ],
+  [
+    "run started",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.runStarted,
+    {
+      runId: uuid(1),
+      projectId: uuid(2),
+      definitionId: uuid(3),
+      revisionId: uuid(4),
+      authorizationEpoch: Number.MAX_SAFE_INTEGER,
+      approvalDigest: DIGEST,
+      workflow: "a".repeat(63),
+      runLevel: "full-access",
+      ownerThreadId: uuid(5),
+      rootRunId: uuid(6),
+      parentRunId: uuid(7),
+      parentSeq: 999_999,
+      parentAttempt: 999_999,
+      ancestors: Array.from({ length: MAX_SCRIPTED_WORKFLOW_ANCESTORS }, (_, i) => uuid(100 + i)),
+      origin: "parent",
+      by: { kind: "agent" },
+      key: WORST_KEY,
+      input: json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
+      requestDigest: DIGEST,
+      outsideContent: "agent-settlement",
+    },
+  ],
+  ["run admitted", SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted, { runId: uuid(1) }],
+  [
+    "step requested",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested,
+    {
+      runId: uuid(1),
+      seq: 999_999,
+      attempt: 999_999,
+      kind: "agent",
+      form: "try",
+      name: "A".repeat(128),
+      argsDigest: DIGEST,
+      request: json(MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES),
+      deadline: AT,
+      baseline: { latestFinishedTurnId: ID_TEXT, armedAt: AT },
+    },
+  ],
+  [
+    "launch claimed",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.launchClaimed,
+    { ...claim, identity: { mode: "code", operationId: uuid(2), sessionId: uuid(3) } },
+  ],
+  [
+    "launch refused",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused,
+    { ...claim, cause: "continuation-superseded", phase: "preparation", by: "receiver" },
+  ],
+  [
+    "launch accepted",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.launchAccepted,
+    {
+      ...claim,
+      receipt: { mode: "code", operationId: uuid(2), requestedSessionId: uuid(3) },
+      acceptedAt: AT,
+    },
+  ],
+  [
+    "launch unsent",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.launchUnsent,
+    {
+      ...claim,
+      proof: "absent",
+      reason: "continuation-superseded",
+      message: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+    },
+  ],
+  [
+    "launch uncertain",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.launchUncertain,
+    { ...claim, message: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) },
+  ],
+  [
+    "output accepted",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.outputAccepted,
+    {
+      ...claim,
+      value: exactly(MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES, (s) => ({ text: s })),
+      outsideContent: true,
+    },
+  ],
+  [
+    "turn ended",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.turnEnded,
+    {
+      ...claim,
+      outcome: "usage-limited",
+      refusedBecause: "continuation-superseded",
+      endedAt: AT,
+      resetAt: AT,
+      resetValid: true,
+      outputErrors: text(MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES),
+      holdDetail: text(MAX_SCRIPTED_WORKFLOW_HOLD_DETAIL_BYTES),
+    },
+  ],
+  [
+    "step settled",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.stepSettled,
+    {
+      runId: uuid(1),
+      seq: 999_999,
+      attempt: 999_999,
+      outcome: "timed-out",
+      failure: "unattended-refused",
+      value: exactly(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES, (s) => ({ text: s })),
+      reply: text(MAX_SCRIPTED_WORKFLOW_REPLY_BYTES),
+      truncated: true,
+      reason: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+      answer: {
+        requestId: ID_TEXT,
+        choice: text(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES),
+        reason: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+        answeredAt: AT,
+        by: DEVICE,
+      },
+      closedBy: "withdraw",
+      signal: {
+        signalId: WORST_KEY,
+        waitId: ID_TEXT,
+        valueDigest: DIGEST,
+        receivedAt: AT,
+        by: { kind: "agent" },
+      },
+      finishedAt: AT,
+    },
+  ],
+  [
+    "outside content marked",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.outsideContent,
+    { runId: uuid(1), source: "agent-settlement" },
+  ],
+  [
+    "labelled",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.labelled,
+    {
+      runId: uuid(1),
+      title: text(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES),
+      subject: text(MAX_SCRIPTED_WORKFLOW_URL_BYTES),
+      tags: Array.from({ length: MAX_SCRIPTED_WORKFLOW_TAGS }, () =>
+        text(MAX_SCRIPTED_WORKFLOW_TAG_BYTES),
+      ),
+    },
+  ],
+  [
+    "run paused",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.paused,
+    {
+      runId: uuid(1),
+      reason: "continuation-superseded",
+      seq: 999_999,
+      attempt: 999_999,
+      slot: "continuation-999999",
+      message: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+      resetAt: AT,
+      remainingMs: Number.MAX_SAFE_INTEGER,
+    },
+  ],
+  [
+    "continue scheduled",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.continueScheduled,
+    { runId: uuid(1), pausedAt: 999_999, commandId: WORST_KEY, at: AT, cause: "default" },
+  ],
+  [
+    "continued",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.continued,
+    {
+      runId: uuid(1),
+      pausedAt: 999_999,
+      commandId: WORST_KEY,
+      cause: "usage-reset",
+      action: "continuation-turn",
+      seq: 999_999,
+      attempt: 999_999,
+      slot: "continuation-999999",
+      deadline: AT,
+    },
+  ],
+  [
+    "reauthorized",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.reauthorized,
+    {
+      runId: uuid(1),
+      answers: { definitionEpoch: Number.MAX_SAFE_INTEGER },
+      commandId: WORST_KEY,
+      principal: DEVICE,
+      revisionId: uuid(2),
+      authorizationEpoch: Number.MAX_SAFE_INTEGER,
+      snapshot: fullSnapshot(),
+      factsDigest: DIGEST,
+      approvalDigest: DIGEST,
+      deadline: AT,
+    },
+  ],
+  [
+    "attempt authorized",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.attemptAuthorized,
+    {
+      runId: uuid(1),
+      pausedAt: 999_999,
+      commandId: WORST_KEY,
+      seq: 999_999,
+      attempt: 999_999,
+      kind: "run-again",
+      deadline: AT,
+    },
+  ],
+  [
+    "cancel requested",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.cancelRequested,
+    {
+      runId: uuid(1),
+      by: { kind: "agent" },
+      commandId: WORST_KEY,
+      cause: "run-failed",
+      failure: {
+        kind: "secret-in-control-value",
+        message: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+        seq: 999_999,
+      },
+      reason: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+    },
+  ],
+  [
+    "run ended",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.runEnded,
+    {
+      runId: uuid(1),
+      outcome: "completed",
+      value: exactly(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES, (s) => ({ text: s })),
+      reason: text(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+    },
+  ],
+  [
+    "thread link recorded",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.threadLinkRecorded,
+    {
+      workflowLinkedThreadId: uuid(1),
+      runId: uuid(2),
+      projectId: uuid(3),
+      seq: 999_999,
+      attempt: 999_999,
+    },
+  ],
+  [
+    "receipt recorded for a wait",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.receiptRecorded,
+    {
+      scope: ID_TEXT,
+      id: WORST_KEY,
+      kind: ID_TEXT,
+      principal: DEVICE,
+      target: { kind: "wait", runId: uuid(1), waitId: ID_TEXT },
+      valueDigest: DIGEST,
+      projectId: uuid(2),
+      runId: uuid(1),
+      definitionId: uuid(3),
+      outcome: { aggregateType: ID_TEXT, aggregateId: ID_TEXT, aggregateVersion: 999_999 },
+    },
+  ],
+  [
+    "receipt recorded for a definition",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.receiptRecorded,
+    {
+      scope: `signal:${uuid(1)}`,
+      id: WORST_KEY,
+      kind: "enable",
+      principal: DEVICE,
+      target: { kind: "definition", definitionId: uuid(3) },
+      valueDigest: DIGEST,
+      projectId: uuid(2),
+      outcome: {
+        aggregateType: "scripted-workflow-definition",
+        aggregateId: uuid(3),
+        aggregateVersion: 1,
+      },
+    },
+  ],
+  [
+    "turns released",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.turnReleased,
+    { threadId: uuid(1), released: releasedTurns },
+  ],
+];
+
+describe("the largest legal scripted-workflow event", () => {
+  it("covers every event the journal registers", () => {
+    const registered = registry.registrations().map((entry) => entry.eventName);
+    const covered = new Set(LARGEST_EVENTS.map(([, eventName]) => eventName));
+    expect(registered.filter((eventName) => !covered.has(eventName))).toEqual([]);
+  });
+
+  it.each(LARGEST_EVENTS)(
+    "%s stays within the event limit after the real encoder",
+    (_title, eventName, payload) => {
+      expect(storedBytes(eventName, payload)).toBeLessThanOrEqual(
+        MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
+      );
+    },
+  );
+
+  it("keeps the biggest event well inside the limit", () => {
+    const sizes = LARGEST_EVENTS.map(([title, eventName, payload]) => ({
+      title,
+      bytes: storedBytes(eventName, payload),
+    }));
+    const largest = sizes.reduce((a, b) => (b.bytes > a.bytes ? b : a));
+    expect(largest.bytes).toBeLessThan(MAX_SCRIPTED_WORKFLOW_EVENT_BYTES);
+  });
+
+  it("refuses a released-turn list longer than its bound", () => {
+    const over = [...releasedTurns, releasedTurns[0]];
+    expect(() =>
+      registry.decode(SCRIPTED_WORKFLOW_EVENT_NAMES.turnReleased, 1, {
+        threadId: uuid(1),
+        released: over,
+      }),
+    ).toThrow();
+  });
+
+  it("refuses a value one byte over its bound", () => {
+    const [, eventName, payload] = LARGEST_EVENTS.find(([title]) => title === "step settled") ?? [];
+    expect(eventName).toBeDefined();
+    const settled = payload as Record<string, unknown>;
+    expect(() =>
+      registry.decode(eventName as string, 1, {
+        ...settled,
+        reply: worstText(MAX_SCRIPTED_WORKFLOW_REPLY_BYTES + 1),
+      }),
+    ).toThrow();
+    expect(() =>
+      registry.decode(eventName as string, 1, {
+        ...settled,
+        value: exactly(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES + 1, (s) => ({ text: s })),
+      }),
+    ).toThrow();
+  });
+});
+
+describe("the largest scripted-workflow IPC message", () => {
+  const agentResult = {
+    value: worstText(MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES),
+    reply: worstText(MAX_SCRIPTED_WORKFLOW_REPLY_BYTES),
+    thread: { octantWorkflowThread: `${uuid(1)}:999999:999999` },
+    truncated: true,
+  };
+
+  const MESSAGES: ReadonlyArray<readonly [string, "host" | "worker", unknown]> = [
+    [
+      "load at the source and input limits",
+      "host",
+      {
+        type: "load",
+        mode: "execute",
+        source: worstText(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES),
+        input: worstText(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
+        origin: { kind: "parent" },
+      },
+    ],
+    ["recorded agent result", "host", { type: "recorded", seq: 999_999, result: agentResult }],
+    [
+      "recorded agent result under .try",
+      "host",
+      { type: "recorded", seq: 999_999, result: { ok: true, value: agentResult } },
+    ],
+    ["result answer", "host", { type: "result", seq: 999_999, result: agentResult }],
+    [
+      "args at the request limit",
+      "worker",
+      {
+        type: "args",
+        seq: 999_999,
+        args: exactly(MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES, (s) => ({ text: s })),
+      },
+    ],
+    [
+      "callback result at the value limit",
+      "worker",
+      {
+        type: "callback-result",
+        seq: 999_999,
+        outcome: "done",
+        value: worstText(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
+      },
+    ],
+    [
+      "finished at the value limit",
+      "worker",
+      {
+        type: "finished",
+        outcome: "completed",
+        value: worstText(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
+        reason: worstText(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+      },
+    ],
+    ["log line at 1 KiB", "worker", { type: "log", line: worstText(KIB) }],
+  ];
+
+  it.each(MESSAGES)("%s is legal and framed within its limits", (_title, side, message) => {
+    if (side === "host") decodeScriptedWorkflowHostMessage(message);
+    else decodeScriptedWorkflowWorkerMessage(message);
+    const encoded = encodeScriptedWorkflowFrames(message);
+    expect(encoded.status).toBe("framed");
+    if (encoded.status !== "framed") return;
+    let total = 0;
+    for (const line of encoded.lines) {
+      const bytes = Buffer.byteLength(line);
+      expect(bytes).toBeLessThanOrEqual(SCRIPTED_WORKFLOW_IPC_FRAME_BYTES);
+      total += bytes - 2;
+    }
+    expect(total).toBeLessThanOrEqual(SCRIPTED_WORKFLOW_IPC_MESSAGE_BYTES);
+  });
+});
+
+describe("ids and keys", () => {
+  const decodeKey = Schema.decodeUnknownSync(ScriptedWorkflowKey);
+  const exact = [
+    "a".repeat(128),
+    "é".repeat(64),
+    `${"€".repeat(42)}ab`,
+    "\u{1F600}".repeat(32),
+    WORST_KEY,
+  ];
+  const over = ["a".repeat(129), `${"é".repeat(64)}a`, `${"\u{1F600}".repeat(32)}a`, ""];
+
+  it("ids and keys over 128 bytes are refused", () => {
+    for (const key of exact) {
+      expect(new TextEncoder().encode(key).byteLength).toBe(128);
+      expect(decodeKey(key)).toBe(key);
+    }
+    for (const key of over) expect(() => decodeKey(key), JSON.stringify(key.slice(0, 8))).toThrow();
+  });
+
+  const withKey = (eventName: string, field: string, key: string): unknown => {
+    const entry = LARGEST_EVENTS.find(([, name]) => name === eventName);
+    const payload = entry?.[2] as Record<string, unknown>;
+    return { ...payload, [field]: key };
+  };
+
+  it.each([
+    ["a continued command id", SCRIPTED_WORKFLOW_EVENT_NAMES.continued, "commandId"],
+    ["a reauthorized command id", SCRIPTED_WORKFLOW_EVENT_NAMES.reauthorized, "commandId"],
+    ["a receipt id", SCRIPTED_WORKFLOW_EVENT_NAMES.receiptRecorded, "id"],
+    ["a receipt scope", SCRIPTED_WORKFLOW_EVENT_NAMES.receiptRecorded, "scope"],
+    ["a receipt kind", SCRIPTED_WORKFLOW_EVENT_NAMES.receiptRecorded, "kind"],
+  ])("%s takes exactly 128 bytes and refuses 129 or none", (_title, eventName, field) => {
+    for (const key of exact)
+      expect(() => registry.decode(eventName, 1, withKey(eventName, field, key))).not.toThrow();
+    for (const key of over) {
+      expect(() => registry.decode(eventName, 1, withKey(eventName, field, key))).toThrow();
+    }
+  });
+});
+
+describe("the largest route answers", () => {
+  const harnesses: ScriptedTestHarness[] = [];
+  afterEach(() => {
+    for (const h of harnesses.splice(0)) h.close();
+  });
+  const windowId = "00000000-0000-4000-8000-0000000000f0" as WindowId;
+  const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+  it("the largest definition, run, step and revision answers stay under 2 MiB", async () => {
+    const h = new ScriptedTestHarness();
+    harnesses.push(h);
+    // Two revisions at the source and declaration bounds, so the revision answer holds both.
+    const revision = {
+      source: text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES),
+      declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
+    };
+    const definitionId = h.enable("triage", "auto", revision);
+    const runId = await h.start(definitionId);
+    h.script(runId).step("fetch", json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES - 64), "x", "call");
+    await h.settle(runId);
+    h.enable("triage", "auto", {
+      source: `${text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES - 16)}b`,
+      declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
+    });
+    const edited = text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES - 32);
+    const current = h.store.projection.definition(definitionId);
+    const currentRevision = current?.enabled;
+    if (current === undefined || currentRevision === undefined) {
+      throw new Error("the workflow is not enabled");
+    }
+    const facts = {
+      hostId: () => "host-1",
+      readProject: () => undefined,
+      readProviderInstance: () => undefined,
+      offeredModelIds: () => undefined,
+      readThread: () => undefined,
+    };
+    const service = new ScriptedWorkflowService({
+      store: h.store,
+      driver: h.driver,
+      definitions: {
+        discover: async () => ({ status: "discovered", workflows: [] }),
+        review: async () => ({
+          status: "reviewed",
+          name: "triage",
+          file: { digest: `sha256:${"0".repeat(64)}`, bytes: MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES },
+          source: edited,
+          redactionChanged: true,
+          callSites: { agent: 0, ask: 0, wait: 0, start: 0 },
+          declaration: {
+            status: "described",
+            declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
+            digest: `sha256:${"0".repeat(64)}`,
+          },
+          facts: { status: "unreadable", source: "test" },
+          state: "changed-since-review",
+          enabled: {
+            definitionId,
+            revisionId: String(currentRevision.revisionId),
+            sourceDigest: currentRevision.sourceDigest,
+            declarationDigest: currentRevision.declarationDigest,
+            epoch: current.epoch,
+            active: current.active,
+          },
+        }),
+        validate: async () => ({ status: "refused", reason: "no-folder" }),
+        enable: async () => ({ status: "refused", reason: "no-folder" }),
+        disable: async () => ({ status: "refused", reason: "not-found" }),
+        currentDigest: async () => ({ status: "file-missing" }),
+      },
+      facts,
+      windowHoldsProject: () => true,
+      switchedOn: () => true,
+      // Far more than the log's share of an answer: the service keeps what fits.
+      logLines: () => Array.from({ length: 20_000 }, () => text(1_024)),
+    });
+    const windows = new WindowAuthorityStore();
+    windows.register({ windowId, capability, now: 0 });
+    const route = createScriptedWorkflowRouteHandler({
+      windowAuthorityStore: windows,
+      service: () => service,
+      now: () => 1,
+    });
+    const read = async (
+      path: string,
+    ): Promise<{ readonly bytes: number; readonly body: unknown }> => {
+      const response = await route(
+        new Request(`http://127.0.0.1/api/workflows/${path}`, {
+          headers: { "x-octant-window-capability": capability },
+        }),
+      );
+      const raw = await response?.text();
+      expect(response?.status, path).toBe(200);
+      return { bytes: new TextEncoder().encode(raw).byteLength, body: JSON.parse(raw ?? "") };
+    };
+
+    const definition = await read(`definition?projectId=${PROJECT_ID}&name=triage`);
+    const run = await read(`run?runId=${runId}`);
+    const step = await read(`step?runId=${runId}&seq=1`);
+    const revisionAnswer = await read(`revision?runId=${runId}`);
+
+    // Each is the answer the route sends for the largest legal values, and each decodes as its contract.
+    expect(decodeScriptedWorkflowRouteAnswer.definition(definition.body)).toMatchObject({
+      status: "found",
+      diff: { status: "changed" },
+    });
+    expect(decodeScriptedWorkflowRouteAnswer.run(run.body)).toMatchObject({ status: "found" });
+    expect(decodeScriptedWorkflowRouteAnswer.step(step.body)).toMatchObject({ status: "found" });
+    expect(decodeScriptedWorkflowRouteAnswer.revision(revisionAnswer.body)).toMatchObject({
+      status: "found",
+      currentRevision: { revisionId: expect.any(String) },
+    });
+    for (const answer of [definition, run, step, revisionAnswer]) {
+      expect(answer.bytes).toBeGreaterThan(32 * KIB);
+      expect(answer.bytes).toBeLessThan(SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES);
+    }
+  });
+});

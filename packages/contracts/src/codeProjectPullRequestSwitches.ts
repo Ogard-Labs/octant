@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeThreadId } from "./code";
 import {
@@ -7,6 +7,7 @@ import {
   CodeProjectPullRequestMergeMethod,
 } from "./codeProjectPullRequests";
 import { UtcTimestamp } from "./events";
+import { ForgeRepositoryPath } from "./forgeIdentity";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { ProjectId } from "./projects";
 
@@ -51,6 +52,18 @@ export const CodeProjectPullRequestSwitchTarget = Schema.Struct({
   number: PositiveInt,
 });
 export type CodeProjectPullRequestSwitchTarget = typeof CodeProjectPullRequestSwitchTarget.Type;
+
+/**
+ * The target of a `@2` switch record: the repository's path in place of
+ * GitHub's owner and name. It stays Project-scoped, with no host, because a
+ * Project has one repository host.
+ */
+export const CodeProjectPullRequestSwitchTargetV2 = Schema.Struct({
+  projectId: ProjectId,
+  repositoryPath: ForgeRepositoryPath,
+  number: PositiveInt,
+});
+export type CodeProjectPullRequestSwitchTargetV2 = typeof CodeProjectPullRequestSwitchTargetV2.Type;
 
 /**
  * Turns the forge's own auto-merge on or off. Turning it on names the head
@@ -338,6 +351,13 @@ export const CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED =
   "code.project-pull-request-auto-fix-recorded@1";
 export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED =
   "code.project-pull-request-watch-recorded@1";
+/** `@2` of each switch record: written only when the target does not fit `@1`. */
+export const CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2 =
+  "code.project-pull-request-merge-when-ready-recorded@2";
+export const CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2 =
+  "code.project-pull-request-auto-fix-recorded@2";
+export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2 =
+  "code.project-pull-request-watch-recorded@2";
 /** Every switch and watch event shares this aggregate type. */
 export const CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE = "code-project-pull-request-switches";
 
@@ -493,6 +513,43 @@ export const CodeProjectPullRequestWatchRecorded = Schema.Struct({
   ]),
 });
 export type CodeProjectPullRequestWatchRecorded = typeof CodeProjectPullRequestWatchRecorded.Type;
+
+/** `@2` of {@link CodeProjectPullRequestMergeWhenReadyRecorded}. */
+export const CodeProjectPullRequestMergeWhenReadyRecordedV2 = Schema.Struct({
+  ...CodeProjectPullRequestMergeWhenReadyRecorded.mapFields(Struct.omit(["target"])).fields,
+  target: CodeProjectPullRequestSwitchTargetV2,
+});
+export type CodeProjectPullRequestMergeWhenReadyRecordedV2 =
+  typeof CodeProjectPullRequestMergeWhenReadyRecordedV2.Type;
+
+/** `@2` of {@link CodeProjectPullRequestAutoFixRecorded}. */
+export const CodeProjectPullRequestAutoFixRecordedV2 = Schema.Struct({
+  ...CodeProjectPullRequestAutoFixRecorded.mapFields(Struct.omit(["target"])).fields,
+  target: CodeProjectPullRequestSwitchTargetV2,
+});
+export type CodeProjectPullRequestAutoFixRecordedV2 =
+  typeof CodeProjectPullRequestAutoFixRecordedV2.Type;
+
+/** `@2` of {@link CodeProjectPullRequestWatchRecorded}. */
+export const CodeProjectPullRequestWatchRecordedV2 = Schema.Struct({
+  ...CodeProjectPullRequestWatchRecorded.mapFields(Struct.omit(["target"])).fields,
+  target: CodeProjectPullRequestSwitchTargetV2,
+});
+export type CodeProjectPullRequestWatchRecordedV2 =
+  typeof CodeProjectPullRequestWatchRecordedV2.Type;
+
+export const decodeCodeProjectPullRequestMergeWhenReadyRecordedV2 = Schema.decodeUnknownSync(
+  CodeProjectPullRequestMergeWhenReadyRecordedV2,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectPullRequestAutoFixRecordedV2 = Schema.decodeUnknownSync(
+  CodeProjectPullRequestAutoFixRecordedV2,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectPullRequestWatchRecordedV2 = Schema.decodeUnknownSync(
+  CodeProjectPullRequestWatchRecordedV2,
+  STRICT_DECODE_OPTIONS,
+);
 
 export const decodeCodeProjectPullRequestSwitchTarget = Schema.decodeUnknownSync(
   CodeProjectPullRequestSwitchTarget,

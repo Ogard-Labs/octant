@@ -147,6 +147,17 @@ a default written meanwhile took the thread's version, so the change was
 refused and the thread stayed on the limited account. Nothing else changes: the resume fires through the same
 scheduler, inspection and ordinary turn admission as a person's opt-in.
 
+A Work turn that a [workflow step](workflows.md#work-agent-steps) claimed is
+continued by its run alone, because two owners of one stop would send it twice.
+Neither default arms on its stop: no record is written and nothing is armed. At
+start-up the scheduler settles a pending record for such a turn as `invalidated`
+before it arms any timer, and its inspection at the reset answers invalid. The
+person's Resume at reset on that turn is refused with a message naming the
+workflow. Resume now still sends an ordinary turn, which supersedes the run's own
+continuation. The run reads whether a reset is valid by the defaults' own rule:
+not a billing stop, a reset still ahead, not left to an account handoff, and an
+account that takes host continuations.
+
 ## Usage-limit recovery for child runs
 
 A child AgentRun stopped by the same provider usage-limit signal parks as
@@ -186,7 +197,10 @@ seam, so a runtime-owned Chat or Work conversation and a Code thread compact
 through their runtime where its adapter claims `sessionCompaction`, with the
 same send block on Code turns; and the window: the **Compact session** button in
 the context popover and the inspector, its confirm, the running state, the
-result line, and the composer's held send, read from a per-thread compaction
+result line, and the composer's held send (a compaction a rule started queues
+the message instead; see
+[Automatic compaction](automatic-compaction.md#compacting-a-session-by-a-rule)),
+read from a per-thread compaction
 state every thread kind answers, Code included; and the Chat, Work and Code turn
 runners journal a runtime's own compactions on the same ledger, which, with the
 requested ones, now decide when a Code window breakdown stops counting Octant's
@@ -317,7 +331,16 @@ summary planned from the earlier state can never undo that edit; the person can
 compact again. Automatic maintenance (`maintainContext`) holds the same
 guard: a pin, an exclusion, or a new plan between the ledger read and the
 summary's return ends the pass with the typed result `context-changed`, commits
-no summary, and leaves the turn on its deterministic reduction.
+no summary, and leaves the turn on its deterministic reduction. With background
+compaction on, a rule's summary is written before anything is journaled, and
+its guard is the summarized prefix rather than the ledger version: it records
+each earlier summary and message it covers, by source, with its text and
+whether it may be summarized, and commits at the thread's next request only if
+the conversation still begins with exactly that prefix on the same provider
+and model. New entries after the prefix leave it valid; a pin, an exclusion,
+an edit or a rewind inside it discards it, and so does the thread being
+archived, deleted or marked Done
+([Automatic compaction](automatic-compaction.md#background-compaction)).
 
 _Authority._ Compaction is a command on the thread, not a tool call, and the
 server checks it before any side effect:
@@ -332,7 +355,13 @@ server checks it before any side effect:
   its subject. The subject's mode must be enabled.
 - It needs no tool approval. It reads only the thread's own conversation, sends
   it to the provider and model the thread already uses, and writes no files and
-  runs no commands. The confirm dialog is the person's consent.
+  runs no commands. The confirm dialog is the person's consent, or their
+  **Compact first** when the composer offered to compact a Claude Code thread
+  whose prompt cache had expired. That request carries `occasion: "returned"`;
+  the server judges the offer again and, while it holds, records the cause
+  `returned` with the minutes since the estimated deadline on the request and
+  the receipt. It is still a requested compaction
+  ([Claude prompt cache](automatic-compaction.md#claude-prompt-cache)).
 - The thread's provider must pass the rule a turn on that thread passes before
   it sends anything. For Work that is the Project's provider policy, judged by
   the same function a Work turn uses (`isProviderAllowedByProjectPolicy`): an

@@ -114,6 +114,11 @@ interface PendingResume {
 }
 
 interface UsageResumeServiceOptions {
+  /** A workflow claimed the stopped turn: its record settles invalidated and never fires. */
+  readonly ownedTurn?: (
+    aggregateType: UsageResumeAggregateType,
+    record: UsageResumeRecord,
+  ) => boolean;
   readonly journal: Journal;
   readonly connection: SqliteConnection;
   readonly clock: () => Date;
@@ -149,6 +154,8 @@ const asUsageResumeAggregateType = (aggregateType: string): UsageResumeAggregate
     ? aggregateType
     : undefined;
 
+const WORKFLOW_OWNED_DETAIL = "A workflow run continues this turn.";
+
 export class UsageResumeService {
   readonly #options: UsageResumeServiceOptions;
   readonly #pending = new Map<string, PendingResume>();
@@ -167,6 +174,21 @@ export class UsageResumeService {
     for (const pending of listPendingUsageResumes(this.#options.connection)) {
       const aggregateType = asUsageResumeAggregateType(pending.aggregateType);
       if (aggregateType === undefined) continue;
+      // Settled before any timer is armed, whether its reset is ahead or due.
+      if (this.#options.ownedTurn?.(aggregateType, pending.record) === true) {
+        void this.#settle(
+          {
+            aggregateType,
+            aggregateId: pending.threadId,
+            record: pending.record,
+            timer: undefined,
+            dispatching: true,
+          },
+          "invalidated",
+          WORKFLOW_OWNED_DETAIL,
+        ).catch(() => undefined);
+        continue;
+      }
       this.#arm({ aggregateType, aggregateId: pending.threadId, record: pending.record });
     }
   }
@@ -458,7 +480,9 @@ export class UsageResumeService {
         this.#armTimer(pending, at);
         return;
       }
-      const verdict = await port.inspect(pending.record);
+      const verdict = this.#options.ownedTurn?.(pending.aggregateType, pending.record)
+        ? ({ kind: "invalid", detail: WORKFLOW_OWNED_DETAIL } as const)
+        : await port.inspect(pending.record);
       if (verdict.kind === "invalid") {
         await this.#settle(pending, "invalidated", verdict.detail);
         return;

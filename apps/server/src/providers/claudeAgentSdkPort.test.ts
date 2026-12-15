@@ -6,7 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Effect, Stream } from "effect";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import {
   claudeNativeQueryOptions,
@@ -1414,7 +1414,16 @@ describe("Claude Agent SDK port", () => {
   });
 
   test("looks up an isolated account's sessions under that account directory", async () => {
+    // The lookup restores what the process had, so start from neither variable.
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    vi.stubEnv("CLAUDE_CONFIG_DIR", undefined);
+    vi.stubEnv("CLAUDE_SECURESTORAGE_CONFIG_DIR", undefined);
     const harness = makeHarness();
+    // A developer's shell may export its own account folder; the lookup has to
+    // put back whatever was there.
+    const { CLAUDE_CONFIG_DIR, CLAUDE_SECURESTORAGE_CONFIG_DIR } = process.env;
     harness.listSessions.mockImplementation(async () => {
       expect(process.env.CLAUDE_CONFIG_DIR).toBe("/Users/example/.claude-accounts/work");
       expect(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(
@@ -1444,8 +1453,8 @@ describe("Claude Agent SDK port", () => {
       lastModified: 123,
       createdAt: 100,
     });
-    expect(process.env.CLAUDE_CONFIG_DIR).toBeUndefined();
-    expect(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR).toBeUndefined();
+    expect(process.env.CLAUDE_CONFIG_DIR).toBe(CLAUDE_CONFIG_DIR);
+    expect(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(CLAUDE_SECURESTORAGE_CONFIG_DIR);
   });
 
   test("rejects a resumed runtime whose initialized session identity does not match", async () => {

@@ -730,6 +730,23 @@ describe("RemoteShellView", () => {
     }
   });
 
+  it("opens an app's sign-in approval from the sign-in page's link, which stays at the web app's root", async () => {
+    // The packaged web app loads its scripts relative to the page, so only a
+    // link at the root reaches a page that runs.
+    globalThis.history.replaceState(null, "", "/?appSignIn=AAAAAAAAAAAAAAAAAAAAAA");
+    const { bridge } = await readyBridge();
+    const page = render(<RemoteShellView bridge={bridge} origin={ORIGIN} onReset={vi.fn()} />);
+    try {
+      // This fake host keeps no sign-ins, so the screen says the one named is not waiting.
+      expect(await screen.findByText("This sign-in is not waiting")).toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "Chat thread list" })).toBeNull();
+    } finally {
+      page.unmount();
+      bridge.disconnect();
+      globalThis.history.replaceState(null, "", "/");
+    }
+  });
+
   it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
     // A browser's fetch hides why it failed, so the transport stages read unknown.
     const bridge = createRemoteSessionBridge({

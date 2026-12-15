@@ -3400,7 +3400,7 @@ describe("CodeOperationService", () => {
     expect(server.turns.start.mock.calls.at(-1)?.[0]).not.toHaveProperty("runtimeScratch");
   });
 
-  it("runs a server Project's turns with no checkpoint, and refuses its other operations and connectors", async () => {
+  it("runs a server Project's turns with no checkpoint, and refuses its other operations", async () => {
     const checkpoint = vi.fn(async () => ({ status: "unavailable" as const }));
     const fixture = providerTurnFixture({
       remoteRoot: true,
@@ -3428,25 +3428,85 @@ describe("CodeOperationService", () => {
       kind: "operation-failed",
       failure: { category: "unavailable" },
     });
-    const connector = await fixture.service.execute(ids.window, {
+    expect(fixture.turns.start).toHaveBeenCalledOnce();
+  });
+
+  it("offers the connectors a Code thread was created with on a turn that names none", async () => {
+    const tools = {
+      definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+      execute: async () => ({ result: "framed notes" }),
+    };
+    const resolveSelectedExtensions = vi.fn<
+      NonNullable<CodeOperationServiceOptions["resolveSelectedExtensions"]>
+    >(async () => ({ kind: "resolved", context: [], tools }));
+    const offered = decodeCodeThread({
+      ...thread(),
+      offeredExtensionIds: ["94000000-0000-4000-8000-000000000011"],
+    });
+    const fixture = providerTurnFixture({ resolveSelectedExtensions, thread: offered });
+    const result = await fixture.service.execute(ids.window, startProviderTurn);
+    expect(result.kind).toBe("provider-turn-state");
+    expect(resolveSelectedExtensions).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "code", selections: [], thread: offered }),
+    );
+    expect(fixture.turns.start.mock.calls[0]?.[0].extensionTools).toBe(tools);
+  });
+
+  it("offers a hosted connector to a thread in a server Project and refuses a command connector there", async () => {
+    const tools = {
+      definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+      execute: async () => ({ result: "framed notes" }),
+    };
+    // The resolver tells the two apart by how each server is reached; the
+    // service asks it as a server thread and keeps its refusal.
+    const resolveSelectedExtensions = vi.fn<
+      NonNullable<CodeOperationServiceOptions["resolveSelectedExtensions"]>
+    >(async ({ selections }) =>
+      selections.some(
+        (selection) => selection.kind === "plugin" && selection.componentId === "files-server",
+      )
+        ? { kind: "unavailable", message: "Runs a program on this computer." }
+        : { kind: "resolved", context: [], tools },
+    );
+    const fixture = providerTurnFixture({
+      remoteRoot: true,
+      holdsServerThread: () => true,
+      resolveSelectedExtensions,
+      pinnedExtensionIds: () => ["94000000-0000-4000-8000-000000000011"],
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+    });
+    const selection = {
+      kind: "plugin",
+      extensionId: "94000000-0000-4000-8000-000000000011",
+      packageId: "94000000-0000-4000-8000-000000000012",
+      componentId: "notes-server",
+      packageVersion: "1.0.0",
+      packageDigest: `sha256:${"a".repeat(64)}`,
+      catalogEpoch: `sha256:${"b".repeat(64)}`,
+      origin: { kind: "draft", reference: "notes" },
+    } as const;
+    const hosted = await fixture.service.execute(ids.window, {
+      ...startProviderTurn,
+      extensionSelections: [selection],
+    });
+    expect(hosted.kind).toBe("provider-turn-state");
+    expect(resolveSelectedExtensions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "code",
+        onServer: true,
+        pinnedExtensionIds: ["94000000-0000-4000-8000-000000000011"],
+      }),
+    );
+    expect(fixture.turns.start.mock.calls[0]?.[0].extensionTools).toBe(tools);
+
+    const command = await fixture.service.execute(ids.window, {
       ...startProviderTurn,
       operationId: decodeCodeOperationId("4a4a4a4a-4a4a-44a4-84a4-4a4a4a4a4a4a"),
-      extensionSelections: [
-        {
-          kind: "plugin",
-          extensionId: "94000000-0000-4000-8000-000000000011",
-          packageId: "94000000-0000-4000-8000-000000000012",
-          componentId: "notes-server",
-          packageVersion: "1.0.0",
-          packageDigest: `sha256:${"a".repeat(64)}`,
-          catalogEpoch: `sha256:${"b".repeat(64)}`,
-          origin: { kind: "draft", reference: "notes" },
-        },
-      ],
+      extensionSelections: [{ ...selection, componentId: "files-server" }],
     });
-    expect(connector).toMatchObject({
+    expect(command).toMatchObject({
       kind: "operation-failed",
-      failure: { category: "unavailable" },
+      failure: { category: "unavailable", message: "Runs a program on this computer." },
     });
     expect(fixture.turns.start).toHaveBeenCalledOnce();
   });
@@ -5112,6 +5172,7 @@ function providerTurnFixture(
       | "resolveThreadMentionContext"
       | "resolveProfileSkills"
       | "resolveSelectedExtensions"
+      | "pinnedExtensionIds"
       | "attachments"
       | "supportsAttachments"
       | "runtimeScratch"

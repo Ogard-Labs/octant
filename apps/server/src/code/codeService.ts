@@ -184,6 +184,7 @@ import {
   type UsageResumeRecord,
   type WindowsTerminalShell,
   type CodeRuntimeWorkId,
+  type ToolExtensionId,
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
@@ -214,6 +215,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import { snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import { Schema } from "effect";
@@ -601,6 +603,7 @@ export interface CodePersistencePort {
   /** The thread a Code Project designated as its planner; absent where the host keeps none. */
   readonly readCodePlannerThreadId?: (projectId: ProjectId) => CodeThreadId | undefined;
   readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
+  readonly readCodeThreadActivityTime: (threadId: CodeThreadId) => UtcTimestamp | undefined;
   readonly readCodeRuntimeWorks: (
     threadId: CodeThreadId,
   ) => ReadonlyArray<ProjectedCodeRuntimeWork>;
@@ -973,6 +976,13 @@ export interface CodeServiceExecutionContext {
 
 export interface CodeServiceOptions {
   readonly moveHeld?: (id: string) => boolean;
+  /**
+   * The connectors the person marked to be offered in every new thread. A new
+   * thread or a fork copies them as they stand, whatever a command carries,
+   * and its turns read only that copy, so a later change never alters a
+   * thread that already started.
+   */
+  readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /**
    * When each thread began waiting on a pull request, by thread id. GitHub is
    * a separable integration, so the composition root binds this; absent, no
@@ -1608,6 +1618,7 @@ export class CodeService {
   readonly #recordExternalContentIngestion: CodeServiceOptions["recordExternalContentIngestion"];
   readonly #probeProvider: CodeServiceOptions["probeProvider"];
   readonly #isProviderModelAllowed: CodeServiceOptions["isProviderModelAllowed"];
+  readonly #newThreadOfferIds: CodeServiceOptions["newThreadOfferIds"];
   readonly #workingDirectories: CodeServiceOptions["workingDirectories"];
   readonly #onWorkingDirectoryChanged: CodeServiceOptions["onWorkingDirectoryChanged"];
   readonly #onThreadArchived: CodeServiceOptions["onThreadArchived"];
@@ -1705,6 +1716,7 @@ export class CodeService {
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#probeProvider = options.probeProvider;
     this.#isProviderModelAllowed = options.isProviderModelAllowed;
+    this.#newThreadOfferIds = options.newThreadOfferIds;
     this.#workingDirectories = options.workingDirectories;
     this.#onWorkingDirectoryChanged = options.onWorkingDirectoryChanged;
     this.#onThreadArchived = options.onThreadArchived;
@@ -3091,7 +3103,9 @@ export class CodeService {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
-    const stamped = this.#withGuardrailStamp(this.#withDefaultFullAccessSandbox(threadId));
+    const stamped = this.#withOfferedAtCreation(
+      this.#withGuardrailStamp(this.#withDefaultFullAccessSandbox(threadId)),
+    );
     this.#assertThreadIdFree(stamped.id);
     this.#inUnit(() => {
       if (!repeatsJournaledCheckout(this.#persistence.readCodeCheckout(checkout.id), checkout)) {
@@ -3409,48 +3423,50 @@ export class CodeService {
                 label: member.label,
               }))
             : undefined;
-        const thread = this.#withGuardrailStamp(
-          this.#withDefaultFullAccessSandbox(
-            decodeCodeThread({
-              id: command.threadId,
-              projectId: command.projectId,
-              bindingRevisionId: command.bindingRevisionId,
-              repositoryId: preparation.repositoryId,
-              checkoutId: preparation.checkoutId,
-              ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
-              ...(command.workingFolderId === undefined
-                ? {}
-                : { workingFolderId: command.workingFolderId }),
-              ...(command.workingDirectory === undefined
-                ? {}
-                : { workingDirectory: command.workingDirectory }),
-              title: command.title,
-              lifecycle: "active",
-              providerInstanceId: command.providerInstanceId,
-              modelId: command.modelId,
-              ...(command.modelOptionValues === undefined
-                ? {}
-                : { modelOptionValues: command.modelOptionValues }),
-              ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
-              executionPolicy: managedAuthority.executionPolicy,
-              permissionPersistence: managedAuthority.permissionPersistence,
-              ...(command.autoApprove === true ? { autoApprove: true } : {}),
-              deliveryTarget: command.deliveryTarget,
-              ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
-              ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
-              ...profileToolSnapshot(managedAuthority),
-              ...profileContextSnapshot(managedAuthority),
-              ...(executionContext?.coordinatorThreadId === undefined
-                ? {}
-                : { coordinatorThreadId: executionContext.coordinatorThreadId }),
-              ...(executionContext?.coordinatorThreadId === undefined ||
-              executionContext.coordinatorChoice === undefined
-                ? {}
-                : { coordinatorChoice: executionContext.coordinatorChoice }),
-              version: 1,
-              createdAt: timestamp,
-              updatedAt: timestamp,
-            }),
+        const thread = this.#withOfferedAtCreation(
+          this.#withGuardrailStamp(
+            this.#withDefaultFullAccessSandbox(
+              decodeCodeThread({
+                id: command.threadId,
+                projectId: command.projectId,
+                bindingRevisionId: command.bindingRevisionId,
+                repositoryId: preparation.repositoryId,
+                checkoutId: preparation.checkoutId,
+                ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
+                ...(command.workingFolderId === undefined
+                  ? {}
+                  : { workingFolderId: command.workingFolderId }),
+                ...(command.workingDirectory === undefined
+                  ? {}
+                  : { workingDirectory: command.workingDirectory }),
+                title: command.title,
+                lifecycle: "active",
+                providerInstanceId: command.providerInstanceId,
+                modelId: command.modelId,
+                ...(command.modelOptionValues === undefined
+                  ? {}
+                  : { modelOptionValues: command.modelOptionValues }),
+                ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
+                executionPolicy: managedAuthority.executionPolicy,
+                permissionPersistence: managedAuthority.permissionPersistence,
+                ...(command.autoApprove === true ? { autoApprove: true } : {}),
+                deliveryTarget: command.deliveryTarget,
+                ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
+                ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
+                ...profileToolSnapshot(managedAuthority),
+                ...profileContextSnapshot(managedAuthority),
+                ...(executionContext?.coordinatorThreadId === undefined
+                  ? {}
+                  : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+                ...(executionContext?.coordinatorThreadId === undefined ||
+                executionContext.coordinatorChoice === undefined
+                  ? {}
+                  : { coordinatorChoice: executionContext.coordinatorChoice }),
+                version: 1,
+                createdAt: timestamp,
+                updatedAt: timestamp,
+              }),
+            ),
           ),
         );
         // Commit creates the worktree (the only mutation) and confirms the HEAD.
@@ -4093,9 +4109,13 @@ export class CodeService {
           requestedExecutionPolicy: command.thread.executionPolicy,
           requestedPermissionPersistence: command.thread.permissionPersistence,
         });
-        const thread = this.#withGuardrailStamp(
-          this.#withDefaultFullAccessSandbox(
-            this.#threadWithProfiledAuthority(command.thread, profiled),
+        // The command's own list of offered connectors is never taken: the
+        // thread starts with the marks as the host holds them.
+        const thread = this.#withOfferedAtCreation(
+          this.#withGuardrailStamp(
+            this.#withDefaultFullAccessSandbox(
+              this.#threadWithProfiledAuthority(command.thread, profiled),
+            ),
           ),
         );
         // The per-run flag is the person's own, typed on `octant agent` here:
@@ -4839,6 +4859,9 @@ export class CodeService {
                               ? command.until
                               : this.#usageResetUntil(current.id),
                           at: updatedAt,
+                          ...snoozeActivity(
+                            this.#persistence.readCodeThreadActivityTime(current.id),
+                          ),
                           // A limit-owned snooze is what lets the resume
                           // service lift it when it dispatches without
                           // touching a snooze the person set. For a person's
@@ -8067,6 +8090,15 @@ export class CodeService {
       settings: this.#persistence.readCodeSettings()?.settings,
     });
     return sandboxed ? decodeCodeThread({ ...thread, fullAccessSandbox: true }) : thread;
+  }
+
+  /** The thread with the marks it copies at creation, replacing any it carried. */
+  #withOfferedAtCreation(thread: CodeThread): CodeThread {
+    const { offeredExtensionIds: _carried, ...rest } = thread;
+    const offered = this.#newThreadOfferIds?.() ?? [];
+    return decodeCodeThread(
+      offered.length === 0 ? rest : { ...rest, offeredExtensionIds: offered },
+    );
   }
 
   #withGuardrailStamp(thread: CodeThread): CodeThread {

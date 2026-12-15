@@ -894,12 +894,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // Settings as the sheet over the app, in a wide window, on the Sidebar
-    // page: the sheet's size, and the thread rows editor on the page itself
-    // with its preview beside it.
+    // Exercise the full window, including the native titlebar inset and page return.
     id: "settings-sheet-sidebar",
     render: () => (
-      <OctantSheet label="Settings" onClose={noop} open>
+      <OctantSheet fullPage className="shell" label="Settings" onClose={noop} open>
         <SettingsView
           initialDeepLink={{ section: "sidebar", setting: "sidebar-activity-rows" }}
           nativeBoundsAvailable
@@ -908,7 +906,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           onResetNativeBounds={noop}
           onSearchChange={noop}
           onSettingsChange={noop}
-          presentation="sheet"
+          reservesTitlebarInset
           search=""
           settings={defaultShellSettings()}
           sidebarVibrancySupported

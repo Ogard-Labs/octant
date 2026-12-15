@@ -678,7 +678,8 @@ later with helpers (maintainer decisions, 2026-12-07; built). A playbook
 is a list of steps, each with its instructions, an optional result schema and
 the earlier steps it comes `after`. The coordinator's agent runs it: it starts
 each step's helper through `octant_agents` and drives the run with
-`octant_playbooks`. There is no host-run script engine.
+`octant_playbooks`. A playbook is not a script: the host-run script engine is
+[Workflows](workflows.md), a separate feature that is off by default.
 
 - **Journaled per Project.** A playbook is journaled on the `project-playbooks`
   aggregate of its Project (`playbook.saved@1`, `playbook.deleted@1`); each save

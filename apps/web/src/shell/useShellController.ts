@@ -938,7 +938,10 @@ export function useShellController(options: ShellControllerOptions) {
   }
 
   function openSettings(deepLink?: SettingsDeepLink): Promise<void> {
-    if (deepLink !== undefined) setPendingSettingsDeepLink(deepLink);
+    if (deepLink !== undefined) {
+      setSettingsSearch("");
+      setPendingSettingsDeepLink(deepLink);
+    }
     setSettingsOpen(true);
     return Promise.resolve();
   }

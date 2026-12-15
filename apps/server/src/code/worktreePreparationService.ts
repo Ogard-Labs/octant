@@ -13,8 +13,47 @@ import {
   type ProjectAction,
 } from "@octant/contracts";
 import type { Journal } from "../persistence/journal";
-import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
+import type {
+  ManagedWorktreeReceipt,
+  ManagedWorktreeReceiptStore,
+} from "./managedWorktreeReceiptStore";
+import {
+  readyWorktreeSet,
+  type ManagedWorktreeSetMemberReceipt,
+  type ManagedWorktreeSetReceiptStore,
+} from "./managedWorktreeSetReceiptStore";
 import type { RepositoryTestProcessPort } from "./repositoryTestProcessPort";
+
+/** What setup reads from a single worktree's receipt or a worktree-set member's. */
+export type WorktreePreparationReceipt = Pick<
+  ManagedWorktreeReceipt | ManagedWorktreeSetMemberReceipt,
+  "receiptId" | "threadId" | "checkoutId" | "canonicalWorktreePath" | "state" | "setupRecipe"
+>;
+
+/**
+ * A worktree-set thread's checkout names its primary member's receipt, which
+ * lives in the set receipt store. Reading only the single-worktree store
+ * refused every turn of such a thread with "Worktree setup ownership is
+ * unavailable." Only the primary member is prepared, since its worktree is the
+ * thread's bound root, and only while the whole set is ready, the rule under
+ * which that root resolves.
+ */
+export async function readWorktreeSetupReceipt(
+  stores: {
+    readonly single: Pick<ManagedWorktreeReceiptStore, "load">;
+    readonly sets: Pick<ManagedWorktreeSetReceiptStore, "loadMember" | "loadSetWithMembers">;
+  },
+  receiptId: string,
+): Promise<WorktreePreparationReceipt | undefined> {
+  const single = await stores.single.load(receiptId);
+  if (single !== undefined) return single;
+  const member = await stores.sets.loadMember(receiptId).catch(() => undefined);
+  if (member === undefined) return undefined;
+  const set = readyWorktreeSet(
+    await stores.sets.loadSetWithMembers(member.setId).catch(() => undefined),
+  );
+  return set?.primary.receiptId === receiptId ? set.primary : undefined;
+}
 
 export interface WorktreePreparationContext {
   readonly commandAccess?: boolean;
@@ -31,7 +70,7 @@ export interface WorktreePreparationOptions {
     Journal,
     "append" | "latestAggregateEvent" | "hasEventIdentity" | "headSequence"
   >;
-  readonly loadReceipt: (id: string) => Promise<ManagedWorktreeReceipt | undefined>;
+  readonly loadReceipt: (id: string) => Promise<WorktreePreparationReceipt | undefined>;
   readonly execute: RepositoryTestProcessPort["executeReviewedAction"];
   readonly actor: EventActor;
   readonly clock: () => string;
@@ -387,7 +426,7 @@ export class WorktreePreparationService {
     this.#record(receipt, final);
   }
 
-  #record(receipt: ManagedWorktreeReceipt, preparation: WorktreePreparation): void {
+  #record(receipt: WorktreePreparationReceipt, preparation: WorktreePreparation): void {
     const previous = this.#options.journal.latestAggregateEvent({
       aggregateType,
       aggregateId: receipt.receiptId,

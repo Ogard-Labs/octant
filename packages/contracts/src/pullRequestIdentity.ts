@@ -10,6 +10,12 @@ import {
 } from "./githubCatalogue";
 import { ProjectId } from "./projects";
 import { GithubRepositoryHost } from "./githubOnboarding";
+import {
+  ChangeRequestIdentity,
+  ForgeRepository,
+  ForgeRepositoryPath,
+  MAX_FORGE_REPOSITORY_PATH_SEGMENTS,
+} from "./forgeIdentity";
 
 const encoder = new TextEncoder();
 
@@ -39,6 +45,23 @@ const PullRequestUrl = Schema.String.check(
 
 /** Fork or base head owner login as observed on github.com; display-only. */
 const PullRequestHeadOwner = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.-]{1,128}$/));
+
+/**
+ * The namespace a change request's head lives in, as observed: a GitHub
+ * owner login, or a GitLab group path with its subgroups. Display-only.
+ */
+const ChangeRequestHeadNamespace = Schema.String.check(
+  Schema.makeFilter((value) => {
+    if (encoder.encode(value).byteLength > 1_024) return false;
+    const segments = value.split("/");
+    return (
+      segments.length < MAX_FORGE_REPOSITORY_PATH_SEGMENTS &&
+      segments.every(
+        (segment) => /^[A-Za-z0-9_.-]{1,255}$/.test(segment) && segment !== "." && segment !== "..",
+      )
+    );
+  }),
+);
 
 const uniqueArray = <S extends Schema.Top>(schema: S, maximum: number) =>
   Schema.Array(schema).check(
@@ -70,10 +93,14 @@ export type PullRequestSwitchKind = typeof PullRequestSwitchKind.Type;
 export const CODE_PULL_REQUEST_LINK_AGGREGATE = "code-pull-request-link";
 
 export const CODE_PULL_REQUEST_LINK_CREATED = "code.pull-request-link-created@1";
+/** A link whose repository `@1` cannot hold, such as a nested GitLab path. */
+export const CODE_PULL_REQUEST_LINK_CREATED_V2 = "code.pull-request-link-created@2";
 export const CODE_PULL_REQUEST_LINK_THREAD_ATTACHED = "code.pull-request-link-thread-attached@1";
 export const CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED =
   "code.pull-request-link-forge-ids-backfilled@1";
 export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED = "code.pull-request-link-display-updated@1";
+/** A display update whose path `@1` cannot hold. A link never changes forge or host. */
+export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2 = "code.pull-request-link-display-updated@2";
 export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "code.pull-request-link-merged-into@1";
 
 /**
@@ -104,7 +131,30 @@ export const CodePullRequestLinkCreated = Schema.Struct({
 });
 export type CodePullRequestLinkCreated = typeof CodePullRequestLinkCreated.Type;
 
-/** Records an additional Code thread linked to an existing pull-request link. */
+/**
+ * `@2` of {@link CodePullRequestLinkCreated}, written only when the identity
+ * does not fit `@1`: a forge other than GitHub, a path that is not one
+ * GitHub owner and name, or ids `@1` cannot hold. The repository's `forgeId`
+ * is always the base (target) repository's.
+ */
+export const CodePullRequestLinkCreatedV2 = Schema.Struct({
+  linkId: PullRequestLinkId,
+  projectId: ProjectId,
+  threadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
+  repository: ForgeRepository,
+  changeRequest: ChangeRequestIdentity,
+  url: Schema.optional(PullRequestUrl),
+  baseBranch: Schema.optional(branchName),
+  headOwner: Schema.optional(ChangeRequestHeadNamespace),
+  headBranch: Schema.optional(branchName),
+  linkedAt: UtcTimestamp,
+});
+export type CodePullRequestLinkCreatedV2 = typeof CodePullRequestLinkCreatedV2.Type;
+
+/**
+ * Records an additional Code thread linked to an existing pull-request link.
+ * Forge-neutral already, so it stays `@1` for every forge.
+ */
 export const CodePullRequestLinkThreadAttached = Schema.Struct({
   linkId: PullRequestLinkId,
   threadId: CodeThreadId,
@@ -113,7 +163,10 @@ export type CodePullRequestLinkThreadAttached = typeof CodePullRequestLinkThread
 
 /**
  * Backfills missing github.com forge node IDs onto an existing pull-request
- * link without rewriting prior journal entries.
+ * link without rewriting prior journal entries. It stays `@1` for every
+ * forge: the link's `forge` says how to read the ids, so on a GitLab link
+ * `pullRequestNodeId` is the merge request's global id and
+ * `baseRepositoryNodeId` the target project's id.
  */
 export const CodePullRequestLinkForgeIdsBackfilled = Schema.Struct({
   linkId: PullRequestLinkId,
@@ -144,11 +197,24 @@ export const CodePullRequestLinkDisplayUpdated = Schema.Struct({
 });
 export type CodePullRequestLinkDisplayUpdated = typeof CodePullRequestLinkDisplayUpdated.Type;
 
+/** `@2` of {@link CodePullRequestLinkDisplayUpdated}, with the repository's path. */
+export const CodePullRequestLinkDisplayUpdatedV2 = Schema.Struct({
+  linkId: PullRequestLinkId,
+  repositoryPath: ForgeRepositoryPath,
+  number: PositiveInt,
+  url: Schema.optional(PullRequestUrl),
+  baseBranch: Schema.optional(branchName),
+  headOwner: Schema.optional(ChangeRequestHeadNamespace),
+  headBranch: Schema.optional(branchName),
+});
+export type CodePullRequestLinkDisplayUpdatedV2 = typeof CodePullRequestLinkDisplayUpdatedV2.Type;
+
 /**
  * Marks a later duplicate link as merged into the earlier link that owns the
  * same github.com pull request node ID. Nothing is deleted from the journal;
  * linked threads move to `survivingLinkId`, and any switch that was on in only
- * one of the two links is recorded in `disabledSwitches`.
+ * one of the two links is recorded in `disabledSwitches`. It stays `@1` for
+ * every forge; the ids are read by the surviving link's `forge`.
  */
 export const CodePullRequestLinkMergedInto = Schema.Struct({
   linkId: PullRequestLinkId,
@@ -170,6 +236,14 @@ export const decodeGithubPullRequestNodeId = Schema.decodeUnknownSync(
 );
 export const decodeCodePullRequestLinkCreated = Schema.decodeUnknownSync(
   CodePullRequestLinkCreated,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodePullRequestLinkCreatedV2 = Schema.decodeUnknownSync(
+  CodePullRequestLinkCreatedV2,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodePullRequestLinkDisplayUpdatedV2 = Schema.decodeUnknownSync(
+  CodePullRequestLinkDisplayUpdatedV2,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodePullRequestLinkThreadAttached = Schema.decodeUnknownSync(

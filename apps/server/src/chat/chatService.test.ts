@@ -34,7 +34,7 @@ import {
   type RemoteSessionId,
   type ServiceOffer,
 } from "@octant/contracts";
-import { listEligibleImageProfiles } from "@octant/domain";
+import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/domain";
 import { createThreadImageAgentTools, IMAGE_TOOL_NAME } from "../image/imageAgentTools";
 import { ImageGenerationOfferService } from "../image/imageGenerationOfferService";
 import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
@@ -451,6 +451,7 @@ function openFixture(options?: {
   readonly providerRuntimeRegistry?: ProviderRuntimeRegistry;
   /** The provider's persisted catalogue, which outlives the registry across a restart. */
   readonly providerCatalog?: ProviderCatalogSnapshot;
+  readonly newThreadOfferIds?: () => ReadonlyArray<string>;
   readonly resolveExtensionSelectionContext?: (input: {
     readonly phase: "send" | "replay" | "resume" | "provider-handoff";
     readonly thread: ChatThread;
@@ -945,6 +946,9 @@ function openFixture(options?: {
     ...(options?.resolveExtensionSelectionContext === undefined
       ? {}
       : { resolveExtensionSelectionContext: options.resolveExtensionSelectionContext }),
+    ...(options?.newThreadOfferIds === undefined
+      ? {}
+      : { newThreadOfferIds: options.newThreadOfferIds as never }),
     ...(options?.providerRuntimeRegistry === undefined
       ? {}
       : { providerRuntimeRegistry: options.providerRuntimeRegistry }),
@@ -5004,6 +5008,95 @@ describe("ChatService", () => {
     ).toBeUndefined();
   });
 
+  it("offers a connector marked for every new thread in a new Chat thread without @, and unmarking leaves that thread unchanged", async () => {
+    const marked = "30000000-0000-4000-8000-000000000009";
+    let marks: ReadonlyArray<string> = [];
+    const resolveExtensionSelectionContext = vi.fn(async (input) => ({
+      selections: input.selections,
+      entries: [],
+    }));
+    const { service } = openFixture({
+      resolveExtensionSelectionContext,
+      newThreadOfferIds: () => marks,
+    });
+    const before = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Started before the mark",
+    });
+    marks = [marked];
+    const after = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Started after the mark",
+    });
+    if (before.kind !== "thread-created" || after.kind !== "thread-created")
+      throw new Error("Expected thread-created results.");
+    expect(before.thread.offeredExtensionIds).toBeUndefined();
+    expect(after.thread.offeredExtensionIds).toEqual([marked]);
+
+    marks = [];
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: after.thread.id,
+      expectedVersion: after.thread.version,
+      prompt: "Use what this thread started with",
+    });
+    expect(sent.kind).toBe("turn-created");
+    expect(resolveExtensionSelectionContext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: "send",
+        selections: [],
+        thread: expect.objectContaining({ offeredExtensionIds: [marked] }),
+      }),
+    );
+    // The turn records only what the person named; none was named.
+    expect(service.read(after.thread.id).turns[0]?.extensionSelections).toBeUndefined();
+  });
+
+  it("a Chat thread on a model without tool support skips its offered connectors and still runs", async () => {
+    const marked = "30000000-0000-4000-8000-000000000010";
+    const resolveExtensionSelectionContext = vi.fn(async (input) => ({
+      selections: input.selections,
+      entries: [],
+      // The marked connector's tools, which this model could never carry.
+      ...(input.skipOffered === true
+        ? {}
+        : {
+            toolSet: {
+              definitions: [{ name: "marked_search", inputSchema: { type: "object" } }],
+              execute: async () => ({ result: {} }),
+            },
+          }),
+    }));
+    const { service, fakeDriver } = openFixture({
+      probe: probeFixture({
+        capabilities: { ...probeFixture().capabilities, appManagedTools: "unsupported" },
+      }),
+      resolveExtensionSelectionContext,
+      newThreadOfferIds: () => [marked],
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Marked, on a model without tools",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    expect(created.thread.offeredExtensionIds).toEqual([marked]);
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Answer without the marked connector",
+    });
+    expect(sent.kind).toBe("turn-created");
+    expect(
+      resolveExtensionSelectionContext.mock.calls.some(([input]) => input.skipOffered !== true),
+    ).toBe(false);
+    expect(fakeDriver.sentTurns).toHaveLength(1);
+    expect(service.read(created.thread.id).turns[0]?.attempts[0]?.outcome).not.toBe("failed");
+  });
+
   it("settles a thrown waiting refusal as interrupted so the attempt can be retried", async () => {
     const extensionSelection = {
       kind: "plugin" as const,
@@ -7397,7 +7490,12 @@ describe("ChatService", () => {
     expect(snoozed).toMatchObject({
       kind: "thread-updated",
       thread: {
-        snooze: { until: "2099-01-02T09:00:00.000Z", at: now, origin: "usage-limit" },
+        snooze: {
+          until: "2099-01-02T09:00:00.000Z",
+          at: now,
+          origin: "usage-limit",
+          lastActivityAt: now,
+        },
       },
     });
     // Hiding the row is the whole action — nothing asked the provider for
@@ -13002,6 +13100,44 @@ describe("completing and snoozing a Chat thread", () => {
     expect(service.read(thread.id).thread).not.toHaveProperty("completedAt");
     work = undefined;
     await expect(settle()).resolves.toMatchObject({ thread: { completedAt: now } });
+  });
+
+  it("keeps an indefinite snooze across a restart until the person wakes the thread", async () => {
+    let clock = now;
+    const fixture = openFixture({ clock: () => clock });
+    const thread = await createThread(fixture.service);
+    await fixture.service.execute({
+      kind: "send-chat-turn",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+      prompt: "Summarize the changes.",
+    });
+    await finishParkedTurn(fixture.service, thread.id);
+    clock = "2026-07-19T22:22:00.000Z";
+    await fixture.service.execute({
+      kind: "snooze-chat-thread",
+      threadId: thread.id,
+      expectedVersion: fixture.service.read(thread.id).thread.version,
+      until: INDEFINITE_SNOOZE_UNTIL,
+    });
+    fixture.persistence.connection.close();
+    const { service, persistence } = openFixture({ reopenDirectory: fixture.dataDirectory });
+    const restored = service.read(thread.id).thread;
+    expect(restored.updatedAt).toBe(clock);
+    expect(restored.snooze).toEqual({
+      until: INDEFINITE_SNOOZE_UNTIL,
+      at: clock,
+      lastActivityAt: now,
+    });
+    expect(
+      readChatNavigation(persistence.connection).find((row) => row.id === thread.id)?.snooze,
+    ).toEqual(restored.snooze);
+    await service.execute({
+      kind: "wake-chat-thread",
+      threadId: thread.id,
+      expectedVersion: restored.version,
+    });
+    expect(service.read(thread.id).thread).not.toHaveProperty("snooze");
   });
 
   it("snoozes a thread until a time ahead, wakes it by hand, and refuses a wake time already gone", async () => {

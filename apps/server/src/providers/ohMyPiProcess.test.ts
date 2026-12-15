@@ -152,10 +152,10 @@ describe("Oh My Pi process probe", () => {
 
   it("rejects relative binaries before spawn", async () => {
     const processPort = port();
-    const exit = await Effect.runPromiseExit(
-      Effect.scoped(processPort.start(probe("omp", "/tmp/octant-omp"))),
+    const failure = await Effect.runPromise(
+      Effect.flip(Effect.scoped(processPort.start(probe("omp", "/tmp/octant-omp")))),
     );
-    expect(Exit.isFailure(exit)).toBe(true);
+    expect(failure).toMatchObject({ category: "invalid-configuration" });
   });
 
   it("reports the installed and supported versions when the version pin is incompatible", async () => {
@@ -233,6 +233,48 @@ describe("Oh My Pi process probe", () => {
     } finally {
       releaseOwnership();
       await connectionPromise.catch(() => undefined);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reports a runtime that could not be started without an uncaught error", async () => {
+    const root = mkdtempSync(join(tmpdir(), "octant-omp-spawn-"));
+    const binaryPath = join(root, "omp");
+    writeFileSync(
+      binaryPath,
+      '#!/bin/sh\nif [ "${1:-}" = "--version" ]; then printf "omp/19.5.1\\n"; exit 0; fi\ncat >/dev/null\n',
+    );
+    chmodSync(binaryPath, 0o755);
+    const uncaught: Array<unknown> = [];
+    const onUncaught = (error: unknown) => {
+      uncaught.push(error);
+    };
+    process.on("uncaughtException", onUncaught);
+    try {
+      const exit = await Effect.runPromiseExit(
+        Effect.scoped(
+          port({
+            versionTimeoutMs: 2_000,
+            shutdownTimeoutMs: 100,
+            confinement: {
+              prepare: (input) =>
+                Effect.succeed({
+                  command: join(root, "missing", "omp"),
+                  args: [],
+                  cwd: input.root,
+                  environment: input.environment,
+                }),
+            },
+          }).start(probe(binaryPath, root)),
+        ),
+      );
+      // The spawn error arrives on a later tick, so give it time to surface.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(JSON.stringify(exit)).toContain("unavailable");
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off("uncaughtException", onUncaught);
       rmSync(root, { recursive: true, force: true });
     }
   });

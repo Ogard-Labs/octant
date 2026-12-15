@@ -1,4 +1,9 @@
-import type { ContextCompactionRecord, ContextSubjectRef, WindowId } from "@octant/contracts";
+import type {
+  ContextCompactionRecord,
+  ContextSubjectRef,
+  ProviderInstanceId,
+  WindowId,
+} from "@octant/contracts";
 import { compactedSince, type PromptCache } from "./promptCache";
 import {
   IDLE_COMPACTION_MIN_TOKENS,
@@ -13,9 +18,12 @@ export const IDLE_COMPACTION_SWEEP_INTERVAL_MS = 60_000;
 export interface IdleCompactionOptions {
   readonly compactions: Pick<SessionCompactionService, "start" | "windowFill">;
   readonly latestCompaction: (subject: ContextSubjectRef) => ContextCompactionRecord | undefined;
-  /** Read on every pass, so a change in Settings applies to the next one. */
-  readonly idleMinutes: () => number | null;
-  readonly cacheEnabled?: () => boolean;
+  /**
+   * Read on every pass for the account that ran the thread's last turn, so a
+   * change in Settings applies to the next one. No account reads the default.
+   */
+  readonly idleMinutes: (providerInstanceId: ProviderInstanceId | undefined) => number | null;
+  readonly cacheEnabled?: (providerInstanceId: ProviderInstanceId | undefined) => boolean;
   /** Epoch milliseconds. */
   readonly clock?: () => number;
   readonly intervalMs?: number;
@@ -25,6 +33,7 @@ interface QuietThread {
   readonly subject: ContextSubjectRef;
   readonly endedAt: string;
   readonly windowId: WindowId | undefined;
+  readonly providerInstanceId: ProviderInstanceId | undefined;
   idleEligible: boolean;
   cache: PromptCache | undefined;
 }
@@ -63,13 +72,17 @@ export class IdleCompactions {
     readonly idleEnabled?: boolean;
     readonly cache?: PromptCache | undefined;
     readonly windowId?: WindowId | undefined;
+    /** The account that ran the turn, whose rules the spell follows. */
+    readonly providerInstanceId?: ProviderInstanceId | undefined;
   }): void {
     this.#quiet.set(key(input.subject), {
       subject: input.subject,
       endedAt: input.endedAt,
-      idleEligible: input.idleEnabled ?? this.#options.idleMinutes() !== null,
+      idleEligible:
+        input.idleEnabled ?? this.#options.idleMinutes(input.providerInstanceId) !== null,
       cache: input.cache,
       windowId: input.windowId,
+      providerInstanceId: input.providerInstanceId,
     });
   }
 
@@ -87,18 +100,19 @@ export class IdleCompactions {
 
   /** One pass over the quiet threads. Exposed so a test can drive it without the timer. */
   pass(): void {
-    const thresholdMinutes = this.#options.idleMinutes();
-    const cacheEnabled = this.#options.cacheEnabled?.() === true;
-    if (thresholdMinutes === null && !cacheEnabled) {
-      // Forgotten while the rule is off, so turning it on later counts only
-      // turns from then on, rather than compacting every thread the host has
-      // seen go quiet in one pass.
-      this.#quiet.clear();
-      return;
-    }
     const now = this.#clock();
     for (const [threadKey, quiet] of this.#quiet) {
       if (this.#stopped) return;
+      // Each thread follows the rules of the account that ran its last turn.
+      const thresholdMinutes = this.#options.idleMinutes(quiet.providerInstanceId);
+      const cacheEnabled = this.#options.cacheEnabled?.(quiet.providerInstanceId) === true;
+      if (thresholdMinutes === null && !cacheEnabled) {
+        // Forgotten while its rules are off, so turning one on later counts
+        // only turns from then on, rather than compacting every thread the
+        // host has seen go quiet in one pass.
+        this.#quiet.delete(threadKey);
+        continue;
+      }
       const endedAt = Date.parse(quiet.endedAt);
       // The cheap check first: most threads are not yet quiet long enough,
       // and those cost no read at all.

@@ -13,7 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { threadRowShortAge } from "./threadRowShortAge";
+import { threadRowShortAge, threadWakeTitle } from "./threadRowShortAge";
 import { SidebarSelectionContext } from "./sidebarSelection";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
@@ -29,6 +29,7 @@ import {
   GitBranch,
   GitFork,
   GitPullRequest,
+  type IconComponent,
   Ellipsis,
   Pin,
   PinOff,
@@ -36,7 +37,9 @@ import {
   Undo2,
   Worktree,
 } from "../ui/icons";
-import { resolveSnoozePresets } from "@octant/domain";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import type { TimestampFormatPreference } from "../theme/timestampFormat";
+import { useSnoozeDialog } from "./ThreadSnooze";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import {
   threadRowActivity,
@@ -150,14 +153,6 @@ const THREAD_UPDATED_FORMAT = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
-const THREAD_SNOOZE_FORMAT = new Intl.DateTimeFormat(undefined, {
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-});
 
 function formatThreadTimestamp(value: string, formatter: Intl.DateTimeFormat): string {
   const date = new Date(value);
@@ -172,6 +167,7 @@ export function threadRowAgeFact(
   },
   showsLastUpdated: boolean,
   now: number = Date.now(),
+  format?: TimestampFormatPreference,
 ): { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined {
   // A snoozed thread's time counts forward to when it wakes, so it says so:
   // beside a state's word it must not read as time since the thread moved.
@@ -180,7 +176,7 @@ export function threadRowAgeFact(
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
         ? {}
-        : { title: `Wakes ${formatThreadTimestamp(thread.snooze.until, THREAD_SNOOZE_FORMAT)}` }),
+        : { title: threadWakeTitle(thread.snooze.until, format) }),
       wakes: true,
     };
   }
@@ -273,9 +269,8 @@ export function ThreadRowInfoPopup(props: {
 }
 
 /**
- * The stable trailing action gutter for a thread row. Renders inline Pin/Unpin
- * and Archive buttons when the caller provides callbacks, plus an overflow menu
- * that carries the same actions for coarse pointers or narrow viewports.
+ * Keep two inline actions. Snoozed rows offer Wake first and keep Pin in
+ * the menus. Coarse pointers and narrow windows use the overflow menu.
  */
 export function ThreadRowActionsGutter(props: {
   readonly actions: ThreadRowActions;
@@ -284,6 +279,12 @@ export function ThreadRowActionsGutter(props: {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
   const pinned = props.thread.pinned === true;
   const pinLabel = pinned ? "Unpin thread" : "Pin thread";
+  const PinIcon = pinned ? PinOff : Pin;
+  // A thread that woke on its own can still carry a snooze until it is opened.
+  const wake =
+    props.thread.shelf === "snoozed" && props.thread.snooze !== undefined
+      ? props.actions.onWakeThread
+      : undefined;
   // The gutter's second button settles or un-settles the thread, the action a
   // finished row most often wants; Archive moves to the menus for such rows,
   // since the slot holds two buttons and a third would cut every title short.
@@ -295,12 +296,7 @@ export function ThreadRowActionsGutter(props: {
     props.actions,
     THREAD_ROW_MENU_INLINE_PULL_REQUESTS,
   );
-  // The overflow menu is flat, so each wake time is its own row here; the
-  // right-click menu folds the same times under one Snooze item.
-  const snoozePresets =
-    props.actions.onSnoozeThread === undefined || props.thread.snooze !== undefined
-      ? []
-      : resolveSnoozePresets(new Date());
+  const openSnooze = useSnoozeDialog();
   // A waiting thread's answers lead the menu, as they do its right-click menu.
   const waiting = useContext(ThreadRowAskContext);
   const answers = waiting?.ask?.answer === undefined ? undefined : waiting;
@@ -329,23 +325,9 @@ export function ThreadRowActionsGutter(props: {
       ? []
       : [
           {
-            icon: pinned ? (
-              <PinOff aria-hidden="true" size={16} />
-            ) : (
-              <Pin aria-hidden="true" size={16} />
-            ),
+            icon: <PinIcon aria-hidden="true" size={16} />,
             label: pinLabel,
             value: "pin",
-          } as const,
-        ]),
-    ...(props.actions.onArchiveThread === undefined
-      ? []
-      : [
-          {
-            destructive: true,
-            icon: <Archive aria-hidden="true" size={16} />,
-            label: "Archive thread",
-            value: "archive",
           } as const,
         ]),
     ...(props.thread.markedDone === true || props.actions.onMarkThreadDone === undefined
@@ -388,12 +370,7 @@ export function ThreadRowActionsGutter(props: {
           ]
       : props.actions.onSnoozeThread === undefined
         ? []
-        : snoozePresets.map((preset) => ({
-            description: preset.whenLabel,
-            icon: <Clock aria-hidden="true" size={16} />,
-            label: `Snooze · ${preset.label}`,
-            value: `snooze:${preset.id}`,
-          }))),
+        : [{ icon: <Clock aria-hidden="true" size={16} />, label: "Snooze…", value: "snooze" }]),
     ...pullRequestDestinations.map((destination) => ({
       icon: <GitPullRequest aria-hidden="true" size={16} />,
       label: destination.label,
@@ -418,56 +395,47 @@ export function ThreadRowActionsGutter(props: {
               ]),
         ]),
   ];
+  function inlineAction(label: string, Icon: IconComponent, onClick: () => void) {
+    return (
+      <OctantIconButton
+        className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
+        size="icon-sm"
+        label={label}
+        onClick={onClick}
+        title={label}
+        type="button"
+        variant="bare"
+      >
+        <Icon aria-hidden="true" size={16} />
+      </OctantIconButton>
+    );
+  }
+  const { onPinThread, onReopenThread, onCompleteThread, onArchiveThread } = props.actions;
   return (
     <span className="sidebar-navigation__thread-actions">
-      {props.actions.onPinThread === undefined ? null : (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          label={pinLabel}
-          onClick={() => props.actions.onPinThread?.(threadId, !pinned)}
-          title={pinLabel}
-          type="button"
-          variant="bare"
-        >
-          {pinned ? <PinOff aria-hidden="true" size={16} /> : <Pin aria-hidden="true" size={16} />}
-        </OctantIconButton>
-      )}
-      {settled && props.actions.onReopenThread !== undefined ? (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          label="Un-settle thread"
-          onClick={() => props.actions.onReopenThread?.(threadId)}
-          title="Un-settle thread"
-          type="button"
-          variant="bare"
-        >
-          <Undo2 aria-hidden="true" size={16} />
-        </OctantIconButton>
-      ) : !settled && props.actions.onCompleteThread !== undefined ? (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          label="Settle thread"
-          onClick={() => props.actions.onCompleteThread?.(threadId)}
-          title="Settle thread"
-          type="button"
-          variant="bare"
-        >
-          <Check aria-hidden="true" size={16} />
-        </OctantIconButton>
-      ) : props.actions.onArchiveThread === undefined ? null : (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          label="Archive thread"
-          onClick={() => props.actions.onArchiveThread?.(threadId)}
-          title="Archive thread"
-          type="button"
-          variant="bare"
-        >
-          <Archive aria-hidden="true" size={16} />
-        </OctantIconButton>
-      )}
-      {overflowItems.length === 0 ? null : (
+      {wake
+        ? inlineAction("Wake thread", BellRing, () => wake(threadId))
+        : onPinThread && inlineAction(pinLabel, PinIcon, () => onPinThread(threadId, !pinned))}
+      {settled && onReopenThread
+        ? inlineAction("Un-settle thread", Undo2, () => onReopenThread(threadId))
+        : !settled && onCompleteThread
+          ? inlineAction("Settle thread", Check, () => onCompleteThread(threadId))
+          : onArchiveThread &&
+            inlineAction("Archive thread", Archive, () => onArchiveThread(threadId))}
+      {overflowItems.length === 0 && props.actions.onArchiveThread === undefined ? null : (
         <OctantMenu
+          actions={
+            props.actions.onArchiveThread === undefined
+              ? []
+              : [
+                  {
+                    destructive: true,
+                    icon: <Archive aria-hidden="true" size={16} />,
+                    label: "Archive thread",
+                    onSelect: () => props.actions.onArchiveThread?.(threadId),
+                  },
+                ]
+          }
           items={overflowItems}
           onValueChange={(value) => {
             if (answers !== undefined && (value === "allow-once" || value === "deny")) {
@@ -481,13 +449,16 @@ export function ThreadRowActionsGutter(props: {
               );
             }
             if (value === "pin") props.actions.onPinThread?.(threadId, !pinned);
-            if (value === "archive") props.actions.onArchiveThread?.(threadId);
             if (value === "complete") props.actions.onCompleteThread?.(threadId);
             if (value === "reopen") props.actions.onReopenThread?.(threadId);
             if (value === "mark-done") props.actions.onMarkThreadDone?.(threadId);
             if (value === "wake") props.actions.onWakeThread?.(threadId);
-            const preset = snoozePresets.find((candidate) => `snooze:${candidate.id}` === value);
-            if (preset !== undefined) props.actions.onSnoozeThread?.(threadId, preset.until);
+            if (value === "snooze")
+              openSnooze?.({
+                title: props.thread.title,
+                choosePreset: true,
+                onSnooze: (until) => props.actions.onSnoozeThread?.(threadId, until),
+              });
             if (value === "remove-folder") {
               props.actions.folderMove?.onRemoveFromFolder(threadId);
             } else if (value.startsWith("move-folder:")) {
@@ -519,7 +490,9 @@ export function hasInlineActions(actions: ThreadRowActions | undefined): boolean
     actions.onPinThread !== undefined ||
     actions.onArchiveThread !== undefined ||
     actions.onCompleteThread !== undefined ||
-    actions.onReopenThread !== undefined
+    actions.onReopenThread !== undefined ||
+    actions.onSnoozeThread !== undefined ||
+    actions.onWakeThread !== undefined
   );
 }
 
@@ -714,6 +687,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const rowLayout = useSidebarRowLayout();
   const environment = useThreadRowEnvironment(props.thread.projectId);
   const now = useMinuteClock();
+  const clockFormat = useTimestampFormat();
   const rowId = props.thread.navigationId ?? props.thread.threadId;
   const projectName = props.projectNameForThread?.(props.thread);
   const rowProject =
@@ -730,7 +704,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       thread={props.thread}
       threads={props.lineageThreads}
     />
-  ) : null;
+  ) : undefined;
   const onSelect = useCallback(() => {
     if (drag?.consumeThreadClickSuppression(rowId) === true) return;
     tabs?.openAsPreview(props.thread.threadId);
@@ -816,7 +790,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   // it was rather than at the top. Hiding Last updated hides the timestamp,
   // never the wake time: a rested thread that never says when it returns reads
   // as one that is simply gone.
-  const rowAge = threadRowAgeFact(props.thread, showsTimeAndStatus, now);
+  const rowAge = threadRowAgeFact(props.thread, showsTimeAndStatus, now, clockFormat);
   const rowState = showsStatus
     ? threadRowState({
         activity,
@@ -848,7 +822,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
         ...workingLine,
-        ...(rowAge === undefined ? {} : { age: rowAge.title ?? rowAge.label }),
+        age: rowAge?.title ?? rowAge?.label,
+        wakes: rowAge?.wakes,
       })}
       className="sidebar-navigation__thread project-threads__thread justify-start"
       /* Open is not the same as focused. With several panes showing several
@@ -962,9 +937,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
  *
  * The row ends with the provider's mark rather than the model name. Right-click
  * opens the row's own menu when the caller passed actions for it; renaming
- * happens in place, replacing the row with its field. Pin/Unpin and Archive are
- * offered directly in the trailing gutter on hover or keyboard focus; the same
- * actions remain reachable from the right-click menu as a secondary route.
+ * happens in place, replacing the row with its field. Hover or keyboard focus
+ * reveals up to two actions, including Wake on the Snoozed shelf.
  */
 export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   const [renamingThreadId, setRenamingThreadId] = useState<string>();

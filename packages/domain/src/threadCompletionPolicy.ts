@@ -53,6 +53,10 @@ const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 
+// Existing journals and paired clients require a four-digit UTC timestamp.
+// Reserve its last instant for a person's snooze without a timer.
+export const INDEFINITE_SNOOZE_UNTIL = "9999-12-31T23:59:59.999Z";
+
 function parseInstant(value: string): number | undefined {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? undefined : parsed;
@@ -60,6 +64,7 @@ function parseInstant(value: string): number | undefined {
 
 /** The wake time has passed. A wake time that cannot be parsed never hides a thread. */
 export function snoozeElapsed(snooze: ThreadSnoozeLike, now: string): boolean {
+  if (snooze.until === INDEFINITE_SNOOZE_UNTIL && snooze.origin !== "usage-limit") return false;
   const until = parseInstant(snooze.until);
   const nowMs = parseInstant(now);
   if (until === undefined || nowMs === undefined) return true;
@@ -455,8 +460,14 @@ export interface SnoozePreset {
 const EVENING_HOUR = 18;
 const MORNING_HOUR = 9;
 
-function timeOfDayLabel(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+export function snoozeClockOptions(hour12?: boolean): Intl.DateTimeFormatOptions {
+  const shortHour =
+    hour12 ?? new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12;
+  return {
+    hour: shortHour ? "numeric" : "2-digit",
+    minute: "2-digit",
+    ...(hour12 === undefined ? {} : { hour12 }),
+  };
 }
 
 function atHour(base: Date, hour: number): Date {
@@ -478,20 +489,27 @@ function addDays(base: Date, days: number): Date {
  * "This evening" appears only while it is more than an hour away; "Next week"
  * is dropped when it would be the same morning as "Tomorrow".
  */
-export function resolveSnoozePresets(now: Date): ReadonlyArray<SnoozePreset> {
+export function resolveSnoozePresets(now: Date, hour12?: boolean): ReadonlyArray<SnoozePreset> {
+  const timeOfDayLabel = new Intl.DateTimeFormat(undefined, snoozeClockOptions(hour12)).format;
+  function relativeWakeLabel(wake: Date): string {
+    const time = timeOfDayLabel(wake);
+    return wake.toDateString() === now.toDateString()
+      ? time
+      : `${wake.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+  }
   const inAnHour = new Date(now.getTime() + MS_PER_HOUR);
   const inThreeHours = new Date(now.getTime() + 3 * MS_PER_HOUR);
   const presets: SnoozePreset[] = [
     {
       id: "hour",
       label: "In 1 hour",
-      whenLabel: timeOfDayLabel(inAnHour),
+      whenLabel: relativeWakeLabel(inAnHour),
       until: inAnHour.toISOString(),
     },
     {
       id: "three-hours",
       label: "In 3 hours",
-      whenLabel: timeOfDayLabel(inThreeHours),
+      whenLabel: relativeWakeLabel(inThreeHours),
       until: inThreeHours.toISOString(),
     },
   ];
@@ -521,7 +539,30 @@ export function resolveSnoozePresets(now: Date): ReadonlyArray<SnoozePreset> {
       until: nextWeek.toISOString(),
     });
   }
-  return presets;
+  return presets.sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+}
+
+/**
+ * The thread menu adds a choice without a timer. Fold a duplicate evening
+ * here only: a deferred request or a native menu resolving an earlier press
+ * by id still needs "evening" at 15:00, even seconds into the minute.
+ */
+export function threadSnoozeChoices(now: Date, hour12?: boolean) {
+  const presets = resolveSnoozePresets(now, hour12);
+  const minute = (preset: SnoozePreset) => Math.floor(Date.parse(preset.until) / MS_PER_MINUTE);
+  return [
+    ...presets.filter(
+      (preset) =>
+        preset.id !== "evening" ||
+        !presets.some((other) => other.id !== "evening" && minute(other) === minute(preset)),
+    ),
+    {
+      id: "indefinite",
+      label: "Indefinitely",
+      whenLabel: undefined,
+      until: INDEFINITE_SNOOZE_UNTIL,
+    },
+  ] as const;
 }
 
 /**

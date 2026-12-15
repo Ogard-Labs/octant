@@ -3176,6 +3176,74 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("offers a server Project's turn its hosted connector beside the server's tools, and runs the call from this computer", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const starts: Array<ProviderSessionStart> = [];
+    const connection = providerConnection(queue, starts);
+    const connectorCall = vi.fn(async () => ({ result: "framed notes" }));
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      holdsServerThread: () => true,
+      serverCodeTurn: () => ({
+        status: "bound",
+        tools: {
+          definitions: [
+            { name: "read", description: "Read a file.", inputSchema: { type: "object" } },
+          ],
+          execute: async () => ({ result: {} }),
+        },
+      }),
+      resolveSelectedExtensions: async () => ({
+        kind: "resolved",
+        context: [],
+        tools: {
+          definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+          execute: connectorCall,
+        },
+      }),
+    });
+    try {
+      fixture.bindCheckoutToRemoteFolder();
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(1465),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        extensionSelections: [
+          {
+            kind: "plugin",
+            extensionId: "94000000-0000-4000-8000-000000000011",
+            packageId: "94000000-0000-4000-8000-000000000012",
+            componentId: "notes-server",
+            packageVersion: "1.0.0",
+            packageDigest: `sha256:${"a".repeat(64)}`,
+            catalogEpoch: `sha256:${"b".repeat(64)}`,
+            origin: { kind: "draft", reference: "notes" },
+          },
+        ] as never,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(1));
+      expect(starts.at(-1)?.tools?.map((tool) => tool.name)).toEqual(["read", "notes_search"]);
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "server-notes-1",
+            toolName: "notes_search",
+            inputJson: "{}",
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalledOnce());
+      expect(connectorCall).toHaveBeenCalledOnce();
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("rewinds a server Project's conversation only, saying why its files cannot come back", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

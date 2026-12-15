@@ -37,6 +37,67 @@ describe("forge changes a shell command makes", () => {
     ).toMatchObject([{ kind: "merge" }]);
   });
 
+  it("gh pr update-branch is a pull-request change", () => {
+    expect(forgeShellChanges("gh pr update-branch 12 --rebase")).toMatchObject([
+      { kind: "pull-request" },
+    ]);
+  });
+
+  it("gh pr revert is a pull-request change", () => {
+    expect(forgeShellChanges("gh pr revert 12")).toMatchObject([{ kind: "pull-request" }]);
+  });
+
+  it("a GraphQL enqueuePullRequest is a merge", () => {
+    const command = `gh api graphql -f query='mutation { enqueuePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`;
+    expect(forgeShellChanges(command)).toMatchObject([{ kind: "merge" }]);
+    expect(lineOf(command)).toBe("merge-not-asked");
+  });
+
+  it("a GraphQL updatePullRequestBranch is a pull-request change", () => {
+    expect(
+      forgeShellChanges(
+        `gh api graphql -f query='mutation { updatePullRequestBranch(input: {pullRequestId: "x"}) { clientMutationId } }'`,
+      ),
+    ).toMatchObject([{ kind: "pull-request" }]);
+  });
+
+  it("reads every other GraphQL pull-request mutation as a pull-request change", () => {
+    for (const mutation of [
+      "revertPullRequest",
+      "markPullRequestReadyForReview",
+      "convertPullRequestToDraft",
+      "requestReviews",
+      "requestReviewsByLogin",
+      "rerequestReviews",
+      "disablePullRequestAutoMerge",
+      "dequeuePullRequest",
+      "archivePullRequest",
+      "unarchivePullRequest",
+      "resolveReviewThread",
+      "unresolveReviewThread",
+      "submitPullRequestReview",
+      "deletePullRequestReview",
+      "deletePullRequestReviewComment",
+      "dismissPullRequestReview",
+      "updatePullRequestReview",
+      "updatePullRequestReviewComment",
+      "addPullRequestReviewThread",
+    ]) {
+      const command = `gh api graphql -f query='mutation { ${mutation}(input: {}) { clientMutationId } }'`;
+      expect(forgeShellChanges(command), mutation).toMatchObject([{ kind: "pull-request" }]);
+    }
+  });
+
+  it("does not read a GraphQL query that only reads pull requests as a change", () => {
+    for (const query of [
+      'query { repository(owner: "o", name: "r") { pullRequest(number: 7) { mergeable mergeStateStatus viewerCanUpdateBranch reviewDecision } } }',
+      'query { repository(owner: "o", name: "r") { pullRequests(first: 5) { nodes { reviewRequests(first: 5) { totalCount } reviewThreads(first: 5) { nodes { isResolved } } } } } }',
+      'query { repository(owner: "o", name: "r") { object(expression: "main") { ... on Commit { associatedPullRequests(first: 1) { nodes { autoMergeRequest { enabledAt } } } } } } }',
+    ]) {
+      expect(forgeShellChanges(`gh api graphql -f query='${query}'`), query).toEqual([]);
+    }
+  });
+
   it("finds a push hidden inside a nested shell or after a separator", () => {
     expect(forgeShellChanges(`bash -c "git push --force origin main"`)).toMatchObject([
       { kind: "push", force: "plain", branches: ["main"] },

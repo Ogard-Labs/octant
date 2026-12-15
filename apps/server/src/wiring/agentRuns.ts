@@ -128,6 +128,7 @@ import { AgentRunSessionStore } from "../agentRun/agentRunSessionStore";
 import { createAgentRunClaudeResumeIdentityPort } from "../agentRun/agentRunClaudeResumeIdentity";
 import { AgentRunLiveConversationStore } from "../agentRun/agentRunLiveConversationStore";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { backgroundSummaryUsageRecorder } from "../context/backgroundSummarySpend";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { SpendCeilingService } from "../spendCeilingService";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
@@ -1099,6 +1100,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       spendService().settle(input)) as SpendCeilingService["settle"],
     abandon: ((input: Parameters<SpendCeilingService["abandon"]>[0]) =>
       spendService().abandon(input)) as SpendCeilingService["abandon"],
+    // A summary a runtime's driver prepared ahead of time on a second process
+    // is the thread's spend, recorded where its ceilings read committed spend.
+    recordBackgroundSummaryUsage: backgroundSummaryUsageRecorder({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      clock: () => new Date().toISOString(),
+      uuid: randomUUID,
+    }),
   };
   const agentRunSessionStore = new AgentRunSessionStore({
     connection: persistence.connection,

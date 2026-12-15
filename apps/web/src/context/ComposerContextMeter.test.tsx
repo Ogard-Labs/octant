@@ -16,6 +16,7 @@ import {
 import { compactionStateFixture, contextFixture } from "./contextFixtures";
 import type { SessionCompactionController } from "./useSessionCompaction";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { useComposerReturnCompaction } from "./returnCompaction";
 import type { ContextControllerStatus } from "./useContextController";
 import type {
   ContextCompactionState,
@@ -250,28 +251,29 @@ describe("ComposerContextMeter", () => {
     expect(inspect).not.toHaveBeenCalled();
   });
 
-  it("opens from its chord, and stays shut while a sheet covers the workspace it is in", async () => {
-    render(
-      <Harness>
-        <ComposerContextMeterShortcut />
-      </Harness>,
-    );
-    const chord = { key: "u", code: "KeyU", ctrlKey: true, shiftKey: true };
-    // Settings floats over a workspace that stays mounted; the chord would
-    // open this popover behind the scrim and take the keyboard out of it.
-    const sheet = document.createElement("div");
-    sheet.className = "octant-sheet__popup";
-    document.body.append(sheet);
-    try {
-      fireEvent.keyDown(window, chord);
-      expect(screen.queryByRole("dialog", { name: "Context window" })).toBeNull();
-    } finally {
-      sheet.remove();
-    }
+  it.each(["octant-sheet__popup", "octant-page"])(
+    "opens from its chord only after %s uncovers the workspace",
+    async (cover) => {
+      render(
+        <Harness>
+          <ComposerContextMeterShortcut />
+        </Harness>,
+      );
+      const chord = { key: "u", code: "KeyU", ctrlKey: true, shiftKey: true };
+      const sheet = document.createElement("div");
+      sheet.className = cover;
+      document.body.append(sheet);
+      try {
+        fireEvent.keyDown(window, chord);
+        expect(screen.queryByRole("dialog", { name: "Context window" })).toBeNull();
+      } finally {
+        sheet.remove();
+      }
 
-    fireEvent.keyDown(window, chord);
-    expect(await screen.findByRole("dialog", { name: "Context window" })).toBeVisible();
-  });
+      fireEvent.keyDown(window, chord);
+      expect(await screen.findByRole("dialog", { name: "Context window" })).toBeVisible();
+    },
+  );
 
   it("says so when a category is unknown and restores focus after Escape", async () => {
     const user = userEvent.setup();
@@ -1089,6 +1091,7 @@ describe("Compact session", () => {
       starting: false,
       stateUnknown: false,
       compact: vi.fn(async () => undefined),
+      compactFirst: vi.fn(async () => "started" as const),
       ...overrides,
     };
   }
@@ -1379,12 +1382,146 @@ describe("Compact session", () => {
     );
   });
 
+  describe("when the person returns after the prompt cache expired", () => {
+    const claudeExecutor = {
+      kind: "runtime",
+      driverKind: "claude",
+      providerInstanceId,
+      modelId: "claude-test",
+    } as const;
+    const expired = { cacheExpiresAt: "2026-07-18T19:00:00.000Z" };
+
+    /** A thread composer whose send asks the offer first, as each workspace's does. */
+    function ReturnComposer(props: { readonly routes: Array<string> }) {
+      const offer = useComposerReturnCompaction();
+      return (
+        <ThreadComposer
+          presentation="follow-up"
+          input={<textarea aria-label="Message" className="composer-input" />}
+          row={{
+            actions: {
+              kind: "send",
+              send: {
+                ariaLabel: "Send",
+                onSend: () => {
+                  void offer.beforeSend(true).then((route) => props.routes.push(route));
+                },
+              },
+            },
+          }}
+        />
+      );
+    }
+
+    it("offers to compact first when the person returns to a large thread whose cache has expired", async () => {
+      const user = userEvent.setup();
+      const routes: Array<string> = [];
+      const controller = controllerFor({
+        compaction: { status: "available" },
+        executor: claudeExecutor,
+        returnOffer: expired,
+      });
+      render(
+        <CompactionHarness controller={controller} meter={false}>
+          <ReturnComposer routes={routes} />
+        </CompactionHarness>,
+      );
+
+      expect(
+        screen.getByText(
+          "The cache for this thread has expired. Compacting first makes this message and the ones after it cheaper.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Compact first" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await user.click(screen.getByRole("button", { name: "Send" }));
+      // The message waits in the queue behind the compaction it started.
+      await waitFor(() => expect(routes).toEqual(["compacting"]));
+      expect(controller.compactFirst).toHaveBeenCalledOnce();
+    });
+
+    it("says nothing while the cache is still warm", () => {
+      render(
+        <CompactionHarness
+          controller={controllerFor({
+            compaction: { status: "available" },
+            executor: claudeExecutor,
+            returnOffer: { cacheExpiresAt: new Date(Date.now() + 60 * 60_000).toISOString() },
+          })}
+          meter={false}
+        >
+          <ReturnComposer routes={[]} />
+        </CompactionHarness>,
+      );
+      expect(screen.queryByRole("button", { name: "Compact first" })).not.toBeInTheDocument();
+    });
+
+    it("keeps the full history for one send when the person chooses Keep, and switches back before sending", async () => {
+      const user = userEvent.setup();
+      const routes: Array<string> = [];
+      const controller = controllerFor({
+        compaction: { status: "available" },
+        executor: claudeExecutor,
+        returnOffer: expired,
+      });
+      render(
+        <CompactionHarness controller={controller} meter={false}>
+          <ReturnComposer routes={routes} />
+        </CompactionHarness>,
+      );
+      const compactFirst = screen.getByRole("button", { name: "Compact first" });
+      const keep = screen.getByRole("button", { name: "Keep full history" });
+
+      await user.click(keep);
+      expect(keep).toHaveAttribute("aria-pressed", "true");
+      await user.click(compactFirst);
+      expect(compactFirst).toHaveAttribute("aria-pressed", "true");
+      await user.click(keep);
+      await user.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => expect(routes).toEqual(["send"]));
+      expect(controller.compactFirst).not.toHaveBeenCalled();
+      // The choice was for that send; the next one starts at Compact first.
+      expect(screen.getByRole("button", { name: "Compact first" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("sends the message anyway, and says why, when the compaction it chose is refused", async () => {
+      const user = userEvent.setup();
+      const routes: Array<string> = [];
+      const controller = controllerFor(
+        { compaction: { status: "available" }, executor: claudeExecutor, returnOffer: expired },
+        {
+          compactFirst: vi.fn(async () => "spend-ceiling-reached" as const),
+        },
+      );
+      render(
+        <CompactionHarness controller={controller} meter={false}>
+          <ReturnComposer routes={routes} />
+        </CompactionHarness>,
+      );
+      await user.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => expect(routes).toEqual(["send"]));
+      expect(
+        await screen.findByText(
+          "Couldn't compact: a spend ceiling has been reached. Your message was sent with the full history.",
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("says the state is unknown once the window stops following a compaction", async () => {
     const user = userEvent.setup();
     const controller: SessionCompactionController = {
       starting: false,
       stateUnknown: true,
       compact: vi.fn(async () => undefined),
+      compactFirst: vi.fn(async () => "started" as const),
     };
     render(
       <CompactionHarness controller={controller} meter={false}>

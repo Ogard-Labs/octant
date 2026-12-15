@@ -1,3 +1,4 @@
+import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -3412,6 +3413,7 @@ describe("snoozed and completed shelves", () => {
     await user.click(within(snoozed!).getByText("Snoozed"));
     const parked = within(snoozed!).getByRole("button", { name: /Parked until the reset/ });
     expect(parked).not.toHaveAccessibleName(/Limited/);
+    expect(parked).toHaveAccessibleName(/Wakes /);
     expect(within(parked).queryByText(/Limited/)).toBeNull();
   });
 
@@ -4203,6 +4205,22 @@ describe("ProjectSidebarSection selecting several threads", () => {
       "thread-one",
       "thread-three",
       "thread-four",
+    ]);
+    expect(rows().some((row) => row.dataset.selected === "true")).toBe(false);
+  });
+
+  it("snoozes the selected threads indefinitely with a single choice", async () => {
+    const onSnoozeThread = vi.fn();
+    renderList({ onSnoozeThread });
+    const drawn = rows();
+    fireEvent.click(drawn[0] as HTMLElement, { metaKey: true });
+    fireEvent.click(drawn[1] as HTMLElement, { metaKey: true });
+    fireEvent.contextMenu(drawn[1] as HTMLElement);
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "Snooze" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Indefinitely" }));
+    expect(onSnoozeThread.mock.calls).toEqual([
+      ["thread-one", INDEFINITE_SNOOZE_UNTIL],
+      ["thread-two", INDEFINITE_SNOOZE_UNTIL],
     ]);
     expect(rows().some((row) => row.dataset.selected === "true")).toBe(false);
   });

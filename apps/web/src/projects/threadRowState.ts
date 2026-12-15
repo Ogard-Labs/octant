@@ -74,19 +74,16 @@ function spokenAge(age: string): string {
 }
 
 /**
- * The time that ends a row's title line: what the state counts (how long it
- * has run, waited or has left), or the row's plain age when it has no state,
- * is only ready to read, or failed, which counts nothing of its own and would
- * otherwise drop the one time saying when the thread moved. A snooze that
- * ended has none. Hiding the time hides the state's too; a row with no state
- * (or one only ready to read, or failed) keeps its plain age, which is then
- * only a snooze's wake time.
+ * A snoozed row keeps its wake label even while a turn runs or time is
+ * hidden. Otherwise the state supplies its own elapsed time. An unread or
+ * failed thread keeps the row age because its state counts no time.
  */
 export function threadRowTime(
   state: SidebarThreadRowState | undefined,
   age: { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined,
   showsTime: boolean,
 ): { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined {
+  if (age?.wakes) return age;
   if (state === undefined || state.status === "unread" || state.status === "failed") return age;
   return state.age === undefined || !showsTime ? undefined : { label: state.age };
 }

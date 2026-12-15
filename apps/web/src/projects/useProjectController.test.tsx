@@ -748,6 +748,54 @@ describe("useProjectController", () => {
     );
   });
 
+  it("adds each chosen folder as a Code Project, asks the host to skip ones already added, and reports every folder", async () => {
+    const server = client();
+    const existing = project(codeId, "code", { name: "Octant" });
+    vi.mocked(server.api.executeProject).mockImplementation(async (command) => {
+      if (command.kind !== "create-code-project") throw new Error("unexpected command");
+      if (command.name === "octant") {
+        return { kind: "code-project-already-added", project: existing } as never;
+      }
+      if (command.name === "broken") throw new Error("The folder is gone.");
+      return {
+        kind: "code-project-created",
+        project: project(command.projectId, "code", { name: command.name }),
+      } as never;
+    });
+    const { result } = renderHook(() =>
+      useProjectController({ activeMode: "code", client: server.api }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    let outcomes: Awaited<ReturnType<typeof result.current.addCodeFolders>> = [];
+    await act(async () => {
+      outcomes = await result.current.addCodeFolders(
+        [
+          { receiptId: `${"R".repeat(42)}A`, displayName: "api" },
+          { receiptId: `${"R".repeat(42)}E`, displayName: "octant" },
+          { receiptId: `${"R".repeat(42)}I`, displayName: "broken" },
+        ],
+        undefined,
+        true,
+      );
+    });
+
+    expect(outcomes.map((outcome) => [outcome.displayName, outcome.status])).toEqual([
+      ["api", "added"],
+      ["octant", "already-added"],
+      ["broken", "failed"],
+    ]);
+    expect(outcomes[1]).toMatchObject({ projectId: codeId, projectName: "Octant" });
+    expect(outcomes[2]).toMatchObject({ message: "The folder is gone." });
+    for (const [command] of vi.mocked(server.api.executeProject).mock.calls) {
+      expect(command).toMatchObject({
+        kind: "create-code-project",
+        skipIfAlreadyAProject: true,
+        initializeGit: true,
+      });
+    }
+  });
+
   it("uses current aggregate versions for pin, archive, restore, and relink commands", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);

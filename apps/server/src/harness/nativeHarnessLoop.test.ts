@@ -26,6 +26,7 @@ import { createThreadJournalLookup } from "./nativeHarnessJournalLookup";
 import {
   createNativeHarnessConnection,
   fitRequest,
+  UnusedBackgroundSummaries,
   type NativeHarnessConnectionOptions,
 } from "./nativeHarnessLoop";
 import {
@@ -101,7 +102,12 @@ function connect(
   transcripts: NativeHarnessTranscriptStore,
   leadFallback?: NativeHarnessLeadFallback,
   mode: "chat" | "work" | "code" = "code",
-  extra: Partial<Pick<NativeHarnessConnectionOptions, "ownSearchOn" | "providerSearch">> = {},
+  extra: Partial<
+    Pick<
+      NativeHarnessConnectionOptions,
+      "ownSearchOn" | "providerSearch" | "backgroundCompaction" | "unusedBackgroundSummaries"
+    >
+  > = {},
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
   return createNativeHarnessConnection({
     instanceId,
@@ -2574,6 +2580,354 @@ describe("compacting an Octant Harness session", () => {
     expect(requests[3]?.history[0]?.text).toContain("Earlier: chose the queue design.");
     expect(requests[3]?.history.at(-2)?.text).toBe(long);
     expect(events.some((event) => event.kind === "context-compacted")).toBe(true);
+  });
+
+  it("swaps a summary prepared earlier in the turn at a step boundary", async () => {
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const { transport, requests } = scriptedTransport([
+      ...answers(2),
+      // The third turn's first step passes 65% of the point: the summary is
+      // asked for beside it, and the step goes out without waiting.
+      { text: "Earlier: chose the queue design.", toolCalls: [] },
+      {
+        text: "Looking",
+        toolCalls: [{ toolCallId: "read-1", toolName: "read", argumentsJson: "{}" }],
+      },
+      { text: "answer 3", toolCalls: [] },
+    ]);
+    const medium = "y".repeat(8_000);
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(transport, transcripts, undefined, "code", {
+            backgroundCompaction: () => true,
+          });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            tools,
+            compactionPoint: { tokens: 3_000, contextWindow: 100_000 },
+          });
+          yield* sendAndCollect(connection, "first", isTerminal);
+          yield* sendAndCollect(connection, "second", isTerminal);
+          yield* sendAndCollect(connection, medium, (event) => event.kind === "tool-request");
+          const terminal = yield* Effect.forkChild(
+            Stream.runCollect((yield* connection.subscribe).pipe(Stream.takeUntil(isTerminal))),
+          );
+          yield* connection.answerTool({
+            sessionId,
+            requestId: "read-1",
+            resultJson: '{"text":"hello"}',
+            isError: false,
+          });
+          return Array.from(yield* Fiber.join(terminal));
+        }),
+      ),
+    );
+    expect(requests).toHaveLength(5);
+    // The summary request, sent beside the step and not before it.
+    expect(requests[2]?.tools).toEqual([]);
+    expect(requests[2]?.history[0]?.text).toContain("User: first");
+    expect(requests[3]?.history[0]?.text).toBe("first");
+    // The next step boundary swaps it in.
+    expect(requests[4]?.history[0]?.text).toContain("Earlier: chose the queue design.");
+    expect(requests[4]?.history.some((message) => message.text === medium)).toBe(true);
+    expect(events.find((event) => event.kind === "context-compacted")).toMatchObject({
+      trigger: "automatic",
+      background: true,
+    });
+    expect(transcripts.load(sessionId)?.compactions).toEqual([
+      { summary: "Earlier: chose the queue design.", turns: 2, afterTurns: 2 },
+    ]);
+  });
+
+  /**
+   * An endpoint whose summary requests (the ones offered no tools) wait for
+   * the test to release them, so a test decides whether a background summary
+   * is ready before its turn ends. A step answers a little later, so a
+   * released summary is always settled first.
+   */
+  function heldSummaryTransport(
+    steps: NativeHarnessResponse[],
+    summary: NativeHarnessResponse,
+  ): {
+    readonly transport: NativeHarnessTransport;
+    readonly requests: NativeHarnessRequest[];
+    readonly release: () => void;
+  } {
+    const requests: NativeHarnessRequest[] = [];
+    let release = () => undefined as void;
+    let released = false;
+    const ready = new Promise<void>((resolve) => {
+      release = () => {
+        released = true;
+        resolve();
+      };
+    });
+    return {
+      requests,
+      release: () => release(),
+      transport: {
+        open: async () => ({
+          fits: () => true,
+          send: async (request, stream) => {
+            requests.push(request);
+            if (request.tools.length === 0) {
+              await new Promise<void>((resolve, reject) => {
+                if (released) resolve();
+                void ready.then(resolve);
+                stream.signal.addEventListener("abort", () =>
+                  reject(new Error("The summary request was cancelled.")),
+                );
+              });
+              return summary;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            const next = steps.shift();
+            if (next === undefined) throw new Error("The script ran out of responses.");
+            return next;
+          },
+          release: () => undefined,
+        }),
+      },
+    };
+  }
+  const point = { tokens: 3_000, contextWindow: 100_000 };
+  const medium = "y".repeat(8_000);
+  const lastUsage = (events: ReadonlyArray<ProviderRuntimeEvent>) =>
+    events.filter((event) => event.kind === "usage").at(-1);
+
+  it("counts a background summary's cost when the turn ends before it is used", async () => {
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const { transport, requests } = heldSummaryTransport(
+      [
+        ...answers(2),
+        {
+          text: "answer 3",
+          toolCalls: [],
+          usage: { inputTokens: 2_100, outputTokens: 10, costUsd: 0.002 },
+        },
+      ],
+      { text: "never used", toolCalls: [] },
+    );
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(transport, transcripts, undefined, "code", {
+            backgroundCompaction: () => true,
+          });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            tools,
+            compactionPoint: point,
+          });
+          yield* sendAndCollect(connection, "first", isTerminal);
+          yield* sendAndCollect(connection, "second", isTerminal);
+          // One step, past 65% of the point: the summary is asked for beside it
+          // and is still being written when the step's answer ends the turn.
+          return yield* sendAndCollect(connection, medium, isTerminal);
+        }),
+      ),
+    );
+    expect(requests.filter((request) => request.tools.length === 0)).toHaveLength(1);
+    expect(events.at(-1)?.kind).toBe("completed");
+    expect(events.some((event) => event.kind === "context-compacted")).toBe(false);
+    // The turn's last report counts the summary request too: it never said
+    // what it cost, so the turn's cost is unknown rather than understated.
+    expect(lastUsage(events)).toMatchObject({
+      kind: "usage",
+      inputTokens: 2_100,
+      outputTokens: 10,
+      estimatedCostUsd: null,
+    });
+    expect(lastUsage(events)).not.toHaveProperty("costUsd");
+    expect(transcripts.load(sessionId)?.compactions ?? []).toEqual([]);
+  });
+
+  it("commits a background summary that is ready when the turn ends", async () => {
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const { transport, requests, release } = heldSummaryTransport(
+      [
+        ...answers(2),
+        {
+          text: "answer 3",
+          toolCalls: [],
+          usage: { inputTokens: 2_100, outputTokens: 10, costUsd: 0.002 },
+        },
+        { text: "answer 4", toolCalls: [] },
+      ],
+      {
+        text: "Earlier: chose the queue design.",
+        toolCalls: [],
+        usage: { inputTokens: 300, outputTokens: 20, costUsd: 0.0005 },
+      },
+    );
+    release();
+    const { third, compactions, fourthRequest } = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(transport, transcripts, undefined, "code", {
+            backgroundCompaction: () => true,
+          });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            tools,
+            compactionPoint: point,
+          });
+          yield* sendAndCollect(connection, "first", isTerminal);
+          yield* sendAndCollect(connection, "second", isTerminal);
+          const third = yield* sendAndCollect(connection, medium, isTerminal);
+          const compactions = transcripts.load(sessionId)?.compactions;
+          yield* sendAndCollect(connection, "fourth", isTerminal);
+          const fourthRequest = requests.findLast((request) => request.tools.length > 0);
+          return { third, compactions, fourthRequest };
+        }),
+      ),
+    );
+    // Committed before the turn ended, so nothing waited for it.
+    const kinds = third.map((event) => event.kind);
+    expect(kinds.indexOf("context-compacted")).toBeGreaterThan(-1);
+    expect(kinds.indexOf("context-compacted")).toBeLessThan(kinds.indexOf("completed"));
+    expect(third.find((event) => event.kind === "context-compacted")).toMatchObject({
+      trigger: "automatic",
+      background: true,
+    });
+    // The turn reports both its requests.
+    expect(lastUsage(third)).toMatchObject({ inputTokens: 2_400, outputTokens: 30 });
+    // The next turn reads the summary in place of the turns it covers.
+    expect(compactions).toEqual([
+      { summary: "Earlier: chose the queue design.", turns: 2, afterTurns: 3 },
+    ]);
+    expect(fourthRequest?.history[0]?.text).toContain("Earlier: chose the queue design.");
+    expect(fourthRequest?.history.some((message) => message.text === medium)).toBe(true);
+    expect(fourthRequest?.history.some((message) => message.text === "first")).toBe(false);
+  });
+
+  it("commits no background summary at turn end once the person turned background compaction off", async () => {
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const held = heldSummaryTransport(
+      [
+        ...answers(2),
+        {
+          text: "answer 3",
+          toolCalls: [],
+          usage: { inputTokens: 2_100, outputTokens: 10, costUsd: 0.002 },
+        },
+      ],
+      {
+        text: "Earlier: chose the queue design.",
+        toolCalls: [],
+        usage: { inputTokens: 300, outputTokens: 20, costUsd: 0.0005 },
+      },
+    );
+    held.release();
+    let switchedOn = true;
+    const transport: NativeHarnessTransport = {
+      open: async (...args: Parameters<NativeHarnessTransport["open"]>) => {
+        const opened = await held.transport.open(...args);
+        return {
+          ...opened,
+          send: async (request, stream) => {
+            // The person turns the switch off while the turn's last step runs,
+            // after the summary was asked for beside it.
+            if (request.tools.length > 0 && request.history.some((m) => m.text === medium))
+              switchedOn = false;
+            return await opened.send(request, stream);
+          },
+        };
+      },
+    };
+    const third = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(transport, transcripts, undefined, "code", {
+            backgroundCompaction: () => switchedOn,
+          });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            tools,
+            compactionPoint: point,
+          });
+          yield* sendAndCollect(connection, "first", isTerminal);
+          yield* sendAndCollect(connection, "second", isTerminal);
+          return yield* sendAndCollect(connection, medium, isTerminal);
+        }),
+      ),
+    );
+    expect(held.requests.filter((request) => request.tools.length === 0)).toHaveLength(1);
+    expect(third.some((event) => event.kind === "context-compacted")).toBe(false);
+    expect(transcripts.load(sessionId)?.compactions ?? []).toEqual([]);
+    // The summary request still went out, so the turn pays for it.
+    expect(lastUsage(third)).toMatchObject({ inputTokens: 2_400, outputTokens: 30 });
+  });
+
+  it("prepares no second background summary after one went unused, until a compaction happens", async () => {
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const unused = new UnusedBackgroundSummaries();
+    const { transport, requests, release } = heldSummaryTransport(answers(5), {
+      text: "Earlier: chose the queue design.",
+      toolCalls: [],
+    });
+    const summaryRequests = () => requests.filter((request) => request.tools.length === 0);
+    const options = { backgroundCompaction: () => true, unusedBackgroundSummaries: unused };
+    // Each turn runs on a connection of its own, as the host stops an Octant
+    // Harness session at turn end.
+    const turn = (prompt: string) =>
+      Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* connect(transport, transcripts, undefined, "code", options);
+            const begun = { sessionId, modelId, tools, compactionPoint: point } as const;
+            if (transcripts.load(sessionId) === undefined) {
+              yield* connection.start({ ...begun, executionPolicy: "approval-gated" });
+            } else {
+              yield* connection.resume({
+                ...begun,
+                executionPolicy: "approval-gated",
+                resumeCursor: { driverKind: "openai-compatible", value: String(sessionId) },
+              });
+            }
+            return yield* sendAndCollect(connection, prompt, isTerminal);
+          }),
+        ),
+      );
+    await turn("first");
+    await turn("second");
+    await turn(medium);
+    // The third turn's summary went unused when the turn ended. The fourth
+    // turn is as far past 65% of the point, and prepares none.
+    expect(summaryRequests()).toHaveLength(1);
+    await turn("fourth");
+    expect(summaryRequests()).toHaveLength(1);
+
+    // A compaction (here the person's own) clears the way for the next one.
+    release();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(transport, transcripts, undefined, "code", options);
+          yield* connection.resume({
+            sessionId,
+            modelId,
+            tools,
+            executionPolicy: "approval-gated",
+            resumeCursor: { driverKind: "openai-compatible", value: String(sessionId) },
+          });
+          const compacted = yield* compactOf(connection)({ sessionId, compactionId });
+          expect(compacted).toEqual({ kind: "compacted" });
+        }),
+      ),
+    );
+    expect(summaryRequests()).toHaveLength(2);
+    await turn(medium);
+    expect(summaryRequests()).toHaveLength(3);
   });
 
   it("ends every request with how full the window is, and never keeps that note", async () => {

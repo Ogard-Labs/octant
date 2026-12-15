@@ -2111,9 +2111,10 @@ hold either way.
   outside it; the
   desktop real-page test records the desktop Browser's actions through its own
   debugger attachment, lets the attachment go when the recording ends,
-  withholds a credential page, and keeps no frame of a site the person took
-  the view to that the thread did not approve (both read each encoded frame's
-  pixels). `browserAppManagedTools.test.ts` covers the start, the stop after a
+  withholds a credential page, and ends a recording where the person takes
+  the view, or a redirect takes it, to a site the thread did not approve,
+  keeping no frame of that site even when it arrives after the view came back
+  (both read each encoded frame's pixels). `browserAppManagedTools.test.ts` covers the start, the stop after a
   failed step, a Browser that cannot record, and the `record` argument;
   `browserRecording.test.ts` covers the WebM file, its bound, and which
   frames may be kept.

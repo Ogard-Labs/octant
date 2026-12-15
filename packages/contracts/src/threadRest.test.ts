@@ -15,6 +15,15 @@ const chatRow = {
   executing: false,
 };
 
+it("keeps the last conversation time when present and still reads older snoozes", () => {
+  const snooze = { at, until: "2026-12-08T12:00:00.000Z" };
+  const lastActivityAt = "2026-12-07T11:30:00.000Z";
+  expect(decodeChatNavigationThread({ ...chatRow, snooze }).snooze).toEqual(snooze);
+  expect(
+    decodeChatNavigationThread({ ...chatRow, snooze: { ...snooze, lastActivityAt } }).snooze,
+  ).toEqual({ ...snooze, lastActivityAt });
+});
+
 describe("a navigation row's stopped turn", () => {
   it("decodes a navigation row from a host that reports no failure", () => {
     expect(decodeChatNavigationThread(chatRow)).not.toHaveProperty("latestTurnFailed");

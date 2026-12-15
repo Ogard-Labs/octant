@@ -247,8 +247,23 @@ line), Time and status, Project icon and Project name (Activity & Status only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
-keeping a snooze's wake time pinned at the end of the top line; a thread's state
-word still ends that line.
+keeping a snooze's remaining time or **Indefinitely** pinned at the end of
+the top line. This label can grow beyond the usual action slot so the full
+word stays visible. A thread's state word still ends that line. A small clock
+distinguishes the wake label from elapsed time. The hover card, tooltip and accessible
+name give the local wake date and time or say the snooze is indefinite,
+including when a state such as **Working** is present. In the hover card,
+lead with a clock and the wake time directly below the title. Put **Last active**
+and the age of the conversation activity recorded at snooze time beneath it
+in quieter ink. Omit that line when the time is unknown. Keep state badges
+separate. On hover or keyboard focus, the first action on a Snoozed row
+is **Wake** with the same ringing bell used in the menus. Keep **Settle**
+beside it and leave Code's Pin or Unpin in the menus.
+When desktop actions appear, the trailing wake label yields
+its space even if a provider mark follows it. Never reflow the title or move
+the provider mark on hover. On touch and at widths up to 560px, keep the
+overflow button in its own 32px slot with 4px on each side. The wake label
+and provider mark stay visible beside it.
 
 **Coordinators filter.** Code’s Project view filters include **Coordinators**
 in every list arrangement. It narrows only the Code sidebar rows across
@@ -274,7 +289,11 @@ Working, Snoozed and Settled use the same layout in Activity. Status keeps the
 title, state and age above the 12px Project mark, name and details when they fit.
 When that line runs out of room, the state word and mark move together to the
 start of the existing metadata line. The age stays at the title's trailing edge.
-The row keeps its height. Long single-line titles lose text in the middle so
+The row keeps its height. For snoozed threads, measure the separate wake
+label too. On a crowded compact row with no metadata and room to grow,
+pair the state and wake label at opposite ends of a second line. Leave
+Activity's three lines and explicitly positioned fields in place.
+Long single-line titles lose text in the middle so
 that similar titles retain their different endings. The accessible name keeps
 the entire title. Projects keeps the same compact layout under each Project heading and omits
 the repeated Project name. Both name only remote computers. Activity and

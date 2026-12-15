@@ -51,7 +51,7 @@ export have the same name and there is no mapping table to maintain:
 - One value with one meaning has one token. Motion has `--oct-motion-fast` (150ms, colour
   and overlay entry), `--oct-motion-base` (200ms, geometry) and `--oct-dur-fast` (100ms,
   an overlay leaving), `--oct-motion-panel` (300ms, the sidebar's slide) and
-  `--oct-motion-spring-surface` (240ms, a dialog or Settings' sheet settling), the
+  `--oct-motion-spring-surface` (240ms, a dialog or a sheet settling), the
   last two on `--oct-ease-spring-surface`, the spring only those three surfaces take
   ([Motion](../../DESIGN.md#motion)); weight has `--oct-weight-regular`, `-medium`, `-strong` and
   `-title`; spacing has `--oct-space-*`. Do not add a second name for a value one of
@@ -185,7 +185,7 @@ field, tab, menu and option row, filled list row, chip, and a capsule or track
 that only groups controls. A container's outline is `--oct-radius-md` (12px): a
 card, panel, well and a bubble. A floating surface (a menu, popover, select list,
 hover card, palette, toast) and approval cards use `--oct-radius-lg` (16px).
-The composer at every height, dialogs and the Settings sheet use
+The composer at every height, dialogs and sheets use
 `--oct-radius-xl` (20px).
 `--oct-radius-inset` (8px) is an object resting inside a container.
 `--oct-radius-pill` is only for what is inherently round (a switch's track, an
@@ -242,7 +242,7 @@ its own colour.
 | 2 Card     | An object on a pane: a tool or decision card, a Settings group                      | `--octant-card` and one hairline                                                                         |
 | 3 Control  | A filled button, a chip, the selected row, a segmented thumb                        | `--octant-control`: a flat fill                                                                          |
 | 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                                  |
-| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                   |
+| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, sheet                      | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                   |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
@@ -264,7 +264,7 @@ its own colour.
   use the opaque theme float without blur, including under Glass. This also
   covers popovers, selects, comboboxes, typeaheads, the command palette and
   the widget gallery. Dialogs and the
-  Settings sheet stay opaque ([Translucency](../../DESIGN.md#translucency)).
+  Settings page stay opaque ([Translucency](../../DESIGN.md#translucency)).
   A float takes a backdrop filter only through `--octant-float-blur`
   (`bun run ui:check`). The pop shadow draws one outer hairline and the
   lift, so a floating surface sets no border. A reduced-transparency or
@@ -353,7 +353,7 @@ Source: [Motion](../../DESIGN.md#motion),
   `--oct-motion-fast` (150ms) with `--oct-ease-color`; geometry and overlays in 150ms
   with `--oct-ease-motion`, and an overlay leaves faster, in `--oct-dur-fast`
   (100ms). There is no decorative entrance and no ambient motion behind work.
-  Only opacity, scale and translate change on an overlay. A dialog, Settings' sheet
+  Only opacity, scale and translate change on an overlay. A dialog, a sheet
   and the sidebar's slide settle on `--oct-ease-spring-surface`, a damped spring in
   CSS `linear()`; nothing else takes it.
 - **Respect reduced motion and reduced transparency.** Under

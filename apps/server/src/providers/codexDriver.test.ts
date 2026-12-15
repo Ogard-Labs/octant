@@ -2258,6 +2258,80 @@ describe("Codex thread and turn lifecycle", () => {
     await acquired.close();
   });
 
+  it("starts a Codex thread with background compaction when the switch is on and the release names it", async () => {
+    const f = fixture({ version: "0.177.4" });
+    const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+    await Effect.runPromise(
+      acquired.connection.start({
+        sessionId,
+        modelId: "gpt-5.4" as never,
+        executionPolicy: "approval-gated",
+        backgroundCompaction: true,
+      }),
+    );
+    await Effect.runPromise(
+      acquired.connection.resume({
+        sessionId: "session-resumed" as never,
+        resumeCursor: { driverKind: "codex", value: "thread-existing" },
+        executionPolicy: "approval-gated",
+        backgroundCompaction: true,
+      }),
+    );
+    // A loaded idle thread is reloaded with the config its resume restates.
+    for (const method of ["thread/start", "thread/resume"]) {
+      expect(f.calls.find((call) => call.method === method)?.input).toMatchObject({
+        config: {
+          "features.async_compaction": true,
+          suppress_unstable_features_warning: true,
+        },
+      });
+    }
+    await acquired.close();
+    const probed = await Effect.runPromise(
+      Effect.scoped(makeCodexDriver(f.options()).probe({ instanceId })),
+    );
+    expect(probed.capabilities.backgroundCompaction).toBe("supported");
+  });
+
+  it("keeps Codex's normal compaction on a release that does not name the flag, or with the switch off", async () => {
+    for (const { version, backgroundCompaction } of [
+      { version: "0.177.3", backgroundCompaction: true },
+      { version: "0.177.4", backgroundCompaction: false },
+      { version: "0.177.4", backgroundCompaction: undefined },
+    ]) {
+      const f = fixture({ version });
+      const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "approval-gated",
+          ...(backgroundCompaction === undefined ? {} : { backgroundCompaction }),
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.resume({
+          sessionId: "session-resumed" as never,
+          resumeCursor: { driverKind: "codex", value: "thread-existing" },
+          executionPolicy: "approval-gated",
+          ...(backgroundCompaction === undefined ? {} : { backgroundCompaction }),
+        }),
+      );
+      for (const method of ["thread/start", "thread/resume"]) {
+        const input = f.calls.find((call) => call.method === method)?.input;
+        expect(input).not.toHaveProperty(["config", "features.async_compaction"]);
+        expect(input).not.toHaveProperty(["config", "suppress_unstable_features_warning"]);
+      }
+      await acquired.close();
+      if (version === "0.177.3") {
+        const probed = await Effect.runPromise(
+          Effect.scoped(makeCodexDriver(f.options()).probe({ instanceId })),
+        );
+        expect(probed.capabilities.backgroundCompaction).toBe("unavailable");
+      }
+    }
+  });
+
   it("switches off the tools the person blocked through Codex's own config on start and every resume, at Full access too", async () => {
     const f = fixture({
       configRead: async () => ({

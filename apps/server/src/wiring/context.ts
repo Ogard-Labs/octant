@@ -34,12 +34,19 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { threadsFinishedBy } from "../threadArchiveWatch";
 import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
 import { assertReadableChatThread } from "../chat/chatService";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { SessionCompactionService } from "../context/sessionCompaction";
-import { nextThreadRun, promptCacheAfterTurn } from "../context/promptCache";
+import {
+  nextThreadRun,
+  PromptCacheAfterLastTurn,
+  promptCacheAfterTurn,
+  promptCacheRules,
+} from "../context/promptCache";
+import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
 import { IdleCompactions } from "../context/idleCompaction";
 import { TurnEndCompactions } from "../context/turnEndCompaction";
 import { createContextRouteHandler } from "../contextRoutes";
@@ -324,7 +331,21 @@ export function wireContext(deps: ContextDependencies) {
     };
   };
   const codeCompactionSessions = codeOperationRuntime?.compactionSessions;
+  // Each thread's last turn and the Claude prompt cache it left, for the
+  // offer to compact when the person comes back after it has expired.
+  const promptCacheAfterLastTurn = new PromptCacheAfterLastTurn();
+  const compactionRulesOf = (providerInstanceId: ProviderInstance["id"] | undefined) =>
+    resolveAccountCompactionRules(
+      persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+      providerInstanceId,
+    );
   const sessionCompaction = new SessionCompactionService({
+    promptCacheAfterLastTurn: (subject) => promptCacheAfterLastTurn.read(subject),
+    claudeQuietCompaction: (providerInstanceId) =>
+      resolveAccountCompactionRules(
+        persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        providerInstanceId,
+      ).claudeQuietCompaction,
     harness: contextHarness,
     threads: {
       "chat-thread": {
@@ -596,23 +617,32 @@ export function wireContext(deps: ContextDependencies) {
     },
     capacity: capacityScheduler,
     spendCeiling: spendCeilingService,
+    backgroundCompaction: (providerInstanceId) =>
+      compactionRulesOf(providerInstanceId).backgroundCompaction === true,
     uuid: randomUUID,
+  });
+  // A thread archived, deleted or marked Done takes no next request, so the
+  // summary written for it in the background is dropped now; its request is
+  // already on the ledger.
+  const unsubscribeFinishedThreads = persistence.journal.subscribeCommitted((append) => {
+    for (const subject of threadsFinishedBy(append)) contextHarness.discardPreparation(subject);
   });
   const idleCompactions = new IdleCompactions({
     compactions: sessionCompaction,
     latestCompaction: (subject) => contextHarness.latestCompaction(subject),
-    cacheEnabled: () => persistence.readShellSettings()?.settings.claudeCacheCompaction === true,
-    idleMinutes: () =>
-      (persistence.readShellSettings()?.settings ?? defaultShellSettings()).autoCompactIdleMinutes,
+    cacheEnabled: (providerInstanceId) =>
+      promptCacheRules(compactionRulesOf(providerInstanceId)).expiry,
+    idleMinutes: (providerInstanceId) =>
+      compactionRulesOf(providerInstanceId).autoCompactIdleMinutes,
   });
   const turnEndCompactions = new TurnEndCompactions({
     compactions: sessionCompaction,
     latestCompaction: (subject) => contextHarness.latestCompaction(subject),
     compactionExists: (subject, compactionId) =>
       contextHarness.compaction(subject, compactionId) !== undefined,
+    // Asked only for a turn whose account follows Between scheduled runs:
+    // the turn's end hands the rule a cache only then.
     nextRun: (subject) => {
-      if (persistence.readShellSettings()?.settings.claudeScheduleCompaction !== true)
-        return undefined;
       const threadId = String(subject.aggregateId);
       const mode = String(subject.aggregateType).replace(/-thread$/, "");
       return nextThreadRun(
@@ -624,12 +654,14 @@ export function wireContext(deps: ContextDependencies) {
           : [],
       );
     },
-    rules: () => {
-      const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
+    background: (providerInstanceId) =>
+      compactionRulesOf(providerInstanceId).backgroundCompaction === true,
+    rules: (providerInstanceId) => {
+      const rules = compactionRulesOf(providerInstanceId);
       return {
-        octant: settings.autoCompactOctantWindowPercent,
-        runtime: settings.autoCompactRuntimeWindowPercent,
-        limit: settings.autoCompactLimitPercent,
+        octant: rules.autoCompactOctantWindowPercent,
+        runtime: rules.autoCompactRuntimeWindowPercent,
+        limit: rules.autoCompactLimitPercent,
       };
     },
     // The stored reading the usage page shows; reading it asks no provider.
@@ -647,27 +679,31 @@ export function wireContext(deps: ContextDependencies) {
       aggregateType: `${scope.mode}-thread`,
       aggregateId: scope.threadId,
     });
-    const settings = persistence.readShellSettings()?.settings;
+    // The rules of the account that ran the turn: its own choice, else the default.
+    const accountRules = compactionRulesOf(scope.providerInstanceId);
+    const rules = promptCacheRules(accountRules);
+    // Estimated whatever the rules: the offer on return reads it too.
     const cache =
-      turn.stopReason === "end-of-turn" &&
-      (settings?.claudeCacheCompaction || settings?.claudeScheduleCompaction)
+      turn.stopReason === "end-of-turn"
         ? promptCacheAfterTurn(
             persistence.readProviderInstance(scope.providerInstanceId),
             turn.usage,
           )
         : undefined;
+    promptCacheAfterLastTurn.turnEnded(subject, turn.endedAt, cache);
     idleCompactions.turnEnded({
       subject,
       endedAt: turn.endedAt,
       windowId: scope.windowId,
-      idleEnabled: settings !== undefined && settings.autoCompactIdleMinutes !== null,
-      cache: settings?.claudeCacheCompaction ? cache : undefined,
+      idleEnabled: accountRules.autoCompactIdleMinutes !== null,
+      cache: rules.expiry ? cache : undefined,
+      providerInstanceId: scope.providerInstanceId,
     });
     turnEndCompactions.turnEnded({
       subject,
       turnKey: turn.endedAt,
       windowId: scope.windowId,
-      cache: settings?.claudeScheduleCompaction ? cache : undefined,
+      cache: rules.schedule ? cache : undefined,
     });
   });
   // A recording the agent started and did not stop ends with its turn, also
@@ -1142,6 +1178,7 @@ export function wireContext(deps: ContextDependencies) {
     flowRuns,
     contextRoutes,
     idleCompactions,
+    unsubscribeFinishedThreads,
     windowCanOpenThread,
   };
 }

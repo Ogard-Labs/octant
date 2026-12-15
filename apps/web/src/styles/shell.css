@@ -1474,10 +1474,21 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   justify-content: flex-end;
 }
 
+/* Long wake times and "Indefinitely" can outgrow the action slot. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-state {
+  :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-when[data-wake]) {
   inline-size: auto;
   min-inline-size: 50px;
+}
+
+.sidebar-navigation__thread-when[data-wake] .sidebar-navigation__thread-age {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-1);
+  white-space: nowrap;
+  inline-size: auto;
+  min-inline-size: 28px;
 }
 
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
@@ -1513,16 +1524,29 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline-end: 28px;
 }
 
-/* On touch and in a narrow window the row's action is always shown, 40px in
-   from the right, so the quiet line still stops before it there. */
-@media (pointer: coarse), (max-width: 560px) {
-  .sidebar-navigation__thread-context {
-    --thread-action-room: 28px;
-    padding-inline-end: 28px;
-  }
-}
-
 @media not ((pointer: coarse) or (max-width: 560px)) {
+  /* When both facts move below, keep the title clear of the two hover
+     buttons. The fork mark has its own trailing space outside this slot. */
+  .sidebar-navigation__thread-row[data-has-actions="true"]
+    .sidebar-navigation__thread-copy[data-status-below]
+    > .sidebar-navigation__thread-main:only-child::after {
+    flex: none;
+    inline-size: 50px;
+    content: "";
+  }
+
+  .sidebar-navigation__thread-row[data-has-actions="true"][data-has-lineage="true"]:has(
+    .sidebar-navigation__thread-main:only-child > [data-wake]
+  ) {
+    > .sidebar-navigation__thread {
+      padding-inline-end: 40px;
+    }
+
+    .sidebar-navigation__thread-main {
+      padding-inline-end: 0;
+    }
+  }
+
   .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
     .sidebar-navigation__thread-context
     > .sidebar-navigation__thread-provider:last-child {
@@ -2123,6 +2147,28 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   position: relative;
 }
 
+/* A snooze has its own trailing time. Leave no gap for the moved word,
+   and give it a line when a fitting row has no other metadata. */
+.sidebar-navigation__thread-copy[data-status-below]
+  .sidebar-navigation__thread-state:has(+ [data-wake]) {
+  display: contents;
+}
+
+/* Without project details, pair the wake time with the state below.
+   Keep the hover actions' slot clear beside the title. */
+.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-main:only-child {
+  padding-block-end: calc(max(16px, var(--thread-line-context)) + 2px);
+}
+
+.sidebar-navigation__thread-copy[data-status-below]
+  .sidebar-navigation__thread-main:only-child
+  [data-wake] {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  block-size: max(16px, var(--thread-line-context));
+}
+
 .sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-word {
   position: absolute;
   inset-inline-start: 0;
@@ -2391,25 +2437,36 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
    drawn over the other. On custom layouts, only the trailing item on the top
    line shares the hover-action slot so time/status moved left or onto another
    line stays visible. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
-    :hover,
-    :focus-within,
-    :has([aria-expanded="true"]),
-    :has([data-popup-open])
-  )
-  :is(
-    .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
-      :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-    .sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-time,
-    .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
-      .sidebar-navigation__thread-main
-      > :is(
-        .sidebar-navigation__thread-when,
-        .sidebar-navigation__thread-state,
-        .sidebar-navigation__thread-pinned-status
-      ):last-child
-  ) {
-  opacity: 0;
+@media (pointer: fine) and (width > 560px) {
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]),
+      :has([data-popup-open])
+    )
+    :is(
+      .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
+        :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
+      .sidebar-navigation__thread-copy[data-status-below]
+        :is(.sidebar-navigation__thread-state-time, [data-wake]),
+      /* A folded provider follows the wake label in the same action slot. */
+      .sidebar-navigation__thread-copy:not([data-status-below])
+        .sidebar-navigation__thread-main
+        > :is([data-wake], .sidebar-navigation__thread-pinned-status):has(+ .sidebar-navigation__thread-provider:last-child),
+      .sidebar-navigation__thread-copy:not([data-status-below])
+        .sidebar-navigation__thread-main
+        > :is([data-wake], .sidebar-navigation__thread-pinned-status)
+        + .sidebar-navigation__thread-provider:last-child,
+      .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
+        .sidebar-navigation__thread-main
+        > :is(
+          .sidebar-navigation__thread-when,
+          .sidebar-navigation__thread-state,
+          .sidebar-navigation__thread-pinned-status
+        ):last-child
+    ) {
+    opacity: 0;
+  }
 }
 
 .sidebar-navigation__thread-action {
@@ -2440,60 +2497,34 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 
 @media (pointer: coarse), (max-width: 560px) {
   .sidebar-navigation__thread-actions {
+    right: var(--oct-space-1);
     opacity: 1;
     pointer-events: auto;
   }
 
-  /* Without a pointer to hover with, the one overflow action is always shown,
-     so its room is always kept and the status stays visible beside it. */
+  /* Touch and narrow windows reserve one overflow target at all times.
+     Keep the status visible beside it, including after a tap or focus. */
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-    > .sidebar-navigation__thread,
-  /* The hover, focus, and open-menu rules above are more specific than the
-     line before this one and make room for two actions. Touch browsers keep a
-     hover after a tap, and a narrow window still has a keyboard, so they are
-     restated here at the room one action needs. */
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):hover
-    > .sidebar-navigation__thread,
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):focus-within
-    > .sidebar-navigation__thread,
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      [aria-expanded="true"]
-    )
-    > .sidebar-navigation__thread,
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has([data-popup-open])
     > .sidebar-navigation__thread,
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
       .sidebar-navigation__thread-lineage
-    ):is(:hover, :focus-within, :has([aria-expanded="true"]), :has([data-popup-open]))
+    )
+    > .sidebar-navigation__thread,
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):focus-within
     > .sidebar-navigation__thread {
     padding-inline-end: 32px;
   }
 
-  /* A forked row's mark stands left of the status, and here the status stands
-     left of the action that is always shown. Left at its desktop place the mark
-     sat on top of the status. */
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-    .sidebar-navigation__thread-lineage,
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
-      :hover,
-      :focus-within,
-      :has([aria-expanded="true"]),
-      :has([data-popup-open])
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
+      .sidebar-navigation__thread-lineage
     )
     .sidebar-navigation__thread-lineage {
     right: 50px;
   }
 
-  /* With the status hidden the mark takes the status's place beside the action,
-     and the row keeps room for both. */
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-lineage
-    ):not(:has(.sidebar-navigation__thread-status)):is(
-      *,
-      :hover,
-      :focus-within,
-      :has([aria-expanded="true"]),
-      :has([data-popup-open])
+  /* A fork mark takes the hidden status's place beside the action. */
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):not(
+      :has(.sidebar-navigation__thread-status)
     )
     .sidebar-navigation__thread-lineage {
     right: 32px;
@@ -2501,18 +2532,9 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
       .sidebar-navigation__thread-lineage
-    ):is(*, :hover, :focus-within, :has([aria-expanded="true"]), :has([data-popup-open]))
+    )
     > .sidebar-navigation__thread:not(:has(.sidebar-navigation__thread-status)) {
     padding-inline-end: 56px;
-  }
-
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-    :is(
-      .sidebar-navigation__thread-when,
-      .sidebar-navigation__thread-state,
-      .sidebar-navigation__thread-state-time
-    ) {
-    opacity: 1;
   }
 
   .sidebar-navigation__thread-action--inline {
@@ -2555,27 +2577,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   flex: 1 1 auto;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.thread-row-context-menu__snooze-item .thread-row-context-menu__item-label {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.thread-row-context-menu__snooze-label {
-  min-width: 0;
-  overflow: hidden;
-  flex: 1 1 auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread-row-context-menu__snooze-when {
-  flex: 0 0 auto;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
 }
 
 .sidebar-navigation__thread-rename {

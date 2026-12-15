@@ -22,6 +22,10 @@ import { sourceQualifiedSkillId } from "@octant/plugin-host/model";
 import { useCallback, useRef, useState } from "react";
 import { Schema } from "effect";
 import type { ComposerExtensionSelection } from "../composer/composerExtensionSelection";
+import {
+  SERVER_THREAD_UNAVAILABLE_REASON,
+  type ServerConnectorReach,
+} from "./useServerConnectorReach";
 
 type DraftSelectionClient = Pick<ExtensionClient, "snapshot" | "effectiveState">;
 const NO_RECEIPTS: ReadonlyArray<ComposerExtensionSelection> = [];
@@ -53,6 +57,11 @@ export function useExtensionDraftSelections(options: {
   readonly threadId?: string | null;
   /** Receipts restored with a persisted new-task draft after Settings unmounts. */
   readonly initialReceipts?: ReadonlyArray<ComposerExtensionSelection>;
+  /**
+   * The thread works in a Project on a server: a reference to anything but a
+   * connector reached over an address stays blocked, as the host refuses it.
+   */
+  readonly serverReach?: ServerConnectorReach;
 }) {
   const mode = options.mode ?? "chat";
   const projectId = options.thread?.projectId ?? options.projectId ?? null;
@@ -163,6 +172,21 @@ export function useExtensionDraftSelections(options: {
           crypto.randomUUID(),
         );
         if (result.kind === "plain-text") return false;
+        const serverReach = options.serverReach;
+        if (
+          result.kind === "selected" &&
+          serverReach !== undefined &&
+          (result.selection.kind !== "plugin" ||
+            !serverReach.hosted(
+              String(result.selection.packageId),
+              String(result.selection.componentId),
+            ))
+        ) {
+          commit((current) =>
+            upsertReceipt(current, blockedReceipt(reference, SERVER_THREAD_UNAVAILABLE_REASON)),
+          );
+          return true;
+        }
         if (result.kind === "selected") {
           commit((current) =>
             upsertReceipt(current, {
@@ -191,7 +215,16 @@ export function useExtensionDraftSelections(options: {
         return true;
       }
     },
-    [mode, options.client, options.providerFamily, projectId, threadId, scopeKey, updateReceipts],
+    [
+      mode,
+      options.client,
+      options.providerFamily,
+      options.serverReach,
+      projectId,
+      threadId,
+      scopeKey,
+      updateReceipts,
+    ],
   );
 
   const remove = useCallback(

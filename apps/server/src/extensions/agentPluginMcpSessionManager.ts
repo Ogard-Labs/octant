@@ -1212,7 +1212,23 @@ export class AgentPluginMcpSessionManager {
     return { result: framed.text, outsideContent: { labels } };
   }
 
-  async reconcile(effective: ExtensionEffectiveSnapshot): Promise<void> {
+  /**
+   * `placed` names the servers a turn will place. Only those start; a server
+   * effective in the scope but not placed keeps a session it already holds,
+   * so one used last turn is not restarted between turns, while one that is
+   * no longer effective still stops. Starting every effective server instead
+   * made each new thread launch every enabled command connector's program,
+   * and a server thread's turn launch programs it could never use. Absent,
+   * every effective server starts.
+   */
+  async reconcile(
+    effective: ExtensionEffectiveSnapshot,
+    placed?: ReadonlyArray<{ readonly packageId: string; readonly componentId: string }>,
+  ): Promise<void> {
+    const starts =
+      placed === undefined
+        ? undefined
+        : new Set(placed.map((server) => `${server.packageId}\u0000${server.componentId}`));
     const currentScope = authorityScopeKey(effective.scope);
     const desired = new Map<string, AgentPluginMcpSessionTarget>();
     for (const packageState of effective.packages) {
@@ -1290,6 +1306,11 @@ export class AgentPluginMcpSessionManager {
         continue;
       }
       if (existing !== undefined) await this.#close(key, existing);
+      if (
+        starts !== undefined &&
+        !starts.has(`${String(target.packageId)}\u0000${String(target.componentId)}`)
+      )
+        continue;
       if (
         authenticationGeneration !== this.#authenticationGeneration(target) ||
         !this.#desired.has(key)

@@ -2,42 +2,40 @@
 
 How Settings is organised and what its particular pages hold. The kit every Settings page is built from (page header, sections, rows, compact rows, saved state, destructive groups) is in [DESIGN.md: Settings page](../../DESIGN.md#settings-page); provider catalog and model endpoint pages are in [Providers and model endpoints](model-endpoints.md).
 
-## Settings sheet
+## Full-window Settings
 
-Settings opens as a sheet over the app (`OctantSheet`): a floating surface
-that takes the window less its margin, at most 1280 by 1000px (the 232px rail,
-the 760px reading column and its gutters), on the float fill with the pop shadow, over the
-sheet's own scrim. At 1040 by 760px it stood as a small panel in the middle of
-a large window (maintainer request, 2026-11-30). Settings opens no second panel
-over itself for an editor: what a page edits is edited on the page. A
-confirmation or a picker may still be a dialog over the sheet, and it is solid
-there, since the sheet behind it is not blurred as the window is. The app behind it stays mounted and live, and returns exactly as it
-was when Settings closes. The window behind is dimmed and blurred while
-Settings is open, the same on every page and in every window that shows the
-sheet, so Settings is the one thing in front
-([Translucency](../../DESIGN.md#translucency)); a change to the theme or the
-accent shows on the sheet itself and, softened, behind it. The sheet holds the Settings rail and the page, divided by one
-line; the rail is 232px wide there and is not resized (the saved sidebar
-width is the full-window page's). A section's card steps up from the sheet's
-own fill. A native Browser page leaves the window while the sheet is up, as it
-does for a dialog. It closes with the
-close control in its top right corner, with Escape, or with a press on the window behind
-it, and focus returns to where it was. The close control's glyph stands as far
-in from the top as from the right edge, in a corner rounded at 20px, on the
-line of the rail's "Settings" title (maintainer request, 2026-11-30: where a
-close control is looked for). On the page gutter it stood 38px in from the
-right and 14px from the top; on the reading column's edge, tried the same day,
-64px in. It carries no "Back to app": the person
-never left. The presentation is decided when Settings opens and kept until it
-closes. The sheet arrives and leaves with the shared
-[overlay motion](../../DESIGN.md#motion); it stays mounted while Settings is
-closed so that its leaving can be seen. While Settings loads, the sheet shows
-Settings in outline on its own fill, inside its own box: a rail and a page of
-skeleton bars (`SettingsLoading`), styled with the shell and not with
-Settings, whose own stylesheet is part of what is still loading. In a window at the narrow breakpoint Settings covers the window, as
-before, with "Back to app"; a sheet open while the window is made narrow
-fills the window and keeps its page. The Usage page still covers the
-workspace at every width.
+Settings fills the window on the workspace colour. It has no scrim, floating
+frame or outside-click target. **Back to app** and Escape return to the
+workspace with its draft and selection intact. Escape first clears a search
+in the field or dismisses a nested picker, drawer or confirmation. Editors
+stay on the page. Workspace shortcuts and native View commands leave the
+covered thread and panels alone.
+
+The page uses the sheet's focus boundary to keep the workspace mounted but
+out of reach until the person returns. Its native Browser view leaves the
+window while Settings is visible. Focus returns to the opener on exit.
+The loading outline and the loaded page share the same columns. The rail
+reserves native window controls when present. It keeps **Back to app** and
+its Escape hint below the scrolling navigation.
+
+On long pages the **On this page** row keeps as many complete section links
+as fit on one line. **More** opens the remaining links in page order and
+disappears when they all fit. The row adjusts to the available width and
+text size. It marks the current section as the page scrolls, marking **More**
+and the matching menu item while that section is in the menu. Both paths
+open any folded section before scrolling to it. Escape closes the menu and
+returns focus to **More**.
+
+At the narrow breakpoint the current section stays open. Search remains in
+the header, and **Settings sections** opens the list in a drawer. In a Mac
+window with native window buttons the drawer starts below the toolbar. The Back
+and sections controls keep their names when only their icons fit. A check
+announces a saved edit without moving the title. Changing width preserves
+the section and search. Selecting a filtered section or opening a setting
+directly clears the previous query so the destination is visible. Usage
+keeps its own full-window view. At 400px of content width or less, Sidebar
+destination names sit above their visibility controls, with move actions
+beside the pair.
 
 ## Groups and pages
 
@@ -61,23 +59,23 @@ preview and keeps custom field zones behind a Customize fields disclosure.
 The rail names each group of pages with a quiet label and
 draws no hairline between groups. When the page list is taller than the rail, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
-once scrolled, so a page cut off at the sheet's foot reads as a list that scrolls
+once scrolled, so a page cut off at the rail's foot reads as a list that scrolls
 rather than as the last page (maintainer request, 2026-11-29); a list that fits
 draws no fade. There are six groups, each one question a
 person brings to Settings, and a group lists its pages in this order:
 
-| Group          | Pages, in order                                                                  | The question it answers                                                                               |
-| -------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| General        | General                                                                          | Who you are, app-wide defaults, and what Octant tells you                                             |
-| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                               | How it looks and is driven                                                                            |
-| AI             | Providers & Models, Octant Harness, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, how each mode starts, and where worktrees live and clean up |
-| Tools          | Skills & Extensions, Computer use, Integrations                                  | What a running agent may reach                                                                        |
-| Safety         | Permissions, Limits, Secret stores, Memory                                       | What an agent may touch, reach and remember, and how far it runs unattended                           |
-| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage       | What this computer stores and the other computers it talks to                                         |
+| Group          | Pages, in order                                                                              | The question it answers                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| General        | General                                                                                      | Who you are, app-wide defaults, and what Octant tells you                                                                       |
+| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                           | How it looks and is driven                                                                                                      |
+| AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, when its threads compact, how each mode starts, and where worktrees live and clean up |
+| Tools          | Skills & Extensions, Computer use, Integrations                                              | What a running agent may reach                                                                                                  |
+| Safety         | Permissions, Limits, Secret stores, Memory                                                   | What an agent may touch, reach and remember, and how far it runs unattended                                                     |
+| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage                   | What this computer stores and the other computers it talks to                                                                   |
 
 A page holds the settings of one question. No page holds more than thirty
-settings, and a page of one to three is folded into the page that asks the
-same question (maintainer decisions, 2026-11-25 and 2026-11-26: Permissions
+settings, and a page of one to three is
+folded into the page that asks the same question (maintainer decisions, 2026-11-25 and 2026-11-26: Permissions
 had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
@@ -97,6 +95,26 @@ before stopping a busy terminal**, on by default, asks before Stop terminal,
 Close or Restart ends a terminal while a program runs in it, naming the
 program; a terminal at its prompt never asks. **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
 replies, which covers every mode's transcript).
+**Compaction** holds every rule for compacting a thread on its own, and sits
+in AI after Octant Harness because each rule can differ per provider account,
+the accounts Providers & Models and Octant Harness set up (maintainer
+decision, 2026-12-14; the rows had filled General past thirty, and **Compact
+Claude threads** sat apart under Providers & Models). It opens on **When the
+window fills** (Compact Octant threads, Compact runtime threads), then **When
+a thread goes quiet** (Compact quiet threads, Claude threads after the cache
+expires, Claude threads between scheduled runs), **Near a usage limit** and
+**Background compaction**, and ends on **Each account**: one compact row per
+enabled account that can compact (an image or video profile cannot), saying
+"Uses the defaults" or how many own choices it keeps. Its name opens the rules
+that apply to its runtime, each a select led by "Use default", which names
+the default it follows: the share for threads Octant keeps on an Octant Harness or
+model endpoint account and the runtime share on a runtime's, the quiet minutes
+and the usage-limit share on every account, the two Claude cache rules on a
+Claude Code account, and Background compaction on an Octant Harness or model
+endpoint account (Octant prepares those summaries) and where the runtime takes
+it. The rules are in
+[Automatic compaction](automatic-compaction.md#settings-and-provider-accounts); links to the
+rows' places on General and Providers & Models open them here.
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
 **Integrations** opens on web search (the data policy, then the backends) and
 then draws the Settings section each enabled plugin contributes, GitHub then
@@ -173,8 +191,7 @@ and "Projections", one file listed twice); credentials read "Keychain · 9
 items" ("Credential store" off a Mac) with the service names behind a
 disclosure; paths and service names are in the code face; and every Project
 sits in one **Projects** section, so the On this page row names only the page's
-own sections. That row fades at whichever edge has more, so a cut chip reads as
-more to scroll to (maintainer request, 2026-11-29). AI
+own sections. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes), and its manual add form offers only those kinds. It opens on the
@@ -368,6 +385,24 @@ accessible names ("Revoke Living room laptop"). A paired browser's Computer
 settings draws the same rows, with a New device row (network and Pair another
 device) and an Every device row (revoke all, sign out the others, pause) last.
 
+**Agent access** on Settings › Remote access has, on each grant, **Sign in an
+app** (also offered as the last step after making a grant) for a window or a
+device the host's own person paired. It shows a one-time sign-in code such as
+`K7QM-4TZP-2WXR` with a Copy button, says it works once, only for that grant,
+and for how long it has left (five minutes), and shows the address to give the
+app: this computer's loopback address, and when Tailscale HTTPS is on also
+`https://<name>.ts.net:<port>/api/agent-access/mcp`. Under each grant, **signed-in
+apps** list what each calls itself ("Calls itself Claude Code"), when it signed
+in, its last use and where from, and when it expires, with **Sign out** where
+the person may end it. A grant with none shows nothing extra. **Connect an app**
+is a row below the grants: the person picks Claude Code, Codex, OpenCode,
+Hermes Agent, OpenClaw, Other MCP client (the address and "sign in with
+OAuth") or Bridge (no OAuth), and sees that client's own command or config for
+a remote Streamable HTTP server with OAuth sign-in, each block with its own
+Copy. When two addresses are known, an Address choice picks one; hosted cloud
+apps are not listed. The rules are in
+[Agent access](agent-access.md#oauth-sign-in).
+
 **Phones receiving notifications** sits on Settings › Remote access, only in a
 local window. Each phone that receives this computer's notifications is a row
 with its last result, one plain sentence of what to change when it failed (for
@@ -440,7 +475,7 @@ default, kept on this device only), which says which key sends a prompt, and
 **Markdown as you type** (on by default, kept on this device only: lists
 continue, the prompt's Markdown is drawn formatted, ⌘B, ⌘I, ⌘⇧S and ⌘E
 format the selection, and ⌘⇧C checks a task) ([Thread view](thread-view.md#composer-behavior)). They sit with the keys rather
-than in General's Composer group because General is at the thirty-setting cap. Inline profile and provider editors keep
+than in General's Composer group because General was at the thirty-setting cap. Inline profile and provider editors keep
 their aligned row edges, measured from the card's inset. Ready providers
 open onto a bounded model list with search, shown counts, and shared visibility
 switches. Routine connection diagnostics and capabilities use a separate
@@ -454,8 +489,8 @@ is a plain right-aligned field with its unit inside it (the arrow keys step it;
 there is no minus and plus). A switch is on in the active accent (`--oct-accent`,
 Cobalt blue by default under Colour style; neutral primary ink under Mono and
 Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
-window drawn from the preset's own tokens, so a theme can be seen before the
-sheet closes. An error or a scan finding under a provider's name is its own 12px
+window drawn from the preset's own tokens, so a theme can be seen before leaving
+Settings. An error or a scan finding under a provider's name is its own 12px
 line in the name's column. A row's "more" (a custom font stack, network details, what an update
 check sends) sits behind one `.settings-disclosure` recipe: a 12px summary with
 the app's chevron, never the browser's marker. Loading and status lines are one

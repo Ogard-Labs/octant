@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
+  ActorId,
   decodeBindingRevisionId,
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
@@ -13,6 +15,7 @@ import {
   decodeCodeThread,
   decodeCodeThreadId,
   decodeProject,
+  decodeProjectAction,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeUtcTimestamp,
@@ -21,8 +24,11 @@ import {
   type CodeThread,
   type Project,
 } from "@octant/contracts";
+import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { purgeThreadArtifacts } from "../persistence/threadArtifactPurge";
 import { createArchivedWorktrees } from "./archivedWorktrees";
@@ -56,6 +62,8 @@ import {
   initializeWorktreeSubmodules,
   observeCheckoutSubmodules,
 } from "./managedWorktreeSubmodules";
+import type { RepositoryTestProcessPort } from "./repositoryTestProcessPort";
+import { WorktreePreparationService, readWorktreeSetupReceipt } from "./worktreePreparationService";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -1033,5 +1041,119 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
     );
     expect(removed.status).toBe("removed");
     expect(existsSync(created.set.layoutRoot)).toBe(false);
+  });
+
+  it("runs the Project's setup in a worktree-set thread's primary repository before its task instead of refusing the turn", async () => {
+    const f = await createMultiRepoFixture();
+    const signal = new AbortController().signal;
+    const recipe = decodeProjectAction({
+      id: "90000000-0000-4000-8000-000000000020",
+      name: "Install",
+      command: "bun install",
+      directory: ".",
+      preparesWorktrees: true,
+    });
+    const service = new ManagedWorktreeSetService({
+      setupRecipe: () => recipe,
+      grants: f.grants,
+      setReceipts: f.setReceipts,
+      repository: f.ports.repository,
+      filesystem: f.ports.filesystem,
+      git: f.ports.git,
+      authority: f.authority,
+      now: () => 1_700_000_000_000,
+    });
+    const planned = await service.planCreation(f.creationInput(), signal);
+    if (planned.status !== "planned") throw new Error(`expected planned, got ${planned.status}`);
+    const created = await service.create(
+      {
+        ...f.creationInput(),
+        grantIdsByRepositoryId: new Map(
+          planned.members.map((member) => [String(member.repositoryId), member.grant.grantId]),
+        ),
+      },
+      signal,
+    );
+    if (created.status !== "ready") throw new Error(`expected ready, got ${created.status}`);
+    const [primaryMember, linkedMember] = created.members;
+    if (primaryMember === undefined || linkedMember === undefined) {
+      throw new Error("expected two member receipts");
+    }
+
+    const connection = openSqlite(join(f.root, "journal.sqlite"));
+    cleanups.unshift(() => connection.close());
+    const now = () => new Date().toISOString();
+    applyMigrations(connection, MIGRATIONS, now);
+    const registries = createPhase1RuntimeRegistries();
+    const execute = vi.fn<RepositoryTestProcessPort["executeReviewedAction"]>(async () => ({
+      termination: "exited",
+      exitCode: 0,
+      stdout: new Uint8Array(),
+      stderr: new Uint8Array(),
+      parserFailed: false,
+      cleanupUncertain: false,
+    }));
+    const preparation = new WorktreePreparationService({
+      processRecovery: "ready",
+      journal: new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: now,
+      }),
+      loadReceipt: (id) =>
+        readWorktreeSetupReceipt({ single: f.singleReceipts, sets: f.setReceipts }, id),
+      execute,
+      actor: {
+        kind: "system",
+        actorId: Schema.decodeUnknownSync(ActorId)("90000000-0000-4000-8000-000000000021"),
+      },
+      clock: now,
+      uuid: randomUUID,
+      readRecipe: () => recipe,
+    });
+    // What every turn of the thread asks for: its checkout names the primary
+    // member's receipt, and its root is the primary member's worktree.
+    const turn = {
+      receiptId: primaryMember.receiptId,
+      threadId: String(threadId),
+      checkoutId: String(checkoutA),
+      projectId: String(projectId),
+      root: primaryMember.canonicalWorktreePath,
+      executionPolicy: "approval-gated" as const,
+      current: () => true,
+    };
+
+    const context = await preparation.context(turn);
+    if (context === undefined) throw new Error("the turn found no setup ownership");
+    expect(await preparation.ensure(context)).toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      action: recipe,
+      cwd: primaryMember.canonicalWorktreePath,
+      checkoutRoot: primaryMember.canonicalWorktreePath,
+    });
+
+    // A later turn finds setup done and does not run it again.
+    const later = await preparation.context(turn);
+    if (later === undefined) throw new Error("a later turn found no setup ownership");
+    expect(await preparation.ensure(later)).toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(1);
+
+    // Only the primary repository is prepared: a linked member's own checkout
+    // gets no setup ownership, though its receipt records the recipe too.
+    expect(linkedMember.setupRecipe).toEqual(recipe);
+    expect(
+      await preparation.context({
+        ...turn,
+        receiptId: linkedMember.receiptId,
+        checkoutId: String(checkoutB),
+        root: linkedMember.canonicalWorktreePath,
+      }),
+    ).toBeUndefined();
+
+    // Like the thread's root, setup is unavailable once any member leaves `ready`.
+    await f.setReceipts.transitionMember(linkedMember.receiptId, "cleanup-pending");
+    expect(await preparation.context(turn)).toBeUndefined();
   });
 });

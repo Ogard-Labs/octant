@@ -40,6 +40,7 @@ import {
   extensionToolGrantRecordedFields,
 } from "./extensionEvents";
 import { ToolExtensionId } from "./toolActions";
+import { OfferedExtensionIds } from "./extensionIdentity";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId } from "./providers";
@@ -371,6 +372,12 @@ export const ConnectorAccessRequest = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     mode: ConnectorAccessMode,
   }),
+  /** Offer this connector in every Chat, Work and Code thread started from now on. */
+  Schema.Struct({
+    kind: Schema.Literal("set-new-thread-offer"),
+    ...signInTarget,
+    offered: Schema.Boolean,
+  }),
 ]);
 export type ConnectorAccessRequest = typeof ConnectorAccessRequest.Type;
 export const decodeConnectorAccessRequest = Schema.decodeUnknownSync(
@@ -384,6 +391,8 @@ export const ConnectorAccessView = Schema.Union([
     binding: Schema.optional(ConnectorAccessBinding),
     revision: NonNegativeInt,
     needsConfirmation: Schema.Boolean,
+    /** Threads started from now on begin with this connector, without @. */
+    offeredInNewThreads: Schema.optional(Schema.Boolean),
     destinations: Schema.optional(
       Schema.Array(
         Schema.Struct({
@@ -736,17 +745,47 @@ export const decodeExtensionProjectPinRequest = Schema.decodeUnknownSync(
 );
 
 /**
+ * What one Claude Code settings folder says about compacting. A value the
+ * files do not set is absent, which means the runtime's own default.
+ */
+const claudeCompactionSettings = {
+  /** `false` when `autoCompactEnabled` is off, or `DISABLE_AUTO_COMPACT` is set in its settings. */
+  autoCompact: Schema.Boolean,
+  /** The environment's window in its settings when it names one, else `autoCompactWindow`. */
+  autoCompactWindow: Schema.optional(PositiveInt),
+  /** Windows saved for single models, each replacing `autoCompactWindow` for its model. */
+  modelWindows: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        model: boundedText(256),
+        window: Schema.Union([PositiveInt, Schema.Literal("auto")]),
+      }),
+    ).check(Schema.isMaxLength(64)),
+  ),
+  /** Whether Claude Code prepares its summary in the background. */
+  backgroundSummary: Schema.optional(Schema.Boolean),
+  /** Whether Claude Code compacts a session while it is idle. */
+  idleCompaction: Schema.optional(Schema.Boolean),
+};
+export const ClaudeCompactionSettings = Schema.Struct(claudeCompactionSettings);
+export type ClaudeCompactionSettings = typeof ClaudeCompactionSettings.Type;
+
+/**
  * What the person's own Claude Code and Codex files say about compacting, read
- * from those files and never written: whether Claude Code compacts by itself
- * and the window it was given, and the token limit Codex was given. A value
- * the file does not set is absent, which means the runtime's own default.
+ * from those files and never written. `claude` is the person's own sign-in;
+ * `claudeAccounts` is each Claude account from the folder it runs with.
  */
 export const RuntimeCompactionDefaults = Schema.Struct({
-  claude: Schema.Struct({
-    /** `false` when `autoCompactEnabled` is off, or `DISABLE_AUTO_COMPACT` is set in its settings. */
-    autoCompact: Schema.Boolean,
-    autoCompactWindow: Schema.optional(PositiveInt),
-  }),
+  claude: ClaudeCompactionSettings,
+  claudeAccounts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        providerInstanceId: ProviderInstanceId,
+        name: boundedText(256),
+        ...claudeCompactionSettings,
+      }),
+    ).check(Schema.isMaxLength(64)),
+  ),
   codex: Schema.Struct({
     autoCompactTokenLimit: Schema.optional(PositiveInt),
   }),
@@ -915,6 +954,11 @@ export const ExtensionSnapshot = Schema.Struct({
   projectSkillsInUse: Schema.optional(
     Schema.Array(ProjectSkillInUse).check(Schema.isMaxLength(4096)),
   ),
+  /**
+   * Connectors marked to be offered in every new thread, so a device that
+   * cannot change the mark can still show it. Absent from a host that sends none.
+   */
+  newThreadOffers: Schema.optional(OfferedExtensionIds),
 });
 export type ExtensionSnapshot = typeof ExtensionSnapshot.Type;
 

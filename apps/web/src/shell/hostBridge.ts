@@ -68,6 +68,7 @@ import type {
   PrivateListenerEnableRequest,
   PrivateListenerPublicStatus,
   ProjectRootPickerResult,
+  ProjectRootsPickerResult,
   ProjectWindowTarget,
   ProviderApiKeySummary,
   ProviderCredentialStatus,
@@ -126,6 +127,7 @@ export type {
   PrivateListenerAddressStatus,
   PrivateListenerPublicStatus,
   ProjectRootPickerResult,
+  ProjectRootsPickerResult,
   ProjectWindowTarget,
   ProviderApiKeySummary,
   ProviderCredentialStatus,
@@ -783,6 +785,10 @@ export interface OctantHostBridge
   ) => Promise<ProviderCredentialStatus>;
   readonly resetBounds: () => Promise<void> | void;
   readonly selectProjectRoot: (projectType: BoundProjectType) => Promise<ProjectRootPickerResult>;
+  /** Several folders from one native sheet; absent where the desktop cannot offer it. */
+  readonly selectProjectRoots?: (
+    projectType: BoundProjectType,
+  ) => Promise<ProjectRootsPickerResult>;
   readonly selectLocalPluginFolder?: () => Promise<LocalPluginFolderPickerResult>;
   readonly selectSkillFolder?: () => Promise<LocalPluginFolderPickerResult>;
   readonly selectWorktreeFolder?: () => Promise<LocalPluginFolderPickerResult>;

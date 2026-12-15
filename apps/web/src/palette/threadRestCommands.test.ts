@@ -1,4 +1,4 @@
-import { resolveSnoozePresets } from "@octant/domain";
+import { threadSnoozeChoices } from "@octant/domain";
 import { couldNotDo } from "../shell/windowNotice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadRestRowActions } from "../app/threadRestRowActions";
@@ -87,7 +87,7 @@ describe("the commands for the thread in front", () => {
   });
 
   const snoozeTitles = () =>
-    resolveSnoozePresets(new Date()).map((preset) => `Snooze · ${preset.label}`);
+    threadSnoozeChoices(new Date()).map((preset) => `Snooze · ${preset.label}`);
 
   it.each(["code", "work", "chat"] as const)(
     "opens the computer review only for a %s thread with a local move action",

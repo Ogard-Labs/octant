@@ -4,7 +4,9 @@ import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
 import { threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import { resolveSnoozePresets } from "@octant/domain";
+import type { SnoozeTarget } from "../projects/ThreadSnooze";
+import { threadSnoozeChoices } from "@octant/domain";
+import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { nextReplyDetailLevel } from "@octant/domain/reply-detail-policy";
 import {
   REPLY_DETAIL_DESCRIPTIONS,
@@ -75,6 +77,8 @@ export interface OctantCommandSources {
   readonly onOpenProject: (project: CommandProject) => void;
   /** Opens bulk GitHub repository cloning; absent when GitHub onboarding is unavailable. */
   readonly onCloneRepositories?: () => void;
+  /** Opens adding several folders as Code Projects; absent while Code is off. */
+  readonly onAddFolders?: () => void;
   readonly skills: ReadonlyArray<CommandSkill>;
   readonly pluginServers: ReadonlyArray<CommandPluginServer>;
   /**
@@ -138,6 +142,7 @@ export interface CommandFrontThread {
   >;
   /** An absent action offers no command, as it renders no row menu item. */
   readonly actions: ThreadRestRowActions;
+  readonly onCustomSnooze?: ((target: SnoozeTarget) => void) | undefined;
   /** Opens the same destination review as the Computer card. */
   readonly onReviewMove?: () => void;
 }
@@ -308,6 +313,17 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       detail: "GitHub",
       keywords: ["clone", "github", "git", "bulk", "multiple", "repositories", "repos"],
       action: { kind: "run", run: sources.onCloneRepositories },
+    });
+  }
+
+  if (sources.onAddFolders !== undefined) {
+    commands.push({
+      id: "project:add-folders",
+      title: "Add folders as Projects",
+      group: "Projects",
+      detail: "Code",
+      keywords: ["folders", "several", "multiple", "bulk", "local", "repositories", "repos"],
+      action: { kind: "run", run: sources.onAddFolders },
     });
   }
 
@@ -600,7 +616,7 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
   if (snoozed) {
     if (onWakeThread !== undefined) offer("wake", "Wake", () => onWakeThread(threadId));
   } else if (onSnoozeThread !== undefined) {
-    for (const preset of resolveSnoozePresets(new Date())) {
+    for (const preset of threadSnoozeChoices(new Date(), timestampFormatHour12())) {
       offer(
         `snooze:${preset.id}`,
         `Snooze · ${preset.label}`,
@@ -608,12 +624,17 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
           // The list may have been built a while before it is run, so the wake
           // time is worked out again. A time of day that has since stopped
           // being offered keeps the one listed, and the host decides.
-          const now = resolveSnoozePresets(new Date()).find((entry) => entry.id === preset.id);
+          const now = threadSnoozeChoices(new Date()).find((entry) => entry.id === preset.id);
           onSnoozeThread(threadId, (now ?? preset).until);
         },
         preset.whenLabel,
       );
     }
+    const open = front.onCustomSnooze;
+    if (open !== undefined)
+      offer("snooze:custom", "Snooze · Custom…", () =>
+        open({ title: thread.title, onSnooze: (until) => onSnoozeThread(threadId, until) }),
+      );
   }
   return commands;
 }

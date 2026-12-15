@@ -304,7 +304,7 @@ export function OctantMenu(props: OctantMenuProps) {
             )}
             {props.actions === undefined || props.actions.length === 0 ? null : (
               <>
-                <DropdownMenuSeparator />
+                {props.items.length > 0 ? <DropdownMenuSeparator /> : null}
                 {props.actions.map((action) => (
                   <DropdownMenuItem
                     key={action.label}
