@@ -1,4 +1,69 @@
+import { execFileSync } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
+
+/** What the refused-signal check reads from the host. A test supplies its own. */
+export interface SignalRefusalObservation {
+  readonly platform: NodeJS.Platform;
+  /**
+   * The `ps` state of each process in the group, or undefined when the
+   * process list cannot be read.
+   */
+  readonly memberStates: (pgid: number) => ReadonlyArray<string> | undefined;
+}
+
+const hostSignalRefusal: SignalRefusalObservation = {
+  platform: process.platform,
+  memberStates: (pgid) => {
+    let listing: string;
+    try {
+      // About 20 ms on a Mac; the bound keeps a stalled list from holding the
+      // event loop long, and an unread list keeps the group.
+      listing = execFileSync("/bin/ps", ["-A", "-o", "pgid=,stat="], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 2_000,
+      });
+    } catch {
+      return undefined;
+    }
+    const group = String(pgid);
+    const states: string[] = [];
+    for (const line of listing.split("\n")) {
+      const [memberGroup, state] = line.trim().split(/\s+/);
+      if (memberGroup === group && state !== undefined) states.push(state);
+    }
+    return states;
+  },
+};
+
+/**
+ * Whether a refused signal to process group `pgid` means nothing in it is
+ * left to stop. ESRCH always does. macOS answers EPERM, not ESRCH, for a group
+ * whose members have all exited but are not reaped yet, to a probe and to a
+ * signal alike: its kernel skips exited members and reports that it could
+ * signal none. OpenCode's cleanup took that answer for a member it could not
+ * stop, and a loaded full server run on 2026-12-15 failed with "OpenCode
+ * process cleanup failed." after 160 ms.
+ *
+ * EPERM also answers for a live member this process may not signal, such as a
+ * command `sudo` runs as root, and such a group must stay: an ownership
+ * receipt or an executable claim kept for it is what later cleanup relies on.
+ * So on macOS an EPERM counts as nothing left only when the process list shows
+ * every member still in the group as exited (`Z`); a list that cannot be read
+ * keeps the group. Linux still signals a process that has exited, so there
+ * EPERM always means a member runs that this process may not signal.
+ */
+export function nothingLeftToSignal(
+  error: unknown,
+  pgid: number,
+  host: SignalRefusalObservation = hostSignalRefusal,
+): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === "ESRCH") return true;
+  if (code !== "EPERM" || host.platform !== "darwin") return false;
+  const states = host.memberStates(Math.abs(pgid));
+  return states !== undefined && states.every((state) => state.startsWith("Z"));
+}
 
 /**
  * What the group check reads from the host. Paths are absolute `/proc` paths.

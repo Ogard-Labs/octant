@@ -42,6 +42,7 @@ import {
   type OpenCodeProcessPort,
   type OpenCodeProcessStartInput,
 } from "./openCodeProcess";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import type { ProcessConfinementPort } from "../process/seatbeltProfile";
 import { applyProtectedFilesChoice } from "../process/secretGuard";
 
@@ -169,7 +170,8 @@ afterAll(() => {
       try {
         process.kill(-groupId, "SIGKILL");
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+        // A server a test ended may still wait to be reaped.
+        if (!nothingLeftToSignal(error, groupId)) throw error;
       }
     }
     rmSync(directory, { recursive: true, force: true });
@@ -2608,5 +2610,32 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
       ),
     );
     for (const pid of observedPids) await expectProcessMissing(pid);
+  });
+
+  it("closes cleanly when the server ended on its own and is not reaped yet", async () => {
+    const root = fixtureRoot("ready");
+    const closing = Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* makePort({ shutdownTimeoutMs: 100 }).start({
+            binaryPath: fakeCliPath,
+            cwd: root,
+          });
+          const [pid] = yield* Effect.promise(() => waitForPids(root, 1));
+          if (pid === undefined) throw new Error("The served process records its pid.");
+          // The server ends just before the scope closes, and this process has
+          // not reaped it yet: on macOS its process group then answers EPERM,
+          // not ESRCH, until it is reaped.
+          yield* Effect.sync(() => {
+            process.kill(pid, "SIGKILL");
+            const until = Date.now() + 200;
+            while (Date.now() < until) {
+              // Hold the event loop, which is what reaps the ended server.
+            }
+          });
+        }),
+      ),
+    );
+    await expect(closing).resolves.toBeUndefined();
   });
 });

@@ -32,6 +32,7 @@ import type { PermissionV2Rule } from "@opencode-ai/sdk/v2/types";
 import { Cause, Effect, Exit, Option, type Scope } from "effect";
 import { childProcessEnvironment } from "../childProcessEnvironment";
 import { prepareConfinedVersionProbe } from "../process/confinedVersionProbe";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import {
   resolveWindowsProviderProgram,
   windowsUnconfinedLaunch,
@@ -1280,7 +1281,7 @@ function processGroupExists(child: OpenCodeChild): boolean {
     process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return !nothingLeftToSignal(error, child.pid);
   }
 }
 
@@ -1292,7 +1293,7 @@ function signalProcessGroup(child: OpenCodeChild, signal: NodeJS.Signals): void 
     if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error, child.pid)) throw error;
   }
 }
 

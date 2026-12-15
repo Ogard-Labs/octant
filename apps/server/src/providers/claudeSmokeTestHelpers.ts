@@ -19,6 +19,7 @@ import {
 } from "./claudeDriver";
 import { makeClaudeProcessLive, type ClaudeProcessPort } from "./claudeProcess";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 
 /**
  * The installed CLI the smoke drives. Anthropic's native installer puts it
@@ -608,7 +609,7 @@ function signalProcessGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   try {
     process.kill(process.platform === "win32" ? pid : -pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error, pid)) throw error;
   }
 }
 

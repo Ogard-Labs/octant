@@ -42,7 +42,10 @@ import {
   resolveWindowsProviderProgram,
   windowsUnconfinedLaunch,
 } from "../process/windowsProviderProgram";
-import { processGroupHasRunningMember } from "../process/processGroupRunningMember";
+import {
+  nothingLeftToSignal,
+  processGroupHasRunningMember,
+} from "../process/processGroupRunningMember";
 import {
   makeProcessConfinementLive,
   ProcessConfinementError,
@@ -749,7 +752,7 @@ function processGroupExists(child: ChildProcess): boolean {
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return false;
+    if (nothingLeftToSignal(error, child.pid)) return false;
     if (code === "EPERM" && child.exitCode !== null) return false;
     return true;
   }
@@ -763,7 +766,7 @@ function signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
     if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (!nothingLeftToSignal(error, child.pid)) throw error;
   }
 }
 

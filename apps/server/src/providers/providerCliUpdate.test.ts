@@ -8,6 +8,7 @@ import {
   providerCliUpdateArgs,
   runProviderCliUpdate,
 } from "./providerCliUpdate";
+import { endJustBeforeTimeout } from "../process/unreapedExit.test-support";
 
 function processExists(pid: number): boolean {
   try {
@@ -156,6 +157,44 @@ setInterval(() => {}, 1000);`,
       message: "Provider CLI update timed out.",
       diagnostic: { stage: "update", kind: "timed-out" },
     });
+  });
+
+  it("reports a plain timeout when the updater ended on its own and is not reaped yet", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-cli-update-unreaped-"));
+    const pidFile = join(directory, "pid");
+    try {
+      const timeoutMs = 3_000;
+      const started = Date.now();
+      const updating = runProviderCliUpdate({
+        binaryPath: process.execPath,
+        args: [
+          "-e",
+          `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 30_000)`,
+        ],
+        timeoutMs,
+        terminationGraceMs: 50,
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await expect
+        .poll(() => readFile(pidFile, "utf8").catch(() => ""), { timeout: 2_500 })
+        .toMatch(/^\d+$/);
+      const pid = Number(await readFile(pidFile, "utf8"));
+      // The updater ends just before its timeout fires, before this process
+      // has reaped it.
+      await endJustBeforeTimeout({ pids: [pid], started, ready: Date.now(), timeoutMs });
+
+      const caught = await updating;
+      expect(decodeProviderFailure(caught)).toMatchObject({
+        category: "unavailable",
+        message: "Provider CLI update timed out.",
+        diagnostic: { stage: "update", kind: "timed-out" },
+      });
+      expect(isProviderCliUpdateTerminationUnconfirmed(caught)).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it("holds the executable claim when a timed-out update cannot signal its process group", async () => {
