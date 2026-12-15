@@ -16,7 +16,7 @@
  * in the built server, so it imports only files named with their extension and
  * uses only syntax a runtime can strip. It reads no product data.
  */
-import { closeSync, openSync, readSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { endianness } from "node:os";
 import { parentPort, workerData } from "node:worker_threads";
 import { readBackupFacts } from "./backupFacts.ts";
@@ -100,6 +100,9 @@ function runTask(task: StoreWorkerTask): StoreWorkerTaskResult {
     );
     return { kind: "vacuum-into" };
   }
+  // Opening a missing file would create an empty store there, which passes
+  // the check as a first-launch baseline; the host's own check refuses it too.
+  if (!existsSync(task.path)) throw new Error("The backup to inspect is not there.");
   const backup = open(task.path);
   try {
     const { value } = timed("PRAGMA integrity_check (backup)", () =>
@@ -121,8 +124,11 @@ port.on("message", (message: HostToStoreWorkerMessage) => {
     return;
   }
   clearInterval(poll);
-  if (walIndexFile !== undefined) closeSync(walIndexFile);
+  // The `-shm` handle closes after the connection: closing any handle to a
+  // file drops every lock this process holds on it, SQLite's included. The
+  // host closes its own connection before it sends this stop.
   connection.close();
+  if (walIndexFile !== undefined) closeSync(walIndexFile);
   port.close();
 });
 

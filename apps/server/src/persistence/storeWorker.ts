@@ -60,7 +60,11 @@ export interface StoreWorker {
   /**
    * Gives the host its automatic checkpoints back and tells the worker to
    * close its connection before it returns; the promise settles when the
-   * thread has exited, and ends the thread if it has not by the deadline.
+   * thread has exited, and ends the thread if it has not by the deadline. A
+   * thread inside a statement then (a backup's `VACUUM INTO`) ends only once
+   * that statement returns. The host closes its own connection first: the
+   * worker's last step closes its `-shm` handle, which drops this process's
+   * locks on that file.
    */
   readonly stop: () => Promise<void>;
 }
@@ -103,8 +107,9 @@ export function startStoreWorker(options: StoreWorkerOptions): StoreWorker {
     slowStatementMs: slowStatements.thresholdMs,
   };
   const worker = new Worker(storeWorkerEntry(), { workerData: data });
-  // The host's exit never waits for this thread; the host closes its own
-  // connection last, which checkpoints what is left.
+  // The host's exit never waits for this thread. The host closes its own
+  // connection before it stops the worker, whose connection, closing last,
+  // checkpoints what is left.
   worker.unref();
 
   let state: StoreWorkerState = "starting";

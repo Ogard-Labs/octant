@@ -150,10 +150,12 @@ flowchart LR
   `storeWorker.mjs`. Rationale (maintainer decision, 2026-12-14): the
   automatic checkpoint runs inside the COMMIT that crosses the threshold, on
   the host thread, and put COMMIT's p99 at 12–16 ms and its worst at
-  65–112 ms under 28 streamed turns; with automatic checkpoints off and no
-  other checkpointer, commits slowed to 2.8 ms and the WAL reached 214 MB, so
-  the host keeps a raised threshold rather than none. The host also keeps the query planner's statistics current
-  as the store grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
+  65–112 ms under 28 streamed turns. The host keeps a raised threshold rather
+  than none (chosen when the worker was built, 2026-12-15): with automatic
+  checkpoints off and no other checkpointer, commits slowed to 2.8 ms and the
+  WAL reached 214 MB, and a worker that falls behind cannot report it.
+  The host also keeps the query planner's statistics current as the store
+  grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
   open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
   both adapters bundle 3.54), every six hours while no turn streams, and once
   after a bulk import, instead of only when a connection closes. Chat

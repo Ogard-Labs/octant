@@ -149,12 +149,16 @@ backup first, only when a migration is pending), checks and catches up its
 journal, and only then starts its store worker, before it listens. Nothing
 after that start restores, rebuilds or imports into the open store: those run
 during startup, before the worker, or in maintenance commands, which refuse a
-store a host has open. Stopping the host first stops the worker (the host
-connection gets its automatic checkpoints back and the worker is told to
-close), then closes the host connection at once, then waits up to 2 s for the
-worker thread to exit, ending it after that. The host connection closes
-without waiting so that work a stopping host abandoned cannot commit after
-the stop; the worker's connection, closing last, checkpoints what is left. On a
+store a host has open. Stopping the host closes the host connection at once,
+then tells the worker to close and waits up to 2 s for its thread to exit,
+ending it after that. A worker inside a statement then ends only once that
+statement returns (a backup's `VACUUM INTO` took 2.3–3.1 s on a 206 MB
+store); the desktop's 5 s grace before it ends the host bounds the whole stop.
+The host connection closes without waiting so that work a stopping host
+abandoned cannot commit after the stop, and it closes before the worker is
+told to stop because the worker's last step closes its handle on the `-shm`
+file, which drops every lock the process holds on that file. The worker's
+connection, closing last, checkpoints what is left. On a
 loaded machine (load average above 60) a large journal outlasted the former 15
 seconds, so each launch stopped the host mid-start and showed a failure. A
 start-up that cannot proceed writes its reason to stderr and releases the

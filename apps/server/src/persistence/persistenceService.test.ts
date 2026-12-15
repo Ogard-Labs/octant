@@ -119,6 +119,44 @@ describe("PersistenceLive", () => {
     expect(existsSync(join(directory, "octant.sqlite3.backup-manual"))).toBe(true);
   });
 
+  it("finishes two backups asked for at once under one label, each holding the whole store", async () => {
+    const directory = temporaryDirectory();
+    const seeded = openSqlite(join(directory, "octant.sqlite3"));
+    applyMigrations(seeded, MIGRATIONS, () => now);
+    insertFixtureEvent(seeded);
+    seeded.close();
+
+    const outcomes = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          expect(yield* Effect.promise(() => persistence.storeWorker.ready)).toBe(true);
+          // A window and the CLI asking at the same moment share one snapshot path.
+          return yield* Effect.promise(() =>
+            Promise.allSettled([
+              persistence.createVerifiedBackup("manual"),
+              persistence.createVerifiedBackup("manual"),
+            ]),
+          );
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+
+    expect(
+      outcomes.map((outcome) =>
+        outcome.status === "fulfilled" ? outcome.value.journalHead : "refused",
+      ),
+    ).toEqual([1, 1]);
+    expect(
+      verifyStoreBackup({
+        dataDirectory: realpathSync(directory),
+        backupPath: join(realpathSync(directory), "octant.sqlite3.backup-manual"),
+      }).journalHead,
+    ).toBe(1);
+  });
+
   it("gathers planner statistics for the store's indexes when it opens", async () => {
     const directory = temporaryDirectory();
     const seeded = openSqlite(join(directory, "octant.sqlite3"));
@@ -456,7 +494,7 @@ describe("PersistenceLive", () => {
     expect(closed).toBe(true);
   });
 
-  it("starts the checkpointer after migrations and stops it before the store closes", async () => {
+  it("starts the checkpointer after migrations and stops it once the host connection has closed", async () => {
     const directory = temporaryDirectory();
     const order: Array<string> = [];
     let worker: { readonly state: () => string } | undefined;
@@ -481,7 +519,9 @@ describe("PersistenceLive", () => {
       ),
     );
     expect(worker?.state()).toBe("exited");
-    expect(order.at(-1)).toBe("closed:exited");
+    // The host connection closed while the worker still ran: the worker's last
+    // step closes its `-shm` handle, which would drop the host's locks on it.
+    expect(order.at(-1)).toBe("closed:ready");
   });
 
   it("fails closed for a checksum-incompatible store and closes its connection", async () => {

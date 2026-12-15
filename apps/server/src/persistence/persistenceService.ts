@@ -455,18 +455,19 @@ export function makePersistenceLive(
 }
 
 /**
- * Stops the store worker, closes the host connection, then waits for the
- * worker to exit. `stop` gives the host its automatic checkpoints back and
- * tells the worker to close before it first waits, so the host connection
- * closes at once, as it always has: waiting for the worker first gave work
- * a stopping host had abandoned time to commit after the stop.
+ * Closes the host connection at once, as it always has, then stops the store
+ * worker and waits for it. Waiting for the worker first gave work a stopping
+ * host had abandoned time to commit after the stop. The worker is told to
+ * stop only once the host connection is closed because its last step closes
+ * its own handle on the `-shm` file, and closing any handle to a file drops
+ * every lock this process holds on it, the host connection's included
+ * (SQLite's "How To Corrupt An SQLite Database File", 2.2).
  */
 async function releasePersistence(service: PersistenceService): Promise<void> {
-  const workerStopped = service.storeWorker.stop();
   try {
     service.connection.close();
   } finally {
-    await workerStopped;
+    await service.storeWorker.stop();
   }
 }
 
@@ -815,31 +816,40 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       databasePath: store.databasePath,
       ...(windows === undefined ? {} : { platform: "win32" as const }),
     });
+    const createVerifiedBackupNow = async (label: string) => {
+      if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
+        throw new StoreBackupFailed({ operation: "create" });
+      }
+      const backupPath = backupPathFor(store.databasePath, label);
+      if (storeWorker.state() === "ready") {
+        const onWorker = await createStoreBackupOnWorker({
+          dataDirectory: store.directory,
+          backupPath,
+          worker: backupWorker(storeWorker),
+        });
+        // A worker that exited mid-backup leaves the host to take it.
+        if (onWorker !== "unavailable") return { ...onWorker, path: backupPath };
+      }
+      const receipt = createStoreBackup({
+        connection,
+        dataDirectory: store.directory,
+        backupPath,
+        ...(windows === undefined ? {} : { windowsFiles: windows.files }),
+      });
+      return { ...receipt, path: backupPath };
+    };
+    // One backup at a time, as when they ran on the host thread. Two that
+    // overlapped on the worker wrote and checked the same snapshot path: both
+    // were refused, or one put an empty store in place of the other's.
+    let earlierBackups: Promise<unknown> = Promise.resolve();
     return {
       dataDirectory: store.directory,
       connection,
       storeWorker,
-      createVerifiedBackup: async (label) => {
-        if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
-          throw new StoreBackupFailed({ operation: "create" });
-        }
-        const backupPath = backupPathFor(store.databasePath, label);
-        if (storeWorker.state() === "ready") {
-          const onWorker = await createStoreBackupOnWorker({
-            dataDirectory: store.directory,
-            backupPath,
-            worker: backupWorker(storeWorker),
-          });
-          // A worker that exited mid-backup leaves the host to take it.
-          if (onWorker !== "unavailable") return { ...onWorker, path: backupPath };
-        }
-        const receipt = createStoreBackup({
-          connection,
-          dataDirectory: store.directory,
-          backupPath,
-          ...(windows === undefined ? {} : { windowsFiles: windows.files }),
-        });
-        return { ...receipt, path: backupPath };
+      createVerifiedBackup: (label) => {
+        const backup = earlierBackups.then(() => createVerifiedBackupNow(label));
+        earlierBackups = backup.catch(() => undefined);
+        return backup;
       },
       journal,
       ...(fingerprint === undefined ? {} : { journalFingerprint: fingerprint }),

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,8 +16,9 @@ const workers: Array<StoreWorker> = [];
 const connections: Array<SqliteConnection> = [];
 
 afterEach(async () => {
-  for (const worker of workers.splice(0)) await worker.stop();
+  // In the host's order: its connection first, then the worker.
   for (const connection of connections.splice(0)) connection.close();
+  for (const worker of workers.splice(0)) await worker.stop();
   for (const directory of directories.splice(0))
     rmSync(directory, { force: true, recursive: true });
 });
@@ -50,7 +51,7 @@ const autocheckpoint = (connection: SqliteConnection) =>
   connection.pragma("wal_autocheckpoint", { simple: true });
 
 describe("store worker", () => {
-  it("the host connection commits with automatic checkpoints off while the checkpointer runs", async () => {
+  it("the host's commits leave checkpoints past SQLite's default threshold to the checkpointer", async () => {
     const store = openStore();
     // The worker looks at the WAL only once a minute here, so any checkpoint
     // below would be one the host's own commits ran.
@@ -78,8 +79,12 @@ describe("store worker", () => {
       if (index % 10 === 9) await new Promise((resolve) => setTimeout(resolve, 5));
     }
 
+    // Over 2,000 frames were written, yet the WAL never reached the host's
+    // threshold of four times the worker's: a host checkpoint runs inside the
+    // commit that reaches it and leaves the WAL at that size until the next
+    // write, so every restart came after a checkpoint of the worker's.
+    expect(largest).toBeLessThan(200 * HOST_CHECKPOINT_MULTIPLE);
     expect(worker.counters().checkpoints).toBeGreaterThan(0);
-    expect(largest).toBeLessThanOrEqual(200 * HOST_CHECKPOINT_MULTIPLE);
   });
 
   it("the host turns automatic checkpoints back on when the checkpointer exits", async () => {
@@ -88,6 +93,9 @@ describe("store worker", () => {
     expect(await worker.ready).toBe(true);
     expect(autocheckpoint(store.connection)).toBe(100 * HOST_CHECKPOINT_MULTIPLE);
 
+    // The host never stops the worker with its connection open: the worker's
+    // last step closes its `-shm` handle, which drops this process's locks on
+    // that file. Here it does, alone in the process, to read the pragma after.
     await worker.stop();
 
     expect(worker.state()).toBe("exited");
@@ -114,6 +122,18 @@ describe("store worker", () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("on the store worker: PRAGMA wal_checkpoint(PASSIVE)"),
     );
+  });
+
+  it("refuses to inspect a backup that is not there and leaves no file behind", async () => {
+    const store = openStore();
+    const worker = start(store);
+    expect(await worker.ready).toBe(true);
+    const missing = `${store.databasePath}.backup-gone`;
+
+    expect(await worker.run({ kind: "inspect-backup", path: missing })).toEqual({
+      status: "failed",
+    });
+    expect(existsSync(missing)).toBe(false);
   });
 
   it("on Windows the host keeps its one connection and automatic checkpoints", async () => {
