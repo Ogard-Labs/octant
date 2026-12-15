@@ -1,6 +1,7 @@
 import type { EventActor } from "@octant/contracts";
 import { Deferred, Effect, Result, Option, Stream } from "effect";
 import {
+  decodeUtcTimestamp,
   decodeCapacityReservationId,
   decodeContextEntryId,
   decodeProviderSessionId,
@@ -11,6 +12,7 @@ import {
   type ContextCompactionAvailability,
   type ContextCompactionCause,
   type ContextCompactionExecutor,
+  type ClaudeQuietCompaction,
   type ContextCompactionRecord,
   type ContextCompactionRefusalReason,
   type ContextCompactionSettledRecord,
@@ -29,7 +31,9 @@ import {
 import { isProviderAllowedByProjectPolicy, resolveModelContextWindow } from "@octant/domain";
 import { unsupportedModelOptionValues } from "@octant/domain/chat-policy";
 import {
+  decideReturnCompactionOffer,
   decideSessionCompaction,
+  type ReturnCompactionOffer,
   type SessionCompactionFacts,
 } from "@octant/domain/context-compaction";
 import type {
@@ -59,6 +63,7 @@ import {
   makeContextSummaryGenerator,
 } from "./contextSummaryGenerator";
 import type { ContextMaintenanceMaterial } from "./contextMaintenancePort";
+import { compactedSince, type PromptCache } from "./promptCache";
 
 export type CompactSessionCommand = Extract<ContextCommand, { readonly kind: "compact-session" }>;
 
@@ -264,6 +269,18 @@ export interface SessionCompactionOptions {
   >;
   readonly spendCeiling?: Pick<SpendCeilingService, "admit" | "settle" | "snapshot">;
   readonly uuid: () => string;
+  /**
+   * When the thread's last turn ended and the prompt cache it left, as the
+   * host estimated it. Only a Claude turn that reported cache use leaves
+   * one. Absent, the window is never offered to compact on return.
+   */
+  readonly promptCacheAfterLastTurn?: (
+    subject: ContextSubjectRef,
+  ) => { readonly endedAt: string; readonly cache: PromptCache } | undefined;
+  /** The person's rule for a Claude thread whose cache has expired, read on every inspection. */
+  readonly claudeQuietCompaction?: () => ClaudeQuietCompaction;
+  /** Epoch milliseconds. */
+  readonly clock?: () => number;
   readonly summaryTimeoutMs?: number;
   readonly summaryShutdownTimeoutMs?: number;
   readonly runtimeTimeoutMs?: number;
@@ -345,12 +362,64 @@ export class SessionCompactionService {
       admission.availability.status === "available" && executor === undefined
         ? { status: "refused", reason: "provider-unavailable" }
         : admission.availability;
+    // Offered only where the person could compact now, so choosing it is
+    // never refused for a reason the window could have known.
+    const offer = compaction.status === "available" ? this.#returnOffer(subject) : undefined;
     return {
       subject,
       compaction,
       ...(latestCompaction === undefined ? {} : { latestCompaction }),
       ...(completedCompactions.length === 0 ? {} : { completedCompactions }),
       ...(compaction.status === "available" && executor !== undefined ? { executor } : {}),
+      ...(offer === undefined
+        ? {}
+        : {
+            returnOffer: {
+              cacheExpiresAt: decodeUtcTimestamp(new Date(offer.cacheExpiresAt).toISOString()),
+            },
+          }),
+    };
+  }
+
+  /**
+   * Whether the thread qualifies for compacting before the person's next
+   * message once its Claude prompt cache has probably expired. Reads stored
+   * facts only, so every inspection can ask.
+   */
+  #returnOffer(subject: ContextSubjectRef): ReturnCompactionOffer | undefined {
+    const rule = this.#options.claudeQuietCompaction?.();
+    if (rule !== "when-you-return") return undefined;
+    const last = this.#options.promptCacheAfterLastTurn?.(subject);
+    if (last === undefined) return undefined;
+    const fill = this.windowFill(subject);
+    if (fill === undefined) return undefined;
+    const endedAt = Date.parse(last.endedAt);
+    return decideReturnCompactionOffer({
+      rule,
+      cacheExpiresAt: endedAt + last.cache.minutes * 60_000,
+      now: this.#options.clock?.() ?? Date.now(),
+      compactedSinceLastTurn: compactedSince(
+        this.#options.harness.latestCompaction(subject),
+        endedAt,
+      ),
+      // The cache belongs to the account that ran the turn; a thread moved to
+      // another account or runtime since then has no deadline Octant knows.
+      runtimeKeepsSession:
+        fill.keeper === "runtime" &&
+        String(fill.providerInstanceId) === String(last.cache.providerInstanceId),
+      tokens: fill.tokens,
+      contextWindow: fill.contextWindow,
+    });
+  }
+
+  /** The cause a "Compact first" records, while the offer it answers still holds. */
+  #returnedCause(subject: ContextSubjectRef): ContextCompactionCause | undefined {
+    const offer = this.#returnOffer(subject);
+    if (offer?.kind !== "offer") return undefined;
+    const now = this.#options.clock?.() ?? Date.now();
+    return {
+      kind: "returned",
+      cacheExpiredMinutes: Math.max(0, Math.floor((now - offer.cacheExpiresAt) / 60_000)),
     };
   }
 
@@ -392,6 +461,13 @@ export class SessionCompactionService {
       return refused(admission.availability.reason);
     }
     if (admission.run === undefined) return refused("no-session");
+    // A person who chose "Compact first" asks as any window does; the cause
+    // says why only while the offer they answered still holds.
+    const ruleCause =
+      cause ??
+      (principal === "local-window" && command.occasion === "returned"
+        ? this.#returnedCause(subject)
+        : undefined);
     const run = admission.run;
     const { thread, threads } = run;
     const planned = this.#planned(subject);
@@ -406,7 +482,7 @@ export class SessionCompactionService {
     // handover will send, and the summary covers the conversation as it was
     // when the rule asked.
     const handover =
-      cause?.kind === "limit-near" && run.owner === "runtime"
+      ruleCause?.kind === "limit-near" && run.owner === "runtime"
         ? this.#tryHandoverBasis(run, String(subject.aggregateId))
         : undefined;
     const reservation = this.#reserve(subject, thread, planned, handover?.reservedTokens ?? 0);
@@ -419,7 +495,7 @@ export class SessionCompactionService {
         compactionId: command.compactionId,
         executor,
         requestedBy: principal === "host-policy" ? "host-policy" : "local-window",
-        ...(cause === undefined ? {} : { cause }),
+        ...(ruleCause === undefined ? {} : { cause: ruleCause }),
         ...(deviceActor === undefined ? {} : { actor: deviceActor }),
       });
     } catch (error) {

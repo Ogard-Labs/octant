@@ -129,10 +129,17 @@ export const ContextCompactionState = Schema.Struct({
   // Named only while the server offers compaction, so the confirm can say
   // where the conversation goes before the person agrees.
   executor: Schema.optional(ContextCompactionExecutor),
+  // Present while the thread qualifies for compacting before the person's
+  // next message once its prompt cache has probably expired: a Claude Code
+  // thread, large enough, not compacted since its last turn, under the
+  // "When you return" rule. The window offers it from `cacheExpiresAt`, an
+  // estimate, so it needs no second read when that time comes.
+  returnOffer: Schema.optional(Schema.Struct({ cacheExpiresAt: UtcTimestamp })),
 }).check(
   Schema.makeFilter(
     (state) =>
       (state.executor !== undefined) === (state.compaction.status === "available") &&
+      (state.returnOffer === undefined || state.compaction.status === "available") &&
       (state.latestCompaction?.status !== "completed" ||
         (state.latestCompaction.receipt.subject.aggregateType === state.subject.aggregateType &&
           state.latestCompaction.receipt.subject.aggregateId === state.subject.aggregateId)) &&
@@ -163,6 +170,10 @@ export const ContextCommand = Schema.Union([
     // Chosen by the window when the person confirms. Repeating it returns the
     // same compaction rather than compacting twice.
     compactionId: ContextCompactionId,
+    // The person chose "Compact first" from the offer made when they came
+    // back to the thread. The server judges the offer again and records the
+    // cause only while it still holds.
+    occasion: Schema.optional(Schema.Literal("returned")),
   }),
 ]);
 export type ContextCommand = typeof ContextCommand.Type;

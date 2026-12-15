@@ -136,6 +136,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "compact compaction auto-compact automatic idle inactive inactivity quiet minutes hours summary",
         },
         {
+          id: settingId("claude-quiet-compaction"),
+          label: "Claude threads after the cache expires",
+          scope: "host",
+          keywords:
+            "claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
+        },
+        {
           id: settingId("auto-compact-limit"),
           label: "Compact near a usage limit",
           scope: "host",
@@ -1052,7 +1059,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Compact Claude threads",
           scope: "host",
           keywords:
-            "claude prompt cache compaction expiry summarize cost schedule automation wake-up recurring",
+            "claude prompt cache compaction summarize cost schedule scheduled run automation wake-up recurring",
         },
         {
           id: settingId("claude-in-chrome"),

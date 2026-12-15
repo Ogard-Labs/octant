@@ -2718,6 +2718,17 @@ sheets share `--oct-z-floating`; popups stand above them.
   above that thread's composer, in the one tone set (neutral, warning, danger).
   It uses the composer's notice recipe; the cards that ask are a separate,
   locked family ([Cards above the composer](#cards-above-the-composer)).
+- **The offer to compact on return** is such a notice, neutral, announced as a
+  status: when the person comes back to a Claude Code thread whose prompt
+  cache has probably expired, it reads "The cache for this thread has expired.
+  Compacting first makes this message and the ones after it cheaper." and
+  holds an `OctantToggleGroup` (**Compact first**, pressed, and **Keep full
+  history**) as its action. It is not a card that asks: a choice is already
+  made, nothing waits on the person, and Send applies it. When the compaction
+  is refused or fails, the same notice turns warning and says why and that the
+  message went with the full history. Its rules and the Settings row that
+  turns it off (General → Compaction → **Claude threads after the cache
+  expires**) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
 - **Questions about the whole app**, such as the quit confirmation, are an
   `OctantConfirmDialog` centred in the window the person is using, never a
   native sheet (maintainer request, 2026-12-10). The native dialog is only the

@@ -10,6 +10,7 @@ import type { ContextCompactionState } from "@octant/contracts/context-rpc";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { providerLimitWindowLabel } from "@octant/client-runtime";
 import { driverLabel, isModelEndpointDriverKind } from "../providers/providerSettingsPresentation";
+import { compactionStartedByRule } from "./compactionCause";
 import { compactTokenCount } from "./contextInspectorModel";
 
 /**
@@ -148,18 +149,50 @@ export function compactionResultLine(
   record: ContextCompactionRecord,
   names: CompactionNames,
 ): string {
+  const byRule = compactionStartedByRule(record);
   if (record.status === "running") {
-    return record.cause === undefined ? "Compacting…" : "Compacting automatically…";
+    return byRule ? "Compacting automatically…" : "Compacting…";
   }
   if (record.status === "failed") {
     const reason = failureClause(record.reason, executorName(record.executor, names));
-    const verb = record.cause === undefined ? "Couldn't compact" : "Couldn't compact automatically";
+    const verb = byRule ? "Couldn't compact automatically" : "Couldn't compact";
+    // A restart's span includes the time the host was closed, when nothing waited.
+    const held =
+      record.reason === "interrupted" ? "" : heldClause(record.requestedAt, record.failedAt);
     return record.sessionMayHaveChanged
-      ? `${verb}: ${reason}. The session may have changed; the next reply shows what it holds.`
-      : `${verb}: ${reason}.`;
+      ? `${verb}: ${reason}${held}. The session may have changed; the next reply shows what it holds.`
+      : `${verb}: ${reason}${held}.`;
   }
   const { receipt } = record;
+  return `${completedLine(receipt, names)}${heldClause(receipt.requestedAt, receipt.completedAt)}`;
+}
+
+/** " · held 12 s": how long the thread waited, or nothing when the times can't say. */
+function heldClause(requestedAt: string | undefined, endedAt: string): string {
+  if (requestedAt === undefined) return "";
+  const milliseconds = Date.parse(endedAt) - Date.parse(requestedAt);
+  if (!Number.isFinite(milliseconds) || milliseconds < 0) return "";
+  if (milliseconds < 1000) return ` · held ${(Math.floor(milliseconds / 100) / 10).toFixed(1)} s`;
+  const seconds = Math.floor(milliseconds / 1000);
+  if (seconds < 60) return ` · held ${String(seconds)} s`;
+  if (seconds < 3600) {
+    return ` · held ${String(Math.floor(seconds / 60))} min ${String(seconds % 60)} s`;
+  }
+  return ` · held ${String(Math.floor(seconds / 3600))} h ${String(Math.floor(seconds / 60) % 60)} min`;
+}
+
+function completedLine(receipt: ContextCompactionReceipt, names: CompactionNames): string {
   const freed = receipt.tokensFreed;
+  if (receipt.cause?.kind === "returned") {
+    // "Compacted when you returned · cache expired 2 h ago · 41.2K freed"
+    return [
+      "Compacted when you returned",
+      `cache expired ${minutesAgo(receipt.cause.cacheExpiredMinutes)} ago`,
+      ...(freed.kind === "unknown"
+        ? []
+        : [freed.tokens === 0 ? "nothing freed" : `${compactTokenCount(freed.tokens)} freed`]),
+    ].join(" · ");
+  }
   if (receipt.cause !== undefined) {
     // A rule the person set: say which rule and how full the window was, so
     // a compaction they did not ask for this time is never a mystery.
@@ -195,6 +228,15 @@ export function refusalLine(reason: ContextCompactionRefusalReason): string {
   return `Couldn't compact: ${refusalClause(reason)}.`;
 }
 
+/** Why a "Compact first" did not start: the host's refusal, or no answer. */
+export function compactFirstFailureLine(
+  outcome: ContextCompactionRefusalReason | "unreachable",
+): string {
+  return outcome === "unreachable"
+    ? "Couldn't compact: this computer did not answer."
+    : refusalLine(outcome);
+}
+
 function sentence(clause: string): string {
   return `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
 }
@@ -213,8 +255,15 @@ function causeClause(cause: ContextCompactionCause): string {
   if (cause.kind === "limit-near") {
     return `${providerLimitWindowLabel(cause.window)} ${String(cause.usedPercent)}%`;
   }
-  const hours = Math.floor(cause.idleMinutes / 60);
-  return hours < 2 ? `idle ${String(cause.idleMinutes)} min` : `idle ${String(hours)} h`;
+  if (cause.kind === "returned")
+    return `cache expired ${minutesAgo(cause.cacheExpiredMinutes)} ago`;
+  return `idle ${minutesAgo(cause.idleMinutes)}`;
+}
+
+/** "31 min", and from two hours "2 h". */
+function minutesAgo(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  return hours < 2 ? `${String(minutes)} min` : `${String(hours)} h`;
 }
 
 /**

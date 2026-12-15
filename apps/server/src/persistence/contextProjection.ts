@@ -839,8 +839,15 @@ export function readContextCompactions(
     } else if (row.event_name === CONTEXT_COMPACTION_EVENT_NAMES.completed) {
       const { receipt } = decodeProjection(() => decodeContextCompactionCompleted(payload));
       if (!sameSubject(receipt.subject, subject)) continue;
+      const requested = records.get(String(receipt.compactionId));
       records.delete(String(receipt.compactionId));
-      records.set(String(receipt.compactionId), { status: "completed", receipt });
+      records.set(String(receipt.compactionId), {
+        status: "completed",
+        receipt:
+          requested?.status === "running"
+            ? { ...receipt, requestedAt: requested.requestedAt }
+            : receipt,
+      });
     } else {
       const failed = decodeProjection(() => decodeContextCompactionFailed(payload));
       const requested = records.get(String(failed.compactionId));
@@ -855,6 +862,7 @@ export function readContextCompactions(
           ...(requested.cause === undefined ? {} : { cause: requested.cause }),
           reason: failed.reason,
           sessionMayHaveChanged: failed.sessionMayHaveChanged,
+          requestedAt: requested.requestedAt,
           failedAt: failed.failedAt,
         }),
       );

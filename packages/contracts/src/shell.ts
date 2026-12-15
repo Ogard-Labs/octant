@@ -90,6 +90,7 @@ import {
   AutoCompactIdleMinutes,
   AutoCompactLimitPercent,
   AutoCompactWindowPercent,
+  ClaudeQuietCompaction,
 } from "./context";
 import {
   PreviewDisplayName,
@@ -1392,6 +1393,20 @@ export const ShellSettings = Schema.Struct({
   claudeCacheCompaction: Schema.optional(Schema.Boolean),
   claudeScheduleCompaction: Schema.optional(Schema.Boolean),
   claudeChrome: Schema.optional(Schema.Boolean),
+  /**
+   * What happens to a Claude Code thread once its prompt cache has probably
+   * expired. Absent, an older record keeps its meaning: `claudeCacheCompaction`
+   * on reads as `before-cache-expiry`, and anything else as `when-you-return`
+   * (`resolveClaudeQuietCompaction`).
+   */
+  claudeQuietCompaction: Schema.optional(ClaudeQuietCompaction),
+  /**
+   * Let a runtime that can prepare a compaction's summary ahead of time do so,
+   * and prepare Octant's own summaries off the hot path, so a compaction does
+   * not hold the thread. Absent reads as off: a summary prepared for a thread
+   * that never needs it is spent for nothing.
+   */
+  backgroundCompaction: Schema.optional(Schema.Boolean),
   /**
    * Compact a thread, and write a summary another provider can carry, once a
    * turn leaves its provider's account window (a 5-hour or weekly limit) at

@@ -186,7 +186,10 @@ seam, so a runtime-owned Chat or Work conversation and a Code thread compact
 through their runtime where its adapter claims `sessionCompaction`, with the
 same send block on Code turns; and the window: the **Compact session** button in
 the context popover and the inspector, its confirm, the running state, the
-result line, and the composer's held send, read from a per-thread compaction
+result line, and the composer's held send (a compaction a rule started queues
+the message instead; see
+[Automatic compaction](automatic-compaction.md#compacting-a-session-by-a-rule)),
+read from a per-thread compaction
 state every thread kind answers, Code included; and the Chat, Work and Code turn
 runners journal a runtime's own compactions on the same ledger, which, with the
 requested ones, now decide when a Code window breakdown stops counting Octant's
@@ -332,7 +335,13 @@ server checks it before any side effect:
   its subject. The subject's mode must be enabled.
 - It needs no tool approval. It reads only the thread's own conversation, sends
   it to the provider and model the thread already uses, and writes no files and
-  runs no commands. The confirm dialog is the person's consent.
+  runs no commands. The confirm dialog is the person's consent, or their
+  **Compact first** when the composer offered to compact a Claude Code thread
+  whose prompt cache had expired. That request carries `occasion: "returned"`;
+  the server judges the offer again and, while it holds, records the cause
+  `returned` with the minutes since the estimated deadline on the request and
+  the receipt. It is still a requested compaction
+  ([Claude prompt cache](automatic-compaction.md#claude-prompt-cache)).
 - The thread's provider must pass the rule a turn on that thread passes before
   it sends anything. For Work that is the Project's provider policy, judged by
   the same function a Work turn uses (`isProviderAllowedByProjectPolicy`): an

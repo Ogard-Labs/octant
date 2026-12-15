@@ -14,20 +14,61 @@ DESIGN.md owns the Settings controls.
 
 ## Claude prompt cache
 
-Settings → Providers & Models → Claude Code → **Compact Claude threads**
-offers two rules, separately or together with **Both**. **Off** is the
-default. A compaction spends a model request. Neither rule changes the
-provider's own compaction settings.
+A Claude Code thread's prompt cache gets two settings. **Claude threads after
+the cache expires** (Settings → General → Compaction) chooses what happens once
+the cache has probably expired: **When you return** (the default), **Before
+the cache expires**, or **Never** (`claudeQuietCompaction`). **Compact Claude
+threads** under Providers & Models → Claude Code stays Off or **Between
+scheduled runs** (`claudeScheduleCompaction`). A compaction spends a model
+request. Neither setting changes the provider's own compaction settings, and
+the idle rule (**Compact quiet threads**) stays a separate rule for every
+runtime.
+
+An older record keeps its meaning: with no `claudeQuietCompaction`, the
+earlier **Before cache expiry** switch (`claudeCacheCompaction` on) reads as
+**Before the cache expires**, and anything else as **When you return**
+(`resolveClaudeQuietCompaction`). Picking a choice writes
+`claudeQuietCompaction`, which wins over the switch.
 
 After a successful Claude turn reports a positive cache read or write, use the
 end of the turn to estimate a deadline of one hour for a subscription and five
 minutes for an API key or gateway. These are estimates. The runtime reports
 neither an exact expiry time nor whether another request will hit the cache.
+The host keeps each thread's last turn end and that estimate in memory while
+it runs; a turn that reports no cache use forgets it.
 
-- **Before cache expiry** uses the quiet-thread sweep. It acts in the
-  final two minutes before the deadline. A sleeping computer that misses the
-  window leaves the thread alone. An independently configured idle rule still
-  applies.
+- **When you return** offers, in the thread's composer, to compact before the
+  person's next message. The host offers it (`returnOffer` on the per-thread
+  compaction state, decided by `decideReturnCompactionOffer`) when all of these
+  hold: the thread's estimated deadline has passed; no compaction has run or
+  started since its last turn; the window holds at least the smaller of
+  150,000 tokens and half the model's window, and never under 20,000
+  (`IDLE_COMPACTION_MIN_TOKENS`); the thread's runtime keeps its session on the
+  account that ran that turn; and the person could compact it now. The state
+  carries the deadline itself, so a window that read it earlier shows the
+  offer when the deadline passes, without reading again.
+  - The notice reads "The cache for this thread has expired. Compacting first
+    makes this message and the ones after it cheaper." with **Compact first**
+    (chosen) and **Keep full history**. The person can switch until they send;
+    the choice applies to that send only. Nothing compacts until they send.
+  - **Compact first** sends `compact-session` with `occasion: "returned"`
+    through the requested path; the choice stands in for the confirm. The
+    server judges the offer again and records the cause
+    `{ "kind": "returned", "cacheExpiredMinutes": 125 }` only while it still
+    holds; otherwise it is an ordinary requested compaction. The message then
+    goes into the thread's queue, which the host holds while a compaction runs
+    and releases when it ends. If the compaction is refused, the message is
+    sent at once; if it fails, the queue releases it. Either way the notice says
+    why and that the message went with the full history.
+  - **Keep full history** sends at once, as without the offer.
+  - The divider reads "Compacted when you returned · cache expired 2 h ago ·
+    41.2K freed".
+  - Paired phones show no compaction state, so the offer is in the host's
+    windows only.
+- **Before the cache expires** uses the quiet-thread sweep. It acts in the
+  final two minutes before the deadline, whether or not the person comes
+  back. A sleeping computer that misses the window leaves the thread alone. An
+  independently configured idle rule still applies.
 - **Between scheduled runs** acts as the turn settles when the next
   timed continuation in this thread falls at or beyond the deadline. Look at
   the earliest enabled same-thread scheduled run or pending timed wake-up.
@@ -36,12 +77,15 @@ neither an exact expiry time nor whether another request will hit the cache.
   for this compaction.
   Usage-limit and window-fill compactions take precedence.
 
-Both rules require at least 20,000 tokens, the same account and a session kept
-by the runtime. They share the quiet spell's compaction id, go through the same
-authority and spend checks as a requested compaction, preserve the originating
-Code window, and record the reason in the journal and timeline. An intervening
-compaction supersedes the cache attempt. The host never restarts missed
-cache timers or queues new user messages for these rules.
+The two background rules require at least 20,000 tokens, the same account and
+a session kept by the runtime. They share the quiet spell's compaction id, go
+through the same authority and spend checks as a requested compaction,
+preserve the originating Code window, and record the reason in the journal and
+timeline. An intervening compaction supersedes the cache attempt. The host
+never restarts missed cache timers, and a rule never holds a message back
+before its compaction starts. A message the person sends while one runs
+waits in the queue, as
+[Compacting a session by a rule](#compacting-a-session-by-a-rule) says.
 
 ## 1. Requirements
 
@@ -337,6 +381,12 @@ since its handoff carries the source's turns, which the summary never read.
 - **Text** (`sessionCompactionPresentation.ts`): "Compacted automatically ·
   window 91% full · 41.2K freed · summary by Octant Harness"; "Compacting
   automatically…"; "Couldn't compact automatically: …".
+  A settled compaction the host asked for, by a rule or by hand, ends with how
+  long it held the thread ("· held 12 s"), from `requestedAt` to `completedAt`
+  or `failedAt`. The journal read copies `requestedAt` from the request event
+  onto the receipt or failed record; no event changes. It is left out for a
+  runtime's own compaction, which has no request, and for one a restart
+  closed, whose span includes the time the host was off.
 
 Failure modes: a rule that cannot read the thread leaves it alone; a rule waits
 for 5 more points after its last attempt; a restart closes a running rule compaction as
@@ -451,12 +501,17 @@ contextWindow }`, optional on `ProviderSessionStart` and
   request whose estimate (four characters a token, as the endpoints estimate
   fit) passes the point summarizes the earlier turns first, as a request that
   would otherwise be trimmed does. Once per turn, as before.
-- **Settings**: under **Compact runtime threads**, the runtimes' own settings
-  read from `~/.claude.json`, `~/.claude/settings.json` and
-  `~/.codex/config.toml` (Claude Code's switch, its `DISABLE_AUTO_COMPACT`, its
-  window; Codex's limit), through the existing route that lists other tools'
-  servers (local-window only today) (`kind: "compaction-defaults"`). Nothing is
-  written.
+- **Settings**: under **Compact runtime threads**, the runtimes' own settings,
+  through the existing route that lists other tools' servers (local-window only
+  today) (`kind: "compaction-defaults"`). Claude Code is read per enabled
+  account, from the folder that account's launch uses (an added, API-key or
+  gateway account's own folder; the person's sign-in from their
+  `CLAUDE_CONFIG_DIR`, else `~/.claude` and `~/.claude.json`): its switch,
+  `DISABLE_AUTO_COMPACT`, its window (the settings file's
+  `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW` over `autoCompactWindow` and the
+  per-model `modelSettings.<model>.autoCompactWindow`),
+  `precomputeCompactionEnabled` (background summary) and `idleCompaction`.
+  Codex's limit is read from `~/.codex/config.toml`. Nothing is written.
 
 A share set in Octant overrides the runtime's own setting in the sessions
 Octant starts, whether it is earlier or later than theirs: the maintainer asked
@@ -492,7 +547,7 @@ rule; files that cannot be read show the runtimes' defaults.
 | FR-7 for Code threads                                                                           | `codeSessionConversation.test.ts`; `sessionCompaction.test.ts` "writes a handover summary for a Code thread…"; `codeOperationRuntime.test.ts` "leads a provider switch with the limit rule's summary…"                                                                                                                                                                                       | Pass   | This change |
 | FR-6 to FR-8 on a real runtime                                                                  | Not run: needs a live provider near its account limit                                                                                                                                                                                                                                                                                                                                        | Open   | —           |
 | FR-3: a session carries the point; Claude Code gets its window, Codex its limit                 | `compactionPointDriver.test.ts` (3); `codexDriver.test.ts` "hands the person's compaction point to the thread's own config…"                                                                                                                                                                                                                                                                 | Pass   | This change |
-| FR-3: Settings shows each runtime's own setting, read and not written                           | `agentToolingDiscovery.test.ts` "what the person's own runtime files say about compacting" (3); `runtimeCompactionDefaults.test.ts` (2)                                                                                                                                                                                                                                                      | Pass   | This change |
+| FR-3: Settings shows each runtime's own setting, read and not written                           | `agentToolingDiscovery.test.ts` "what the person's own runtime files say about compacting"; `providerToolingAccount.test.ts`; `runtimeCompactionDefaults.test.ts`; `SettingsView.test.tsx` "shows each Claude account's own compaction settings…"                                                                                                                                            | Pass   | This change |
 | FR-4: Octant Harness summarizes earlier turns once a step passes the point                      | `nativeHarnessLoop.test.ts` "summarizes earlier turns inside a turn once its request passes the person's point"                                                                                                                                                                                                                                                                              | Pass   | This change |
 | FR-3 live, Claude runtime (Haiku 5.5, API key, 2026-11-08)                                      | First run failed: the catalogue names models by alias, so no window and no point, and with a window override the threshold landed at 58% (the reserve is 33,000, not 13,000). Both fixed in #2285; not re-run live                                                                                                                                                                           | Open   | #2285       |
 | Manual Compact session live: Claude runtime and Codex Chat (API keys, 2026-11-08)               | Both completed: Claude 18,840 → 4,895 tokens; Codex 11,955 → pending the next report                                                                                                                                                                                                                                                                                                         | Pass   | —           |
@@ -566,6 +621,9 @@ rule; files that cannot be read show the runtimes' defaults.
   shared one source, and every switch read the whole thread. Now a failed read
   costs only the handover, a thread too long reads nothing, each source names
   its turn, and the conversation is read only once a limit summary is found.
+- 2026-12-15: A message sent while a rule's compaction runs goes into the
+  queue instead of being held at Send; no runtime takes input into its
+  compaction, so none is steered there.
 
 ## Compacting a session by a rule
 
@@ -586,3 +644,22 @@ receipt names it as `handover`, and a provider switch leads its handoff with it.
 A rule never starts a replacement session on another provider. Which
 rules exist, their defaults, and what is built are owned by
 [Automatic compaction]().
+
+**Messages during a rule's compaction.** The person never chose to wait for
+a compaction a rule started, so the composer does not hold Send while one
+runs: the message goes into the thread's queue, which the host holds while
+the compaction runs and sends when it ends (within the queue's one-second
+pass). A compaction the person asked for (their own `/compact`, **Compact
+session**, or **Compact first**) still holds Send, as before. No message is
+steered into a compaction: every runtime Octant compacts declines input into
+it or takes it only afterwards. Codex 0.177.4 refuses to steer a compact turn
+(`activeTurnNotSteerable`, turn kind `compact`, in its app-server schema);
+OpenCode 2.5.1 keeps a steered message behind the compaction in its session
+inbox; Pi 1.6.0 queues a `steer` for its next run; Octant Harness, the ACP
+agents (Mistral Vibe, Google Antigravity) and a host summary take none; and
+Claude Code 2.1.346 shows nothing that folds input into `/compact`, so its
+adapter refuses input meanwhile. Each adapter's `steer` answers `unsupported`
+during its own compaction, and the queue offers nothing to steer while the
+thread compacts. A compaction a runtime makes by itself inside a turn is not
+this case: the turn is still running, and a message steers into it as into
+any running turn.
