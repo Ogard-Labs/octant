@@ -956,12 +956,16 @@ describe("Journal", () => {
     createJournal(connection);
     const wholeThreadReads = prepare.mock.calls
       .map(([sql]) => sql)
-      .filter((sql) => sql.includes("'$.threadId'") && !sql.includes("'$.event."));
+      .filter(
+        (sql) =>
+          sql.includes("'$.threadId'") && !sql.includes("'$.event.") && !sql.includes("json_each"),
+      );
     prepare.mockRestore();
 
     // The batched replay, the size-and-newest-row read that tells a reader
     // whether its remembered history is still the thread's, and the newest rows
-    // of the slice read from its other end.
+    // of the slice read from its other end. The heads of many threads at once
+    // sort only the list of threads, and are held to their own plan below.
     expect(wholeThreadReads).toHaveLength(3);
     for (const sql of wholeThreadReads) {
       const parameters = Array.from({ length: sql.split("?").length - 1 }, () => "fixture");
@@ -990,6 +994,50 @@ describe("Journal", () => {
     );
 
     expect(journal.aggregateTypeThreadHead(slice)).toEqual({ eventCount: 2, lastSequence: 2 });
+    connection.close();
+  });
+
+  it("answers the slice heads of many threads with one indexed statement", () => {
+    const connection = openMigratedConnection();
+    const prepare = vi.spyOn(connection, "prepare");
+    const journal = createJournal(connection);
+    const threadA = "00000000-0000-4000-8000-0000000000aa";
+    const threadB = "00000000-0000-4000-8000-0000000000bb";
+    const threadC = "00000000-0000-4000-8000-0000000000cc";
+    journal.append(
+      appendRequest([
+        pendingEvent(ids.event1, { payload: { value: "a1", threadId: threadA } }),
+        pendingEvent(ids.event2, { payload: { value: "b1", threadId: threadB } }),
+        pendingEvent(ids.event3, { payload: { value: "a2", threadId: threadA } }),
+      ]),
+    );
+
+    const heads = journal.aggregateTypeThreadHeads({
+      aggregateType: "fixture",
+      threadIds: [threadA, threadB, threadC],
+    });
+    expect(Object.fromEntries(heads)).toEqual({
+      [threadA]: journal.aggregateTypeThreadHead({ aggregateType: "fixture", threadId: threadA }),
+      [threadB]: journal.aggregateTypeThreadHead({ aggregateType: "fixture", threadId: threadB }),
+      [threadC]: { eventCount: 0, lastSequence: 0 },
+    });
+    expect(Object.fromEntries(heads)[threadA]).toEqual({ eventCount: 2, lastSequence: 3 });
+
+    const grouped = prepare.mock.calls
+      .map(([sql]) => sql)
+      .filter((sql) => sql.includes("'$.threadId'") && sql.includes("GROUP BY thread.value"));
+    prepare.mockRestore();
+    expect(grouped).toHaveLength(1);
+    const plan = JSON.stringify(
+      connection
+        .prepare(`EXPLAIN QUERY PLAN ${grouped[0] ?? ""}`)
+        .all(JSON.stringify([threadA]), "fixture"),
+    );
+    // One probe of the covering thread index per thread, never a walk of the type.
+    expect(plan).toMatch(
+      /COVERING INDEX event_journal_thread_sequence \(aggregate_type=\? AND <expr>=\?\)/,
+    );
+    expect(plan).not.toMatch(/SCAN event_journal\b/);
     connection.close();
   });
 

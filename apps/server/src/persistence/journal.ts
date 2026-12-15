@@ -162,6 +162,7 @@ export class Journal {
   readonly #replayAggregateTypeThreadRows: SqliteStatement;
   readonly #latestAggregateTypeThreadRows: SqliteStatement;
   readonly #aggregateTypeThreadHead: SqliteStatement;
+  readonly #aggregateTypeThreadHeads: SqliteStatement;
   readonly #replayThreadAnchoredRows: SqliteStatement;
   readonly #replayAggregateRows: SqliteStatement;
   readonly #replayAggregateBySequenceRows: SqliteStatement;
@@ -397,6 +398,23 @@ export class Journal {
       FROM event_journal
       WHERE aggregate_type = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
+    `);
+    // The same counts for many threads in one statement. A Code list read
+    // asked once per listed thread: 2,800 statements of its 11,234 at 6,000
+    // threads. CROSS JOIN keeps the thread list outside, so each thread is
+    // one probe of the covering thread index; left to the planner, it walked
+    // every row of the aggregate type instead.
+    this.#aggregateTypeThreadHeads = options.connection.prepare(`
+      SELECT
+        thread.value AS thread_id,
+        count(*) AS event_count,
+        max(event.global_sequence) AS last_sequence
+      FROM json_each(?) AS thread
+      CROSS JOIN event_journal AS event
+        ON event.aggregate_type = ?
+        AND CASE WHEN json_valid(event.payload_json)
+          THEN json_extract(event.payload_json, '$.threadId') END = thread.value
+      GROUP BY thread.value
     `);
     // The same thread slice, narrowed in SQL to the aggregates that recorded
     // an event of one kind, plus rows whose event carries a result of one
@@ -1141,6 +1159,38 @@ export class Journal {
       readonly last_sequence: number;
     };
     return { eventCount: row.event_count, lastSequence: row.last_sequence };
+  }
+
+  /**
+   * {@link aggregateTypeThreadHead} for many threads at once, keyed by thread
+   * id. A thread with no rows answers `{ eventCount: 0, lastSequence: 0 }`.
+   */
+  aggregateTypeThreadHeads(slices: {
+    readonly aggregateType: string;
+    readonly threadIds: ReadonlyArray<string>;
+  }): ReadonlyMap<string, { readonly eventCount: number; readonly lastSequence: number }> {
+    if (
+      slices.aggregateType.trim().length === 0 ||
+      slices.threadIds.some((threadId) => threadId.trim().length === 0)
+    ) {
+      throw new JournalInputInvalid({ operation: "replay" });
+    }
+    const heads = new Map<string, { readonly eventCount: number; readonly lastSequence: number }>(
+      slices.threadIds.map((threadId) => [threadId, { eventCount: 0, lastSequence: 0 }]),
+    );
+    if (slices.threadIds.length === 0) return heads;
+    const rows = this.#aggregateTypeThreadHeads.all(
+      JSON.stringify([...new Set(slices.threadIds)]),
+      slices.aggregateType,
+    ) as ReadonlyArray<{
+      readonly thread_id: string;
+      readonly event_count: number;
+      readonly last_sequence: number;
+    }>;
+    for (const row of rows) {
+      heads.set(row.thread_id, { eventCount: row.event_count, lastSequence: row.last_sequence });
+    }
+    return heads;
   }
 
   /**

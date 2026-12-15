@@ -209,7 +209,7 @@ import type { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
-import { readThreadIdModes } from "./threadIdentity";
+import { readChatAndCodeThreadIdsAmong, readThreadIdModes } from "./threadIdentity";
 
 export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
   readonly path: string;
@@ -304,6 +304,10 @@ export interface PersistenceService {
   readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
   /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
+  /** Which of these ids have a Chat or a Code thread row; see `readChatAndCodeThreadIdsAmong`. */
+  readonly readChatAndCodeThreadIdsAmong: (
+    threadIds: ReadonlyArray<string>,
+  ) => ReturnType<typeof readChatAndCodeThreadIdsAmong>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
   /** The threads a list shows: those not archived. */
   readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
@@ -830,6 +834,8 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readThemeSettings: () => readThemeSettings(connection),
       readCodeThread: (threadId) => readCodeThread(connection, threadId),
       readThreadIdModes: (threadId) => readThreadIdModes(connection, threadId),
+      readChatAndCodeThreadIdsAmong: (threadIds) =>
+        readChatAndCodeThreadIdsAmong(connection, threadIds),
       readCodeThreads: () => readCodeThreads(connection),
       readListedCodeThreads: () => readListedCodeThreads(connection),
       readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),

@@ -53,6 +53,7 @@ interface Measured {
 }
 
 const measurements = new Map<string, Measured>();
+let listedCodeThreads = 0;
 const directory = mkdtempSync(join(tmpdir(), "octant-scale-budget-"));
 
 function normalized(sql: string): string {
@@ -97,6 +98,7 @@ async function run(): Promise<void> {
     counter,
     body: async ({ persistence, summary, databasePath, get, withClockHeld }) => {
       const reads = scaleReads(summary);
+      listedCodeThreads = persistence.readListedCodeThreads().length;
       // Plans without planner statistics first, then as a long-lived host holds them.
       const sqlByRead = new Map<string, ReadonlySet<string>>();
       const sized = new Map<string, { bytes: number; statements: number }>();
@@ -217,6 +219,17 @@ describe("host reads over the seeded 6,000-thread store", () => {
   it.each(names)("%s executes no more SQL statements than recorded", (name) => {
     expect(measuredRead(name).statements).toBeLessThanOrEqual(recordedBudget(name).statements);
   });
+
+  // A statement run once per listed thread grows the read with the list: at
+  // 6,000 threads the Code lists ran 11,234 and 9,829 statements, 8,400 of them
+  // Project, journal-head and cross-mode lookups repeated for each thread.
+  it.each(["code-bootstrap", "code-navigation"])(
+    "the Code list read runs a bounded number of statements however many threads it lists (%s)",
+    (name) => {
+      expect(listedCodeThreads).toBeGreaterThan(1_000);
+      expect(measuredRead(name).statements).toBeLessThan(listedCodeThreads);
+    },
+  );
 
   it.each(names)(
     "%s runs only statements whose query plans are recorded, with and without planner statistics",

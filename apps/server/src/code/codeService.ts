@@ -1252,6 +1252,10 @@ export interface CodeServiceOptions {
 /** A thread's issue links, on their own journal aggregate. */
 export interface CodeLinkedIssuesPort {
   list(threadId: string): ReadonlyArray<ThreadLinkedIssue>;
+  /** `list` for a whole thread list, keyed by thread id; a thread left out is asked alone. */
+  listForThreads?(
+    threadIds: ReadonlyArray<string>,
+  ): ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>>;
   link(
     threadId: string,
     issue: LinkedIssueRef,
@@ -1280,6 +1284,13 @@ export interface CodeLinkedIssuesPort {
 
 export interface CodeNavigationTouchedIssueSource {
   issuesFor(threadId: CodeThreadId, thread?: CodeThread): ReadonlyArray<ThreadTouchedIssue>;
+  /**
+   * `issuesFor` for a whole list, keyed by thread id, so a list read does not
+   * ask per thread. A thread left out is asked alone.
+   */
+  issuesForThreads?(
+    threads: ReadonlyArray<CodeThread>,
+  ): ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>>;
   linearConnected(): boolean;
   /**
    * The host the Project's remotes last resolved, or undefined before they
@@ -1292,6 +1303,23 @@ export interface CodeNavigationPullRequestSource {
   snapshot(
     authenticatedWindowId: WindowId,
   ): ThreadBoardPullRequestSnapshot | Promise<ThreadBoardPullRequestSnapshot>;
+}
+
+/**
+ * Answers each Project once for the length of one list read. A list asks about
+ * every thread's Project, and at 6,000 threads that was 2,800 statements for
+ * 16 Projects. Kept only for the one read, so it never outlives a change.
+ */
+function oncePerProject<A>(read: (projectId: ProjectId) => A): (projectId: ProjectId) => A {
+  const answers = new Map<string, { readonly answer: A }>();
+  return (projectId) => {
+    const key = String(projectId);
+    const held = answers.get(key);
+    if (held !== undefined) return held.answer;
+    const answer = read(projectId);
+    answers.set(key, { answer });
+    return answer;
+  };
 }
 
 /**
@@ -1879,12 +1907,14 @@ export class CodeService {
   #isExternalLinkedWorktree(
     thread: Pick<CodeThread, "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId">,
     checkout: CodeCheckoutIdentity | undefined,
+    readProject: (projectId: ProjectId) => Project | undefined = (projectId) =>
+      this.#persistence.readProject?.(projectId),
   ): boolean {
     if (this.#externalLinkedWorktrees === undefined) return false;
     return isExternalLinkedWorktreeCheckout({
       thread,
       checkout,
-      project: this.#persistence.readProject?.(thread.projectId),
+      project: readProject(thread.projectId),
       loadExternalLinkedWorktreeSync: (id) => this.#externalLinkedWorktrees?.loadSync(id),
     });
   }
@@ -1956,10 +1986,11 @@ export class CodeService {
     const checkoutsById = this.#persistence.readCodeCheckoutsById(
       threads.map((thread) => thread.checkoutId),
     );
+    const readProject = oncePerProject((projectId) => this.#persistence.readProject?.(projectId));
     for (const thread of threads) {
       const persisted = checkoutsById.get(String(thread.checkoutId));
       if (persisted === undefined) continue;
-      const externalLinked = this.#isExternalLinkedWorktree(thread, persisted);
+      const externalLinked = this.#isExternalLinkedWorktree(thread, persisted, readProject);
       if (persisted.kind === "managed-worktree" || externalLinked) {
         const checkoutId = String(persisted.id);
         if (attemptedManagedCheckoutIds.has(checkoutId)) continue;
@@ -2208,9 +2239,12 @@ export class CodeService {
       }),
       request.limit,
     );
+    const canBrowseProject = oncePerProject((projectId) =>
+      this.#access.canBrowseProject(projectId),
+    );
     return {
       threads: page.threads
-        .filter((thread) => this.#access.canBrowseProject(thread.projectId))
+        .filter((thread) => canBrowseProject(thread.projectId))
         .map((thread) => this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread)),
       ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
     };
@@ -2221,10 +2255,13 @@ export class CodeService {
     scope: "listed" | "all",
   ): Promise<CodeThread[]> {
     const threads: CodeThread[] = [];
+    const canBrowseProject = oncePerProject((projectId) =>
+      this.#access.canBrowseProject(projectId),
+    );
     for (const thread of scope === "listed"
       ? this.#persistence.readListedCodeThreads()
       : this.#persistence.readCodeThreads()) {
-      if (this.#access.canBrowseProject(thread.projectId)) {
+      if (canBrowseProject(thread.projectId)) {
         threads.push(this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread));
       }
     }
@@ -2405,7 +2442,7 @@ export class CodeService {
     const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
-    const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests);
+    const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests, threads);
     // One read of each table for the whole list: a read per row took 85 ms
     // against 32 ms for the thread rows alone at 6,000 threads.
     const worksByThread = this.#persistence.readCodeRuntimeWorksForThreads(
@@ -2414,6 +2451,7 @@ export class CodeService {
     const checkoutsById = this.#persistence.readCodeCheckoutsById(
       threads.map((thread) => thread.checkoutId),
     );
+    const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
     return threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
       const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
@@ -2461,7 +2499,7 @@ export class CodeService {
         ...(checkoutChip === undefined ? {} : { checkoutChip }),
         ...(hasPullRequests ? { pullRequestSummaries, threadPullRequests } : {}),
         ...this.#touchedIssuesFor(thread, touchedIssueContext),
-        ...this.#linkedIssuesFor(thread),
+        ...this.#linkedIssuesFor(thread, linkedIssuesByThread),
         ...this.#limitedFact(thread, works),
         ...latestTurnFailedFact(works),
         // Rides on the row the caller was already allowed to see: `threads`
@@ -2507,11 +2545,25 @@ export class CodeService {
       : { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
   }
 
-  #linkedIssuesFor(thread: CodeThread): {
+  #linkedIssuesForThreads(
+    threads: ReadonlyArray<CodeThread>,
+  ): ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>> | undefined {
+    try {
+      return this.#linkedIssues?.listForThreads?.(threads.map((thread) => String(thread.id)));
+    } catch {
+      return undefined;
+    }
+  }
+
+  #linkedIssuesFor(
+    thread: CodeThread,
+    listed?: ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>>,
+  ): {
     readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
   } {
     try {
-      const linkedIssues = this.#linkedIssues?.list(String(thread.id)) ?? [];
+      const linkedIssues =
+        listed?.get(String(thread.id)) ?? this.#linkedIssues?.list(String(thread.id)) ?? [];
       return linkedIssues.length === 0 ? {} : { linkedIssues };
     } catch {
       return {};
@@ -2595,9 +2647,13 @@ export class CodeService {
    * pull-request snapshot already reads, and Linear issues while Linear is
    * connected. A failing source leaves the row without them.
    */
-  #prepareTouchedIssueContext(pullRequests: ThreadBoardPullRequestSnapshot | undefined):
+  #prepareTouchedIssueContext(
+    pullRequests: ThreadBoardPullRequestSnapshot | undefined,
+    threads: ReadonlyArray<CodeThread>,
+  ):
     | {
         readonly source: CodeNavigationTouchedIssueSource;
+        readonly issuesByThread: ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>> | undefined;
         readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
         readonly pullRequestRepositories: ReadonlyArray<{
           readonly host: string;
@@ -2626,8 +2682,15 @@ export class CodeService {
           ? []
           : [{ host: rowHost, owner: row.repositoryOwner, name: row.repositoryName }];
       });
+      let issuesByThread: ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>> | undefined;
+      try {
+        issuesByThread = source.issuesForThreads?.(threads);
+      } catch {
+        issuesByThread = undefined;
+      }
       return {
         source,
+        issuesByThread,
         hostOf,
         pullRequestRepositories,
         githubRevoked: pullRequests?.githubRevoked ?? false,
@@ -2643,6 +2706,9 @@ export class CodeService {
     context:
       | {
           readonly source: CodeNavigationTouchedIssueSource;
+          readonly issuesByThread:
+            | ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>>
+            | undefined;
           readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
           readonly pullRequestRepositories: ReadonlyArray<{
             readonly host: string;
@@ -2663,7 +2729,9 @@ export class CodeService {
           ? [{ host, owner: own[0], name: own[1] }]
           : [];
       const touchedIssues = composeThreadTouchedIssues({
-        issues: context.source.issuesFor(thread.id, thread),
+        issues:
+          context.issuesByThread?.get(String(thread.id)) ??
+          context.source.issuesFor(thread.id, thread),
         readableRepositories: [...ownRepository, ...context.pullRequestRepositories],
         githubRevoked: context.githubRevoked,
         linearConnected: context.linearConnected,

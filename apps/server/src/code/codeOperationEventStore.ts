@@ -123,6 +123,7 @@ type JournalPort = Pick<
   | "replayAggregateTypeForThread"
   | "latestAggregateTypeForThread"
   | "aggregateTypeThreadHead"
+  | "aggregateTypeThreadHeads"
   | "replayThreadAnchoredRows"
   | "latestThreadEvents"
   | "latestThreadResults"
@@ -316,6 +317,11 @@ function rememberedHistoriesFor(
 }
 
 type HistoryFrame = typeof CodeOperationEventFrame.Type;
+
+/** A thread's summarized history, or the refusal a whole-history read gives. */
+export type ThreadSummaryRead =
+  | { readonly status: "ok"; readonly frames: ReadonlyArray<HistoryFrame> }
+  | { readonly status: "rebuild-required" };
 
 /**
  * The frames of a thread's history that the board metadata, the sidebar's
@@ -1440,27 +1446,57 @@ export class CodeOperationEventStore {
    * the rows after it, so a periodic read decodes what the thread did since the
    * last one, and it is refused exactly where {@link historyForThread} is.
    */
-  summaryForThread(threadIdInput: CodeThreadId):
-    | {
-        readonly status: "ok";
-        readonly frames: ReadonlyArray<typeof CodeOperationEventFrame.Type>;
-      }
-    | {
-        readonly status: "rebuild-required";
-      } {
+  summaryForThread(threadIdInput: CodeThreadId): ThreadSummaryRead {
     let threadId: CodeThreadId;
     try {
       threadId = decodeCodeThreadId(threadIdInput);
     } catch {
       return { status: "rebuild-required" };
     }
+    return this.#summaryAt(
+      threadId,
+      this.#journal.aggregateTypeThreadHead({
+        aggregateType: "code-operation",
+        threadId: String(threadId),
+      }),
+    );
+  }
+
+  /**
+   * {@link summaryForThread} for every thread of a list, keyed by thread id.
+   * The heads of all of them are read in one statement, so a list read pays a
+   * statement only for the threads whose history changed since the last read.
+   */
+  summariesForThreads(
+    threadIds: ReadonlyArray<CodeThreadId>,
+  ): ReadonlyMap<string, ThreadSummaryRead> {
+    const summaries = new Map<string, ThreadSummaryRead>();
+    const decoded: CodeThreadId[] = [];
+    for (const threadIdInput of threadIds) {
+      try {
+        decoded.push(decodeCodeThreadId(threadIdInput));
+      } catch {
+        summaries.set(String(threadIdInput), { status: "rebuild-required" });
+      }
+    }
+    const heads = this.#journal.aggregateTypeThreadHeads({
+      aggregateType: "code-operation",
+      threadIds: decoded.map(String),
+    });
+    for (const threadId of decoded) {
+      const head = heads.get(String(threadId)) ?? { eventCount: 0, lastSequence: 0 };
+      summaries.set(String(threadId), this.#summaryAt(threadId, head));
+    }
+    return summaries;
+  }
+
+  #summaryAt(
+    threadId: CodeThreadId,
+    head: { readonly eventCount: number; readonly lastSequence: number },
+  ): ThreadSummaryRead {
     const key = String(threadId);
     const summaries = this.#summaries;
     const forget = () => forgetRemembered(summaries, key);
-    const head = this.#journal.aggregateTypeThreadHead({
-      aggregateType: "code-operation",
-      threadId: key,
-    });
     if (head.eventCount > MAX_STREAM_SCAN_EVENTS) {
       forget();
       return { status: "rebuild-required" };
