@@ -102,6 +102,33 @@ describe("the host health recorder", () => {
     expect(stored).not.toContain("/api/chat");
   });
 
+  it("reports how far the batched search views lag while the host runs", () => {
+    const path = scratch();
+    let now = Date.parse("2026-12-15T10:00:00.000Z");
+    const created = new HostHealthRecorder({
+      path,
+      clock: () => new Date(now).toISOString(),
+      memory: () => ({ rss: 1_000_000, heapUsed: 400_000 }),
+      latencyWindow: () => [],
+      slowStatementWindow: () => ({ count: 0, worstMs: 0 }),
+      derivedViewLag: () => ({
+        pendingEvents: 12,
+        oldestPendingMs: 2_400.4,
+        consecutiveFailures: 3,
+        lastFlushAt: "2026-12-15T09:59:58.000Z",
+      }),
+    });
+    stops.push(created.start());
+    now += 60_000;
+
+    expect(created.sample()).toMatchObject({
+      derivedViewPendingEvents: 12,
+      derivedViewOldestPendingMs: 2_400,
+      derivedViewFlushFailures: 3,
+      derivedViewLastFlushAt: "2026-12-15T09:59:58.000Z",
+    });
+  });
+
   it("counts a restart inside the range when the previous process was last sampled before it", () => {
     const path = scratch();
     let now = Date.parse("2026-11-07T08:00:00.000Z");

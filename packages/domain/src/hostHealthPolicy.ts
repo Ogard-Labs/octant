@@ -83,9 +83,34 @@ function merge(hour: HostHealthSample, sample: HostHealthSample): HostHealthSamp
     eventLoopLagWorstMs: Math.max(hour.eventLoopLagWorstMs, sample.eventLoopLagWorstMs),
     slowStatementCount: hour.slowStatementCount + sample.slowStatementCount,
     slowStatementWorstMs: Math.max(hour.slowStatementWorstMs, sample.slowStatementWorstMs),
+    ...worstDerivedViewLag(hour, sample),
     latency: mergeLatency(hour.latency, sample.latency),
   };
 }
+
+/** The hour keeps the worst lag of its minutes and the newest flush time. */
+function worstDerivedViewLag(
+  hour: HostHealthSample,
+  sample: HostHealthSample,
+): Partial<HostHealthSample> {
+  const merged: {
+    -readonly [K in (typeof DERIVED_VIEW_LAG_FIELDS)[number]]?: number;
+  } & { derivedViewLastFlushAt?: HostHealthSample["derivedViewLastFlushAt"] } = {};
+  for (const field of DERIVED_VIEW_LAG_FIELDS) {
+    const left = hour[field];
+    const right = sample[field];
+    if (left !== undefined || right !== undefined) merged[field] = Math.max(left ?? 0, right ?? 0);
+  }
+  const lastFlushAt = sample.derivedViewLastFlushAt ?? hour.derivedViewLastFlushAt;
+  if (lastFlushAt !== undefined) merged.derivedViewLastFlushAt = lastFlushAt;
+  return merged;
+}
+
+const DERIVED_VIEW_LAG_FIELDS = [
+  "derivedViewPendingEvents",
+  "derivedViewOldestPendingMs",
+  "derivedViewFlushFailures",
+] as const;
 
 const STALL_FIELDS = [
   "stallSqlMs",
