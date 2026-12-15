@@ -261,6 +261,32 @@ describe("shell bootstrap contracts", () => {
     expect(() => decodeShellSettings({ ...settings, claudeQuietCompaction: "always" })).toThrow();
   });
 
+  it("reads a settings record with no account choices as every account using the default", () => {
+    const older = decodeShellSettings(settings);
+    expect(older.accountCompaction).toBeUndefined();
+    expect(older).toEqual(decodeShellSettings({ ...settings }));
+    const account = "11111111-1111-4111-8111-111111111111";
+    // An account's own choice keeps `null` (never) apart from no choice at all.
+    const chosen = decodeShellSettings({
+      ...settings,
+      accountCompaction: {
+        [account]: { autoCompactIdleMinutes: null, backgroundCompaction: true },
+      },
+    });
+    expect(chosen.accountCompaction).toEqual({
+      [account]: { autoCompactIdleMinutes: null, backgroundCompaction: true },
+    });
+    expect(() =>
+      decodeShellSettings({
+        ...settings,
+        accountCompaction: { [account]: { autoCompactRuntimeWindowPercent: 10 } },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeShellSettings({ ...settings, accountCompaction: { "not-an-account": {} } }),
+    ).toThrow();
+  });
+
   it("defaults the picker's property reads to 32 and depth to 8 and refuses values outside their range", () => {
     const { pickComponentPropertyReads: _reads, pickComponentDepth: _depth, ...saved } = settings;
     expect(decodeShellSettings(saved)).toMatchObject({

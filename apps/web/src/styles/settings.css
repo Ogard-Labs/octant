@@ -5147,3 +5147,22 @@ html[data-octant-increased-contrast="true"]
 .settings-theme-editor__import-note {
   min-block-size: 2lh;
 }
+
+/* An account's own compaction choices: one line per rule that applies to its
+   runtime, the rule on the left and its choice at the trailing edge, in the
+   compact row's detail. */
+.compaction-account {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.compaction-account__rule {
+  display: flex;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+}

@@ -21,7 +21,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.general,
       keywords:
-        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze compact compaction context window profile name email avatar gravatar initials colour color picture identity notifications notify alerts push phone waiting approval failure completion automation routines",
+        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity notifications notify alerts push phone waiting approval failure completion automation routines",
       settings: [
         {
           id: settingId("enable-chat"),
@@ -113,48 +113,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "settle settled put away complete completed threads archive automatically days never snooze snoozed shelf sidebar",
-        },
-        {
-          id: settingId("auto-compact-octant"),
-          label: "Compact Octant threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
-        },
-        {
-          id: settingId("auto-compact-runtime"),
-          label: "Compact runtime threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
-        },
-        {
-          id: settingId("auto-compact-idle"),
-          label: "Compact quiet threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic idle inactive inactivity quiet minutes hours summary",
-        },
-        {
-          id: settingId("claude-quiet-compaction"),
-          label: "Claude threads after the cache expires",
-          scope: "host",
-          keywords:
-            "claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
-        },
-        {
-          id: settingId("auto-compact-limit"),
-          label: "Compact near a usage limit",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic usage limit rate limit quota 5-hour weekly handover hand over switch provider model summary",
-        },
-        {
-          id: settingId("background-compaction"),
-          label: "Background compaction",
-          scope: "host",
-          keywords:
-            "compact compaction background ahead prepare precompute summary wait waiting held tokens spend claude code codex opencode",
         },
         {
           id: settingId("app-update-automatic-checks"),
@@ -1062,13 +1020,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "background task command dev server watch monitor live tasks session kept after turn idle stop limit hours off",
         },
         {
-          id: settingId("claude-cache-compaction"),
-          label: "Compact Claude threads",
-          scope: "host",
-          keywords:
-            "claude prompt cache compaction summarize cost schedule scheduled run automation wake-up recurring",
-        },
-        {
           id: settingId("claude-in-chrome"),
           label: "Claude in Chrome",
           scope: "host",
@@ -1286,6 +1237,69 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Default model",
           scope: "app",
           keywords: "navigator default model provider conversation",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.compaction,
+      keywords:
+        "compact compaction auto-compact automatic context window full summary summarize quiet idle cache usage limit background account accounts",
+      settings: [
+        {
+          id: settingId("auto-compact-octant"),
+          label: "Compact Octant threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
+        },
+        {
+          id: settingId("auto-compact-runtime"),
+          label: "Compact runtime threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
+        },
+        {
+          id: settingId("auto-compact-idle"),
+          label: "Compact quiet threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic idle inactive inactivity quiet minutes hours summary",
+        },
+        {
+          id: settingId("claude-quiet-compaction"),
+          label: "Claude threads after the cache expires",
+          scope: "host",
+          keywords:
+            "claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
+        },
+        {
+          id: settingId("claude-cache-compaction"),
+          label: "Claude threads between scheduled runs",
+          scope: "host",
+          keywords:
+            "compact claude threads prompt cache compaction summarize cost schedule scheduled run automation wake-up recurring",
+        },
+        {
+          id: settingId("auto-compact-limit"),
+          label: "Compact near a usage limit",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic usage limit rate limit quota 5-hour weekly handover hand over switch provider model summary",
+        },
+        {
+          id: settingId("background-compaction"),
+          label: "Background compaction",
+          scope: "host",
+          keywords:
+            "compact compaction background ahead prepare precompute summary wait waiting held tokens spend claude code codex opencode",
+        },
+        {
+          id: settingId("account-compaction"),
+          label: "Each account",
+          scope: "host",
+          keywords:
+            "compact compaction account accounts provider instance per account own choice override use default claude code codex opencode endpoint",
         },
       ],
     },

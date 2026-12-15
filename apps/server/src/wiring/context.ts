@@ -46,7 +46,7 @@ import {
   promptCacheAfterTurn,
   promptCacheRules,
 } from "../context/promptCache";
-import { resolveClaudeQuietCompaction } from "@octant/domain/context-compaction";
+import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
 import { IdleCompactions } from "../context/idleCompaction";
 import { TurnEndCompactions } from "../context/turnEndCompaction";
 import { createContextRouteHandler } from "../contextRoutes";
@@ -336,10 +336,11 @@ export function wireContext(deps: ContextDependencies) {
   const promptCacheAfterLastTurn = new PromptCacheAfterLastTurn();
   const sessionCompaction = new SessionCompactionService({
     promptCacheAfterLastTurn: (subject) => promptCacheAfterLastTurn.read(subject),
-    claudeQuietCompaction: () =>
-      resolveClaudeQuietCompaction(
+    claudeQuietCompaction: (providerInstanceId) =>
+      resolveAccountCompactionRules(
         persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-      ),
+        providerInstanceId,
+      ).claudeQuietCompaction,
     harness: contextHarness,
     threads: {
       "chat-thread": {
@@ -621,22 +622,27 @@ export function wireContext(deps: ContextDependencies) {
   const unsubscribeFinishedThreads = persistence.journal.subscribeCommitted((append) => {
     for (const subject of threadsFinishedBy(append)) contextHarness.discardPreparation(subject);
   });
+  const compactionRulesOf = (providerInstanceId: ProviderInstance["id"] | undefined) =>
+    resolveAccountCompactionRules(
+      persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+      providerInstanceId,
+    );
   const idleCompactions = new IdleCompactions({
     compactions: sessionCompaction,
     latestCompaction: (subject) => contextHarness.latestCompaction(subject),
-    cacheEnabled: () =>
-      promptCacheRules(persistence.readShellSettings()?.settings ?? defaultShellSettings()).expiry,
-    idleMinutes: () =>
-      (persistence.readShellSettings()?.settings ?? defaultShellSettings()).autoCompactIdleMinutes,
+    cacheEnabled: (providerInstanceId) =>
+      promptCacheRules(compactionRulesOf(providerInstanceId)).expiry,
+    idleMinutes: (providerInstanceId) =>
+      compactionRulesOf(providerInstanceId).autoCompactIdleMinutes,
   });
   const turnEndCompactions = new TurnEndCompactions({
     compactions: sessionCompaction,
     latestCompaction: (subject) => contextHarness.latestCompaction(subject),
     compactionExists: (subject, compactionId) =>
       contextHarness.compaction(subject, compactionId) !== undefined,
+    // Asked only for a turn whose account follows Between scheduled runs:
+    // the turn's end hands the rule a cache only then.
     nextRun: (subject) => {
-      if (persistence.readShellSettings()?.settings.claudeScheduleCompaction !== true)
-        return undefined;
       const threadId = String(subject.aggregateId);
       const mode = String(subject.aggregateType).replace(/-thread$/, "");
       return nextThreadRun(
@@ -649,12 +655,12 @@ export function wireContext(deps: ContextDependencies) {
       );
     },
     background: () => persistence.readShellSettings()?.settings.backgroundCompaction === true,
-    rules: () => {
-      const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
+    rules: (providerInstanceId) => {
+      const rules = compactionRulesOf(providerInstanceId);
       return {
-        octant: settings.autoCompactOctantWindowPercent,
-        runtime: settings.autoCompactRuntimeWindowPercent,
-        limit: settings.autoCompactLimitPercent,
+        octant: rules.autoCompactOctantWindowPercent,
+        runtime: rules.autoCompactRuntimeWindowPercent,
+        limit: rules.autoCompactLimitPercent,
       };
     },
     // The stored reading the usage page shows; reading it asks no provider.
@@ -672,8 +678,9 @@ export function wireContext(deps: ContextDependencies) {
       aggregateType: `${scope.mode}-thread`,
       aggregateId: scope.threadId,
     });
-    const settings = persistence.readShellSettings()?.settings;
-    const rules = promptCacheRules(settings ?? {});
+    // The rules of the account that ran the turn: its own choice, else the default.
+    const accountRules = compactionRulesOf(scope.providerInstanceId);
+    const rules = promptCacheRules(accountRules);
     // Estimated whatever the rules: the offer on return reads it too.
     const cache =
       turn.stopReason === "end-of-turn"
@@ -687,8 +694,9 @@ export function wireContext(deps: ContextDependencies) {
       subject,
       endedAt: turn.endedAt,
       windowId: scope.windowId,
-      idleEnabled: settings !== undefined && settings.autoCompactIdleMinutes !== null,
+      idleEnabled: accountRules.autoCompactIdleMinutes !== null,
       cache: rules.expiry ? cache : undefined,
+      providerInstanceId: scope.providerInstanceId,
     });
     turnEndCompactions.turnEnded({
       subject,

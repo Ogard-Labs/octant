@@ -1,4 +1,5 @@
 import type {
+  AccountCompactionRules,
   ClaudeQuietCompaction,
   ContextCompactionAvailability,
   ContextCompactionCause,
@@ -574,6 +575,68 @@ export function resolveClaudeQuietCompaction(settings: {
 }): ClaudeQuietCompaction {
   if (settings.claudeQuietCompaction !== undefined) return settings.claudeQuietCompaction;
   return settings.claudeCacheCompaction === true ? "before-cache-expiry" : "when-you-return";
+}
+
+/** Every compaction rule as one provider account follows it. */
+export interface EffectiveCompactionRules {
+  readonly autoCompactOctantWindowPercent: number | null;
+  readonly autoCompactRuntimeWindowPercent: number | null;
+  readonly autoCompactIdleMinutes: number | null;
+  readonly claudeQuietCompaction: ClaudeQuietCompaction;
+  readonly autoCompactLimitPercent: number | null;
+  readonly backgroundCompaction: boolean;
+  readonly claudeScheduleCompaction: boolean;
+}
+
+/**
+ * The compaction rules a thread on this provider account follows: the
+ * account's own choice where it made one, and the host-wide setting for every
+ * rule it left at "Use default" (maintainer decision, 2026-12-14). With no
+ * account, or a record from before account choices existed, every rule is
+ * the host-wide one, read as `resolveClaudeQuietCompaction` reads it.
+ */
+export function resolveAccountCompactionRules(
+  settings: {
+    readonly autoCompactOctantWindowPercent: number | null;
+    readonly autoCompactRuntimeWindowPercent: number | null;
+    readonly autoCompactIdleMinutes: number | null;
+    readonly autoCompactLimitPercent: number | null;
+    readonly claudeQuietCompaction?: ClaudeQuietCompaction | undefined;
+    readonly claudeCacheCompaction?: boolean | undefined;
+    readonly claudeScheduleCompaction?: boolean | undefined;
+    readonly backgroundCompaction?: boolean | undefined;
+    readonly accountCompaction?:
+      | { readonly [instance: string]: AccountCompactionRules | undefined }
+      | undefined;
+  },
+  providerInstanceId: ProviderInstanceId | undefined,
+): EffectiveCompactionRules {
+  const own =
+    providerInstanceId === undefined
+      ? undefined
+      : settings.accountCompaction?.[String(providerInstanceId)];
+  return {
+    autoCompactOctantWindowPercent:
+      own?.autoCompactOctantWindowPercent !== undefined
+        ? own.autoCompactOctantWindowPercent
+        : settings.autoCompactOctantWindowPercent,
+    autoCompactRuntimeWindowPercent:
+      own?.autoCompactRuntimeWindowPercent !== undefined
+        ? own.autoCompactRuntimeWindowPercent
+        : settings.autoCompactRuntimeWindowPercent,
+    autoCompactIdleMinutes:
+      own?.autoCompactIdleMinutes !== undefined
+        ? own.autoCompactIdleMinutes
+        : settings.autoCompactIdleMinutes,
+    claudeQuietCompaction: own?.claudeQuietCompaction ?? resolveClaudeQuietCompaction(settings),
+    autoCompactLimitPercent:
+      own?.autoCompactLimitPercent !== undefined
+        ? own.autoCompactLimitPercent
+        : settings.autoCompactLimitPercent,
+    backgroundCompaction: own?.backgroundCompaction ?? settings.backgroundCompaction === true,
+    claudeScheduleCompaction:
+      own?.claudeScheduleCompaction ?? settings.claudeScheduleCompaction === true,
+  };
 }
 
 /** The most a thread must hold before the return offer, whatever its window. */

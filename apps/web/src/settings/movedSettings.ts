@@ -36,6 +36,17 @@ const MOVED_SETTINGS: ReadonlyArray<{
     (setting) => ({ from: "data" as const, setting, to: "permissions" as const }),
   ),
   { from: "general", setting: "marketplace-fetches", to: "skills" },
+  // Every compaction rule sits on one page, so each can differ per provider
+  // account (maintainer decision, 2026-12-14).
+  ...[
+    "auto-compact-octant",
+    "auto-compact-runtime",
+    "auto-compact-idle",
+    "claude-quiet-compaction",
+    "auto-compact-limit",
+    "background-compaction",
+  ].map((setting) => ({ from: "general" as const, setting, to: "compaction" as const })),
+  { from: "providers", setting: "claude-cache-compaction", to: "compaction" },
   { from: "chat", setting: "chat-searxng-url", to: "integrations" },
   { from: "appearance", setting: "stream-replies", to: "chat-work" },
   { from: "appearance", setting: "project-view-switcher", to: "code" },

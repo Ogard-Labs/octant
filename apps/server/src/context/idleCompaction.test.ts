@@ -6,6 +6,7 @@ import {
   decodeWindowId,
   type ContextCompactionRecord,
 } from "@octant/contracts";
+import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
 import { describe, expect, it } from "vitest";
 import { IdleCompactions } from "./idleCompaction";
 import type { SessionCompactionService } from "./sessionCompaction";
@@ -75,6 +76,52 @@ function harness(input: {
 }
 
 describe("compacting a thread that has gone quiet", () => {
+  it("waits as long as the account that ran the thread's last turn chose, else the default", () => {
+    const ownAccount = decodeProviderInstanceId("81000000-0000-4000-8000-000000000002");
+    const settings = {
+      autoCompactOctantWindowPercent: 85,
+      autoCompactRuntimeWindowPercent: null,
+      autoCompactIdleMinutes: 60,
+      autoCompactLimitPercent: null,
+      accountCompaction: { [ownAccount]: { autoCompactIdleMinutes: 15 } },
+    };
+    const other = decodeContextSubjectRef({
+      aggregateType: "code-thread",
+      aggregateId: "11111111-1111-4111-8111-111111111112",
+    });
+    const starts: Array<Start> = [];
+    let now = minutes(0);
+    const idle = new IdleCompactions({
+      compactions: {
+        windowFill: (thread) => ({
+          tokens: 60_000,
+          contextWindow: 200_000,
+          keeper: "runtime",
+          providerInstanceId: thread === other ? ownAccount : providerInstanceId,
+        }),
+        start: (...args: Start) => {
+          starts.push(args);
+          return { kind: "compaction-refused", reason: "spend-ceiling-reached" };
+        },
+      },
+      latestCompaction: () => undefined,
+      // As the host wires it: the account's own choice, else the default.
+      idleMinutes: (account) =>
+        resolveAccountCompactionRules(settings, account).autoCompactIdleMinutes,
+      clock: () => now,
+    });
+    idle.turnEnded({ subject, endedAt, windowId, providerInstanceId });
+    idle.turnEnded({ subject: other, endedAt, windowId, providerInstanceId: ownAccount });
+    now = minutes(15);
+    idle.pass();
+    expect(starts.map(([command]) => command.subject)).toEqual([other]);
+    expect(starts[0]?.[3]).toEqual({ kind: "idle", idleMinutes: 15, thresholdMinutes: 15 });
+    now = minutes(60);
+    idle.pass();
+    expect(starts.map(([command]) => command.subject)).toEqual([other, subject]);
+    expect(starts[1]?.[3]).toEqual({ kind: "idle", idleMinutes: 60, thresholdMinutes: 60 });
+  });
+
   it("compacts a warm cache once, near the estimated deadline, without setting an idle rule", () => {
     const { idle, starts, at, fills } = harness({ idleMinutes: null, cacheEnabled: () => true });
     idle.turnEnded({ subject, endedAt, windowId, cache: { providerInstanceId, minutes: 5 } });

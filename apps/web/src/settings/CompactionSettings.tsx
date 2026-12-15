@@ -1,0 +1,483 @@
+import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type {
+  AccountCompactionRules,
+  ClaudeQuietCompaction,
+  ProviderInstance,
+  ProviderInstanceId,
+  ProviderObservedState,
+  SettingsSettingId,
+  ShellSettings,
+} from "@octant/contracts";
+import { resolveClaudeQuietCompaction } from "@octant/domain/context-compaction";
+import {
+  isMediaProfileDriverKind,
+  providerKeepsConversation,
+} from "@octant/domain/provider-policy";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { SettingRow, SettingsCompactRow, SettingsSection } from "./primitives";
+import { settingId } from "./registry";
+import {
+  runtimeCompactionDefaultsText,
+  useRuntimeCompactionDefaults,
+} from "./runtimeCompactionDefaults";
+
+export interface CompactionSettingsProps {
+  readonly focusedSetting: SettingsSettingId | undefined;
+  readonly settings: ShellSettings;
+  readonly onSettingsChange: (patch: Partial<ShellSettings>) => unknown;
+  readonly extensionClient: ExtensionClient | undefined;
+  /** The provider accounts this host has; an account that can compact gets its own choices. */
+  readonly instances: ReadonlyArray<ProviderInstance>;
+  readonly observedByInstance: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
+}
+
+const WINDOW_CHOICES: ReadonlyArray<number> = [50, 60, 70, 75, 80, 85, 90, 95];
+const IDLE_CHOICES: ReadonlyArray<number> = [15, 30, 60, 120, 240];
+const LIMIT_CHOICES: ReadonlyArray<number> = [75, 80, 85, 90, 95];
+
+const RUNTIME_COMPACTION_MORE =
+  "Claude Code, Codex and the other runtimes compact by themselves. A share picked here replaces theirs, except that Claude Code keeps its own point near a full or small window.";
+
+interface Choice {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** A saved value outside the offered steps stays visible as its own choice. */
+function withSaved(choices: ReadonlyArray<number>, saved: number | null): ReadonlyArray<number> {
+  return saved === null || choices.includes(saved)
+    ? choices
+    : [...choices, saved].sort((left, right) => left - right);
+}
+
+function idleLabel(minutes: number): string {
+  return minutes < 60
+    ? `After ${String(minutes)} minutes`
+    : minutes === 60
+      ? "After 1 hour"
+      : `After ${String(minutes / 60)} hours`;
+}
+
+function windowChoices(offLabel: string, saved: number | null): ReadonlyArray<Choice> {
+  return [
+    { id: "off", label: offLabel },
+    ...withSaved(WINDOW_CHOICES, saved).map((percent) => ({
+      id: String(percent),
+      label: `At ${String(percent)}% full`,
+    })),
+  ];
+}
+
+function idleChoices(saved: number | null): ReadonlyArray<Choice> {
+  return [
+    { id: "off", label: "Never" },
+    ...withSaved(IDLE_CHOICES, saved).map((minutes) => ({
+      id: String(minutes),
+      label: idleLabel(minutes),
+    })),
+  ];
+}
+
+function limitChoices(saved: number | null): ReadonlyArray<Choice> {
+  return [
+    { id: "off", label: "Never" },
+    ...withSaved(LIMIT_CHOICES, saved).map((percent) => ({
+      id: String(percent),
+      label: `At ${String(percent)}% used`,
+    })),
+  ];
+}
+
+const QUIET_CHOICES: ReadonlyArray<Choice & { readonly id: ClaudeQuietCompaction }> = [
+  { id: "when-you-return", label: "When you return" },
+  { id: "before-cache-expiry", label: "Before the cache expires" },
+  { id: "never", label: "Never" },
+];
+
+const SWITCH_CHOICES: ReadonlyArray<Choice> = [
+  { id: "off", label: "Off" },
+  { id: "on", label: "On" },
+];
+
+const idOf = (value: number | null): string => (value === null ? "off" : String(value));
+const numberOf = (id: string): number | null => (id === "off" ? null : Number(id));
+const labelOf = (choices: ReadonlyArray<Choice>, id: string): string =>
+  choices.find((choice) => choice.id === id)?.label ?? id;
+
+/** What one account knows about itself, to choose which rules it is offered. */
+interface AccountFacts {
+  readonly keepsConversation: boolean;
+  readonly claude: boolean;
+  readonly preparesInBackground: boolean;
+}
+
+/**
+ * One rule an account can choose for itself. `read` gives the account's own
+ * choice, or undefined for "Use default"; `write` sets or clears it. Each is
+ * written out per setting, so a cleared choice leaves no key behind.
+ */
+interface AccountRule {
+  readonly key: string;
+  readonly label: string;
+  readonly applies: (account: AccountFacts) => boolean;
+  readonly choices: (settings: ShellSettings, own: AccountCompactionRules) => ReadonlyArray<Choice>;
+  readonly defaultId: (settings: ShellSettings) => string;
+  readonly read: (own: AccountCompactionRules) => string | undefined;
+  readonly write: (own: AccountCompactionRules, id: string | undefined) => AccountCompactionRules;
+}
+
+const ACCOUNT_RULES: ReadonlyArray<AccountRule> = [
+  {
+    key: "octant-window",
+    label: "When the window fills",
+    applies: (account) => !account.keepsConversation,
+    choices: (settings, own) =>
+      windowChoices(
+        "Never",
+        own.autoCompactOctantWindowPercent ?? settings.autoCompactOctantWindowPercent,
+      ),
+    defaultId: (settings) => idOf(settings.autoCompactOctantWindowPercent),
+    read: (own) =>
+      own.autoCompactOctantWindowPercent === undefined
+        ? undefined
+        : idOf(own.autoCompactOctantWindowPercent),
+    write: ({ autoCompactOctantWindowPercent: _, ...rest }, id) =>
+      id === undefined ? rest : { ...rest, autoCompactOctantWindowPercent: numberOf(id) },
+  },
+  {
+    key: "runtime-window",
+    label: "When the window fills",
+    applies: (account) => account.keepsConversation,
+    choices: (settings, own) =>
+      windowChoices(
+        "Runtime decides",
+        own.autoCompactRuntimeWindowPercent ?? settings.autoCompactRuntimeWindowPercent,
+      ),
+    defaultId: (settings) => idOf(settings.autoCompactRuntimeWindowPercent),
+    read: (own) =>
+      own.autoCompactRuntimeWindowPercent === undefined
+        ? undefined
+        : idOf(own.autoCompactRuntimeWindowPercent),
+    write: ({ autoCompactRuntimeWindowPercent: _, ...rest }, id) =>
+      id === undefined ? rest : { ...rest, autoCompactRuntimeWindowPercent: numberOf(id) },
+  },
+  {
+    key: "idle",
+    label: "When a thread goes quiet",
+    applies: () => true,
+    choices: (settings, own) =>
+      idleChoices(own.autoCompactIdleMinutes ?? settings.autoCompactIdleMinutes),
+    defaultId: (settings) => idOf(settings.autoCompactIdleMinutes),
+    read: (own) =>
+      own.autoCompactIdleMinutes === undefined ? undefined : idOf(own.autoCompactIdleMinutes),
+    write: ({ autoCompactIdleMinutes: _, ...rest }, id) =>
+      id === undefined ? rest : { ...rest, autoCompactIdleMinutes: numberOf(id) },
+  },
+  {
+    key: "claude-quiet",
+    label: "After the cache expires",
+    applies: (account) => account.claude,
+    choices: () => QUIET_CHOICES,
+    defaultId: (settings) => resolveClaudeQuietCompaction(settings),
+    read: (own) => own.claudeQuietCompaction,
+    write: ({ claudeQuietCompaction: _, ...rest }, id) => {
+      const choice = QUIET_CHOICES.find((candidate) => candidate.id === id);
+      return choice === undefined ? rest : { ...rest, claudeQuietCompaction: choice.id };
+    },
+  },
+  {
+    key: "claude-schedule",
+    label: "Between scheduled runs",
+    applies: (account) => account.claude,
+    choices: () => SWITCH_CHOICES,
+    defaultId: (settings) => (settings.claudeScheduleCompaction === true ? "on" : "off"),
+    read: (own) =>
+      own.claudeScheduleCompaction === undefined
+        ? undefined
+        : own.claudeScheduleCompaction
+          ? "on"
+          : "off",
+    write: ({ claudeScheduleCompaction: _, ...rest }, id) =>
+      id === undefined ? rest : { ...rest, claudeScheduleCompaction: id === "on" },
+  },
+  {
+    key: "limit",
+    label: "Near a usage limit",
+    applies: () => true,
+    choices: (settings, own) =>
+      limitChoices(own.autoCompactLimitPercent ?? settings.autoCompactLimitPercent),
+    defaultId: (settings) => idOf(settings.autoCompactLimitPercent),
+    read: (own) =>
+      own.autoCompactLimitPercent === undefined ? undefined : idOf(own.autoCompactLimitPercent),
+    write: ({ autoCompactLimitPercent: _, ...rest }, id) =>
+      id === undefined ? rest : { ...rest, autoCompactLimitPercent: numberOf(id) },
+  },
+  {
+    key: "background",
+    label: "Background compaction",
+    applies: (account) => account.preparesInBackground,
+    choices: () => SWITCH_CHOICES,
+    defaultId: (settings) => (settings.backgroundCompaction === true ? "on" : "off"),
+    read: (own) =>
+      own.backgroundCompaction === undefined ? undefined : own.backgroundCompaction ? "on" : "off",
+    write: ({ backgroundCompaction: _, ...rest }, id) =>
+      id === undefined ? rest : { ...rest, backgroundCompaction: id === "on" },
+  },
+];
+
+const USE_DEFAULT = "default";
+
+/**
+ * Every compaction rule on one page: the default each account follows, then
+ * each account that can compact with its own choice where it made one
+ * (maintainer decision, 2026-12-14). The host reads them per account.
+ */
+export function CompactionSettings(props: CompactionSettingsProps) {
+  const runtimeDefaults = useRuntimeCompactionDefaults(props.extensionClient);
+  const { focusedSetting, settings, onSettingsChange } = props;
+  return (
+    <section aria-label="Compaction" className="settings-section-stack" id="settings-compaction">
+      <SettingsSection title="When the window fills">
+        <div className="setgroup">
+          <SettingRow
+            description="Compacts an Octant Harness or model endpoint thread once it fills this much of its window."
+            more="It compacts before the next turn. Every message is kept."
+            focused={focusedSetting === settingId("auto-compact-octant")}
+            label="Compact Octant threads"
+            scope="host"
+            settingId="auto-compact-octant"
+          >
+            <ChoiceSelect
+              choices={windowChoices("Never", settings.autoCompactOctantWindowPercent)}
+              id="auto-compact-octant"
+              label="Compact Octant threads"
+              onChange={(id) => onSettingsChange({ autoCompactOctantWindowPercent: numberOf(id) })}
+              value={idOf(settings.autoCompactOctantWindowPercent)}
+            />
+          </SettingRow>
+          <SettingRow
+            description="In the sessions Octant starts, replaces the share at which Claude Code, Codex and other runtimes compact."
+            more={
+              runtimeDefaults === undefined
+                ? RUNTIME_COMPACTION_MORE
+                : `${RUNTIME_COMPACTION_MORE} ${runtimeCompactionDefaultsText(runtimeDefaults)}`
+            }
+            focused={focusedSetting === settingId("auto-compact-runtime")}
+            label="Compact runtime threads"
+            scope="host"
+            settingId="auto-compact-runtime"
+          >
+            <ChoiceSelect
+              choices={windowChoices("Runtime decides", settings.autoCompactRuntimeWindowPercent)}
+              id="auto-compact-runtime"
+              label="Compact runtime threads"
+              onChange={(id) => onSettingsChange({ autoCompactRuntimeWindowPercent: numberOf(id) })}
+              value={idOf(settings.autoCompactRuntimeWindowPercent)}
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
+      <SettingsSection title="When a thread goes quiet">
+        <div className="setgroup">
+          <SettingRow
+            description="After a thread sits idle this long, Octant compacts it once, so your next reply starts from a summary."
+            more="Small threads are left alone."
+            focused={focusedSetting === settingId("auto-compact-idle")}
+            label="Compact quiet threads"
+            scope="host"
+            settingId="auto-compact-idle"
+          >
+            <ChoiceSelect
+              choices={idleChoices(settings.autoCompactIdleMinutes)}
+              id="auto-compact-idle"
+              label="Compact quiet threads"
+              onChange={(id) => onSettingsChange({ autoCompactIdleMinutes: numberOf(id) })}
+              value={idOf(settings.autoCompactIdleMinutes)}
+            />
+          </SettingRow>
+          <SettingRow
+            description="What happens to a Claude Code thread once its prompt cache has probably expired."
+            more="When you return, the composer offers to compact before your message, and you can keep the full history instead. Before the cache expires compacts quiet threads shortly before the deadline, whether or not you come back. Octant estimates one hour for subscriptions and five minutes for other accounts."
+            focused={focusedSetting === settingId("claude-quiet-compaction")}
+            label="Claude threads after the cache expires"
+            scope="host"
+            settingId="claude-quiet-compaction"
+          >
+            <ChoiceSelect
+              choices={QUIET_CHOICES}
+              id="claude-quiet-compaction"
+              label="Claude threads after the cache expires"
+              onChange={(id) => {
+                const choice = QUIET_CHOICES.find((candidate) => candidate.id === id);
+                if (choice !== undefined) onSettingsChange({ claudeQuietCompaction: choice.id });
+              }}
+              value={resolveClaudeQuietCompaction(settings)}
+            />
+          </SettingRow>
+          <SettingRow
+            description="Compacts a long Claude Code thread while its prompts may still be cached, when its next scheduled run falls after the cache expires."
+            more="Uses a model request after a turn. Octant estimates one hour for subscriptions and five minutes for other accounts."
+            focused={focusedSetting === settingId("claude-cache-compaction")}
+            label="Claude threads between scheduled runs"
+            scope="host"
+            settingId="claude-cache-compaction"
+          >
+            <OctantSwitch
+              checked={settings.claudeScheduleCompaction === true}
+              label="Claude threads between scheduled runs"
+              onCheckedChange={(checked) => onSettingsChange({ claudeScheduleCompaction: checked })}
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Near a usage limit">
+        <div className="setgroup">
+          <SettingRow
+            description="Compacts a thread once a provider's 5-hour or weekly limit is this full, so another provider can take over."
+            more="Octant does this before the limit stops you."
+            focused={focusedSetting === settingId("auto-compact-limit")}
+            label="Compact near a usage limit"
+            scope="host"
+            settingId="auto-compact-limit"
+          >
+            <ChoiceSelect
+              choices={limitChoices(settings.autoCompactLimitPercent)}
+              id="auto-compact-limit"
+              label="Compact near a usage limit"
+              onChange={(id) => onSettingsChange({ autoCompactLimitPercent: numberOf(id) })}
+              value={idOf(settings.autoCompactLimitPercent)}
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Background compaction">
+        <div className="setgroup">
+          <SettingRow
+            description="Prepares a compaction's summary ahead, so the thread is not held while it compacts."
+            more="A summary prepared for a thread that never compacts still spends tokens."
+            focused={focusedSetting === settingId("background-compaction")}
+            label="Background compaction"
+            scope="host"
+            settingId="background-compaction"
+          >
+            <OctantSwitch
+              checked={settings.backgroundCompaction === true}
+              label="Background compaction"
+              onCheckedChange={(checked) => onSettingsChange({ backgroundCompaction: checked })}
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
+      <AccountCompactionChoices {...props} />
+    </section>
+  );
+}
+
+function ChoiceSelect(props: {
+  readonly id: string;
+  readonly label: string;
+  readonly choices: ReadonlyArray<Choice>;
+  readonly value: string;
+  readonly onChange: (id: string) => void;
+}) {
+  return (
+    <OctantSelectField
+      aria-label={props.label}
+      id={props.id}
+      onValueChange={props.onChange}
+      options={props.choices}
+      value={props.value}
+    />
+  );
+}
+
+function accountFacts(
+  instance: ProviderInstance,
+  observed: ProviderObservedState | undefined,
+): AccountFacts {
+  return {
+    keepsConversation: providerKeepsConversation(instance.driverKind),
+    claude: instance.driverKind === "claude",
+    preparesInBackground: observed?.capabilities.backgroundCompaction === "supported",
+  };
+}
+
+/**
+ * The accounts that can compact, each one line saying whether it keeps its
+ * own choices, opening onto the rules that apply to its runtime.
+ */
+function AccountCompactionChoices(props: CompactionSettingsProps) {
+  const accounts = props.instances.filter(
+    (instance) => instance.enabled && !isMediaProfileDriverKind(instance.driverKind),
+  );
+  if (accounts.length === 0) return null;
+  const chosen = props.settings.accountCompaction ?? {};
+  const save = (instance: ProviderInstance, own: AccountCompactionRules) => {
+    const next: Record<ProviderInstanceId, AccountCompactionRules> = {};
+    for (const [id, rules] of Object.entries(chosen)) {
+      const accountId = props.instances.find((candidate) => String(candidate.id) === id)?.id;
+      if (accountId !== undefined && String(accountId) !== String(instance.id)) {
+        next[accountId] = rules;
+      }
+    }
+    if (Object.keys(own).length > 0) next[instance.id] = own;
+    props.onSettingsChange({ accountCompaction: next });
+  };
+  return (
+    <SettingsSection
+      description="An account can keep its own choice for any rule; the rest follow the choices above."
+      title="Each account"
+    >
+      <div className="setgroup">
+        {accounts.map((instance, index) => {
+          const own = chosen[instance.id] ?? {};
+          const facts = accountFacts(instance, props.observedByInstance.get(instance.id));
+          const rules = ACCOUNT_RULES.filter((rule) => rule.applies(facts));
+          const ownCount = rules.filter((rule) => rule.read(own) !== undefined).length;
+          return (
+            <SettingsCompactRow
+              detail={
+                <div className="compaction-account">
+                  {rules.map((rule) => {
+                    const controlId = `account-compaction-${String(instance.id)}-${rule.key}`;
+                    const choices = rule.choices(props.settings, own);
+                    const defaultLabel = labelOf(choices, rule.defaultId(props.settings));
+                    return (
+                      <div className="compaction-account__rule" key={rule.key}>
+                        <label htmlFor={controlId}>{rule.label}</label>
+                        <OctantSelectField
+                          aria-label={`${rule.label} for ${instance.displayName}`}
+                          id={controlId}
+                          onValueChange={(id) =>
+                            save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
+                          }
+                          options={[
+                            { id: USE_DEFAULT, label: `Use default (${defaultLabel})` },
+                            ...choices,
+                          ]}
+                          value={rule.read(own) ?? USE_DEFAULT}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              }
+              focused={props.focusedSetting === settingId("account-compaction") && index === 0}
+              key={String(instance.id)}
+              label={instance.displayName}
+              meta={
+                ownCount === 0
+                  ? "Uses the defaults"
+                  : ownCount === 1
+                    ? "1 own choice"
+                    : `${String(ownCount)} own choices`
+              }
+              settingId="account-compaction"
+            />
+          );
+        })}
+      </div>
+    </SettingsSection>
+  );
+}
