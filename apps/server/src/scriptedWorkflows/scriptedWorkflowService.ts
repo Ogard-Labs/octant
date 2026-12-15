@@ -58,8 +58,8 @@ import {
  * Two kinds of caller reach it, and they share nothing. The host's person is a
  * `ClientPrincipal`: a window on this host that holds the Project, a device the
  * person paired at Full, or an owner device the host honors as its person. An
- * agent is a `ScriptedWorkflowAgentCaller` built by the `octant_workflows`
- * tool for a window or Full-paired device scope, and has only the agent rows.
+ * agent is a `ScriptedWorkflowAgentCaller` built by the workflows agent tool
+ * for a window or Full-paired device scope, and has only the agent rows.
  * A turn the host runs as itself has neither, so it has no operation here.
  */
 
@@ -202,7 +202,7 @@ function factThatCannotHold(
 // Callers
 
 /**
- * An agent through `octant_workflows`: a thread, its Project, and the live
+ * An agent through the workflows agent tool: a thread, its Project, and the live
  * reads the tool's turn already has. Every read is made at the moment the
  * service needs it, never captured: a thread put in Plan, narrowed or moved
  * while an ask waited must refuse the call.
