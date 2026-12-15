@@ -316,7 +316,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Compacts a long Claude Code thread while its prompts may still be cached, when its next scheduled run falls after the cache expires."
+            description="Compacts a long Claude Code thread whose next scheduled run comes after its cache expires."
             more="Uses a model request after a turn. Octant estimates one hour for subscriptions and five minutes for other accounts."
             focused={focusedSetting === settingId("claude-cache-compaction")}
             label="Claude threads between scheduled runs"
