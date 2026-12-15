@@ -598,7 +598,7 @@ describe("ProjectThreadRows", () => {
     expect(screen.queryByText("active")).toBeNull();
   });
 
-  it("exposes context-menu semantics on the thread row trigger", async () => {
+  it("keeps the thread row menu clear of an open hover card", async () => {
     render(
       <ProjectThreadRows
         actions={{ onPinThread: vi.fn() }}
@@ -611,12 +611,15 @@ describe("ProjectThreadRows", () => {
     expect(row).toHaveAttribute("aria-haspopup", "menu");
     expect(row).toHaveAttribute("aria-expanded", "false");
 
-    await userEvent.pointer({ target: row, keys: "[MouseRight]" });
+    await userEvent.hover(row);
+    const preview = await findThreadDetails();
+    fireEvent.contextMenu(row);
     expect(row).toHaveAttribute("aria-expanded", "true");
     // The menu's items load with the first right-click.
     await waitFor(() =>
       expect(document.querySelector(".thread-row-context-menu")).toBeInTheDocument(),
     );
+    await waitFor(() => expect(preview).not.toBeInTheDocument());
   });
 
   it("opens the thread and attaches files dropped on a row outside the sidebar, even after a cancelled drag", () => {

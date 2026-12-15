@@ -238,6 +238,7 @@ export function ThreadRowInfoPopup(props: {
   readonly actions: ThreadRowActions;
   readonly children: ReactElement;
   readonly lineageParentTitle?: string;
+  readonly menuOpen?: boolean;
   readonly projectName: string | undefined;
   readonly thread: ChatThreadNavigationItem;
   readonly threadInView?: boolean;
@@ -247,6 +248,7 @@ export function ThreadRowInfoPopup(props: {
       align="start"
       besideSidebar
       delay={400}
+      held={props.menuOpen === true}
       content={
         <Suspense fallback={null}>
           <ThreadRowInfoCard
@@ -1291,6 +1293,7 @@ export function ThreadRowContextMenu(props: {
       >
         <ThreadRowInfoPopup
           actions={props.actions}
+          menuOpen={open}
           {...(props.lineageParentTitle === undefined
             ? {}
             : { lineageParentTitle: props.lineageParentTitle })}
