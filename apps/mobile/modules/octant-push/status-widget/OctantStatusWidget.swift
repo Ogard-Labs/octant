@@ -7,6 +7,7 @@
 // Awareness only: zero approve, deny, send, or mutating actions. Tapping opens
 // the relevant thread (or Inbox) inside Octant behind the ordinary unlock gate.
 
+import AppIntents
 import Foundation
 import SwiftUI
 import WidgetKit
@@ -17,31 +18,101 @@ import WidgetKit
 
 private struct AgentActivityEntry: TimelineEntry {
   let date: Date
-  let snapshot: WidgetSnapshotV1?
+  let view: WidgetActivityView
+
+  static func current(_ id: String) -> Self {
+    Self(date: Date(), view: .resolve(id, in: WidgetSnapshotStore.load()))
+  }
+
+  static func timeline(_ id: String) -> Timeline<Self> {
+    let entry = current(id)
+    // An alert can refresh one computer without moving the others' deadlines.
+    let deadlines = entry.view.snapshot?.staleDeadlines(after: entry.date) ?? []
+    return Timeline(
+      entries: [entry] + deadlines.map { Self(date: $0, view: entry.view) },
+      policy: .never
+    )
+  }
+
+  static var placeholder: Self {
+    Self(date: Date(), view: .resolve(WidgetActivityView.allID, in: nil))
+  }
 }
 
 private struct AgentActivityTimelineProvider: TimelineProvider {
   func placeholder(in context: Context) -> AgentActivityEntry {
-    AgentActivityEntry(date: Date(), snapshot: nil)
+    .placeholder
   }
 
   func getSnapshot(in context: Context, completion: @escaping (AgentActivityEntry) -> Void) {
-    completion(AgentActivityEntry(date: Date(), snapshot: WidgetSnapshotStore.load()))
+    completion(.current(WidgetActivityView.allID))
   }
 
   func getTimeline(
     in context: Context,
     completion: @escaping (Timeline<AgentActivityEntry>) -> Void
   ) {
-    let now = Date()
-    let snapshot = WidgetSnapshotStore.load()
-    var entries: [AgentActivityEntry] = [AgentActivityEntry(date: now, snapshot: snapshot)]
+    completion(AgentActivityEntry.timeline(WidgetActivityView.allID))
+  }
+}
 
-    // An alert can refresh one computer without moving the others' deadlines.
-    for date in snapshot?.staleDeadlines(after: now) ?? [] {
-      entries.append(AgentActivityEntry(date: date, snapshot: snapshot))
-    }
-    completion(Timeline(entries: entries, policy: .never))
+@available(iOS 17.0, *)
+struct AgentActivityOption: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Thread view"
+  static let defaultQuery = AgentActivityOptions()
+  let id: String
+  let title: String
+  let subtitle: String?
+
+  init(_ view: WidgetActivityView) {
+    id = view.id
+    title = view.title
+    subtitle = view.subtitle
+  }
+
+  var displayRepresentation: DisplayRepresentation {
+    DisplayRepresentation(title: "\(title)", subtitle: subtitle.map { "\($0)" })
+  }
+}
+
+@available(iOS 17.0, *)
+struct AgentActivityOptions: EntityQuery {
+  func suggestedEntities() async throws -> [AgentActivityOption] {
+    WidgetActivityView.options(in: WidgetSnapshotStore.load()).map(AgentActivityOption.init)
+  }
+
+  func entities(for identifiers: [String]) async throws -> [AgentActivityOption] {
+    let snapshot = WidgetSnapshotStore.load()
+    // Preserve a missing ID as unavailable. Dropping it could reset a widget
+    // to the unfiltered default when the system restores its configuration.
+    return identifiers.map { AgentActivityOption(.resolve($0, in: snapshot)) }
+  }
+
+  func defaultResult() async -> AgentActivityOption? {
+    AgentActivityOption(.resolve(WidgetActivityView.allID, in: nil))
+  }
+}
+
+@available(iOS 17.0, *)
+struct AgentActivityConfiguration: WidgetConfigurationIntent {
+  static let title: LocalizedStringResource = "Agent Activity"
+  @Parameter(title: "View") var view: AgentActivityOption
+}
+
+@available(iOS 17.0, *)
+private struct ConfiguredActivityProvider: AppIntentTimelineProvider {
+  func placeholder(in context: Context) -> AgentActivityEntry { .placeholder }
+
+  func snapshot(
+    for configuration: AgentActivityConfiguration, in context: Context
+  ) async -> AgentActivityEntry {
+    .current(configuration.view.id)
+  }
+
+  func timeline(
+    for configuration: AgentActivityConfiguration, in context: Context
+  ) async -> Timeline<AgentActivityEntry> {
+    AgentActivityEntry.timeline(configuration.view.id)
   }
 }
 
@@ -53,7 +124,7 @@ private struct WidgetSummary {
   var outOfDate = 0
 
   init(_ entry: AgentActivityEntry) {
-    for host in entry.snapshot?.hosts ?? [] {
+    for host in entry.view.snapshot?.hosts ?? [] {
       if let deadline = WidgetSnapshotStore.parseISO(host.staleAt), entry.date < deadline {
         needsYou += host.counts.needsYou
         working += host.counts.working
@@ -105,23 +176,37 @@ private struct AgentActivityWidgetView: View {
   let entry: AgentActivityEntry
 
   var body: some View {
-    let rows = entry.snapshot?.orderedRows ?? []
+    let rows = entry.view.snapshot?.orderedRows ?? []
     let counts = WidgetSummary(entry)
     let singleLink = family == .systemSmall || family == .accessoryRectangular
     let topURL = singleLink ? rows.first?.row.deepLinkURL : nil
 
     Group {
-      switch family {
-      case .accessoryRectangular:
-        lockScreenRectangularView(rows: rows, counts: counts)
-      case .systemSmall:
-        smallView(rows: rows, counts: counts)
-      default:
-        threadList(rows: rows, counts: counts)
+      if entry.view.unavailable {
+        VStack(alignment: .leading, spacing: 3) {
+          Text("View unavailable")
+            .font(.caption.weight(.semibold))
+          Text("Edit this widget to choose another view.")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+      } else {
+        switch family {
+        case .accessoryRectangular:
+          lockScreenRectangularView(rows: rows, counts: counts)
+        case .systemSmall:
+          smallView(rows: rows, counts: counts)
+        default:
+          threadList(rows: rows, counts: counts)
+        }
       }
     }
     .widgetURL(topURL ?? URL(string: "octant://inbox"))
     .octantWidgetContainerBackground()
+  }
+
+  private var savedTitle: String? {
+    entry.view.id == WidgetActivityView.allID ? nil : entry.view.title
   }
 
   @ViewBuilder
@@ -130,8 +215,10 @@ private struct AgentActivityWidgetView: View {
     counts: WidgetSummary
   ) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text("Octant")
+      Text(savedTitle ?? "Octant")
         .font(.caption2.weight(.semibold))
+        .lineLimit(1)
+        .truncationMode(.middle)
       if let top = rows.first {
         let label = WidgetSnapshotStore.statusLabel(
           for: top.row.status,
@@ -162,14 +249,17 @@ private struct AgentActivityWidgetView: View {
   ) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
-        Text("Octant")
+        Text(savedTitle ?? "Octant")
           .font(.caption.weight(.semibold))
-        Spacer()
-        if counts.needsYou > 0 {
+          .lineLimit(1)
+          .minimumScaleFactor(0.85)
+          .truncationMode(.middle)
+        Spacer(minLength: 0)
+        if savedTitle == nil && counts.needsYou > 0 {
           Text("\(counts.needsYou) waiting")
             .font(.caption2.weight(.medium))
             .foregroundStyle(.orange)
-        } else if counts.working > 0 {
+        } else if savedTitle == nil && counts.working > 0 {
           Text("\(counts.working) working")
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -224,10 +314,15 @@ private struct AgentActivityWidgetView: View {
     VStack(alignment: .leading, spacing: 0) {
       if large || textSize < .accessibility3 {
         HStack {
-          switch entry.snapshot?.arrangement {
-          case "projects": Label("Projects", systemImage: "folder")
-          case "activity": Label("Activity", systemImage: "clock")
-          default: Label("Status", systemImage: "list.bullet")
+          if let savedTitle {
+            Label(savedTitle, systemImage: "line.3.horizontal.decrease.circle")
+              .truncationMode(.middle)
+          } else {
+            switch entry.view.snapshot?.arrangement {
+            case "projects": Label("Projects", systemImage: "folder")
+            case "activity": Label("Activity", systemImage: "clock")
+            default: Label("Status", systemImage: "list.bullet")
+            }
           }
           Spacer(minLength: 4)
           ViewThatFits(in: .horizontal) {
@@ -247,7 +342,7 @@ private struct AgentActivityWidgetView: View {
       }
       if rows.isEmpty {
         Spacer()
-        Text("No active threads on your paired computers.")
+        Text(savedTitle == nil ? "No active threads on your paired computers." : "No active threads in this view.")
           .font(.caption)
           .foregroundStyle(.secondary)
         Spacer()
@@ -322,16 +417,30 @@ private struct AgentActivityWidgetView: View {
   }
 }
 
+private extension WidgetConfiguration {
+  func agentActivityPresentation() -> some WidgetConfiguration {
+    configurationDisplayName("Agent Activity")
+      .description("See which agents are working, waiting for you, or finished.")
+      .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+  }
+}
+
 struct AgentActivityWidget: Widget {
   static let kind = "OctantAgentActivityWidget"
 
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: Self.kind, provider: AgentActivityTimelineProvider()) { entry in
+    if #available(iOS 17.0, *) {
+      return AppIntentConfiguration(
+        kind: Self.kind, intent: AgentActivityConfiguration.self, provider: ConfiguredActivityProvider()
+      ) { entry in
+        AgentActivityWidgetView(entry: entry)
+      }
+      .agentActivityPresentation()
+    }
+    return StaticConfiguration(kind: Self.kind, provider: AgentActivityTimelineProvider()) { entry in
       AgentActivityWidgetView(entry: entry)
     }
-    .configurationDisplayName("Agent Activity")
-    .description("See which agents are working, waiting for you, or finished.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+    .agentActivityPresentation()
   }
 }
 

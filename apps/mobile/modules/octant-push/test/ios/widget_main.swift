@@ -97,6 +97,7 @@ enum WidgetSnapshotTestMain {
     let remainingHosts = WidgetSnapshotStore.load(fromContainer: tempRoot)?.hosts.count ?? -1
 
     checkArrangements(in: tempRoot, firstHost: snapshot.hosts[0], now: baseDate)
+    try checkSavedViews(in: tempRoot, firstHost: snapshot.hosts[0], now: baseDate)
 
     let report: [String: Any] = [
       "relativePath": fileURL.path.replacingOccurrences(of: tempRoot.path, with: ""),
@@ -114,6 +115,84 @@ enum WidgetSnapshotTestMain {
 
     let out = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
     print(String(data: out, encoding: .utf8)!)
+  }
+
+  private static func checkSavedViews(in root: URL, firstHost: WidgetHostSnapshotV1, now: Date) throws {
+    let otherHost = WidgetHostSnapshotV1(
+      hostId: "other", computerName: "Work Mac", counts: .init(needsYou: 0, failed: 0, working: 0, done: 0),
+      rows: [], updatedAt: firstHost.updatedAt, staleAt: firstHost.staleAt
+    )
+    let filtered = WidgetHostSnapshotV1(
+      hostId: firstHost.hostId, computerName: firstHost.computerName,
+      counts: .init(needsYou: 0, failed: 0, working: 2, done: 0),
+      rows: ["one", "two"].map { id in
+        WidgetRowV1(
+          hostId: firstHost.hostId, threadId: id, mode: "work", status: "working",
+          title: nil, projectName: nil, computerName: firstHost.computerName, updatedAt: firstHost.updatedAt
+        )
+      },
+      updatedAt: firstHost.updatedAt, staleAt: firstHost.staleAt
+    )
+    func json(_ host: WidgetHostSnapshotV1) throws -> String {
+      String(decoding: try JSONEncoder().encode(host), as: UTF8.self)
+    }
+    let payload = """
+      {"version":1,"hosts":[\(try json(firstHost)),\(try json(otherHost))],"arrangement":"activity",
+       "updatedAt":"\(firstHost.updatedAt)","staleAt":"\(firstHost.staleAt)","filters":[
+         {"id":"all","host":\(try json(filtered))},
+         {"id":"named","name":"Release","host":\(try json(otherHost))}
+       ]}
+      """
+    let snapshot = try JSONDecoder().decode(WidgetSnapshotV1.self, from: Data(payload.utf8))
+    precondition(WidgetSnapshotStore.save(snapshot, toContainer: root))
+    let applied = WidgetSnapshotStore.applyAlert(
+      hostId: firstHost.hostId, kind: "waiting", threadId: "unrelated", mode: "chat",
+      title: "Waiting for you", body: "On Studio Mac", occurredAt: now.addingTimeInterval(120),
+      inContainer: root
+    )
+    let written = WidgetSnapshotStore.load(fromContainer: root)
+    precondition(applied && written?.filters?.count == 2 && written?.filters == snapshot.filters,
+      "Alerts must preserve the saved views supplied by the phone")
+    let options = WidgetActivityView.options(in: written)
+    precondition(options.map(\.title) == ["All threads", "Studio Mac · View 1", "Release"])
+    precondition(options[2].subtitle == "Work Mac")
+    let all = WidgetActivityView.resolve(WidgetActivityView.allID, in: written)
+    precondition(all.snapshot?.orderedRows.first?.row.threadId == "unrelated")
+    let saved = WidgetActivityView.resolve(options[1].id, in: written)
+    precondition(saved.snapshot?.hosts == [filtered] && saved.snapshot?.arrangement == "activity")
+    precondition(saved.snapshot?.staleDeadlines(after: now) == [now.addingTimeInterval(600)])
+    let links = saved.snapshot?.orderedRows.compactMap { $0.row.deepLinkURL?.absoluteString } ?? []
+    let expectedLinks = ["one", "two"].map { "octant://hosts/\(firstHost.hostId)/threads/work/\($0)" }
+    precondition(Set(links) == Set(expectedLinks))
+    let empty = WidgetActivityView.resolve(options[2].id, in: written)
+    precondition(!empty.unavailable && empty.snapshot?.hosts == [otherHost])
+    precondition(WidgetActivityView.resolve(saved.id, in: nil).unavailable)
+    let noViews = WidgetSnapshotV1(
+      hosts: snapshot.hosts, updatedAt: snapshot.updatedAt, staleAt: snapshot.staleAt
+    )
+    precondition(WidgetActivityView.resolve(saved.id, in: noViews).unavailable,
+      "Deleting a view while the computer remains paired must not show all threads")
+    let orphaned = WidgetSnapshotV1(
+      hosts: [otherHost], updatedAt: snapshot.updatedAt, staleAt: snapshot.staleAt,
+      filters: snapshot.filters
+    )
+    precondition(WidgetActivityView.resolve(saved.id, in: orphaned).unavailable,
+      "A cached view cannot stand in for a missing computer")
+
+    precondition(WidgetSnapshotStore.removeHost(firstHost.hostId, inContainer: root, now: now))
+    let remaining = WidgetSnapshotStore.load(fromContainer: root)
+    precondition(remaining?.filters?.map(\.id) == ["named"])
+    let removed = WidgetActivityView.resolve(saved.id, in: remaining)
+    precondition(removed.unavailable && removed.snapshot == nil)
+    precondition(WidgetActivityView.resolve(empty.id, in: remaining).snapshot == empty.snapshot)
+
+    precondition(WidgetSnapshotStore.save(snapshot, toContainer: root))
+    DispatchQueue.concurrentPerform(iterations: snapshot.hosts.count) { index in
+      precondition(WidgetSnapshotStore.removeHost(snapshot.hosts[index].hostId, inContainer: root))
+    }
+    let cleared = WidgetSnapshotStore.load(fromContainer: root)
+    precondition(cleared?.hosts == [] && cleared?.filters == [],
+      "Overlapping removals must not restore another computer's saved views")
   }
 
   private static func checkArrangements(in root: URL, firstHost: WidgetHostSnapshotV1, now: Date) {
