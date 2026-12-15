@@ -122,11 +122,14 @@ function inApplyOrder(
   const scopedRoles = new Set(
     overrides.filter((entry) => entry.mode === mode).map((entry) => entry.role),
   );
-  return overrides
-    .filter((entry) =>
-      entry.mode === undefined ? !scopedRoles.has(entry.role) : entry.mode === mode,
-    )
-    .toSorted((a, b) => rank(a) - rank(b));
+  return (
+    overrides
+      .filter((entry) =>
+        entry.mode === undefined ? !scopedRoles.has(entry.role) : entry.mode === mode,
+      )
+      // The filtered array is ours. The phone's JS engine lacks toSorted.
+      .sort((a, b) => rank(a) - rank(b))
+  );
 }
 
 export function resolveEffectiveTokens(

@@ -234,7 +234,7 @@ export default function App() {
   if (mockScenario !== undefined)
     return (
       <SafeAreaProvider>
-        <AppearanceProvider>
+        <AppearanceProvider store={demoAppearance}>
           <MobileSessionProvider mockScenario={mockScenario}>
             <AppShell mockScenario={mockScenario} onDeepLinkConsumed={() => undefined} />
           </MobileSessionProvider>

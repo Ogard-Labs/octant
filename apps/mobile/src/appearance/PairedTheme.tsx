@@ -24,7 +24,7 @@ export function PairedTheme(props: { readonly children: ReactNode }) {
   const { scheme } = useTheme();
   const { hosts, hostsLoaded, hostsError, transports, health } = useMobileSession();
   const source = preferences.themeSource;
-  const host = hosts.find((entry) => pairing(entry) === source);
+  const host = source === undefined ? undefined : hosts.find((entry) => pairing(entry) === source);
   useEffect(() => {
     if (source && !host && hostsLoaded && !hostsError) {
       void setThemeSource(undefined).catch(() => undefined);
@@ -55,7 +55,7 @@ export function PairedTheme(props: { readonly children: ReactNode }) {
         : "Default palette"
     : transport && !error && value === undefined
       ? "Connecting…"
-      : "Unavailable · using phone colors";
+      : "Using phone colours";
 
   return (
     <Source.Provider value={{ hosts, status }}>
@@ -86,15 +86,15 @@ export function ThemeSourceSection() {
     : phone;
   return (
     <ListSection
-      title="Colors"
+      title="Colours"
       footer={
         failed
-          ? "Couldn’t save the color source. Try again."
+          ? "Couldn’t save the colour source. Try again."
           : "Follow a computer’s palette and accent. Light and dark mode, materials and wallpaper stay on this phone."
       }
     >
       <ListRow
-        label="Follow colors from"
+        label="Follow colours from"
         detail={source ? status : undefined}
         value={selected}
         accessory="chevron"
