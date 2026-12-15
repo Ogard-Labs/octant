@@ -114,10 +114,17 @@ The thread is conversation-first, following docs/design/thread-view.md:
 - A reply is bare prose with no card; only a person's message is boxed, in the
   control fill with no accent. Markdown headings in a reply are labels (18 and
   16, weight 600), not page titles.
-- `ReasoningPart` is a 32pt row; `ToolActivity` draws a run of tool calls as
-  28pt rows on one rail, folding a settled run behind "N tool calls". Open
-  detail hangs off a hairline under the row. `MessageBlocks` and
-  `AttemptStatus` render the rest of the structured conversation state.
+- Row density changes the gaps between messages and their supporting details.
+  Keep body type at 16/23 before system scaling. Thinking and tool summaries
+  share a wrapping line. Passive rows start at 24pt. Tappable rows and
+  wrapping message actions keep the platform touch targets above.
+- In a focused, empty follow-up field, show the current prediction in muted
+  ink behind the caret. Keep it out of the value until accepted. Leave room
+  for cycling and dismissal without moving focus out of the text input.
+- A newly visible request rises 4pt and fades in over 200ms. Steps within
+  one question set stay still. A swipe grows the outer action as the finger
+  approaches a full swipe. Reduce Motion removes both effects. The keyboard
+  still tracks system frames, including interactive dismissal.
 - `ThemeProvider` supplies the Octant light and dark tokens and follows the
   person's scheme.
 
@@ -154,7 +161,9 @@ src/ui/
 Settings:
 
 - **Theme:** System (default) / Light / Dark
-- **Accent:** Colour (default) / Mono
+- **Colours** can follow one pairing. Use its built-in or custom preset and
+  accent for the phone's scheme. Keep the phone's own colours as the fallback.
+- **Accent:** Colour (default) / Mono when using this phone's colours
 - **Background:** Plain, the workspace (default), or a picture: Soft glow,
   Graphite, Sunset, Atmosphere, or the person's photo, printed as it is,
   pixelated, dithered, or in ASCII

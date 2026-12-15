@@ -619,12 +619,16 @@ draws Low for every thread. The phone has no quiet view yet, so it draws
 Answers only and Failures only as Low; a paired browser draws them as a
 window does. On the phone the
 reasoning panel opens at High and shows its first line at Medium. A run of
-consecutive tool calls draws as one rail of 28pt rows, each with a round
+consecutive tool calls draws as one rail, each call with a round
 status mark (a finished call shows its check alone; Running and Failed keep
 their words); a settled run folds behind "N tool calls" at Low (naming any
 failed calls) and starts open at Medium and High, a finished call's detail
 opens at High, and an open run past five rows shows its latest five behind
-"+N earlier". A change of level remounts them.
+"+N earlier". A change of level remounts them. Running calls stay visible
+and a run the reader opened stays open through updates. Short Thinking and
+tool summaries share a line and wrap. Passive entries start at 24pt. An action
+keeps at least 44pt on iOS or 48dp on Android. The phone's row density changes
+message and detail spacing while keeping body type and touch targets intact.
 
 ## Streaming and earlier messages
 
@@ -1161,7 +1165,15 @@ the full list.
 
 ## Suggested follow-ups
 
-When the empty composer has several predicted messages, it shows the current
+On a directly paired phone, focus the empty follow-up field in an idle
+Chat, Work or Code thread to see a prediction from its latest reply. The
+preview is separate from the draft. Tap **Space to use** or enter a single
+space to insert it and keep editing. The position button cycles through up
+to three choices. Close hides the set for this reply in this composer.
+Typing normally takes precedence. An accepted prediction carries no claim
+that the person typed it. Only an explicit send submits it.
+
+On desktop and web, when the empty composer has several predicted messages, it shows the current
 position and up to three choices in rank order, one at a time. Alt or Option
 with Down or Up cycles forward or backward. Tab or Right Arrow copies only the
 chosen text. Escape hides the set for this reply in this pane. These shortcuts

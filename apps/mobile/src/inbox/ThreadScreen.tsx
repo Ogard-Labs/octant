@@ -22,6 +22,7 @@ import {
   MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
+  readMobileNextMessages,
   readMobileThreadExternalContent,
   revokeMobileTerminalBrowserGrant,
   setMobileThreadRest,
@@ -189,7 +190,7 @@ import {
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 import { pollWhileActive } from "../runtime/pollWhileActive";
-import { nativeAppActivity } from "../runtime/usePolledResource";
+import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResource";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
@@ -789,7 +790,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     enabled:
       !offlineDemo && transport !== undefined && selected !== undefined && selected.mode !== "chat",
   });
-  const inlineCanvasRefreshKey =
+  const conversationRefreshKey =
     selected?.mode === "chat"
       ? `chat:${String(chat.view?.lastSequence ?? 0)}`
       : selected?.mode === "work"
@@ -1680,6 +1681,46 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // or Command-Return there would send this one's draft.
     props.stageBar?.onCloseBeside === undefined,
   );
+  const [composerFocused, setComposerFocused] = useState(false);
+  const canSuggest =
+    composerFocused &&
+    props.onScreen !== false &&
+    prompt === "" &&
+    pendingAttachments.length === 0 &&
+    composerEditable &&
+    !unreached &&
+    hostHealth === "ready" &&
+    !busy &&
+    !turnControl.pending &&
+    !turnLive &&
+    !answering &&
+    saved.shown === undefined &&
+    !toolsChangedNow &&
+    !outputLimitHit &&
+    !resumeOffer &&
+    checkedRow !== undefined &&
+    !checkedRow.live &&
+    !checkedRow.waitingAsk &&
+    !(mode === "code" && code.conversation?.hasLater);
+  // Retire an outstanding read on any change of pairing, page or journal position.
+  const sequence = checkedRow?.lastSequence;
+  const predictionScope = JSON.stringify([
+    draftKey,
+    selectedHost?.keyId,
+    conversationRefreshKey,
+    sequence,
+  ]);
+  const readPrediction = useCallback(async () => {
+    if (!transport || !mode || !threadId) return undefined;
+    const prediction = await readMobileNextMessages(transport, mode, threadId);
+    return { scope: predictionScope, prediction };
+  }, [transport, mode, threadId, predictionScope]);
+  const predicted = usePolledResource(readPrediction, {
+    enabled: canSuggest,
+    intervalMs: 15_000,
+  }).value;
+  const prediction =
+    canSuggest && predicted?.scope === predictionScope ? predicted.prediction : undefined;
   // The floating title and Next share one layer. Reserve their expanded
   // height inside the list so folding them never moves the turn being read.
   const [typing, setTyping] = useState(false);
@@ -2367,7 +2408,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                             : String(chat.view.thread.projectId)
                           : (routinesProjectId ?? null)
                       }
-                      refreshKey={inlineCanvasRefreshKey}
+                      refreshKey={conversationRefreshKey}
                       threadId={selected.threadId}
                       transport={transport}
                     />
@@ -3045,6 +3086,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   focusRequest={composerFocusRequest}
                   agents={agents}
                   queueSummary={queueSummary}
+                  onFocusChange={setComposerFocused}
+                  prediction={prediction}
                   onKeyboardChange={setTyping}
                   footerHint={unreached ? undefined : composerAccess.reason}
                   modelDriverKind={
@@ -3108,6 +3151,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 focusRequest={composerFocusRequest}
                 agents={agents}
                 queueSummary={queueSummary}
+                onFocusChange={setComposerFocused}
+                prediction={prediction}
                 onKeyboardChange={setTyping}
                 footerHint={unreached ? undefined : composerAccess.reason}
                 threadModel={currentModel}

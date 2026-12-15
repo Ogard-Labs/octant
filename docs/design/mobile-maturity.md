@@ -72,10 +72,29 @@ These rules hold for every phase and are not reopened by any slice:
   Status and Activity share theirs. The title and state stay visible. A
   disclosure on the row expands the visible details. The device remembers
   Compact, Comfortable (default) or Spacious spacing independently of the
-  shared detail choices. Swipe right for eligible actions (Pin or Unpin on
+  shared detail choices. Density also sets the gaps in the transcript.
+  Swipe right for eligible actions (Pin or Unpin on
   Code, Snooze or Wake), left for Settle or Un-settle. A full swipe past the
   open buttons invokes the outermost action on that side. Snooze opens the
   preset picker and Settle retains Undo. The row menu also offers the actions.
+- **Motion.** The outer action grows toward a full swipe. A newly visible
+  request fades and rises into place. Changing steps within a question set
+  keeps it still. Reduce Motion suppresses both effects. The composer follows
+  the system keyboard without pulling a reader away from earlier messages.
+- **Colours.** Appearance can follow one directly paired computer's desktop
+  palette. Remember only the pairing choice. Read `GET /api/theme/bootstrap`
+  while connected, on return and every 30 seconds in the foreground. Resolve
+  the built-in or custom preset and semantic colours for the phone's active
+  scheme through the shared theme library. Contributed presets unavailable
+  on the phone use the default palette. Keep mode, text size, wallpaper and
+  materials local. Fall back to phone colours when disconnected or refused.
+  A replacement pairing requires a fresh choice.
+- **Next messages.** A focused, empty follow-up field reads
+  [the current reply's predictions](thread-view.md#suggested-follow-ups)
+  while the thread is current, idle and editable. Keep previews out of
+  saved drafts, offline pages and the outbox. An accepted choice becomes
+  editable draft text. A running turn, active request, attachment, stale
+  connection or missing prediction leaves the ordinary field alone.
 - **Sharing views.** Owner-paired mobile devices read that computer's
   `mobileThreadViews` through the existing versioned `/api/shell/settings`
   route. It stores stable view IDs, filter names, raw Project IDs, modes and

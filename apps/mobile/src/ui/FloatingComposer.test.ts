@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -152,5 +153,63 @@ it("keeps the last command reachable above the keyboard and inserts it without s
     list?.querySelector<HTMLElement>('[data-testid="mobile-slash-action7"]')?.click(),
   );
   expect(onChangeText).toHaveBeenCalledWith("/action7 ");
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+const predicted = {
+  turnId: "first",
+  messages: ["Check dark mode on the review screen.", "Try the largest text size."],
+};
+
+function enterText(field: HTMLTextAreaElement, text: string) {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, text);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+it("previews one reply at a time and takes Space as an editable suggestion without sending", async () => {
+  const onChangeText = vi.fn();
+  const onSubmit = vi.fn();
+  await draw({ prediction: predicted, onChangeText, onSubmit });
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing message field");
+  await act(async () => field.focus());
+  expect(field.value).toBe("");
+  expect(host.textContent).toContain(predicted.messages[0]);
+  await act(async () =>
+    host.querySelector<HTMLElement>('[data-testid="mobile-next-message-cycle"]')?.click(),
+  );
+  expect(host.textContent).toContain(predicted.messages[1]);
+  await act(async () => enterText(field, " "));
+  expect(onChangeText).toHaveBeenCalledWith(predicted.messages[1]);
+  expect(typedClaimFor("test", predicted.messages[1] ?? "").typedByPerson).not.toBe(true);
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(field);
+});
+
+it("leaves ordinary typing and existing drafts alone, hides dismissed choices and accepts a new one by tap", async () => {
+  const onChangeText = vi.fn();
+  const onSubmit = vi.fn();
+  const props = { prediction: predicted, onChangeText, onSubmit };
+  await draw(props);
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing message field");
+  await act(async () => field.focus());
+  await act(async () => enterText(field, "Hi"));
+  expect(onChangeText).toHaveBeenCalledWith("Hi");
+  await draw({ ...props, value: "Hi" });
+  expect(all("mobile-next-message-use")).toHaveLength(0);
+  await draw({ ...props, busy: true, queues: true });
+  expect(all("mobile-next-message-use")).toHaveLength(0);
+  await draw(props);
+  await act(async () =>
+    host.querySelector<HTMLElement>('[data-testid="mobile-next-message-dismiss"]')?.click(),
+  );
+  await act(async () => enterText(field, " "));
+  expect(onChangeText).toHaveBeenLastCalledWith(" ");
+  await draw({ ...props, prediction: { ...predicted, turnId: "new" } });
+  await act(async () =>
+    host.querySelector<HTMLElement>('[data-testid="mobile-next-message-use"]')?.click(),
+  );
+  expect(onChangeText).toHaveBeenLastCalledWith(predicted.messages[0]);
   expect(onSubmit).not.toHaveBeenCalled();
 });

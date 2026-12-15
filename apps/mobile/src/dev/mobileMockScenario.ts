@@ -1456,6 +1456,28 @@ function createMockTransport(input: {
       // without its "?" reaches no route; the sample computer refuses it too.
       if (request.query !== undefined && request.query !== "" && !request.query.startsWith("?"))
         return new Response(null, { status: 404 });
+      if (request.method === "GET" && request.path === "/api/thread-next-messages") {
+        const query = new URLSearchParams(request.query);
+        const mode = query.get("mode");
+        const threadId = query.get("threadId");
+        const beta =
+          mode === "chat" &&
+          threadId === CHAT_THREAD_ID &&
+          chatViews.get(threadId)?.turns.length === 1;
+        return mockJsonResponse({
+          mode,
+          threadId,
+          prediction: beta
+            ? {
+                turnId: "8b000000-0000-4000-8000-000000000001",
+                messages: [
+                  "Fix the dark mode colours and check the thread list at the largest text size.",
+                  "Show me the review screen before we change it.",
+                ],
+              }
+            : null,
+        });
+      }
       const pullRequestAnswer = pullRequests(request);
       if (pullRequestAnswer !== undefined) return pullRequestAnswer;
       if (request.method === "GET" && request.path === "/api/agent-runs/parent-summary") {

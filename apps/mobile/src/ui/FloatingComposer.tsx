@@ -1,5 +1,6 @@
 import {
   composerValueShown,
+  composerTextReplaced,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
 import type { MobileMentionFileScope, MobileRemoteTransport } from "@octant/client-runtime";
@@ -44,8 +45,12 @@ export interface FloatingComposerProps {
   readonly value?: string;
   /** The draft this composer holds, which says whose typing a send may claim. */
   readonly typedScope: string;
+  readonly prediction?:
+    | { readonly turnId: string; readonly messages: ReadonlyArray<string> }
+    | undefined;
   readonly onChangeText?: (value: string) => void;
   readonly onSubmit?: () => void;
+  readonly onFocusChange?: (focused: boolean) => void;
   readonly onKeyboardChange?: (open: boolean) => void;
   /** When set with busy, show Stop instead of Send (interrupt in-flight turn). */
   readonly onStop?: () => void;
@@ -269,7 +274,32 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const identityWidth = thread === undefined ? 0 : threadMark ? 30 : 80;
   const remaining = lineWidth - buttonCount * 36 - chipWidth - identityWidth;
   const recording = showVoice && props.voice?.state !== "idle";
+  const [choice, setChoice] = useState<{ readonly key: string; readonly index: number | null }>();
+  const predictions = props.prediction;
+  const key = JSON.stringify([props.typedScope, predictions?.turnId]);
+  const index = choice?.key === key ? choice.index : 0;
+  const count = predictions?.messages.length ?? 0;
+  const suggestion =
+    focused &&
+    editable &&
+    props.value === "" &&
+    props.onChangeText &&
+    !props.sending &&
+    !props.busy &&
+    !recording &&
+    index !== null
+      ? predictions?.messages[index]
+      : undefined;
+  const hideSuggestion = () => setChoice({ key, index: null });
+  const acceptSuggestion = () => {
+    if (!suggestion) return;
+    hideSuggestion();
+    composerTextReplaced(props.typedScope, suggestion);
+    props.onChangeText?.(suggestion);
+    inputRef.current?.focus();
+  };
   const tall =
+    suggestion !== undefined ||
     (drafted !== "" && (wrapped || drafted.includes("\n"))) ||
     remaining < 90 * Math.max(1, fontScale) ||
     recording;
@@ -289,6 +319,11 @@ export function FloatingComposer(props: FloatingComposerProps) {
       readonly ctrlKey?: boolean;
       readonly altKey?: boolean;
     };
+    if (suggestion && native.key === "Escape") {
+      event.preventDefault();
+      hideSuggestion();
+      return;
+    }
     const action = classifyComposerKeyPress({
       key: native.key,
       shiftKey: native.shiftKey,
@@ -506,27 +541,57 @@ export function FloatingComposer(props: FloatingComposerProps) {
               returnToSend={canSend}
               style={{ flex: 1 }}
             >
+              {suggestion ? (
+                <Text
+                  accessible={false}
+                  pointerEvents="none"
+                  numberOfLines={Math.max(1, Math.min(lines, 3))}
+                  style={{
+                    ...typography.body,
+                    lineHeight: INPUT_LINE_HEIGHT,
+                    color: colors.textTertiary,
+                    marginVertical: 6,
+                    paddingHorizontal: 6,
+                  }}
+                >
+                  {suggestion}
+                </Text>
+              ) : null}
               <TextInput
+                key="draft"
                 accessibilityLabel={props.placeholder}
                 autoFocus={props.autoFocus === true}
                 ref={inputRef}
                 editable={editable}
                 multiline
                 onChangeText={(value) => {
+                  if (suggestion && value === " ") {
+                    acceptSuggestion();
+                    return;
+                  }
                   noteTypedComposerText(props.typedScope, value);
                   props.onChangeText?.(value);
                 }}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
+                onFocus={() => {
+                  setFocused(true);
+                  props.onFocusChange?.(true);
+                }}
+                onBlur={() => {
+                  setFocused(false);
+                  props.onFocusChange?.(false);
+                }}
                 onKeyPress={handleKeyPress}
                 onContentSizeChange={(event) => {
                   if (drafted !== "" && event.nativeEvent.contentSize.height > lineBox * 1.5)
                     setWrapped(true);
                 }}
                 onSelectionChange={(event) => setSelectionEnd(event.nativeEvent.selection.end)}
-                placeholder={props.placeholder}
+                placeholder={suggestion ? "" : props.placeholder}
                 placeholderTextColor={colors.textTertiary}
-                style={styles.input}
+                {...(Platform.OS === "android"
+                  ? { cursorColor: colors.accent }
+                  : { selectionColor: colors.accent })}
+                style={[styles.input, suggestion ? StyleSheet.absoluteFill : null]}
                 testID="mobile-composer-input"
                 value={props.value}
               />
@@ -538,6 +603,68 @@ export function FloatingComposer(props: FloatingComposerProps) {
           {tall ? null : modelChip}
           {tall ? null : sendButtons}
         </View>
+        {suggestion ? (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 6,
+              minHeight: Platform.OS === "android" ? 48 : 44,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Use suggestion: ${suggestion}`}
+              accessibilityHint="Adds the text to your draft."
+              onPress={acceptSuggestion}
+              testID="mobile-next-message-use"
+              style={{ flexShrink: 1, justifyContent: "center", alignSelf: "stretch" }}
+            >
+              <Text
+                maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
+                style={{
+                  ...typography.caption,
+                  fontWeight: "500",
+                  color: colors.textSecondary,
+                  backgroundColor: colors.control,
+                  borderRadius: radii.pill,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  overflow: "hidden",
+                }}
+              >
+                Space to use
+              </Text>
+            </Pressable>
+            <View style={styles.spring} />
+            {count > 1 && index !== null ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Next suggestion, ${index + 1} of ${count}`}
+                onPress={() => setChoice({ key, index: (index + 1) % count })}
+                testID="mobile-next-message-cycle"
+                style={{ ...styles.line, alignSelf: "stretch", paddingHorizontal: 8 }}
+              >
+                <Text
+                  maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
+                  style={{ ...typography.caption, color: colors.textSecondary }}
+                >
+                  {index + 1} of {count}
+                </Text>
+                <Icon color={colors.textSecondary} name="chevron-forward" size={14} />
+              </Pressable>
+            ) : null}
+            <IconButton
+              accessibilityLabel="Dismiss suggestions"
+              name="close"
+              variant="ghost"
+              size={32}
+              iconSize={17}
+              onPress={hideSuggestion}
+              testID="mobile-next-message-dismiss"
+            />
+          </View>
+        ) : null}
         {tall ? (
           <View style={styles.controls}>
             {attachButton}

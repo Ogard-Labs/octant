@@ -81,6 +81,14 @@
     and No-project scratch threads), while host administration (packages,
     providers and keys, replica rings, Shield routing, listener controls) lives
     on desktop and paired browser (maintainer decision, 2026-12-11).
+  - **Next-message previews.** A directly paired device can read
+    `GET /api/thread-next-messages?mode=…&threadId=…` under
+    `project.overview.read`. Check the transcript's Open authority and
+    require a matching mode, thread and Project. Return only the current
+    prediction's turn identifier and one to three ranked messages, or
+    no prediction when spent, dismissed or disabled for the mode. The
+    response is non-cacheable. This grants no access to the suggestion
+    set, its actions or lineage, and invokes no provider.
   - **Continue on desktop.** A directly paired Full device acting as this host’s
     person can offer a location to [one desktop window](workspace.md#navigation-and-projects)
     on this computer. Only `POST /api/threads/continue-on-desktop` is forwarded.
