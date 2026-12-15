@@ -1,6 +1,6 @@
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { SentPrompt } from "../composer/sentPrompts";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import {
   ComposerAtTypeahead,
   composerProviderMentions,
@@ -342,7 +342,8 @@ export function ChatComposer(props: ChatComposerProps) {
     props.sendDisabledReason ??
     (trimmedDraft.length === 0 ? "Enter a message before sending." : undefined);
   const [sendPending, setSendPending] = useState(false);
-  const compacting = useComposerCompacting();
+  // A compaction the person asked for holds Send; one a rule started queues it.
+  const sendHeld = useComposerCompactionSend() === "holds";
   const [attachmentNotice, setAttachmentNotice] = useState<string>();
   const [sendError, setSendError] = useState<string | undefined>(undefined);
   const sendDisabledReason = extensionResolving
@@ -427,7 +428,7 @@ export function ChatComposer(props: ChatComposerProps) {
   }
 
   function send(opposite = false, goNext = false) {
-    if (sendDisabledReason !== undefined || compacting) return;
+    if (sendDisabledReason !== undefined || sendHeld) return;
     markInteraction("renderer", "send-requested");
     setSendPending(true);
     setSendError(undefined);

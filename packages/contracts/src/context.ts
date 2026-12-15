@@ -541,6 +541,15 @@ export const THREAD_TITLE_REQUEST_SHAPE = "thread-title";
 export const THREAD_TITLE_USAGE_AGGREGATE_TYPE = "thread-title-usage";
 
 /**
+ * A compaction summary a runtime's driver prepared ahead of time on a second
+ * process (Pi's Background compaction). It is the thread's spend but has no
+ * context plan, so it is recorded under the thread like a thread title, where
+ * the thread's and its Project's spend ceilings count it.
+ */
+export const BACKGROUND_SUMMARY_REQUEST_SHAPE = "background-summary";
+export const BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE = "background-summary-usage";
+
+/**
  * One second-model pull request review turn. Like a Shield review or second
  * opinion it has no context plan, and it is recorded under the reviewed Code
  * thread so the thread's and its Project's spend ceilings count it.
@@ -595,6 +604,7 @@ export const UsageReconciliation = Schema.Struct({
       reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
       reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
+      reconciliation.requestShape === BACKGROUND_SUMMARY_REQUEST_SHAPE ||
       reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE ||
       // A video job has no context plan and counts no images.
@@ -808,8 +818,22 @@ export const AutoCompactLimitPercent = Schema.Int.check(
 export type AutoCompactLimitPercent = typeof AutoCompactLimitPercent.Type;
 
 /**
- * Why Octant compacted a thread on its own, by a rule the person set. Absent
- * on a compaction the person asked for and on one a runtime made by itself.
+ * What happens to a Claude Code thread once its prompt cache has probably
+ * expired. `when-you-return` offers to compact it before the person's next
+ * message; `before-cache-expiry` compacts it just before the estimated
+ * deadline, whether or not the person comes back; `never` does neither.
+ */
+export const ClaudeQuietCompaction = Schema.Literals([
+  "when-you-return",
+  "before-cache-expiry",
+  "never",
+]);
+export type ClaudeQuietCompaction = typeof ClaudeQuietCompaction.Type;
+
+/**
+ * Why Octant compacted a thread on its own, by a rule the person set, or why
+ * the person compacted it when Octant offered (`returned`). Absent on a
+ * compaction the person asked for and on one a runtime made by itself.
  */
 export const ContextCompactionCause = Schema.Union([
   Schema.Struct({
@@ -838,6 +862,16 @@ export const ContextCompactionCause = Schema.Union([
     usedPercent: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
     thresholdPercent: AutoCompactLimitPercent,
   }),
+  Schema.Struct({
+    /**
+     * The person came back to a Claude Code thread whose prompt cache had
+     * probably expired and chose to compact it before their message. Their
+     * choice stands in for the confirm; the compaction is still theirs.
+     */
+    kind: Schema.Literal("returned"),
+    /** Whole minutes since the estimated cache deadline, when they chose. */
+    cacheExpiredMinutes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
 ]);
 export type ContextCompactionCause = typeof ContextCompactionCause.Type;
 
@@ -847,6 +881,13 @@ export const ContextCompactionReceipt = Schema.Struct({
   executor: ContextCompactionExecutor,
   trigger: Schema.Literals(["requested", "automatic"]),
   cause: Schema.optional(ContextCompactionCause),
+  /**
+   * The summary was written in the background after an earlier turn and
+   * committed when the next request was built, so nothing waited for it.
+   * Absent on every other compaction, and on receipts journaled before it
+   * existed.
+   */
+  background: Schema.optional(Schema.Literal(true)),
   tokensBefore: KnownTokenMeasurement,
   tokensAfter: ContextCompactionTokensAfter,
   tokensFreed: ContextCompactionTokensFreed,
@@ -868,6 +909,12 @@ export const ContextCompactionReceipt = Schema.Struct({
     }),
   ),
   usage: ContextCompactionUsage,
+  /**
+   * When the host asked for it, so a reader can say how long it held the
+   * thread. Filled from the request event when the journal is read; absent for
+   * a runtime's own compaction, which the host never asked for.
+   */
+  requestedAt: Schema.optional(UtcTimestamp),
   completedAt: UtcTimestamp,
 }).check(
   Schema.makeFilter((receipt) => {
@@ -939,6 +986,7 @@ export const ContextCompactionSettledRecord = Schema.Union([
     cause: Schema.optional(ContextCompactionCause),
     reason: ContextCompactionFailureReason,
     sessionMayHaveChanged: Schema.Boolean,
+    requestedAt: Schema.optional(UtcTimestamp),
     failedAt: UtcTimestamp,
   }),
 ]);

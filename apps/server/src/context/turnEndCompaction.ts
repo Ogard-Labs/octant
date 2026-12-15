@@ -34,15 +34,24 @@ export interface TurnEndRules {
 }
 
 export interface TurnEndCompactionOptions {
-  readonly compactions: Pick<SessionCompactionService, "start" | "windowFill">;
+  readonly compactions: Pick<SessionCompactionService, "start" | "windowFill"> &
+    Partial<Pick<SessionCompactionService, "prepare">>;
+  /**
+   * Whether the person turned background compaction on, read on every turn's
+   * end. Absent reads as off.
+   */
+  readonly background?: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly latestCompaction: (subject: ContextSubjectRef) => ContextCompactionRecord | undefined;
   /** Whether the thread already has a compaction under this id. */
   readonly compactionExists: (
     subject: ContextSubjectRef,
     compactionId: ContextCompactionId,
   ) => boolean;
-  /** Read on every turn's end, so a change in Settings applies to the next one. */
-  readonly rules: () => TurnEndRules;
+  /**
+   * Read on every turn's end for the thread's account, so a change in
+   * Settings applies to the next one.
+   */
+  readonly rules: (providerInstanceId: ProviderInstanceId) => TurnEndRules;
   readonly nextRun?: (subject: ContextSubjectRef) => number | undefined;
   /** The account windows the instance last reported; a stored reading, no request. */
   readonly accountWindows: (
@@ -107,15 +116,35 @@ export class TurnEndCompactions {
   }): "started" | "skipped" | "turn-running" {
     const fill = this.#options.compactions.windowFill(input.subject);
     if (fill === undefined) return "skipped";
-    const rules = this.#options.rules();
+    const rules = this.#options.rules(fill.providerInstanceId);
     const decided = this.#decide(input, fill, rules);
     if (decided === undefined) return "skipped";
+    const command = {
+      kind: "compact-session",
+      subject: input.subject,
+      compactionId: automaticCompactionId(input.subject, decided.key, 1),
+    } as const;
+    if (
+      decided.cause.kind === "window-fill" &&
+      fill.keeper === "octant" &&
+      this.#options.background?.(fill.providerInstanceId) === true
+    ) {
+      // Octant Harness prepares a Code thread's summary inside its own
+      // session, at a step boundary, and swaps it in at a later one.
+      if (String(input.subject.aggregateType) === "code-thread") return "skipped";
+      const prepared = this.#options.compactions.prepare?.(command, decided.cause);
+      if (prepared?.kind === "preparing" || prepared?.kind === "already-prepared") {
+        return "started";
+      }
+      if (prepared?.kind === "compaction-refused" && prepared.reason === "turn-running") {
+        return "turn-running";
+      }
+      // Refused (the spend ceiling among others), kept by a runtime, or one
+      // already went unused since the latest compaction: nothing was
+      // prepared, and today's compaction is asked instead.
+    }
     const result = this.#options.compactions.start(
-      {
-        kind: "compact-session",
-        subject: input.subject,
-        compactionId: automaticCompactionId(input.subject, decided.key, 1),
-      },
+      command,
       "host-policy",
       input.windowId,
       decided.cause,

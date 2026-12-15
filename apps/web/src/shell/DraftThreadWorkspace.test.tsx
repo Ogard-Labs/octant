@@ -1799,7 +1799,8 @@ describe("DraftThreadWorkspace", () => {
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep this draft");
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
     await user.click(screen.getByRole("option", { name: "New Project from GitHub repository…" }));
-    await user.click(await screen.findByText("octant/atlas-docs"));
+    // The catalogue loads lazily, which passed the 1 s default in a full run.
+    await user.click(await screen.findByText("octant/atlas-docs", {}, { timeout: 5_000 }));
     await user.click(await screen.findByRole("button", { name: "Clone repository" }));
 
     await waitFor(() =>

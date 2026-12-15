@@ -83,6 +83,8 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
   return { props, ...render(<SettingsView {...props} />) };
 }
 
+const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
+
 function navigateTo(label: string) {
   fireEvent.click(screen.getByRole("button", { name: label }));
 }
@@ -320,9 +322,157 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenLastCalledWith({ threadSettleRules: {} });
   });
 
+  it("holds every compaction rule on the Compaction page, and none on General or Providers & Models", () => {
+    const { unmount } = renderSettings(COMPACTION_PAGE);
+    const page = screen.getByRole("region", { name: "Compaction" });
+    for (const name of [
+      "Compact Octant threads",
+      "Compact runtime threads",
+      "Compact quiet threads",
+      "Claude threads after the cache expires",
+      "Compact near a usage limit",
+    ]) {
+      expect(within(page).getByRole("combobox", { name })).toBeVisible();
+    }
+    for (const name of ["Claude threads between scheduled runs", "Background compaction"]) {
+      expect(within(page).getByRole("switch", { name })).toBeVisible();
+    }
+    expect(
+      within(page)
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "When the window fills",
+      "When a thread goes quiet",
+      "Near a usage limit",
+      "Background compaction",
+    ]);
+    unmount();
+    renderSettings();
+    expect(screen.queryByRole("combobox", { name: "Compact quiet threads" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Background compaction" })).toBeNull();
+  });
+
+  it("saves an account's own choice, shows it on the account, and goes back to the default", async () => {
+    const user = userEvent.setup();
+    const claude = {
+      id: "71000000-0000-4000-8000-000000000001",
+      driverKind: "claude",
+      displayName: "Claude work",
+      enabled: true,
+    };
+    const codex = {
+      id: "71000000-0000-4000-8000-000000000002",
+      driverKind: "codex",
+      displayName: "Codex",
+      enabled: true,
+    };
+    const image = {
+      id: "71000000-0000-4000-8000-000000000003",
+      driverKind: "openai-image",
+      displayName: "Images",
+      enabled: true,
+    };
+    const providerController = {
+      ...providerControllerFixture(),
+      instances: [claude, codex, image],
+      observedByInstance: new Map([
+        [codex.id, { capabilities: { backgroundCompaction: "supported" } }],
+      ]),
+    } as never;
+    const settings = {
+      ...defaultShellSettings(),
+      accountCompaction: { [codex.id]: { autoCompactIdleMinutes: 60 } },
+    } as never;
+    const { props } = renderSettings({ ...COMPACTION_PAGE, providerController, settings });
+
+    const accounts = screen.getByRole("region", { name: "Each account" });
+    // An account that cannot compact (an image profile) is not offered.
+    expect(within(accounts).queryByText("Images")).toBeNull();
+    expect(within(accounts).getByRole("group", { name: "Codex setting" })).toHaveTextContent(
+      "1 own choice",
+    );
+    const claudeRow = within(accounts).getByRole("group", { name: "Claude work setting" });
+    expect(claudeRow).toHaveTextContent("Uses the defaults");
+
+    await user.click(within(claudeRow).getByRole("button", { name: "Claude work" }));
+    // Only the rules that apply to Claude Code: no Octant-kept share, no
+    // background switch its runtime does not take.
+    expect(
+      within(claudeRow)
+        .getAllByRole("combobox")
+        .map((select) => select.getAttribute("aria-label")),
+    ).toEqual([
+      "When the window fills for Claude work",
+      "When a thread goes quiet for Claude work",
+      "After the cache expires for Claude work",
+      "Between scheduled runs for Claude work",
+      "Near a usage limit for Claude work",
+    ]);
+    const quiet = within(claudeRow).getByRole("combobox", {
+      name: "When a thread goes quiet for Claude work",
+    });
+    expect(quiet).toHaveTextContent("Use default (Never)");
+    await user.click(quiet);
+    await user.click(await screen.findByRole("option", { name: "After 15 minutes" }));
+    expect(props.onSettingsChange).toHaveBeenLastCalledWith({
+      accountCompaction: {
+        [codex.id]: { autoCompactIdleMinutes: 60 },
+        [claude.id]: { autoCompactIdleMinutes: 15 },
+      },
+    });
+
+    const codexRow = within(accounts).getByRole("group", { name: "Codex setting" });
+    await user.click(within(codexRow).getByRole("button", { name: "Codex" }));
+    const codexQuiet = within(codexRow).getByRole("combobox", {
+      name: "When a thread goes quiet for Codex",
+    });
+    expect(codexQuiet).toHaveTextContent("After 1 hour");
+    expect(
+      within(codexRow).getByRole("combobox", { name: "Background compaction for Codex" }),
+    ).toHaveTextContent("Use default (Off)");
+    await user.click(codexQuiet);
+    await user.click(await screen.findByRole("option", { name: "Use default (Never)" }));
+    expect(props.onSettingsChange).toHaveBeenLastCalledWith({ accountCompaction: {} });
+  });
+
+  it("offers Background compaction to an account whose conversation Octant keeps", async () => {
+    const user = userEvent.setup();
+    // A model endpoint reports no runtime background preparation: Octant
+    // prepares its threads' summaries itself.
+    const endpoint = {
+      id: "71000000-0000-4000-8000-000000000004",
+      driverKind: "openai-compatible",
+      displayName: "Endpoint",
+      enabled: true,
+    };
+    const providerController = {
+      ...providerControllerFixture(),
+      instances: [endpoint],
+      observedByInstance: new Map([
+        [endpoint.id, { capabilities: { backgroundCompaction: "unsupported" } }],
+      ]),
+    } as never;
+    renderSettings({ ...COMPACTION_PAGE, providerController });
+
+    const accounts = screen.getByRole("region", { name: "Each account" });
+    const row = within(accounts).getByRole("group", { name: "Endpoint setting" });
+    await user.click(within(row).getByRole("button", { name: "Endpoint" }));
+    expect(
+      within(row)
+        .getAllByRole("combobox")
+        .map((select) => select.getAttribute("aria-label")),
+    ).toEqual([
+      "When the window fills for Endpoint",
+      "When a thread goes quiet for Endpoint",
+      "Near a usage limit for Endpoint",
+      "Background compaction for Endpoint",
+    ]);
+  });
+
   it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
     const user = userEvent.setup();
-    const { props } = renderSettings();
+    const { props } = renderSettings(COMPACTION_PAGE);
     const octant = screen.getByRole("combobox", { name: "Compact Octant threads" });
     const runtime = screen.getByRole("combobox", { name: "Compact runtime threads" });
     expect(octant).toHaveTextContent("At 85% full");
@@ -335,9 +485,46 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactOctantWindowPercent: null });
   });
 
+  it("shows each Claude account's own compaction settings under the runtime share", async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      ...COMPACTION_PAGE,
+      extensionClient: {
+        runtimeCompactionDefaults: async () => ({
+          claude: { autoCompact: true },
+          claudeAccounts: [
+            {
+              providerInstanceId: "71000000-0000-4000-8000-000000000001",
+              name: "Personal",
+              autoCompact: false,
+              idleCompaction: false,
+            },
+            {
+              providerInstanceId: "71000000-0000-4000-8000-000000000002",
+              name: "Work",
+              autoCompact: true,
+              autoCompactWindow: 180_000,
+              modelWindows: [{ model: "claude-opus-4-6", window: 233_000 }],
+              backgroundSummary: false,
+            },
+          ],
+          codex: {},
+        }),
+      } as never,
+    });
+
+    await user.click(screen.getByLabelText("More about Compact runtime threads"));
+
+    expect(
+      await screen.findByText(
+        /Your own settings: Personal has auto-compact off, idle compaction off; Work compacts by itself at 147K, claude-opus-4-6 at 200K, background summary off; Codex at its model's own limit\./,
+      ),
+    ).toBeVisible();
+  });
+
   it("leaves quiet threads alone by default and compacts them after the time the person picks", async () => {
     const user = userEvent.setup();
-    const { props } = renderSettings();
+    const { props } = renderSettings(COMPACTION_PAGE);
     const idle = screen.getByRole("combobox", { name: "Compact quiet threads" });
     expect(idle).toHaveTextContent("Never");
     await user.click(idle);
@@ -345,14 +532,48 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactIdleMinutes: 30 });
   });
 
+  it("offers to compact a Claude thread when the person returns by default, and saves the choice they pick", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings(COMPACTION_PAGE);
+    const rule = screen.getByRole("combobox", { name: "Claude threads after the cache expires" });
+    expect(rule).toHaveTextContent("When you return");
+    await user.click(rule);
+    await user.click(await screen.findByRole("option", { name: "Before the cache expires" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({
+      claudeQuietCompaction: "before-cache-expiry",
+    });
+    await user.click(rule);
+    await user.click(await screen.findByRole("option", { name: "Never" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeQuietCompaction: "never" });
+  });
+
+  it("shows an older record's Before cache expiry switch as that choice", () => {
+    renderSettings({
+      ...COMPACTION_PAGE,
+      settings: { ...defaultShellSettings(), claudeCacheCompaction: true },
+    });
+    expect(
+      screen.getByRole("combobox", { name: "Claude threads after the cache expires" }),
+    ).toHaveTextContent("Before the cache expires");
+  });
+
   it("leaves the limit rule off by default and turns it on at the share the person picks", async () => {
     const user = userEvent.setup();
-    const { props } = renderSettings();
+    const { props } = renderSettings(COMPACTION_PAGE);
     const limit = screen.getByRole("combobox", { name: "Compact near a usage limit" });
     expect(limit).toHaveTextContent("Never");
     await user.click(limit);
     await user.click(await screen.findByRole("option", { name: "At 90% used" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactLimitPercent: 90 });
+  });
+
+  it("leaves background compaction off by default and saves it when switched on", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings(COMPACTION_PAGE);
+    const background = screen.getByRole("switch", { name: "Background compaction" });
+    expect(background).not.toBeChecked();
+    await user.click(background);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ backgroundCompaction: true });
   });
 
   it("presents one section at a time, defaulting to General", () => {
@@ -1029,7 +1250,7 @@ describe("SettingsView", () => {
     await waitFor(() => expect(discoveryController.scan).toHaveBeenCalledTimes(1));
   });
 
-  it("keeps Chrome and both cache rules off until the person picks them", async () => {
+  it("keeps Chrome off until the person picks it", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
       providerController: providerControllerFixture(),
@@ -1040,20 +1261,17 @@ describe("SettingsView", () => {
     expect(chrome).not.toBeChecked();
     await user.click(chrome);
     expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeChrome: true });
-    const picker = screen.getByRole("combobox", { name: "Compact Claude threads" });
-    expect(picker).toHaveTextContent("Off");
-    for (const [name, expiry, schedule] of [
-      ["Before cache expiry", true, false],
-      ["Between scheduled runs", false, true],
-      ["Both", true, true],
-    ] as const) {
-      await user.click(picker);
-      await user.click(await screen.findByRole("option", { name }));
-      expect(props.onSettingsChange).toHaveBeenCalledWith({
-        claudeCacheCompaction: expiry,
-        claudeScheduleCompaction: schedule,
-      });
-    }
+    // The scheduled-run rule moved to the Compaction page with every other rule.
+    expect(screen.queryByRole("combobox", { name: "Compact Claude threads" })).toBeNull();
+  });
+
+  it("keeps the scheduled-run cache rule off until the person turns it on", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings(COMPACTION_PAGE);
+    const rule = screen.getByRole("switch", { name: "Claude threads between scheduled runs" });
+    expect(rule).not.toBeChecked();
+    await user.click(rule);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeScheduleCompaction: true });
   });
 
   it("cuts a silent turn off after 30 minutes by default and saves the limit or Off the person picks", async () => {
@@ -3048,7 +3266,6 @@ describe("SettingsView", () => {
       "Updates",
       "Files",
       "Threads",
-      "Compaction",
       "Desktop notifications",
       "Phone notifications",
       "Automation notifications",

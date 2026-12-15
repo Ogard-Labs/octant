@@ -28,6 +28,7 @@ export const SETTINGS_SECTION_IDS = [
   "worktrees",
   "providers",
   "harness",
+  "compaction",
   "voice",
   "skills",
   "web-search",

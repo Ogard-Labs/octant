@@ -13,6 +13,7 @@ export const octantSettingsNavigation = {
   worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
   providers: { id: "providers", label: "Providers & Models", scope: "app" },
   harness: { id: "harness", label: "Octant Harness", scope: "app" },
+  compaction: { id: "compaction", label: "Compaction", scope: "host" },
   voice: { id: "voice", label: "Voice & images", scope: "app" },
   skills: { id: "skills", label: "Skills & Extensions", scope: "host" },
   "computer-use": { id: "computer-use", label: "Computer use", scope: "host" },

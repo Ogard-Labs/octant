@@ -228,6 +228,9 @@ export interface CodexThreadConfig {
    * config, never written to the account's `config.toml`.
    */
   readonly model_auto_compact_token_limit?: number;
+  /** Background compaction; see {@link codexBackgroundCompaction}. */
+  readonly "features.async_compaction"?: true;
+  readonly suppress_unstable_features_warning?: true;
   readonly mcp_servers?: Readonly<
     Record<string, { readonly enabled: false } | { readonly disabled_tools: ReadonlyArray<string> }>
   >;
@@ -881,6 +884,21 @@ export function codexCompactsSessions(version: string): boolean {
   return isAtLeastRelease(version, CODEX_COMPACTION_RELEASE);
 }
 
+/**
+ * The first release read for background compaction: codex-cli 0.177.4 lists
+ * `async_compaction` as an under-development feature (off by default) and
+ * accepts it, with `suppress_unstable_features_warning`, as thread config
+ * (`codex -c features.async_compaction=true features list` reads it on).
+ * Its source (`core/src/session/async_compaction.rs`, rust-v0.177.4) prepares
+ * the summary only where the backend offers remote compaction v2, so on any
+ * other backend the flag changes nothing and Codex compacts as it always does.
+ */
+const CODEX_BACKGROUND_COMPACTION_RELEASE = [0, 177, 4] as const;
+
+function codexPreparesCompaction(version: string): boolean {
+  return isAtLeastRelease(version, CODEX_BACKGROUND_COMPACTION_RELEASE);
+}
+
 /** The first release whose `thread/fork` cuts the copy at a turn (`lastTurnId`). */
 const CODEX_FORK_RELEASE = [0, 143, 0] as const;
 
@@ -912,6 +930,8 @@ const capabilities = {
   nativeChildAgents: "unsupported",
   // A thread's config takes the point; probing a version lowers it with compaction.
   compactionPoint: "supported",
+  // A thread's config takes the switch; probing a release before 0.177.4 lowers it.
+  backgroundCompaction: "supported",
   harnessAutoReview: "supported",
   reviewVerdicts: { allow: "supported", deny: "supported" },
   modelSwitch: "supported",
@@ -965,7 +985,24 @@ function codexChatCapabilities(
     // applied a thread's `config` since 0.56.0), so every version that can
     // compact can take the point.
     compactionPoint: sessionCompaction,
+    backgroundCompaction: codexPreparesCompaction(version) ? "supported" : "unavailable",
   };
+}
+
+/**
+ * Turns Codex's background compaction on for a thread whose session carries
+ * the switch on, on a release read for it. Off, nothing is sent and the
+ * feature keeps Codex's own default, which is off. Stated on start and on
+ * every resume: an idle thread Codex still holds is reloaded with the config
+ * a resume restates (`thread_processor.rs`, rust-v0.177.4).
+ */
+function codexBackgroundCompaction(
+  switchedOn: boolean | undefined,
+  version: string,
+): Pick<CodexThreadConfig, "features.async_compaction" | "suppress_unstable_features_warning"> {
+  return switchedOn === true && codexPreparesCompaction(version)
+    ? { "features.async_compaction": true, suppress_unstable_features_warning: true }
+    : {};
 }
 
 function codexCompactionLimit(
@@ -4192,6 +4229,7 @@ function makeConnection(
               ...optionSettings.config,
               ...modeConfig,
               ...codexCompactionLimit(input.compactionPoint),
+              ...codexBackgroundCompaction(input.backgroundCompaction, version),
               ...posture,
             };
             // A profile replaces Codex's built-in sandbox mode, which codex-rs
@@ -4316,6 +4354,7 @@ function makeConnection(
                     config: {
                       ...modeConfig,
                       ...codexCompactionLimit(input.compactionPoint),
+                      ...codexBackgroundCompaction(input.backgroundCompaction, version),
                       ...posture,
                     },
                     ...(posture.permissions === undefined

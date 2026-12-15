@@ -90,6 +90,7 @@ import {
   AutoCompactIdleMinutes,
   AutoCompactLimitPercent,
   AutoCompactWindowPercent,
+  ClaudeQuietCompaction,
 } from "./context";
 import {
   PreviewDisplayName,
@@ -1168,6 +1169,23 @@ export const HostCredentialName = Schema.String.check(
   Schema.makeFilter((name) => !name.toUpperCase().startsWith("OCTANT_")),
 );
 
+/**
+ * One provider account's own compaction choices. A rule left out follows the
+ * host-wide setting ("Use default"); a rule present is that account's choice,
+ * where `null` is its own "never" (or "Runtime decides"), not the default.
+ * The two Claude rules act only on a Claude Code account.
+ */
+export const AccountCompactionRules = Schema.Struct({
+  autoCompactOctantWindowPercent: Schema.optional(Schema.NullOr(AutoCompactWindowPercent)),
+  autoCompactRuntimeWindowPercent: Schema.optional(Schema.NullOr(AutoCompactWindowPercent)),
+  autoCompactIdleMinutes: Schema.optional(Schema.NullOr(AutoCompactIdleMinutes)),
+  claudeQuietCompaction: Schema.optional(ClaudeQuietCompaction),
+  autoCompactLimitPercent: Schema.optional(Schema.NullOr(AutoCompactLimitPercent)),
+  backgroundCompaction: Schema.optional(Schema.Boolean),
+  claudeScheduleCompaction: Schema.optional(Schema.Boolean),
+});
+export type AccountCompactionRules = typeof AccountCompactionRules.Type;
+
 export const ShellSettings = Schema.Struct({
   chatEnabled: Schema.Boolean,
   workEnabled: Schema.Boolean,
@@ -1393,6 +1411,20 @@ export const ShellSettings = Schema.Struct({
   claudeScheduleCompaction: Schema.optional(Schema.Boolean),
   claudeChrome: Schema.optional(Schema.Boolean),
   /**
+   * What happens to a Claude Code thread once its prompt cache has probably
+   * expired. Absent, an older record keeps its meaning: `claudeCacheCompaction`
+   * on reads as `before-cache-expiry`, and anything else as `when-you-return`
+   * (`resolveClaudeQuietCompaction`).
+   */
+  claudeQuietCompaction: Schema.optional(ClaudeQuietCompaction),
+  /**
+   * Let a runtime that can prepare a compaction's summary ahead of time do so,
+   * and prepare Octant's own summaries off the hot path, so a compaction does
+   * not hold the thread. Absent reads as off: a summary prepared for a thread
+   * that never needs it is spent for nothing.
+   */
+  backgroundCompaction: Schema.optional(Schema.Boolean),
+  /**
    * Compact a thread, and write a summary another provider can carry, once a
    * turn leaves its provider's account window (a 5-hour or weekly limit) at
    * least this used. `null`, the default, means never: the summary spends a
@@ -1401,6 +1433,12 @@ export const ShellSettings = Schema.Struct({
   autoCompactLimitPercent: Schema.NullOr(AutoCompactLimitPercent).pipe(
     Schema.withDecodingDefaultType(Effect.succeed(null)),
   ),
+  /**
+   * Each provider account's own compaction choices, by its instance id. An
+   * account with no entry, and a record from before the choice existed, uses
+   * the host-wide rules above (`resolveAccountCompactionRules`).
+   */
+  accountCompaction: Schema.optional(Schema.Record(ProviderInstanceId, AccountCompactionRules)),
   /**
    * Cut a Chat, Work or Code turn off once its provider has sent no event for
    * this many minutes. `null` means never: only the person stops such a turn.

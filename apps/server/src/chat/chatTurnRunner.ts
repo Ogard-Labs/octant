@@ -119,6 +119,10 @@ import {
   STREAMED_OUTPUT_TRUNCATION_MARKER,
 } from "../providers/turnBudget";
 import type { ResearchRouteDecision, ResearchRouter } from "./research/researchRouter";
+import {
+  backgroundSummarySpend,
+  type RecordBackgroundSummaryUsage,
+} from "../context/backgroundSummarySpend";
 
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
@@ -325,6 +329,7 @@ export interface ChatTurnRunnerOptions {
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: RecordBackgroundSummaryUsage;
   };
   /**
    * The notes connector apps left for the model in a thread, framed as
@@ -1240,9 +1245,22 @@ export class ChatTurnRunner {
         Object.keys(input.thread.modelOptionValues).length > 0
           ? { modelOptionValues: input.thread.modelOptionValues }
           : {};
+      const summarySpend = backgroundSummarySpend(
+        spendCeiling,
+        {
+          threadId: String(input.thread.id),
+          threadType: "chat-thread",
+          ...(input.thread.projectId === undefined
+            ? {}
+            : { projectId: String(input.thread.projectId) }),
+          providerInstanceId: input.attempt.providerInstanceId,
+        },
+        randomUUID,
+      );
       const nativeSetup = {
         ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
         ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
+        ...(summarySpend === undefined ? {} : { backgroundSummarySpend: summarySpend }),
       };
       const startHandle = yield* (
         input.resumeCursor !== undefined

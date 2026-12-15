@@ -5130,3 +5130,42 @@ html[data-octant-increased-contrast="true"]
 .settings-theme-editor__import-note {
   min-block-size: 2lh;
 }
+
+/* An account's own compaction choices: one line per rule that applies to its
+   runtime, the rule on the left and its choice at the trailing edge, in the
+   compact row's detail. */
+.compaction-account {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.compaction-account__rule {
+  display: flex;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+}
+
+/* The choice is as wide as its words and at least a row's control, so the
+   rule's name stays on its line beside it; in a narrow window the pair wraps. */
+.compaction-account__rule [data-slot="select-trigger"] {
+  width: auto;
+  min-width: var(--oct-settings-control);
+  max-width: 100%;
+}
+
+/* A long account name is cut on its line rather than widening the page: in a
+   390px window it pushed the list 90px past the column. */
+.compaction-accounts,
+.compaction-accounts > .setgroup,
+.compaction-accounts .crow__line {
+  min-width: 0;
+}
+
+.compaction-accounts .crow__toggle {
+  flex-shrink: 1;
+}

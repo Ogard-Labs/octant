@@ -33,6 +33,7 @@ import {
   ANY_BROWSER_ORIGIN,
   type ProjectId,
   type ProviderInstanceId,
+  type ProviderObservedState,
   type SettingsDeepLink,
   type SettingsSectionId,
   type SettingsSettingId,
@@ -119,10 +120,7 @@ import { SupportBundleControl } from "../support/SupportBundleControl";
 import { JournalGrowthTable } from "../support/JournalGrowthTable";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import {
-  runtimeCompactionDefaultsText,
-  useRuntimeCompactionDefaults,
-} from "../settings/runtimeCompactionDefaults";
+import { CompactionSettings } from "../settings/CompactionSettings";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
@@ -1356,40 +1354,6 @@ function ActiveSectionContent({
             <SettingsSection title="Claude Code">
               <div className="setgroup">
                 <SettingRow
-                  description="Summarizes long threads while recent prompts may still be cached."
-                  more="Uses a model request shortly before the estimated deadline, or after a turn when the next scheduled run falls beyond it. Octant estimates one hour for subscriptions and five minutes for other accounts."
-                  focused={focusedSetting === settingId("claude-cache-compaction")}
-                  label="Compact Claude threads"
-                  scope="host"
-                  settingId="claude-cache-compaction"
-                >
-                  <OctantSelectField
-                    aria-label="Compact Claude threads"
-                    id="claude-cache-compaction"
-                    onValueChange={(value) =>
-                      props.onSettingsChange({
-                        claudeCacheCompaction: value === "expiry" || value === "both",
-                        claudeScheduleCompaction: value === "schedule" || value === "both",
-                      })
-                    }
-                    options={[
-                      { id: "off", label: "Off" },
-                      { id: "expiry", label: "Before cache expiry" },
-                      { id: "schedule", label: "Between scheduled runs" },
-                      { id: "both", label: "Both" },
-                    ]}
-                    value={
-                      props.settings.claudeCacheCompaction
-                        ? props.settings.claudeScheduleCompaction
-                          ? "both"
-                          : "expiry"
-                        : props.settings.claudeScheduleCompaction
-                          ? "schedule"
-                          : "off"
-                    }
-                  />
-                </SettingRow>
-                <SettingRow
                   description="Lets Claude Code use your signed-in browser through its installed extension."
                   more="Applies to subscription accounts on this computer in Work and Code with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
                   focused={focusedSetting === settingId("claude-in-chrome")}
@@ -1467,6 +1431,17 @@ function ActiveSectionContent({
           />
         </div>
       ) : null;
+    case "compaction":
+      return (
+        <CompactionSettings
+          extensionClient={props.extensionClient}
+          focusedSetting={focusedSetting}
+          instances={props.providerController?.instances ?? []}
+          observedByInstance={props.providerController?.observedByInstance ?? NO_OBSERVED_STATES}
+          onSettingsChange={props.onSettingsChange}
+          settings={props.settings}
+        />
+      );
     case "harness":
       // Everything the Octant Harness decides lives on this one page: the
       // model endpoints it calls, which model does which job, and whether its
@@ -2415,6 +2390,8 @@ function ProviderCatalogSection(props: {
  * instances shares: Providers & Models lists agent runtimes and Octant
  * Harness lists model endpoints, over the same controller.
  */
+const NO_OBSERVED_STATES: ReadonlyMap<ProviderInstanceId, ProviderObservedState> = new Map();
+
 interface SectionProps {
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly props: SettingsViewProps;
@@ -2522,73 +2499,6 @@ function CompletedThreadArchiveSelect(props: {
   );
 }
 
-const AUTO_COMPACT_WINDOW_CHOICES: ReadonlyArray<number> = [50, 60, 70, 75, 80, 85, 90, 95];
-
-const RUNTIME_COMPACTION_MORE =
-  "Claude Code, Codex and the other runtimes compact by themselves. A share picked here replaces theirs, except that Claude Code keeps its own point near a full or small window.";
-
-/** How full a window may get before a compaction rule acts, plus off. */
-function AutoCompactWindowSelect(props: {
-  readonly id: string;
-  readonly label: string;
-  readonly offLabel: string;
-  readonly percent: number | null;
-  readonly onChange: (percent: number | null) => void;
-}) {
-  const choices =
-    props.percent === null || AUTO_COMPACT_WINDOW_CHOICES.includes(props.percent)
-      ? AUTO_COMPACT_WINDOW_CHOICES
-      : [...AUTO_COMPACT_WINDOW_CHOICES, props.percent].sort((left, right) => left - right);
-  return (
-    <OctantSelectField
-      aria-label={props.label}
-      id={props.id}
-      onValueChange={(value) => props.onChange(value === "off" ? null : Number(value))}
-      options={[
-        { id: "off", label: props.offLabel },
-        ...choices.map((percent) => ({
-          id: String(percent),
-          label: `At ${String(percent)}% full`,
-        })),
-      ]}
-      value={props.percent === null ? "off" : String(props.percent)}
-    />
-  );
-}
-
-const AUTO_COMPACT_IDLE_CHOICES: ReadonlyArray<number> = [15, 30, 60, 120, 240];
-
-function idleChoiceLabel(minutes: number): string {
-  return minutes < 60
-    ? `After ${String(minutes)} minutes`
-    : minutes === 60
-      ? "After 1 hour"
-      : `After ${String(minutes / 60)} hours`;
-}
-
-/** How long a thread may sit with no turn before the idle rule compacts it, plus off. */
-function AutoCompactIdleSelect(props: {
-  readonly minutes: number | null;
-  readonly onChange: (minutes: number | null) => void;
-}) {
-  const choices =
-    props.minutes === null || AUTO_COMPACT_IDLE_CHOICES.includes(props.minutes)
-      ? AUTO_COMPACT_IDLE_CHOICES
-      : [...AUTO_COMPACT_IDLE_CHOICES, props.minutes].sort((left, right) => left - right);
-  return (
-    <OctantSelectField
-      aria-label="Compact quiet threads"
-      id="auto-compact-idle"
-      onValueChange={(value) => props.onChange(value === "off" ? null : Number(value))}
-      options={[
-        { id: "off", label: "Never" },
-        ...choices.map((minutes) => ({ id: String(minutes), label: idleChoiceLabel(minutes) })),
-      ]}
-      value={props.minutes === null ? "off" : String(props.minutes)}
-    />
-  );
-}
-
 const STALLED_TURN_LIMIT_CHOICES: ReadonlyArray<number> = [5, 15, 30, 60, 120, 240, 480];
 
 /** How long a turn may go without a provider event before it is cut off, plus Off. */
@@ -2657,36 +2567,7 @@ function durationChoiceLabel(minutes: number): string {
       : `${String(minutes / 60)} hours`;
 }
 
-const AUTO_COMPACT_LIMIT_CHOICES: ReadonlyArray<number> = [75, 80, 85, 90, 95];
-
-/** How used a provider's account limit may get before the limit rule acts, plus off. */
-function AutoCompactLimitSelect(props: {
-  readonly percent: number | null;
-  readonly onChange: (percent: number | null) => void;
-}) {
-  const choices =
-    props.percent === null || AUTO_COMPACT_LIMIT_CHOICES.includes(props.percent)
-      ? AUTO_COMPACT_LIMIT_CHOICES
-      : [...AUTO_COMPACT_LIMIT_CHOICES, props.percent].sort((left, right) => left - right);
-  return (
-    <OctantSelectField
-      aria-label="Compact near a usage limit"
-      id="auto-compact-limit"
-      onValueChange={(value) => props.onChange(value === "off" ? null : Number(value))}
-      options={[
-        { id: "off", label: "Never" },
-        ...choices.map((percent) => ({
-          id: String(percent),
-          label: `At ${String(percent)}% used`,
-        })),
-      ]}
-      value={props.percent === null ? "off" : String(props.percent)}
-    />
-  );
-}
-
 function GeneralSection({ focusedSetting, props }: SectionProps) {
-  const runtimeDefaults = useRuntimeCompactionDefaults(props.extensionClient);
   // The profile is kept on the host, so the host's platform names its computer.
   const hostPlatform = useHostPlatform();
   // The rules as the host reads them while the main switch is on, so each
@@ -2934,76 +2815,6 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
               onChange={(afterDays) =>
                 props.onSettingsChange({ completedThreadArchiveAfterDays: afterDays })
               }
-            />
-          </SettingRow>
-        </div>
-      </SettingsSection>
-      <SettingsSection title="Compaction">
-        <div className="setgroup">
-          <SettingRow
-            description="Compacts an Octant Harness or model endpoint thread once it fills this much of its window."
-            more="It compacts before the next turn. Every message is kept."
-            focused={focusedSetting === settingId("auto-compact-octant")}
-            label="Compact Octant threads"
-            scope="host"
-            settingId="auto-compact-octant"
-          >
-            <AutoCompactWindowSelect
-              id="auto-compact-octant"
-              label="Compact Octant threads"
-              offLabel="Never"
-              onChange={(percent) =>
-                props.onSettingsChange({ autoCompactOctantWindowPercent: percent })
-              }
-              percent={props.settings.autoCompactOctantWindowPercent}
-            />
-          </SettingRow>
-          <SettingRow
-            description="In the sessions Octant starts, replaces the share at which Claude Code, Codex and other runtimes compact."
-            more={
-              runtimeDefaults === undefined
-                ? RUNTIME_COMPACTION_MORE
-                : `${RUNTIME_COMPACTION_MORE} ${runtimeCompactionDefaultsText(runtimeDefaults)}`
-            }
-            focused={focusedSetting === settingId("auto-compact-runtime")}
-            label="Compact runtime threads"
-            scope="host"
-            settingId="auto-compact-runtime"
-          >
-            <AutoCompactWindowSelect
-              id="auto-compact-runtime"
-              label="Compact runtime threads"
-              offLabel="Runtime decides"
-              onChange={(percent) =>
-                props.onSettingsChange({ autoCompactRuntimeWindowPercent: percent })
-              }
-              percent={props.settings.autoCompactRuntimeWindowPercent}
-            />
-          </SettingRow>
-          <SettingRow
-            description="After a thread sits idle this long, Octant compacts it once, so your next reply starts from a summary."
-            more="Small threads are left alone."
-            focused={focusedSetting === settingId("auto-compact-idle")}
-            label="Compact quiet threads"
-            scope="host"
-            settingId="auto-compact-idle"
-          >
-            <AutoCompactIdleSelect
-              minutes={props.settings.autoCompactIdleMinutes}
-              onChange={(minutes) => props.onSettingsChange({ autoCompactIdleMinutes: minutes })}
-            />
-          </SettingRow>
-          <SettingRow
-            description="Compacts a thread once a provider's 5-hour or weekly limit is this full, so another provider can take over."
-            more="Octant does this before the limit stops you."
-            focused={focusedSetting === settingId("auto-compact-limit")}
-            label="Compact near a usage limit"
-            scope="host"
-            settingId="auto-compact-limit"
-          >
-            <AutoCompactLimitSelect
-              onChange={(percent) => props.onSettingsChange({ autoCompactLimitPercent: percent })}
-              percent={props.settings.autoCompactLimitPercent}
             />
           </SettingRow>
         </div>

@@ -2165,6 +2165,8 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
       readonly ownToolServersOff?: true;
       readonly ownChannels?: { readonly telemetry: boolean; readonly selfUpdate: boolean };
       readonly executionPolicy?: "plan";
+      readonly backgroundCompaction?: true;
+      readonly projectConfig?: true;
       /** The release the launch reports; the one read for own configuration by default. */
       readonly release?: string;
     }) => {
@@ -2224,7 +2226,25 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
         models: "1",
         "host-switch": "<unset>",
       });
-      expect(JSON.parse(recorded.content ?? "")).toEqual({ permissions: posture });
+      // With the Background compaction switch off, OpenCode's own background
+      // preparation is off too; on, its own setting stands.
+      expect(JSON.parse(recorded.content ?? "")).toEqual({
+        compaction: { background: false },
+        permissions: posture,
+      });
+      const switchedOn = await launch({ strict: false, ...ownSetup, backgroundCompaction: true });
+      expect(JSON.parse(switchedOn.recorded.content ?? "")).toEqual({ permissions: posture });
+    });
+
+    it("holds OpenCode's background preparation off in the document it reads last, after a Project's own configuration", async () => {
+      const { server, recorded } = await launch({ projectConfig: true });
+      expect(server.ownConfiguration).toBeUndefined();
+      expect(recorded.config).toMatch(/octant-config-home-.*\/opencode\.json$/);
+      expect(JSON.parse(recorded.content ?? "")).toEqual({ compaction: { background: false } });
+      const switchedOn = await launch({ projectConfig: true, backgroundCompaction: true });
+      expect(switchedOn.recorded.content).toBe("<unset>");
+      const olderRelease = await launch({ projectConfig: true, release: "opencode v2.3.0" });
+      expect(olderRelease.recorded.content).toBe("<unset>");
     });
 
     it("reads the person's own configuration with their tool servers switched off by policy when those are off", async () => {
@@ -2236,6 +2256,7 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
       expect(server.ownConfiguration).toBe(true);
       expect(recorded.config).toBe("<unset>");
       expect(JSON.parse(recorded.content ?? "")).toEqual({
+        compaction: { background: false },
         permissions: posture,
         policies: [
           { action: "mcp.use", resource: "*", effect: "deny" },
@@ -2282,7 +2303,11 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
       expect(recorded.config).toMatch(/octant-config-home-.*\/opencode\.json$/);
       expect(recorded["config-home"]).toMatch(/octant-config-home-/);
       expect(recorded.tmp).toMatch(/octant-tmp-/);
-      expect(recorded.content).toBe("<unset>");
+      // Only the Background compaction switch, off, goes inline, and only to
+      // a release that reads it.
+      expect(recorded.content).toBe(
+        "release" in input ? "<unset>" : JSON.stringify({ compaction: { background: false } }),
+      );
       expect(recorded.plugins).toBe("<unset>");
       expect(recorded.lsp).toBe("<unset>");
       expect(recorded.update).toBe("1");
@@ -2420,8 +2445,9 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
       ),
     );
 
+    // The only inline configuration is Octant's own: Background compaction off.
     expect(readFileSync(fixture.environmentPath, "utf8")).toBe(
-      "broker-url=<unset>\nbroker-token=<unset>\ndesktop-secret=<unset>\nallowed=<unset>\nupdater=1\nclaude-skills=1\nconfig=<unset>\n",
+      'broker-url=<unset>\nbroker-token=<unset>\ndesktop-secret=<unset>\nallowed=<unset>\nupdater=1\nclaude-skills=1\nconfig={"compaction":{"background":false}}\n',
     );
     expect(inheritedEnvironment.OCTANT_CREDENTIAL_BROKER_URL).toBe("http://127.0.0.1:41000/");
     expect(inheritedEnvironment.OCTANT_CREDENTIAL_BROKER_TOKEN).toBe("broker-secret");

@@ -25,6 +25,8 @@ import type {
   ProviderRuntimeLifecyclePort,
 } from "@octant/provider-sdk/runtime-lifecycle";
 import type {
+  ProviderBackgroundSummarySpend,
+  ProviderBackgroundSummarySpent,
   ProviderConnection,
   ProviderDriver,
   ProviderOwnChannels,
@@ -41,12 +43,19 @@ import {
 import { Effect, Exit, PubSub, Scope, Stream } from "effect";
 import {
   PI_BRIDGE_FILE_NAME,
+  PI_PREPARED_COMPACTION_CHANNEL,
   piToolCatalogAttestation,
   type PiProcessPort,
   type PiRpcConnection,
   type PiSessionMode,
 } from "./piProcess";
-import { forkPiSession, makePiNativeSessions, piSessionLastEntryId } from "./piNativeSessions";
+import {
+  forkPiSession,
+  makePiNativeSessions,
+  piSessionLastCompaction,
+  piSessionLastEntryId,
+  removePiSessionFile,
+} from "./piNativeSessions";
 import { PiRpcFailure, type PiRpcEvent, type PiRpcResponse } from "./piRpcClient";
 import { PiPromptPrediction } from "./piPromptPrediction";
 import { outputStopReason } from "./outputStopReason";
@@ -160,11 +169,42 @@ interface SessionState {
   promptActive: boolean;
   /** A requested compaction is running; Pi's own compaction events then belong to it. */
   compacting?: boolean;
+  /**
+   * Present when this session may prepare its compaction summary ahead of
+   * time: Background compaction is on, the launch's bridge hands a summary to
+   * Pi, and the release is one whose hook Octant read.
+   */
+  readonly summaryAhead?: {
+    readonly spend: ProviderBackgroundSummarySpend;
+    readonly launch: PreparationLaunch;
+  };
+  /** Pi compacted after the last reply, so that reply's context no longer stands. */
+  compactedSinceReply?: boolean;
   terminal: boolean;
   closed: boolean;
   /** The last assistant message's stop reason, when Pi reported one Octant understands. */
   outputStopReason?: ProviderOutputStopReason;
 }
+
+/** What a second Pi process needs to fork and summarize a session as its own launch would. */
+interface PreparationLaunch {
+  readonly modelId: string;
+  readonly executionPolicy: ProviderExecutionPolicy;
+  readonly fullAccessSandbox?: boolean;
+  readonly strict?: boolean;
+  readonly ownChannels?: ProviderOwnChannels;
+  readonly blockedTools?: ReadonlyArray<string>;
+}
+
+/**
+ * Where one session stands in preparing its summary for the coming
+ * compaction. Any entry ends the crossing's chance to prepare; Pi's next
+ * compaction clears it, so each crossing prepares at most once.
+ */
+type SummaryPreparation =
+  | { readonly status: "refused" | "failed" | "handed-off" }
+  | { readonly status: "preparing" }
+  | { readonly status: "prepared"; readonly handoff: string };
 
 interface PendingPiTool {
   readonly controller: AbortController;
@@ -199,6 +239,8 @@ const capabilities = {
   // last kept turn's entry, as Pi's own fork writes one (`forkPiSession`);
   // the source file is never written.
   sessionRollback: "supported",
+  // Not promised before the probe reads the release.
+  backgroundCompaction: "unavailable",
 } as const;
 const MAX_REMEMBERED_TOOL_CALLS = 256;
 /** Pi's interface requests that expect no answer (`RpcExtensionUIRequest` in Pi's RPC types). */
@@ -239,6 +281,34 @@ function piManagedToolsUnverified(version: string): boolean {
 /** How long a requested compaction may run before Octant stops waiting for it. */
 const PI_COMPACTION_TIMEOUT_MS = 10 * 60_000;
 /**
+ * The release whose compaction hook Octant read: in Pi 1.6.0 an extension's
+ * `session_before_compact` handler may return a `compaction`, which Pi then
+ * writes instead of summarizing (`_runAutoCompaction` in its agent session),
+ * and `--fork <file> --session-id <id>` makes Pi write a copy of a session
+ * under a chosen id. Only this release prepares a summary ahead of time; any
+ * other reports the capability unsupported until it is read.
+ */
+const PI_PREPARED_COMPACTION_RELEASE = "1.6.0";
+/**
+ * Pi compacts once a reply's context passes its window less
+ * `compaction.reserveTokens`, 16,384 by default (`shouldCompact`). The
+ * person's own setting is not read, so the point is Pi's default one.
+ */
+const PI_DEFAULT_RESERVE_TOKENS = 16_384;
+/** The share of Pi's own compaction point from which a summary is prepared. */
+const PI_PREPARE_FROM_SHARE = 0.65;
+
+/** Whether this runtime and release prepare a compaction summary ahead of time. */
+export function piPreparesCompaction(version: string, ohMyPi: boolean): boolean {
+  return !ohMyPi && version === PI_PREPARED_COMPACTION_RELEASE;
+}
+
+/** Whether a reply's context has reached the share of Pi's compaction point that prepares. */
+function preparesAt(contextTokens: number, contextWindow: number): boolean {
+  const point = contextWindow - PI_DEFAULT_RESERVE_TOKENS;
+  return point > 0 && contextTokens >= point * PI_PREPARE_FROM_SHARE;
+}
+/**
  * The release whose settled process Octant reviewed for warm reuse. It and every later
  * release keep the process between turns; an older one cold-resumes.
  */
@@ -247,8 +317,9 @@ const PI_WARM_REUSE_EARLIEST = "0.85.1";
 function capabilitiesFor(
   appManagedTools: "supported" | "unsupported",
   nativeAttachments: "supported" | "unsupported" = "unsupported",
+  backgroundCompaction: "supported" | "unsupported" | "unavailable" = "unavailable",
 ) {
-  return { ...capabilities, appManagedTools, nativeAttachments } as const;
+  return { ...capabilities, appManagedTools, nativeAttachments, backgroundCompaction } as const;
 }
 
 function failure(category: ProviderFailure["category"], message: string): ProviderFailure {
@@ -320,6 +391,27 @@ function piUsage(value: unknown, previous?: SessionState["usage"]) {
     contextTokens,
     ...(costUsd !== undefined && Number.isFinite(costUsd) ? { costUsd } : {}),
   };
+}
+
+/**
+ * Pi threads a host keeps a summary preparation for at once. Only Pi's own
+ * compaction clears a thread's entry, so a thread archived before then would
+ * keep it, a whole summary for one that was prepared, for the host's lifetime.
+ * The oldest is forgotten first, which costs that thread at most one more
+ * summary.
+ */
+const PREPARED_COMPACTIONS_LIMIT = 256;
+
+function rememberPreparation(
+  preparations: Map<string, SummaryPreparation>,
+  key: string,
+  preparation: SummaryPreparation,
+): void {
+  preparations.delete(key);
+  preparations.set(key, preparation);
+  if (preparations.size <= PREPARED_COMPACTIONS_LIMIT) return;
+  const oldest = preparations.keys().next();
+  if (oldest.done !== true) preparations.delete(oldest.value);
 }
 
 function bounded(value: unknown, maximum = 1024): string | undefined {
@@ -418,6 +510,9 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
   const makeCorrelation = options.correlationId ?? (() => crypto.randomUUID());
   const makeRequestId = options.requestId ?? (() => crypto.randomUUID());
   const resumeIdentities = new Map<string, ResumeIdentity>();
+  // Kept across connections: a Code or Work turn holds its connection only
+  // for the turn, and the summary is prepared after the turn settles.
+  const preparedCompactions = new Map<string, SummaryPreparation>();
   let appManagedToolsVerified = false;
 
   return {
@@ -485,6 +580,9 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           capabilities: capabilitiesFor(
             appManagedToolsVerified ? "supported" : "unsupported",
             models.some((model) => model.inputModalities.includes("image"))
+              ? "supported"
+              : "unsupported",
+            piPreparesCompaction(connection.version, options.ohMyPi !== undefined)
               ? "supported"
               : "unsupported",
           ),
@@ -558,6 +656,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           clock,
           makeCorrelation,
           makeRequestId,
+          preparedCompactions,
           appManagedTools: {
             get: () => appManagedToolsVerified,
             set: (verified) => {
@@ -632,6 +731,7 @@ function makeConnection(
     readonly clock: () => string;
     readonly makeCorrelation: () => string;
     readonly makeRequestId: () => string;
+    readonly preparedCompactions: Map<string, SummaryPreparation>;
     readonly appManagedTools: {
       readonly get: () => boolean;
       readonly set: (verified: boolean) => void;
@@ -718,6 +818,180 @@ function makeConnection(
     };
 
     /**
+     * Summarizes a session as its own compaction would, on a second Pi
+     * process: Pi forks the session into Octant's session folder under a new
+     * id (its own `--fork`; the thread's session is only read) and compacts
+     * the fork with its RPC `compact`, so the summary is Pi's own, made by the
+     * same account, model and extensions. `leafId` is the session's last
+     * entry when the turn settled: the fork copies the session through it and
+     * then appends entries of its own as it starts (Pi 1.6.0 writes a
+     * thinking-level and a model change), so the entry the fork's compaction
+     * hangs from is never on the live branch. The summary covers entries
+     * before the first one it kept, which the bridge requires to lie on the
+     * live branch's path to `leafId`. The fork is removed and the process
+     * stopped either way.
+     */
+    const prepareSummary = async (
+      sessionId: string,
+      leafId: string,
+      launch: PreparationLaunch,
+    ): Promise<{ readonly handoff?: string; readonly spent: ProviderBackgroundSummarySpent }> => {
+      const unreported = { status: "unreported" } as const;
+      const selection = modelSelection(launch.modelId);
+      if (selection === undefined) return { spent: unreported };
+      const forkId = `octant-prepare-${factories.makeRequestId()}`;
+      const sessionDirectory = join(options.piHome, "sessions");
+      const scope = await Effect.runPromise(Scope.make());
+      let spent: ProviderBackgroundSummarySpent = unreported;
+      try {
+        let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
+        const processConnection = await Effect.runPromise(
+          options.process
+            .start({
+              ...(options.sandboxPolicy === undefined
+                ? {}
+                : { sandboxPolicy: options.sandboxPolicy }),
+              binaryPath: options.binaryPath,
+              root: mode === "chat" ? options.piHome : projectRoot,
+              ...(extraFolders.length === 0 ? {} : { extraFolders }),
+              ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders }),
+              piHome: options.piHome,
+              sessionDirectory,
+              sessionId: forkId,
+              forkSessionId: sessionId,
+              mode,
+              executionPolicy: launch.executionPolicy,
+              ...(launch.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
+              ...(launch.strict === false ? { strict: false } : {}),
+              ...(launch.ownChannels === undefined ? {} : { ownChannels: launch.ownChannels }),
+              modelProvider: selection.provider,
+              ...(launch.blockedTools === undefined || launch.blockedTools.length === 0
+                ? {}
+                : { blockedTools: launch.blockedTools }),
+              onProcessStarted: async (process) => {
+                receipt = await options.runtimeRegistry.trackProcess(options.instanceId, process);
+                return receipt;
+              },
+            })
+            .pipe(Effect.provideService(Scope.Scope, scope)),
+        );
+        if (receipt === undefined)
+          await options.runtimeRegistry.trackProcess(options.instanceId, processConnection);
+        const rpc = factories.clientFactory(processConnection);
+        // Nothing in this process asks the person anything: the compaction
+        // calls no tool, and the person's own extensions are answered as
+        // dismissed, as in a thread.
+        const removeEvent = rpc.onEvent((event) => {
+          if (event.type !== "extension_ui_request") return;
+          const uiId = bounded(event.id, 256);
+          if (uiId === undefined) return;
+          if (typeof event.method === "string" && PI_UNANSWERED_UI_METHODS.has(event.method))
+            return;
+          void rpc
+            .respondToUi(
+              uiId,
+              event.method === "confirm" ? { confirmed: false } : { cancelled: true },
+            )
+            .catch(() => undefined);
+        });
+        try {
+          await rpc.request("set_model", selection);
+          const response = await rpc.request(
+            "compact",
+            {},
+            { timeoutMs: PI_COMPACTION_TIMEOUT_MS },
+          );
+          const result = record(response.data);
+          const usage = piUsage(result?.usage);
+          // The fork's request is billed whether or not its summary can be
+          // handed over, so reported usage is recorded either way.
+          if (usage !== undefined)
+            spent = {
+              status: "reported",
+              modelId: decodeProviderModelId(launch.modelId),
+              usage: {
+                inputTokens: usage.inputTokens,
+                outputTokens: usage.outputTokens,
+                cacheReadInputTokens: usage.cacheReadInputTokens,
+                cacheWriteInputTokens: usage.cacheWriteInputTokens,
+                ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
+              },
+            };
+          const summary = result?.summary;
+          const written = piSessionLastCompaction(sessionDirectory, forkId);
+          if (
+            typeof summary !== "string" ||
+            summary.length === 0 ||
+            written === undefined ||
+            written.firstKeptEntryId !== result?.firstKeptEntryId
+          )
+            return { spent };
+          return {
+            spent,
+            handoff: JSON.stringify({
+              summary,
+              firstKeptEntryId: written.firstKeptEntryId,
+              leafId,
+              ...(result.details === undefined ? {} : { details: result.details }),
+              ...(result.usage === undefined ? {} : { usage: result.usage }),
+            }),
+          };
+        } finally {
+          removeEvent();
+        }
+      } catch {
+        // A failed preparation leaves Pi to compact as it would have. Usage
+        // a failed reply does not report is not known, as for a requested
+        // compaction that fails; usage it did report is kept.
+        return { spent };
+      } finally {
+        await Effect.runPromise(Scope.close(scope, Exit.void)).catch(() => undefined);
+        removePiSessionFile(sessionDirectory, forkId);
+      }
+    };
+
+    /**
+     * After a settled turn whose context reached about 65% of Pi's own
+     * compaction point, reserves the summary against the thread's spend
+     * ceiling and prepares it in the background, once per crossing. A refused
+     * reservation prepares nothing.
+     */
+    const prepareAhead = (state: SessionState): void => {
+      const ahead = state.summaryAhead;
+      const contextTokens = state.usage?.contextTokens;
+      if (
+        ahead === undefined ||
+        contextTokens === undefined ||
+        state.usageIncomplete === true ||
+        state.compactedSinceReply === true
+      )
+        return;
+      const key = String(state.sessionId);
+      if (factories.preparedCompactions.has(key)) return;
+      const contextWindow = options.runtimeRegistry
+        .observedState(options.instanceId)
+        ?.models.find((candidate) => String(candidate.id) === state.modelId)?.contextLimit;
+      if (contextWindow === undefined || !preparesAt(contextTokens, contextWindow)) return;
+      const leafId = piSessionLastEntryId(join(options.piHome, "sessions"), key);
+      if (leafId === undefined) return;
+      const reservation = ahead.spend.reserve(contextTokens + PI_DEFAULT_RESERVE_TOKENS);
+      if (reservation.status === "refused") {
+        rememberPreparation(factories.preparedCompactions, key, { status: "refused" });
+        return;
+      }
+      const preparing: SummaryPreparation = { status: "preparing" };
+      rememberPreparation(factories.preparedCompactions, key, preparing);
+      void prepareSummary(key, leafId, ahead.launch).then(({ handoff, spent }) => {
+        reservation.settle(spent);
+        if (factories.preparedCompactions.get(key) !== preparing) return;
+        factories.preparedCompactions.set(
+          key,
+          handoff === undefined ? { status: "failed" } : { status: "prepared", handoff },
+        );
+      });
+    };
+
+    /**
      * What a turn that ends without settling already spent: the requests Pi
      * finished before the process went away or broke its protocol were billed
      * all the same. Only whole counts are reported; one request that reported
@@ -795,6 +1069,7 @@ function makeConnection(
         const message = record(event.message);
         const usage = record(message?.usage);
         if (message?.role !== "assistant") return;
+        state.compactedSinceReply = false;
         const stop = outputStopReason(
           typeof message.stopReason === "string" ? message.stopReason : undefined,
         );
@@ -849,6 +1124,23 @@ function makeConnection(
         if (event.isError === true) {
           emit(state, { kind: "tool-failure", toolCallId, message: "Tool failed." });
         } else emit(state, { kind: "tool-success", toolCallId, summary: "Tool completed." });
+        return;
+      }
+      if (
+        event.type === "extension_ui_request" &&
+        event.method === "input" &&
+        event.title === PI_PREPARED_COMPACTION_CHANNEL
+      ) {
+        // The bridge asks at Pi's own compaction point; it checks the
+        // summary still covers the live branch before handing it to Pi.
+        const uiId = bounded(event.id, 256);
+        if (uiId === undefined) return;
+        const key = String(state.sessionId);
+        const prepared = factories.preparedCompactions.get(key);
+        if (state.summaryAhead !== undefined && prepared?.status === "prepared") {
+          factories.preparedCompactions.set(key, { status: "handed-off" });
+          void state.client.respondToUi(uiId, { value: prepared.handoff }).catch(() => undefined);
+        } else void state.client.respondToUi(uiId, { cancelled: true }).catch(() => undefined);
         return;
       }
       if (event.type === "extension_ui_request") {
@@ -923,6 +1215,11 @@ function makeConnection(
       // docs), so how much of the earlier prompts survives is Pi's own choice.
       // An aborted or failed compaction carries no result and changed nothing.
       // The turn runner that sees the event says so for the rest of the turn.
+      // A compaction ends the crossing: the next one may prepare again.
+      if (event.type === "compaction_end" && record(event.result) !== undefined) {
+        factories.preparedCompactions.delete(String(state.sessionId));
+        state.compactedSinceReply = true;
+      }
       if (event.type === "compaction_end" && state.promptActive && state.compacting !== true) {
         if (record(event.result) !== undefined) {
           emit(state, { kind: "context-compacted", trigger: "automatic" });
@@ -985,6 +1282,7 @@ function makeConnection(
           ...(state.outputStopReason === undefined ? {} : { stopReason: state.outputStopReason }),
           ...(nativeAnchor === undefined ? {} : { nativeAnchor }),
         });
+        prepareAhead(state);
         return;
       }
       if (event.type === "message_update") return;
@@ -1017,6 +1315,8 @@ function makeConnection(
       readonly ownChannels?: ProviderOwnChannels;
       readonly tools: ReadonlyArray<ProviderToolDefinition>;
       readonly blockedTools?: ReadonlyArray<string>;
+      readonly backgroundCompaction?: boolean;
+      readonly backgroundSummarySpend?: ProviderBackgroundSummarySpend;
     }) =>
       request(() => {
         const pending = (async () => {
@@ -1039,6 +1339,12 @@ function makeConnection(
             input.nativePromptPrediction === true &&
             input.executionPolicy !== "plan" &&
             input.singleUse !== true;
+          // Off, the bridge registers no compaction hook and nothing is
+          // prepared, so Pi compacts exactly as before.
+          const handsOff =
+            input.backgroundCompaction === true &&
+            input.singleUse !== true &&
+            options.ohMyPi === undefined;
           // Plan carries the tools it is handed: the server offers a Plan turn
           // only the read tools and refuses a write call, and Pi's own built-ins
           // are already narrowed to read-only. Dropping them here left the
@@ -1066,6 +1372,8 @@ function makeConnection(
             // files, so a warm runtime never crosses a change of it.
             input.strict,
             predict,
+            // The bridge's compaction hook is fixed when the process starts.
+            handsOff,
             // Its telemetry and release-check guards are fixed at start too.
             launchOwnChannels(input.strict !== false, input.ownChannels),
             tools,
@@ -1147,6 +1455,7 @@ function makeConnection(
                     sessionDirectory: join(options.piHome, "sessions"),
                     sessionId: input.sessionId,
                     ...(predict ? { nativePromptPrediction: true as const } : {}),
+                    ...(handsOff ? { backgroundCompaction: true as const } : {}),
                     ...(input.resume === true ? { resume: true } : {}),
                     mode,
                     executionPolicy: input.executionPolicy,
@@ -1259,6 +1568,27 @@ function makeConnection(
                     prediction: new PiPromptPrediction(input.modelId, (id, response) =>
                       acquiredRuntime.client.respondToUi(id, response),
                     ),
+                  }
+                : {}),
+              ...(handsOff &&
+              input.backgroundSummarySpend !== undefined &&
+              piPreparesCompaction(acquiredRuntime.version, false)
+                ? {
+                    summaryAhead: {
+                      spend: input.backgroundSummarySpend,
+                      launch: {
+                        modelId: input.modelId,
+                        executionPolicy: input.executionPolicy,
+                        ...(input.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
+                        ...(input.strict === undefined ? {} : { strict: input.strict }),
+                        ...(input.ownChannels === undefined
+                          ? {}
+                          : { ownChannels: input.ownChannels }),
+                        ...(input.blockedTools === undefined
+                          ? {}
+                          : { blockedTools: input.blockedTools }),
+                      },
+                    },
                   }
                 : {}),
               activeSession,
@@ -1405,6 +1735,12 @@ function makeConnection(
           ...(input.strict === false ? { strict: false } : {}),
           ...(input.ownChannels === undefined ? {} : { ownChannels: input.ownChannels }),
           ...(input.blockedTools === undefined ? {} : { blockedTools: input.blockedTools }),
+          ...(input.backgroundCompaction === undefined
+            ? {}
+            : { backgroundCompaction: input.backgroundCompaction }),
+          ...(input.backgroundSummarySpend === undefined
+            ? {}
+            : { backgroundSummarySpend: input.backgroundSummarySpend }),
           // A Plan resume with no caller-supplied set fails closed to no tools,
           // not the full catalogue the session was first opened with.
           tools: input.tools ?? (input.executionPolicy === "plan" ? [] : identity.tools),
@@ -1514,6 +1850,7 @@ function makeConnection(
             const result = record(response.data);
             const tokensBefore = result?.tokensBefore;
             const tokensAfter = result?.estimatedTokensAfter;
+            factories.preparedCompactions.delete(String(sessionId));
             emit(state, { kind: "context-compacted", trigger: "requested" });
             return {
               kind: "compacted" as const,

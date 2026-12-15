@@ -35,7 +35,8 @@ import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeCompo
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import {
   decodeWorkAttachmentId,
@@ -1725,8 +1726,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     }
   }
   const turnSendPreference = useTurnSendPreference();
+  // A compaction a person asked for holds Send; one a rule started takes the
+  // message into the queue, which sends it when the compaction ends.
+  const compactionSend = useComposerCompactionSend();
   const queueFollowUp =
     turnRunning ||
+    compactionSend === "queues" ||
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||
     messageQueue.snapshot?.paused === true ||
     messageQueue.snapshot?.holdReason !== undefined;
@@ -2168,10 +2173,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       choose: fileMentions.choose,
     },
   });
-  const compacting = useComposerCompacting();
+  const returnCompaction = useComposerReturnCompaction();
   const canSubmit =
     trimmed.length > 0 &&
-    !compacting &&
+    compactionSend !== "holds" &&
     !creating &&
     !atMenu.resolving &&
     !completionLocked &&
@@ -2872,7 +2877,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
 
   const sendWorkTurn = useCallback(
-    async (enqueue = false, toolCatalogHandoff = false, timing?: "next-turn"): Promise<boolean> => {
+    async (
+      enqueue = false,
+      toolCatalogHandoff = false,
+      timing?: "next-turn",
+      atSend?: { readonly text: string; readonly revision: number },
+    ): Promise<boolean> => {
       if (
         thread !== undefined &&
         thread.bindingRevisionId === undefined &&
@@ -2903,7 +2913,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         return false;
       }
       const sideChatReturns = composerDraft.sideChatReturns;
-      const draft = composerDraft.text;
+      const draft = atSend?.text ?? composerDraft.text;
       const resultQuotes = resultQuotePlaces(typedScope, draft);
       const promptText = draft.includes(LEGACY_RESULT_REFERENCE_MARK)
         ? await promptWithReadableResultSources(draft)
@@ -2911,7 +2921,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       if (promptText.length === 0) return false;
       const retireStashRecovery = stashSubmission.current?.();
       const sendingThreadId = String(thread.id);
-      const draftRevision = composerDraft.revisionFor(String(props.threadId));
+      const draftRevision = atSend?.revision ?? composerDraft.revisionFor(String(props.threadId));
       const attachmentIds: WorkAttachmentId[] = [];
       const discardUploadedAttachments = async (): Promise<void> => {
         await Promise.allSettled(
@@ -3146,7 +3156,20 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const submit = useCallback(
     async (opposite = false): Promise<boolean> => {
       if (!canSubmit || preparingQueue.current) return false;
-      if (queueFollowUp) {
+      // The draft as it was at Send. The person can type while the host
+      // answers the compaction request below; that edit stays in the
+      // composer, and only this text is sent.
+      const atSend = {
+        text: composerDraft.text,
+        revision: composerDraft.revisionFor(String(props.threadId)),
+      };
+      // "Compact first" on a thread whose cache has expired: the message waits
+      // in the queue, which the host holds until the compaction ends.
+      const compactFirst =
+        !queueFollowUp &&
+        props.turnClient !== undefined &&
+        (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
+      if (queueFollowUp || compactFirst) {
         preparingQueue.current = true;
         try {
           // The choice is for messages sent while a turn runs; one queued on
@@ -3155,6 +3178,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             true,
             false,
             turnRunning ? messageTiming(turnSendPreference, opposite) : undefined,
+            atSend,
           );
         } finally {
           preparingQueue.current = false;
@@ -3163,7 +3187,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       if (!canSubmit || projectId === undefined) {
         return false;
       }
-      if (props.turnClient !== undefined) return await sendWorkTurn();
+      if (props.turnClient !== undefined)
+        return await sendWorkTurn(false, false, undefined, atSend);
       if (props.mutationClient === undefined) return false;
       const retireStashRecovery = stashSubmission.current?.();
       setCreating(true);
@@ -3202,9 +3227,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       composerDraft,
       projectId,
       props.mutationClient,
+      props.threadId,
       props.turnClient,
       sendWorkTurn,
       queueFollowUp,
+      returnCompaction,
+      messageQueue.available,
       trimmed,
       turnRunning,
       turnSendPreference,

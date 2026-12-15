@@ -135,7 +135,7 @@ describe("ChatComposer", () => {
     createObjectURL.mockRestore();
   });
 
-  it("holds a send while the host compacts the session, from Enter and from the button", async () => {
+  it("holds a send while a compaction the person asked for runs, from Enter and from the button", async () => {
     const user = userEvent.setup();
     const onSend = vi.fn(async () => true);
     renderComposer({ draft: "Reply", onSend }, CompactingThread);
@@ -146,6 +146,23 @@ describe("ChatComposer", () => {
     await user.click(screen.getByLabelText("Message"));
     await user.keyboard("{Enter}");
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("sends a message while a rule compacts the session, for the queue to hold until it ends", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => true);
+    renderComposer({ draft: "Reply", onSend }, ({ children }) => (
+      <CompactingThread cause={{ kind: "idle", idleMinutes: 45, thresholdMinutes: 30 }}>
+        {children}
+      </CompactingThread>
+    ));
+
+    const send = screen.getByRole("button", { name: "Send message" });
+    expect(send).toBeEnabled();
+    expect(send).not.toHaveAccessibleDescription("Compacting session");
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledWith("Reply");
   });
 
   it("offers dictation in the composer's box only when transcription is ready, and appends the words to the draft", async () => {

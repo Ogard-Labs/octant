@@ -2533,6 +2533,7 @@ export function startOctantServer(
       browserAutomationRoutes,
       contextRoutes,
       idleCompactions,
+      unsubscribeFinishedThreads,
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
@@ -4393,6 +4394,7 @@ export function startOctantServer(
           try {
             unsubscribeMachineChanges();
             unsubscribeThreadArchivals();
+            unsubscribeFinishedThreads();
             unsubscribeRuntimeScratch();
             machineChangeFeed.close();
             workTurnService.closeLiveUpdates();

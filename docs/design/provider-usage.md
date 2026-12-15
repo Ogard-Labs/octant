@@ -538,6 +538,14 @@ Project, the same records that place the thread's own rows. The same event
 gives the run its parent's mode, so a mode filter or breakdown counts child
 usage with its parent thread's.
 
+**Summaries prepared on a second process.** A compaction summary a runtime's
+driver prepares ahead of time outside any turn (Pi's
+[Background compaction](automatic-compaction.md#background-compaction)) is
+the thread's spend with no context plan. It is journaled as a planless
+`context.usage-reconciled@1` (request shape `background-summary`) on a
+per-thread `background-summary-usage` aggregate, priced as a thread title is,
+and recorded under the thread whether or not the summary is used.
+
 **Turn speed and full usage, for every provider.** Every runner that watches a
 provider's events (Chat, Work, Code) feeds each normalized runtime event to one
 pure policy in `@octant/domain` (`turnMetricsPolicy`); no driver measures

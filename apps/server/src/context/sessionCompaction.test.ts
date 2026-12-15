@@ -17,6 +17,7 @@ import {
   decodeProviderSessionId,
   decodeWindowId,
   type ContextCompactionRefusalReason,
+  type CommittedAppend,
   type ContextSubjectRef,
   type WindowId,
   type ProjectProviderPolicy,
@@ -36,6 +37,7 @@ import { automaticCompactionId } from "./automaticCompaction";
 import { makeProviderCapacityScheduler } from "./contextRuntime";
 import {
   SessionCompactionService,
+  type SessionCompactionOptions,
   type SessionCompactionStart,
   type SessionCompactionThread,
   type SessionCompactionTurnRefusal,
@@ -47,6 +49,7 @@ import { verifyDatabase } from "../persistence/recovery";
 import { openSqlite } from "../persistence/sqlitePort";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { SpendCeilingService } from "../spendCeilingService";
+import { threadsFinishedBy } from "../threadArchiveWatch";
 
 const now = "2026-07-18T21:00:00.000Z";
 const providerInstanceId = decodeProviderInstanceId("82000000-0000-4000-8000-000000000001");
@@ -285,6 +288,24 @@ describe("compacting a session on request", () => {
       )
       .all("context.compaction-requested@1") as ReadonlyArray<{ readonly by: string }>;
     expect(requestedBy.map((row) => row.by)).toEqual(["host-policy"]);
+    world.close();
+  });
+
+  it("tells a settled compaction's reader when it was asked for", async () => {
+    const world = createWorld();
+    planSession(world);
+    world.service.start(command(), "host-policy", undefined, {
+      kind: "window-fill",
+      filledPercent: 91,
+      thresholdPercent: 85,
+    });
+    const running = world.harness.latestCompaction(subject);
+    if (running?.status !== "running") throw new Error("The compaction is running");
+    await world.service.settled();
+
+    expect(world.harness.completedCompactions(subject)).toMatchObject([
+      { requestedAt: running.requestedAt },
+    ]);
     world.close();
   });
 
@@ -965,7 +986,419 @@ describe("compacting a session on request", () => {
   });
 });
 
+describe("compacting a host-planned thread in the background", () => {
+  const cause = { kind: "window-fill", filledPercent: 91, thresholdPercent: 85 } as const;
+  const nextRequest = (world: World, model = modelId) =>
+    world.harness.usePreparedCompaction(subject, {
+      conversation: () => world.state.conversation,
+      providerInstanceId,
+      modelId: model,
+    });
+  const summarizedStates = (world: World) =>
+    world.harness
+      .inspect(subject)
+      .next.manifest.entries.filter(
+        (entry) => entry.source.kind === "message" && entry.category === "conversation",
+      )
+      .map((entry) => entry.state);
+
+  it("uses a summary prepared after the turn when the next request still starts with the same conversation", async () => {
+    const world = createWorld();
+    planSession(world);
+    expect(world.service.prepare(command(), cause)).toEqual({ kind: "preparing" });
+    await world.service.settled();
+    // Nothing was journaled while it was written, so nothing held the thread.
+    expect(world.harness.latestCompaction(subject)).toBeUndefined();
+
+    // The next turn ran meanwhile: its reply and a new prompt come after the
+    // summarized part, and its plan rebuilt every entry with a fresh id.
+    world.state.conversation = [
+      ...conversation,
+      message("m6", "assistant", "turn-3", "Rotate, publish, invalidate."),
+      message("m7", "user", "turn-4", "Thanks."),
+    ];
+    planSession(world);
+    const used = nextRequest(world);
+    if (used.kind !== "committed" || used.record.status !== "completed") {
+      throw new Error("The prepared summary was committed");
+    }
+    expect(used.record.receipt).toMatchObject({
+      compactionId,
+      trigger: "requested",
+      background: true,
+      cause,
+      executor: { kind: "host", providerInstanceId, modelId },
+      summary: { visibility: "stored", summaryTokens: { tokens: 12 }, throughTurnId: "turn-2" },
+      usage: { kind: "reported", inputTokens: 40, outputTokens: 12 },
+    });
+    // Requested and completed in the same step: it held the thread for no time.
+    const requestedAt = world.fixture.connection
+      .prepare(
+        "SELECT json_extract(payload_json, '$.requestedAt') AS at, json_extract(payload_json, '$.requestedBy') AS by FROM event_journal WHERE event_name = ?",
+      )
+      .all("context.compaction-requested@1") as ReadonlyArray<{
+      readonly at: string;
+      readonly by: string;
+    }>;
+    expect(requestedAt).toEqual([{ at: used.record.receipt.completedAt, by: "host-policy" }]);
+    expect(summarizedStates(world)).toEqual([
+      "summarized",
+      "summarized",
+      "summarized",
+      "summarized",
+    ]);
+    expect(world.announced).toEqual([{ threadId, compaction: used.record }]);
+    // Used once: the next request finds nothing.
+    expect(nextRequest(world)).toEqual({ kind: "none" });
+    world.close();
+  });
+
+  it("discards a prepared summary when a pin, rewind or model change touches the summarized part", async () => {
+    const changes: ReadonlyArray<{
+      readonly name: string;
+      readonly change: (world: World) => void;
+      readonly model?: typeof modelId;
+    }> = [
+      {
+        name: "pin",
+        change: (world) => {
+          const current = world.harness.inspect(subject).next.manifest;
+          const pinned = current.entries.find(
+            (entry) => entry.source.kind === "message" && entry.source.referenceId === "m2",
+          );
+          if (pinned === undefined) throw new Error("The entry is planned");
+          world.harness.execute({
+            kind: "update-context-overrides",
+            subject,
+            expectedManifestId: current.id,
+            overrides: { pinnedEntryIds: [pinned.id], excludedEntryIds: [] },
+          });
+        },
+      },
+      {
+        name: "rewind",
+        change: (world) => {
+          world.state.conversation = [
+            ...conversation.slice(0, 2),
+            message("m8", "user", "turn-2b", "Actually, skip the cache."),
+          ];
+        },
+      },
+      {
+        name: "model",
+        change: (world) => {
+          world.state.thread = {
+            mode: "chat",
+            providerInstanceId,
+            modelId: decodeProviderModelId("model-b"),
+          };
+        },
+        model: decodeProviderModelId("model-b"),
+      },
+      {
+        name: "switch off",
+        change: (world) => {
+          world.state.background = false;
+        },
+      },
+    ];
+    for (const { name, change, model } of changes) {
+      const world = createWorld();
+      planSession(world);
+      world.service.prepare(command(), cause);
+      await world.service.settled();
+      change(world);
+      expect({ name, used: nextRequest(world, model) }).toEqual({
+        name,
+        used: { kind: "discarded" },
+      });
+      expect(world.harness.latestCompaction(subject)).toBeUndefined();
+      expect(summarizedStates(world).includes("summarized")).toBe(false);
+      // The summary request was still paid for, and the ledger says so.
+      expect(reportedCompactionUsage(world.fixture.connection)).toEqual([
+        { input_tokens: 40, output_tokens: 12 },
+      ]);
+      world.close();
+    }
+  });
+
+  it("prepares no second background summary after one went unused until the thread compacts again", async () => {
+    const compactionNamed = (suffix: string) => ({
+      ...command(),
+      compactionId: decodeContextCompactionId(`82000000-0000-4000-8000-0000000000${suffix}`),
+    });
+    const fillAgain = (filled: World) => {
+      filled.state.conversation = [
+        ...conversation,
+        message("m6", "assistant", "turn-3", "Rotate, publish, invalidate."),
+        message("m7", "user", "turn-4", "And the staging keys?"),
+        message("m8", "assistant", "turn-4", "Same steps, separate vault."),
+        message("m9", "user", "turn-5", "Thanks."),
+      ];
+      planSession(filled);
+    };
+    const world = createWorld();
+    planSession(world);
+    world.service.prepare(command(), cause);
+    await world.service.settled();
+    // The person switches the model and sends: the summary is thrown away.
+    const otherModel = decodeProviderModelId("model-b");
+    world.state.thread = { mode: "chat", providerInstanceId, modelId: otherModel };
+    expect(nextRequest(world, otherModel)).toEqual({ kind: "discarded" });
+    // Back on the first model, the next turn still ends above the share. A
+    // second summary would let every such turn pay for one more.
+    world.state.thread = { mode: "chat", providerInstanceId, modelId };
+    planSession(world);
+    expect(world.service.prepare(compactionNamed("a1"), cause)).toEqual({
+      kind: "unused-since-compaction",
+    });
+    await world.service.settled();
+    expect(world.provider.sends).toBe(1);
+    // The rule compacts in the foreground instead, and that ends the crossing.
+    world.service.start(compactionNamed("a2"), "host-policy", undefined, cause);
+    await world.service.settled();
+    expect(world.harness.latestCompaction(subject)).toMatchObject({ status: "completed" });
+    // The window fills again over later turns: that crossing may prepare one.
+    fillAgain(world);
+    expect(world.service.prepare(compactionNamed("a3"), cause)).toEqual({ kind: "preparing" });
+    await world.service.settled();
+    world.close();
+
+    // A summary a later compaction made useless leaves that compaction's
+    // crossing free to prepare one.
+    const overtaken = createWorld();
+    planSession(overtaken);
+    overtaken.service.prepare(command(), cause);
+    await overtaken.service.settled();
+    // The person compacts by hand while the summary waits.
+    overtaken.service.start(compactionNamed("b1"), "local-window");
+    await overtaken.service.settled();
+    expect(nextRequest(overtaken)).toEqual({ kind: "discarded" });
+    fillAgain(overtaken);
+    expect(overtaken.service.prepare(compactionNamed("b2"), cause)).toEqual({
+      kind: "preparing",
+    });
+    await overtaken.service.settled();
+    overtaken.close();
+
+    // A summary that came back no smaller than what it summarized was paid
+    // for and never held. A foreground compaction that fails as well has not
+    // compacted the thread, so it prepares nothing more.
+    const failing = createWorld({ outputTokens: 400 });
+    planSession(failing);
+    failing.service.prepare(command(), cause);
+    await failing.service.settled();
+    expect(nextRequest(failing)).toEqual({ kind: "none" });
+    expect(failing.service.prepare(compactionNamed("c1"), cause)).toEqual({
+      kind: "unused-since-compaction",
+    });
+    failing.service.start(compactionNamed("c2"), "host-policy", undefined, cause);
+    await failing.service.settled();
+    expect(failing.harness.latestCompaction(subject)).toMatchObject({ status: "failed" });
+    expect(failing.service.prepare(compactionNamed("c3"), cause)).toEqual({
+      kind: "unused-since-compaction",
+    });
+    await failing.service.settled();
+    failing.close();
+  });
+
+  it("never holds a message for a summary that is still being prepared", async () => {
+    const seen: Array<unknown> = [];
+    const world: World = createWorld({
+      onSend: () => {
+        // A message arrives while the summary is still being written.
+        seen.push(nextRequest(world));
+        seen.push(world.service.state(subject, "local-window").compaction);
+        seen.push(world.harness.compactionRunning(subject));
+      },
+    });
+    planSession(world);
+    world.service.prepare(command(), cause);
+    // A second crossing while one is under way prepares nothing more.
+    expect(world.service.prepare(command(), cause)).toEqual({ kind: "already-prepared" });
+    await world.service.settled();
+    expect(seen).toEqual([{ kind: "preparing" }, { status: "available" }, false]);
+    expect(world.provider.sends).toBe(1);
+    // Once written, it is still there for the request after.
+    expect(nextRequest(world)).toMatchObject({ kind: "committed" });
+    world.close();
+  });
+
+  it("drops a prepared summary when its thread is done or archived", async () => {
+    const workSubject = decodeContextSubjectRef({
+      aggregateType: "work-thread",
+      aggregateId: "82000000-0000-4000-8000-0000000000f1",
+    });
+    const append = (ref: ContextSubjectRef, eventName: string, payload: unknown): CommittedAppend =>
+      ({
+        events: [{ ...ref, eventName, payload }],
+      }) as unknown as CommittedAppend;
+    const archived = append(subject, "chat.thread-updated@1", {
+      kind: "thread-updated",
+      thread: { id: threadId, lifecycle: "archived" },
+    });
+    const finish = (world: World, committed: CommittedAppend) => {
+      for (const finished of threadsFinishedBy(committed)) {
+        world.harness.discardPreparation(finished);
+      }
+    };
+
+    // Archived once the summary waits for the next request: it is gone at
+    // once, and the request it cost stays on the ledger.
+    const held = createWorld();
+    planSession(held);
+    held.service.prepare(command(), cause);
+    await held.service.settled();
+    finish(held, archived);
+    expect(nextRequest(held)).toEqual({ kind: "none" });
+    expect(reportedCompactionUsage(held.fixture.connection)).toEqual([
+      { input_tokens: 40, output_tokens: 12 },
+    ]);
+    held.close();
+
+    // Archived while it is still being written: it is never held.
+    const writing: World = createWorld({ onSend: () => finish(writing, archived) });
+    planSession(writing);
+    writing.service.prepare(command(), cause);
+    await writing.service.settled();
+    expect(nextRequest(writing)).toEqual({ kind: "none" });
+    expect(reportedCompactionUsage(writing.fixture.connection)).toEqual([
+      { input_tokens: 40, output_tokens: 12 },
+    ]);
+    writing.close();
+
+    // A Work thread marked Done frees its slot the same way.
+    const done = createWorld();
+    expect(done.harness.beginPreparation(workSubject)).toBe(true);
+    finish(
+      done,
+      append(workSubject, "work.thread-completion-confirmed@1", {
+        kind: "thread-completion-confirmed",
+        thread: { id: workSubject.aggregateId, lifecycle: "active" },
+      }),
+    );
+    expect(done.harness.beginPreparation(workSubject)).toBe(true);
+    done.close();
+  });
+
+  it("reserves a background preparation against the spend ceiling and prepares nothing when the ceiling refuses", async () => {
+    const paid = createWorld();
+    planSession(paid);
+    paid.service.prepare(command(), cause);
+    expect(paid.reads.spendAdmissions).toBe(1);
+    await paid.service.settled();
+    paid.close();
+
+    const world = createWorld();
+    planSession(world);
+    world.spend.execute("local-window", {
+      kind: "set-spend-ceiling",
+      scope: { kind: "thread", threadType: "chat-thread", threadId },
+      expectedVersion: decodeAggregateVersion(0),
+      policy: { tokenBudget: 100 },
+      window: { kind: "lifetime" },
+    });
+    expect(world.service.prepare(command(), cause)).toEqual({
+      kind: "compaction-refused",
+      reason: "spend-ceiling-reached",
+    });
+    await world.service.settled();
+    expect(world.provider.sends).toBe(0);
+    expect(world.capacity.snapshot(providerInstanceId)).toEqual({
+      allocated: { requests: 0, tokens: 0, concurrency: 0 },
+      queue: [],
+    });
+    expect(nextRequest(world)).toEqual({ kind: "none" });
+    world.close();
+  });
+});
+
 describe("compacting a session a runtime keeps", () => {
+  describe("when the person returns after the prompt cache expired", () => {
+    const codeSubject = decodeContextSubjectRef({
+      aggregateType: "code-thread",
+      aggregateId: threadId,
+    });
+    const lastTurnEnded = "2026-07-18T18:00:00.000Z";
+    // Two hours after a subscription turn: its one-hour cache expired an hour ago.
+    const returnedAt = Date.parse(lastTurnEnded) + 2 * 60 * 60_000;
+    function returnWorld(rule: "when-you-return" | "before-cache-expiry" | "never") {
+      const world = createRuntimeWorld(
+        { answer: { kind: "compacted", tokensBefore: 160_000, tokensAfter: 40_000 } },
+        "code-thread",
+        () => conversation,
+        {
+          claudeQuietCompaction: () => rule,
+          promptCacheAfterLastTurn: () => ({
+            endedAt: lastTurnEnded,
+            cache: { providerInstanceId, minutes: 60 },
+          }),
+          clock: () => returnedAt,
+        },
+      );
+      world.state.occupancy = { tokens: 160_000, observedAt: lastTurnEnded };
+      return world;
+    }
+
+    it("offers to compact a large thread whose cache has probably expired", () => {
+      const world = returnWorld("when-you-return");
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toEqual({
+        cacheExpiresAt: "2026-07-18T19:00:00.000Z",
+      });
+      // Not while a turn runs, when compacting would be refused anyway.
+      world.state.turnRunning = true;
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      world.close();
+    });
+
+    it("offers nothing under another rule, for a small thread, or after a compaction", async () => {
+      const other = returnWorld("before-cache-expiry");
+      expect(other.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      other.close();
+      const world = returnWorld("when-you-return");
+      world.state.occupancy = { tokens: 40_000, observedAt: lastTurnEnded };
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      world.state.occupancy = { tokens: 160_000, observedAt: lastTurnEnded };
+      world.service.start(command(codeSubject), "local-window", windowId);
+      await world.service.settled();
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      world.close();
+    });
+
+    it("records the compaction the person chose when they returned, with how long ago the cache expired", async () => {
+      const world = returnWorld("when-you-return");
+      expect(
+        world.service.start(
+          { ...command(codeSubject), occasion: "returned" },
+          "local-window",
+          windowId,
+        ),
+      ).toMatchObject({ kind: "compaction-started", compactionId });
+      await world.service.settled();
+      const record = world.harness.latestCompaction(codeSubject);
+      if (record?.status !== "completed") throw new Error("The compaction completed");
+      expect(record.receipt).toMatchObject({
+        trigger: "requested",
+        cause: { kind: "returned", cacheExpiredMinutes: 60 },
+      });
+      world.close();
+    });
+
+    it("compacts as an ordinary request when the offer the person answered no longer holds", async () => {
+      const world = returnWorld("never");
+      world.service.start(
+        { ...command(codeSubject), occasion: "returned" },
+        "local-window",
+        windowId,
+      );
+      await world.service.settled();
+      const record = world.harness.latestCompaction(codeSubject);
+      if (record?.status !== "completed") throw new Error("The compaction completed");
+      expect(record.receipt.cause).toBeUndefined();
+      world.close();
+    });
+  });
+
   it("asks the runtime to compact the resumed session and journals the receipt it reports", async () => {
     const world = createRuntimeWorld({
       answer: { kind: "compacted", tokensBefore: 900, tokensAfter: 300 },
@@ -1916,6 +2349,8 @@ interface WorldState {
   provider: ProviderInstance;
   /** Makes the thread read throw, as the host's storage can. */
   readThrows: boolean;
+  /** The person's background compaction switch. */
+  background: boolean;
 }
 
 type World = ReturnType<typeof createWorld>;
@@ -1959,6 +2394,7 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
     conversation,
     provider: providerInstance(),
     readThrows: false,
+    background: true,
   };
   const reads = { drivers: 0, conversations: 0, spendAdmissions: 0, spendSnapshots: 0 };
   const announced: Array<{ readonly threadId: string; readonly compaction: unknown }> = [];
@@ -2025,6 +2461,7 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
         return spend.snapshot(input);
       },
     },
+    backgroundCompaction: () => state.background,
     uuid: fixture.uuid,
     summaryTimeoutMs: 100,
     summaryShutdownTimeoutMs: 50,
@@ -2324,6 +2761,7 @@ function createRuntimeWorld(
   runtimeOptions: FakeRuntimeOptions = {},
   kind: "chat-thread" | "code-thread" = "chat-thread",
   readConversation: () => ReadonlyArray<SessionConversationMessage> = () => conversation,
+  serviceOptions: Partial<SessionCompactionOptions> = {},
 ) {
   const fixture = createFixture();
   const runtime = fakeRuntime(runtimeOptions);
@@ -2392,6 +2830,7 @@ function createRuntimeWorld(
     runtimeTimeoutMs: 50,
     runtimeShutdownTimeoutMs: 50,
     runtimeSettleGraceMs: 50,
+    ...serviceOptions,
   });
   return {
     fixture,

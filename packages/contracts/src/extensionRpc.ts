@@ -745,17 +745,47 @@ export const decodeExtensionProjectPinRequest = Schema.decodeUnknownSync(
 );
 
 /**
+ * What one Claude Code settings folder says about compacting. A value the
+ * files do not set is absent, which means the runtime's own default.
+ */
+const claudeCompactionSettings = {
+  /** `false` when `autoCompactEnabled` is off, or `DISABLE_AUTO_COMPACT` is set in its settings. */
+  autoCompact: Schema.Boolean,
+  /** The environment's window in its settings when it names one, else `autoCompactWindow`. */
+  autoCompactWindow: Schema.optional(PositiveInt),
+  /** Windows saved for single models, each replacing `autoCompactWindow` for its model. */
+  modelWindows: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        model: boundedText(256),
+        window: Schema.Union([PositiveInt, Schema.Literal("auto")]),
+      }),
+    ).check(Schema.isMaxLength(64)),
+  ),
+  /** Whether Claude Code prepares its summary in the background. */
+  backgroundSummary: Schema.optional(Schema.Boolean),
+  /** Whether Claude Code compacts a session while it is idle. */
+  idleCompaction: Schema.optional(Schema.Boolean),
+};
+export const ClaudeCompactionSettings = Schema.Struct(claudeCompactionSettings);
+export type ClaudeCompactionSettings = typeof ClaudeCompactionSettings.Type;
+
+/**
  * What the person's own Claude Code and Codex files say about compacting, read
- * from those files and never written: whether Claude Code compacts by itself
- * and the window it was given, and the token limit Codex was given. A value
- * the file does not set is absent, which means the runtime's own default.
+ * from those files and never written. `claude` is the person's own sign-in;
+ * `claudeAccounts` is each Claude account from the folder it runs with.
  */
 export const RuntimeCompactionDefaults = Schema.Struct({
-  claude: Schema.Struct({
-    /** `false` when `autoCompactEnabled` is off, or `DISABLE_AUTO_COMPACT` is set in its settings. */
-    autoCompact: Schema.Boolean,
-    autoCompactWindow: Schema.optional(PositiveInt),
-  }),
+  claude: ClaudeCompactionSettings,
+  claudeAccounts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        providerInstanceId: ProviderInstanceId,
+        name: boundedText(256),
+        ...claudeCompactionSettings,
+      }),
+    ).check(Schema.isMaxLength(64)),
+  ),
   codex: Schema.Struct({
     autoCompactTokenLimit: Schema.optional(PositiveInt),
   }),

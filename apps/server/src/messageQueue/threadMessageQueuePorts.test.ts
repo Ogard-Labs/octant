@@ -1603,6 +1603,7 @@ describe("a Chat message sent while the thread's turn runs", () => {
     options: {
       readonly liveProvider?: typeof thread.providerInstanceId;
       readonly personWindow?: boolean;
+      readonly compacting?: () => boolean;
     } = {},
   ) {
     const { deps } = setup();
@@ -1611,6 +1612,7 @@ describe("a Chat message sent while the thread's turn runs", () => {
     const connection = (steer === undefined ? {} : { steer }) as unknown as ProviderConnection;
     const port = createThreadMessageQueuePort({
       ...deps,
+      ...(options.compacting === undefined ? {} : { compacting: options.compacting }),
       steering: {
         liveTurn: (id) =>
           id === String(threadId)
@@ -1637,8 +1639,34 @@ describe("a Chat message sent while the thread's turn runs", () => {
         asking,
       });
     };
-    return { send, record, asking };
+    return { send, record, asking, port };
   }
+
+  // The queue cannot tell a compaction a rule started from one the person
+  // asked for, and needs not: no runtime takes input into its own compaction
+  // (Codex refuses to steer a compact turn; Claude Code, OpenCode, Pi and the
+  // ACP agents only take a message after it), so both hold the message the
+  // same way. Only the composer differs: it holds Send for the person's own.
+  it("a message sent during a rule-started compaction waits and is sent when it ends, since no runtime takes input into its compaction", async () => {
+    const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
+    let compacting = true;
+    const { send, record, asking, port } = steering(steer, { compacting: () => compacting });
+
+    // Taken into the queue, not refused: the thread is busy, not held.
+    expect(await port.inspect({ scope, windowId, intent: "enqueue" })).toMatchObject({
+      status: "busy",
+    });
+    // Not offered to the runtime, which would not fold it into the compaction.
+    expect(await send("Use the staging database instead.")).toBe("unavailable");
+    expect(steer).not.toHaveBeenCalled();
+    expect(asking).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+
+    compacting = false;
+    expect(await port.inspect({ scope, windowId, intent: "dispatch" })).toMatchObject({
+      status: "ready",
+    });
+  });
 
   it("steers a Chat message into the running turn as the person's note and records it on that turn", async () => {
     const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));

@@ -115,6 +115,14 @@ export interface PiConfinementPort {
     readonly nativePromptPrediction?: true;
     readonly sessionId: string;
     readonly resume?: boolean;
+    /**
+     * Pi forks this session of the same folder into \`sessionId\` (its own
+     * \`--fork\`), which writes the copy; the source is only read. Not with
+     * \`resume\`.
+     */
+    readonly forkSessionId?: string;
+    /** Background compaction is on: the bridge offers Pi a prepared summary. */
+    readonly backgroundCompaction?: true;
     readonly mode: PiSessionMode;
     readonly executionPolicy: ProviderExecutionPolicy;
     /**
@@ -163,6 +171,14 @@ export interface PiProcessPort {
     readonly nativePromptPrediction?: true;
     readonly sessionId: string;
     readonly resume?: boolean;
+    /**
+     * Pi forks this session of the same folder into \`sessionId\` (its own
+     * \`--fork\`), which writes the copy; the source is only read. Not with
+     * \`resume\`.
+     */
+    readonly forkSessionId?: string;
+    /** Background compaction is on: the bridge offers Pi a prepared summary. */
+    readonly backgroundCompaction?: true;
     readonly mode: PiSessionMode;
     readonly executionPolicy: ProviderExecutionPolicy;
     /**
@@ -374,6 +390,72 @@ export const READ_ROOTS_CHECK = `function readsInsideRoots(event) {
 }`;
 
 /**
+ * The channel the bridge asks the host for a compaction summary prepared
+ * ahead of time over (Pi's extension dialog, as approvals use).
+ */
+export const PI_PREPARED_COMPACTION_CHANNEL = "Octant prepared compaction";
+
+/**
+ * Whether a summary prepared earlier still covers the branch Pi is about to
+ * compact. It was prepared on a fork of the session whose leaf was `leafId`,
+ * and summarizes the entries of that path before `firstKeptEntryId`. Pi's
+ * entries are an append-only tree, so a branch that still holds `leafId` holds
+ * that exact path; it is unchanged unless something after the leaf rewrote
+ * what the model sees of it (a compaction or a context edit). Anything else
+ * reads as changed, and Pi compacts as it would have.
+ */
+export const PREPARED_COMPACTION_CHECK = `function preparedCompaction(raw, branch) {
+  if (typeof raw !== "string" || raw.length === 0 || !Array.isArray(branch)) return undefined;
+  let prepared;
+  try {
+    prepared = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (typeof prepared !== "object" || prepared === null) return undefined;
+  const { summary, firstKeptEntryId, leafId, details, usage } = prepared;
+  if (typeof summary !== "string" || summary.length === 0) return undefined;
+  if (typeof firstKeptEntryId !== "string" || typeof leafId !== "string") return undefined;
+  const ids = branch.map((entry) => (typeof entry === "object" && entry !== null ? entry.id : undefined));
+  const leaf = ids.indexOf(leafId);
+  const kept = ids.indexOf(firstKeptEntryId);
+  if (leaf < 0 || kept < 0 || kept > leaf) return undefined;
+  if (branch.slice(leaf + 1).some((entry) => entry?.type === "compaction" || entry?.type === "context_edit"))
+    return undefined;
+  return {
+    summary,
+    firstKeptEntryId,
+    ...(details === undefined ? {} : { details }),
+    ...(usage === undefined ? {} : { usage }),
+  };
+}`;
+
+/**
+ * With Background compaction on for the launch, the bridge asks the host for
+ * a prepared summary at Pi's own compaction point (`session_before_compact`,
+ * read in Pi 1.6.0) and hands it to Pi when it still applies. Any refusal,
+ * timeout or error returns nothing, so Pi summarizes as it would have; an
+ * error must never escape, since an error from the bridge fails the turn.
+ * A compaction the person asks for is left to Pi.
+ */
+export const PREPARED_COMPACTION_HANDOFF = `const preparedCompactionChannel = ${JSON.stringify(PI_PREPARED_COMPACTION_CHANNEL)};
+${PREPARED_COMPACTION_CHECK}
+function handOffPreparedCompaction(pi) {
+  if (process.env.OCTANT_PI_BACKGROUND_COMPACTION !== "on") return;
+  pi.on("session_before_compact", async (event, ctx) => {
+    try {
+      if (!ctx.hasUI || event.reason === "manual") return undefined;
+      const raw = await ctx.ui.input(preparedCompactionChannel, "", { timeout: 5000, signal: event.signal });
+      const prepared = preparedCompaction(raw, event.branchEntries);
+      if (prepared === undefined) return undefined;
+      return { compaction: { ...prepared, tokensBefore: event.preparation.tokensBefore } };
+    } catch {
+      return undefined;
+    }
+  });
+}`;
+
+/**
  * Refuses a tool the person blocked in Settings before any other rule, at
  * every level and for every tool, an extension's or Octant's own included:
  * the bridge is the one gate every Pi tool call passes.
@@ -388,8 +470,10 @@ import * as nodePath from "node:path";
 const knownReads = new Set(${JSON.stringify(KNOWN_READ_TOOLS)});
 ${READ_ROOTS_CHECK}
 const blocked = new Set(${javascriptLiteral(blocked)});
+${PREPARED_COMPACTION_HANDOFF}
 
 export default function octantApprovalBridge(pi: ExtensionAPI) {
+  handOffPreparedCompaction(pi);
   pi.on("tool_call", async (event, ctx) => {
     if (blocked.has(event.toolName)) return { block: true, reason: ${javascriptLiteral(BLOCKED_TOOL_REASON)} };
     if (knownReads.has(event.toolName) && readsInsideRoots(event)) return undefined;
@@ -431,12 +515,14 @@ const knownReads = new Set(${javascriptLiteral(KNOWN_READ_TOOLS)});
 ${READ_ROOTS_CHECK}
 const blocked = new Set(${javascriptLiteral(blocked)});
 const octantTools = new Set(definitions.map((definition) => definition.name));
+${PREPARED_COMPACTION_HANDOFF}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export default function octantManagedTools(pi: ExtensionAPI) {
+  handOffPreparedCompaction(pi);
   if (bridgeUrl !== undefined && bridgeToken !== undefined) {
     pi.registerCommand("octant-tool-attestation", {
       description: \`Octant managed tool catalog \${catalogAttestation}\`,
@@ -728,6 +814,7 @@ export function piArguments(
   version?: string,
   blockedTools: ReadonlyArray<string> = [],
   ownDiscovery = false,
+  forkPath?: string,
 ): ReadonlyArray<string> {
   // Work and Code share one capability set at the thread's level, so a Work
   // session starts with Pi's bash as a Code session does.
@@ -764,7 +851,11 @@ export function piArguments(
   const session = [
     "--session-dir",
     sessionDirectory,
-    ...(resumePath === undefined ? ["--session-id", sessionId] : ["--session", resumePath]),
+    ...(forkPath !== undefined
+      ? ["--fork", forkPath, "--session-id", sessionId]
+      : resumePath === undefined
+        ? ["--session-id", sessionId]
+        : ["--session", resumePath]),
   ];
   if (ownDiscovery) {
     // On the person's own home Pi discovers its extensions, skills, prompt
@@ -1082,6 +1173,23 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
           return yield* Effect.fail(
             failure("stale-resume", "Pi native history is missing or belongs to another Project."),
           );
+        const forkSessionId = input.forkSessionId;
+        if (
+          forkSessionId !== undefined &&
+          (omp || input.resume === true || !/^[A-Za-z0-9._-]+$/.test(forkSessionId))
+        )
+          return yield* Effect.fail(failure("invalid-configuration", "Pi fork is invalid."));
+        const forkPath =
+          forkSessionId === undefined
+            ? undefined
+            : yield* Effect.try({
+                try: () => existingPiHistory(sessionDirectory, forkSessionId, root),
+                catch: () => failure("stale-resume", "Pi native history could not be verified."),
+              });
+        if (forkSessionId !== undefined && forkPath === undefined)
+          return yield* Effect.fail(
+            failure("stale-resume", "Pi native history is missing or belongs to another Project."),
+          );
         if (
           omp &&
           !omp.probe &&
@@ -1187,6 +1295,9 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
         const environment = {
           ...input.environment,
           OCTANT_PI_APPROVALS: approvals,
+          ...(input.backgroundCompaction === true && !omp
+            ? { OCTANT_PI_BACKGROUND_COMPACTION: "on" }
+            : {}),
           // OMP can otherwise inject report_issue even under a read-only allowlist.
           ...(omp ? { PI_AUTO_QA: "0" } : {}),
           ...(ompHome ? { PI_CODING_AGENT_DIR: ompHome } : {}),
@@ -1217,6 +1328,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
             input.version,
             input.blockedTools ?? [],
             piRunsOnOwnHome(input),
+            forkPath,
           );
         const wall = piWallPolicy(input);
         const launchArgs =

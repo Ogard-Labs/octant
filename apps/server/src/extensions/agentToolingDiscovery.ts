@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
+import type { ProviderInstanceId } from "@octant/contracts";
 import type {
+  ClaudeCompactionSettings,
   DiscoveredAgentToolingListing,
   DiscoveredAgentToolingOrigin,
   DiscoveredMcpServer,
@@ -25,6 +27,12 @@ const PLACEHOLDER =
   /\{env:([A-Za-z_][A-Za-z0-9_]*)\}|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
 /** A configuration larger than this is left unread rather than parsed. */
 const MAX_CONFIG_BYTES = 256 * 1024;
+/**
+ * Claude Code keeps per-Project history in its global file, which was 200 KB
+ * on an ordinary computer; its compaction switches are read past the usual
+ * limit so a long history does not read as the runtime's defaults.
+ */
+const MAX_CLAUDE_GLOBAL_BYTES = 8 * 1024 * 1024;
 
 const ORIGIN_ID_PREFIX: Readonly<Record<DiscoveredAgentToolingOrigin, string>> = {
   "claude-code": "claude",
@@ -78,6 +86,18 @@ type FoundTransport =
 /** How a tool names a Streamable HTTP server in its `mcpServers` map. */
 type HttpShape = "typed-url" | "httpUrl" | "serverUrl" | "url" | "cline";
 
+/** The folders Claude Code keeps its settings in, as launches resolve them. */
+export interface ClaudeSettingsFolders {
+  /** The person's own sign-in: their `CLAUDE_CONFIG_DIR`; absent for Claude's default. */
+  readonly own: string | undefined;
+  readonly accounts: ReadonlyArray<{
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly name: string;
+    /** Absent when the account runs in Claude's default folder. */
+    readonly directory: string | undefined;
+  }>;
+}
+
 export interface AgentToolingDiscoveryOptions {
   readonly home: string;
   /** The folders of the Projects this host knows, for a Project's own `.mcp.json` and local servers. */
@@ -85,6 +105,8 @@ export interface AgentToolingDiscoveryOptions {
   /** The environment the other tools would read `${VAR}` and token variables from. */
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly parseToml: (text: string) => unknown;
+  /** Absent reads the default folder alone, with no accounts. */
+  readonly claudeFolders?: () => Promise<ClaudeSettingsFolders>;
   readonly fs?: {
     readonly readFile: (path: string) => Promise<string>;
     readonly readdir: (path: string) => Promise<ReadonlyArray<string>>;
@@ -198,29 +220,65 @@ export class AgentToolingDiscovery {
 
   /**
    * What the person's own Claude Code and Codex files say about compacting,
-   * so Settings can show the runtime's own point beside Octant's. Reads, never
-   * writes; a file that is missing or unreadable reads as the runtime default.
+   * so Settings can show the runtime's own point beside Octant's, for each
+   * Claude account from the folder it runs with. Reads, never writes; a file
+   * that is missing or unreadable reads as the runtime default.
    */
   async compactionDefaults(): Promise<RuntimeCompactionDefaults> {
-    const global = await this.#readJson(join(this.#options.home, ".claude.json"));
-    const settings = await this.#readJson(join(this.#options.home, ".claude", "settings.json"));
+    const folders = await this.#options.claudeFolders?.();
+    const claude = await this.#claudeCompaction(folders?.own);
+    const claudeAccounts = await Promise.all(
+      (folders?.accounts ?? []).slice(0, 64).map(async (account) => ({
+        providerInstanceId: account.providerInstanceId,
+        name: account.name.slice(0, 256).trim(),
+        ...(await this.#claudeCompaction(account.directory)),
+      })),
+    );
     const codex = await this.#readToml(join(this.#options.home, ".codex", "config.toml"));
+    const limit = isRecord(codex)
+      ? positiveInteger(codex.model_auto_compact_token_limit)
+      : undefined;
+    return {
+      claude,
+      ...(claudeAccounts.length === 0 ? {} : { claudeAccounts }),
+      codex: limit === undefined ? {} : { autoCompactTokenLimit: limit },
+    };
+  }
+
+  /** One settings folder; without one, Claude's default, whose global file sits beside it. */
+  async #claudeCompaction(directory: string | undefined): Promise<ClaudeCompactionSettings> {
+    const global = await this.#readJson(
+      join(directory ?? this.#options.home, ".claude.json"),
+      MAX_CLAUDE_GLOBAL_BYTES,
+    );
+    const settings = await this.#readJson(
+      join(directory ?? join(this.#options.home, ".claude"), "settings.json"),
+    );
     const env = isRecord(settings) && isRecord(settings.env) ? settings.env : {};
     const disabled =
       (isRecord(global) && global.autoCompactEnabled === false) ||
       (isRecord(settings) && settings.autoCompactEnabled === false) ||
       isTruthyFlag(env.DISABLE_AUTO_COMPACT) ||
       isTruthyFlag(env.DISABLE_COMPACT);
-    const window = isRecord(settings) ? positiveInteger(settings.autoCompactWindow) : undefined;
-    const limit = isRecord(codex)
-      ? positiveInteger(codex.model_auto_compact_token_limit)
-      : undefined;
+    // The environment's window takes precedence over every saved one.
+    const fromEnvironment = tokenCount(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
+    const window =
+      fromEnvironment ??
+      (isRecord(settings) ? positiveInteger(settings.autoCompactWindow) : undefined);
+    const modelWindows = fromEnvironment === undefined ? savedModelWindows(settings) : [];
+    const background = [global, settings].flatMap((file) =>
+      isRecord(file) && typeof file.precomputeCompactionEnabled === "boolean"
+        ? [file.precomputeCompactionEnabled]
+        : [],
+    );
     return {
-      claude: {
-        autoCompact: !disabled,
-        ...(window === undefined ? {} : { autoCompactWindow: window }),
-      },
-      codex: limit === undefined ? {} : { autoCompactTokenLimit: limit },
+      autoCompact: !disabled,
+      ...(window === undefined ? {} : { autoCompactWindow: window }),
+      ...(modelWindows.length === 0 ? {} : { modelWindows }),
+      ...(background.length === 0 ? {} : { backgroundSummary: !background.includes(false) }),
+      ...(isRecord(settings) && typeof settings.idleCompaction === "boolean"
+        ? { idleCompaction: settings.idleCompaction }
+        : {}),
     };
   }
 
@@ -1142,9 +1200,9 @@ export class AgentToolingDiscovery {
     return undefined;
   }
 
-  async #readJson(path: string): Promise<unknown> {
+  async #readJson(path: string, maxBytes = MAX_CONFIG_BYTES): Promise<unknown> {
     try {
-      const text = await this.#readBounded(path);
+      const text = await this.#readBounded(path, maxBytes);
       if (text === undefined) return undefined;
       try {
         return JSON.parse(text) as unknown;
@@ -1172,9 +1230,9 @@ export class AgentToolingDiscovery {
     }
   }
 
-  async #readBounded(path: string): Promise<string | undefined> {
+  async #readBounded(path: string, maxBytes = MAX_CONFIG_BYTES): Promise<string | undefined> {
     const text = await this.#fs.readFile(path);
-    if (Buffer.byteLength(text, "utf8") > MAX_CONFIG_BYTES) return undefined;
+    if (Buffer.byteLength(text, "utf8") > maxBytes) return undefined;
     return text.replace(/^\uFEFF/, "");
   }
 }
@@ -1503,6 +1561,29 @@ function digest(text: string): string {
 
 function positiveInteger(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+/** A token count as Claude Code takes it from the environment: `200000` or `200k`. */
+function tokenCount(value: unknown): number | undefined {
+  const match = /^(\d+)(k?)$/i.exec(String(value ?? "").trim());
+  if (match === null) return undefined;
+  return positiveInteger(Number(match[1]) * (match[2] === "" ? 1 : 1000));
+}
+
+/** The windows `/autocompact` saves, one per model, under `modelSettings`. */
+function savedModelWindows(
+  settings: unknown,
+): ReadonlyArray<{ readonly model: string; readonly window: number | "auto" }> {
+  if (!isRecord(settings) || !isRecord(settings.modelSettings)) return [];
+  return Object.entries(settings.modelSettings)
+    .flatMap(([name, entry]) => {
+      const model = name.trim();
+      if (model.length === 0 || model.length > 256 || !isRecord(entry)) return [];
+      const window =
+        entry.autoCompactWindow === "auto" ? "auto" : positiveInteger(entry.autoCompactWindow);
+      return window === undefined ? [] : [{ model, window } as const];
+    })
+    .slice(0, 64);
 }
 
 /** Claude Code reads its switches as on for any value but empty, `0` or `false`. */

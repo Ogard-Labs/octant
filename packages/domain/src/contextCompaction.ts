@@ -1,4 +1,6 @@
 import type {
+  AccountCompactionRules,
+  ClaudeQuietCompaction,
   ContextCompactionAvailability,
   ContextCompactionCause,
   ContextEntryId,
@@ -497,11 +499,213 @@ export function decideWindowFillCompaction(
 }
 
 /**
+ * One item of the conversation a compaction reads, oldest first: an earlier
+ * summary or a message, keyed by its source, with the text the summary would
+ * read and whether it may be summarized (a pinned or excluded entry may not).
+ */
+export interface CompactionPrefixItem {
+  readonly key: string;
+  readonly content: string;
+  readonly summarizable: boolean;
+}
+
+/**
+ * Whether a summary prepared in the background still stands for the
+ * conversation now. It covers a prefix, so the conversation must still begin
+ * with exactly that prefix, item for item: a pin, an exclusion, an edit or a
+ * rewind inside it means the summary would restate something the person
+ * changed. What came after the prefix is free to grow.
+ */
+export function compactionPrefixHolds(
+  summarizedPrefix: ReadonlyArray<CompactionPrefixItem>,
+  current: ReadonlyArray<CompactionPrefixItem>,
+): boolean {
+  if (current.length < summarizedPrefix.length) return false;
+  return summarizedPrefix.every((prepared, index) => {
+    const now = current[index];
+    return (
+      now !== undefined &&
+      now.key === prepared.key &&
+      now.content === prepared.content &&
+      now.summarizable === prepared.summarizable
+    );
+  });
+}
+
+/**
+ * How far toward its compaction point a harness request must reach before a
+ * summary is prepared in the background, in percent of the point. Early
+ * enough that a long step usually finishes it before the point; late enough
+ * that a turn which never reaches the point rarely pays for one.
+ */
+export const BACKGROUND_PREPARATION_PERCENT = 65;
+
+/**
+ * Whether a request this large should start a background summary. One that
+ * went unused since the conversation's latest compaction (it was discarded,
+ * or the turn ended before it was ready) stops further ones until the next
+ * compaction: the person pays for at most one unused summary per window
+ * crossing, as the turn-end rule would spend one.
+ */
+export function preparesInBackground(facts: {
+  readonly requestTokens: number;
+  readonly pointTokens: number;
+  readonly unusedSinceCompaction: boolean;
+}): boolean {
+  if (facts.pointTokens <= 0 || facts.unusedSinceCompaction) return false;
+  return facts.requestTokens * 100 >= facts.pointTokens * BACKGROUND_PREPARATION_PERCENT;
+}
+
+/**
  * The least a window must hold before the idle rule compacts it. Below this
  * the next turn re-reads little, so the compaction's own full read of the
  * window would cost more than it saves.
  */
 export const IDLE_COMPACTION_MIN_TOKENS = 20_000;
+
+/**
+ * The rule for a Claude Code thread whose prompt cache has probably expired.
+ * A record written before the choice existed keeps its meaning: the older
+ * "Before cache expiry" switch on stays that rule, and anything else takes
+ * the default, which offers to compact when the person returns.
+ */
+export function resolveClaudeQuietCompaction(settings: {
+  readonly claudeQuietCompaction?: ClaudeQuietCompaction | undefined;
+  readonly claudeCacheCompaction?: boolean | undefined;
+}): ClaudeQuietCompaction {
+  if (settings.claudeQuietCompaction !== undefined) return settings.claudeQuietCompaction;
+  return settings.claudeCacheCompaction === true ? "before-cache-expiry" : "when-you-return";
+}
+
+/** Every compaction rule as one provider account follows it. */
+export interface EffectiveCompactionRules {
+  readonly autoCompactOctantWindowPercent: number | null;
+  readonly autoCompactRuntimeWindowPercent: number | null;
+  readonly autoCompactIdleMinutes: number | null;
+  readonly claudeQuietCompaction: ClaudeQuietCompaction;
+  readonly autoCompactLimitPercent: number | null;
+  readonly backgroundCompaction: boolean;
+  readonly claudeScheduleCompaction: boolean;
+}
+
+/**
+ * The compaction rules a thread on this provider account follows: the
+ * account's own choice where it made one, and the host-wide setting for every
+ * rule it left at "Use default" (maintainer decision, 2026-12-14). With no
+ * account, or a record from before account choices existed, every rule is
+ * the host-wide one, read as `resolveClaudeQuietCompaction` reads it.
+ */
+export function resolveAccountCompactionRules(
+  settings: {
+    readonly autoCompactOctantWindowPercent: number | null;
+    readonly autoCompactRuntimeWindowPercent: number | null;
+    readonly autoCompactIdleMinutes: number | null;
+    readonly autoCompactLimitPercent: number | null;
+    readonly claudeQuietCompaction?: ClaudeQuietCompaction | undefined;
+    readonly claudeCacheCompaction?: boolean | undefined;
+    readonly claudeScheduleCompaction?: boolean | undefined;
+    readonly backgroundCompaction?: boolean | undefined;
+    readonly accountCompaction?:
+      | { readonly [instance: string]: AccountCompactionRules | undefined }
+      | undefined;
+  },
+  providerInstanceId: ProviderInstanceId | undefined,
+): EffectiveCompactionRules {
+  const own =
+    providerInstanceId === undefined
+      ? undefined
+      : settings.accountCompaction?.[String(providerInstanceId)];
+  return {
+    autoCompactOctantWindowPercent:
+      own?.autoCompactOctantWindowPercent !== undefined
+        ? own.autoCompactOctantWindowPercent
+        : settings.autoCompactOctantWindowPercent,
+    autoCompactRuntimeWindowPercent:
+      own?.autoCompactRuntimeWindowPercent !== undefined
+        ? own.autoCompactRuntimeWindowPercent
+        : settings.autoCompactRuntimeWindowPercent,
+    autoCompactIdleMinutes:
+      own?.autoCompactIdleMinutes !== undefined
+        ? own.autoCompactIdleMinutes
+        : settings.autoCompactIdleMinutes,
+    claudeQuietCompaction: own?.claudeQuietCompaction ?? resolveClaudeQuietCompaction(settings),
+    autoCompactLimitPercent:
+      own?.autoCompactLimitPercent !== undefined
+        ? own.autoCompactLimitPercent
+        : settings.autoCompactLimitPercent,
+    backgroundCompaction: own?.backgroundCompaction ?? settings.backgroundCompaction === true,
+    claudeScheduleCompaction:
+      own?.claudeScheduleCompaction ?? settings.claudeScheduleCompaction === true,
+  };
+}
+
+/** The most a thread must hold before the return offer, whatever its window. */
+export const RETURN_COMPACTION_MAX_THRESHOLD_TOKENS = 150_000;
+
+export interface ReturnCompactionFacts {
+  /** The person's resolved rule (`resolveClaudeQuietCompaction`). */
+  readonly rule: ClaudeQuietCompaction;
+  /**
+   * When the thread's prompt cache is estimated to expire, in epoch
+   * milliseconds: the end of its last turn plus the account's cache time.
+   * Undefined when that turn reported no cache use, so no deadline is known.
+   */
+  readonly cacheExpiresAt: number | undefined;
+  readonly now: number;
+  /** A compaction ran, or is running, since the thread's last turn ended. */
+  readonly compactedSinceLastTurn: boolean;
+  /** Whether a runtime keeps the thread's session, so compacting it is the runtime's. */
+  readonly runtimeKeepsSession: boolean;
+  /** What the window held at the thread's latest report. */
+  readonly tokens: number;
+  /** The model's window, when known. */
+  readonly contextWindow: number | undefined;
+}
+
+export type ReturnCompactionOffer =
+  /** The cache has probably expired: offer to compact before the person's next message. */
+  | { readonly kind: "offer"; readonly cacheExpiresAt: number }
+  /** Everything holds but the deadline, which is still ahead. */
+  | { readonly kind: "later"; readonly cacheExpiresAt: number };
+
+/**
+ * The fewest tokens a thread must hold for the return offer: the smaller of
+ * 150,000 and half the model's window, and never under the idle rule's floor.
+ * Below it, the next turn's cache miss costs less than the compaction's own
+ * read of the window.
+ */
+export function returnCompactionMinTokens(contextWindow: number | undefined): number {
+  const half =
+    contextWindow === undefined ? RETURN_COMPACTION_MAX_THRESHOLD_TOKENS : contextWindow / 2;
+  return Math.max(
+    IDLE_COMPACTION_MIN_TOKENS,
+    Math.min(RETURN_COMPACTION_MAX_THRESHOLD_TOKENS, Math.floor(half)),
+  );
+}
+
+/**
+ * Whether to offer, when the person comes back to a thread, to compact it
+ * before their message. Only a thread whose prompt cache deadline Octant
+ * estimated qualifies; a compaction since its last turn, a small window, or
+ * a runtime that does not keep the session rule it out.
+ */
+export function decideReturnCompactionOffer(
+  facts: ReturnCompactionFacts,
+): ReturnCompactionOffer | undefined {
+  const { cacheExpiresAt } = facts;
+  if (
+    facts.rule !== "when-you-return" ||
+    cacheExpiresAt === undefined ||
+    !Number.isFinite(cacheExpiresAt) ||
+    facts.compactedSinceLastTurn ||
+    !facts.runtimeKeepsSession ||
+    facts.tokens < returnCompactionMinTokens(facts.contextWindow)
+  )
+    return undefined;
+  return facts.now >= cacheExpiresAt
+    ? { kind: "offer", cacheExpiresAt }
+    : { kind: "later", cacheExpiresAt };
+}
 
 export interface IdleFacts {
   /** The person's rule, in minutes; `null` means never. */
