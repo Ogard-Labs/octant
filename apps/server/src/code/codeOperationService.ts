@@ -1438,7 +1438,10 @@ export interface CodeOperationTurnPort {
   readonly pendingRequests?: () => ReadonlyArray<CodeTurnPendingRequest>;
   /** Whether a turn of this thread was noted, runs, or waits on the person. */
   readonly holdsTurn?: (threadId: string) => boolean;
-  /** Whether a turn under this operation was noted, runs, or waits on the person. */
+  /**
+   * Whether a turn under this operation was noted, runs, or waits on the
+   * person, and has not journaled how it ended.
+   */
   readonly holdsOperation?: (operationId: CodeOperationId) => boolean;
   readonly reviewPreview?: (input: {
     readonly windowId: WindowId;
@@ -3787,11 +3790,11 @@ export class CodeOperationService {
    * The operation's frames after `afterCursor`. With a `signal`, a read that
    * finds none while a turn still runs under the operation waits for the next
    * frame, the signal, or `CODE_OPERATION_READ_WAIT_MS`, and then answers with
-   * what exists. A read of an operation that ended or never started answers at
-   * once: nothing would wake it, and a client following a thread re-reads its
-   * newest turn and would otherwise hear of the next one five seconds late. The
-   * authority checks run before the wait, so a waiting read is refused exactly
-   * where one that answers at once is.
+   * what exists. A read of an operation whose turn journaled its end, or that
+   * never started, answers at once: no reply would wake it, and a client
+   * following a thread re-reads its newest turn and would otherwise hear of the
+   * next one five seconds late. The authority checks run before the wait, so a
+   * waiting read is refused exactly where one that answers at once is.
    */
   async subscribe(
     windowId: WindowId,

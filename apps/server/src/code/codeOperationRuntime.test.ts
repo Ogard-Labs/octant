@@ -2208,9 +2208,16 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
-  it("holds a read of a running turn for its next frame, and answers at once after the turn and for one never started", async () => {
+  it("holds a read of a running turn for its next frame, and answers at once once the turn ended and for one never started", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-    const connection = providerConnection(queue);
+    // The session stops after the provider's terminal event. Held open here,
+    // the turn stays live for a while after journaling that it completed, as
+    // it does while a real provider process shuts down.
+    const stopping = Promise.withResolvers<void>();
+    const connection = {
+      ...providerConnection(queue),
+      stop: vi.fn(() => Effect.promise(() => stopping.promise)),
+    };
     const settled = vi.fn(() => Promise.resolve());
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
@@ -2251,21 +2258,22 @@ describe("CodeOperationRuntime", () => {
       expect(await waiting).not.toHaveLength(0);
 
       await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
+      // Journaled as completed, the turn is still stopping its session.
+      expect(settled).not.toHaveBeenCalled();
+      const readsPastTheEnd = async () =>
+        fixture.runtime.subscribe(
+          windowId,
+          threadId,
+          start,
+          (await fixture.runtime.subscribe(windowId, threadId, start, 0, 100)).at(-1)?.cursor ?? 0,
+          100,
+          request.signal,
+        );
+      expect(await settlesWithin(readsPastTheEnd(), 1_000)).toBe(true);
+      stopping.resolve();
       await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
-      const ended = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
-      expect(
-        await settlesWithin(
-          fixture.runtime.subscribe(
-            windowId,
-            threadId,
-            start,
-            ended.at(-1)?.cursor ?? 0,
-            100,
-            request.signal,
-          ),
-          1_000,
-        ),
-      ).toBe(true);
+      expect(await settlesWithin(readsPastTheEnd(), 1_000)).toBe(true);
       expect(
         await settlesWithin(
           fixture.runtime.subscribe(windowId, threadId, operationId(4_311), 0, 100, request.signal),
@@ -2273,6 +2281,7 @@ describe("CodeOperationRuntime", () => {
         ),
       ).toBe(true);
     } finally {
+      stopping.resolve();
       request.abort();
       await fixture.runtime.close();
       fixture.close();
