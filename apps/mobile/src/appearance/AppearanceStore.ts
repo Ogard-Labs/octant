@@ -1,3 +1,4 @@
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { ExpoSecureStringStorage } from "@octant/client-runtime";
 import {
   clampEffect,
@@ -15,6 +16,7 @@ const PREFS_KEY = "appearance.preferences.v1";
 const IMAGE_KEY = "appearance.backgroundImage.v1";
 
 export interface AppearancePreferences {
+  readonly threadArrangement: MobileThreadArrangement;
   readonly picture: GroundPicture;
   readonly effect: GroundEffect;
   /** Data URI or file URI for custom wallpaper. */
@@ -31,6 +33,7 @@ export interface AppearancePreferences {
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
   // The system look: a picture is drawn only once the person chooses one.
   picture: "plain",
+  threadArrangement: "status",
   effect: DEFAULT_EFFECT,
   colorSchemePreference: "system",
   surfaceStyle: "glass",
@@ -99,7 +102,12 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return DEFAULT_APPEARANCE;
     const record = parsed as Record<string, unknown>;
+    const threadArrangement: MobileThreadArrangement =
+      record.threadArrangement === "projects" || record.threadArrangement === "activity"
+        ? record.threadArrangement
+        : "status";
     const base = {
+      threadArrangement,
       effect: parseEffect(record.effect),
       colorSchemePreference: parseColorSchemePreference(record.colorSchemePreference),
       surfaceStyle: parseSurfaceStyle(record.surfaceStyle),
@@ -116,6 +124,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
 }
 
 export interface AppearanceStore {
+  readonly setThreadArrangement: (
+    arrangement: MobileThreadArrangement,
+  ) => Promise<AppearancePreferences>;
   readonly load: () => Promise<AppearancePreferences>;
   readonly save: (prefs: AppearancePreferences) => Promise<void>;
   readonly saveCustomImage: (dataUri: string) => Promise<AppearancePreferences>;
@@ -177,6 +188,7 @@ export function createAppearanceStore(
 
   const writeMeta = async (prefs: AppearancePreferences): Promise<void> => {
     const meta: Record<string, unknown> = {
+      threadArrangement: prefs.threadArrangement,
       picture: prefs.picture,
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,
@@ -244,6 +256,8 @@ export function createAppearanceStore(
     setColorSchemePreference: (preference) =>
       update((current) => ({ ...current, colorSchemePreference: preference })),
     setSurfaceStyle: (style) => update((current) => ({ ...current, surfaceStyle: style })),
+    setThreadArrangement: (threadArrangement) =>
+      update((current) => ({ ...current, threadArrangement })),
     setAccentStyle: (style) => update((current) => ({ ...current, accentStyle: style })),
     setPicture: (picture) =>
       update(({ customImageUri: _removed, ...current }) => ({ ...current, picture })),

@@ -79,15 +79,18 @@ describe("mobile thread views on a paired computer", () => {
     });
   });
 
-  it("never treats a refused read as defaults or tries to write after it", async () => {
-    const authenticatedFetch = vi.fn(async () => new Response(null, { status: 403 }));
-    const device = { hostId, authenticatedFetch };
-    await expect(readMobileThreadViews(device)).rejects.toMatchObject({ category: "rejected" });
-    await expect(saveMobileThreadViews(device, empty, views)).rejects.toMatchObject({
-      category: "rejected",
-    });
-    expect(authenticatedFetch).toHaveBeenCalledTimes(2);
-  });
+  it.each([401, 403])(
+    "never treats a refused read (%i) as defaults or tries to write after it",
+    async (status) => {
+      const authenticatedFetch = vi.fn(async () => new Response(null, { status }));
+      const device = { hostId, authenticatedFetch };
+      await expect(readMobileThreadViews(device)).rejects.toMatchObject({ category: "rejected" });
+      await expect(saveMobileThreadViews(device, empty, views)).rejects.toMatchObject({
+        category: "rejected",
+      });
+      expect(authenticatedFetch).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("keeps device-local identifiers out of the replacement even when passed by a caller", async () => {
     const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async () =>

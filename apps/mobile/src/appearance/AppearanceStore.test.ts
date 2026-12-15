@@ -77,6 +77,7 @@ describe("AppearanceStore", () => {
         colorSchemePreference: "system",
         surfaceStyle: "glass",
         accentStyle: "colour",
+        threadArrangement: "status",
       },
     );
   });
@@ -159,6 +160,7 @@ describe("AppearanceStore", () => {
       colorSchemePreference: "system",
       surfaceStyle: "glass",
       accentStyle: "colour",
+      threadArrangement: "status",
     });
   });
 
@@ -191,6 +193,7 @@ describe("AppearanceStore", () => {
       colorSchemePreference: "system",
       surfaceStyle: "glass",
       accentStyle: "colour",
+      threadArrangement: "status",
     });
     expect(await store.load()).toEqual(cleared);
   });
@@ -210,6 +213,7 @@ describe("wallpaper survival", () => {
       colorSchemePreference: "system",
       surfaceStyle: "glass",
       accentStyle: "colour",
+      threadArrangement: "status",
     });
   });
 
@@ -268,4 +272,15 @@ describe("wallpaper copies on disk", () => {
     expect(next.customImageUri).toBe("file:///docs/background-2.jpg");
     expect((await store.load()).customImageUri).toBe("file:///docs/background-2.jpg");
   });
+});
+
+it("keeps the chosen thread view after restarting and ignores unknown arrangements", async () => {
+  const storage = memoryStorage();
+  const store = createAppearanceStore(storage);
+  await store.setThreadArrangement("projects");
+  await store.setAccentStyle("mono");
+  expect((await createAppearanceStore(storage).load()).threadArrangement).toBe("projects");
+  expect(parseAppearancePreferences('{"threadArrangement":"other"}').threadArrangement).toBe(
+    "status",
+  );
 });

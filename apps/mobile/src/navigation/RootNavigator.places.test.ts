@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { SHELL_SETTINGS_PATH } from "@octant/contracts";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -76,7 +78,9 @@ vi.mock("../../design-system", async () => ({
   ScreenCanvas: (props: { readonly children: unknown }) => props.children,
 }));
 vi.mock("../appearance/AppearanceContext", () => ({
-  useAppearance: () => ({ preferences: { effect: "none", picture: "plain" } }),
+  useAppearance: () => ({
+    preferences: { effect: "none", picture: "plain", threadArrangement: "status" },
+  }),
 }));
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => context.session as MobileSessionContextValue,
@@ -307,6 +311,72 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
     expect(seen("mobile-home-thread-row-work-work")).toBeUndefined();
     expect(seen("mobile-home-thread-row-chat-chat")).toBeUndefined();
+  });
+
+  it("offers to save a selected Project on its own computer even when browsing all computers", async () => {
+    context.session = { ...session, environment: { kind: "mock", offlineDemo: true } };
+    livePlaceListState.threads.keep({ project: { hostId: laptop, projectId: "notes" } });
+    try {
+      await render();
+      await press("mobile-thread-views-open");
+      expect(seen("mobile-view-computer")?.textContent).toBe("Laptop");
+    } finally {
+      act(() => livePlaceListState.threads.keep({ project: "all" }));
+    }
+  });
+
+  it("keeps saved filters through an outage, clears them on denial and skips restricted computers", async () => {
+    const reads: string[] = [];
+    let failure = 0;
+    const paired = session.hosts.map(
+      ({ hostId }): MobileRemoteTransport => ({
+        hostId,
+        authenticatedFetch: async ({ path }) => {
+          if (path === "/api/remote/auth/device")
+            return Response.json({
+              deviceId: laptop,
+              deviceLabel: "Phone",
+              origin: "https://mac.example.test",
+              credentialGeneration: 1,
+              createdAt: "2026-08-03T00:00:00.000Z",
+              expiresAt: "2026-09-03T00:00:00.000Z",
+              lastSeenAt: "2026-08-03T07:00:00.000Z",
+              state: "active",
+              actsAsHostPerson: hostId === studio,
+            });
+          if (path !== SHELL_SETTINGS_PATH) return Response.json({});
+          reads.push(hostId);
+          if (failure) return new Response(null, { status: failure });
+          return Response.json({
+            version: 4,
+            settings: {
+              ...defaultShellSettings(),
+              mobileThreadViews: {
+                filters: [{ name: "Daily", mode: "code", projectIds: ["notes"] }],
+                hidden: { projects: [], activity: ["mode"] },
+              },
+            },
+          });
+        },
+      }),
+    );
+    context.session = {
+      ...session,
+      transports: paired,
+      hosts: session.hosts.map((h) => ({ ...h, keyId: "paired-views" })),
+      health: session.hosts.map((h) => ({ ...h, kind: "ready" })),
+    };
+    await render();
+    expect(reads).toEqual([studio]);
+    failure = 503;
+    await press("mobile-thread-views-open");
+    expect(reads).toEqual([studio, studio]);
+    expect(seen("mobile-thread-views")?.textContent).toContain("Daily");
+    await press("mobile-sheet-close");
+    failure = 401;
+    await press("mobile-thread-views-open");
+    expect(seen("mobile-thread-views")?.textContent).toContain("Reload views");
+    expect(seen("mobile-thread-views")?.textContent).not.toContain("Daily");
   });
 
   it("shows Threads as a list beside the open thread on a window as wide as an iPad", async () => {

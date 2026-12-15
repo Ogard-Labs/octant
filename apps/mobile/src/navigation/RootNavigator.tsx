@@ -657,6 +657,7 @@ function LiveStatusSyncBridge() {
   const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
   const { projectName, rows } = useMobileThreads();
   useLiveStatusSync({
+    arrangement: useShell().arrangement,
     enabled: environment.kind === "live",
     hosts,
     hostsLoaded,
@@ -1296,7 +1297,10 @@ export function RootNavigator(props: RootNavigatorProps) {
   }, [navigation, openPadSubpage, wide]);
   const [linkNotice, setLinkNotice] = useState<string | undefined>();
   const linksOpened = useRef(0);
-  const [arrangement, setArrangement] = useState<MobileThreadArrangement>("status");
+  const {
+    preferences: { threadArrangement: arrangement },
+    setThreadArrangement: setArrangement,
+  } = useAppearance();
   const [mode, setMode] = useState<MobileThreadFilter["mode"]>("all");
   // A Start pressed on To-dos, waiting for the New thread page to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
@@ -1499,6 +1503,7 @@ export function RootNavigator(props: RootNavigatorProps) {
     }),
     [
       arrangement,
+      setArrangement,
       changeTodoDraft,
       completeTodoDraft,
       mode,

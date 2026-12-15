@@ -1,7 +1,8 @@
-import { useCallback, useRef, type ReactElement } from "react";
+import { useCallback, useMemo, useRef, type ReactElement } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { useIsFocused } from "@react-navigation/native";
+import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { GroupHeading } from "../ui/GroupHeading";
 import { ListRow } from "../ui/NativeChrome";
@@ -42,6 +43,7 @@ export function ThreadList(props: {
   /** Brings in the settled threads the computers held back. */
   readonly onShowOlderSettled?: (() => void) | undefined;
   readonly selectedKey?: string | undefined;
+  readonly hiddenDetails?: ReadonlyMap<string, ReadonlyArray<MobileThreadDetail>> | undefined;
   readonly inset?: boolean | undefined;
   readonly header?: ReactElement | undefined;
   readonly footer?: ReactElement | undefined;
@@ -51,6 +53,8 @@ export function ThreadList(props: {
   readonly testID?: string | undefined;
 }) {
   const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
+  const { hiddenDetails } = props;
+  const extraData = useMemo(() => ({ selectedKey, hiddenDetails }), [selectedKey, hiddenDetails]);
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
   const settleAll = useSettleAll();
@@ -93,12 +97,22 @@ export function ThreadList(props: {
           inset={inset}
           last={item.last}
           onOpen={onOpen}
+          hidden={hiddenDetails?.get(item.row.hostId)}
           row={item.row}
           selected={selectedKey !== undefined && selectedKey === item.key}
         />
       );
     },
-    [inset, onOpen, onShowOlderSettled, onToggleGroup, selectedKey, settleAll, settleable],
+    [
+      hiddenDetails,
+      inset,
+      onOpen,
+      onShowOlderSettled,
+      onToggleGroup,
+      selectedKey,
+      settleAll,
+      settleable,
+    ],
   );
   if (!focused && drawn.current !== undefined) return drawn.current;
   drawn.current = (
@@ -110,7 +124,7 @@ export function ThreadList(props: {
       // Rows hold swipe and menu state, so a row is never reused for another thread.
       recycleItems={false}
       estimatedItemSize={64}
-      extraData={selectedKey}
+      extraData={extraData}
       getItemType={(item) => item.kind}
       keyboardDismissMode="on-drag"
       keyExtractor={(item) => item.key}

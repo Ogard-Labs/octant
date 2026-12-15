@@ -1,3 +1,4 @@
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import {
   createContext,
   useCallback,
@@ -34,6 +35,7 @@ export interface AppearanceContextValue {
   readonly setEffect: (effect: GroundEffect) => Promise<void>;
   readonly setColorSchemePreference: (preference: ColorSchemePreference) => Promise<void>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<void>;
+  readonly setThreadArrangement: (arrangement: MobileThreadArrangement) => void;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
@@ -128,6 +130,16 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setThreadArrangement = useCallback(
+    (threadArrangement: MobileThreadArrangement) => {
+      setPreferences((current) => ({ ...current, threadArrangement }));
+      void store.setThreadArrangement(threadArrangement).catch(() => {
+        // A storage failure still leaves the current session in the chosen view.
+      });
+    },
+    [store],
+  );
+
   const setAccentStyle = useCallback(
     async (style: AccentStylePreference) => {
       const next = await store.setAccentStyle(style);
@@ -146,6 +158,7 @@ export function AppearanceProvider(props: {
       setEffect,
       setColorSchemePreference,
       setSurfaceStyle,
+      setThreadArrangement,
       setAccentStyle,
     }),
     [
@@ -157,6 +170,7 @@ export function AppearanceProvider(props: {
       setEffect,
       setColorSchemePreference,
       setSurfaceStyle,
+      setThreadArrangement,
       setAccentStyle,
     ],
   );

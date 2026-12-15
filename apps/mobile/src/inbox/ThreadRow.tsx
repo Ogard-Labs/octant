@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
+import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   fonts,
@@ -91,6 +92,7 @@ function holdForSystemMenu(): void {}
  */
 export const ThreadRow = memo(function ThreadRow(props: {
   readonly row: MobileInboxRow;
+  readonly hidden?: ReadonlyArray<MobileThreadDetail> | undefined;
   readonly last: boolean;
   readonly onOpen: (row: MobileInboxRow) => void;
   /** Highlighted as the thread open in the iPad workbench's stage. */
@@ -103,7 +105,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
    */
   readonly onChanged?: (() => void) | undefined;
 }) {
-  const { row } = props;
+  const { row, hidden } = props;
+  const showProject = !hidden?.includes("project");
   const selected = props.selected === true;
   const inset = props.inset === true;
   const { colors: themeColors } = useTheme();
@@ -128,7 +131,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   } = useMobileThreadActions();
   const [promoteOpen, setPromoteOpen] = useState(false);
   const transport = transportFor(row.hostId);
-  const project = projectName(row);
+  const project = showProject ? projectName(row) : undefined;
   const scratchProject =
     row.projectId !== undefined &&
     typeof isScratchProject === "function" &&
@@ -142,10 +145,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
     transport !== undefined &&
     hostStanding?.actsAsHostPerson === true &&
     hostStanding.accessLevel !== "read-only";
-  const provider = providerOf(row);
+  const provider = hidden?.includes("provider") ? undefined : providerOf(row);
   const outgoing = useOutbox().waitingFor(row).length > 0;
   const now = new Date();
-  const held = threadRowState(row, now);
+  const held = threadRowState(row, now, !hidden?.includes("age"));
   const state = outgoing
     ? ({
         kind: "sending",
@@ -158,7 +161,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const ink = threadRowInk(state.kind, colors);
   const letters = project === undefined ? "" : projectMonogram(project);
   // The Project's own picture where its folder has one; its letters otherwise.
-  const picture = useProjectIcon(transport, row.projectId);
+  const picture = useProjectIcon(transport, showProject ? row.projectId : undefined);
   const hue = project === undefined ? colors.textSecondary : projectHue(project, colors);
   // The glyphs stand for words, so they follow the text size as words would.
   const { fontScale } = useWindowDimensions();
@@ -210,7 +213,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         },
         separator: {
           position: "absolute",
-          left: inset ? space.md : space.md + mark + (mark === 30 ? 12 : 10),
+          left: inset || !showProject ? space.md : space.md + mark + (mark === 30 ? 12 : 10),
           right: 0,
           bottom: 0,
           borderBottomWidth: StyleSheet.hairlineWidth,
@@ -275,7 +278,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
           fontWeight: "500",
         },
       }),
-    [colors, gutter, inset, large, mark, slim],
+    [colors, gutter, inset, large, mark, showProject, slim],
   );
   const title = formatScreenshotSafeLabel(row.title);
   const roleLabel =
@@ -284,10 +287,18 @@ export const ThreadRow = memo(function ThreadRow(props: {
       : row.coordinatorThreadId !== undefined
         ? "Worker"
         : undefined;
-  const place = `${hostLabel(row.hostId)} · ${threadModeLabel(row.mode)}`;
-  const branch = row.branch === undefined ? undefined : formatScreenshotSafeLabel(row.branch);
+  const place = [
+    hidden?.includes("computer") ? undefined : hostLabel(row.hostId),
+    hidden?.includes("mode") ? undefined : threadModeLabel(row.mode),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const branch =
+    hidden?.includes("branch") || row.branch === undefined
+      ? undefined
+      : formatScreenshotSafeLabel(row.branch);
   const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
-  const pullRequests = row.pullRequests;
+  const pullRequests = hidden?.includes("pullRequest") ? undefined : row.pullRequests;
   // The pull request's own state colours its glyph and number; its checks and
   // review say theirs on the thread's bar.
   const pullRequestInk =
@@ -354,6 +365,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
   // A pull request beside the state squeezed the computer down to "Studio M…"
   // even with a short name in a 300-point sidebar.
   const pullRequestOnBranch = branch !== undefined && !slim && !large;
+  const showMetadata = slim
+    ? large && (age !== null || pullRequestChipView !== null)
+    : named ||
+      place.length > 0 ||
+      roleLabel !== undefined ||
+      provider !== undefined ||
+      (!pullRequestOnBranch && pullRequestChipView !== null) ||
+      (large && age !== null);
   const content = (
     <ThreadRowSwipe
       leading={leading}
@@ -404,7 +423,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 testID={`mobile-thread-row-unread-${row.mode}-${row.threadId}`}
               />
             ) : null}
-            {picture !== undefined ? (
+            {!showProject ? null : picture !== undefined ? (
               <View style={[styles.badge, slim ? styles.quiet : null]}>
                 <Image
                   accessibilityIgnoresInvertColors
@@ -446,7 +465,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 {slim && !large ? pullRequestChipView : null}
                 {large ? null : age}
               </View>
-              {slim && !large ? null : (
+              {!showMetadata ? null : (
                 <View style={large ? styles.lines : styles.line}>
                   <View style={large ? styles.aboutAlone : styles.about}>
                     {named ? (
@@ -460,11 +479,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
                           {state.word}
                         </Text>
                       </View>
-                    ) : (
+                    ) : hidden?.includes("computer") || slim ? null : (
                       <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
                     )}
                     {large ? age : null}
-                    {slim ? null : (
+                    {slim || !place ? null : (
                       <Text numberOfLines={large ? 2 : 1} style={styles.placeText}>
                         {named && !large ? "· " : ""}
                         {place}

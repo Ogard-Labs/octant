@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
@@ -48,7 +49,11 @@ const row = (fields: Partial<MobileInboxRow>): MobileInboxRow => ({
 
 let mounted: { readonly root: ReturnType<typeof createRoot>; readonly host: HTMLElement } | null =
   null;
-async function draw(shown: MobileInboxRow, inset = false): Promise<HTMLElement> {
+async function draw(
+  shown: MobileInboxRow,
+  inset = false,
+  hidden: ReadonlyArray<MobileThreadDetail> = [],
+): Promise<HTMLElement> {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -58,7 +63,13 @@ async function draw(shown: MobileInboxRow, inset = false): Promise<HTMLElement> 
       createElement(
         ThemeProvider,
         null,
-        createElement(ThreadRow, { row: shown, inset, last: true, onOpen: () => undefined }),
+        createElement(ThreadRow, {
+          row: shown,
+          inset,
+          hidden,
+          last: true,
+          onOpen: () => undefined,
+        }),
       ),
     );
   });
@@ -142,4 +153,25 @@ it("draws the Project's own icon in place of its letters, where it has one", asy
   } finally {
     picture.uri = undefined;
   }
+});
+
+it("keeps the title and request visible when only the mode is chosen for the row", async () => {
+  const host = await draw(row({ live: "needs-input", branch: "feature/private" }), true, [
+    "project",
+    "computer",
+    "age",
+    "branch",
+  ]);
+  expect(host.textContent).toBe("Speed up the sync workerNeeds you· Code");
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toBe(
+    "Speed up the sync worker, Needs you, Code",
+  );
+});
+
+it("keeps the running status without announcing a hidden timestamp", async () => {
+  const host = await draw(row({ live: "working" }), false, ["age"]);
+  expect(host.textContent).not.toContain("11m");
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toBe(
+    "Speed up the sync worker, Working, Octant, Studio Mac · Code",
+  );
 });

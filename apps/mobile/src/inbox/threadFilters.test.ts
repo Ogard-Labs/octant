@@ -53,3 +53,11 @@ describe("Threads", () => {
     ).toEqual(["code-coord", "work-coord"]);
   });
 });
+
+it("scopes a saved set of Projects to its own computer", () => {
+  expect(ids({ saved: { hostId: "studio", projectIds: ["notes", "octant"] } })).toEqual([
+    "work",
+    "code",
+  ]);
+  expect(ids({ saved: { hostId: "studio", projectIds: [] } })).toEqual(["chat", "work", "code"]);
+});

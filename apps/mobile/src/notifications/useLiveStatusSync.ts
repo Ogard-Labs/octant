@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import {
   clearMobileLiveStatusToken,
   registerMobileLiveStatusToken,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import type { HostLiveStatusPreference, LiveStatusPreferencesStore } from "./liveStatusPreferences";
 import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveStatusSync";
 
 /**
- * Keeps the iOS Agent Activity widget snapshot (in App Group `Library/Caches/`,
- * excluded from backup), per-computer Live Activities (iOS), and ongoing
+ * Keeps the backup-excluded Agent Activity widget snapshot, per-computer Live Activities (iOS), and ongoing
  * notifications (Android) synchronized with the app's live session and
  * per-computer "Live status" / "Show thread names" choices.
  *
@@ -21,6 +22,7 @@ import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveS
  */
 export function useLiveStatusSync(input: {
   readonly enabled: boolean;
+  readonly arrangement?: MobileThreadArrangement;
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
   readonly hostsLoaded: boolean;
   readonly health: ReadonlyArray<MobileHostHealth>;
@@ -31,6 +33,7 @@ export function useLiveStatusSync(input: {
   readonly preferences: LiveStatusPreferencesStore;
 }): void {
   const {
+    arrangement = "status",
     enabled,
     health,
     hosts,
@@ -65,11 +68,23 @@ export function useLiveStatusSync(input: {
     };
     reload();
     const unsubscribe = preferences.subscribe(reload);
+    // Android has no cache until a widget is installed. Republish on
+    // return from the launcher even if the thread list hasn't changed.
+    const subscription =
+      permission.platform === "android"
+        ? AppState.addEventListener("change", (state) => {
+            if (state === "active") {
+              lastWidgetJson.current = undefined;
+              reload();
+            }
+          })
+        : undefined;
     return () => {
       live = false;
+      subscription?.remove();
       unsubscribe();
     };
-  }, [enabled, preferences]);
+  }, [enabled, preferences, permission.platform]);
 
   // Forward iOS ActivityKit push token updates to the computer over its
   // authenticated session so the host can push live updates directly. Also
@@ -106,7 +121,7 @@ export function useLiveStatusSync(input: {
     const activeHostIds = new Set(activeHosts.map((host) => host.hostId));
 
     // Clear any unauthorized or removed computer from Live Activities and widgets.
-    for (const hostId of [...activeLiveHosts.current]) {
+    for (const hostId of activeLiveHosts.current) {
       if (!activeHostIds.has(hostId)) {
         activeLiveHosts.current.delete(hostId);
         liveTokensByHostRef.current.delete(hostId);
@@ -170,9 +185,10 @@ export function useLiveStatusSync(input: {
       }
     }
 
-    // Update the backup-excluded iOS widget snapshot whenever session rows or
+    // Update the backup-excluded widget snapshot whenever session rows or
     // preferences change.
     const snapshot = buildMobileWidgetSnapshot({
+      arrangement,
       hosts: activeHosts,
       rows,
       projectName,
@@ -180,6 +196,7 @@ export function useLiveStatusSync(input: {
       nowMs,
     });
     const comparable = JSON.stringify({
+      arrangement,
       hosts: snapshot.hosts.map((host) => ({
         hostId: host.hostId,
         computerName: host.computerName,
@@ -238,6 +255,7 @@ export function useLiveStatusSync(input: {
       cancelled = true;
     };
   }, [
+    arrangement,
     enabled,
     health,
     hosts,

@@ -2,6 +2,7 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import type { LiveStatusCountsV1, LiveStatusRowState } from "@octant/contracts";
 import { checkPushLabel } from "@octant/domain/push-label-policy";
 import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 
 const MAX_ROWS = 5;
 const MAX_TITLE_BYTES = 80;
@@ -40,10 +41,18 @@ function checkedShortLabel(value: string | undefined, maxBytes: number): string 
 /** Maps a mobile inbox row's live state onto the closed live-status row vocabulary. */
 export function liveStatusStateForInboxRow(row: MobileInboxRow): LiveStatusRowState | undefined {
   if (row.status === "waiting-approval") return "approval-needed";
-  if (row.status === "needs-input" || row.status === "follow-up-required") return "needs-input";
+  if (row.waitingAsk !== undefined)
+    return row.waitingAsk.question || row.waitingAsk.decision ? "needs-input" : "approval-needed";
+  if (
+    row.live === "needs-input" ||
+    row.status === "needs-input" ||
+    row.status === "follow-up-required"
+  )
+    return "needs-input";
+  if (row.completedAt !== undefined) return undefined;
   if (row.status === "failed") return "failed";
   if (row.status === "running" || row.live === "working") return "working";
-  if (row.live === "needs-input") return "needs-input";
+  if (row.latestTurnFailed === true) return "failed";
   if (row.unread === true) return "done";
   return undefined;
 }
@@ -92,6 +101,7 @@ export interface MobileWidgetHostSnapshotPayload {
 }
 
 export interface MobileWidgetSnapshotPayload {
+  readonly arrangement: MobileThreadArrangement;
   readonly version: 1;
   readonly hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload>;
   readonly updatedAt: string;
@@ -105,6 +115,7 @@ export interface MobileWidgetSnapshotPayload {
  * text never enters Live Activity or Android ongoing notification state.
  */
 export function buildMobileLiveStatusPayload(input: {
+  readonly widgetArrangement?: MobileThreadArrangement;
   readonly hostId: string;
   readonly computerName: string;
   readonly rows: ReadonlyArray<MobileInboxRow>;
@@ -124,6 +135,7 @@ export function buildMobileLiveStatusPayload(input: {
   const candidates: Array<{
     readonly row: MobileInboxRow;
     readonly status: LiveStatusRowState;
+    readonly project?: string | undefined;
   }> = [];
 
   for (const row of hostRows) {
@@ -133,24 +145,42 @@ export function buildMobileLiveStatusPayload(input: {
     else if (status === "failed") failed += 1;
     else if (status === "working") working += 1;
     else done += 1;
-    candidates.push({ row, status });
+    // Use only publishable labels for ordering, never a hidden Project name.
+    const project =
+      input.widgetArrangement === "projects" && input.threadTitles
+        ? checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES)
+        : undefined;
+    candidates.push({ row, status, project });
   }
 
   candidates.sort((left, right) => {
     const priority = ROW_PRIORITY[left.status] - ROW_PRIORITY[right.status];
-    if (priority !== 0) return priority;
+    const order = input.widgetArrangement ?? "status";
+    if (
+      order === "status" ||
+      ROW_PRIORITY[left.status] < ROW_PRIORITY.working ||
+      ROW_PRIORITY[right.status] < ROW_PRIORITY.working
+    ) {
+      if (priority !== 0) return priority;
+    } else if (order === "projects") {
+      const byProject = (left.project ?? computerName).localeCompare(right.project ?? computerName);
+      if (byProject !== 0) return byProject;
+    }
     return right.row.freshness.localeCompare(left.row.freshness);
   });
 
   const rows: ReadonlyArray<MobileLiveStatusRowPayload> = candidates
     .slice(0, MAX_ROWS)
-    .map(({ row, status }) => {
+    .map(({ row, status, project }) => {
       const checkedTitle = input.threadTitles
         ? checkedShortLabel(row.title, MAX_TITLE_BYTES)
         : undefined;
-      const checkedProject = input.threadTitles
-        ? checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES)
-        : undefined;
+      const checkedProject =
+        input.widgetArrangement === "projects"
+          ? project
+          : input.threadTitles
+            ? checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES)
+            : undefined;
       return {
         threadId: row.threadId,
         mode: row.mode,
@@ -188,11 +218,11 @@ export function buildMobileLiveStatusPayload(input: {
 }
 
 /**
- * Builds the `WidgetSnapshotV1` JSON payload for the iOS Home Screen & Lock
- * Screen widget across all paired computers, honoring each computer's own
+ * Builds the `WidgetSnapshotV1` JSON payload for phone widgets across all paired computers, honoring each computer's own
  * `"Show thread names"` setting (off by default).
  */
 export function buildMobileWidgetSnapshot(input: {
+  readonly arrangement?: MobileThreadArrangement;
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
@@ -205,6 +235,7 @@ export function buildMobileWidgetSnapshot(input: {
   const hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload> = input.hosts.map((host) => {
     const { payload } = buildMobileLiveStatusPayload({
       hostId: host.hostId,
+      widgetArrangement: input.arrangement ?? "status",
       computerName: host.label,
       rows: input.rows,
       projectName: input.projectName,
@@ -233,6 +264,7 @@ export function buildMobileWidgetSnapshot(input: {
 
   return {
     version: 1,
+    arrangement: input.arrangement ?? "status",
     hosts,
     updatedAt,
     staleAt,

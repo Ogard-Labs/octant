@@ -32,7 +32,7 @@ export const UNSUPPORTED_USAGE_WIDGET_PORT: UsageWidgetPort = {
   clear: async () => false,
 };
 
-/** Android has no Home Screen widget, so the port is unsupported there. */
+/** Only the iOS extension supports the Usage widget. */
 export function createNativeUsageWidgetPort(
   native: UsageWidgetNativeModule | null,
   platform: string,

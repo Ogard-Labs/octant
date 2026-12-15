@@ -19,7 +19,7 @@ async function settingsAnswer<T>(response: Response, decode: (body: unknown) => 
   if (response.status === 409) throw staleViews();
   if (!response.ok) {
     throw new MobileInboxFailure(
-      response.status === 403 ? "rejected" : "unavailable",
+      response.status === 401 || response.status === 403 ? "rejected" : "unavailable",
       "This computer could not share thread views with this device.",
     );
   }

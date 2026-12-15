@@ -14,7 +14,7 @@ let shared: UsageWidgetPublisher | undefined;
 /**
  * The usage widget's publisher over the push module. Only an iOS build made
  * with the status widget extension (`OCTANT_MOBILE_PUSH=1`) reports it
- * supported; Android has no Home Screen widget.
+ * supported. Android offers Agent Activity only.
  */
 export function mobileUsageWidget(): UsageWidgetPublisher {
   shared ??= createUsageWidgetPublisher({
