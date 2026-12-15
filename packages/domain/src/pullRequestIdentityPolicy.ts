@@ -608,7 +608,8 @@ export function projectLinkHost(
  * forge node ID first, then active display coordinates, then historical display
  * aliases (for renamed or transferred repositories and merged duplicate links).
  * Never matches a link whose recorded forge node ID or base repository node ID
- * differs from a supplied one.
+ * differs from a supplied one, nor, when either ID is supplied, a link on
+ * another forge.
  */
 export function resolvePullRequestLink(
   state: PullRequestLinkRegistryState,
@@ -634,6 +635,13 @@ export function resolvePullRequestLink(
   const projectKey = String(query.projectId);
   const host = query.host ?? projectLinkHost(state, projectKey) ?? "github.com";
   const forge = query.forge ?? "github";
+  // An ID names something only on the forge it was read by, so a query that
+  // carries one never falls back by coordinates to another forge's link: a
+  // GitLab link at the same host, path and number once answered a GitHub ID.
+  const carriesForgeId =
+    query.pullRequestNodeId !== undefined || query.baseRepositoryNodeId !== undefined;
+  const onQueriedForge = (link: PullRequestLinkRecord): boolean =>
+    !carriesForgeId || link.forge === forge;
   if (query.pullRequestNodeId !== undefined) {
     for (const link of state.byId.values()) {
       if (
@@ -661,6 +669,7 @@ export function resolvePullRequestLink(
     if (
       link.status === "active" &&
       link.host === host &&
+      onQueriedForge(link) &&
       pullRequestPathLookupKey(link.projectId, link.repositoryPath, link.number) === wanted &&
       forgeIdCompatible(link, query.pullRequestNodeId, query.baseRepositoryNodeId)
     ) {
@@ -675,6 +684,7 @@ export function resolvePullRequestLink(
       canonical !== undefined &&
       canonical.status === "active" &&
       canonical.host === host &&
+      onQueriedForge(canonical) &&
       String(canonical.projectId) === projectKey &&
       forgeIdCompatible(canonical, query.pullRequestNodeId, query.baseRepositoryNodeId)
     ) {

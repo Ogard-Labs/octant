@@ -923,6 +923,29 @@ describe("pull-request identity replay", () => {
             projectId: projectQ,
             pullRequestNodeId: "987654",
           })?.linkId,
+          // The coordinates match too; the IDs were still read by another forge.
+          byGithubIdAtPath: resolvePullRequestLink(state, {
+            projectId: projectQ,
+            host: "gitlab.example.org:8443",
+            repositoryPath: "acme/platform/tools/deployer",
+            number: 12,
+            pullRequestNodeId: "987654",
+          })?.linkId,
+          byGithubRepositoryIdAtPath: resolvePullRequestLink(state, {
+            projectId: projectQ,
+            host: "gitlab.example.org:8443",
+            repositoryPath: "acme/platform/tools/deployer",
+            number: 12,
+            baseRepositoryNodeId: "4242",
+          })?.linkId,
+          byGitlabIdAtPath: resolvePullRequestLink(state, {
+            projectId: projectQ,
+            forge: "gitlab",
+            host: "gitlab.example.org:8443",
+            repositoryPath: "acme/platform/tools/deployer",
+            number: 12,
+            pullRequestNodeId: "987654",
+          })?.linkId,
           byGithubNodeLookup: links.findByForgeId(projectQ, "987654")?.linkId,
           hostQ: projectLinkHost(state, String(projectQ)),
           mergePayloads: merge.map((envelope) => envelope.payload),
@@ -952,6 +975,9 @@ describe("pull-request identity replay", () => {
     expect(replayed.read.byPath).toBe(linkG);
     expect(replayed.read.byGitlabId).toBe(linkG);
     expect(replayed.read.byGithubId).toBeUndefined();
+    expect(replayed.read.byGithubIdAtPath).toBeUndefined();
+    expect(replayed.read.byGithubRepositoryIdAtPath).toBeUndefined();
+    expect(replayed.read.byGitlabIdAtPath).toBe(linkG);
     expect(replayed.read.byGithubNodeLookup).toBeUndefined();
     expect(replayed.read.hostQ).toBe("gitlab.example.org:8443");
     expect(replayed.read.mergePayloads).toEqual([rows[1]?.payload]);
