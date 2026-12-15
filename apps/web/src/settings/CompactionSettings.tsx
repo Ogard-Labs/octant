@@ -426,6 +426,7 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
   };
   return (
     <SettingsSection
+      className="compaction-accounts"
       description="An account can keep its own choice for any rule; the rest follow the choices above."
       title="Each account"
     >
