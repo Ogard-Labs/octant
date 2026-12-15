@@ -18,6 +18,8 @@ export interface ScriptedWorkflowLimits {
 
 export interface ScriptedWorkflowSettings {
   readonly switchedOn: boolean;
+  /** "Resume at reset by default" (Settings), which schedules a Continue for a valid reset. */
+  readonly resumeAtResetByDefault: boolean;
   readonly limits: ScriptedWorkflowLimits;
 }
 
@@ -31,6 +33,7 @@ export function readScriptedWorkflowSettings(read: () => ShellSettings): Scripte
   const settings = read();
   return {
     switchedOn: settings.workflowsEnabled,
+    resumeAtResetByDefault: settings.usageLimitResumeAtResetByDefault === true,
     limits: {
       activeRuns: settings.workflowRunsActiveLimit,
       stepsPerRun: settings.workflowStepsPerRunLimit,

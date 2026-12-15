@@ -119,6 +119,14 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "apps/server/src/scriptedWorkflows/scriptedWorkflowSettings.ts",
     "The switch and limits reader for the Workflows engine's policy, which only the unwired run driver uses (docs/design/workflows.md, Settings). Remove once the host wiring reads the settings.",
   ],
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowAuthorityFacts.ts",
+    "The Workflows engine's live authority-fact reader, which only the unwired policy below uses (docs/design/workflows.md, Authority facts). Remove once the host wiring hands it the host's own Project, provider and device readers.",
+  ],
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowPolicy.ts",
+    "The Workflows engine's real policy, which no production host builds yet because none attaches an engine (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
+  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",

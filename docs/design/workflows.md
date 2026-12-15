@@ -226,6 +226,46 @@ So every cancel, revocation or switch-off that commits before acceptance refuses
 the turn. One that commits later finds an accepted turn, which the receiver may
 still refuse in its own preparation.
 
+### Authority facts
+
+Enable records the approving facts in the snapshot's `facts`, and
+`factsDigest` is the digest of those facts in the engine's canonical JSON form.
+Every claim and the fence read the same facts again, synchronously, through the
+workflow's own reader (`readScriptedWorkflowAuthorityFacts`,
+`scriptedWorkflowAuthorityFacts.ts`), compute the digest of what they read now,
+and compare it with the digest of the facts in the run's own approved snapshot.
+A different digest is `authority`. A captured digest is never checked only for
+being present: the routine reader (`resolveAutomationAuthorityLiveFacts`) counts
+any non-empty digest as a match, so it is not reused.
+
+Each fact is read from its own source, handed to the reader as a narrow function
+rather than a host singleton. A source that throws, or has no answer for a fact
+that must exist, makes the fact unreadable, and an unreadable fact counts as
+changed.
+
+| Fact                  | Live source                                                                                                                                           | Fails closed when                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Host id               | the host's identity                                                                                                                                   | it cannot be read                                                                  |
+| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                                                   | it is missing, archived or has another version, mode or binding                    |
+| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full, or an owner device the host honors) | the device is revoked, expired, narrowed or no longer the person; no device reader |
+| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                                             | it differs from the snapshot's level                                               |
+| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                                        | it is disabled, gone or no longer lists the model; the catalog is unreadable       |
+| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings                        | any of them differs                                                                |
+
+A Work thread takes no agent profile, so the snapshot holds no profile fact for
+Work: a profile's version and default execution policy are not read. The
+execution posture above is what a Work step actually runs under.
+
+For a step on a continued thread, the same reader also answers the two thread
+causes of the table above. A thread in Plan is `plan-mode`. A thread whose level
+differs from the run's, or whose provider instance or model is not one the
+snapshot approved, is `thread-changed`. The posture follows from the level, so
+one comparison covers both. A step's own new thread does not exist before its
+creation and has nothing to compare.
+
+Unreadable and changed facts pause the run as `authority-changed`, whose
+Reauthorize approves the facts as they are now.
+
 ## Launch evidence
 
 After the claim, the adapter prepares the thread (creating it with its derived id,

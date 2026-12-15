@@ -299,6 +299,11 @@ export class ScriptedWorkflowProjection implements Projection {
     return run.approved.snapshot ?? this.#revisions.get(run.approved.revisionId)?.snapshot;
   }
 
+  /** The person who approved the run: its latest reauthorization's, else its own revision's. */
+  approvedPrincipalOf(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowPrincipal | undefined {
+    return run.approved.principal ?? this.#revisions.get(run.approved.revisionId)?.principal;
+  }
+
   link(linkId: string): ScriptedWorkflowThreadLinkRecorded | undefined {
     return this.#links.get(linkId);
   }
