@@ -127,11 +127,14 @@ async function launch(executable: string, profile: "cold" | "warm" | "warm-prime
       process.kill(-pid, 0);
       return true;
     } catch (error) {
+      // macOS answers EPERM, not ESRCH, while the group holds only exited
+      // processes no one has reaped yet: nothing in it still runs. Three of
+      // four launch runs on a Mac mini stopped on that answer during cleanup.
       if (
         typeof error === "object" &&
         error !== null &&
         "code" in error &&
-        error.code === "ESRCH"
+        (error.code === "ESRCH" || error.code === "EPERM")
       ) {
         return false;
       }
