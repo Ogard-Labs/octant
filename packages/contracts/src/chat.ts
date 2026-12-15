@@ -49,6 +49,7 @@ import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { ExtensionSelection } from "./extensions";
+import { OfferedExtensionIds } from "./extensionIdentity";
 import { HostId } from "./host";
 import { MultiModelPool, MultiModelRouteDecisionReceipt } from "./multiModelPool";
 import { ProjectId } from "./projects";
@@ -636,6 +637,13 @@ export const ChatThread = Schema.Struct({
    * itself. Absent, the Chat setting decides.
    */
   restartContinuationOff: Schema.optional(Schema.Literal(true)),
+  /**
+   * The connectors the person had marked to be offered in every new thread
+   * when this thread was created. Each turn offers them, beside the turn's own
+   * selections, while they stay effective and Agent access is not Off; a later
+   * change to the marks leaves this thread alone. Absent means none.
+   */
+  offeredExtensionIds: Schema.optional(OfferedExtensionIds),
   /** Completed and snoozed rest, shared with Work and Code; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
   version: AggregateVersion,

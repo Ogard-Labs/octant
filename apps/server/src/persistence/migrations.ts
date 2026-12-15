@@ -3207,6 +3207,18 @@ CREATE INDEX validation_evidence_authority_idx
         ON thread_read_position_projection (mode);
     `,
   },
+  {
+    version: 133,
+    name: "create_extension_new_thread_offer_projection",
+    sql: `
+      CREATE TABLE extension_new_thread_offer_projection (
+        extension_id TEXT PRIMARY KEY CHECK(length(trim(extension_id)) > 0),
+        offered INTEGER NOT NULL CHECK(offered IN (0, 1)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0)
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

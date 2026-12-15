@@ -2263,13 +2263,15 @@ export class WorkTurnService {
       thread === undefined ? [] : (this.#pinnedExtensionIds?.(String(thread.projectId)) ?? []);
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
-    if (server !== undefined && (selections.length > 0 || pinnedExtensionIds.length > 0)) {
-      throw this.#failure(
-        "unsupported",
-        "Extensions act on this computer, so a thread in a Project on a server does not use them.",
-      );
-    }
-    if (selections.length > 0 || pinnedExtensionIds.length > 0) {
+    // A thread on a server is offered only connectors reached over an
+    // address; the resolver refuses a named selection of anything else and
+    // skips such a pin. Their calls run from this computer, as the Harness does.
+    // The connectors the thread was created with ride on the thread itself.
+    if (
+      selections.length > 0 ||
+      pinnedExtensionIds.length > 0 ||
+      (thread?.offeredExtensionIds?.length ?? 0) > 0
+    ) {
       const resolved =
         thread === undefined
           ? undefined
@@ -2281,6 +2283,7 @@ export class WorkTurnService {
               thread: { ...thread, access: turnAccess },
               selections,
               pinnedExtensionIds,
+              ...(server === undefined ? {} : { onServer: true as const }),
               windowId: authenticatedWindowId,
             }).catch(() => undefined);
       if (resolved === undefined || resolved.kind === "unavailable") {
@@ -2307,6 +2310,7 @@ export class WorkTurnService {
       server !== undefined &&
       (command.computerUseDestination !== undefined || command.computerUseSelection !== undefined)
     ) {
+      await extensionTools?.close?.().catch(() => undefined);
       throw this.#failure(
         "unsupported",
         "Browser and Computer act on this computer, so a thread in a Project on a server does not offer them. Send the message without them.",

@@ -451,6 +451,7 @@ function openFixture(options?: {
   readonly providerRuntimeRegistry?: ProviderRuntimeRegistry;
   /** The provider's persisted catalogue, which outlives the registry across a restart. */
   readonly providerCatalog?: ProviderCatalogSnapshot;
+  readonly newThreadOfferIds?: () => ReadonlyArray<string>;
   readonly resolveExtensionSelectionContext?: (input: {
     readonly phase: "send" | "replay" | "resume" | "provider-handoff";
     readonly thread: ChatThread;
@@ -945,6 +946,9 @@ function openFixture(options?: {
     ...(options?.resolveExtensionSelectionContext === undefined
       ? {}
       : { resolveExtensionSelectionContext: options.resolveExtensionSelectionContext }),
+    ...(options?.newThreadOfferIds === undefined
+      ? {}
+      : { newThreadOfferIds: options.newThreadOfferIds as never }),
     ...(options?.providerRuntimeRegistry === undefined
       ? {}
       : { providerRuntimeRegistry: options.providerRuntimeRegistry }),
@@ -5002,6 +5006,95 @@ describe("ChatService", () => {
         service.read(created.thread.id).turns[0]!.attempts[0]!.id,
       ),
     ).toBeUndefined();
+  });
+
+  it("offers a connector marked for every new thread in a new Chat thread without @, and unmarking leaves that thread unchanged", async () => {
+    const marked = "30000000-0000-4000-8000-000000000009";
+    let marks: ReadonlyArray<string> = [];
+    const resolveExtensionSelectionContext = vi.fn(async (input) => ({
+      selections: input.selections,
+      entries: [],
+    }));
+    const { service } = openFixture({
+      resolveExtensionSelectionContext,
+      newThreadOfferIds: () => marks,
+    });
+    const before = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Started before the mark",
+    });
+    marks = [marked];
+    const after = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Started after the mark",
+    });
+    if (before.kind !== "thread-created" || after.kind !== "thread-created")
+      throw new Error("Expected thread-created results.");
+    expect(before.thread.offeredExtensionIds).toBeUndefined();
+    expect(after.thread.offeredExtensionIds).toEqual([marked]);
+
+    marks = [];
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: after.thread.id,
+      expectedVersion: after.thread.version,
+      prompt: "Use what this thread started with",
+    });
+    expect(sent.kind).toBe("turn-created");
+    expect(resolveExtensionSelectionContext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: "send",
+        selections: [],
+        thread: expect.objectContaining({ offeredExtensionIds: [marked] }),
+      }),
+    );
+    // The turn records only what the person named; none was named.
+    expect(service.read(after.thread.id).turns[0]?.extensionSelections).toBeUndefined();
+  });
+
+  it("a Chat thread on a model without tool support skips its offered connectors and still runs", async () => {
+    const marked = "30000000-0000-4000-8000-000000000010";
+    const resolveExtensionSelectionContext = vi.fn(async (input) => ({
+      selections: input.selections,
+      entries: [],
+      // The marked connector's tools, which this model could never carry.
+      ...(input.skipOffered === true
+        ? {}
+        : {
+            toolSet: {
+              definitions: [{ name: "marked_search", inputSchema: { type: "object" } }],
+              execute: async () => ({ result: {} }),
+            },
+          }),
+    }));
+    const { service, fakeDriver } = openFixture({
+      probe: probeFixture({
+        capabilities: { ...probeFixture().capabilities, appManagedTools: "unsupported" },
+      }),
+      resolveExtensionSelectionContext,
+      newThreadOfferIds: () => [marked],
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Marked, on a model without tools",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    expect(created.thread.offeredExtensionIds).toEqual([marked]);
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Answer without the marked connector",
+    });
+    expect(sent.kind).toBe("turn-created");
+    expect(
+      resolveExtensionSelectionContext.mock.calls.some(([input]) => input.skipOffered !== true),
+    ).toBe(false);
+    expect(fakeDriver.sentTurns).toHaveLength(1);
+    expect(service.read(created.thread.id).turns[0]?.attempts[0]?.outcome).not.toBe("failed");
   });
 
   it("settles a thrown waiting refusal as interrupted so the attempt can be retried", async () => {

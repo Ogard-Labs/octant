@@ -315,6 +315,7 @@ import { useAgentProfileName } from "../agentProfile/AgentProfileNames";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { providerFamilyForThread } from "../providers/providerFamily";
 import { useExtensionDraftSelections } from "../chat/useExtensionDraftSelections";
+import { useServerConnectorReach } from "../chat/useServerConnectorReach";
 import {
   ComposerSlashTypeahead,
   useComposerSlashCommands,
@@ -737,10 +738,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     props.providerGroups,
     view?.thread.providerInstanceId,
   );
+  // A thread on a server is offered only connectors reached over an address.
+  const serverReach = useServerConnectorReach(props.extensionClient, serverCheckout);
   const extensionDraft = useExtensionDraftSelections({
-    ...(props.extensionClient === undefined || serverCheckout
-      ? {}
-      : { client: props.extensionClient }),
+    ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
+    ...(serverReach === undefined ? {} : { serverReach }),
     mode: "code",
     projectId: view?.thread.projectId ?? null,
     threadId: view === undefined ? props.threadId : view.thread.id,
@@ -1163,6 +1165,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       props.controller.setPendingDraft?.(next);
     },
     onResolveExtensionReference: extensionDraft.resolveReference,
+    serverReach,
     files: {
       open: pathMentionOpen,
       candidates: pathMentions.candidates,
@@ -3658,7 +3661,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               nothing. */}
           <McpSignInNotice
             className="thread-column"
-            client={readOnly || serverCheckout ? undefined : props.extensionClient}
+            client={readOnly ? undefined : props.extensionClient}
             mode="code"
             onResolveReference={extensionDraft.resolveReference}
             receipts={extensionDraft.receipts}

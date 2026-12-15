@@ -322,6 +322,7 @@ import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usag
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { providerFamilyForThread } from "../providers/providerFamily";
 import { useExtensionDraftSelections } from "../chat/useExtensionDraftSelections";
+import { useServerConnectorReach } from "../chat/useServerConnectorReach";
 import {
   ComposerSlashTypeahead,
   useComposerSlashCommands,
@@ -1224,7 +1225,6 @@ function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceP
   const {
     browserAutomationClient: _browser,
     desktopPaneClient: _desktop,
-    extensionClient: _extensions,
     fileMentionClient: _files,
     imageGenerationClient: _images,
     imageResults: _imageResults,
@@ -1304,8 +1304,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             settings: { defaultStrict: props.workDefaultStrict },
           })),
   });
+  // A thread on a server is offered only connectors reached over an address.
+  const serverReach = useServerConnectorReach(
+    props.extensionClient,
+    serverWorkProject !== undefined,
+  );
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
+    ...(serverReach === undefined ? {} : { serverReach }),
     mode: "work",
     projectId: thread?.projectId ?? projectId ?? null,
     threadId: thread?.id ?? props.threadId,
@@ -2155,6 +2161,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     draft: composerDraft.text,
     onDraftChange: (next, caret) => composerDraft.setDraft(next, caret),
     onResolveExtensionReference: extensionDraft.resolveReference,
+    serverReach,
     files: {
       open: fileMentionOpen,
       candidates: fileMentions.candidates,

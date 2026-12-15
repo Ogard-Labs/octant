@@ -62,6 +62,8 @@ import {
   type ProviderRuntimeEvent,
   type UtcTimestamp,
   decodeProjectId,
+  decodeToolExtensionId,
+  type ToolExtensionId,
   decodeUtcTimestamp,
   isOutsideDriverProviderInstance,
 } from "@octant/contracts";
@@ -284,13 +286,14 @@ import { createConnectorPackageInstaller } from "../extensions/connectorPackageI
 import { UserAddedMcpServerStore } from "../extensions/userAddedMcpServers";
 import { AgentToolingDiscovery } from "../extensions/agentToolingDiscovery";
 import { McpServerSignIn } from "../extensions/mcpServerSignIn";
-import { listMcpServerConnections } from "../extensions/mcpServerConnections";
+import { listMcpServerConnections, transportOf } from "../extensions/mcpServerConnections";
 import {
   createThreadMcpSignInReader,
   createThreadMcpSignInThreads,
 } from "../extensions/threadMcpSignIn";
 import { githubRoutineEventSources } from "../extensions/githubRoutineEventSources";
 import { ExtensionProjectPinStore } from "../extensions/extensionProjectPinStore";
+import { ExtensionNewThreadOfferStore } from "../extensions/extensionNewThreadOfferStore";
 import { BundledPluginSwitchStore } from "../extensions/bundledPluginSwitchStore";
 import type {
   ExtensionProjectPinListing,
@@ -1380,6 +1383,18 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const pinnedExtensionIds = (projectId: string): ReadonlyArray<string> =>
       extensionProjectPinStore.list(projectId);
+    // A connector marked for every new thread is copied into each Chat, Work
+    // and Code thread as it is created; turns read the thread's copy, so a
+    // change to the marks never alters a thread that is already running.
+    const extensionNewThreadOfferStore = new ExtensionNewThreadOfferStore({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+      actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+    });
+    const newThreadOfferIds = (): ReadonlyArray<ToolExtensionId> =>
+      extensionNewThreadOfferStore.list().map((id) => decodeToolExtensionId(id));
     const extensionToolGrantStore = new ExtensionToolGrantStore({
       journal: persistence.journal,
       connection: persistence.connection,
@@ -1437,7 +1452,14 @@ export function wireProviders(deps: ProvidersDependencies) {
           .readProviderInstances()
           .filter((instance) => instance.enabled)
           .map((instance) => ({ id: instance.id, label: instance.displayName.slice(0, 256) })),
+      newThreadOffers: {
+        offered: (extensionId) => extensionNewThreadOfferStore.list().includes(extensionId),
+        set: (extensionId, offered, actor) =>
+          extensionNewThreadOfferStore.set(extensionId, offered, actor),
+      },
     });
+    const connectorOff = async (target: ConnectorAccessTarget): Promise<boolean> =>
+      (await connectorAccess.modeFor(target)) === "off";
     const connectorHistory = createConnectorHistoryPolicy({
       connection: persistence.connection,
       journal: persistence.journal,
@@ -1587,6 +1609,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           !snapshot.packages.some((candidate) => candidate.extensionId === command.extensionId)
         ) {
           extensionProjectPinStore.forgetExtension(String(command.extensionId));
+          extensionNewThreadOfferStore.forgetExtension(String(command.extensionId));
         }
         // Settings has no thread authority. Drain only package/components whose
         // lifecycle state changed; unrelated in-flight MCP calls remain intact.
@@ -1640,8 +1663,8 @@ export function wireProviders(deps: ProvidersDependencies) {
           ? undefined
           : Schema.decodeUnknownSync(ExtensionProviderFamily)(instance.driverKind);
       },
-      reconcileEffectiveState: async (effective) => {
-        await agentPluginMcpSessionManager.reconcile(effective);
+      reconcileEffectiveState: async (effective, placed) => {
+        await agentPluginMcpSessionManager.reconcile(effective, placed);
         return agentPluginMcpSessionManager.projectEffectiveState(effective);
       },
       materialLoader: createStoredExtensionMaterialLoader(extensionPackageStore, {
@@ -1650,6 +1673,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       }),
       toolExecution:
         options.extensionToolExecution ?? agentPluginMcpSessionManager.createToolExecutionPort(),
+      // Read from the same verified package the session manager launches.
+      mcpServerTransport: async ({ componentId, displayName, ...target }) =>
+        transportOf(
+          await extensionPackageStore.readVerifiedConfiguration(target, componentId),
+          displayName,
+          componentId,
+        ),
+      connectorOff,
       carriesAppManagedTools: (thread) => {
         const observed = providerRuntimeRegistry.observedState(thread.providerInstanceId);
         return (
@@ -1796,6 +1827,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       localPluginImportReceipts,
       userAddedMcpServers,
       agentToolingDiscovery,
+      newThreadOffers: newThreadOfferIds,
       extensionProjectPins: {
         list: () => ({
           projects: persistence
@@ -3333,6 +3365,8 @@ export function wireProviders(deps: ProvidersDependencies) {
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      newThreadOfferIds,
+      connectorOff,
       reviewedModelManifest,
       skillDiscoveryService,
     };

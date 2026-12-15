@@ -648,6 +648,10 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   Independent permissions cover requests to sign in locally and offers
   of configuration to a named computer. The receiving computer keeps
   control of its accounts and decides which offers to apply.
+  A window that holds a person-paired session to another computer connects a
+  connector on that computer itself, through that computer's own routes, and
+  finishes its sign-in there; no key or grant is copied between computers
+  ([Connecting on your other computers](design/connectors.md)).
   A computer may choose one directly linked computer to send routine
   reminders and optionally wake it on the LAN. Routine definitions,
   execution and permissions stay with the computer that owns them.

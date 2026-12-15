@@ -1,5 +1,10 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { googleWorkspaceServiceForResource, PAPER_LOCAL_SETUP } from "@octant/domain";
+import {
+  connectorById,
+  googleWorkspaceServiceForResource,
+  PAPER_LOCAL_SETUP,
+} from "@octant/domain";
+import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
 import type {
@@ -10,6 +15,8 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import { BookOpen, Check, Puzzle, Search, HostTower, X } from "../ui/icons";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useMemo,
@@ -31,6 +38,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
 import { connectorLogoInks } from "../theme/connectorBrandColors";
@@ -56,6 +64,15 @@ import {
   type LibraryKind,
   type LibrarySteps,
 } from "./libraryModel";
+
+// The section reads other computers over their sessions, and those clients are
+// not part of the window's start: a static import split the start-up bundle
+// into more chunks and grew its gzip by about 5 KB.
+const ConnectorOnOtherComputers = lazy(() =>
+  import("./ConnectorOnOtherComputers").then((module) => ({
+    default: module.ConnectorOnOtherComputers,
+  })),
+);
 
 const KINDS: ReadonlyArray<LibraryKind> = ["connector", "plugin", "skill", "mcp-server"];
 const STATE_FILTERS = [
@@ -120,6 +137,12 @@ export interface LibraryViewProps {
     Partial<Pick<ExtensionClient, "reconnectMcpServer" | "connectorAccess">>;
   /** Whether this host keeps keys and runs sign-ins: the Octant window on it. */
   readonly localHost?: boolean;
+  /**
+   * The sessions this window holds to the person's other computers. A catalog
+   * connector's detail then shows its state on each and connects it there.
+   * Only the computer's own window passes it, never a paired browser.
+   */
+  readonly otherComputers?: HostFederationTransports;
   /** Told after a connector was added, so the installed set is read again. */
   readonly onConnected?: () => void;
   /** Reads what a Marketplace item holds; installing waits for it. */
@@ -131,6 +154,11 @@ export interface LibraryViewProps {
    */
   readonly onInstall?: (item: LibraryItem, steps: "install" | "turn-on") => void;
   readonly installing?: boolean;
+  /**
+   * The connectors the host offers in every new thread, by extension id, as
+   * its snapshot lists them. A device that cannot change the mark shows it.
+   */
+  readonly newThreadOffers?: ReadonlyArray<string>;
 }
 
 export type { DiscoveredAgentToolingListing };
@@ -502,7 +530,11 @@ export function LibraryView(props: LibraryViewProps) {
             installing={props.installing === true}
             item={open}
             localHost={props.localHost === true}
+            {...(props.otherComputers === undefined
+              ? {}
+              : { otherComputers: props.otherComputers })}
             marketplaceFetchesEnabled={props.marketplaceFetchesEnabled}
+            newThreadOffers={props.newThreadOffers}
             key={open.connectorId ?? open.id}
             options={options}
             onSelectOption={(item) => {
@@ -804,6 +836,7 @@ interface LibraryDetailProps {
   readonly disabled: boolean;
   readonly canConnect: boolean;
   readonly localHost: boolean;
+  readonly otherComputers?: HostFederationTransports;
   readonly connecting: boolean;
   readonly connectClient: LibraryViewProps["connectClient"];
   readonly connectFailure: ExtensionCommandFailure | undefined;
@@ -819,6 +852,7 @@ interface LibraryDetailProps {
   readonly onTrust: (trusted: boolean) => void;
   readonly onPluginDesired: (desired: boolean) => void;
   readonly restoreFocus: React.RefObject<HTMLElement | null>;
+  readonly newThreadOffers: ReadonlyArray<string> | undefined;
 }
 
 const CONNECTOR_ACCESS_CHOICES = [
@@ -858,6 +892,28 @@ function ConnectorAccessControl({
     );
     return () => controller.abort();
   }, [access, attempt, extensionId, componentId]);
+
+  async function offerInNewThreads(offered: boolean) {
+    if (view?.kind !== "access" || saving) return;
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      const result = await access(
+        decodeConnectorAccessRequest({
+          kind: "set-new-thread-offer",
+          extensionId,
+          componentId,
+          offered,
+        }),
+      );
+      if (result.kind === "refused") setProblem(result.message);
+      else setView(result);
+    } catch {
+      setProblem("The choice could not be saved. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save(
     change:
@@ -934,6 +990,14 @@ function ConnectorAccessControl({
               </OctantButton>
             ))}
           </div>
+          {view.offeredInNewThreads === undefined ? null : (
+            <NewThreadOfferSwitch
+              agentAccessOff={view.mode === "off"}
+              checked={view.offeredInNewThreads}
+              disabled={disabled || saving}
+              onCheckedChange={(offered) => void offerInNewThreads(offered)}
+            />
+          )}
           {view.destinations === undefined || view.destinations.length === 0 ? null : (
             <>
               <p className="oct-meta">
@@ -992,6 +1056,45 @@ function ConnectorAccessControl({
   );
 }
 
+/**
+ * The person's mark to offer a connector in every new thread. It grants
+ * nothing, so it sits under Agent access, which still decides every call.
+ */
+function NewThreadOfferSwitch(props: {
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly disabledReason?: string;
+  readonly agentAccessOff: boolean;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) {
+  const help = useId();
+  return (
+    <div className="library-detail__new-thread-offer">
+      <span className="library-detail__label">Offer in every new thread</span>
+      <OctantSwitch
+        checked={props.checked}
+        describedBy={help}
+        disabled={props.disabled}
+        {...(props.disabledReason === undefined ? {} : { disabledReason: props.disabledReason })}
+        label="Offer in every new thread"
+        onCheckedChange={props.onCheckedChange}
+      />
+      <div id={help}>
+        <p className="oct-meta">
+          New threads start with this connector, without @. Running threads keep their tools. Agent
+          access still applies.
+        </p>
+        {props.agentAccessOff ? (
+          <p className="oct-meta">Agent access is Off, so it is not offered.</p>
+        ) : null}
+        {props.disabledReason === undefined ? null : (
+          <p className="oct-meta">{props.disabledReason}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function LibraryDetail(props: LibraryDetailProps) {
   const { item } = props;
   const titleId = useId();
@@ -1007,6 +1110,7 @@ function LibraryDetail(props: LibraryDetailProps) {
   const available = ref === undefined;
   const connector = available && item.kind === "connector" && item.connectorId !== undefined;
   const localSetup = item.localSetupId === "paper";
+  const catalogEntry = item.connectorId === undefined ? undefined : connectorById(item.connectorId);
   const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
   const keyErrorId = `${titleId}-key-error`;
   const reviewable = available && item.marketplaceExtensionId !== undefined;
@@ -1301,6 +1405,18 @@ function LibraryDetail(props: LibraryDetailProps) {
           extensionId={signInExtension}
         />
       ) : null}
+      {(item.connectorId !== undefined || localSetup) &&
+      props.connectClient?.connectorAccess === undefined &&
+      props.newThreadOffers !== undefined &&
+      signInExtension !== undefined ? (
+        <NewThreadOfferSwitch
+          agentAccessOff={false}
+          checked={props.newThreadOffers.includes(signInExtension)}
+          disabled
+          disabledReason="Only the computer's own window or a device you paired can change this."
+          onCheckedChange={() => undefined}
+        />
+      ) : null}
       {connector &&
       (item.connectorAuth?.kind === "key" || item.connectorAuth?.kind === "command") &&
       props.canConnect ? (
@@ -1366,6 +1482,17 @@ function LibraryDetail(props: LibraryDetailProps) {
       item.connectorAuth.permissionNotice !== undefined ? (
         <p className="oct-meta">{item.connectorAuth.permissionNotice}</p>
       ) : null}
+      {catalogEntry === undefined ||
+      !props.localHost ||
+      props.otherComputers === undefined ? null : (
+        <Suspense fallback={null}>
+          <ConnectorOnOtherComputers
+            disabled={locked}
+            entry={catalogEntry}
+            transports={props.otherComputers}
+          />
+        </Suspense>
+      )}
       <footer className="library-detail__actions">
         {item.connection?.catalogSetupChanged === true && props.canConnect ? (
           <OctantButton

@@ -39,6 +39,7 @@ export {
   ExtensionPackageId,
   ExtensionPackageVersion,
   ExtensionPublisherKeyFingerprint,
+  OfferedExtensionIds,
 } from "./extensionIdentity";
 
 const boundedToken = (maximumLength: number) =>

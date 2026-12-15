@@ -25,6 +25,7 @@ import {
 } from "@octant/contracts";
 import { ComposerInput, type ComposerInputElement } from "./ComposerInput";
 import type { PickerGroup } from "@octant/domain";
+import { serverConnectorReach, type ServerConnectorReach } from "../chat/useServerConnectorReach";
 
 const COMMANDS: ReadonlyArray<OctantCommand> = [
   {
@@ -64,6 +65,7 @@ function Harness(props: {
   readonly files?: AtMenuFiles;
   readonly provider?: ComposerProviderCommands;
   readonly mentions?: ComposerProviderMentions;
+  readonly serverReach?: ServerConnectorReach;
 }) {
   const [draft, setDraft] = useState("");
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -74,6 +76,7 @@ function Harness(props: {
     textarea: () => textarea.current,
     ...(props.files === undefined ? {} : { files: props.files }),
     provider: props.mentions,
+    serverReach: props.serverReach,
   });
   const slash = useComposerSlashCommands({
     draft,
@@ -158,6 +161,59 @@ describe("composer @ menu", () => {
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "Open Settings",
     ]);
+  });
+
+  it("offers only a connector reached over an address on a thread in a server Project, and shows the rest as unavailable", async () => {
+    const user = userEvent.setup();
+    const resolve = vi.fn(async (_reference: string) => true);
+    // Notes is reached over an address; Docs search starts a program here.
+    const serverReach = serverConnectorReach(
+      {
+        packages: [
+          {
+            packageId: "94000000-0000-4000-8000-000000000012",
+            slug: "notes",
+            components: [{ component: { id: "server" } }],
+          },
+          {
+            packageId: "94000000-0000-4000-8000-000000000022",
+            slug: "docs",
+            components: [{ component: { id: "search" } }],
+          },
+        ],
+      } as never,
+      {
+        servers: [
+          {
+            packageId: "94000000-0000-4000-8000-000000000012",
+            componentId: "server",
+            transport: "streamable-http",
+          },
+          {
+            packageId: "94000000-0000-4000-8000-000000000022",
+            componentId: "search",
+            transport: "stdio",
+          },
+        ],
+      } as never,
+    );
+    render(
+      <OctantCommandProvider commands={COMMANDS}>
+        <Harness resolve={resolve} serverReach={serverReach} />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "ReviewRuns only on this computer",
+      "Docs searchRuns only on this computer",
+      "NotesConnector",
+    ]);
+    expect(screen.getByRole("option", { name: /Docs search/ })).toBeDisabled();
+    await user.click(screen.getByRole("option", { name: /Docs search/ }));
+    expect(resolve).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("option", { name: /Notes/ }));
+    expect(resolve).toHaveBeenCalledExactlyOnceWith("@notes/server");
   });
 
   it("keeps typing available and focus in the message while a chosen skill resolves", async () => {

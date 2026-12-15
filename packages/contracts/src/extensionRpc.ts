@@ -40,6 +40,7 @@ import {
   extensionToolGrantRecordedFields,
 } from "./extensionEvents";
 import { ToolExtensionId } from "./toolActions";
+import { OfferedExtensionIds } from "./extensionIdentity";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId } from "./providers";
@@ -371,6 +372,12 @@ export const ConnectorAccessRequest = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     mode: ConnectorAccessMode,
   }),
+  /** Offer this connector in every Chat, Work and Code thread started from now on. */
+  Schema.Struct({
+    kind: Schema.Literal("set-new-thread-offer"),
+    ...signInTarget,
+    offered: Schema.Boolean,
+  }),
 ]);
 export type ConnectorAccessRequest = typeof ConnectorAccessRequest.Type;
 export const decodeConnectorAccessRequest = Schema.decodeUnknownSync(
@@ -384,6 +391,8 @@ export const ConnectorAccessView = Schema.Union([
     binding: Schema.optional(ConnectorAccessBinding),
     revision: NonNegativeInt,
     needsConfirmation: Schema.Boolean,
+    /** Threads started from now on begin with this connector, without @. */
+    offeredInNewThreads: Schema.optional(Schema.Boolean),
     destinations: Schema.optional(
       Schema.Array(
         Schema.Struct({
@@ -915,6 +924,11 @@ export const ExtensionSnapshot = Schema.Struct({
   projectSkillsInUse: Schema.optional(
     Schema.Array(ProjectSkillInUse).check(Schema.isMaxLength(4096)),
   ),
+  /**
+   * Connectors marked to be offered in every new thread, so a device that
+   * cannot change the mark can still show it. Absent from a host that sends none.
+   */
+  newThreadOffers: Schema.optional(OfferedExtensionIds),
 });
 export type ExtensionSnapshot = typeof ExtensionSnapshot.Type;
 
