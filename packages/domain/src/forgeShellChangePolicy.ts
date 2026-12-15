@@ -393,21 +393,34 @@ const GITHUB_CONNECTOR_MERGE_TOOLS: ReadonlyArray<string> = ["merge_pull_request
  * merge through a connector tool counts as a merge (maintainer decision,
  * 2026-12-15). `toolName` is the name as a runtime reports it
  * (`mcp__github__merge_pull_request`, `MCP github/merge_pull_request`,
- * `github_merge_pull_request`) or as `server/tool`. A server counts as
- * GitHub's when its name says so, as every documented setup names it; a
- * GitHub tool that does not merge is no change here.
+ * `github_merge_pull_request`, or an ACP agent's title
+ * `merge_pull_request (github MCP Server)`) or as `server/tool`. A server
+ * counts as GitHub's when its name says so, as every documented setup names
+ * it; a GitHub tool that does not merge is no change here.
  */
 export function forgeConnectorToolChanges(toolName: string): ReadonlyArray<ForgeShellChange> {
   const name = toolName.trim().toLowerCase();
   for (const tool of GITHUB_CONNECTOR_MERGE_TOOLS) {
-    if (!name.endsWith(tool)) continue;
-    const server = name.slice(0, name.length - tool.length);
-    // A separator must part the server's name from the tool's, so a bare tool
-    // name with no server to name is not read as GitHub's.
-    if (!/[_/.:\s-]$/.test(server)) continue;
-    if (server.includes("github")) return [{ kind: "merge", unreadable: false }];
+    if (connectorServerCalling(name, tool)?.includes("github") === true) {
+      return [{ kind: "merge", unreadable: false }];
+    }
   }
   return [];
+}
+
+/**
+ * The server a lower-cased tool name says it calls `tool` on, or `undefined`.
+ * Most runtimes put the server first (`mcp__github__tool`, `github/tool`); an
+ * ACP agent may title the call `tool (github MCP Server)` instead. A separator
+ * must part the server's name from the tool's, so a bare tool name with no
+ * server to name is not read as anyone's.
+ */
+function connectorServerCalling(name: string, tool: string): string | undefined {
+  const titled = /^(\S+)\s*\((.+)\s+mcp server\)$/.exec(name);
+  if (titled !== null) return titled[1] === tool ? titled[2] : undefined;
+  if (!name.endsWith(tool)) return undefined;
+  const server = name.slice(0, name.length - tool.length);
+  return /[_/.:\s-]$/.test(server) ? server : undefined;
 }
 
 /**

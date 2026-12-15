@@ -235,6 +235,8 @@ describe("forge changes a connector tool makes", () => {
       "github/merge_pull_request",
       "github_merge_pull_request",
       "github-repositories/merge_pull_request",
+      "merge_pull_request (github MCP Server)",
+      "Tool: github/merge_pull_request",
     ]) {
       expect(forgeConnectorToolChanges(name)).toEqual([{ kind: "merge", unreadable: false }]);
     }
@@ -247,6 +249,8 @@ describe("forge changes a connector tool makes", () => {
       "mcp__github__pull_request_read",
       "mcp__github__merge_pull_request_status",
       "mcp__linear__merge_pull_request",
+      "merge_pull_request (linear MCP Server)",
+      "create_pull_request (github MCP Server)",
       "merge_pull_request",
       "Bash",
       "mcp__octant__ext_mcp_github_merge_pull_request_0123456789abcdef",
