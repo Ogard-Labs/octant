@@ -7,6 +7,7 @@ import {
   registerMobileLiveStatusToken,
   registerMobilePushToken,
   sendMobilePushTest,
+  saveMobilePushViewProfiles,
 } from "./mobilePushTokenClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -46,6 +47,33 @@ describe("mobilePushTokenClient", () => {
     await expect(
       readMobilePushStatus(transportOf(async () => new Response("Not Found", { status: 404 }))),
     ).resolves.toEqual({ status: "update-host" });
+  });
+
+  it("updates just the current phone’s profiles and reports a stale registration", async () => {
+    const updatedAt = "2026-11-28T12:00:00.000Z";
+    const viewProfiles = [
+      { filterId: "11111111-1111-4111-8111-111111111111", profile: { completions: "off" } },
+    ] as const;
+    const authenticatedFetch = vi
+      .fn<MobileRemoteTransport["authenticatedFetch"]>()
+      .mockResolvedValueOnce(
+        Response.json({ status: "available", viewProfiles: { updatedAt, profiles: viewProfiles } }),
+      )
+      .mockResolvedValueOnce(Response.json({ result: "registered", occurredAt: updatedAt }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }));
+    const transport = { hostId: "computer", authenticatedFetch };
+    await expect(readMobilePushStatus(transport)).resolves.toMatchObject({
+      push: { viewProfiles: { updatedAt, profiles: viewProfiles } },
+    });
+    await saveMobilePushViewProfiles(transport, updatedAt, viewProfiles);
+    expect(authenticatedFetch.mock.calls[1]?.[0]).toMatchObject({
+      method: "PUT",
+      path: "/api/remote/auth/push-token",
+      body: JSON.stringify({ expectedUpdatedAt: updatedAt, viewProfiles }),
+    });
+    await expect(saveMobilePushViewProfiles(transport, updatedAt, [])).rejects.toMatchObject({
+      category: "stale",
+    });
   });
 
   it("registers v2 push tokens directly and clears them over authenticated transport", async () => {

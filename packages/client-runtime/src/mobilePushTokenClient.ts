@@ -6,6 +6,7 @@ import {
   type RemotePushPlatform,
   type RemotePushPreferencesV1,
   type RemotePushStatusV1,
+  type RemotePushViewProfiles,
   RemotePushStatusV1 as RemotePushStatusSchema,
   RemotePushTestResultV1,
   RemotePushTokenReceiptV1,
@@ -52,6 +53,33 @@ export async function readMobilePushStatus(
     };
   } catch {
     return { status: "unavailable" };
+  }
+}
+
+/** A profile edit never asks for permission, sends a token or enables a kind. */
+export async function saveMobilePushViewProfiles(
+  transport: MobileRemoteTransport,
+  expectedUpdatedAt: string,
+  viewProfiles: RemotePushViewProfiles,
+): Promise<void> {
+  const response = await transport.authenticatedFetch({
+    method: "PUT",
+    path: "/api/remote/auth/push-token",
+    body: JSON.stringify({ expectedUpdatedAt, viewProfiles }),
+  });
+  if (response.status === 409)
+    throw new MobileInboxFailure("stale", "Review the latest notification choices.");
+  if (!response.ok)
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Couldn’t save notification choices.",
+    );
+  const receipt = decodeHostAnswer(RemotePushTokenReceiptV1)(await response.json());
+  if (receipt.result !== "registered" && receipt.result !== "already-registered") {
+    throw new MobileInboxFailure(
+      "incompatible",
+      "This computer did not confirm the notification choices.",
+    );
   }
 }
 

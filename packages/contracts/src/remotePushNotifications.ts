@@ -71,6 +71,39 @@ export const RemotePushTokenReceiptV1 = Schema.Struct({
 });
 export type RemotePushTokenReceiptV1 = typeof RemotePushTokenReceiptV1.Type;
 
+const LocalTime = Schema.String.check(Schema.isPattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/));
+
+/** Only the host resolves a view ID to its current mode and Projects. */
+export const RemotePushViewProfile = Schema.Struct({
+  completions: Schema.Literals(["immediate", "grouped", "off"]),
+  quietHours: Schema.optional(
+    Schema.Struct({
+      start: LocalTime,
+      end: LocalTime,
+      immediateDecisions: Schema.Boolean,
+    }).check(Schema.makeFilter(({ start, end }) => start !== end)),
+  ),
+});
+export type RemotePushViewProfile = typeof RemotePushViewProfile.Type;
+
+export const RemotePushViewProfiles = Schema.Array(
+  Schema.Struct({ filterId: GuidString, profile: RemotePushViewProfile }),
+).check(
+  Schema.makeFilter(
+    (entries) => new Set(entries.map((entry) => entry.filterId)).size === entries.length,
+  ),
+);
+export type RemotePushViewProfiles = typeof RemotePushViewProfiles.Type;
+
+export const RemotePushViewProfilesUpdate = Schema.Struct({
+  expectedUpdatedAt: UtcTimestamp,
+  viewProfiles: RemotePushViewProfiles,
+});
+export const decodeRemotePushViewProfilesUpdate = Schema.decodeUnknownSync(
+  RemotePushViewProfilesUpdate,
+  STRICT_DECODE_OPTIONS,
+);
+
 /** Why a host cannot deliver push notifications right now. */
 export const RemotePushUnavailableReason = Schema.Literals(["off", "no-credentials"]);
 export type RemotePushUnavailableReason = typeof RemotePushUnavailableReason.Type;
@@ -83,6 +116,15 @@ export type RemotePushUnavailableReason = typeof RemotePushUnavailableReason.Typ
 export const RemotePushStatusV1 = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("available"),
+    // Absent on older hosts or restricted sessions. Null until this phone registers.
+    viewProfiles: Schema.optional(
+      Schema.NullOr(
+        Schema.Struct({
+          updatedAt: UtcTimestamp,
+          profiles: RemotePushViewProfiles,
+        }),
+      ),
+    ),
     /**
      * When the host sends directly, which platforms hold a stored credential.
      * Absent when a spoke delegates delivery to its hub (whose credentials live

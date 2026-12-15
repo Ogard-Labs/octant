@@ -7,12 +7,14 @@ import type {
   LiveStatusRowState,
   LiveStatusRowV1,
   LiveStatusV1,
+  MobileThreadViews,
   PushAlertV2,
   PushMessageV2,
   RemotePushAlertKind,
   RemotePushNotificationKind,
   RemotePushNotificationMode,
   RemotePushPreferencesV1,
+  RemotePushViewProfiles,
   RemotePushUrgency,
   StableHostId,
   UtcTimestamp,
@@ -543,6 +545,53 @@ export function isAutomationNotificationKindEnabled(
     case "completion":
       return preferences.completion;
   }
+}
+
+/**
+ * The phone's per-kind switch is checked first. Only explicitly profiled
+ * matches compete, so an unconfigured All view cannot undo quiet hours.
+ * Times are zero-padded HH:mm in the paired computer's local time.
+ */
+export function threadPushDelivery(
+  profiles: RemotePushViewProfiles,
+  filters: MobileThreadViews["filters"],
+  thread: {
+    readonly mode: RemotePushNotificationMode;
+    readonly coordinator?: boolean;
+    readonly projectId?: string;
+  },
+  kind: RemotePushNotificationKind,
+  time: string,
+): "immediate" | "grouped" | "off" {
+  let result: "grouped" | "off" | undefined;
+  const decision = kind === "approval-needed" || kind === "waiting";
+  for (const { filterId, profile } of profiles) {
+    const view = filters.find((filter) => filter.id === filterId);
+    if (!view) continue;
+    if (
+      view.mode === "coordinators"
+        ? !thread.coordinator
+        : view.mode !== "all" && view.mode !== thread.mode
+    )
+      continue;
+    if (
+      view.projectIds.length &&
+      (thread.projectId === undefined || !view.projectIds.includes(thread.projectId))
+    )
+      continue;
+    result ??= "off";
+    const hours = profile.quietHours;
+    if (hours && !(decision && hours.immediateDecisions)) {
+      const quiet =
+        hours.start < hours.end
+          ? time >= hours.start && time < hours.end
+          : time >= hours.start || time < hours.end;
+      if (quiet) continue;
+    }
+    if (kind !== "completion" || profile.completions === "immediate") return "immediate";
+    if (profile.completions === "grouped") result = "grouped";
+  }
+  return result ?? "immediate";
 }
 
 /** Whether a phone asked to hear about this kind. */

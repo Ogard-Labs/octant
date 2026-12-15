@@ -15,6 +15,7 @@ import {
   decodeRemotePushRegistrationClearedV1,
   decodeRemotePushRegistrationRecordedV1,
   decodeRemotePushStatusV1,
+  decodeRemotePushViewProfilesUpdate,
   decodeRemotePushTokenReceiptV1,
   decodeRemotePushTokenRegistrationV2,
 } from "./remotePushNotifications";
@@ -63,6 +64,28 @@ describe("remotePushNotifications", () => {
         occurredAt: "2026-11-28T12:00:00.000Z",
       }),
     ).toMatchObject({ result: "registered" });
+  });
+
+  it("accepts overnight quiet hours and refuses ambiguous or invalid view preferences", () => {
+    const entry = {
+      filterId: hostId,
+      profile: {
+        completions: "grouped",
+        quietHours: { start: "22:00", end: "07:30", immediateDecisions: true },
+      },
+    };
+    const change = { expectedUpdatedAt: "2026-11-28T12:00:00.000Z", viewProfiles: [entry] };
+    expect(decodeRemotePushViewProfilesUpdate(change)).toEqual(change);
+    for (const start of ["24:00", "07:30", "09:60"]) {
+      const profile = { ...entry.profile, quietHours: { ...entry.profile.quietHours, start } };
+      expect(() =>
+        decodeRemotePushViewProfilesUpdate({ ...change, viewProfiles: [{ ...entry, profile }] }),
+      ).toThrow();
+    }
+    expect(() =>
+      decodeRemotePushViewProfilesUpdate({ ...change, viewProfiles: [entry, entry] }),
+    ).toThrow();
+    expect(() => decodeRemotePushViewProfilesUpdate({ ...change, deviceId: hostId })).toThrow();
   });
 
   it("decodes honest host push availability status", () => {
