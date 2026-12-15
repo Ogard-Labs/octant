@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import {
   makePiProcessLive,
   piProcessEnvironment,
