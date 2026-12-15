@@ -1343,7 +1343,10 @@ follows it; otherwise, or with nothing prepared, Pi summarizes as it always
 does. The fork appends entries of its own as it starts (a thinking-level and
 a model change), which is why the leaf is read from the thread's session and
 not from the fork. A turn prepares at most once per crossing: a refusal, a
-failure or a handed-over summary waits for Pi's next compaction. Pi marks a
+failure or a handed-over summary waits for Pi's next compaction. The driver
+keeps that memory for at most 256 threads between turns, the oldest
+forgotten first; a thread forgotten before Pi compacts may prepare once more
+in the same crossing, and a summary it held is lost. Pi marks a
 handed-over compaction as an extension's, so its next compaction does not
 carry that entry's file lists forward from its details; they stay in the
 summary text. A person's own extension that also answers
