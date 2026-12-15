@@ -253,18 +253,6 @@
   min-width: 14rem;
 }
 
-.review-snooze__list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.review-snooze__choice.review-snooze__choice {
-  width: 100%;
-  justify-content: space-between;
-}
-
 /* List and detail stack on a phone, and the list stops being a rail. */
 @container review (max-width: 640px) {
   .review-page__body {

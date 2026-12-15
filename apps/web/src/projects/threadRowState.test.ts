@@ -70,6 +70,18 @@ describe("a sidebar row's short age beside its status mark", () => {
     expect(state?.glyph).toBe("shield");
   });
 
+  it("keeps the wake label while a snoozed thread is still running", () => {
+    const reading = threadRowState({
+      ...row,
+      shelf: "snoozed",
+      activity: "working",
+      startedAt: "2026-07-19T10:46:00.000Z",
+    });
+    const wake = { label: "Indefinitely", wakes: true } as const;
+    expect(threadRowTime(reading.state, wake, true)).toEqual(wake);
+    expect(threadRowTime(reading.state, wake, false)).toEqual(wake);
+  });
+
   it("gives a running row the time its turn has run, and none in its first minute", () => {
     expect(
       threadRowState({ ...row, activity: "working", startedAt: "2026-07-19T10:46:00.000Z" }).state,

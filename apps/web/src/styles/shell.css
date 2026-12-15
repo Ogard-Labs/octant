@@ -1474,10 +1474,16 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   justify-content: flex-end;
 }
 
+/* Long wake times and "Indefinitely" can outgrow the action slot. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-state {
+  :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-when[data-wake]) {
   inline-size: auto;
   min-inline-size: 50px;
+}
+
+.sidebar-navigation__thread-when[data-wake] .sidebar-navigation__thread-age {
+  inline-size: auto;
+  min-inline-size: 28px;
 }
 
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
@@ -2555,27 +2561,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   flex: 1 1 auto;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.thread-row-context-menu__snooze-item .thread-row-context-menu__item-label {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.thread-row-context-menu__snooze-label {
-  min-width: 0;
-  overflow: hidden;
-  flex: 1 1 auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread-row-context-menu__snooze-when {
-  flex: 0 0 auto;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
 }
 
 .sidebar-navigation__thread-rename {

@@ -36,7 +36,8 @@ import {
   Undo2,
   Worktree,
 } from "../ui/icons";
-import { resolveSnoozePresets } from "@octant/domain";
+import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
+import { useSnoozeDialog } from "./ThreadSnooze";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import {
   threadRowActivity,
@@ -176,6 +177,8 @@ export function threadRowAgeFact(
   // A snoozed thread's time counts forward to when it wakes, so it says so:
   // beside a state's word it must not read as time since the thread moved.
   if (thread.wakeLabel !== undefined) {
+    if (thread.snooze?.until === INDEFINITE_SNOOZE_UNTIL)
+      return { label: thread.wakeLabel, title: "Snoozed indefinitely", wakes: true };
     return {
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
@@ -295,12 +298,7 @@ export function ThreadRowActionsGutter(props: {
     props.actions,
     THREAD_ROW_MENU_INLINE_PULL_REQUESTS,
   );
-  // The overflow menu is flat, so each wake time is its own row here; the
-  // right-click menu folds the same times under one Snooze item.
-  const snoozePresets =
-    props.actions.onSnoozeThread === undefined || props.thread.snooze !== undefined
-      ? []
-      : resolveSnoozePresets(new Date());
+  const openSnooze = useSnoozeDialog();
   // A waiting thread's answers lead the menu, as they do its right-click menu.
   const waiting = useContext(ThreadRowAskContext);
   const answers = waiting?.ask?.answer === undefined ? undefined : waiting;
@@ -336,16 +334,6 @@ export function ThreadRowActionsGutter(props: {
             ),
             label: pinLabel,
             value: "pin",
-          } as const,
-        ]),
-    ...(props.actions.onArchiveThread === undefined
-      ? []
-      : [
-          {
-            destructive: true,
-            icon: <Archive aria-hidden="true" size={16} />,
-            label: "Archive thread",
-            value: "archive",
           } as const,
         ]),
     ...(props.thread.markedDone === true || props.actions.onMarkThreadDone === undefined
@@ -388,12 +376,7 @@ export function ThreadRowActionsGutter(props: {
           ]
       : props.actions.onSnoozeThread === undefined
         ? []
-        : snoozePresets.map((preset) => ({
-            description: preset.whenLabel,
-            icon: <Clock aria-hidden="true" size={16} />,
-            label: `Snooze · ${preset.label}`,
-            value: `snooze:${preset.id}`,
-          }))),
+        : [{ icon: <Clock aria-hidden="true" size={16} />, label: "Snooze…", value: "snooze" }]),
     ...pullRequestDestinations.map((destination) => ({
       icon: <GitPullRequest aria-hidden="true" size={16} />,
       label: destination.label,
@@ -466,8 +449,20 @@ export function ThreadRowActionsGutter(props: {
           <Archive aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
-      {overflowItems.length === 0 ? null : (
+      {overflowItems.length === 0 && props.actions.onArchiveThread === undefined ? null : (
         <OctantMenu
+          actions={
+            props.actions.onArchiveThread === undefined
+              ? []
+              : [
+                  {
+                    destructive: true,
+                    icon: <Archive aria-hidden="true" size={16} />,
+                    label: "Archive thread",
+                    onSelect: () => props.actions.onArchiveThread?.(threadId),
+                  },
+                ]
+          }
           items={overflowItems}
           onValueChange={(value) => {
             if (answers !== undefined && (value === "allow-once" || value === "deny")) {
@@ -481,13 +476,16 @@ export function ThreadRowActionsGutter(props: {
               );
             }
             if (value === "pin") props.actions.onPinThread?.(threadId, !pinned);
-            if (value === "archive") props.actions.onArchiveThread?.(threadId);
             if (value === "complete") props.actions.onCompleteThread?.(threadId);
             if (value === "reopen") props.actions.onReopenThread?.(threadId);
             if (value === "mark-done") props.actions.onMarkThreadDone?.(threadId);
             if (value === "wake") props.actions.onWakeThread?.(threadId);
-            const preset = snoozePresets.find((candidate) => `snooze:${candidate.id}` === value);
-            if (preset !== undefined) props.actions.onSnoozeThread?.(threadId, preset.until);
+            if (value === "snooze")
+              openSnooze?.({
+                title: props.thread.title,
+                choosePreset: true,
+                onSnooze: (until) => props.actions.onSnoozeThread?.(threadId, until),
+              });
             if (value === "remove-folder") {
               props.actions.folderMove?.onRemoveFromFolder(threadId);
             } else if (value.startsWith("move-folder:")) {
@@ -519,7 +517,9 @@ export function hasInlineActions(actions: ThreadRowActions | undefined): boolean
     actions.onPinThread !== undefined ||
     actions.onArchiveThread !== undefined ||
     actions.onCompleteThread !== undefined ||
-    actions.onReopenThread !== undefined
+    actions.onReopenThread !== undefined ||
+    actions.onSnoozeThread !== undefined ||
+    actions.onWakeThread !== undefined
   );
 }
 

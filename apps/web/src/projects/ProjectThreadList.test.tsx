@@ -1,3 +1,5 @@
+import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
+import { ThreadSnoozeHost, ThreadSnoozeProvider } from "./ThreadSnooze";
 import { sidebarThreadsWithWorkers } from "../code/coordinatorWorkerListing";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -1173,6 +1175,20 @@ describe("ProjectThreadRows", () => {
     expect(onArchiveThread).toHaveBeenCalledWith("thread-one");
   });
 
+  it("does not draw a leading divider when Archive is the only action", async () => {
+    render(
+      <ProjectThreadRows
+        actions={{ onArchiveThread: vi.fn() }}
+        onSelectThread={vi.fn()}
+        threads={[thread]}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Thread actions" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Archive thread" })).toBeVisible();
+    expect(within(menu).queryByRole("separator")).toBeNull();
+  });
+
   it("keeps pin and archive reachable from the right-click menu as secondary actions", async () => {
     const onPinThread = vi.fn();
     const onArchiveThread = vi.fn();
@@ -1994,11 +2010,14 @@ describe("completing and snoozing from a thread row", () => {
     const onCompleteThread = vi.fn();
     const onSnoozeThread = vi.fn();
     render(
-      <ProjectThreadRows
-        actions={{ onCompleteThread, onSnoozeThread, onPinThread: vi.fn() }}
-        onSelectThread={vi.fn()}
-        threads={[thread]}
-      />,
+      <ThreadSnoozeProvider>
+        <ThreadSnoozeHost />
+        <ProjectThreadRows
+          actions={{ onCompleteThread, onSnoozeThread, onPinThread: vi.fn() }}
+          onSelectThread={vi.fn()}
+          threads={[thread]}
+        />
+      </ThreadSnoozeProvider>,
     );
 
     const overflow = screen.getByRole("button", { name: "Thread actions" });
@@ -2007,7 +2026,17 @@ describe("completing and snoozing from a thread row", () => {
     expect(onCompleteThread).toHaveBeenCalledWith("thread-one");
 
     await userEvent.click(overflow);
-    await userEvent.click(await screen.findByRole("menuitem", { name: /Snooze · Tomorrow/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+    const chooser = await screen.findByRole("dialog", { name: "Snooze" });
+    const first = within(chooser).getByRole("button", { name: /^In 1 hour/ });
+    await waitFor(() => expect(first).toHaveFocus());
+    await userEvent.click(within(chooser).getByRole("button", { name: "Close snooze" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Snooze" })).toBeNull());
+    expect(onSnoozeThread).not.toHaveBeenCalled();
+
+    await userEvent.click(overflow);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Tomorrow/ }));
     expect(onSnoozeThread).toHaveBeenCalledTimes(1);
     expect(Date.parse((onSnoozeThread.mock.calls[0] as [string, string])[1])).toBeGreaterThan(
       Date.now(),
@@ -2598,6 +2627,13 @@ describe("A thread row's short age", () => {
       title: `Wakes ${new Date(until).toLocaleString()}`,
       wakes: true,
     });
+    expect(
+      threadRowAgeFact(
+        { wakeLabel: "Indefinitely", snooze: { until: INDEFINITE_SNOOZE_UNTIL } },
+        false,
+        now,
+      ),
+    ).toEqual({ label: "Indefinitely", title: "Snoozed indefinitely", wakes: true });
     expect(threadRowAgeFact({ updatedAt: ago(DAY) }, true, now)?.wakes).toBeUndefined();
   });
 });

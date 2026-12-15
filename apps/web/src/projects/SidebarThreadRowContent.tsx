@@ -367,7 +367,7 @@ export function SidebarThreadRowContent(props: {
 
   const whenNode =
     props.age === undefined ? null : (
-      <span className="sidebar-navigation__thread-when">
+      <span className="sidebar-navigation__thread-when" data-wake={props.age.wakes}>
         <span className="sidebar-navigation__thread-age" title={props.age.title}>
           {props.age.label}
         </span>
