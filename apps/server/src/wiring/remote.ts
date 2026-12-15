@@ -138,6 +138,8 @@ import {
   type AgentGrantRoutes,
 } from "../agentAccess/agentGrantRoutes";
 import { createAgentAccessListenerRouteHandler } from "../agentAccess/agentAccessRoutes";
+import { createAgentOAuthRouteHandler } from "../agentAccess/agentOAuthRoutes";
+import { AgentOAuthService } from "../agentAccess/agentOAuthService";
 import { AgentEventRoutes } from "../agentAccess/agentEventRoutes";
 import { AgentEventWebhooks, webhookOrigins } from "../agentAccess/agentEventWebhooks";
 import { AgentMilestoneEvents, milestoneCursorKey } from "../agentAccess/agentMilestoneEvents";
@@ -159,6 +161,17 @@ import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
 import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
+import { personalWorkMoves } from "../environment/personalWorkMoves";
+import { personalCodeMoves } from "../environment/personalCodeMoves";
+import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
+import {
+  readDeviceRegistrations,
+  readDeviceAccessLevel,
+  readDeviceApprovedByPerson,
+} from "../persistence/remoteAccessProjection";
+import { personalMoveTransport } from "../hub/personalMoveTransport";
+import { PersonalThreadMoves, type PersonalMoveActivity } from "../environment/personalThreadMoves";
+import { receivedMoves } from "../environment/receivedMoves";
 import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRoutes";
 import {
   ACTING_FOR_ANOTHER_COMPUTER,
@@ -260,7 +273,11 @@ import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { BrowserWiring } from "./browser";
 import type { FoundationsWiring } from "./foundations";
-import { type AgentRunsWiring, authorizeAgentRunParentThread } from "./agentRuns";
+import {
+  type AgentRunsWiring,
+  authorizeAgentRunParentThread,
+  devicePartOfAgentRunParent,
+} from "./agentRuns";
 import type { HarnessWiring } from "./harness";
 import type { HarnessStateWiring } from "./harnessState";
 import type { IntegrationsWiring } from "./integrations";
@@ -298,6 +315,7 @@ const CERTIFICATE_CHECK_MS = 24 * 60 * 60 * 1_000;
 const STARTUP_CERTIFICATE_CHECK_MS = 60 * 1_000;
 
 export type RemoteDependencies = {
+  readonly personalMoveActivity: PersonalMoveActivity;
   readonly onSecretStoreLinkChange?: () => void;
   /** Bound here once the agent access service exists; the product chain asks it. */
   readonly agentGrantRouteSlot: { readonly bind: (routes: AgentGrantRoutes) => void };
@@ -788,6 +806,9 @@ export function wireRemote(deps: RemoteDependencies) {
       onDeviceKeyRotated: () => {
         publicEntranceSlot.deviceKeyRotated();
       },
+      // A host identity rotation voids every agent grant's credentials
+      // (docs/design/agent-access.md, Revocation and expiry).
+      onHostIdentityRotated: () => agentAccessService.voidEveryGrant(),
       hostId: identity.hostId,
       displayName: identity.displayName,
       serverBuildVersion: version,
@@ -867,6 +888,7 @@ export function wireRemote(deps: RemoteDependencies) {
           services.hubLink ??
           (async (request, facts) =>
             (await hubLinkRoutes(request, facts)) ??
+            (await movesTransport.route(request, personalMoves)) ??
             (await directWake.route(request, facts)) ??
             (await computerPush.route(request, facts)) ??
             (await directSetup(
@@ -906,7 +928,8 @@ export function wireRemote(deps: RemoteDependencies) {
             })),
         remoteServerGrants: services.remoteServerGrants ?? remoteServerGrantGatewayPort,
         remotePortForwards: services.remotePortForwards ?? remotePortForwards,
-        agentAccess: (request, facts, pauseSignal) =>
+        agentAccess: async (request, facts, pauseSignal) =>
+          (await agentOAuthRoutes(request, facts)) ??
           agentAccessListenerRoutes(request, facts, pauseSignal),
         relayAddressFor:
           services.relayAddressFor ??
@@ -1909,7 +1932,20 @@ export function wireRemote(deps: RemoteDependencies) {
     hub: hubService,
     now: Date.now,
   });
+  function movePhones() {
+    const db = persistence.connection;
+    if (readRemoteAccessPaused(db)) return [];
+    return readDeviceRegistrations(db).filter(
+      (row) =>
+        row.state === "active" &&
+        Date.parse(row.expires_at) > Date.now() &&
+        readDeviceAccessLevel(db, row.device_id) === "full" &&
+        readDeviceApprovedByPerson(db, row.device_id),
+    );
+  }
   const directLinks = createDirectComputerLinks({
+    movePhones: () =>
+      movePhones().map((device) => ({ id: device.device_id, name: device.device_label })),
     sshRoute: installedComputerRoute({
       store: deps.shieldServerStore,
       connection: deps.serverConnection,
@@ -2103,6 +2139,61 @@ export function wireRemote(deps: RemoteDependencies) {
     liveThreadActionLevel: hubMemberSenders.threadActionsLevel,
     holdMemberThreads: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
   });
+  const movesTransport = personalMoveTransport({
+    senders: hubMemberSenders,
+    identity: resolveHubIdentity,
+    transport: hubTransport,
+  });
+  const moveApprovals = new MovePhoneApprovals({
+    selected: directLinks.movePhone,
+    version: directLinks.permissionVersion,
+    sourceName: directLinks.moveSourceName,
+    destinationName: () => resolveHubIdentity().displayName,
+    now: Date.now,
+    registration: (id) => {
+      const device = movePhones().find((row) => row.device_id === id);
+      return device
+        ? `${device.device_key_fingerprint}:${device.credential_generation}`
+        : undefined;
+    },
+  });
+  const personalMoves = new PersonalThreadMoves({
+    canvases: deps.canvasService,
+    sourceName: directLinks.moveSourceName,
+    phones: moveApprovals,
+    ...movesTransport,
+    activity: deps.personalMoveActivity,
+    permissionVersion: directLinks.permissionVersion,
+    work: personalWorkMoves({
+      persistence,
+      service: workThreadService,
+      projection: workThreadProjection,
+      turnProjection: deps.workTurnProjection,
+      readAttachment: (windowId, threadId, file) =>
+        workTurnService.readAttachment(windowId, threadId, file),
+      exporter: threadExportService,
+      busy: (id) =>
+        deps.liveTurns.read(id) !== undefined ||
+        workTurnService.busyForMove(id) ||
+        peerThreadActionsJournal.startedBy(id) !== undefined,
+    }),
+    persistence,
+    chat: deps.chatService,
+    ...(deps.codeService instanceof CodeService
+      ? {
+          code: personalCodeMoves({
+            persistence,
+            service: deps.codeService,
+            exporter: threadExportService,
+            busy: (id) =>
+              deps.liveTurns.read(id) !== undefined ||
+              deps.codeOperationRuntime?.terminalRunning?.(id) === true ||
+              peerThreadActionsJournal.startedBy(id) !== undefined,
+          }),
+        }
+      : {}),
+    childWorkGoing,
+  });
   const peerThreadsRoutes = createPeerThreadsRouteHandler({ peerThreads: peerThreadsService });
   const remoteThreadsClient = createRemoteThreadsClient({
     senders: hubMemberSenders,
@@ -2111,6 +2202,9 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, {
+    requestMove: (input) =>
+      peerThreadActionsJournal.startedBy(input.thread.threadId) === undefined &&
+      personalMoves.propose(input),
     linkedWorkers: new LinkedWorkers(remoteThreadsClient, peerThreadActionsJournal),
     recordSent: peerThreadActionsJournal.recordSent,
     startedBy: peerThreadActionsJournal.startedBy,
@@ -2340,10 +2434,36 @@ export function wireRemote(deps: RemoteDependencies) {
     );
   };
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
+    transfer: personalMoves,
+    proposals: personalMoves,
+    requestMove: (thread, id) =>
+      movePhones().some((row) => row.device_id === id) &&
+      devicePartOfAgentRunParent({
+        persistence,
+        workThreadProjection,
+        parentThreadId: thread.threadId,
+      })?.mode === thread.mode &&
+      (thread.mode === "chat"
+        ? deps.chatService.listsActiveThread(thread.threadId)
+        : peerThreadActionsJournal.startedBy(thread.threadId) === undefined) &&
+      personalMoves.propose({
+        thread,
+        reason: "You requested a move from a paired device.",
+        fromDevice: true,
+      }),
+    phones: moveApprovals,
+    received: (windowId) =>
+      receivedMoves({
+        persistence,
+        work: workThreadProjection,
+        workspace: persistence.readWindowWorkspace(windowId)?.workspace,
+        self: movesTransport.self(),
+        sourceName: directLinks.moveSourceName,
+        listsChat: (id) => deps.chatService.listsActiveThread(id),
+      }),
     windowAuthorityStore,
     links: computerLinks,
     authorizeThread: ({ thread, windowId }) =>
-      thread.mode !== "chat" &&
       authorizeAgentRunParentThread({
         persistence,
         workThreadProjection,
@@ -2629,9 +2749,26 @@ export function wireRemote(deps: RemoteDependencies) {
     version,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
   });
+  // OAuth sign-in for the agent endpoint: on this loopback server, and on
+  // the listener only at its Tailscale name with Tailscale's certificate.
+  const agentOAuthService = new AgentOAuthService({ access: agentAccessService });
+  const agentOAuthRoutes = createAgentOAuthRouteHandler({
+    service: agentOAuthService,
+    remoteAccessOn: () => agentAccessService.listenerOn(),
+    tailscaleOrigin: () => {
+      const name = privateListenerController.tailnetCertificateName();
+      const status = privateListenerController.status();
+      if (name === undefined || status.state !== "ready" || status.origin === null) {
+        return undefined;
+      }
+      const origin = new URL(status.origin);
+      return origin.hostname.toLowerCase() === name.toLowerCase() ? origin.origin : undefined;
+    },
+  });
   // This loopback server serves the agent endpoint to an MCP client on this
   // computer; only a request here is ever judged as coming from loopback.
-  const agentAccessLoopbackRoutes = (request: Request) =>
+  const agentAccessLoopbackRoutes = async (request: Request) =>
+    (await agentOAuthRoutes(request, { sourceClass: "loopback", sourceKey: "loopback" })) ??
     agentAccessListenerRoutes(request, { sourceClass: "loopback" });
   const stopAgentGrantTurns = async (grantId: string): Promise<void> => {
     const grant = agentAccessService.read(grantId);
@@ -2659,6 +2796,7 @@ export function wireRemote(deps: RemoteDependencies) {
   deps.agentGrantRouteSlot.bind(
     createAgentGrantRouteHandler({
       service: agentAccessService,
+      signIns: agentOAuthService,
       windowAuthorityStore,
       stopRunningTurns: stopAgentGrantTurns,
       memberStartedThreads: () => {
@@ -2886,6 +3024,9 @@ export function wireRemote(deps: RemoteDependencies) {
     hostIdentityFingerprint: () => readHostIdentity(persistence.connection)?.key_fingerprint,
     control: () => privateListenerController,
     setting: privateListenerSetting,
+    // Turning remote access off voids every agent grant's credentials
+    // (docs/design/agent-access.md, Revocation and expiry).
+    onTurnedOff: () => agentAccessService.voidEveryGrant(),
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
   // One diagnostics composer is shared by the owner control socket (through

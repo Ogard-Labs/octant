@@ -30,7 +30,9 @@ import {
 } from "@octant/client-runtime";
 import {
   createAgentGrantClient,
+  createAgentSignInClient,
   type AgentGrantClient,
+  type AgentSignInClient,
 } from "@octant/client-runtime/agent-grant-client";
 import {
   createExtensionClient,
@@ -65,6 +67,11 @@ import {
   createFolderBrowseClient,
   type FolderBrowseClient,
 } from "@octant/client-runtime/folder-browse-client";
+import { createGithubClient, type GithubClient } from "@octant/client-runtime/github-client";
+import {
+  createGithubCloneClient,
+  type GithubCloneClient,
+} from "@octant/client-runtime/github-clone-client";
 import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
 import {
   createProjectBrowserClient,
@@ -312,6 +319,12 @@ export interface RemoteProductClients {
   readonly project: ProjectClient;
   /** The host's folders, for a new Project there; the host admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
+  /**
+   * The host's GitHub accounts and clone queue, for cloning repositories there;
+   * the host admits only its own person and runs the clones itself.
+   */
+  readonly github?: GithubClient;
+  readonly githubClone?: GithubCloneClient;
   readonly provider: ProviderClient;
   readonly workThread: WorkThreadClient;
   readonly workTurn: WorkTurnClient;
@@ -422,10 +435,26 @@ export function remoteProductPort(bridge: RemoteSessionBridge): RemoteProductPor
 export function createRemoteExtensionClient(
   bridge: RemoteSessionBridge,
   session: RemoteSessionStanding,
+  options: {
+    /**
+     * Told when that computer answers 404: its gateway has no such route, so
+     * its Octant is older than this window's.
+     */
+    readonly onMissingRoute?: () => void;
+  } = {},
 ): ExtensionClient {
+  const fetch = createRemoteProductFetch({ bridge });
+  const { onMissingRoute } = options;
   return createExtensionClient({
     baseUrl: REMOTE_CLIENT_BASE_URL,
-    fetch: createRemoteProductFetch({ bridge }),
+    fetch:
+      onMissingRoute === undefined
+        ? fetch
+        : async (input, init) => {
+            const response = await fetch(input, init);
+            if (response.status === 404) onMissingRoute();
+            return response;
+          },
     windowCapability: NO_WINDOW_CAPABILITY,
     session,
   });
@@ -457,6 +486,15 @@ export function createRemotePairedDeviceAdministrationClient(
  */
 export function createRemoteAgentGrantClient(bridge: RemoteSessionBridge): AgentGrantClient {
   return createAgentGrantClient({
+    baseUrl: REMOTE_CLIENT_BASE_URL,
+    fetch: createRemoteProductFetch({ bridge }),
+    windowCapability: NO_WINDOW_CAPABILITY,
+  });
+}
+
+/** A paired browser's answers to an app's pending sign-in, over the session. */
+export function createRemoteAgentSignInClient(bridge: RemoteSessionBridge): AgentSignInClient {
+  return createAgentSignInClient({
     baseUrl: REMOTE_CLIENT_BASE_URL,
     fetch: createRemoteProductFetch({ bridge }),
     windowCapability: NO_WINDOW_CAPABILITY,
@@ -598,6 +636,8 @@ export function createRemoteProductClients(
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),
     folderBrowse: createFolderBrowseClient(port),
+    github: createGithubClient(port),
+    githubClone: createGithubCloneClient(port),
     provider: createProviderClient(port),
     workThread: createWorkThreadClient(port),
     workTurn: createWorkTurnClient(port),

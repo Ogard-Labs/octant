@@ -16,6 +16,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import type { ChosenFolder } from "./addSeveralFolders";
 
 export interface FolderPickerProps {
   /**
@@ -48,6 +49,15 @@ export interface FolderPickerProps {
    * picker that is not binding a Project, such as the sync folder, hides it.
    */
   readonly showMode?: boolean;
+  /**
+   * Tick several folders instead of selecting one. On confirm the host binds
+   * each ticked folder and every outcome is reported at once; a folder the
+   * host refuses is named, not dropped. Needs `client.select`.
+   */
+  readonly several?: {
+    readonly max: number;
+    readonly onChoose: (folders: ReadonlyArray<ChosenFolder>) => void;
+  };
 }
 
 type PickerStatus = "loading" | "ready" | "error";
@@ -67,6 +77,8 @@ export function FolderPicker(props: FolderPickerProps) {
   const [selecting, setSelecting] = useState(false);
   const [initializeGit, setInitializeGit] = useState(true);
   const [folderTrail, setFolderTrail] = useState<ReadonlyArray<FolderCandidate>>([]);
+  // Ticks survive moving between folders, so one pick can gather from several.
+  const [ticked, setTicked] = useState<ReadonlyMap<string, FolderCandidate>>(new Map());
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted = useRef(true);
   const parentCandidateIdRef = useRef<string | undefined>(undefined);
@@ -163,6 +175,59 @@ export function FolderPicker(props: FolderPickerProps) {
     }
   }
 
+  function toggleTicked(candidate: FolderCandidate, tick: boolean) {
+    setTicked((current) => {
+      const next = new Map(current);
+      if (tick) next.set(String(candidate.candidateId), candidate);
+      else next.delete(String(candidate.candidateId));
+      return next;
+    });
+  }
+
+  function tickGitRepositoriesHere(candidates: ReadonlyArray<FolderCandidate>, max: number) {
+    setTicked((current) => {
+      const next = new Map(current);
+      for (const candidate of candidates) {
+        if (next.size >= max) break;
+        if (candidate.isSelectable && candidate.isGitRepository) {
+          next.set(String(candidate.candidateId), candidate);
+        }
+      }
+      return next;
+    });
+  }
+
+  async function chooseTicked() {
+    const several = props.several;
+    const select = props.client.select;
+    if (several === undefined || select === undefined || selecting || ticked.size === 0) return;
+    setSelecting(true);
+    setErrorMessage(undefined);
+    const chosen: ChosenFolder[] = [];
+    for (const candidate of ticked.values()) {
+      try {
+        const selection = await select({
+          hostId: props.hostId as HostId,
+          mode: props.mode,
+          candidateId: candidate.candidateId as FolderCandidateId,
+        });
+        chosen.push({
+          status: "chosen",
+          receiptId: selection.receiptId,
+          displayName: selection.displayName,
+        });
+      } catch (error) {
+        chosen.push({
+          status: "refused",
+          displayName: candidate.displayName,
+          message: error instanceof Error ? error.message : "Cannot select folder.",
+        });
+      }
+    }
+    if (!mounted.current) return;
+    several.onChoose(chosen);
+  }
+
   function navigateToBreadcrumb(candidateId: FolderCandidateId) {
     clearSearchTimer();
     setSearchInput("");
@@ -180,12 +245,22 @@ export function FolderPicker(props: FolderPickerProps) {
     props.onCancel();
   }
 
+  const several = props.several;
   const title = props.title ?? (props.mode === "work" ? "Add Work folder" : "Add Code folder");
   const hint =
     props.hint ??
-    (props.mode === "code"
-      ? "Navigate into a folder, then Select the directory to bind."
-      : "Navigate into a folder, then Select the confined project root.");
+    (several !== undefined
+      ? `Tick the folders to add, up to ${String(several.max)}. Each becomes its own Project.`
+      : props.mode === "code"
+        ? "Navigate into a folder, then Select the directory to bind."
+        : "Navigate into a folder, then Select the confined project root.");
+  const gitRepositoriesHere =
+    result?.candidates.filter(
+      (candidate) =>
+        candidate.isSelectable &&
+        candidate.isGitRepository &&
+        !ticked.has(String(candidate.candidateId)),
+    ) ?? [];
 
   return (
     <OctantDialog
@@ -259,6 +334,21 @@ export function FolderPicker(props: FolderPickerProps) {
           })}
         </nav>
       ) : null}
+      {several !== undefined && status === "ready" && gitRepositoriesHere.length > 0 ? (
+        <div className="folder-picker__tick-row">
+          <OctantButton
+            disabled={selecting || ticked.size >= several.max}
+            onClick={() => tickGitRepositoriesHere(gitRepositoriesHere, several.max)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {gitRepositoriesHere.length === 1
+              ? "Tick the Git repository here"
+              : `Tick the ${String(gitRepositoriesHere.length)} Git repositories here`}
+          </OctantButton>
+        </div>
+      ) : null}
       <OctantListbox
         aria-label="Folders"
         className="folder-picker__list"
@@ -311,7 +401,18 @@ export function FolderPicker(props: FolderPickerProps) {
                   <OctantStatusChip tone="neutral">Not a git repo</OctantStatusChip>
                 ) : null}
               </OctantButton>
-              {candidate.isSelectable ? (
+              {candidate.isSelectable && several !== undefined ? (
+                <OctantCheckbox
+                  aria-label={`Add ${candidate.displayName}`}
+                  checked={ticked.has(String(candidate.candidateId))}
+                  className="folder-picker__item-tick"
+                  disabled={
+                    selecting ||
+                    (!ticked.has(String(candidate.candidateId)) && ticked.size >= several.max)
+                  }
+                  onChange={(event) => toggleTicked(candidate, event.target.checked)}
+                />
+              ) : candidate.isSelectable ? (
                 <OctantButton
                   className="folder-picker__item-select"
                   disabled={selecting}
@@ -342,7 +443,7 @@ export function FolderPicker(props: FolderPickerProps) {
           {errorMessage}
         </OctantAlert>
       )}
-      {props.mode === "code" && props.showGitInit !== false ? (
+      {props.mode === "code" && props.showGitInit !== false && several === undefined ? (
         <label className="folder-picker__git-init" htmlFor="folder-picker-initialize-git">
           <OctantCheckbox
             checked={initializeGit}
@@ -363,7 +464,20 @@ export function FolderPicker(props: FolderPickerProps) {
         >
           Cancel
         </OctantButton>
-        {status === "ready" && currentFolder !== undefined && currentFolder.isSelectable ? (
+        {several !== undefined ? (
+          <OctantButton
+            disabled={selecting || ticked.size === 0}
+            onClick={() => void chooseTicked()}
+            type="button"
+            variant="solid"
+          >
+            {selecting
+              ? "Adding…"
+              : ticked.size === 1
+                ? "Add 1 folder"
+                : `Add ${String(ticked.size)} folders`}
+          </OctantButton>
+        ) : status === "ready" && currentFolder !== undefined && currentFolder.isSelectable ? (
           <OctantButton
             disabled={selecting}
             onClick={() => void selectCandidate(currentFolder)}

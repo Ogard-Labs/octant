@@ -203,7 +203,7 @@ describe("authoritative extension Chat resolver", () => {
     await resolver({ phase: "send", thread: thread(), selections: [selection()] });
 
     expect(reconcileEffectiveState).toHaveBeenCalledOnce();
-    expect(reconcileEffectiveState).toHaveBeenCalledWith(state.effective);
+    expect(reconcileEffectiveState).toHaveBeenCalledWith(state.effective, expect.any(Array));
   });
 
   it("uses the post-reconcile projection before loading selected MCP material", async () => {
@@ -259,6 +259,118 @@ describe("authoritative extension Chat resolver", () => {
       name: "selected_tool",
       inputJson: "{}",
     });
+  });
+
+  it("offers a connector marked for every new thread in a new Chat thread without @", async () => {
+    const state = snapshots({ kind: "effective" }, "mcp-tool");
+    const connectorOff = vi.fn(async () => false);
+    const resolver = createExtensionChatResolver({
+      snapshot: () => state.snapshot,
+      resolveEffectiveState: () => state.effective,
+      providerFamily: () => "openai-compatible" as never,
+      materialLoader: {
+        load: async () => ({
+          tools: [{ name: "selected_tool", inputSchema: { type: "object" } }],
+        }),
+      },
+      toolExecution: { availability: () => "available", execute: vi.fn() },
+      connectorOff,
+    });
+    const offered = { ...thread(), offeredExtensionIds: [extensionId] } as never;
+    const result = await resolver({ phase: "send", thread: offered, selections: [] });
+    expect(result.toolSet?.definitions.map((definition) => definition.name)).toEqual([
+      "selected_tool",
+    ]);
+    // The turn records only what the person chose; the offer comes from the thread.
+    expect(result.selections).toEqual([]);
+    // Named with @ as well, it is still one selection.
+    const both = await resolver({ phase: "send", thread: offered, selections: [selection()] });
+    expect(both.toolSet?.definitions.map((definition) => definition.name)).toEqual([
+      "selected_tool",
+    ]);
+  });
+
+  it("a Chat turn starts only the connector it uses, not every enabled one, and none when its offers are skipped", async () => {
+    const state = snapshots({ kind: "effective" }, "mcp-tool");
+    const [base] = state.effective.packages;
+    const [tool] = base?.components ?? [];
+    if (base === undefined || tool === undefined) throw new Error("Expected a component.");
+    const server = (id: string) => ({
+      ...tool,
+      component: { ...tool.component, id: id as never, kind: "mcp-server" as const },
+    });
+    // Two enabled servers; the marked plugin's tool belongs to the first.
+    const effective: ExtensionEffectiveSnapshot = {
+      ...state.effective,
+      packages: [
+        {
+          ...base,
+          components: [
+            {
+              ...tool,
+              component: { ...tool.component, parentComponentId: "review-server" as never },
+            },
+            server("review-server"),
+          ],
+        },
+        {
+          ...base,
+          extensionId: "94000000-0000-4000-8000-000000000011" as never,
+          packageId: "94000000-0000-4000-8000-000000000012" as never,
+          components: [server("other-server")],
+        },
+      ],
+    };
+    const reconcileEffectiveState = vi.fn(async () => undefined);
+    const resolver = createExtensionChatResolver({
+      snapshot: () => state.snapshot,
+      resolveEffectiveState: () => effective,
+      reconcileEffectiveState,
+      providerFamily: () => "openai-compatible" as never,
+      materialLoader: { load: async () => ({ tools: [] }) },
+      toolExecution: { availability: () => "available", execute: vi.fn() },
+    });
+    const offered = { ...thread(), offeredExtensionIds: [extensionId] } as never;
+    await resolver({ phase: "send", thread: offered, selections: [] });
+    expect(reconcileEffectiveState).toHaveBeenCalledWith(effective, [
+      { packageId, componentId: "review-server" },
+    ]);
+    reconcileEffectiveState.mockClear();
+    await resolver({ phase: "send", thread: offered, selections: [], skipOffered: true });
+    expect(reconcileEffectiveState).toHaveBeenCalledWith(effective, []);
+  });
+
+  it("does not offer a marked connector whose Agent access is Off, or that is not effective, and the turn still runs", async () => {
+    const effective = snapshots({ kind: "effective" }, "mcp-tool");
+    const load = vi.fn(async () => ({
+      tools: [{ name: "selected_tool", inputSchema: { type: "object" } }],
+    }));
+    const off = createExtensionChatResolver({
+      snapshot: () => effective.snapshot,
+      resolveEffectiveState: () => effective.effective,
+      providerFamily: () => "openai-compatible" as never,
+      materialLoader: { load },
+      toolExecution: { availability: () => "available", execute: vi.fn() },
+      connectorOff: async () => true,
+    });
+    const offered = { ...thread(), offeredExtensionIds: [extensionId] } as never;
+    await expect(off({ phase: "send", thread: offered, selections: [] })).resolves.toEqual({
+      selections: [],
+      entries: [],
+    });
+    const blocked = snapshots({ kind: "blocked", reason: "disabled" } as never, "mcp-tool");
+    const disabled = createExtensionChatResolver({
+      snapshot: () => blocked.snapshot,
+      resolveEffectiveState: () => blocked.effective,
+      providerFamily: () => "openai-compatible" as never,
+      materialLoader: { load },
+      toolExecution: { availability: () => "available", execute: vi.fn() },
+    });
+    await expect(disabled({ phase: "send", thread: offered, selections: [] })).resolves.toEqual({
+      selections: [],
+      entries: [],
+    });
+    expect(load).not.toHaveBeenCalled();
   });
 
   it("runs the tools of a turn the host sent with no window under the host's own scope", async () => {

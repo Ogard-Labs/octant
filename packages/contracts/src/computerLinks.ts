@@ -1,7 +1,7 @@
 import { HubAutoApplyKind } from "./hubProvision";
 import { Schema } from "effect";
 import { HubMemberId, PeerProjectScope } from "./hubAndSpokes";
-import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { ConnectedGitHubRepository, ProjectId } from "./projects";
 import { RemoteSiblingThreadReference } from "./siblingThreads";
@@ -92,6 +92,7 @@ export const ComputerLinkAccess = Schema.Struct({
   projects: PeerProjectScope,
   sendMoves: Schema.Boolean,
   receiveMoves: Schema.Boolean,
+  movePhone: Schema.optional(GuidString),
   /** Omission keeps access off independently at either end of the link. */
   offerUsage: Schema.optional(Schema.Boolean),
   useUsage: Schema.optional(Schema.Boolean),
@@ -202,6 +203,7 @@ export const decodeComputerLinkUsed = Schema.decodeUnknownSync(
 );
 
 export const ComputerLinkInventory = Schema.Struct({
+  movePhones: Schema.optional(Schema.Array(Schema.Struct({ id: GuidString, name: Schema.String }))),
   endpoint: Schema.NullOr(ComputerEndpoint),
   projects: Schema.Array(Schema.Struct({ id: ProjectId, name: Schema.String })),
   links: Schema.Array(

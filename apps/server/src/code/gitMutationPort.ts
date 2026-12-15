@@ -24,6 +24,7 @@ import {
 } from "../gitEnvironmentPort";
 import {
   createGitSeatbeltConfinement,
+  gitLinkedWorktreeMetadataPaths,
   gitLinkedWorktreeMetadataRules,
   prepareGitSeatbeltLaunch,
   type GitSeatbeltPortOptions,
@@ -1484,6 +1485,12 @@ export class GitMutationPort {
     );
   }
 
+  // Probe the confined Git launch without touching the index. The ordinary
+  // checkout inspection can succeed even when this host cannot run a restore.
+  async canRestoreWorkingTree(checkoutRoot: string): Promise<boolean> {
+    return (await this.#lockState(checkoutRoot, undefined, "approval-gated")) === "clear";
+  }
+
   /**
    * Put the checkout's files back the way a snapshot recorded them.
    *
@@ -1933,7 +1940,7 @@ export class GitMutationPort {
   async #runFileTool(
     checkoutRoot: string,
     tool: "cp" | "rm",
-    args: readonly string[],
+    args: readonly [string, string],
     parentSignal: AbortSignal | undefined,
     executionPolicy: ProviderExecutionPolicy | undefined,
   ): Promise<CommandResult> {
@@ -1950,9 +1957,16 @@ export class GitMutationPort {
         );
       }
       const binaryDirectory = dirname(executable);
-      const extraRules = gitLinkedWorktreeMetadataRules(checkoutRoot, {
-        writable: executionPolicy !== "plan",
-      });
+      const writable = executionPolicy !== "plan";
+      const linux = this.#confinement.platform === "linux";
+      const extraRules = linux ? [] : gitLinkedWorktreeMetadataRules(checkoutRoot, { writable });
+      // Both commands take the scratch index last. Bind only its verified
+      // worktree directory. Neither command needs the repository's shared refs.
+      const indexRoots = linux
+        ? gitLinkedWorktreeMetadataPaths(checkoutRoot).readPaths.filter(
+            (path) => path === dirname(args[1]),
+          )
+        : [];
       const launch = (
         executionPolicy === "plan"
           ? planGitMutationConfinement(this.#confinement.confinement)
@@ -1968,7 +1982,8 @@ export class GitMutationPort {
         allowProcessFork: false,
         // cp/rm sit in /bin, whose parent is the filesystem root — the Git
         // launch's parent-directory grant cannot apply here.
-        readRoots: [checkoutRoot, binaryDirectory],
+        readRoots: [checkoutRoot, binaryDirectory, ...indexRoots],
+        ...(writable && indexRoots.length ? { additionalWriteRoots: indexRoots } : {}),
         ...(extraRules.length === 0 ? {} : { extraRules }),
       });
       return await this.#dependencies.execFile(

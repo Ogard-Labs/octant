@@ -123,7 +123,7 @@ describe("reporting renderer overlays to the desktop host", () => {
               <p>Dialog above the dock</p>
             </OctantDialog>
           ) : null}
-          {props.showSheet ? <div className="octant-sheet__popup">Settings sheet</div> : null}
+          {props.showSheet ? <div className="octant-page">Settings page</div> : null}
           <div className="toast-stack">
             {props.showToast ? (
               <OctantToast
@@ -165,7 +165,7 @@ describe("reporting renderer overlays to the desktop host", () => {
       await flushFrame();
       expect(setRendererOverlayOpen).toHaveBeenCalledTimes(3);
 
-      // Opening a Settings sheet re-emits true.
+      // Opening the Settings page re-emits true.
       rerender(<NarrowDockShell dockOpen showSheet />);
       await flushFrame();
       expect(setRendererOverlayOpen).toHaveBeenCalledTimes(4);

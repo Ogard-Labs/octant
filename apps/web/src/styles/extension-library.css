@@ -425,6 +425,19 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   overflow-wrap: anywhere;
 }
 
+/* The label and its switch share a row; the help lines run beneath both. */
+.library-detail__new-thread-offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-block: var(--oct-space-2);
+}
+
+.library-detail__new-thread-offer > div {
+  grid-column: 1 / -1;
+}
+
 .library-detail__foot {
   margin: 0;
 }
@@ -538,6 +551,24 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 .library-detail__signin {
   display: grid;
   gap: var(--oct-space-2);
+}
+
+.library-detail__computers,
+.library-detail__computer {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.library-detail__computer-list {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-detail__computer-name {
+  font-weight: 600;
 }
 
 .library-detail__key {

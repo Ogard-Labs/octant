@@ -1,9 +1,15 @@
 import {
+  MOVE_PHONE_PATH,
+  PERSONAL_MOVE_MAX_BYTES,
+  PERSONAL_MOVE_PATH,
+} from "@octant/contracts/thread-move-requests";
+import {
   PERSON_MEMORY_SYNC_MAX_BYTES,
   PERSON_MEMORY_SYNC_PATH,
 } from "@octant/contracts/person-memory";
 import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
-import { AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
+import { AGENT_OAUTH_ROUTES, AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
+import { SPEECH_SYNTHESIS_MAX_AUDIO_BYTES } from "@octant/contracts";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import {
@@ -40,6 +46,7 @@ import {
 } from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
 import { CANVAS_DESIGN_PAGE_POLICY, isConnectorAppPagePolicy } from "./canvas/canvasDesignPage";
+import { AGENT_SIGN_IN_PAGE_POLICY, isAgentSignInPagePolicy } from "./agentAccess/agentSignInPage";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
@@ -243,13 +250,23 @@ export const HUB_HANDBACK_MAX_BODY_BYTES = HUB_WAKE_COPY_MAX_BODY_BYTES + 1_048_
 
 /**
  * The routes an outside agent reaches (docs/design/agent-access.md): a key
- * claim against a one-time ticket, and its one MCP endpoint. They sit on the
- * pre-auth surface because each authenticates itself, a signed bridge request
- * or a bearer agent key, as the hub's signed routes do.
+ * claim against a one-time ticket, its one MCP endpoint, and OAuth sign-in.
+ * They sit on the pre-auth surface because each authenticates itself, a
+ * signed bridge request or a bearer agent key, as the hub's signed routes do,
+ * or, for sign-in, finishes only with a sign-in code the person made or their
+ * paired browser's approval. The sign-in routes answer only on the listener's
+ * Tailscale name; on any other address they refuse.
  */
 export const REMOTE_AGENT_ACCESS_ROUTE_IDS = {
   claim: "agent-access-claim",
   mcp: "agent-access-mcp",
+  oauthProtectedResource: "agent-oauth-protected-resource",
+  oauthProtectedResourceRoot: "agent-oauth-protected-resource-root",
+  oauthAuthorizationServer: "agent-oauth-authorization-server",
+  oauthRegister: "agent-oauth-register",
+  oauthAuthorize: "agent-oauth-authorize",
+  oauthToken: "agent-oauth-token",
+  oauthRevoke: "agent-oauth-revoke",
 } as const;
 
 export const REMOTE_HUB_LINK_ROUTE_IDS = {
@@ -291,6 +308,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsState: "hub-link-peer-threads-state",
   peerThreadsAct: "hub-link-peer-threads-act",
   peerThreadsGrant: "hub-link-peer-threads-grant",
+  peerThreadsMove: "hub-link-peer-threads-move",
   computerPullRequest: "computer-pull-request",
   computerUsage: "computer-usage",
   computerWake: "computer-wake",
@@ -330,6 +348,76 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 262_144,
     maxResponseBytes: 1_048_576,
   },
+  ...(
+    [
+      [REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthProtectedResource, AGENT_OAUTH_ROUTES.protectedResource],
+      [
+        REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthProtectedResourceRoot,
+        AGENT_OAUTH_ROUTES.protectedResourceRoot,
+      ],
+      [
+        REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthAuthorizationServer,
+        AGENT_OAUTH_ROUTES.authorizationServer,
+      ],
+    ] as const
+  ).map(
+    ([id, path]): RemoteRouteDefinition => ({
+      id,
+      match: { kind: "exact", path },
+      surface: "pre-auth",
+      methods: ["GET"],
+      allowQuery: false,
+      allowedRequestHeaders: ["mcp-protocol-version"],
+      maxResponseBytes: 4_096,
+    }),
+  ),
+  {
+    id: REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthRegister,
+    match: { kind: "exact", path: AGENT_OAUTH_ROUTES.register },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type"],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 8_192,
+    maxResponseBytes: 8_192,
+  },
+  // The sign-in page an app opens in the person's browser, and its form's
+  // answer. The only agent route that takes a query: the app's sign-in link.
+  // Its page names the app's return address in `form-action`, so the browser
+  // may follow the answer back to the app; the gateway keeps only a policy
+  // the page itself writes.
+  {
+    id: REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthAuthorize,
+    match: { kind: "exact", path: AGENT_OAUTH_ROUTES.authorize },
+    surface: "pre-auth",
+    methods: ["GET", "POST"],
+    allowQuery: true,
+    allowedRequestHeaders: ["content-type"],
+    allowedContentTypes: ["application/x-www-form-urlencoded"],
+    maxBodyBytes: 16_384,
+    maxResponseBytes: 32_768,
+    responsePolicy: AGENT_SIGN_IN_PAGE_POLICY,
+    keepsResponsePolicy: isAgentSignInPagePolicy,
+  },
+  ...(
+    [
+      [REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthToken, AGENT_OAUTH_ROUTES.token],
+      [REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthRevoke, AGENT_OAUTH_ROUTES.revoke],
+    ] as const
+  ).map(
+    ([id, path]): RemoteRouteDefinition => ({
+      id,
+      match: { kind: "exact", path },
+      surface: "pre-auth",
+      methods: ["POST"],
+      allowQuery: false,
+      allowedRequestHeaders: ["content-type"],
+      allowedContentTypes: ["application/x-www-form-urlencoded"],
+      maxBodyBytes: 16_384,
+      maxResponseBytes: 4_096,
+    }),
+  ),
   {
     id: REMOTE_CANVAS_DESIGN_PAGE_ROUTE_ID,
     match: { kind: "exact", path: CANVAS_DESIGN_PAGE_PATH },
@@ -858,6 +946,18 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
   },
   {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsMove,
+    match: { kind: "exact", path: PERSONAL_MOVE_PATH },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: PERSONAL_MOVE_MAX_BYTES,
+    // Readiness may return the list of matching destination Projects.
+    maxResponseBytes: 64 * 1024,
+  },
+  {
     id: REMOTE_HUB_LINK_ROUTE_IDS.computerSignIn,
     match: { kind: "exact", path: "/api/computers/sign-in" },
     surface: "pre-auth",
@@ -1160,9 +1260,10 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 8_192,
     maxResponseBytes: 4_096,
   },
-  // Dictation from a paired device: its voice status and its clip, as the same
-  // multipart upload the desktop sends. Read-aloud (`/api/speech/synthesis`)
-  // is not listed, so the listener never forwards it.
+  // Voice for a paired device: its status and its dictation clip, as the same
+  // multipart upload the desktop sends, and read-aloud (`/api/speech/synthesis`).
+  // Read-aloud has no remote action, so product dispatch refuses every device
+  // but the host's own person, and the route refuses it again.
   {
     id: "speech-status",
     match: { kind: "exact", path: "/api/speech/status" },
@@ -1226,6 +1327,18 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["multipart/form-data"],
     maxBodyBytes: DEFAULT_BODY_BYTES,
+  },
+  {
+    id: "speech-synthesis",
+    match: { kind: "exact", path: "/api/speech/synthesis" },
+    surface: "authenticated-product",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 65_536,
+    // Set apart from the default answer cap: a reply's audio is up to 10 MiB.
+    maxResponseBytes: SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
   },
 ];
 
@@ -1636,6 +1749,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 1_024,
+  },
+  // Full devices only. The destination checks the selected direct registration.
+  {
+    kind: "exact" as const,
+    path: MOVE_PHONE_PATH,
+    methods: ["GET", "POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4096,
   },
   // A thread's move cards: an agent's waiting move request and a limited
   // arrival, read by `?mode=&threadId=` and answered on the commands route.
@@ -2212,10 +2334,10 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
   })),
-  // A thread's subagents, read and stopped by a device the host's own person
-  // paired at Full; steering one stays with a window here. No remote action
-  // covers these, so every other device is refused before the route, and the
-  // route refuses it again.
+  // A thread's subagents, read, stopped and sent a note by a device the host's
+  // own person paired at Full (maintainer decision, 2026-12-13); Background
+  // stays with a window here. No remote action covers these, so every other
+  // device is refused before the route, and the route refuses it again.
   {
     kind: "exact" as const,
     path: "/api/agent-runs/parent-summary",
@@ -2229,6 +2351,13 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
+  })),
+  ...["/api/agent-runs/steer", "/api/agent-runs/observed/message"].map((path) => ({
+    kind: "exact" as const,
+    path,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 65_536,
   })),
   ...["/api/agent-grants", "/api/agent-grants/threads"].map((path) => ({
     kind: "exact" as const,
@@ -2253,6 +2382,21 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 64 * 1_024,
   },
+  // A pending app sign-in, from a device the host's own person paired: any
+  // of them reads it and may deny it, and only one at Full approves it. The
+  // route checks the principal again.
+  ...[
+    "/api/agent-grants/sign-in-requests/read",
+    "/api/agent-grants/sign-in-requests/deny",
+    "/api/agent-grants/sign-in-requests/approve",
+  ].map((path) => ({
+    kind: "exact" as const,
+    path,
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4_096,
+  })),
   // Paired-device Browser remote control: one long-lived NDJSON frame/status
   // stream and a bounded 10 MiB file-chooser upload. Matched before the
   // `/api/browser/` prefix so its request body keeps its own small budget and

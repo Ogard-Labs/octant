@@ -22,6 +22,20 @@ describe("webhook signing secrets in text", () => {
   });
 });
 
+describe("an Octant agent key in text", () => {
+  it("replaces the whole key, even when its secret ends in a dash", () => {
+    const key = `oak_${"0f".repeat(16)}_${"Ab9_".repeat(10)}xY-`;
+    expect(redactSecretShaped(`the key is ${key} for the bot`)).toBe(
+      "the key is [redacted] for the bot",
+    );
+  });
+
+  it("leaves the key's prefix named on its own", () => {
+    const text = "Direct keys look like oak_<grant>_<secret>.";
+    expect(redactSecretShaped(text)).toBe(text);
+  });
+});
+
 describe("a credential written after a scheme word", () => {
   const token = "q8Zr2mVn6TkYp1Ld4Hs9Wc3Bf7Xa5Ge0";
 
@@ -66,5 +80,14 @@ describe("a credential written after a scheme word", () => {
     expect(redactSecretShaped("send Bearer q8Zr2mVn+6TkY/p1Ld4Hs9Wc3Bf7Xa5Ge0== now")).toBe(
       "send [redacted] now",
     );
+  });
+});
+
+describe("an Octant app sign-in token", () => {
+  it("oat_ values are redacted, a trailing - included", () => {
+    const token = `oat_${"0a".repeat(16)}_${"Q".repeat(42)}-`;
+    expect(redactSecretShaped(`the app holds ${token} now`)).toBe("the app holds [redacted] now");
+    const text = "Octant's app sign-ins start with oat_ and a connection id";
+    expect(redactSecretShaped(text)).toBe(text);
   });
 });

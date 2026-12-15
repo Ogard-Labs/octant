@@ -2,6 +2,73 @@
 
 [Architecture](../architecture.md#persistence) states the system boundary.
 
+## Personal thread ownership
+
+The latest `thread.personal-move@1` record projects ownership directly from
+the journal. Outgoing records use the source thread id on
+`personal-thread-move-out`. Incoming records use the unique move id on
+`personal-thread-move-in`. These streams are separate from historical moves.
+Only metadata and a digest enter the journal. Verified text waits under a
+new local content id in the receiving host's Chat content store, with no
+runnable thread. All move transitions use an outer transaction with SQLite
+`synchronous=FULL` or stronger, verified before the write and restored
+afterward. The private listener sends receipts after durable commit.
+
+1. Preparing blocks source mutations including late journal and queue writes.
+   Keep only a digest of the related source schedule revisions and armed
+   completion waits. Check it again before release, including after restart.
+   Also retain the reviewed presence of a running Project terminal.
+   The schedule and terminal checks stay local.
+   With untracked files the source records a digest of the ordered local
+   inventory and the selected positions. On retry, resolve positions only
+   after checking that digest. Neither file names nor file bodies enter
+   the journal. An older preparation without a selection cannot pick up
+   newly appearing files.
+   The destination records preparation with the staged text. A cancellation
+   records intent first, then waits for the destination's durable cancellation
+   and removal of staging. Expected versions exclude a delayed prepare reply.
+2. The source records release before asking the destination to activate.
+   From release onwards the source stays read-only even on timeout, restart
+   or revocation. A pending move must never be treated as safe to shut down.
+3. Activation commits the new thread, its outside-content mark, the receipt
+   and either staging removal (Chat) or history binding (Work and Code) together.
+   A Chat with text files stages each original once and binds its turn
+   references by position. Serialize activation for the destination thread
+   so an overlapping retry cannot purge the first import. Finalize files
+   under fresh local IDs before journaling the turns and file metadata.
+   Reused files belong to the thread with references on every sending turn.
+   When a Code move includes files or commits, staging holds the reviewed
+   history and file layers until the
+   destination verifies the restored worktree and index. The activation
+   transaction binds a conversation-only history record and discards staging.
+   The journal can record base, tip and count. Raw commits and file data
+   stay out of the journal and the provider history.
+   A retry of the same id returns the existing receipt. Only a matching receipt completes the source record.
+
+For an opted-in Code continuation, the activation transaction also records
+the initial thread version and managed checkout id. With selected new files,
+retain a digest of the expected destination inventory locally. Recheck it
+before reading untracked content for the first turn. Only fresh activation
+returns these to the confirming window. A separate, authorized turn records
+`moveContinuation` on its start. This consumes the single submission even
+if the host stops before recording a result. Neither operation replay nor
+restart recovery may launch that message again.
+
+For Work and Code the staged text becomes retained conversation history under the
+destination thread id. Its `thread.personal-history@1` record on
+`personal-thread-history` names the content id, digest and first-turn
+delivery state. Replay retains the read-only text after delivery while
+preventing repeated provider handoff. Purging that thread deletes the
+retained bytes.
+
+A signed [Git handover](code-worktrees.md#git-handover) records
+`thread.git-handover@1` in a separate `personal-git-handover` stream.
+The stable review ID binds the two hosts, receive grant revision, repository
+digest, commit and Plan restriction. The second event names the new thread
+and commits with its creation and purgeable history in one transaction.
+Neither note nor repository URL belongs in the journal. A repeated notice
+cannot reopen a continued handover or replace its origin.
+
 ## Persistence
 
 The latest `remote.computer-link-changed@1` event in each

@@ -284,6 +284,7 @@ import {
   type RewindScope,
 } from "../transcript/RewindDialog";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
@@ -314,6 +315,7 @@ import { useAgentProfileName } from "../agentProfile/AgentProfileNames";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { providerFamilyForThread } from "../providers/providerFamily";
 import { useExtensionDraftSelections } from "../chat/useExtensionDraftSelections";
+import { useServerConnectorReach } from "../chat/useServerConnectorReach";
 import {
   ComposerSlashTypeahead,
   useComposerSlashCommands,
@@ -346,6 +348,9 @@ const UNAVAILABLE_ATTACHMENT_CLIENT: CodeAttachmentClient = {
 
 export interface CodeThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   readonly onOpenReview?: (request?: CodeReviewFileRequest) => void;
   /**
    * Opens a file a reply cited in this thread's Files view. Without it a
@@ -521,7 +526,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     readonly excerpt: string;
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
-  const readOnly = props.readOnly === true;
+  const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
   const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
@@ -733,10 +738,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     props.providerGroups,
     view?.thread.providerInstanceId,
   );
+  // A thread on a server is offered only connectors reached over an address.
+  const serverReach = useServerConnectorReach(props.extensionClient, serverCheckout);
   const extensionDraft = useExtensionDraftSelections({
-    ...(props.extensionClient === undefined || serverCheckout
-      ? {}
-      : { client: props.extensionClient }),
+    ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
+    ...(serverReach === undefined ? {} : { serverReach }),
     mode: "code",
     projectId: view?.thread.projectId ?? null,
     threadId: view === undefined ? props.threadId : view.thread.id,
@@ -1159,6 +1165,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       props.controller.setPendingDraft?.(next);
     },
     onResolveExtensionReference: extensionDraft.resolveReference,
+    serverReach,
     files: {
       open: pathMentionOpen,
       candidates: pathMentions.candidates,
@@ -2469,6 +2476,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A refused send sets both messages from one failure; the turn callout in the
   // transcript already says it, so this one does not repeat the sentence.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.transfer?.notice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
     ...(connectionLost ||
     props.controller.errorMessage === undefined ||
     (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
@@ -2769,6 +2779,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   : { pinnedKeys: [confirmingRestore.anchorId] })}
                 lead={
                   <>
+                    <PersonalMoveHistory transfer={props.transfer} />
                     <ImportedTerminalHistory
                       threadId={String(props.threadId)}
                       {...(props.terminalSessionClient === undefined
@@ -3650,7 +3661,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               nothing. */}
           <McpSignInNotice
             className="thread-column"
-            client={readOnly || serverCheckout ? undefined : props.extensionClient}
+            client={readOnly ? undefined : props.extensionClient}
             mode="code"
             onResolveReference={extensionDraft.resolveReference}
             receipts={extensionDraft.receipts}

@@ -5230,9 +5230,12 @@ function installIpcHandlers(): void {
     window.setBounds(state.bounds);
     if (context.primary && nativeStateStore !== undefined) await nativeStateStore.save(state);
   });
-  ipcMain.handle(IPC_CHANNELS.selectProjectRoot, async (event, projectType: unknown) => {
-    return await ownedWindowContext(event).picker(event, projectType);
-  });
+  ipcMain.handle(
+    IPC_CHANNELS.selectProjectRoot,
+    async (event, projectType: unknown, count: unknown) => {
+      return await ownedWindowContext(event).picker(event, projectType, count);
+    },
+  );
   ipcMain.handle(IPC_CHANNELS.selectLocalPluginFolder, async (event) => {
     return await ownedWindowContext(event).localPluginFolderPicker(event);
   });

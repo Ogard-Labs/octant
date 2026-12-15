@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
 import type {
@@ -481,6 +482,7 @@ export interface CodeOperationRuntimeOptions {
     readonly changed: boolean;
   }) => Promise<void>;
   readonly connectorHistory?: ConnectorHistoryPolicy;
+  readonly inspectMovedTurn?: CodeOperationServiceOptions["inspectMovedTurn"];
   readonly prepareWorktree?: CodeOperationServiceOptions["prepareWorktree"];
   readonly checkoutObserved?: CodeOperationServiceOptions["checkoutObserved"];
   /** How long a Stop waits for the runtime to confirm it; defaults to {@link STOP_CONFIRMATION_MS}. */
@@ -1809,7 +1811,11 @@ export function createCodeOperationRuntime(
     Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>
   >();
   const authority: CodeOperationAuthorityPort = {
-    readThread: (threadId) => options.persistence.readCodeThread(threadId),
+    readHistoryThread: (threadId) => options.persistence.readCodeThread(threadId),
+    readThread: (threadId) =>
+      threadMoveHeld(options.persistence.journal, threadId)
+        ? undefined
+        : options.persistence.readCodeThread(threadId),
     effectiveThread: (windowId, thread) =>
       options.sessionAuthority?.effectiveThread(windowId, thread) ?? thread,
     readCheckout: (checkoutId) => options.persistence.readCodeCheckout(checkoutId),
@@ -2187,6 +2193,9 @@ export function createCodeOperationRuntime(
         );
     },
     ...(approvalValidator === undefined ? {} : { approvals: approvalValidator }),
+    ...(options.inspectMovedTurn === undefined
+      ? {}
+      : { inspectMovedTurn: options.inspectMovedTurn }),
     ...(options.prepareWorktree === undefined ? {} : { prepareWorktree: options.prepareWorktree }),
     ...(options.checkoutObserved === undefined
       ? {}
@@ -5671,8 +5680,6 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
       if (bound.status === "bound") serverTools = bound.tools;
       else serverPlacement = bound.placement;
-      // Extensions' tools act on this host; the server tool set is the turn's whole set.
-      await input.extensionTools?.close?.().catch(() => undefined);
     }
     const providerRoot = input.providerRoot ?? input.checkoutRoot;
     const threadExtraFolders =
@@ -5720,6 +5727,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     // Driver, credentials, and fork preparation may outlive the host's admission.
     if (
+      (input.recheckMovedCheckout && !(await input.recheckMovedCheckout())) ||
       input.folderCurrent?.() === false ||
       input.admissionCurrent?.() === false ||
       inputGuards.some((current) => !current())
@@ -5875,9 +5883,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           : {}),
       ...(forkMerges.records.length === 0 ? {} : { pendingForkMerges: forkMerges.records }),
       ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
-      ...(input.extensionTools === undefined || remoteThread
-        ? {}
-        : { extensionTools: input.extensionTools }),
+      ...(input.extensionTools === undefined ? {} : { extensionTools: input.extensionTools }),
       // A server thread's runtime runs on its server, where this host's
       // attachments folder is not.
       ...(input.attachmentsFolder === undefined || remoteThread
@@ -8616,12 +8622,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.routineRun === undefined &&
       isCoordinatorHostTurn(active.windowId, thread);
     if (active.serverTools !== undefined || active.serverPlacement !== undefined) {
-      // The server tools and the few sets that touch only this host's
-      // records: every other set reads or acts on a folder or a device of
-      // this host. The runner closes them when the turn ends. A runtime on
-      // the server brings its own tools there, so only the latter join it.
+      // The server tools, the few sets that touch only this host's records,
+      // and the connectors reached over an address the turn was resolved
+      // with: every other set reads or acts on a folder or a device of this
+      // host. The runner closes them when the turn ends. A runtime on the
+      // server brings its own tools there, so only the latter two join it.
       const tools = combineAppManagedToolSets(
         active.serverTools,
+        active.extensionTools,
         this.#options.serverTurnTools?.({
           windowId: active.windowId,
           thread: active.thread,

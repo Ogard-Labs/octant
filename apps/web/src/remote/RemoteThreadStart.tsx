@@ -1,6 +1,8 @@
 import { takenBranchNames } from "@octant/client-runtime/taken-branch-names";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
+import type { GithubClient } from "@octant/client-runtime/github-client";
+import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
@@ -25,13 +27,14 @@ import {
   threadAccessOf,
   type PickerGroup,
 } from "@octant/domain";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { planCodeThreadCreate } from "../code/codeThreadCreate";
 import type { useCodeController } from "../code/useCodeController";
 import { ComposerStashControls } from "../composer/ComposerStashControls";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import { FolderPicker } from "../projects/FolderPicker";
+import { ProjectCreateDialog } from "../shell/deferredSurfaces";
 import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 import { useProjectController } from "../projects/useProjectController";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
@@ -318,6 +321,16 @@ export interface RemoteCodeThreadStartProps {
    */
   readonly folderBrowse?: Pick<FolderBrowseClient, "browse" | "select">;
   /**
+   * That computer's GitHub accounts and clone queue, for cloning repositories
+   * there as Code Projects. Present only where its own person paired.
+   */
+  readonly github?: {
+    readonly client: GithubClient;
+    readonly cloneClient: GithubCloneClient;
+  };
+  /** Names that computer in what the clone flow asks the person to confirm. */
+  readonly hostName?: string;
+  /**
    * False for a device that does not act as the host's person, such as one
    * only the hub introduced: the host lists it only the Projects it may start
    * in, and refuses it a thread raised to Full access, so a Full access
@@ -359,6 +372,8 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [pickingFolder, setPickingFolder] = useState(false);
+  // Several folders or a GitHub clone, both made into Projects by that computer.
+  const [adding, setAdding] = useState<"folders" | "github">();
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<SelectedTerminalSession>();
   const form = useRef<HTMLFormElement>(null);
@@ -378,18 +393,19 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     textarea: firstMessage,
     busy,
   });
-  const { folderBrowse, onCloneFromThisComputer, selectProjectRequest } = props;
+  const { folderBrowse, github, onCloneFromThisComputer, selectProjectRequest } = props;
   useEffect(() => {
     if (selectProjectRequest === undefined) return;
     void projectActions.refreshAvailability();
   }, [selectProjectRequest?.sequence]);
   const canCloneHere = props.actsAsHostPerson !== false && onCloneFromThisComputer !== undefined;
-  if (projects.length === 0 && folderBrowse === undefined && !canCloneHere) return null;
+  if (projects.length === 0 && folderBrowse === undefined && github === undefined && !canCloneHere)
+    return null;
 
   // A folder on that computer becomes a Code Project there: the receipt is
   // that host's own, so the Project is its local one.
   const newProject =
-    folderBrowse === undefined && !canCloneHere ? null : (
+    folderBrowse === undefined && github === undefined && !canCloneHere ? null : (
       <div className="flex flex-wrap items-center gap-1">
         {folderBrowse === undefined ? null : (
           <OctantButton
@@ -401,6 +417,30 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
             variant="ghost"
           >
             New Project from a folder…
+          </OctantButton>
+        )}
+        {folderBrowse === undefined ? null : (
+          <OctantButton
+            aria-label="Add several folders on this computer as Projects"
+            disabled={!props.connected || busy}
+            onClick={() => setAdding("folders")}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Add several folders…
+          </OctantButton>
+        )}
+        {github === undefined || folderBrowse === undefined ? null : (
+          <OctantButton
+            aria-label="Clone GitHub repositories onto this computer"
+            disabled={!props.connected || busy}
+            onClick={() => setAdding("github")}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Clone from GitHub…
           </OctantButton>
         )}
         {canCloneHere ? (
@@ -415,36 +455,82 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
             Clone from this computer…
           </OctantButton>
         ) : null}
-        {pickingFolder && folderBrowse !== undefined ? (
-          <FolderPicker
-            client={folderBrowse}
-            hostId={LOCAL_HOST_ID}
-            mode="code"
-            onCancel={() => setPickingFolder(false)}
-            onSelect={(receiptId, displayName, selection) => {
-              setPickingFolder(false);
-              void projectActions
-                .create("code", displayName, receiptId, LOCAL_HOST_ID, selection?.initializeGit)
-                .then((projectId) => {
-                  if (projectId === undefined) {
-                    setMessage(`The computer could not make ${displayName} a Code Project.`);
-                    return;
-                  }
-                  choose(String(projectId));
-                });
-            }}
-            showGitInit
-            title="Choose a folder on this computer"
-          />
-        ) : null}
       </div>
     );
+  // The pickers sit beside the screen, not inside it. The screen's root changes
+  // from the empty state to the start form when the first Project appears, and
+  // a dialog inside it would be remounted then, losing the outcome of the batch
+  // that made that Project.
+  const pickers = (
+    <Fragment key="pickers">
+      {pickingFolder && folderBrowse !== undefined ? (
+        <FolderPicker
+          client={folderBrowse}
+          hostId={LOCAL_HOST_ID}
+          mode="code"
+          onCancel={() => setPickingFolder(false)}
+          onSelect={(receiptId, displayName, selection) => {
+            setPickingFolder(false);
+            void projectActions
+              .create("code", displayName, receiptId, LOCAL_HOST_ID, selection?.initializeGit)
+              .then((projectId) => {
+                if (projectId === undefined) {
+                  setMessage(`The computer could not make ${displayName} a Code Project.`);
+                  return;
+                }
+                choose(String(projectId));
+              });
+          }}
+          showGitInit
+          title="Choose a folder on this computer"
+        />
+      ) : null}
+      {adding !== undefined && folderBrowse !== undefined ? (
+        <Suspense fallback={null}>
+          <ProjectCreateDialog
+            folderBrowseClient={folderBrowse}
+            {...(github === undefined
+              ? {}
+              : {
+                  github: {
+                    client: github.client,
+                    cloneClient: github.cloneClient,
+                    hostName: props.hostName ?? "That computer",
+                  },
+                })}
+            hostId={LOCAL_HOST_ID}
+            {...(adding === "github"
+              ? { initialSource: "github" as const, initialGithubMode: "bulk" as const }
+              : { initialSeveralFolders: true })}
+            mode="code"
+            onAddCodeFolders={(folders, initializeGit) =>
+              projectActions.addCodeFolders(folders, LOCAL_HOST_ID, initializeGit)
+            }
+            onClose={() => {
+              setAdding(undefined);
+              void projectActions.refreshAvailability();
+            }}
+            onCreate={(_mode, name, receiptId, initializeGit) =>
+              projectActions.create("code", name, receiptId, LOCAL_HOST_ID, initializeGit)
+            }
+            onCreated={(projectId, _mode, _name, options) => {
+              void projectActions.refreshAvailability();
+              if (options?.bulk !== true) choose(String(projectId));
+            }}
+          />
+        </Suspense>
+      ) : null}
+    </Fragment>
+  );
   if (projects.length === 0) {
     return (
-      <div className="flex flex-col gap-1">
-        {newProject}
-        {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
-      </div>
+      <>
+        <div className="flex flex-col gap-1" key="start">
+          {newProject}
+          {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
+        </div>
+        {pickers}
+      </>
     );
   }
 
@@ -689,59 +775,63 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
   };
 
   return (
-    <form
-      className="flex flex-col gap-1"
-      noValidate
-      ref={form}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <ProjectChoice chosen={chosen} disabled={busy} onChoose={choose} projects={projects} />
-      {chosen === undefined ? (
-        <OctantAlert tone="warning">
-          The selected Project is unavailable. Choose another to start this thread.
-        </OctantAlert>
-      ) : null}
-      {newProject}
-      {props.terminalSessionClient === undefined || chosen === undefined ? null : (
-        <RemoteSessionHandoffPicker
-          client={props.terminalSessionClient}
-          disabled={!props.connected || busy}
-          onClear={() => setSelectedSession(undefined)}
-          onOpenChange={setSessionPickerOpen}
-          onSelect={(session) => {
-            setSelectedSession(selectedTerminalSessionFrom(session));
-            setPrompt((current) =>
-              current.trim() === "" ? "Continue where this session left off." : current,
-            );
-            setSessionPickerOpen(false);
-          }}
-          open={sessionPickerOpen}
-          projectId={chosen.id}
-          selected={selectedSession}
-        />
-      )}
-      <ComposerStashControls binding={{ ...stash, submission }} surface={form} />
-      <OctantInput
-        aria-label="First message"
-        data-composer-draft-input=""
-        disabled={busy}
-        onChange={(event) => setPrompt(event.target.value)}
-        placeholder="Describe the task"
-        ref={firstMessage}
-        value={prompt}
-      />
-      <OctantButton
-        disabled={!props.connected || busy || chosen === undefined || prompt.trim().length === 0}
-        size="sm"
-        type="submit"
-        variant="secondary"
+    <>
+      <form
+        className="flex flex-col gap-1"
+        key="start"
+        noValidate
+        ref={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
       >
-        Start thread
-      </OctantButton>
-      {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
-    </form>
+        <ProjectChoice chosen={chosen} disabled={busy} onChoose={choose} projects={projects} />
+        {chosen === undefined ? (
+          <OctantAlert tone="warning">
+            The selected Project is unavailable. Choose another to start this thread.
+          </OctantAlert>
+        ) : null}
+        {newProject}
+        {props.terminalSessionClient === undefined || chosen === undefined ? null : (
+          <RemoteSessionHandoffPicker
+            client={props.terminalSessionClient}
+            disabled={!props.connected || busy}
+            onClear={() => setSelectedSession(undefined)}
+            onOpenChange={setSessionPickerOpen}
+            onSelect={(session) => {
+              setSelectedSession(selectedTerminalSessionFrom(session));
+              setPrompt((current) =>
+                current.trim() === "" ? "Continue where this session left off." : current,
+              );
+              setSessionPickerOpen(false);
+            }}
+            open={sessionPickerOpen}
+            projectId={chosen.id}
+            selected={selectedSession}
+          />
+        )}
+        <ComposerStashControls binding={{ ...stash, submission }} surface={form} />
+        <OctantInput
+          aria-label="First message"
+          data-composer-draft-input=""
+          disabled={busy}
+          onChange={(event) => setPrompt(event.target.value)}
+          placeholder="Describe the task"
+          ref={firstMessage}
+          value={prompt}
+        />
+        <OctantButton
+          disabled={!props.connected || busy || chosen === undefined || prompt.trim().length === 0}
+          size="sm"
+          type="submit"
+          variant="secondary"
+        >
+          Start thread
+        </OctantButton>
+        {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
+      </form>
+      {pickers}
+    </>
   );
 }

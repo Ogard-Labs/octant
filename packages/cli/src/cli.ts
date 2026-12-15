@@ -1056,7 +1056,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
       "agent-access create <name> --project <name>[,<name>] [--mode chat,work,code] [--access ask-first|accept-edits|auto|plan|full-access] [--threads own|project] [--allow-answers] [--models <id>,…] [--days <n>] [--direct] [--turns-per-day <n>] [--running-turns <n>] [--requests-per-minute <n>] [--json]",
   },
   { octant: "agent-access list|show <grant> [--json]" },
-  { octant: "agent-access code|rotate-key <grant>" },
+  { octant: "agent-access code|sign-in-code|rotate-key <grant>" },
   { octant: "agent-access confirm|remove-key <grant> <fingerprint>" },
   { octant: "agent-access revoke <grant> [--stop-turns]" },
   { octant: "agent-access join <code> [--out <file>] [--label <label>]" },

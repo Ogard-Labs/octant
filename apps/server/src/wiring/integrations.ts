@@ -1,5 +1,6 @@
 import { projectConversationId } from "../code/projectConversationBinding";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
+import { personalMoveHistory } from "../environment/personalMoveHistory";
 import { HistoricalMovedThreadHistory } from "../hub/historicalMovedThreads";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -637,6 +638,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       uuid: randomUUID,
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     });
+    const personalHistory = personalMoveHistory(persistence);
     // Replay-only delivery for moved conversations or handover notes journaled
     // before thread moves were retired and still waiting on their first turn.
     const historicalMovedThreadHistory = new HistoricalMovedThreadHistory({
@@ -660,11 +662,13 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       githubIssueContextService.peekFramedForFirstTurn(threadId) ??
       linearIssueContextService.peekFramedForFirstTurn(threadId) ??
       terminalSessionImports.peekFramedForFirstTurn(threadId) ??
+      personalHistory.peek(threadId) ??
       historicalMovedThreadHistory.peekFramedForFirstTurn(threadId);
     const consumeCreateFromIssueFramed = (threadId: string) => {
       githubIssueContextService.consumeFramedForFirstTurn(threadId);
       linearIssueContextService.consumeFramedForFirstTurn(threadId);
       terminalSessionImports.consumeFramedForFirstTurn(threadId);
+      personalHistory.consume(threadId);
       historicalMovedThreadHistory.consumeFramedForFirstTurn(threadId);
     };
     const integrationRoutes = createIntegrationRouteHandler({

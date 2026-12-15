@@ -48,6 +48,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "construct-outline": "wrench.and.screwdriver",
   "contract-outline": "arrow.down.right.and.arrow.up.left",
   "copy-outline": "doc.on.doc",
+  "volume-high-outline": "speaker.wave.2",
   "create-outline": "square.and.pencil",
   "cube-outline": "cube",
   "desktop-outline": "desktopcomputer",

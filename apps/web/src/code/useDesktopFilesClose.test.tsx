@@ -65,6 +65,19 @@ async function prompt(): Promise<Guard.FilesClosePrompt> {
 }
 
 describe("useDesktopFilesClose", () => {
+  it("refuses to close during an unconfirmed batch and allows another check once settled", async () => {
+    const { host, send, replies } = bridge();
+    const hold = { current: true };
+    renderHook(() => useDesktopFilesClose(host, hold));
+    act(() => send({ requestId: 23, kind: "check" }));
+    await waitFor(() => expect(replies).toContainEqual({ requestId: 23, answer: "cancel" }));
+    expect(document.body.inert).toBe(false);
+    hold.current = false;
+    act(() => send({ requestId: 24, kind: "check" }));
+    await waitFor(() => expect(replies).toContainEqual({ requestId: 24, answer: "allow" }));
+    act(() => send({ requestId: 24, kind: "release" }));
+  });
+
   it("acknowledges a check, locks the document before allowing, and unlocks on release", async () => {
     const { host, send, replies } = bridge();
     dirtyFile();

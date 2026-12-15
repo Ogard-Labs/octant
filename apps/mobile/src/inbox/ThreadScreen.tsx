@@ -35,6 +35,7 @@ import {
   type RemoteSessionStanding,
   type ThreadExternalContentState,
   stopMobileLiveTasks,
+  steerMobileSubagent,
   stopMobileSubagent,
   createMobileArchivedWorktreesClient,
   createMobileCodeOperationApprovalClient,
@@ -83,6 +84,7 @@ import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
 import { CommandCredentialCards, CredentialRequestCards } from "../surfaces/CredentialRequestCards";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
+import { createMobileThreadMoveRequestClient } from "@octant/client-runtime/thread-move-request-client";
 import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
@@ -126,6 +128,8 @@ import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
+import { ReadAloudStage } from "../voice/ReadAloudStage";
+import { useMobileReadAloud } from "../voice/useMobileReadAloud";
 import { useVoiceDictation } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
 import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
@@ -1318,6 +1322,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     editable: composerEditable,
     appendToDraft,
   });
+  const readAloud = useMobileReadAloud({
+    transport: offlineDemo ? undefined : transport,
+    enabled: standing.actsAsHostPerson,
+    recording: voice?.state === "recording",
+    onScreen: props.onScreen !== false,
+  });
   const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
 
   // A file a Chat, Work, or Code reply cites opens where the host places it;
@@ -1960,6 +1970,33 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   bar: true,
                 },
               ]),
+          ...(standing.actsAsHostPerson &&
+          (standing.accessLevel === undefined || standing.accessLevel === "full") &&
+          staleGate.allowProductMutations
+            ? [
+                {
+                  label: "Request a move…",
+                  icon: "swap-horizontal-outline" as const,
+                  testID: "mobile-request-move",
+                  onPress: async () => {
+                    const response = await createMobileThreadMoveRequestClient(transport).answer({
+                      kind: "request-move",
+                      thread: { mode: selected.mode, threadId: selected.threadId },
+                    });
+                    if (response !== "unavailable" && response.status === "answered")
+                      Alert.alert(
+                        "Move requested",
+                        `Open this thread on ${hostLabel} to choose the destination and review the move. Nothing has moved yet.`,
+                      );
+                    else
+                      Alert.alert(
+                        "Move unavailable",
+                        "Open the thread on its computer and check the device’s direct pairing and Full access.",
+                      );
+                  },
+                },
+              ]
+            : []),
           ...(threadTools.includes("terminal")
             ? [
                 {
@@ -2128,7 +2165,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           </View>
         )}
 
-        <View style={styles.stage}>
+        <ReadAloudStage readAloud={readAloud.context} style={styles.stage}>
           <TranscriptList
             ref={listRef}
             // A short thread sits against the composer, where its newest turn is.
@@ -2431,6 +2468,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {turnActions.notice}
                     </Text>
                   ) : null}
+                  {readAloud.notice !== undefined ? (
+                    <Text style={styles.connectionStatus} testID="mobile-read-aloud-notice">
+                      {readAloud.notice}
+                    </Text>
+                  ) : null}
                   {settledNotice === undefined ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-thread-settled-notice">
                       {settledNotice}
@@ -2573,7 +2615,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               </View>
             </View>
           ) : null}
-        </View>
+        </ReadAloudStage>
 
         {/* Everything at the foot rides on the keyboard together. */}
         <KeyboardRoom leaves={insets.bottom}>
@@ -3000,6 +3042,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   threadAgents.refresh();
                   return stop.status === "refused" ? stop.message : undefined;
                 },
+                // A note to a subagent is for a phone at Full access, as read
+                // aloud is; the computer refuses it from any other standing.
+                ...(standing.actsAsHostPerson
+                  ? {
+                      onSteer: async (subagent, message) => {
+                        const sent = await steerMobileSubagent({
+                          transport,
+                          threadId: selected.threadId,
+                          subagent,
+                          message,
+                        });
+                        threadAgents.refresh();
+                        return sent.status === "refused" ? sent.message : undefined;
+                      },
+                    }
+                  : {}),
                 ...(selected.mode === "chat"
                   ? {}
                   : {

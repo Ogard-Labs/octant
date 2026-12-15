@@ -978,9 +978,11 @@ the model at another size.
   MCP server, so another agent (a coding CLI, a bot) can start work in
   Octant and follow it: `start_work` (a prompt and a folder or Project name;
   the folder's Project decides Code or Work, none means Chat), `send_message`,
-  `read_thread`, `answer_question`, `stop_turn`, `list_projects`,
-  `add_project`, `list_threads`, and `list_waiting` (the host's whole Needs
-  you list, each row marked whether `answer_question` may answer it). The
+  `read_thread`, `answer_question`, `stop_turn`, `archive_thread`,
+  `set_thread_model`, `list_projects`, `add_project`, `list_threads`, and `list_waiting` (the host's whole Needs
+  you list, each row marked whether `answer_question` may answer it). Without a grant, `archive_thread` and `set_thread_model` act on any thread the
+  person has at this host, as `stop_turn` does; `archive_thread` is restorable in
+  Octant, and `set_thread_model` takes effect on the thread's next turn. The
   host lists a Work or Code Project's requests only to a window that has
   that Project open, so `list_waiting` opens each active Project in turn and
   merges what each read lists, and a thread's own read happens in the

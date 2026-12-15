@@ -6,7 +6,13 @@ import type {
   ExtensionCommandResult,
   ExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
-import { decodeWindowId, type HubGrant } from "@octant/contracts";
+import {
+  decodeToolExtensionId,
+  decodeUtcTimestamp,
+  decodeWindowId,
+  type HubGrant,
+} from "@octant/contracts";
+import { ConnectorAccessStore } from "./extensions/connectorAccessStore";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createExtensionRouteHandler, type ExtensionRouteService } from "./extensionRoutes";
@@ -125,6 +131,54 @@ describe("bounded authenticated extension routes", () => {
     expect(connectorAccess).toHaveBeenCalledWith(body, localUser);
     expect((await handler(pairedDeviceRequest(path, body, "host-person")))?.status).toBe(200);
     expect(connectorAccess).toHaveBeenLastCalledWith(body, pairedDevice);
+  });
+
+  it("a restricted paired device cannot set Offer in every new thread (401, nothing journaled)", async () => {
+    const authorities = new WindowAuthorityStore();
+    authorities.register({ windowId: decodeWindowId(windowId), capability, now });
+    const marked = new Set<string>();
+    const set = vi.fn((id: string, offered: boolean) => {
+      if (offered) marked.add(id);
+      else marked.delete(id);
+      return "recorded" as const;
+    });
+    const append = vi.fn();
+    const access = new ConnectorAccessStore({
+      journal: { append, replayAggregateType: () => [] },
+      uuid: () => "44000000-0000-4000-8000-000000000009",
+      now: () => decodeUtcTimestamp("2026-07-28T12:00:00.000Z"),
+      readConnection: async () => ({}),
+      newThreadOffers: { offered: (id) => marked.has(id), set },
+    });
+    const handler = createExtensionRouteHandler({
+      service: { snapshot: setupSnapshot, execute: vi.fn() },
+      windowAuthorityStore: authorities,
+      connectorAccess: (request, actor) => access.execute(request, actor, async () => undefined),
+      newThreadOffers: () => [...marked].map((id) => decodeToolExtensionId(id)),
+      now: () => now,
+    });
+    const path = "/api/extensions/connector-access";
+    const body = {
+      kind: "set-new-thread-offer",
+      extensionId,
+      componentId: "mcp-notes",
+      offered: true,
+    };
+    expect((await handler(pairedDeviceRequest(path, body)))?.status).toBe(401);
+    expect((await handler(pairedDeviceRequest(path, body, "hub-roster")))?.status).toBe(401);
+    expect(set).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
+
+    const fromWindow = await handler(request(path, body));
+    expect(fromWindow?.status).toBe(200);
+    await expect(fromWindow?.json()).resolves.toMatchObject({
+      kind: "access",
+      offeredInNewThreads: true,
+    });
+    expect(set).toHaveBeenCalledWith(extensionId, true, localUser);
+    // The device that cannot change the mark still reads it.
+    const snapshot = await handler(pairedDeviceRequest("/api/extensions/snapshot", undefined));
+    await expect(snapshot?.json()).resolves.toMatchObject({ newThreadOffers: [extensionId] });
   });
 
   it("resolves a native skill-purpose receipt only for its local window, without installing or enabling", async () => {

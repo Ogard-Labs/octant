@@ -90,9 +90,9 @@ all** on a thread.
   If the switch does not land, the step says so and lists nothing.
 - **Selection.** The host lists the matching sessions with title,
   provider account, last activity and branch. Nothing is ticked at first. The
-  Project has **Select all** and **Select none**, the count of selected
-  sessions updates as the person ticks, and **Import N sessions** brings in
-  exactly those. Clearing the last account clears the selection and any prior
+  Project has **Select all** and **Select none** (**All** and **None** in a
+  narrow window). The count updates with the selection. **Import N sessions**
+  brings in exactly those. Clearing the last account clears the selection and any prior
   import result. While a listing is pending or has failed, the count is zero
   and import is disabled. A successful refresh keeps only selections still
   listed for the same Project and account. The Project name, session count and
@@ -112,11 +112,14 @@ all** on a thread.
   refuses an id it did not list for that Project and account. Only a window on
   this computer may use them; a paired device is refused, and Strict refuses
   and hides the step.
-- **Result.** The step groups the imported, skipped and refused counts above
-  any reasons and drops the sessions brought in. A session a thread came to
-  hold after the listing counts as skipped, not refused. A failure or refusal
-  appears beside the counts. For each refused session, show its title and the
-  host’s reason, and keep it selected for retry. Navigation is held while an import runs, and
+- **Result.** The step reports imported, skipped and refused counts and removes
+  completed rows. A session a thread came to hold after the listing counts as
+  skipped. A refusal stays with its row and describes its checkbox. The session
+  stays selected. **Retry** submits only the checked sessions and preserves
+  other rows’ reasons. A selection that also includes a new session uses
+  **Import**. **Refresh list** checks the same range and accounts again.
+  A connection failure or a stopped import is explained with the totals.
+  Navigation is held while an import runs, and
   **Stop** ends it between requests and aborts the one in flight; sessions not
   yet brought in stay listed and ticked, though the host may finish the request
   already sent.
@@ -752,17 +755,23 @@ gathered.
 
 #### Handovers
 
-**Handovers** lists the handovers other computers told this one about, each
-continued from its row into a Code thread on the branch
-([Hubs and spokes: Handover](hub-and-spokes.md)). A row is the title over where
-it came from, with **Continue** at its end; with more than one eligible
-Project, Continue opens a menu of them, so choosing one never adds a line to
-the row, and a refusal takes the line under the title. A notice reaches no
-open page, so the list is read again now and then, when the window comes to the
-front, and on Refresh. See all opens every handover in a dialog over Home,
-since Home is the only place one is continued and the tile holds only its
-slots. Only the desktop app can continue a handover; anywhere else the tile
-says "Handovers continue in the desktop app." and offers no See all.
+**Handovers** offers incoming [Git handovers](code-worktrees.md#git-handover)
+on desktop before recent moves. Name the source, repository and branch.
+Match the saved notice to local Code Projects without a network fetch.
+**Continue** requires an explicit Project choice and confirmation to fetch
+the branch and open a separate paused thread. A retry opens the same
+thread. Hide the offer once continued or if its receiving grant changes.
+
+The tile also shows recent [received threads](hub-and-spokes.md#moving-a-personal-conversation)
+on this computer. Each row names the source computer and opens the existing
+local thread without starting a turn. The desktop window reads up to 32
+active receipts from the latest 64 incoming events and displays the ones in
+its current Chat and Work or Code navigation. Require a current receive grant
+and the window's current Project access. Omit hidden, completed, snoozed,
+purged and subsequently moved threads. Refresh on request, on a workspace
+change, when the window becomes visible and each minute while visible.
+**See all** opens the matching rows over Home. Outside the desktop app,
+show "Handovers continue in the desktop app." and omit **See all**.
 
 #### Local servers
 
@@ -1331,9 +1340,9 @@ use available. The separate **Updates** question follows the group. See
 [Optional capabilities](#optional-capability-card-in-your-first-task).
 
 The dialog holds one height across steps. A step opens at the top. On the
-final view a soft fade at either edge signals more content in that direction.
-Opening a choice reveals its controls and leaves room for the next row when
-possible. Keyboard focus stays on the opener. Reduced motion makes the move
+final view a fine divider above the footer signals more content below.
+No gradient covers the controls. Opening a choice reveals its controls and
+reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
 immediate. Later results leave the
 scroll position alone. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
@@ -1341,8 +1350,9 @@ descriptions stay available to assistive technology. The main column pairs
 an action heading with the step count. The borderless footer anchors Back on
 the left and Skip setup and Continue on the right. On the final view Back
 and Skip setup are quiet text controls beside the filled primary action.
-They fit in one row at 350 px with the standard text size and may wrap to
-keep larger labels readable. In a narrow dialog the
+The final actions fit in one row at 320 and 350 px with 13 or 16 px text.
+The dialog can use half of each outer margin before the actions wrap for
+larger labels. In a narrow dialog the
 steps move above the answers and scroll with them. At the smallest widths
 only their numbered or checked markers show. In a very short window the
 dialog can also scroll to keep the footer reachable.
@@ -1357,7 +1367,11 @@ yet. The setup and rescan buttons sit above the list so they remain easy to
 find when many accounts are installed. **Check again** names the computer in
 its description. **More** keeps a route to Provider settings when
 account setup opens in place. The rows sit directly on the dialog surface, separated by a single
-inset hairline. Expanded rows share a rounded wash with their actions.
+inset hairline. A short list uses the spare height for more space around
+each account. The dialog and footer stay in place as steps change. Setup
+guidance, pending steps and neutral states draw their secondary text a
+little closer to the theme's primary text for legibility. Expanded rows
+share a rounded wash with their actions.
 The detected version sits beside the provider name. Ready providers come first, then
 degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those
@@ -1376,7 +1390,11 @@ name includes the Enable action, the provider and its state.
 With the host's provider registry available, **Set up a provider** opens the
 account wizard in place. Closing it returns to the same step. An enabled
 Codex account or Claude Code subscription that needs authentication offers
-**Sign in** in the row and when connecting a new account. The provider's own
+**Sign in** in the row and when connecting a new account. When the list has
+room, the button sits immediately before the switch, aligned to its centre,
+even with **Manage** open. Narrow rows put it under the status. The browser
+instructions and optional code field use the available width below the
+account, wrapping controls before they reach the edge. The provider's own
 sign-in flow opens in the browser. After authentication Octant checks that
 account's connection. A pending sign-in keeps competing checks and updates
 unavailable. **Manage** exposes **Check connection**, the observed version

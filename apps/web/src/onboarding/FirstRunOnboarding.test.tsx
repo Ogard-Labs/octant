@@ -1344,7 +1344,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
   it("explains each refusal and keeps those sessions selected for retry", async () => {
     const user = userEvent.setup();
     const { client, importSessions } = fakeClient();
-    importSessions.mockResolvedValue({
+    importSessions.mockResolvedValueOnce({
       kind: "first-run-sessions-imported",
       results: [
         { kind: "code-native-session-refused", message: "Refresh the session list." },
@@ -1359,9 +1359,21 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
 
     expect(await screen.findByText("0 imported · 0 skipped · 2 refused")).toBeVisible();
-    expect(screen.getByText(/Fix the login.*Refresh the session list/)).toBeVisible();
-    expect(screen.getByText(/Add billing.*Choose a model first/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Import 2 sessions" })).toBeEnabled();
+    const login = screen.getByRole("checkbox", { name: "Fix the login" });
+    const billing = screen.getByRole("checkbox", { name: "Add billing" });
+    expect(login).toHaveAccessibleDescription("Refresh the session list.");
+    expect(billing).toHaveAccessibleDescription("Choose a model first.");
+    expect(login).toBeChecked();
+    expect(billing).toBeChecked();
+    await user.click(billing);
+    await user.click(screen.getByRole("button", { name: "Retry 1 session" }));
+    expect(await screen.findByText("1 imported · 0 skipped · 0 refused")).toBeVisible();
+    expect(importSessions.mock.calls[1]?.[0].nativeSessionIds).toEqual(["session-a"]);
+    expect(billing).toHaveAccessibleDescription("Choose a model first.");
+    await user.click(screen.getByRole("button", { name: "Refresh list" }));
+    expect(
+      await screen.findByRole("checkbox", { name: "Add billing" }),
+    ).not.toHaveAccessibleDescription();
   });
 
   it("says why an import failed instead of reporting zero imported", async () => {

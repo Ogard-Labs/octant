@@ -2397,8 +2397,11 @@ repositories into ordinary Code Projects (or disk-only clones when the person op
 Project creation). Entry points are the composer's Project menu ("New Project from GitHub
 repository", targeting the host's managed repository inventory), the Create Project dialog's
 Folder | GitHub source switch, the Projects directory's "Clone repositories" button, the Command
-Palette's "Clone repositories" command, and the paired phone app's "Clone repositories" screen (from
-Home or Computers, targeting any host-person-paired Full computer).
+Palette's "Clone repositories" command, the paired phone app's "Clone repositories" screen (from
+Home or Computers, targeting any host-person-paired Full computer), and "Clone from GitHub…" on the
+Code start of a computer its own person paired directly (a desktop window showing that computer, or
+a browser paired to it). From a paired computer the clones run there, with that computer's `gh`
+accounts, folders and queue, and the Projects are that computer's own.
 
 Repositories come from all signed-in `gh` profiles observed on the host (`GET /api/github/profiles`,
 covering multiple `github.com` accounts and connected GitHub Enterprise hosts, switchable
@@ -2424,6 +2427,27 @@ from; everything is journaled, cancels cleanly, quarantines instead of deleting,
 after restart without re-running work. Paired-device access to profile discovery, catalogue reads,
 and managed clone commands is restricted to host-person-paired Full devices and fails closed with
 403 for hub-introduced devices, restricted pairings, and agent grants.
+
+The host runs a confirmed batch itself. The client sends one `confirm-clone-batch` holding each
+repository's confirmed plan (request, node id, destination digest, mode and Project name); the host
+refuses any item that no longer matches its plan, moves the rest to `queued`, and runs at most three
+clones at a time. With Code Project creation on, the host makes each Project from that clone's own
+receipt and records its `projectId` on the operation, so a receipt never leaves the host. Closing
+the dialog, reloading the window or backgrounding the phone does not stop a batch: reopening "Clone
+repositories" lists the clones still queued or running, and cancelling one removes it from the queue.
+A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
+unasked. One repository picked on its own still confirms and binds in the window that asked.
+
+**Several local folders.** Code's Create Project dialog offers "Add several folders at once…", and
+the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
+folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
+folders…"), the host folder browser lets the person tick folders, including every Git repository in
+the folder they are viewing. The host issues one binding receipt per folder, and each folder becomes
+its own Code Project named after it, four at a time. "Set up Git in folders that do not have it" is
+on by default, as for one folder. The create command carries `skipIfAlreadyAProject`, so a folder an
+active Code Project already holds is answered with `code-project-already-added` naming that Project
+and nothing changes. The dialog then lists each folder as Added, Already a Project, or Not added
+with the host's reason.
 
 Code also has a host-scoped Linear issues workspace contributed by the
 bundled Linear plugin (enabled by default) as `sidebar.destination` `linear-issues`, Code mode

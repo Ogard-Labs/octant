@@ -77,7 +77,12 @@ remove its key, pages and pin.
   Full cannot use other links to discover, read, wait on or act on a third
   computer. Moving threads requires a separate choice at both ends. A link
   for moves alone allows neither browsing threads nor starting agents.
-  The general worker grant provides no memory, credential or forge sharing.
+  The desktop destination picker can pair another personal computer using
+  the same code and confirmation as Settings. Closing before approval drops
+  only the staged pairing. Pairing returns to the computer list and grants
+  no move access. Review that permission separately in the picker. Saving
+  a link refreshes the picker and never moves a conversation by itself. The
+  general worker grant provides no memory, credential or forge sharing.
 - [Memory sync](memory.md#person-memory) defaults off. A pair can allow it
   independently of thread access. The person must also enroll both computers
   in their own local Memory settings. Each uses its approved private routes.
@@ -106,7 +111,8 @@ remove its key, pages and pin.
   limit of 1, 7, 30 or 90 days runs from approval or the most recent
   successful authorized use. A fixed expiry always wins if earlier.
   Inspecting permissions, checking connectivity and refused requests do
-  not extend a link. Successful reads, including live previews, count.
+  not extend a link. Successful reads, including live previews, and
+  confirmed transfer activations count. A move preview does not.
   Record only the grant version and time in a separate journal stream.
   Save first use immediately and coalesce subsequent writes over 15 minutes.
   After a crash the restored time can be earlier, shortening the idle period.
@@ -749,7 +755,16 @@ otherwise.
   its own person paired (the private listener forwards `/api/folders/browse`
   and `/select` scoped to that device, refusing hub-introduced devices and
   agent grants, and the Code start form offers **New Project from a folder…**
-  on that computer); image attachments there are not built yet.
+  and **Add several folders…** on that computer, each folder becoming that
+  computer's own Code Project); **Clone from GitHub…** there clones with that
+  computer's `gh` accounts into its folders and lets its host run the batch
+  and make the Projects (the desktop's paired-computer channel forwards the
+  GitHub profile, catalogue and clone routes but no GitHub sign-in route; see
+  [Workspace: GitHub repository onboarding](workspace.md)); image attachments
+  there are not built yet.
+  A [Code move review](code-worktrees.md#moving-an-idle-code-conversation)
+  can open the same setup with both endpoints fixed. The direct pairing
+  must independently allow setup. A move grant alone confers no clone rights.
   A desktop window can also bootstrap an existing local Code Project onto
   another paired computer where the window acts as that computer's own person
   ([decision H28](#decisions)): one modal inspects the local repository's
@@ -2572,6 +2587,175 @@ changes identity, or the thread is deleted, archived, or moved, A marks
 the wait `unavailable` ("cannot be checked") and starts nothing. An older member
 refusing `/api/computers/threads/state` with 404/405 fails arming with `"That
 computer does not answer this yet."`.
+
+### Moving a personal conversation
+
+The active local Chat, Work or Code pane offers **Move to another computer…**
+in its header menu. This opens **Environment → Computer** for that thread. The picker lists the person's computers with an explicit direct
+send grant. The private listener verifies the signed, addressed request at
+`POST /api/hub/peer/threads/move` and a separate receive grant. A roster,
+visitor link, read permission or agent grant cannot substitute for either
+grant. A peer without support or permission receives no conversation.
+For a local thread in front, **Move thread to another computer…** in the
+command palette opens the existing Computer card in Environment. Opening
+the card again keeps it open. Picking this command cannot confirm a move.
+On a received thread, label the original computer **Move back** only
+when it is eligible in the reverse direction. Verify the active receipt for
+this exact thread and apply the full preview, permission and ownership
+checks again. Earlier source copies stay read-only.
+The receiving computer can require a second confirmation on a selected
+directly paired phone. Pick the device in that computer’s link review.
+Device registrations identify keys, not hardware types. Select a phone
+running the mobile app. A remote link edit cannot choose a different phone
+or remove this condition. No phone is required by default.
+
+**Ask phone** sends the title and selection metadata to the receiving
+computer. No conversation bodies or files travel while confirmation is
+outstanding. Open Home on the selected phone to check the two computers,
+thread, mode and expiry. The phone asks for local authentication to approve.
+Declining needs no unlock. For a batch, each thread has its own decision.
+
+The approval expires after five minutes. It covers a single move ID, both
+link versions, the reviewed thread revision and digest, destination Project
+and provider. A new request for the thread replaces the earlier one.
+Only the receiving host holds the decision, in memory until preparation.
+Before accepting the content it checks that the approval is still current.
+A denial, change of permission, device revocation or restart before durable
+preparation requires a fresh review. Prepared moves recover under the normal
+one-writer protocol. The owner still confirms the move and any next message
+on the source. The phone cannot start a turn.
+
+A readiness check includes the combined conversation and file byte count. Every mode checks
+available space for durable journal writes on both computers, including
+staged text on the receiver. Failure to verify that space stops the move
+before release to protect recovery, even with Strict off. An estimate
+reserves no space and never replaces a durable receipt. Only fixed refusal
+reasons travel back to the sending host.
+The local command at `POST /api/thread-move-requests/transfer` checks the
+original window's authority again across network waits.
+
+Before confirming a single move or preparing to shut down, show how many
+enabled or paused routines and scheduled follow-ups stay on the source.
+Include definitions created from this thread, the routine that started it
+when known, and local waits for this thread to finish. Call out which
+can no longer post to a read-only thread and which still watch the original.
+No move transfers a schedule or redirects an existing wait. If those
+definitions change before release, require a fresh review to prevent
+unnoticed loss of future work. A pending preparation can be cancelled.
+
+Before moving Work or Code, check for ongoing provider tasks, a Code
+debug session, a running Code thread terminal or a command in the Work
+thread shell. An idle Work shell at its prompt can stay behind. Wait for
+active work to finish to prevent competing edits on two computers, even
+with Strict off. Show when a Project terminal or development server stays
+on the source. A change in that warning before release needs a new review.
+No terminal details or process state travel to the destination.
+
+For [Chat](thread-lifecycle.md#moving-a-personal-chat),
+[Work and Code](thread-lifecycle.md#moving-a-personal-work-conversation) with files,
+the readiness request checks support for text files and, separately, images.
+A destination that accepts only text cannot receive an image move.
+Names and contents stay local until confirmation. The receiving computer
+checks text, image type, metadata removal, file sizes and turn references
+before acknowledging preparation.
+A sent attachment stays in its original mode. The receiving host keeps
+Work and Code attachments with the conversation after checkout restoration.
+An inspection lists file names, media types, sizes and indices. A local
+owner window can request one indexed file from that thread after a fresh
+access check. No attachment location or source identifier travels.
+
+Require explicit peer support for stored Chat research and, separately,
+for [Canvas histories](canvas.md#moving-a-canvas-with-its-thread) in all three
+modes. Preflight carries capability flags. The content digest includes the
+reviewed versions and cited evidence. Names, URLs and bodies stay local
+until confirmation. Project file copies and Canvas versions stay out of
+the carried provider transcript.
+
+Up to 4,000,000 encoded bytes travel in a single preparation. Larger
+conversations and reviewed text changes use signed, ordered 2 MiB parts on the
+same route. The listener's per-request limit stays unchanged. Each part
+binds the reviewed move, offset and total length. Recheck both grants and
+the sending window while sending. On retry, the receiver can return the
+next missing offset after verifying an identical first part. Never combine
+different reviews, accept gaps, or acknowledge a mismatched digest.
+
+To bound memory use while the host decodes and checks for private content,
+one receiving host holds one incomplete upload of up to 64 MiB of encoded
+content. This resource limit applies with Strict off. A larger move stops
+before locking the source and offers remote work as a fallback. An idle
+upload expires after two minutes. Cancellation removes it. Partial data
+never reaches the journal, checkout or provider. A restart can discard it
+because the source retains ownership until the full preparation is durable.
+
+A review names the recipient and its enabled provider and model, counts
+the active turns and bytes, and describes what stays here. Show transfer
+size separately from estimated space on the destination. Use the journal
+allowance and, for Code, the size of the matching commit's files rounded
+to disk blocks. The receiving host independently checks free space.
+Confirmation binds
+both computers, both permission versions, the thread id and revision,
+the conversation digest and the target provider and model. Replacing either
+grant invalidates a preview. After release, retry under current permission
+can only reconcile the original transfer.
+
+When several Code or Work Projects qualify on the chosen computer, the reply
+to the signed readiness check lists only eligible Project names, IDs and binding
+revisions. Folder paths stay on that computer. The person chooses a Project
+for that thread, including during shutdown preparation. Octant checks that
+exact binding again and shows a fresh preview before confirmation. The
+review binds the chosen Project and provider versions. Even with Strict
+off, a stale choice cannot redirect a conversation to another Project or
+expose it to a different folder.
+
+A [Work move](thread-lifecycle.md#moving-a-personal-work-conversation)
+binds both Projects and shows the destination Project and access level.
+For No project work, the readiness check names the scratch requirement.
+A move grant alone cannot create a folder. Only the separate direct
+owner pairing can authorize setup, after which the signed request must
+name the resulting binding. Before sending scratch documents, require the
+receiving computer to confirm support and check free space on the folder
+volume. Only the size travels during preflight. Paths and document contents
+stay on the source until confirmation.
+A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
+also binds the checkout, Project and binding revision. A move with files
+additionally binds all selected file versions and the Project and provider
+versions, even for a single match. Before sending new files the receiver
+must explicitly report support for preserving their untracked state.
+On a revision mismatch a separate signed check can request the clean
+destination commit id. If several eligible Projects exist, choose one
+first. For a supported linear history the sender checks again with the
+base, count, tip and updated size. Commit messages and file contents stay
+local until confirmation. A peer without this capability still accepts
+exact matches. The same Project, provider and content checks apply to
+commit-only moves.
+Unselected paths and contents stay on the source. Local transfer commands
+allow a list of selected paths up to the private request size limit.
+Hosts that negotiate Code continuation
+also bind those versions for a clean checkout. When a peer only supports
+paused moves, the sender may retry the read-only readiness check without
+the continuation option. An edited conversation or changed configuration
+requires a new review. The receiving host cannot start work as a side effect.
+See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
+[durable ownership](journal-and-replay.md#personal-thread-ownership).
+
+**Prepare to shut down** in the desktop command palette and computer
+settings lets the person select idle local Chat, Work and Code threads and review
+the moves together. Show live turns, waiting questions, agents and terminals.
+Let the person wait until a row becomes idle, leave it on this computer or
+open its own Project to use the normal Stop and approval controls. Never
+stop a process or send a move when work settles. Keep a pending receipt
+visible even when the original thread disappears from navigation.
+Use one default destination and allow an override per
+thread. Changing a destination clears the affected previews. Pending moves
+and completed receipts keep their original destination. Each selected
+thread gets its own preview, confirmation
+and durable receipt. Send confirmed moves one at a time. Report refusals and
+pending moves separately. A missing response is never a success. Retry or
+check the affected move without submitting successful moves again.
+While these requests run or a move is unconfirmed, hold the window's normal
+quit check. The person may dismiss an unresolved batch by acknowledging
+that the source must stay on. This action neither shuts down the computer
+nor intercepts an operating system shutdown.
 
 ### Moving a thread to another member
 
@@ -4853,7 +5037,7 @@ choice to the design, the design's recommendation was taken.
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy and owner changes need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session; thread moving retired 2026-12-11)                                                                                                                                                                                                                                                                                                                                                         |
-| H19 | Which thread moves are in scope?                                                                                | Retired 2026-12-11 under the one-person linked-machine model: cross-member thread moving is retired; Code work continues across computers via Git branches                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| H19 | Which thread moves are in scope?                                                                                | Direct transfers of eligible personal Chat, Work and Code conversations use separate grants. Historical cross-member moves remain retired.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | H20 | What authorizes a move on the destination?                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | H21 | What happens to the source's copy?                                                                              | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | H22 | Is a move limited in size?                                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

@@ -112,6 +112,8 @@ import {
 import { createRemoteThreadsClient, type RemoteThreadsPort } from "./remoteThreadsClient";
 import { createPinnedHubTransport, type HubNetwork, type HubTransport } from "./pinnedHubTransport";
 import { createRosterSigningKeyStore } from "./rosterSigningKey";
+import { personalMoveTransport } from "./personalMoveTransport";
+import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { deviceLifecycleAt, SpokeLinkService } from "./spokeLinkService";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
@@ -226,6 +228,7 @@ export class HubTestNetwork {
 }
 
 export interface HubTestHost {
+  readonly moves: ReturnType<typeof personalMoveTransport>;
   readonly direct: DirectComputerLinks;
   readonly sharing: SharedPullRequests;
   readonly reopenLinks: () => DirectComputerLinks;
@@ -352,6 +355,8 @@ function isThreadActionsGrantChange(
 
 export async function startHubTestHost(input: {
   readonly hostId?: string;
+  readonly movePhones?: () => ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly moveReceiver?: Pick<PersonalThreadMoves, "receive">;
   readonly ownerApprovals?: OwnerApprovalHost;
   readonly name: string;
   readonly address: string;
@@ -1091,6 +1096,7 @@ export async function startHubTestHost(input: {
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
   const reopenLinks = () =>
     createDirectComputerLinks({
+      ...(input.movePhones ? { movePhones: input.movePhones } : {}),
       journal,
       connection,
       identity: () => identity,
@@ -1228,7 +1234,13 @@ export async function startHubTestHost(input: {
     memoryRoute = sync.route;
     return { store, network: sync.network };
   };
+  const moves = personalMoveTransport({
+    senders: direct.senders,
+    identity: () => identity,
+    transport: input.directTransport?.(transport) ?? transport,
+  });
   const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
+    (input.moveReceiver && (await moves.route(request, input.moveReceiver))) ??
     (await hubLinkRoutes(request, facts)) ??
     (await reminders.route(request, facts)) ??
     (await computerPush.route(request, facts)) ??
@@ -1438,6 +1450,7 @@ export async function startHubTestHost(input: {
     direct,
     sharing,
     reopenLinks,
+    moves,
     remoteThreads,
     peerThreadActions,
     startPersonMemory,

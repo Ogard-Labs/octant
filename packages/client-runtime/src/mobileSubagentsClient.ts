@@ -31,6 +31,10 @@ export interface MobileSubagent {
   readonly stoppable: boolean;
   /** The listed subagent that started this one, when it is listed. */
   readonly parentId?: string;
+  /** The run's version as the phone read it; a note to an Octant-started run names it. */
+  readonly version?: number;
+  /** Whether the computer takes a note for it now: it runs and its runtime reads one. */
+  readonly steerable: boolean;
 }
 
 export type MobileSubagentsRead =
@@ -75,6 +79,10 @@ function octantStarted(value: unknown): MobileSubagent | undefined {
   const startedAt = text(entry.createdAt, 64);
   const parentId = text(entry.parentRunId, 256);
   const latest = reply?.split("\n").find((line) => line.trim().length > 0);
+  const version =
+    typeof entry.version === "number" && Number.isSafeInteger(entry.version) && entry.version >= 1
+      ? entry.version
+      : undefined;
   return {
     id: runId,
     origin: "octant-started",
@@ -90,6 +98,10 @@ function octantStarted(value: unknown): MobileSubagent | undefined {
     // A run is cancelled through the host's own lifecycle while it works.
     stoppable: mobileSubagentIsActive(status),
     ...(parentId === undefined ? {} : { parentId }),
+    ...(version === undefined ? {} : { version }),
+    // Only a run Octant itself drives takes a steer, and only at a version.
+    steerable:
+      entry.executionKind === "octant-managed" && status === "running" && version !== undefined,
   };
 }
 
@@ -107,6 +119,8 @@ function providerStarted(child: AgentObservedChild): MobileSubagent {
     updatedAt: child.updatedAt,
     stoppable: child.control === "stop",
     ...(child.parentRunId === undefined ? {} : { parentId: String(child.parentRunId) }),
+    steerable:
+      (child.steering ?? []).includes("message") && mobileSubagentIsActive(child.lifecycleStatus),
   };
 }
 
@@ -217,6 +231,79 @@ export async function stopMobileSubagent(input: {
   } catch {
     return { status: "refused", message: STOP_REFUSED };
   }
+}
+
+export type MobileSubagentSteer =
+  | { readonly status: "sent" }
+  | { readonly status: "refused"; readonly message: string };
+
+/** The longest note the phone sends; the desktop composer and the observed-message route stop here. */
+export const MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS = 4_096;
+
+const STEER_NOT_SENT = "The note was not sent. Nothing changed.";
+const STEER_STALE = "This subagent changed since the phone read it. Try again.";
+
+/**
+ * Sends the person's note to a running subagent, through the routes a window
+ * uses. An Octant-started run takes it at the version the phone read, so a run
+ * that moved on refuses it; a provider-started one takes it from the thread's
+ * running turn and reads it with its next tool call.
+ */
+export async function steerMobileSubagent(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadId: string;
+  readonly subagent: Pick<MobileSubagent, "id" | "origin" | "version">;
+  readonly message: string;
+}): Promise<MobileSubagentSteer> {
+  const octant = input.subagent.origin === "octant-started";
+  if (octant && input.subagent.version === undefined) {
+    return { status: "refused", message: STEER_NOT_SENT };
+  }
+  let response: Response;
+  try {
+    response = await input.transport.authenticatedFetch({
+      method: "POST",
+      path: octant ? "/api/agent-runs/steer" : "/api/agent-runs/observed/message",
+      contentType: "application/json",
+      body: JSON.stringify(
+        octant
+          ? {
+              runId: input.subagent.id,
+              expectedVersion: input.subagent.version,
+              message: input.message,
+            }
+          : {
+              parentThreadId: input.threadId,
+              observationId: input.subagent.id,
+              message: input.message,
+            },
+      ),
+    });
+  } catch {
+    return { status: "refused", message: STEER_NOT_SENT };
+  }
+  let body: Readonly<Record<string, unknown>> | undefined;
+  try {
+    body = record(await response.json());
+  } catch {
+    body = undefined;
+  }
+  if (octant) {
+    if (response.ok && body?.kind === "run-updated") return { status: "sent" };
+    if (body?.kind === "run-command-failed") {
+      const host = text(body.message, 512);
+      return {
+        status: "refused",
+        message: body.reason === "stale-version" ? STEER_STALE : (host ?? STEER_NOT_SENT),
+      };
+    }
+    return { status: "refused", message: STEER_NOT_SENT };
+  }
+  if (response.ok && body?.status === "queued") return { status: "sent" };
+  return {
+    status: "refused",
+    message: body?.reason === "not-live" ? STOP_NOT_LIVE : STEER_NOT_SENT,
+  };
 }
 
 /** Background work a thread's provider session still runs after its turn ended. */

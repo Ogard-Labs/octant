@@ -66,6 +66,104 @@ describe("FolderPicker", () => {
     });
   });
 
+  it("ticks several folders, binds each, and names the one the host refused", async () => {
+    const user = userEvent.setup();
+    const gammaCandidateId = "80000000-0000-4000-8000-000000000022" as FolderCandidateId;
+    const browse = vi.fn().mockResolvedValue(
+      browseResult({
+        candidates: [
+          candidate({
+            candidateId: alphaCandidateId,
+            displayName: "api",
+            isGitRepository: true,
+            isSelectable: true,
+          }),
+          candidate({
+            candidateId: betaCandidateId,
+            displayName: "web",
+            isGitRepository: true,
+            isSelectable: true,
+          }),
+          candidate({
+            candidateId: gammaCandidateId,
+            displayName: "notes",
+            isGitRepository: false,
+            isSelectable: true,
+          }),
+        ],
+      }),
+    );
+    const select = vi.fn(async (input: { readonly candidateId: FolderCandidateId }) => {
+      if (input.candidateId === betaCandidateId) throw new Error("That folder moved.");
+      return {
+        receiptId: `receipt-${String(input.candidateId).slice(-2)}`,
+        displayName: input.candidateId === alphaCandidateId ? "api" : "notes",
+        selectedAt: "2026-07-27T12:00:00.000Z",
+      };
+    });
+    const onChoose = vi.fn();
+
+    render(
+      <FolderPicker
+        client={{ browse, select } as unknown as FolderBrowseClient}
+        hostId={hostId}
+        mode="code"
+        onCancel={vi.fn()}
+        several={{ max: 64, onChoose }}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Tick the 2 Git repositories here" }),
+    );
+    await user.click(screen.getByRole("checkbox", { name: "Add notes" }));
+    expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add 3 folders" }));
+
+    await waitFor(() => expect(onChoose).toHaveBeenCalledTimes(1));
+    expect(onChoose.mock.calls[0]?.[0]).toEqual([
+      { status: "chosen", receiptId: "receipt-20", displayName: "api" },
+      { status: "refused", displayName: "web", message: "That folder moved." },
+      { status: "chosen", receiptId: "receipt-22", displayName: "notes" },
+    ]);
+  });
+
+  it("stops ticking once the most folders one pick may add are ticked", async () => {
+    const user = userEvent.setup();
+    const browse = vi.fn().mockResolvedValue(
+      browseResult({
+        candidates: [
+          candidate({
+            candidateId: alphaCandidateId,
+            displayName: "api",
+            isGitRepository: true,
+            isSelectable: true,
+          }),
+          candidate({
+            candidateId: betaCandidateId,
+            displayName: "web",
+            isGitRepository: true,
+            isSelectable: true,
+          }),
+        ],
+      }),
+    );
+
+    render(
+      <FolderPicker
+        client={{ browse, select: vi.fn() } as unknown as FolderBrowseClient}
+        hostId={hostId}
+        mode="code"
+        onCancel={vi.fn()}
+        several={{ max: 1, onChoose: vi.fn() }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("checkbox", { name: "Add api" }));
+    expect(screen.getByRole("checkbox", { name: "Add web" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add 1 folder" })).toBeEnabled();
+  });
+
   it("sends the search term and keeps the current parent folder", async () => {
     const user = userEvent.setup();
     const browse = vi.fn(async (input: FolderBrowseRequest) => {

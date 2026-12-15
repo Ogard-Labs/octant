@@ -1,6 +1,7 @@
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
+import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
 import { randomUUID } from "node:crypto";
 import {
   decodeChatSubmissionId,
@@ -1321,6 +1322,7 @@ export type CodeRestartContinuationDependencies = {
   readonly persistence: Pick<
     ContinuationDependencies["persistence"],
     | "codeTurnsCutOffByRestart"
+    | "journal"
     | "readCodeThread"
     | "readCodeRuntimeWorks"
     | "readCodeSettings"
@@ -1367,12 +1369,20 @@ export function continueCodeTurns(
     enabled: () => persistence.readCodeSettings()?.settings.restartContinuation !== false,
     uncertainToolCall: cutOffToolCallHold(deps),
     attempts: createCodeRestartContinuationAttempts(persistence.connection),
-    resumability: (thread, continuation, cutOffOperationId) =>
-      codeRestartResumability(
+    resumability: (thread, continuation, cutOffOperationId) => {
+      const receipt = moveHead(persistence.journal, INCOMING_MOVE, cutOffOperationId)?.record;
+      if (receipt?.codeStart && receipt.destinationThreadId === thread.id)
+        return {
+          kind: "held",
+          detail:
+            "The first message after a move was interrupted. Check this thread before continuing.",
+        };
+      return codeRestartResumability(
         codeBoardEventStore.providerSessionForThread(thread.id, continuation),
         thread,
         cutOffOperationId,
-      ),
+      );
+    },
     // What a window's first read does: the restart left every checkout
     // waiting until someone looks at it again.
     recoverCheckouts: async () => {

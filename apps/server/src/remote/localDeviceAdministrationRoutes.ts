@@ -292,7 +292,7 @@ export function createLocalDeviceAdministrationRouteHandler(
           links.inventory(
             command.includeRoutes === true,
             command.includeRouteStatus === true,
-            !asking,
+            !asking && command.includeRouteStatus === true,
           ),
         );
       if (command.kind === "list-threads" || command.kind === "read-thread") {

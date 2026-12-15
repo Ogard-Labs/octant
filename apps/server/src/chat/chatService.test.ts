@@ -1,3 +1,12 @@
+import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
+import {
+  decodePersonalMoveRequest,
+  decodePersonalMoveReply,
+  PERSONAL_MOVE_PART_BYTES,
+} from "@octant/contracts/thread-move-requests";
+import { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import { automationDefinitionFixture } from "../automation/automationTestFixtures";
+import { receivedMoves } from "../environment/receivedMoves";
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import {
   connectorAppKeeper,
@@ -14,6 +23,9 @@ import {
   decodeSideTaskReportOwed,
 } from "@octant/contracts";
 import {
+  decodeAutomationId,
+  decodeAutomationThreadId,
+  decodeAutomationFinishWaitRecord,
   decodeImageGenerationScopeId,
   decodeProviderInstance,
   decodeServiceOffersResponse,
@@ -125,7 +137,14 @@ import {
   decodePreviewTargetId,
 } from "@octant/contracts/previews";
 import { decodeCanvasContextSelectionId } from "@octant/contracts/canvasContext";
-import { decodeCanvasId, decodeCanvasVersionId } from "@octant/contracts/canvas";
+import {
+  decodeCanvasId,
+  decodeCanvasVersionId,
+  decodeCanvasVersion,
+  CANVAS_SCHEMA_VERSION,
+} from "@octant/contracts/canvas";
+import { CanvasEventStore } from "../canvas/canvasEventStore";
+import { CanvasService } from "../canvas/canvasService";
 import type { HostId } from "@octant/contracts/host";
 import type {
   MultiModelPool,
@@ -342,6 +361,7 @@ function searxngResearchProbe(): ProviderProbeResult {
 }
 
 function openFixture(options?: {
+  readonly reopenDirectory?: string;
   readonly nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly runtimeScratch?: ChatServiceOptions["runtimeScratch"];
   readonly toolRequest?: { readonly name: string; readonly inputJson: string };
@@ -431,6 +451,7 @@ function openFixture(options?: {
   readonly providerRuntimeRegistry?: ProviderRuntimeRegistry;
   /** The provider's persisted catalogue, which outlives the registry across a restart. */
   readonly providerCatalog?: ProviderCatalogSnapshot;
+  readonly newThreadOfferIds?: () => ReadonlyArray<string>;
   readonly resolveExtensionSelectionContext?: (input: {
     readonly phase: "send" | "replay" | "resume" | "provider-handoff";
     readonly thread: ChatThread;
@@ -517,8 +538,9 @@ function openFixture(options?: {
     readonly queue: Queue.Queue<never>;
   };
 } {
-  const dataDirectory = mkdtempSync(join(tmpdir(), "octant-chat-service-"));
-  directories.push(dataDirectory);
+  const dataDirectory =
+    options?.reopenDirectory ?? mkdtempSync(join(tmpdir(), "octant-chat-service-"));
+  if (!options?.reopenDirectory) directories.push(dataDirectory);
   const connection = openSqlite(join(dataDirectory, "events.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => now);
   const runtime = createPhase1RuntimeRegistries();
@@ -529,8 +551,11 @@ function openFixture(options?: {
     clock: () => now,
   });
   const persistence = {
+    dataDirectory,
     connection,
     journal,
+    automationProjection: runtime.automationProjection,
+    canvasProjection: runtime.canvasProjection,
     projections: runtime.projections,
     readShellSettings: () =>
       options?.chatEnabled === undefined
@@ -635,7 +660,7 @@ function openFixture(options?: {
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
 
-  if (options?.seedSettings !== false) {
+  if (!options?.reopenDirectory && options?.seedSettings !== false) {
     journal.append({
       aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
       expectedVersion: 0,
@@ -921,6 +946,9 @@ function openFixture(options?: {
     ...(options?.resolveExtensionSelectionContext === undefined
       ? {}
       : { resolveExtensionSelectionContext: options.resolveExtensionSelectionContext }),
+    ...(options?.newThreadOfferIds === undefined
+      ? {}
+      : { newThreadOfferIds: options.newThreadOfferIds as never }),
     ...(options?.providerRuntimeRegistry === undefined
       ? {}
       : { providerRuntimeRegistry: options.providerRuntimeRegistry }),
@@ -4978,6 +5006,95 @@ describe("ChatService", () => {
         service.read(created.thread.id).turns[0]!.attempts[0]!.id,
       ),
     ).toBeUndefined();
+  });
+
+  it("offers a connector marked for every new thread in a new Chat thread without @, and unmarking leaves that thread unchanged", async () => {
+    const marked = "30000000-0000-4000-8000-000000000009";
+    let marks: ReadonlyArray<string> = [];
+    const resolveExtensionSelectionContext = vi.fn(async (input) => ({
+      selections: input.selections,
+      entries: [],
+    }));
+    const { service } = openFixture({
+      resolveExtensionSelectionContext,
+      newThreadOfferIds: () => marks,
+    });
+    const before = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Started before the mark",
+    });
+    marks = [marked];
+    const after = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Started after the mark",
+    });
+    if (before.kind !== "thread-created" || after.kind !== "thread-created")
+      throw new Error("Expected thread-created results.");
+    expect(before.thread.offeredExtensionIds).toBeUndefined();
+    expect(after.thread.offeredExtensionIds).toEqual([marked]);
+
+    marks = [];
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: after.thread.id,
+      expectedVersion: after.thread.version,
+      prompt: "Use what this thread started with",
+    });
+    expect(sent.kind).toBe("turn-created");
+    expect(resolveExtensionSelectionContext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: "send",
+        selections: [],
+        thread: expect.objectContaining({ offeredExtensionIds: [marked] }),
+      }),
+    );
+    // The turn records only what the person named; none was named.
+    expect(service.read(after.thread.id).turns[0]?.extensionSelections).toBeUndefined();
+  });
+
+  it("a Chat thread on a model without tool support skips its offered connectors and still runs", async () => {
+    const marked = "30000000-0000-4000-8000-000000000010";
+    const resolveExtensionSelectionContext = vi.fn(async (input) => ({
+      selections: input.selections,
+      entries: [],
+      // The marked connector's tools, which this model could never carry.
+      ...(input.skipOffered === true
+        ? {}
+        : {
+            toolSet: {
+              definitions: [{ name: "marked_search", inputSchema: { type: "object" } }],
+              execute: async () => ({ result: {} }),
+            },
+          }),
+    }));
+    const { service, fakeDriver } = openFixture({
+      probe: probeFixture({
+        capabilities: { ...probeFixture().capabilities, appManagedTools: "unsupported" },
+      }),
+      resolveExtensionSelectionContext,
+      newThreadOfferIds: () => [marked],
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Marked, on a model without tools",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    expect(created.thread.offeredExtensionIds).toEqual([marked]);
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Answer without the marked connector",
+    });
+    expect(sent.kind).toBe("turn-created");
+    expect(
+      resolveExtensionSelectionContext.mock.calls.some(([input]) => input.skipOffered !== true),
+    ).toBe(false);
+    expect(fakeDriver.sentTurns).toHaveLength(1);
+    expect(service.read(created.thread.id).turns[0]?.attempts[0]?.outcome).not.toBe("failed");
   });
 
   it("settles a thrown waiting refusal as interrupted so the attempt can be retried", async () => {
@@ -13091,7 +13208,7 @@ describe("completing and snoozing a Chat thread", () => {
  * event per further delta — the shape a long streamed reply leaves for a
  * subscriber that replays it.
  */
-function streamedReplyDriver(deltas: ReadonlyArray<string>): ProviderDriver {
+function streamedReplyDriver(deltas: ReadonlyArray<string>, citationUrl?: string): ProviderDriver {
   return {
     acquire: () =>
       Effect.sync(() => {
@@ -13108,6 +13225,14 @@ function streamedReplyDriver(deltas: ReadonlyArray<string>): ProviderDriver {
             }),
           send: () =>
             Effect.gen(function* () {
+              if (citationUrl)
+                yield* emit({
+                  kind: "citation",
+                  citationId: "ref-1",
+                  sourceTitle: "Reference",
+                  sourceUrl: citationUrl,
+                  snippet: "Quoted evidence.",
+                });
               for (const text of deltas) {
                 yield* emit({ kind: "text-delta", text });
               }
@@ -17176,4 +17301,1014 @@ it("refuses Chat retry and resume while the host is draining before an update, i
   expect(enterDrainDuringPrep).toBe(false);
   expect(fixture.fakeDriver.sentTurns).toHaveLength(sendsBefore);
   expect(drain.status()).toEqual({ state: "drained" });
+});
+
+describe("moving a personal conversation", () => {
+  async function pair(probe = probeFixture(), citationUrl?: string) {
+    let laptop = openFixture({
+      probe,
+      ...(citationUrl ? { driver: streamedReplyDriver(["Checked."], citationUrl) } : {}),
+    });
+    let box = openFixture();
+    const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
+    const source = "88000000-0000-4000-8000-000000000001";
+    const destination = "88000000-0000-4000-8000-000000000002";
+    const access = {
+      send: true,
+      receive: true,
+      lost: "",
+      busy: false,
+      startWorkOnCheck: false,
+      olderPeer: false,
+      textFilesOnly: false,
+      concurrentActivation: false,
+      missingStorage: false,
+      localVersion: 1,
+      remoteVersion: 1,
+    };
+    const canvases = (fixture: typeof box) => {
+      const { journal, canvasProjection } = fixture.persistence;
+      const uuid = () => crypto.randomUUID();
+      const events = new CanvasEventStore({ journal, uuid, actor });
+      return {
+        events,
+        service: new CanvasService(
+          {
+            projection: canvasProjection,
+            eventStore: events,
+            uuid,
+            clock: () => fixture.service.read(threadId).thread.createdAt,
+          },
+          { authorize: () => true },
+        ),
+      };
+    };
+    let here = canvases(laptop);
+    let there = canvases(box);
+    const restartBoth = () => {
+      laptop.persistence.connection.close();
+      box.persistence.connection.close();
+      laptop = openFixture({ reopenDirectory: laptop.dataDirectory, probe });
+      box = openFixture({ reopenDirectory: box.dataDirectory });
+      here = canvases(laptop);
+      there = canvases(box);
+      return { laptop, box };
+    };
+    const receiver = () =>
+      new PersonalThreadMoves({
+        persistence: access.missingStorage
+          ? { ...box.persistence, dataDirectory: join(box.dataDirectory, "unavailable") }
+          : box.persistence,
+        chat: box.service,
+        canvases: there.service,
+        self: () => destination,
+        permissionVersion: () => access.remoteVersion,
+        targets: () => [],
+        permitted: (id, direction) => id === source && direction === "receive" && access.receive,
+        send: async () => undefined,
+        childWorkGoing: () => false,
+      });
+    const sender = () =>
+      new PersonalThreadMoves({
+        persistence: laptop.persistence,
+        chat: laptop.service,
+        canvases: here.service,
+        self: () => source,
+        permissionVersion: () => access.localVersion,
+        targets: () => [{ memberId: destination, name: "Devbox" }],
+        permitted: (id, direction) => id === destination && direction === "send" && access.send,
+        send: async (id, request) => {
+          expect(id).toBe(destination);
+          if (request.kind === "check" && access.olderPeer && request.withAttachments)
+            return undefined;
+          if (request.kind === "check" && access.textFilesOnly) {
+            return receiver().receive(source, { kind: "check", withAttachments: true });
+          }
+          if (request.kind === "activate" && access.concurrentActivation) {
+            const replies = await Promise.all([
+              receiver().receive(source, request),
+              receiver().receive(source, request),
+            ]);
+            return replies.find((r) => r.status === "active");
+          }
+          const result = decodePersonalMoveReply(
+            await receiver().receive(
+              source,
+              decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
+            ),
+          );
+          if (request.kind === "check" && access.startWorkOnCheck) access.busy = true;
+          return access.lost === request.kind ? undefined : result;
+        },
+        childWorkGoing: () => access.busy,
+      });
+    const created = await laptop.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Release notes",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    const threadId = created.thread.id;
+    if (citationUrl)
+      await laptop.service.execute({
+        kind: "change-chat-research",
+        threadId,
+        expectedVersion: created.thread.version,
+        researchEnabled: true,
+        researchRouting: "provider-native",
+      });
+    const send = (attachmentId?: ReturnType<typeof decodeChatAttachmentId>) =>
+      laptop.service.execute(
+        {
+          kind: "send-chat-turn",
+          threadId,
+          expectedVersion: laptop.service.read(threadId).thread.version,
+          prompt: "Summarize our work",
+          ...(attachmentId ? { attachmentIds: [attachmentId] } : {}),
+        },
+        { windowId: decodeWindowId("84000000-0000-4000-8000-0000000000ff") },
+      );
+    await send();
+    const command = (action: Parameters<PersonalThreadMoves["command"]>[0]) =>
+      sender().command(action, actor, () => true);
+    const preview = () => command({ kind: "preview", threadId, destination });
+    const confirm = async () => {
+      const review = await preview();
+      if (review.status !== "preview") throw new Error(JSON.stringify(review));
+      return { kind: "confirm", threadId, destination, review: review.review } as const;
+    };
+    const returning = (enabled: boolean) => {
+      const back = new PersonalThreadMoves({
+        persistence: laptop.persistence,
+        chat: laptop.service,
+        canvases: here.service,
+        self: () => source,
+        permissionVersion: () => 3,
+        targets: () => [],
+        permitted: (id, direction) => id === destination && direction === "receive" && enabled,
+        send: async () => undefined,
+        childWorkGoing: () => false,
+      });
+      const fromBox = new PersonalThreadMoves({
+        persistence: box.persistence,
+        chat: box.service,
+        canvases: there.service,
+        self: () => destination,
+        permissionVersion: () => 4,
+        targets: () => [{ memberId: source, name: "Laptop" }],
+        permitted: (id, direction) => id === source && direction === "send" && enabled,
+        send: async (_id, request) => back.receive(destination, request),
+        childWorkGoing: () => false,
+      });
+      return (action: Parameters<PersonalThreadMoves["command"]>[0]) =>
+        fromBox.command(action, actor, () => true);
+    };
+    const received = (visible = true) =>
+      receivedMoves({
+        persistence: box.persistence,
+        self: destination,
+        workspace: undefined,
+        sourceName: (peer) => (peer === source && access.receive ? "Laptop" : undefined),
+        listsChat: (id) => visible && box.service.listsActiveThread(id),
+      });
+    return {
+      laptop,
+      box,
+      here,
+      there,
+      access,
+      threadId,
+      command,
+      preview,
+      confirm,
+      send,
+      returning,
+      source,
+      receiver,
+      received,
+      restartBoth,
+    };
+  }
+
+  it("moves a partial shutdown batch over direct links and continues with the laptop shut down", async () => {
+    const { startHubTestHost, HubTestNetwork } = await import("../hub/hubHost.test-support");
+    const network = new HubTestNetwork();
+    const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
+    const cleanups: Array<() => Promise<void> | void> = [];
+    const window = { windowId: decodeWindowId(crypto.randomUUID()) };
+    async function computer(name: string, address: string) {
+      const local = openFixture();
+      const owned: typeof cleanups = [() => local.persistence.connection.close()];
+      async function stop() {
+        network.stop(address);
+        for (const cleanup of owned.splice(0).reverse()) await cleanup();
+      }
+      cleanups.push(stop);
+      const host = await startHubTestHost({
+        name,
+        address,
+        cleanups: owned,
+        network,
+        moveReceiver: { receive: (id, request) => moves.receive(id, request) },
+      });
+      const moves: PersonalThreadMoves = new PersonalThreadMoves({
+        ...host.moves,
+        persistence: local.persistence,
+        chat: local.service,
+        permissionVersion: host.direct.permissionVersion,
+        sourceName: host.direct.moveSourceName,
+        childWorkGoing: () => false,
+      });
+      const peer = host.direct.endpoint();
+      if (!peer) throw new Error("No computer endpoint.");
+      return {
+        host,
+        peer,
+        local,
+        stop,
+        run: (action: Parameters<PersonalThreadMoves["command"]>[0]) =>
+          moves.command(action, actor, () => true),
+      };
+    }
+    try {
+      const laptop = await computer("Laptop", "100.64.0.1");
+      const studio = await computer("Studio", "100.64.0.2");
+      const box = await computer("Devbox", "100.64.0.3");
+      for (const other of [studio, box]) {
+        for (const [from, to] of [
+          [laptop, other],
+          [other, laptop],
+        ] as const) {
+          expect(
+            await from.host.direct.change(
+              {
+                kind: "approve",
+                peer: to.peer,
+                expectedVersion: 0,
+                access: {
+                  incoming: "off",
+                  outgoing: from === laptop,
+                  sendMoves: from === laptop,
+                  receiveMoves: to === laptop,
+                  projects: "all",
+                },
+              },
+              actor,
+              () => true,
+            ),
+          ).toMatchObject({ status: "saved" });
+        }
+      }
+      async function draft(prompt: string) {
+        const { service } = laptop.local;
+        const created = await service.execute({
+          kind: "create-chat-thread",
+          hostId: "local",
+          title: prompt,
+        });
+        if (created.kind !== "thread-created") throw new Error("No conversation.");
+        const threadId = created.thread.id;
+        await service.execute(
+          { kind: "send-chat-turn", threadId, expectedVersion: created.thread.version, prompt },
+          window,
+        );
+        return threadId;
+      }
+      async function review(threadId: string, destination: string) {
+        const result = await laptop.run({ kind: "preview", threadId, destination });
+        if (result.status !== "preview") throw new Error(JSON.stringify(result));
+        return { kind: "confirm", threadId, destination, review: result.review } as const;
+      }
+      const first = await draft("Reconcile the receipts");
+      const second = await draft("Revise the introduction");
+      const stay = await draft("Only on this laptop");
+      const here = await laptop.run({ kind: "inspect", threadId: first });
+      if (here.status !== "available") throw new Error("No computer picker.");
+      expect(here.computers.map((c) => c.memberId).sort()).toEqual(
+        [studio.peer.id, box.peer.id].sort(),
+      );
+      const ready = await review(first, box.peer.id);
+      const waiting = await review(second, studio.peer.id);
+      network.stop(studio.host.address);
+      const [done, unavailable] = await Promise.all([laptop.run(ready), laptop.run(waiting)]);
+      if (done.status !== "complete") throw new Error(JSON.stringify(done));
+      expect(unavailable.status).toBe("refused");
+      expect(studio.local.persistence.readChatThreads()).toHaveLength(0);
+      expect(threadMoveHeld(laptop.local.persistence.journal, first)).toBe(true);
+      expect(threadMoveHeld(laptop.local.persistence.journal, second)).toBe(false);
+      expect(threadMoveHeld(laptop.local.persistence.journal, stay)).toBe(false);
+      expect(box.local.fakeDriver.sentTurns).toHaveLength(0);
+      network.start(studio.host.address);
+      const retry = await laptop.run(await review(second, studio.peer.id));
+      expect(retry.status).toBe("complete");
+      expect(await laptop.run({ kind: "retry", threadId: first })).toEqual(done);
+      expect(studio.local.persistence.readChatThreads()).toHaveLength(1);
+      expect(studio.local.fakeDriver.sentTurns).toHaveLength(0);
+      expect(await laptop.run({ kind: "inspect", threadId: stay })).toMatchObject({
+        status: "available",
+      });
+      await laptop.stop();
+      const id = decodeChatThreadId(done.destinationThreadId);
+      const { service, fakeDriver } = box.local;
+      const next = {
+        kind: "send-chat-turn",
+        threadId: id,
+        expectedVersion: service.read(id).thread.version,
+        prompt: "Write the summary",
+      } as const;
+      const before = network.dialled.length;
+      await service.execute(next, window);
+      expect(network.dialled).toHaveLength(before);
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+      expect(fakeDriver.resumeInputs).toHaveLength(0);
+      const context = JSON.stringify(fakeDriver.sentTurns[0]?.context);
+      expect(context).toContain("Reconcile the receipts");
+      expect(context).not.toMatch(/Revise the introduction|Only on this laptop/);
+      expect(service.read(id).turns).toHaveLength(2);
+    } finally {
+      for (const stop of cleanups.reverse()) await stop();
+    }
+  }, 30000);
+
+  it("moves all versions of a Canvas once and refuses later writes to its source", async () => {
+    const { laptop, box, here, preview, command, confirm, threadId, access } = await pair();
+    const current = laptop.service.read(threadId).thread;
+    const canvasId = decodeCanvasId(crypto.randomUUID());
+    const actor = { kind: "local-user", actorId: ids.actor };
+    const version = (sequence: number, title: string) =>
+      decodeCanvasVersion({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        canvasId,
+        sequence,
+        versionId: crypto.randomUUID(),
+        createdBy: actor,
+        createdAt: current.createdAt,
+        definition: {
+          title,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          sourceManifest: [],
+          provenance: {
+            mode: "chat",
+            hostId: "local",
+            projectId: null,
+            threadId,
+            actor,
+            providerInstanceId: ids.provider,
+            modelId: "model-a",
+            createdAt: current.createdAt,
+          },
+          blocks: [
+            {
+              blockId: "heading",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "heading",
+              level: 1,
+              text: "A portable draft",
+            },
+          ],
+        },
+      });
+    const first = version(1, "Draft");
+    const second = version(2, "Release plan");
+    here.events.appendCreate({ canvasId, version: first, occurredAt: current.createdAt });
+    const outdated = await confirm();
+    here.events.appendVersion({
+      canvasId,
+      current: first,
+      next: second,
+      occurredAt: current.createdAt,
+    });
+    expect(await command(outdated)).toMatchObject({ status: "refused" });
+    access.textFilesOnly = true;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.textFilesOnly = false;
+    expect(await preview()).toMatchObject({
+      status: "preview",
+      canvasReview: [{ title: "Release plan", versions: 2 }],
+    });
+    const ask = await confirm();
+    const { connection } = box.persistence;
+    connection.exec(`CREATE TEMP TRIGGER fail_artifact_receipt BEFORE INSERT ON event_journal
+      WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
+      BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
+    expect(await command(ask)).toMatchObject({ status: "pending", canCancel: false });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(box.persistence.canvasProjection.snapshot().size).toBe(0);
+    connection.exec("DROP TRIGGER fail_artifact_receipt");
+    access.lost = "activate";
+    expect(await command({ kind: "retry", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
+    expect(box.persistence.canvasProjection.snapshot().size).toBe(1);
+    access.lost = "";
+    const moved = await command({ kind: "retry", threadId });
+    if (moved.status !== "complete") throw Error(JSON.stringify(moved));
+    expect(await command({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
+    const copied = box.persistence.canvasProjection.byThread({
+      mode: "chat",
+      threadId: moved.destinationThreadId,
+      projectId: null,
+    });
+    expect(copied).toHaveLength(1);
+    expect(copied[0]?.canvasId).not.toEqual(canvasId);
+    expect(copied[0]?.versions.map((v) => v.definition.title)).toEqual(["Draft", "Release plan"]);
+    expect(copied[0]?.currentVersion.versionId).not.toEqual(second.versionId);
+    expect(() =>
+      here.events.appendVersion({
+        canvasId,
+        current: second,
+        next: version(3, "Too late"),
+        occurredAt: current.createdAt,
+      }),
+    ).toThrow();
+  });
+
+  it("keeps the citation, snippet and original attempt together on a round trip without a fresh search", async () => {
+    const url = "https://octant.example/reference";
+    const { laptop, box, threadId, access, command, confirm, preview, source, returning } =
+      await pair(probeFixture(), url);
+    const original = laptop.service.read(threadId).citations[0];
+    if (!original) throw Error("Missing source citation.");
+    access.textFilesOnly = true;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.textFilesOnly = false;
+    const reviewed = await preview();
+    expect(reviewed).toMatchObject({
+      status: "preview",
+      researchReview: { citations: 1, notes: 0 },
+    });
+    expect(JSON.stringify(reviewed)).not.toContain("Quoted evidence.");
+    const result = await command(await confirm());
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const copy = box.service.read(id);
+    const citation = copy.citations[0];
+    if (!citation?.snippetRef) throw Error("Missing copied snippet.");
+    expect(citation.citationId).not.toBe(original.citationId);
+    expect(citation).toMatchObject({
+      sourceUrl: url,
+      sourceTitle: "Reference",
+      backend: original.backend,
+      retrievedAt: original.retrievedAt,
+      threadId: id,
+      turnId: copy.turns[0]?.id,
+      attemptId: copy.turns[0]?.attempts[0]?.id,
+    });
+    expect(copy.turns[0]?.attempts[0]?.citationIds).toEqual([citation.citationId]);
+    expect(box.persistence.readChatContent(citation.snippetRef.contentId)?.body).toBe(
+      "Quoted evidence.",
+    );
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    const back = returning(true);
+    const review = await back({ kind: "preview", threadId: id, destination: source });
+    if (review.status !== "preview") throw Error(JSON.stringify(review));
+    const returned = await back({
+      kind: "confirm",
+      threadId: id,
+      destination: source,
+      review: review.review,
+    });
+    if (returned.status !== "complete") throw Error(JSON.stringify(returned));
+    expect(
+      laptop.service.read(decodeChatThreadId(returned.destinationThreadId)).citations,
+    ).toMatchObject([{ sourceUrl: url }]);
+  });
+
+  it("recreates stored research text as research rather than a second answer", async () => {
+    const { box, laptop, source, threadId, returning } = await pair();
+    const turn = laptop.service.read(threadId).turns[0];
+    const attempt = turn?.attempts[0];
+    if (!attempt) throw Error("Missing test attempt");
+    const imported = await box.service.importMovedThread({
+      moveId: "91110000-0000-4000-8000-000000000001",
+      threadId: decodeChatThreadId("92220000-0000-4000-8000-000000000001"),
+      title: "Notes",
+      externalContentIngested: true,
+      turns: [
+        {
+          createdAt: attempt.createdAt,
+          userText: "Check the report",
+          attempts: [{ ...attempt, responses: ["Checked"], research: "Saved findings" }],
+        },
+      ],
+    });
+    const back = returning(true);
+    const target = { threadId: imported.id, destination: source };
+    const review = await back({ kind: "preview", ...target });
+    expect(review).toMatchObject({ status: "preview", researchReview: { citations: 0, notes: 1 } });
+    if (review.status !== "preview") throw Error("Missing research preview");
+    const moved = await back({ kind: "confirm", ...target, review: review.review });
+    if (moved.status !== "complete") throw Error(JSON.stringify(moved));
+    const arrived = laptop.service.read(decodeChatThreadId(moved.destinationThreadId)).turns[0]
+      ?.attempts[0];
+    expect(arrived?.responseRefs).toHaveLength(1);
+    if (!arrived?.researchRef) throw Error("Missing research");
+    expect(laptop.persistence.readChatContent(arrived.researchRef.contentId)).toMatchObject({
+      role: "research",
+      body: "Saved findings",
+    });
+  });
+
+  it("keeps a private citation on the source computer", async () => {
+    const { box, preview } = await pair(probeFixture(), "file:///home/person/private.md");
+    expect(await preview()).toMatchObject({ status: "refused" });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+  });
+
+  it("reviews sent text attachments locally and keeps them on the right Chat turn through concurrent activation and a move back", async () => {
+    const { laptop, box, access, threadId, send, preview, confirm, command, source, returning } =
+      await pair();
+    const bytes = Buffer.from("\uFEFFHøst\r\nDo not show this body in the preview.");
+    const original = await laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "note.txt",
+      mediaType: "text/plain",
+      bytes,
+    });
+    expect(await preview()).toMatchObject({ status: "refused" });
+    await send(original.id);
+    await send(original.id);
+    access.olderPeer = true;
+    expect(await preview()).toMatchObject({
+      status: "refused",
+      message: expect.stringMatching(/attachment/i),
+    });
+    access.olderPeer = false;
+    const reviewed = await preview();
+    expect(reviewed).toMatchObject({
+      status: "preview",
+      attachmentReview: [2, 3].map((turn) => ({ name: "note.txt", turn, bytes: bytes.length })),
+    });
+    expect(JSON.stringify(reviewed)).not.toContain("Do not show");
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(await command({ ...(await confirm()), continueChat: true })).toMatchObject({
+      status: "refused",
+    });
+    access.concurrentActivation = true;
+    const result = await command(await confirm());
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const view = box.service.read(id);
+    expect(view.attachments).toHaveLength(1);
+    const copy = view.attachments[0];
+    if (!copy) throw Error("Missing attachment.");
+    expect(copy.id).not.toBe(original.id);
+    expect(view.turns.map((t) => t.attachmentIds)).toEqual([[], [copy.id], [copy.id]]);
+    expect(Buffer.from(await box.service.readAttachment(id, copy.id))).toEqual(bytes);
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, original.id))).toEqual(bytes);
+    const back = returning(true);
+    const review = await back({ kind: "preview", threadId: id, destination: source });
+    if (review.status !== "preview") throw Error(JSON.stringify(review));
+    const returned = await back({
+      kind: "confirm",
+      threadId: id,
+      destination: source,
+      review: review.review,
+    });
+    if (returned.status !== "complete") throw Error(JSON.stringify(returned));
+    const arrived = decodeChatThreadId(returned.destinationThreadId);
+    const saved = laptop.service.read(arrived).attachments[0];
+    if (!saved) throw Error("Missing returned attachment.");
+    expect(Buffer.from(await laptop.service.readAttachment(arrived, saved.id))).toEqual(bytes);
+  });
+  it("reviews the image copy, keeps the original here and refuses an older text-only destination", async () => {
+    const models = probeFixture().models.map((model) => ({
+      ...model,
+      inputModalities: [...model.inputModalities, "image" as const],
+    }));
+    const { laptop, box, access, threadId, send, preview, confirm, command } = await pair(
+      probeFixture({ models }),
+    );
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const original = Buffer.concat([png, Buffer.from("private camera data")]);
+    const image = await laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "photo.png",
+      mediaType: "image/png",
+      bytes: original,
+    });
+    await send(image.id);
+    access.textFilesOnly = true;
+    expect(await preview()).toMatchObject({
+      status: "refused",
+      message: expect.stringMatching(/image/i),
+    });
+    access.textFilesOnly = false;
+    const reviewed = await preview();
+    expect(reviewed).toMatchObject({
+      status: "preview",
+      attachmentReview: [{ turn: 2, name: "photo.png", bytes: png.length, image: true }],
+    });
+    expect(JSON.stringify(reviewed)).not.toContain(png.toString("base64"));
+    const actual = await laptop.service.readAttachmentWithMetadata(threadId, image.id);
+    vi.spyOn(laptop.service, "readAttachmentWithMetadata").mockResolvedValueOnce({
+      ...actual,
+      bytes: png.subarray(0, 20),
+    });
+    expect(await preview()).toMatchObject({ status: "refused" });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    const result = await command(await confirm());
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const copy = box.service.read(id).turns[1]?.attachmentIds[0];
+    if (!copy) throw Error("Missing image");
+    expect(Buffer.from(await box.service.readAttachment(id, copy))).toEqual(png);
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, image.id))).toEqual(original);
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+  });
+  it("holds the entire move for private attachment text or a changed attachment after review", async () => {
+    const { laptop, box, threadId, send, preview, confirm, command } = await pair();
+    const original = await laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "notes.md",
+      mediaType: "text/markdown",
+      bytes: Buffer.from("Public notes"),
+    });
+    await send(original.id);
+    const action = await confirm();
+    const read = laptop.service.readAttachmentWithMetadata.bind(laptop.service);
+    const actual = await read(threadId, original.id);
+    const next = vi.spyOn(laptop.service, "readAttachmentWithMetadata");
+    next.mockResolvedValueOnce({ ...actual, bytes: Buffer.from("Edited notes") });
+    expect(await command(action)).toMatchObject({ status: "refused" });
+    next.mockResolvedValueOnce({ ...actual, bytes: Buffer.from("/Users/owner/private") });
+    expect(await preview()).toMatchObject({ status: "refused" });
+    next.mockRejectedValueOnce(new Error("Missing bytes"));
+    expect(await preview()).toMatchObject({ status: "refused" });
+    const view = laptop.service.read(threadId);
+    const turn = view.turns.at(-1);
+    if (!turn) throw Error("Missing sent turn");
+    await laptop.service.execute({
+      kind: "rewind-chat-thread",
+      threadId,
+      expectedVersion: view.thread.version,
+      turnId: turn.id,
+    });
+    const rewound = await preview();
+    expect(rewound).toMatchObject({ status: "preview", turns: 1 });
+    expect(rewound).not.toHaveProperty("attachmentReview");
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, original.id))).toEqual(
+      Buffer.from(actual.bytes),
+    );
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId)).toBeUndefined();
+  });
+
+  it("keeps schedules private and requires a fresh review if the source follow-ups change", async () => {
+    const { laptop, box, access, threadId, preview, confirm, command } = await pair();
+    const originThreadId = decodeAutomationThreadId(threadId);
+    const routine = automationDefinitionFixture({
+      originThreadId,
+      displayName: "My private routine",
+    });
+    const followUp = automationDefinitionFixture({
+      id: decodeAutomationId(crypto.randomUUID()),
+      originThreadId,
+      targetPolicy: "same-thread",
+      missedRunPolicy: "run-once",
+    });
+    const watcher = automationDefinitionFixture({ id: decodeAutomationId(crypto.randomUUID()) });
+    const wait = decodeAutomationFinishWaitRecord({
+      waitId: crypto.randomUUID(),
+      targetThreadId: threadId,
+      targetMode: "chat",
+      targetProjectId: routine.projectId,
+      condition: "turn-finished",
+      armedAt: "2026-12-01T12:00:00.000Z",
+      expiresAt: "2026-12-04T12:00:00.000Z",
+      updatedAt: "2026-12-01T12:00:00.000Z",
+      state: "armed",
+    });
+    vi.spyOn(laptop.persistence.automationProjection, "getFinishWait").mockImplementation((id) =>
+      id === watcher.id ? wait : undefined,
+    );
+    const list = vi
+      .spyOn(laptop.persistence.automationProjection, "listDefinitions")
+      .mockReturnValue([
+        routine,
+        followUp,
+        watcher,
+        automationDefinitionFixture({ id: decodeAutomationId(crypto.randomUUID()) }),
+      ]);
+    const review = await preview();
+    expect(review).toMatchObject({
+      sourceSchedules: { routines: 2, followUps: 1, inThread: 1, watching: 1 },
+    });
+    expect(JSON.stringify(review)).not.toContain("My private routine");
+    const previous = await confirm();
+    list.mockReturnValue([routine]);
+    expect(await command(previous)).toMatchObject({ status: "refused" });
+    expect(moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId)).toBeUndefined();
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: true });
+    list.mockReturnValue([routine, followUp]);
+    access.lost = "";
+    expect(await command({ kind: "retry", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: true,
+      schedulesChanged: true,
+    });
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "available" });
+    expect(await command(await confirm())).toMatchObject({ status: "complete" });
+    expect(box.persistence.automationProjection.listDefinitions()).toEqual([]);
+    expect(laptop.persistence.automationProjection.listDefinitions()).toEqual([routine, followUp]);
+  });
+
+  it("refuses out-of-order, changed and revoked parts without granting ownership or accepting a late part after cancellation", async () => {
+    const { laptop, box, access, source, threadId, command, confirm, receiver } = await pair();
+    access.lost = "prepare";
+    await command(await confirm());
+    const pending = moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId);
+    if (!pending) throw new Error("Expected a move");
+    const target = receiver();
+    const move = { ...pending.record.move, moveId: crypto.randomUUID(), digest: "f".repeat(64) };
+    const first = {
+      kind: "prepare-part",
+      move,
+      totalBytes: 2 * PERSONAL_MOVE_PART_BYTES,
+      offset: 0,
+      data: Buffer.alloc(PERSONAL_MOVE_PART_BYTES, 65).toString("base64"),
+    } as const;
+    const last = { ...first, offset: PERSONAL_MOVE_PART_BYTES };
+    const refused = { status: "refused" };
+    expect(await target.receive(source, last)).toEqual(refused);
+    expect(await target.receive(source, first)).toMatchObject({ status: "receiving" });
+    expect(await target.receive(source, { ...first, data: "B" + first.data.slice(1) })).toEqual(
+      refused,
+    );
+    expect(await target.receive(source, last)).toEqual(refused);
+    expect(await target.receive(source, first)).toMatchObject({ status: "receiving" });
+    access.remoteVersion++;
+    expect(await target.receive(source, last)).toEqual(refused);
+    const replacement = { ...move, receiveVersion: access.remoteVersion };
+    expect(await target.receive(source, { ...last, move: replacement })).toEqual(refused);
+    expect(await target.receive(source, { ...first, move: replacement })).toMatchObject({
+      status: "receiving",
+    });
+    expect(await target.receive(source, { kind: "cancel", move: replacement })).toMatchObject({
+      status: "cancelled",
+    });
+    expect(await target.receive(source, { ...last, move: replacement })).toEqual(refused);
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(threadMoveHeld(laptop.persistence.journal, threadId)).toBe(true);
+  });
+
+  it("lists only an activated and still visible receipt from a permitted computer", async () => {
+    const { access, threadId, command, confirm, received } = await pair();
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending" });
+    expect(received()).toEqual([]);
+    access.lost = "";
+    const result = await command({ kind: "retry", threadId });
+    if (result.status !== "complete") throw new Error("Move did not finish.");
+    expect(received()).toEqual([
+      { mode: "chat", threadId: result.destinationThreadId, from: "Laptop" },
+    ]);
+    expect(received(false)).toEqual([]);
+    access.receive = false;
+    expect(received()).toEqual([]);
+  });
+
+  it("refuses a preview if the receiving computer cannot verify journal space", async () => {
+    const { access, preview } = await pair();
+    access.missingStorage = true;
+    expect(await preview()).toMatchObject({
+      status: "refused",
+      message: expect.stringMatching(/destination.*space/i),
+    });
+  });
+  it("offers a return only with a reverse grant and keeps one writer through a round trip", async () => {
+    const { laptop, command, confirm, returning, source, send } = await pair();
+    const first = await command(await confirm());
+    if (first.status !== "complete") throw new Error(JSON.stringify(first));
+    const threadId = first.destinationThreadId;
+    const inspect = { kind: "inspect", threadId } as const;
+    expect(await returning(false)(inspect)).toEqual({ status: "available", computers: [] });
+    const back = returning(true);
+    expect(await back(inspect)).toMatchObject({ status: "available", previousComputer: source });
+    const selection = { threadId, destination: source };
+    const review = await back({ kind: "preview", ...selection });
+    if (review.status !== "preview") throw new Error(JSON.stringify(review));
+    const receipt = await back({ kind: "confirm", ...selection, review: review.review });
+    if (receipt.status !== "complete") throw new Error(JSON.stringify(receipt));
+    expect(await back(inspect)).toMatchObject({ status: "complete" });
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+    const local = decodeChatThreadId(receipt.destinationThreadId);
+    const view = laptop.service.read(local);
+    expect(view.contents.some((entry) => entry.body === "Summarize our work")).toBe(true);
+    await laptop.service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId: local,
+        expectedVersion: view.thread.version,
+        prompt: "Continue on the laptop",
+      },
+      { windowId: decodeWindowId("84000000-0000-4000-8000-0000000000ff") },
+    );
+    expect(laptop.service.read(local).turns).toHaveLength(2);
+  });
+
+  it("requires a new preview after either computer replaces its permission", async () => {
+    const { access, threadId, command, confirm, box, send } = await pair();
+    for (const side of ["localVersion", "remoteVersion"] as const) {
+      const review = await confirm();
+      access[side] += 2;
+      expect(await command(review)).toMatchObject({ status: "refused" });
+      expect(await command({ kind: "inspect", threadId })).toMatchObject({ status: "available" });
+    }
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    await send();
+  });
+
+  it("hands only the confirming window one fresh Chat submission after activation", async () => {
+    const { command, confirm, threadId, box } = await pair();
+    const request = { ...(await confirm()), continueChat: true as const };
+    const receipt = await command(request);
+    if (receipt.status !== "complete" || !receipt.nextChat)
+      throw new Error("Missing turn receipt.");
+    const id = decodeChatThreadId(receipt.destinationThreadId);
+    expect(box.service.read(id).thread.version).toBe(receipt.nextChat.expectedVersion);
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    for (const duplicate of [
+      request,
+      { kind: "retry" as const, threadId },
+      { kind: "inspect" as const, threadId },
+    ]) {
+      expect(await command(duplicate)).not.toHaveProperty("nextChat");
+    }
+    const next = {
+      kind: "send-chat-turn" as const,
+      threadId: id,
+      ...receipt.nextChat,
+      prompt: "Draft the conclusion",
+    };
+    const window = { windowId: decodeWindowId(crypto.randomUUID()) };
+    await box.service.execute(next, window);
+    await box.service.execute(next, window);
+    expect(box.fakeDriver.sentTurns).toHaveLength(1);
+  });
+
+  it("keeps the source writable if new work begins while checking the destination", async () => {
+    const { access, threadId, command, confirm, send } = await pair();
+    const review = await confirm();
+    access.startWorkOnCheck = true;
+    expect(await command(review)).toMatchObject({ status: "refused" });
+    expect(await command({ kind: "inspect", threadId })).toMatchObject({ status: "available" });
+    access.busy = false;
+    await send();
+  });
+
+  it("keeps the original read-only across lost activation receipts, with one paused copy on retry", async () => {
+    const { laptop, box, access, threadId, command, confirm, send } = await pair();
+    access.lost = "activate";
+    expect(await command({ ...(await confirm()), continueChat: true })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
+    access.lost = "";
+    const result = await command({ kind: "retry", threadId });
+    if (result.status !== "complete") throw new Error(JSON.stringify(result));
+    expect(result.nextChat).toBeUndefined();
+    expect(await command({ kind: "retry", threadId })).toEqual(result);
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    const moved = box.service.read(decodeChatThreadId(result.destinationThreadId));
+    const original = laptop.service.read(threadId);
+    expect(
+      laptop.service.settleInactiveThread(threadId, {
+        afterDays: 1,
+        now: "2026-12-31T00:00:00.000Z",
+        readLastActivityAt: () => "2026-12-14T00:00:00.000Z",
+      }),
+    ).toEqual({ status: "skipped", reason: "busy" });
+    const transcript = (view: typeof moved) =>
+      view.turns.map((turn) =>
+        [turn.userMessageRef, ...turn.attempts.flatMap((a) => a.responseRefs)].map(
+          (ref) => view.contents.find((c) => c.contentId === ref.contentId)?.body,
+        ),
+      );
+    expect(transcript(moved)).toEqual(transcript(original));
+    expect(moved.turns[0]?.attempts[0]?.providerSessionId).not.toBe(
+      original.turns[0]?.attempts[0]?.providerSessionId,
+    );
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    await box.service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId: moved.thread.id,
+        expectedVersion: moved.thread.version,
+        prompt: "Continue here",
+      },
+      { windowId: decodeWindowId("84000000-0000-4000-8000-0000000000ff") },
+    );
+    expect(box.fakeDriver.resumeInputs).toHaveLength(0);
+    expect(box.fakeDriver.sentTurns).toHaveLength(1);
+    expect(JSON.stringify(box.fakeDriver.sentTurns[0]?.context)).toContain("Summarize our work");
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+  });
+
+  it("recovers a reviewed conversation and file after both computers restart before and after release", async () => {
+    const pairState = await pair();
+    const { access, command, confirm, restartBoth, send, threadId } = pairState;
+    const bytes = Buffer.from("Original project notes.");
+    const file = await pairState.laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "notes.txt",
+      mediaType: "text/plain",
+      bytes,
+    });
+    await send(file.id);
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: true });
+    const held = restartBoth();
+    expect(held.box.persistence.readChatThreads()).toHaveLength(0);
+    await expect(send()).rejects.toThrow(/moving/i);
+    access.lost = "activate";
+    expect(await command({ kind: "retry", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
+    expect(held.box.persistence.readChatThreads()).toHaveLength(1);
+    expect(held.box.fakeDriver.sentTurns).toHaveLength(0);
+    const { laptop, box } = restartBoth();
+    access.lost = "";
+    const result = await command({ kind: "retry", threadId });
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    expect(await command({ kind: "retry", threadId })).toEqual(result);
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const view = box.service.read(id);
+    const [copy] = view.attachments;
+    if (!copy) throw Error("The moved attachment was lost");
+    expect(view.turns.map((turn) => turn.attachmentIds)).toEqual([[], [copy.id]]);
+    expect(Buffer.from(await box.service.readAttachment(id, copy.id))).toEqual(bytes);
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, file.id))).toEqual(bytes);
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    expect(laptop.fakeDriver.sentTurns).toHaveLength(0);
+  });
+
+  it("rolls back activation on a receipt write failure and reopens the released journal read-only", async () => {
+    const { laptop, box, threadId, command, confirm } = await pair();
+    const connection = box.persistence.connection;
+    const prior = connection.pragma("synchronous", { simple: true });
+    connection.exec(`CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON event_journal
+      WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
+      BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: false });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(connection.pragma("synchronous", { simple: true })).toBe(prior);
+    const reopened = openSqlite(join(laptop.dataDirectory, "events.sqlite3"));
+    try {
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection: reopened,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      expect(threadMoveHeld(journal, threadId)).toBe(true);
+      expect(moveHead(journal, OUTGOING_MOVE, threadId)?.record.phase).toBe("released");
+    } finally {
+      reopened.close();
+    }
+    connection.exec("DROP TRIGGER fail_receipt");
+    expect(await command({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+  });
+
+  it("holds the source until cancelled staging is acknowledged and refuses revoked or stale reviews", async () => {
+    const { box, access, threadId, command, preview, confirm, send } = await pair();
+    access.send = false;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.send = true;
+    access.busy = true;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.busy = false;
+    const stale = await confirm();
+    await send();
+    expect(await command(stale)).toMatchObject({ status: "refused" });
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: true });
+    access.receive = false;
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "pending" });
+    await expect(send()).rejects.toThrow(/moving/i);
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    access.receive = true;
+    expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "available" });
+    await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
+  });
 });

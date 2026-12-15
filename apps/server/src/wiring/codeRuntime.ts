@@ -1,3 +1,4 @@
+import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
@@ -2096,6 +2097,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           }
         },
         verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
+        inspectMovedTurn: (input) => inspectMovedCodeTurn(persistence, worktreePreparation, input),
         prepareWorktree: async (thread, root, current) => {
           const checkout = persistence.readCodeCheckout(thread.checkoutId);
           if (checkout?.kind !== "managed-worktree") return undefined;

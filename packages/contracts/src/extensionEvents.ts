@@ -166,6 +166,26 @@ export const decodeExtensionProjectPinChanged = Schema.decodeUnknownSync(
 );
 
 /**
+ * A person marked a connector to be offered in every new Chat, Work and Code
+ * thread, or took the mark away. One aggregate per connector, by its
+ * extension id. A thread captures the marks when it is created, so a change
+ * reaches only threads started after it; a mark grants nothing.
+ */
+export const EXTENSION_NEW_THREAD_OFFER_AGGREGATE = "extension-new-thread-offer";
+export const EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES = {
+  changed: "extension.new-thread-offer-changed@1",
+} as const;
+export const ExtensionNewThreadOfferChanged = Schema.Struct({
+  extensionId: ToolExtensionId,
+  offered: Schema.Boolean,
+});
+export type ExtensionNewThreadOfferChanged = typeof ExtensionNewThreadOfferChanged.Type;
+export const decodeExtensionNewThreadOfferChanged = Schema.decodeUnknownSync(
+  ExtensionNewThreadOfferChanged,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
  * A person switched a plugin built into Octant on or off. One aggregate per
  * bundled plugin, by its extension id. Nothing is installed or removed: the
  * plugin's code ships with the app, and switching it off keeps its data.

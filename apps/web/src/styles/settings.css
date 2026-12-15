@@ -79,34 +79,11 @@
   -webkit-user-select: text;
 }
 
-/* Settings wears the window's own frame and sheet (shell.css), so Glass, its
-   level, and reduced transparency reach it from the same three surfaces as
-   the window it replaces. */
-.shell--material-translucent .settings-view {
-  background: var(--octant-stage-surface);
-}
-
-/* The narrow page and its header lie straight on that stage. Their own page
-   colour kept the whole narrow Settings window opaque under Glass; the wide
-   layout paints the sheet over the page instead. */
-.shell--material-translucent :is(.settings-view__workspace, .settings-view__mobile-header) {
-  background: transparent;
-}
-
-/* The narrow navigation is a drawer over the page, so under Glass it is a
-   dense float: a blur cannot hide the page's sharp text on a translucent
-   window. */
-.shell--material-translucent .settings-view__sidebar {
-  background: var(--octant-float-glass);
-  backdrop-filter: none;
-}
-
-/* A section card is the same step of ink over the sheet as every card under
-   Glass; mixed into the opaque page colour it was a near-black slab. */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .settings-view {
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
+/* Full-window Settings uses the workspace base even under Glass, so the
+   covered thread never shows through. The drawer keeps its own float. */
+.octant-page .settings-view--narrow,
+.octant-page .settings-view--narrow :is(.settings-view__workspace, .settings-view__mobile-header) {
+  background: var(--octant-panel-opaque);
 }
 
 .settings-view__sidebar-titlebar,
@@ -115,21 +92,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: var(--oct-toolbar-h);
 }
 
-/* Settings takes the window's ground and sheet (see shell.css): the
-   navigation rail and the gutters are the ground, and the page is a sheet on
-   it, in the sheet's own colour. Under Glass both are the window's tint over
-   the native material, as in the window Settings replaces; the page used to
-   stay the opaque page colour, one black card in a window of glass. The
-   titlebar keeps the 44px toolbar of a header that is not on the workspace's
-   sheet. The narrow layout stacks the rail over the page and keeps the flat
-   shape. */
 @media (min-width: 681px) {
-  .settings-view:not(.settings-view--narrow),
-  .shell--material-translucent .settings-view:not(.settings-view--narrow) {
-    background: var(--octant-window-surface);
-  }
-
   .settings-view:not(.settings-view--narrow) {
+    background: var(--octant-panel-opaque, var(--octant-workspace-base));
     grid-template-columns: 232px minmax(0, 1fr);
   }
 
@@ -156,10 +121,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     border-bottom-color: var(--oct-border);
   }
 
-  /* The page title lands where a reader page's title does, one rail and a
-     step below the card's top edge, so moving between Settings and Board
-     does not jump the first line. The rail takes the workspace sidebar's
-     inset, so its rows share the sidebar's edges. */
+  /* Start the title at the same height as other workspace destinations. */
   .settings-view:not(.settings-view--narrow) .settings-view__content-inner {
     padding-top: var(--oct-space-6);
   }
@@ -249,7 +211,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .settings-view__sidebar-footer {
   flex: 0 0 auto;
-  padding-top: var(--oct-space-3);
+  padding-top: var(--oct-space-2);
   margin-top: var(--oct-space-2);
   border-top: 1px solid var(--octant-border-soft);
 }
@@ -470,7 +432,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-1);
 }
 
-/* The rail's own heading carries the search toggle at its trailing edge. */
+/* Align the rail heading with the search icon and section labels. */
 .settings-view__rail-head {
   display: flex;
   min-height: 32px;
@@ -579,19 +541,40 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-width: 0;
   min-height: 44px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--oct-space-2);
 }
 
-html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
-  padding-left: 72px;
+.settings-view__mobile-titlebar[data-native-inset] {
+  padding-inline-start: var(--octant-native-traffic-light-leading-width, 80px);
 }
 
 .settings-view__mobile-back,
 .settings-view__mobile-sections {
   min-height: 32px;
   padding-inline: var(--oct-space-2);
+}
+
+/* Keep a fixed slot for save feedback. On compact windows only the check
+   is visible, with the announcement still available to assistive technology. */
+@media (max-width: 680px) {
+  .settings-view__mobile-label,
+  .settings-view__mobile-titlebar .settings-view__saved [role="status"] > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .settings-view__mobile-titlebar .settings-view__saved {
+    width: 16px;
+  }
+
+  .settings-view__mobile-titlebar {
+    gap: var(--oct-space-1);
+  }
 }
 
 .settings-view__mobile-title {
@@ -711,6 +694,16 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   [aria-current="page"]
 ) {
   color: var(--oct-muted);
+}
+
+.settings-navigation .setnav-item[aria-current="page"] {
+  background: var(--oct-wash-selected);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.settings-navigation .setnav-item[aria-current="page"] > .icon {
+  color: currentColor;
 }
 
 .settings-navigation .setnav-item > .icon,
@@ -1028,6 +1021,26 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   margin-top: var(--oct-space-3);
 }
 
+/* Leave room for destination names and keep the two move actions together. */
+@container settings-content (max-width: 400px) {
+  .setrow[data-setting-id="sidebar-destinations"] li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--oct-space-1);
+    padding-block: var(--oct-space-2);
+  }
+
+  .setrow[data-setting-id="sidebar-destinations"] li > :first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .setrow[data-setting-id="sidebar-destinations"] li > :last-child {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
 .image-generation-settings__sources {
   display: grid;
   margin: 0;
@@ -1138,6 +1151,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 }
 
 .settings-view__content {
+  container: settings-content / inline-size;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -2306,7 +2320,7 @@ textarea.settings-view__text-input {
   white-space: nowrap;
 }
 
-@container settings-sheet (max-width: 520px) {
+@container settings-content (max-width: 520px) {
   .settings-transparency {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2524,10 +2538,8 @@ textarea.settings-view__text-input {
   min-height: 120px;
 }
 
-/* The sheet is drawn outside the shell, so it carries the fact itself. */
 .shell--material-translucent .settings-view__effective-note,
-.shell--sidebar-translucent .settings-view__effective-note,
-.octant-sheet--over-glass .settings-view__effective-note {
+.shell--sidebar-translucent .settings-view__effective-note {
   display: none;
 }
 
@@ -2587,13 +2599,8 @@ textarea.settings-view__text-input {
   }
 }
 
-/* The surfaces themselves turn opaque in shell.css; the drawer's blur and the
-   section cards' step of ink go with them. */
+/* Keep the Glass fallback note and card contrast in reduced transparency. */
 @media (prefers-reduced-transparency: reduce) {
-  .shell--material-translucent .settings-view__sidebar {
-    backdrop-filter: none;
-  }
-
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--material-translucent
     .settings-view {
@@ -4473,15 +4480,32 @@ html[data-octant-increased-contrast="true"]
 }
 
 @container appearance-scheme (max-width: 580px) {
-  .setrow:has(.settings-scheme, .settings-accent-wrap) {
+  .setrow:has(.settings-scheme, .settings-accent-wrap, [data-slot="toggle-group"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .setrow:has(.settings-scheme, .settings-accent-wrap) > .setrow-control {
+  .setrow:has(.settings-scheme, .settings-accent-wrap, [data-slot="toggle-group"])
+    > .setrow-control {
     grid-column: 1;
     grid-row: auto;
     justify-self: stretch;
     margin-top: var(--oct-space-3);
+  }
+
+  .setrow-control:has(> .setrow-default) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--oct-space-1);
+  }
+
+  .setrow-default {
+    order: 1;
+    white-space: normal;
+  }
+
+  .setrow-control [data-slot="toggle-group"] {
+    max-inline-size: 100%;
+    flex-wrap: wrap;
   }
 }
 
@@ -4779,66 +4803,6 @@ html[data-octant-increased-contrast="true"]
 .settings-view__content-inner:has(.provider-settings[data-provider-detail="true"])
   .settings-view__outline {
   display: none;
-}
-
-/* Settings as a sheet over the app. The sheet is the floating surface, so
-   the rail and the page are clear on it and divided by one line, and a
-   section's card is the sheet with a 2% wash of ink over it. The page's window
-   chrome (the traffic-light inset, the bordered workspace panel, "Back to
-   app") belongs to Settings as a whole window and is not drawn here. */
-.settings-view.settings-view--sheet {
-  width: 100%;
-  max-width: none;
-  height: 100%;
-  grid-template-columns: 232px minmax(0, 1fr);
-  background: transparent;
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
-  --oct-settings-gutter: var(--oct-space-8);
-}
-
-.settings-view.settings-view--sheet > .settings-view__sidebar {
-  background: transparent;
-  border-right: 1px solid var(--octant-float-line);
-}
-
-.settings-view--sheet .settings-view__sidebar-content {
-  padding-top: var(--oct-space-3);
-}
-
-.settings-view.settings-view--sheet > .settings-view__workspace {
-  margin: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-}
-
-.settings-view--sheet .settings-view__content-inner {
-  padding-top: var(--oct-space-2);
-}
-
-/* The sheet's close control stands in the sheet's top right corner, where a
-   close control is looked for (maintainer request, 2026-11-30). The band takes
-   the rail head's inset from the top, so the control is on the line of the
-   rail's "Settings" title, and its box then stands 14px from the top: that
-   inset and the 2px a 28px button stands inside the head's 32px line. The end
-   inset is the same 14px, so the glyph stands as far from both edges of a
-   corner rounded at 20px. On the page gutter the glyph stood 38px in from the right
-   and 14px from the top; on the reading column's edge, 64px in. */
-.settings-view--sheet .settings-view__workspace-titlebar {
-  padding-top: var(--oct-space-3);
-  padding-inline-end: calc(var(--oct-space-3) + var(--oct-space-1) / 2);
-}
-
-.settings-view__close {
-  flex: 0 0 auto;
-  margin-inline-start: var(--oct-space-2);
-}
-
-/* Settings fills the sheet it is in, whichever layout it draws there. */
-.octant-sheet__popup > .settings-view,
-.octant-sheet__popup .settings-view {
-  height: 100%;
-  max-width: none;
 }
 
 /* A collapsible section: the label is a button, the state it holds reads on

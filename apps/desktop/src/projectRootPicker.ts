@@ -7,6 +7,24 @@ export type ProjectRootPickerResult =
   | Readonly<{ kind: "cancelled" }>
   | Readonly<{ kind: "selected"; receiptId: string; displayName: string }>;
 
+/**
+ * Several folders chosen in one sheet, each with its own receipt. A folder the
+ * host refuses to bind is named in `unavailable`, so the others still go ahead.
+ */
+export type ProjectRootsPickerResult =
+  | Readonly<{ kind: "cancelled" }>
+  | Readonly<{
+      kind: "selected-several";
+      folders: ReadonlyArray<Readonly<{ receiptId: string; displayName: string }>>;
+      unavailable: ReadonlyArray<string>;
+    }>;
+
+/**
+ * How many folders one sheet may bind at once. Each receipt lives a minute, so
+ * the Projects have to be made soon after the pick; a cap keeps that in reach.
+ */
+export const MAX_PROJECT_ROOTS_AT_ONCE = 64;
+
 export class ProjectRootPickerError extends Error {
   constructor(message: string) {
     super(message);
@@ -52,7 +70,9 @@ interface PickerEventPort {
 interface DialogPort<TWindow extends OwnedWindowPort> {
   readonly showOpenDialog: (
     window: TWindow,
-    options: { readonly properties: readonly ["openDirectory", "dontAddToRecent"] },
+    options: {
+      readonly properties: ReadonlyArray<"openDirectory" | "multiSelections" | "dontAddToRecent">;
+    },
   ) => Promise<{ readonly canceled: boolean; readonly filePaths: readonly string[] }>;
 }
 
@@ -74,8 +94,21 @@ export function createProjectRootPicker<TWindow extends OwnedWindowPort>(
   options: ProjectRootPickerOptions<TWindow>,
 ) {
   const fetch = options.fetch ?? globalThis.fetch;
-  return async (event: PickerEventPort, projectType: unknown): Promise<ProjectRootPickerResult> => {
-    if (projectType !== "work" && projectType !== "code") {
+  const requestReceipt = (projectType: BoundProjectType, path: string) =>
+    safeFetch(fetch, receiptUrl(options.serverUrl), {
+      method: "POST",
+      headers: { "content-type": "application/json", ...options.brokerHeaders() },
+      body: JSON.stringify({ windowId: options.windowId, projectType, path }),
+    });
+  return async (
+    event: PickerEventPort,
+    projectType: unknown,
+    count: unknown = "one",
+  ): Promise<ProjectRootPickerResult | ProjectRootsPickerResult> => {
+    if (
+      (projectType !== "work" && projectType !== "code") ||
+      (count !== "one" && count !== "several")
+    ) {
       throw new ProjectRootPickerError("Octant rejected an invalid Project root request.");
     }
     const window = options.resolveOwnedWindow(event.sender);
@@ -86,22 +119,22 @@ export function createProjectRootPicker<TWindow extends OwnedWindowPort>(
     let selection: { readonly canceled: boolean; readonly filePaths: readonly string[] };
     try {
       selection = await options.dialog.showOpenDialog(window, {
-        properties: ["openDirectory", "dontAddToRecent"],
+        properties:
+          count === "several"
+            ? ["openDirectory", "multiSelections", "dontAddToRecent"]
+            : ["openDirectory", "dontAddToRecent"],
       });
     } catch {
       throw new ProjectRootPickerError("Octant could not open the Project root picker.");
     }
     if (selection.canceled) return Object.freeze({ kind: "cancelled" });
+    if (count === "several") return await bindSeveral(projectType, selection.filePaths);
     const path = selection.filePaths.length === 1 ? selection.filePaths[0] : undefined;
     if (path === undefined || path.length === 0) {
       throw new ProjectRootPickerError("Octant did not receive a valid Project root selection.");
     }
 
-    const response = await safeFetch(fetch, receiptUrl(options.serverUrl), {
-      method: "POST",
-      headers: { "content-type": "application/json", ...options.brokerHeaders() },
-      body: JSON.stringify({ windowId: options.windowId, projectType, path }),
-    });
+    const response = await requestReceipt(projectType, path);
     if (await isRejectedProjectRoot(response)) {
       throw new ProjectRootPickerError("Choose an accessible directory.");
     }
@@ -112,6 +145,39 @@ export function createProjectRootPicker<TWindow extends OwnedWindowPort>(
     const displayName = basename(path);
     return Object.freeze({ kind: "selected", receiptId, displayName });
   };
+
+  async function bindSeveral(
+    projectType: BoundProjectType,
+    paths: readonly string[],
+  ): Promise<ProjectRootsPickerResult> {
+    if (paths.length === 0 || paths.some((path) => path.length === 0)) {
+      throw new ProjectRootPickerError("Octant did not receive a valid Project root selection.");
+    }
+    if (paths.length > MAX_PROJECT_ROOTS_AT_ONCE) {
+      throw new ProjectRootPickerError(
+        `Choose at most ${MAX_PROJECT_ROOTS_AT_ONCE} folders at a time.`,
+      );
+    }
+    const folders: Array<Readonly<{ receiptId: string; displayName: string }>> = [];
+    const unavailable: string[] = [];
+    for (const path of paths) {
+      const response = await requestReceipt(projectType, path);
+      if (await isRejectedProjectRoot(response)) {
+        unavailable.push(basename(path));
+        continue;
+      }
+      if (response.status !== 201) {
+        throw new ProjectRootPickerError("Octant could not validate the selected Project root.");
+      }
+      const receiptId = await decodeReceiptResponse(response, projectType);
+      folders.push(Object.freeze({ receiptId, displayName: basename(path) }));
+    }
+    return Object.freeze({
+      kind: "selected-several",
+      folders: Object.freeze(folders),
+      unavailable: Object.freeze(unavailable),
+    });
+  }
 }
 
 interface ProjectWindowAuthorityOptions {

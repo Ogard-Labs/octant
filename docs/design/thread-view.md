@@ -254,7 +254,8 @@ the attempt can be finished that way.
 A finished reply (completed, failed, interrupted or cancelled) ends with one
 action row, `TurnActions` in `apps/web/src/transcript/`, the same in Chat, Work
 and Code: Copy, Fork from here (where the thread can fork), Read aloud (only
-where speech is available), Regenerate (where the host supports it), and the
+where speech is available; a reply longer than one synthesis request, 4,096
+characters, is read in pieces, in order), Regenerate (where the host supports it), and the
 time at the right of the buttons, a clock time today and the date and time
 older, with the full date in its title. The buttons are 16px ghost icons in
 the meta ink on a 28px row. The row always holds its height, so showing it

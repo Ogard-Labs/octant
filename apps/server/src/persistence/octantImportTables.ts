@@ -36,6 +36,11 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   // merged store renumbers sequences, so a copied position would mark the
   // wrong events read.
   "thread-read-position",
+  // Only the received conversation belongs to the imported thread. The
+  // original hosts alone can finish a move or accept an incoming handover.
+  "personal-thread-move-out",
+  "personal-thread-move-in",
+  "personal-git-handover",
   // Public share links, records as well as secrets, so the two hosts never
   // both control one link. The person's Public links setting still comes over.
   "canvas-public-share",
@@ -206,6 +211,7 @@ export const EXCLUDED_TABLES = [
   "host_identity_projection",
   "binding_receipt_store",
   "agent_access_credential_store",
+  "agent_access_oauth_connection_store",
   "remote_auth_challenge_store",
   "remote_request_nonce_store",
   "remote_session_store",

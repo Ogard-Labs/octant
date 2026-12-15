@@ -11,6 +11,11 @@ export interface McpServerSignInControlProps {
   readonly extensionId: string;
   readonly componentId: string;
   readonly disabled: boolean;
+  /**
+   * Set when the sign-in runs on another computer of the person's: the copy
+   * names it instead of saying "here", because the account is signed in there.
+   */
+  readonly computerName?: string;
   /** How often an open sign-in is asked about, in milliseconds. */
   readonly pollIntervalMs?: number;
   /** Start the sign-in as soon as the host says the server is signed out; the person just asked to connect. */
@@ -34,8 +39,10 @@ export interface McpServerSignInControlProps {
   readonly onChanged?: (view: McpServerSignInView) => void;
 }
 
-const REACHES_EVERY_AGENT =
-  "One sign-in here reaches every agent that can carry Octant's tools. No token is written into those agents' own files.";
+const reachesEveryAgent = (computerName: string | undefined) =>
+  computerName === undefined
+    ? "One sign-in here reaches every agent that can carry Octant's tools. No token is written into those agents' own files."
+    : `One sign-in on ${computerName} reaches every agent there that can carry Octant's tools. No token is written into those agents' own files.`;
 
 /**
  * Sign in to a hosted server a person added. The control reads its state
@@ -53,6 +60,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
   const [relayError, setRelayError] = useState<string | undefined>();
   const [pollNonce, setPollNonce] = useState(0);
   const { client, extensionId, componentId } = props;
+  const thatComputer = props.computerName ?? "this computer";
   const target = { extensionId: extensionId as never, componentId: componentId as never };
   const polling = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const requestGeneration = useRef(0);
@@ -82,8 +90,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
           if (request.kind === "poll" || request.kind === "status")
             return {
               kind: "status-unavailable",
-              message:
-                "Sign-in status is unavailable. Check sign-in or cancel this attempt when this computer is available.",
+              message: `Sign-in status is unavailable. Check sign-in or cancel this attempt when ${thatComputer} is available.`,
             };
           if (
             request.kind === "sign-out" &&
@@ -93,8 +100,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
           )
             return {
               kind: "sign-out-pending",
-              message:
-                "Sign-out is not confirmed. Finish signing out when this computer is available.",
+              message: `Sign-out is not confirmed. Finish signing out when ${thatComputer} is available.`,
             };
           if (
             request.kind === "sign-out" &&
@@ -105,8 +111,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
           )
             return {
               kind: "cancel-pending",
-              message:
-                "Sign-in cancellation is not confirmed. Try Cancel sign-in again when this computer is available.",
+              message: `Sign-in cancellation is not confirmed. Try Cancel sign-in again when ${thatComputer} is available.`,
             };
           return {
             kind: "refused",
@@ -119,7 +124,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
         if (interactive && generation === requestGeneration.current) setBusy(false);
       }
     },
-    [client],
+    [client, thatComputer],
   );
 
   const submitRelay = useCallback(
@@ -174,8 +179,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
           props.knownToNeedSignIn === true
             ? {
                 kind: "status-unavailable",
-                message:
-                  "Sign-in status is unavailable. Check sign-in when this computer is available.",
+                message: `Sign-in status is unavailable. Check sign-in when ${thatComputer} is available.`,
               }
             : undefined,
         );
@@ -304,7 +308,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
     return (
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__state">Not signed in</span>
-        <span className="mcp-sign-in__state">{REACHES_EVERY_AGENT}</span>
+        <span className="mcp-sign-in__state">{reachesEveryAgent(props.computerName)}</span>
         {registration}
         {signIn}
         {setup}
@@ -314,7 +318,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
   if (view.kind === "sign-in-again") {
     return (
       <div className="mcp-sign-in">
-        <span className="mcp-sign-in__state">{REACHES_EVERY_AGENT}</span>
+        <span className="mcp-sign-in__state">{reachesEveryAgent(props.computerName)}</span>
         <span className="mcp-sign-in__state" role="status">
           {view.reason === "account-changed"
             ? "Check the connected account and sign in again"

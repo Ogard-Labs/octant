@@ -182,6 +182,18 @@ describe("extension client", () => {
     ]);
   });
 
+  it("keeps the HTTP status of a refused request so a caller can tell a missing route from a refusal", async () => {
+    const client = createExtensionClient({
+      baseUrl: "http://127.0.0.1:9",
+      windowCapability: capability,
+      fetch: async () => response({ error: "not found" }, 404),
+    });
+    await expect(client.snapshot()).rejects.toMatchObject({
+      category: "invalid",
+      httpStatus: 404,
+    });
+  });
+
   it("reports transport failures without exposing response content", async () => {
     const fetch: typeof globalThis.fetch = async () => response({ secret: "must-not-leak" }, 500);
     const client = createExtensionClient({

@@ -52,6 +52,7 @@ const turnKey = "60000000-0000-4000-8000-000000000001";
 const otherModelThread = "30000000-0000-4000-8000-000000000006";
 const workThread = "30000000-0000-4000-8000-000000000007";
 const antigravityThread = "30000000-0000-4000-8000-000000000008";
+const ownChatThread = "30000000-0000-4000-8000-000000000009";
 const ANTIGRAVITY_OUTSIDE_AGENT_REFUSAL =
   "Google doesn't support another agent driving Google Antigravity on a personal Google sign-in. Continue this thread yourself in Octant, or switch this provider to a Gemini API key or Agent Platform in Settings.";
 
@@ -64,7 +65,9 @@ function deps() {
     threadOwner: (threadId: string) =>
       threadId === ownThread || threadId === autoThread
         ? { threadId, grantId, mode: "code" as const, startedAt: "2026-11-11T10:00:00.000Z" }
-        : undefined,
+        : threadId === ownChatThread
+          ? { threadId, grantId, mode: "chat" as const, startedAt: "2026-11-11T10:00:00.000Z" }
+          : undefined,
     recordThreadStarted: (input) => {
       recorded.push(input);
     },
@@ -88,6 +91,7 @@ function deps() {
     threadId === ownThread ||
     threadId === autoThread ||
     threadId === chatThread ||
+    threadId === ownChatThread ||
     threadId === workThread ||
     threadId === otherModelThread ||
     threadId === antigravityThread
@@ -109,7 +113,7 @@ function deps() {
       ? askFirst
       : threadId === autoThread
         ? { ...askFirst, autoApprove: true }
-        : threadId === chatThread
+        : threadId === chatThread || threadId === ownChatThread
           ? { kind: "chat", modelId: "fake-model" }
           : threadId === otherModelThread
             ? { ...askFirst, modelId: "other-model" }
@@ -332,6 +336,149 @@ describe("the agent grant guard", () => {
       }),
     ).toBe("refused");
     expect(guard({ path: "/api/thread-message-queue", method: "GET" })).toBe("refused");
+  });
+});
+
+describe("managing a thread's lifecycle and model", () => {
+  const archive = (
+    threadId: string,
+    overrides: Partial<AgentGrantScope> = {},
+    lifecycle: string = "archived",
+  ) =>
+    guard(
+      {
+        path: "/api/code/commands",
+        method: "POST",
+        body: { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 1, lifecycle },
+      },
+      { tools: ["start_work", "archive_thread"], ...overrides },
+    );
+
+  it("archive_thread archives only the grant's own threads", () => {
+    expect(archive(ownThread)).toBe("allowed");
+    expect(archive(projectThread)).toBe("refused");
+    expect(archive(strangerThread)).toBe("refused");
+    // A thread the person made in a granted Project is the grant's to manage
+    // only when the grant reaches every thread in its Projects.
+    expect(archive(projectThread, { threads: "project" })).toBe("allowed");
+    expect(archive(strangerThread, { threads: "project" })).toBe("refused");
+    // Restoring a thread stays with the person.
+    expect(archive(ownThread, {}, "active")).toBe("refused");
+    // Unticked, the tool is not the grant's, whichever thread it names.
+    expect(archive(ownThread, { tools: ["start_work", "read_thread"] })).toBe("refused");
+    expect(
+      guard(
+        {
+          path: "/api/chat/commands",
+          method: "POST",
+          body: {
+            kind: "change-chat-thread-lifecycle",
+            threadId: chatThread,
+            expectedVersion: 1,
+            lifecycle: "archived",
+          },
+        },
+        { tools: ["archive_thread"], threads: "project", modes: ["chat", "code"] },
+      ),
+    ).toBe("allowed");
+    expect(
+      guard(
+        {
+          path: "/api/work/threads/commands",
+          method: "POST",
+          body: {
+            kind: "change-work-thread-lifecycle",
+            threadId: workThread,
+            expectedVersion: 1,
+            lifecycle: "archived",
+          },
+        },
+        { tools: ["archive_thread"], threads: "project" },
+      ),
+    ).toBe("allowed");
+  });
+
+  const setModel = (
+    modelId: string,
+    overrides: Partial<AgentGrantScope> = {},
+    threadId: string = ownThread,
+  ) =>
+    guard(
+      {
+        path: "/api/code/commands",
+        method: "POST",
+        body: {
+          kind: "change-code-thread-provider",
+          threadId,
+          expectedVersion: 1,
+          providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
+          modelId,
+        },
+      },
+      { tools: ["start_work", "set_thread_model"], ...overrides },
+    );
+
+  it("set_thread_model refuses a model outside the grant", () => {
+    expect(setModel("fake-model", { models: ["fake-model"] })).toBe("allowed");
+    expect(setModel("other-model", { models: ["fake-model"] })).toBe("refused");
+    expect(setModel("other-model")).toBe("allowed");
+    // Only on a thread the grant may manage, and only when the tool is ticked.
+    expect(setModel("fake-model", {}, strangerThread)).toBe("refused");
+    expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
+    for (const [path, kind, threadId] of [
+      ["/api/chat/commands", "change-chat-provider", chatThread],
+      ["/api/work/threads/commands", "change-work-thread-provider", workThread],
+    ] as const) {
+      const request = {
+        path,
+        method: "POST" as const,
+        body: { kind, threadId, expectedVersion: 1, providerInstanceId: "p", modelId: "x" },
+      };
+      const scope = { tools: ["set_thread_model" as const], threads: "project" as const };
+      expect(guard(request, { ...scope, modes: ["chat", "work"], models: ["fake-model"] })).toBe(
+        "refused",
+      );
+      expect(
+        guard(
+          { ...request, body: { ...request.body, modelId: "fake-model" } },
+          { ...scope, modes: ["chat", "work"], models: ["fake-model"] },
+        ),
+      ).toBe("allowed");
+    }
+  });
+
+  const chooseChatModel = (
+    threadId: string,
+    expectedVersion: number,
+    overrides: Partial<AgentGrantScope> = {},
+  ) =>
+    guard(
+      {
+        path: "/api/chat/commands",
+        method: "POST",
+        body: {
+          kind: "change-chat-provider",
+          threadId,
+          expectedVersion,
+          providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
+          modelId: "fake-model",
+        },
+      },
+      { tools: ["start_work"], modes: ["chat"], ...overrides },
+    );
+
+  it("start_work in Chat with a model works for a grant without set_thread_model", () => {
+    expect(chooseChatModel(ownChatThread, 1)).toBe("allowed");
+    expect(chooseChatModel(ownChatThread, 1, { models: ["fake-model"] })).toBe("allowed");
+    expect(chooseChatModel(ownChatThread, 1, { models: ["other-model"] })).toBe("refused");
+  });
+
+  it("changing an existing thread's model still needs set_thread_model", () => {
+    // Anything after creation, a turn included, moves the thread past its first version.
+    expect(chooseChatModel(ownChatThread, 2)).toBe("refused");
+    expect(chooseChatModel(chatThread, 1, { threads: "project" })).toBe("refused");
+    expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
+    expect(chooseChatModel(ownChatThread, 2, { tools: ["set_thread_model"] })).toBe("allowed");
   });
 });
 

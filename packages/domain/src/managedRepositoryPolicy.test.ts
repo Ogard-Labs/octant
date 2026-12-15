@@ -83,6 +83,17 @@ describe("clone state machine", () => {
     expect(isGithubCloneTransitionAllowed("recovery-required", "cancelled")).toBe(true);
   });
 
+  it("lets a batch-confirmed operation wait in the host queue and leave it only forward", () => {
+    expect(isGithubCloneTransitionAllowed("awaiting-confirmation", "queued")).toBe(true);
+    for (const next of ["reserved", "verifying", "failed", "cancelled"] as const) {
+      expect(isGithubCloneTransitionAllowed("queued", next)).toBe(true);
+    }
+    for (const next of ["awaiting-confirmation", "cloning", "attaching", "completed"] as const) {
+      expect(isGithubCloneTransitionAllowed("queued", next)).toBe(false);
+    }
+    expect(isGithubCloneTransitionAllowed("reserved", "queued")).toBe(false);
+  });
+
   it("never leaves a terminal state and never skips forward", () => {
     for (const terminal of ["completed", "failed", "cancelled"] as const) {
       for (const next of [
@@ -402,6 +413,17 @@ describe("restart recovery", () => {
         }),
       ).toEqual({ action: "retain" });
     }
+  });
+
+  it("fails a queued operation after a restart instead of starting it unattended", () => {
+    expect(
+      decideGithubCloneRecovery({
+        state: "queued",
+        mode: "clone",
+        stagingExists: false,
+        destinationExists: false,
+      }),
+    ).toEqual({ action: "fail", code: "restart-interrupted" });
   });
 
   it("quarantines partial staging deterministically and never restarts a clone", () => {

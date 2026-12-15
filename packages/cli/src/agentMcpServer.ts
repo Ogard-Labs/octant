@@ -3,12 +3,14 @@ import type { PermissionMode } from "@octant/contracts";
 import type { HostRefusal } from "./agentHost";
 import {
   answerAgentQuestion,
+  archiveAgentThread,
   listRecentAgentThreads,
   listWaitingRequests,
   openAndReadAgentThread,
   projectRow,
   readActiveProjects,
   readAgentThreadState,
+  setAgentThreadModel,
   startAgentTurn,
   stopAgentTurn,
   titleFromPrompt,
@@ -240,6 +242,33 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       type: "object",
       properties: { threadId: { type: "string" } },
       required: ["threadId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "archive_thread",
+    title: "Archive an Octant thread",
+    description:
+      "Put an Octant thread away by archiving it. The person can restore it in Octant; nothing is deleted. Only for a thread this agent may manage.",
+    inputSchema: {
+      type: "object",
+      properties: { threadId: { type: "string" } },
+      required: ["threadId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_thread_model",
+    title: "Set an Octant thread's model",
+    description:
+      "Set the model the thread's next turn runs on, by model id or `endpoint/model`. A turn already running keeps its model. Only a model this agent's grant includes, on a thread it may manage.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        threadId: { type: "string" },
+        model: { type: "string", description: "A model id or `endpoint/model`." },
+      },
+      required: ["threadId", "model"],
       additionalProperties: false,
     },
   },
@@ -551,6 +580,8 @@ type ToolCall =
       readonly answer: string;
     }
   | { readonly tool: "stop_turn"; readonly threadId: string }
+  | { readonly tool: "archive_thread"; readonly threadId: string }
+  | { readonly tool: "set_thread_model"; readonly threadId: string; readonly model: string }
   | { readonly tool: "list_projects" }
   | { readonly tool: "list_waiting" }
   | {
@@ -686,6 +717,17 @@ export function parseToolArguments(
         };
       case "stop_turn":
         return { kind: "call", call: { tool: "stop_turn", threadId: required("threadId") } };
+      case "archive_thread":
+        return { kind: "call", call: { tool: "archive_thread", threadId: required("threadId") } };
+      case "set_thread_model":
+        return {
+          kind: "call",
+          call: {
+            tool: "set_thread_model",
+            threadId: required("threadId"),
+            model: required("model"),
+          },
+        };
       case "list_projects":
         return { kind: "call", call: { tool: "list_projects" } };
       case "list_waiting":
@@ -789,6 +831,26 @@ async function runTool(
     case "stop_turn": {
       const stopped = await stopAgentTurn(session, call.threadId);
       return stopped.kind === "refused" ? refused(stopped) : answered({ result: stopped.kind });
+    }
+    case "archive_thread": {
+      const archived = await archiveAgentThread(session, call.threadId);
+      return archived.kind === "refused"
+        ? refused(archived)
+        : answered({
+            threadId: call.threadId,
+            archived: true,
+            next: "The person can restore it in Octant.",
+          });
+    }
+    case "set_thread_model": {
+      const changed = await setAgentThreadModel(session, call.threadId, call.model);
+      return changed.kind === "refused"
+        ? refused(changed)
+        : answered({
+            threadId: call.threadId,
+            model: changed.model,
+            next: "The thread's next turn runs on this model; a turn already running is unchanged.",
+          });
     }
     case "list_projects": {
       const projects = await readActiveProjects(session);

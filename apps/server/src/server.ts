@@ -1,3 +1,4 @@
+import { AGENT_OAUTH_ROUTES } from "@octant/contracts/agent-access";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
 import type {
@@ -860,6 +861,8 @@ export function startOctantServer(
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      newThreadOfferIds,
+      connectorOff,
       reviewedModelManifest,
       managedWorktreeService,
       managedWorktreeSetService,
@@ -1186,6 +1189,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       hubActScopeSlot,
@@ -1811,6 +1815,8 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      newThreadOfferIds,
+      connectorOff,
       threadRuntimeScratch,
       threadReadPositionService,
       connectorHistory,
@@ -2092,6 +2098,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      newThreadOfferIds,
       threadRuntimeScratch,
       workThreadActionsSlot,
       codeThreadActionsFor,
@@ -2622,6 +2629,7 @@ export function startOctantServer(
       projectService,
       projectTerminals,
       providerDataDirectory,
+      resolveHostStrict,
       resolveThreadStrict,
       routeCodeService,
       roots,
@@ -3754,6 +3762,35 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
       threadRetention,
     } = wireRemote({
+      personalMoveActivity: (threadId) => {
+        const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const work = code ? undefined : workThreadProjection.read(decodeWorkThreadId(threadId));
+        const projectId = code?.projectId ?? work?.projectId;
+        const live = code
+          ? outlivingCodeSessions.liveTasks(codeSessionKey(code.id))
+          : work
+            ? outlivingWorkSessions.liveTasks(workSessionKey(work.id))
+            : undefined;
+        const threadTerminal = code
+          ? codeOperationRuntime?.terminalRunning?.(threadId) === true
+          : work &&
+            agentShellCommandRunning(
+              codeOperationRuntime?.terminals,
+              workAgentTerminalId(threadId),
+            );
+        return {
+          projectTerminal:
+            projectId !== undefined && projectTerminals?.hasRunning(projectId) === true,
+          blocking:
+            code && debugService.hasSession(code.id)
+              ? "debugger"
+              : live?.turnRunning || live?.tasks.length
+                ? "provider"
+                : threadTerminal
+                  ? "thread-terminal"
+                  : undefined,
+        };
+      },
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       codeThreadActionsFor,
       workThreadActionsSlot,
@@ -4064,6 +4101,9 @@ export function startOctantServer(
               { segments: ["shield"], handle: memberInstallRoutes },
               { segments: ["desktop"], handle: agentAccessAdministrationRoutes },
               { segments: ["agent-access"], handle: agentAccessLoopbackRoutes },
+              // OAuth sign-in for the agent endpoint lives outside `/api`; each
+              // path is its own segment.
+              { segments: Object.values(AGENT_OAUTH_ROUTES), handle: agentAccessLoopbackRoutes },
               { segments: ["desktop"], handle: personQuitRoutes },
               { segments: ["desktop"], handle: desktopAgentWorkRoutes },
               { segments: ["desktop"], handle: desktopHostUpdateRoutes },

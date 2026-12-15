@@ -256,8 +256,11 @@ extension install leaves its package files in Nightly.
   link.
 - **What stays behind.** Everything that belongs to Octant's host: its
   identity, private listener and certificates, paired devices and push
-  registrations, hub membership, artifact sync membership, service and owner
-  records, logs, caches and health samples. Octant's Canvas mirror receipts stay too,
+  registrations, direct computer links and wake reports, hub membership,
+  artifact sync membership, service and owner records, logs, caches and
+  health samples. A received conversation keeps its history. Move receipts,
+  unfinished transfers and incoming Git handovers stay with the computers
+  that approved them. Octant's Canvas mirror receipts stay too,
   so a purge in Nightly never removes a file Octant mirrored, and a mirror
   setting that writes to a folder outside the Project's repository is held
   back and listed, so Nightly never writes into a folder Octant writes to; the

@@ -8,6 +8,7 @@ import type {
   GithubCloneBatchItem,
   GithubCloneBindingReceipt,
   GithubCloneOperation,
+  GithubCloneProgress,
   GithubCloneRefusalReason,
   GithubConnectedProfile,
   GithubProfileRef,
@@ -98,15 +99,16 @@ type BatchPreparedEntry =
 type BatchExecutionStatus =
   | { readonly kind: "queued" }
   | { readonly kind: "running"; readonly progressMessage?: string }
-  | { readonly kind: "creating-project"; readonly receipt: GithubCloneBindingReceipt }
-  | { readonly kind: "completed"; readonly projectName?: string }
-  | { readonly kind: "project-failed"; readonly receipt: GithubCloneBindingReceipt }
+  | { readonly kind: "completed"; readonly addedProject: boolean }
+  | { readonly kind: "cloned-without-project" }
   | { readonly kind: "failed"; readonly message: string; readonly code?: string }
   | { readonly kind: "cancelled" };
 
+/** One repository of a batch the host runs, as this window last read it. */
 interface BatchExecutionEntry {
-  readonly item: GithubBatchQueueItem;
   readonly operation: GithubCloneOperation;
+  /** The Project name this window asked for; absent for a clone it found already running. */
+  readonly projectName?: string;
   readonly status: BatchExecutionStatus;
 }
 
@@ -161,7 +163,13 @@ const PROGRESS_PHASE_LABELS: Readonly<Record<string, string>> = {
   attaching: "Attaching",
 };
 
-const BATCH_CLONE_CONCURRENCY = 3;
+const ACTIVE_BATCH_STATES: ReadonlySet<GithubCloneOperation["state"]> = new Set([
+  "queued",
+  "reserved",
+  "cloning",
+  "verifying",
+  "attaching",
+]);
 
 export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboardingFlowProps) {
   const { cloneClient, createProject, onProjectCreated, onBulkActiveChange } = props;
@@ -199,11 +207,10 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
       ? { kind: "requesting" }
       : { kind: "destination", repository: props.initialRepository };
   });
-  const cancelRemainingRef = useRef(false);
-  const cancelledRequestIdsRef = useRef(new Set<string>());
   const awaitingConfirmationIdsRef = useRef(new Set<string>());
   const aliveRef = useRef(true);
   const initialRequestedRef = useRef<string | undefined>(undefined);
+  const reportedProjectIdsRef = useRef(new Set<string>());
 
   const inSingleFlow =
     phase.kind !== "pick" &&
@@ -235,7 +242,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
-      cancelRemainingRef.current = true;
+      // Only repositories still waiting for the person's confirmation are
+      // released. A confirmed batch belongs to the host now and keeps going.
       for (const requestId of awaitingConfirmationIdsRef.current) {
         void cloneClient.execute({ kind: "cancel-clone", requestId }).catch(() => undefined);
       }
@@ -346,35 +354,36 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     return () => clearInterval(interval);
   }, [cloneClient, pollIntervalMs, runningRequestId]);
 
-  // Poll bounded, redacted progress while any batch clone is actively running.
-  const batchHasRunning =
+  // The host runs the batch; this window only reads where each repository is.
+  const batchHasPending =
     phase.kind === "batch-running" &&
-    phase.entries.some((entry) => entry.status.kind === "running");
+    phase.entries.some(
+      (entry) => entry.status.kind === "queued" || entry.status.kind === "running",
+    );
   useEffect(() => {
-    if (!batchHasRunning) return;
+    if (!batchHasPending) return;
     const interval = setInterval(() => {
       void cloneClient
         .listOperations()
         .then((list) => {
+          if (!aliveRef.current) return;
           const byId = new Map(list.operations.map((entry) => [entry.operation.requestId, entry]));
           setPhase((current) => {
             if (current.kind !== "batch-running") return current;
             let changed = false;
             const nextEntries = current.entries.map((entry) => {
-              if (entry.status.kind !== "running") return entry;
+              if (entry.status.kind !== "queued" && entry.status.kind !== "running") return entry;
               const live = byId.get(entry.operation.requestId);
               if (live === undefined) return entry;
-              const message = formatProgressMessage(live.progress);
-              if (message === entry.status.progressMessage) return entry;
+              const status = batchStatusOf(live.operation, live.progress);
+              if (
+                live.operation.version === entry.operation.version &&
+                sameBatchStatus(status, entry.status)
+              ) {
+                return entry;
+              }
               changed = true;
-              return {
-                ...entry,
-                operation: live.operation,
-                status: {
-                  kind: "running" as const,
-                  ...(message === undefined ? {} : { progressMessage: message }),
-                },
-              };
+              return { ...entry, operation: live.operation, status };
             });
             return changed ? { kind: "batch-running", entries: nextEntries } : current;
           });
@@ -382,7 +391,51 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         .catch(() => undefined);
     }, pollIntervalMs);
     return () => clearInterval(interval);
-  }, [batchHasRunning, cloneClient, pollIntervalMs]);
+  }, [batchHasPending, cloneClient, pollIntervalMs]);
+
+  // A Project the host made is reported once, as the window used to report
+  // the Projects it bound itself.
+  useEffect(() => {
+    if (phase.kind !== "batch-running") return;
+    for (const entry of phase.entries) {
+      const projectId = entry.operation.projectId;
+      if (projectId === undefined || reportedProjectIdsRef.current.has(String(projectId))) continue;
+      reportedProjectIdsRef.current.add(String(projectId));
+      onProjectCreated?.(String(projectId), entry.projectName ?? entry.operation.repository.name, {
+        bulk: true,
+      });
+    }
+  }, [onProjectCreated, phase]);
+
+  // Reopening Clone repositories while the host still works through an
+  // earlier batch shows that batch instead of an empty picker.
+  const reattachedRef = useRef(false);
+  useEffect(() => {
+    if (reattachedRef.current) return;
+    reattachedRef.current = true;
+    if (props.initialMode !== "bulk" || props.initialRepository !== undefined) return;
+    void cloneClient
+      .listOperations()
+      .then((list) => {
+        if (!aliveRef.current) return;
+        const active = list.operations.filter((entry) =>
+          ACTIVE_BATCH_STATES.has(entry.operation.state),
+        );
+        if (active.length === 0) return;
+        setPhase((current) =>
+          current.kind !== "pick"
+            ? current
+            : {
+                kind: "batch-running",
+                entries: active.map((entry) => ({
+                  operation: entry.operation,
+                  status: batchStatusOf(entry.operation, entry.progress),
+                })),
+              },
+        );
+      })
+      .catch(() => undefined);
+  }, [cloneClient, props.initialMode, props.initialRepository]);
 
   // ── Queue mutation helpers ─────────────────────────────────────────────
 
@@ -766,200 +819,132 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     });
   };
 
-  const bindBatchProject = async (
-    requestId: string,
-    projectName: string,
-    receipt: GithubCloneBindingReceipt,
-  ) => {
-    updateBatchEntry(requestId, (entry) => ({
-      ...entry,
-      status: { kind: "creating-project", receipt },
-    }));
-    try {
-      const projectId = await createProject(projectName, receipt.receiptId);
-      if (!aliveRef.current) return;
-      if (projectId === undefined) {
-        updateBatchEntry(requestId, (entry) => ({
-          ...entry,
-          status: { kind: "project-failed", receipt },
-        }));
-        return;
-      }
-      updateBatchEntry(requestId, (entry) => ({
-        ...entry,
-        status: { kind: "completed", projectName },
-      }));
-      onProjectCreated?.(projectId, projectName, { bulk: true });
-    } catch {
-      if (!aliveRef.current) return;
-      updateBatchEntry(requestId, (entry) => ({
-        ...entry,
-        status: { kind: "project-failed", receipt },
-      }));
+  /**
+   * A confirm that comes back refused, unreadable, or not at all may still
+   * have queued part of the batch: the host starts what it queued before a
+   * journal write failed, and a lost answer hides a batch it took whole. So
+   * the window asks the host where each repository stands before calling any
+   * of them failed. It follows the ones the host took, and releases the ones
+   * still waiting for confirmation so they stop holding their repositories.
+   */
+  const settleUnansweredBatch = async (requestIds: ReadonlyArray<string>, message: string) => {
+    const onHost = await cloneClient.listOperations().then(
+      (list) => new Map(list.operations.map((entry) => [entry.operation.requestId, entry])),
+      () => undefined,
+    );
+    if (!aliveRef.current) return;
+    for (const requestId of requestIds) {
+      if (onHost?.get(requestId)?.operation.state !== "awaiting-confirmation") continue;
+      void cloneClient.execute({ kind: "cancel-clone", requestId }).catch(() => undefined);
     }
+    setPhase((current) =>
+      current.kind !== "batch-running"
+        ? current
+        : {
+            kind: "batch-running",
+            entries: current.entries.map((entry) => {
+              if (entry.status.kind !== "queued") return entry;
+              const taken = onHost?.get(entry.operation.requestId);
+              return taken === undefined || taken.operation.state === "awaiting-confirmation"
+                ? { ...entry, status: { kind: "failed", message } }
+                : {
+                    ...entry,
+                    operation: taken.operation,
+                    status: batchStatusOf(taken.operation, taken.progress),
+                  };
+            }),
+          },
+    );
   };
 
+  /**
+   * Hands the whole confirmed batch to the host in one command. The host
+   * queues it, clones a few at a time, and makes each checkout a Code
+   * Project itself; this window only follows along.
+   */
   const confirmBatch = async (prepared: ReadonlyArray<BatchPreparedEntry>) => {
     const readyEntries = prepared.filter(
       (entry): entry is Extract<BatchPreparedEntry, { kind: "ready" }> => entry.kind === "ready",
     );
     if (readyEntries.length === 0) return;
-    cancelRemainingRef.current = false;
-    cancelledRequestIdsRef.current.clear();
-
-    const initialEntries: ReadonlyArray<BatchExecutionEntry> = readyEntries.map((entry) => ({
-      item: entry.item,
-      operation: entry.operation,
-      status: { kind: "queued" },
+    const items = readyEntries.map((entry) => ({
+      requestId: entry.operation.requestId,
+      nodeId: entry.operation.repository.nodeId,
+      destinationDigest: entry.operation.destination.digest,
+      mode: entry.operation.mode,
+      projectName: entry.item.folderName.trim() || entry.operation.repository.name,
     }));
-    setPhase({ kind: "batch-running", entries: initialEntries });
-
-    let nextIndex = 0;
-    const workerCount = Math.min(BATCH_CLONE_CONCURRENCY, readyEntries.length);
-
-    const runOne = async (entry: Extract<BatchPreparedEntry, { kind: "ready" }>) => {
-      const requestId = entry.operation.requestId;
-      if (
-        !aliveRef.current ||
-        cancelRemainingRef.current ||
-        cancelledRequestIdsRef.current.has(requestId)
-      ) {
-        void cloneClient.execute({ kind: "cancel-clone", requestId }).catch(() => undefined);
-        if (aliveRef.current) {
-          updateBatchEntry(requestId, (current) => ({
-            ...current,
-            status: { kind: "cancelled" },
-          }));
-        }
+    setPhase({
+      kind: "batch-running",
+      entries: readyEntries.map((entry, index) => ({
+        operation: entry.operation,
+        projectName: items[index]?.projectName ?? entry.operation.repository.name,
+        status: { kind: "queued" },
+      })),
+    });
+    const requestIds = items.map((item) => item.requestId);
+    try {
+      const response = await cloneClient.execute({
+        kind: "confirm-clone-batch",
+        confirmation: "confirm-github-managed-clone-batch",
+        items,
+        ...(addAsCodeProjects ? {} : { addAsCodeProjects: false }),
+      });
+      if (!aliveRef.current) return;
+      if (response.kind === "refused") {
+        await settleUnansweredBatch(
+          requestIds,
+          response.remediation ?? REFUSAL_FALLBACKS[response.reason],
+        );
         return;
       }
-      updateBatchEntry(requestId, (current) => ({
-        ...current,
-        status: { kind: "running" },
-      }));
-      try {
-        const response = await cloneClient.execute(
-          entry.operation.mode === "clone"
+      if (response.kind !== "batch") {
+        await settleUnansweredBatch(requestIds, "Unexpected response from this computer.");
+        return;
+      }
+      for (const result of response.results) {
+        const outcome = result.outcome;
+        updateBatchEntry(result.requestId, (entry) =>
+          outcome.kind === "operation"
             ? {
-                kind: "confirm-clone",
-                requestId,
-                nodeId: entry.operation.repository.nodeId,
-                confirmation: "confirm-github-managed-clone",
-                destinationDigest: entry.operation.destination.digest,
-                ...(addAsCodeProjects ? {} : { issueBinding: false }),
+                ...entry,
+                operation: outcome.operation,
+                status: batchStatusOf(outcome.operation, undefined),
               }
             : {
-                kind: "attach-existing",
-                requestId,
-                nodeId: entry.operation.repository.nodeId,
-                confirmation: "confirm-github-attach-existing",
-                destinationDigest: entry.operation.destination.digest,
-                ...(addAsCodeProjects ? {} : { issueBinding: false }),
+                ...entry,
+                status: {
+                  kind: "failed",
+                  message: outcome.remediation ?? REFUSAL_FALLBACKS[outcome.reason],
+                },
               },
         );
-        if (!aliveRef.current) return;
-        if (response.kind === "refused") {
-          if (response.reason === "conflict" && cancelledRequestIdsRef.current.has(requestId)) {
-            updateBatchEntry(requestId, (current) => ({
-              ...current,
-              status: { kind: "cancelled" },
-            }));
-            return;
-          }
-          updateBatchEntry(requestId, (current) => ({
-            ...current,
-            status: {
-              kind: "failed",
-              message: response.remediation ?? REFUSAL_FALLBACKS[response.reason],
-            },
-          }));
-          return;
-        }
-        if (response.kind !== "operation") {
-          updateBatchEntry(requestId, (current) => ({
-            ...current,
-            status: { kind: "failed", message: "Unexpected response from this computer." },
-          }));
-          return;
-        }
-        const terminal = response.operation;
-        if (terminal.state === "cancelled") {
-          updateBatchEntry(requestId, (current) => ({
-            ...current,
-            operation: terminal,
-            status: { kind: "cancelled" },
-          }));
-          return;
-        }
-        if (terminal.state !== "completed") {
-          updateBatchEntry(requestId, (current) => ({
-            ...current,
-            operation: terminal,
-            status: {
-              kind: "failed",
-              message: terminal.failure?.remediation ?? "The managed clone did not complete.",
-              ...(terminal.failure?.code === undefined ? {} : { code: terminal.failure.code }),
-            },
-          }));
-          return;
-        }
-        if (!addAsCodeProjects) {
-          updateBatchEntry(requestId, (current) => ({
-            ...current,
-            operation: terminal,
-            status: { kind: "completed" },
-          }));
-          return;
-        }
-        if (response.binding === undefined) {
-          updateBatchEntry(requestId, (current) => ({
-            ...current,
-            operation: terminal,
-            status: {
-              kind: "failed",
-              message: "This computer did not issue a Project binding receipt.",
-            },
-          }));
-          return;
-        }
-        const projectName = entry.item.folderName.trim() || terminal.repository.name;
-        await bindBatchProject(requestId, projectName, response.binding);
-      } catch (error) {
-        if (!aliveRef.current) return;
-        updateBatchEntry(requestId, (current) => ({
-          ...current,
-          status: {
-            kind: "failed",
-            message: error instanceof Error ? error.message : "The clone failed.",
-          },
-        }));
       }
-    };
-
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (true) {
-          if (!aliveRef.current) return;
-          const index = nextIndex;
-          nextIndex += 1;
-          const nextEntry = readyEntries[index];
-          if (nextEntry === undefined) return;
-          await runOne(nextEntry);
-        }
-      }),
-    );
+    } catch (error) {
+      if (!aliveRef.current) return;
+      await settleUnansweredBatch(
+        requestIds,
+        error instanceof Error ? error.message : "The clone failed.",
+      );
+    }
   };
 
   const cancelBatchItem = (requestId: string) => {
-    cancelledRequestIdsRef.current.add(requestId);
-    void cloneClient.execute({ kind: "cancel-clone", requestId }).catch(() => undefined);
-    updateBatchEntry(requestId, (entry) =>
-      entry.status.kind === "queued" ? { ...entry, status: { kind: "cancelled" } } : entry,
-    );
+    void cloneClient
+      .execute({ kind: "cancel-clone", requestId })
+      .then((response) => {
+        if (!aliveRef.current || response.kind !== "operation") return;
+        const operation = response.operation;
+        updateBatchEntry(requestId, (entry) => ({
+          ...entry,
+          operation,
+          status: batchStatusOf(operation, response.progress),
+        }));
+      })
+      .catch(() => undefined);
   };
 
   const cancelRemainingBatch = (entries: ReadonlyArray<BatchExecutionEntry>) => {
-    cancelRemainingRef.current = true;
     for (const entry of entries) {
       if (entry.status.kind === "queued" || entry.status.kind === "running") {
         cancelBatchItem(entry.operation.requestId);
@@ -1492,17 +1477,19 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
 
   if (phase.kind === "batch-running") {
     const activeCount = phase.entries.filter(
-      (entry) =>
-        entry.status.kind === "queued" ||
-        entry.status.kind === "running" ||
-        entry.status.kind === "creating-project",
+      (entry) => entry.status.kind === "queued" || entry.status.kind === "running",
     ).length;
     const completedCount = phase.entries.filter(
-      (entry) => entry.status.kind === "completed",
+      (entry) =>
+        entry.status.kind === "completed" || entry.status.kind === "cloned-without-project",
     ).length;
-    const failedCount = phase.entries.filter(
-      (entry) => entry.status.kind === "failed" || entry.status.kind === "project-failed",
+    const projectCount = phase.entries.filter(
+      (entry) => entry.status.kind === "completed" && entry.status.addedProject,
     ).length;
+    const withoutProjectCount = phase.entries.filter(
+      (entry) => entry.status.kind === "cloned-without-project",
+    ).length;
+    const failedCount = phase.entries.filter((entry) => entry.status.kind === "failed").length;
     const cancelledCount = phase.entries.filter(
       (entry) => entry.status.kind === "cancelled",
     ).length;
@@ -1518,14 +1505,22 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         {settled ? (
           <p role="status">
             {completedCount > 0
-              ? addAsCodeProjects
-                ? `${String(completedCount)} ${completedCount === 1 ? "repository" : "repositories"} cloned and added as Code ${completedCount === 1 ? "Project" : "Projects"}.`
+              ? projectCount > 0
+                ? `${String(completedCount)} ${completedCount === 1 ? "repository" : "repositories"} cloned, ${String(projectCount)} added as Code ${projectCount === 1 ? "Project" : "Projects"}.`
                 : `${String(completedCount)} ${completedCount === 1 ? "repository" : "repositories"} cloned to disk.`
               : "No repositories were completed."}
+            {withoutProjectCount > 0 && projectCount > 0
+              ? ` ${String(withoutProjectCount)} could not be added as a Project; add the folder from Create Project.`
+              : ""}
             {failedCount > 0 ? ` ${String(failedCount)} failed.` : ""}
             {cancelledCount > 0 ? ` ${String(cancelledCount)} cancelled.` : ""}
           </p>
-        ) : null}
+        ) : (
+          <p className="github-onboarding__hint">
+            {props.hostName} keeps cloning if you close this. Open Clone repositories again to
+            follow it.
+          </p>
+        )}
         <ul aria-label="Clone progress" className="github-bulk__plan">
           {phase.entries.map((entry) => {
             const { status } = entry;
@@ -1536,9 +1531,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   <span className="github-bulk__item-repo">
                     {entry.operation.repository.owner}/{entry.operation.repository.name}
                   </span>
-                  <span className="github-bulk__status-text">
-                    {describeBatchStatus(status, addAsCodeProjects)}
-                  </span>
+                  <span className="github-bulk__status-text">{describeBatchStatus(status)}</span>
                 </div>
                 <p className="github-bulk__plan-path">
                   {entry.operation.destination.destinationPath}
@@ -1552,24 +1545,6 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                       variant="ghost"
                     >
                       Cancel
-                    </OctantButton>
-                  </div>
-                ) : null}
-                {status.kind === "project-failed" ? (
-                  <div className="github-onboarding__actions">
-                    <OctantButton
-                      onClick={() =>
-                        void bindBatchProject(
-                          requestId,
-                          entry.item.folderName.trim() || entry.operation.repository.name,
-                          status.receipt,
-                        )
-                      }
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Retry Project creation
                     </OctantButton>
                   </div>
                 ) : null}
@@ -2023,21 +1998,61 @@ function formatProgressMessage(
   return `${label}…${progress.message === undefined ? "" : ` ${progress.message}`}`;
 }
 
-function describeBatchStatus(status: BatchExecutionStatus, addAsCodeProjects: boolean): string {
+function describeBatchStatus(status: BatchExecutionStatus): string {
   switch (status.kind) {
     case "queued":
       return "Queued";
     case "running":
       return status.progressMessage ?? "Cloning…";
-    case "creating-project":
-      return "Adding Code Project…";
     case "completed":
-      return addAsCodeProjects ? "Added as Code Project" : "Cloned to disk";
-    case "project-failed":
-      return "Cloned · Project failed";
+      return status.addedProject ? "Added as Code Project" : "Cloned to disk";
+    case "cloned-without-project":
+      return "Cloned · not added as a Project";
     case "failed":
       return status.message;
     case "cancelled":
       return "Cancelled";
   }
+}
+
+/** Where one repository of a host-run batch stands, from the host's own record. */
+function batchStatusOf(
+  operation: GithubCloneOperation,
+  progress: GithubCloneProgress | undefined,
+): BatchExecutionStatus {
+  switch (operation.state) {
+    case "awaiting-confirmation":
+    case "queued":
+      return { kind: "queued" };
+    case "reserved":
+    case "cloning":
+    case "verifying":
+    case "attaching": {
+      const message = formatProgressMessage(progress);
+      return { kind: "running", ...(message === undefined ? {} : { progressMessage: message }) };
+    }
+    case "completed":
+      if (operation.projectId !== undefined) return { kind: "completed", addedProject: true };
+      return operation.bindingIssued === true
+        ? { kind: "cloned-without-project" }
+        : { kind: "completed", addedProject: false };
+    case "cancelled":
+      return { kind: "cancelled" };
+    case "failed":
+      return {
+        kind: "failed",
+        message: operation.failure?.remediation ?? "The managed clone did not complete.",
+        ...(operation.failure?.code === undefined ? {} : { code: operation.failure.code }),
+      };
+    case "recovery-required":
+      return {
+        kind: "failed",
+        message: "This clone needs attention on that computer before it can be used.",
+        code: "recovery-required",
+      };
+  }
+}
+
+function sameBatchStatus(left: BatchExecutionStatus, right: BatchExecutionStatus): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }

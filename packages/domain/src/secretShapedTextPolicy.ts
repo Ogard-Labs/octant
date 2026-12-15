@@ -10,9 +10,11 @@ const BEFORE_LATER_LABEL = String.raw`(?![^\S\r\n]*[\r\n]\s*${CREDENTIAL_LABEL})
 
 /**
  * Text shaped like a credential: a bearer header, a key or token assignment,
- * a provider's own key prefix, or a webhook signing secret (Stripe's and
+ * a provider's own key prefix, a webhook signing secret (Stripe's and
  * Standard Webhooks' `whsec_`, and the latter's private `whsk_`), whose
- * base64 may end in `=`. It is replaced before provider-composed text
+ * base64 may end in `=`, or Octant's own direct agent key (`oak_`) or app
+ * sign-in token (`oat_`), whose base64url may end in `-`. It is replaced
+ * before provider-composed text
  * crosses into anything Octant shows, keeps, or sends on, as the
  * provider-neutral floor under each runtime's own redaction. A scheme word
  * between a key and its value goes with the value: matching the word alone
@@ -30,6 +32,9 @@ export const SECRET_SHAPED = new RegExp(
     `authorization\\s*:${BEFORE_LATER_LABEL}\\s*(?:(?:bearer|basic)${BEFORE_ANOTHER_LABEL}\\s+)?[^\\r\\n]+`,
     String.raw`\b(?:sk-[A-Za-z0-9_-]{16,}|gh[opusr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|lin_api_[A-Za-z0-9_]+|xox[abp]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b`,
     String.raw`\bwh(?:sec|sk)_[A-Za-z0-9+/=_-]{16,}`,
+    // Octant's app sign-in token; base64url may end in `-`, so no closing `\b`.
+    String.raw`\boat_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}`,
+    String.raw`\boak_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}`,
   ].join("|"),
   "gi",
 );

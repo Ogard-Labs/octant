@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm } from "node:fs/promises";
+import { chmod, link, mkdir, mkdtemp, readFile, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -16,11 +16,21 @@ import { afterEach, describe, expect, it } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { deriveManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
-import { assessWorktreeLocation, createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
+import {
+  assessWorktreeLocation,
+  createManagedWorktreeNodePorts,
+  cleanMoveCheckout,
+} from "./managedWorktreeNodePorts";
 import { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
 import { ManagedWorktreeReclaimService } from "./managedWorktreeReclaim";
 import { createCleanedUpWorktrees } from "./cleanedUpWorktrees";
 import { ManagedWorktreeService } from "./managedWorktreeService";
+import {
+  moveFileModes,
+  restoredInventory,
+  readMoveCommits,
+  restoreMoveCommits,
+} from "./moveWorkingChanges";
 
 const execFileAsync = promisify(execFile);
 const decodeCheckoutId = Schema.decodeUnknownSync(CodeCheckoutId);
@@ -1391,3 +1401,305 @@ async function createRepository() {
   );
   return { root, repository, data };
 }
+
+it("matches clean clones by origin and commit and refuses a new untracked file", async () => {
+  const repository = await realpath((await createRepository()).repository);
+  const origin = "https://example.test/owner/project.git";
+  await execFileAsync("git", ["-C", repository, "remote", "add", "origin", origin]);
+  const source = await cleanMoveCheckout(repository);
+  expect(source).toMatchObject({ checkout: { branch: "development" } });
+  if ("reason" in source) throw new Error("Expected a clean branch.");
+  expect(JSON.stringify(source)).not.toContain(origin);
+  const target = join(dirname(repository), "clone");
+  await execFileAsync("git", ["clone", "--local", repository, target]);
+  await execFileAsync("git", ["-C", target, "remote", "set-url", "origin", origin]);
+  expect(await cleanMoveCheckout(target)).toMatchObject({ checkout: source.checkout });
+  const worktree = join(dirname(repository), "managed");
+  await execFileAsync("git", [
+    "-C",
+    repository,
+    "worktree",
+    "add",
+    "-b",
+    "feature/branch",
+    worktree,
+    "HEAD",
+  ]);
+  expect(await cleanMoveCheckout(worktree)).toMatchObject({
+    checkout: { ...source.checkout, branch: "feature/branch" },
+  });
+  await execFileAsync("git", [
+    "-C",
+    target,
+    "remote",
+    "set-url",
+    "origin",
+    "https://example.test/owner/other.git",
+  ]);
+  expect(await cleanMoveCheckout(target)).toMatchObject({
+    checkout: { repository: expect.not.stringMatching(source.checkout.repository) },
+  });
+  await writeFile(join(repository, "unsaved.txt"), "my changes");
+  expect(await cleanMoveCheckout(repository)).toEqual({ reason: "dirty" });
+});
+
+it("verifies missing commits before installation and keeps the original checkout and refs untouched", async () => {
+  const source = await realpath((await createRepository()).repository);
+  const target = join(dirname(source), "second");
+  const git = async (root: string, ...args: string[]) =>
+    (
+      await execFileAsync("git", [
+        "-C",
+        root,
+        "-c",
+        "user.name=Octant Test",
+        "-c",
+        "user.email=test@octant.local",
+        "-c",
+        "commit.gpgSign=false",
+        ...args,
+      ])
+    ).stdout.trim();
+  const base = await git(source, "rev-parse", "HEAD");
+  await git(source, "clone", "--no-local", source, target);
+  const refs = await git(target, "show-ref");
+  await writeFile(join(source, "draft notes.md"), "First.\n");
+  await writeFile(join(source, "discard.md"), "Temporary.\n");
+  await git(source, "add", "--", "draft notes.md", "discard.md");
+  await git(source, "commit", "-m", "First draft");
+  const first = await git(source, "rev-parse", "HEAD");
+  await writeFile(join(source, "draft notes.md"), "Second.\n");
+  await rm(join(source, "discard.md"));
+  await git(source, "commit", "-am", "Revise notes");
+  const head = await git(source, "rev-parse", "HEAD");
+  const commits = await readMoveCommits(source, base, head);
+  if (!commits?.[0] || !commits[1]) throw new Error("Missing commit history.");
+  expect(commits).toHaveLength(2);
+  expect(commits[1].files).toEqual([
+    { path: "discard.md", staged: null },
+    { path: "draft notes.md", staged: "Second.\n" },
+  ]);
+  const files = [{ path: "draft notes.md", unstaged: "Third.\n" }];
+  expect(await restoreMoveCommits(target, base, head, commits, files, false)).toBe(true);
+  expect(
+    await restoreMoveCommits(
+      target,
+      base,
+      head,
+      commits,
+      [{ path: "missing.md", unstaged: "No." }],
+      true,
+    ),
+  ).toBe(false);
+  expect(
+    await restoreMoveCommits(
+      target,
+      base,
+      head,
+      [...commits.slice(0, 1), { ...commits[1], raw: commits[1].raw + "!" }],
+      files,
+      true,
+    ),
+  ).toBe(false);
+  expect(
+    await restoreMoveCommits(
+      target,
+      base,
+      head,
+      [commits[0], { ...commits[1], files: [] }],
+      files,
+      true,
+    ),
+  ).toBe(false);
+  expect(await restoreMoveCommits(target, base, head, [commits[1]], files, true)).toBe(false);
+  for (const id of [first, head]) await expect(git(target, "cat-file", "-e", id)).rejects.toThrow();
+  expect(await restoreMoveCommits(target, base, head, commits, files, true)).toBe(true);
+  expect(await restoreMoveCommits(target, base, head, commits, files, true)).toBe(true);
+  expect(await git(target, "rev-parse", head + "^")).toBe(first);
+  expect(await git(target, "show", head + ":draft notes.md")).toBe("Second.");
+  expect(await git(target, "rev-parse", "HEAD")).toBe(base);
+  expect(await git(target, "status", "--porcelain")).toBe("");
+  expect(await git(target, "show-ref")).toBe(refs);
+  expect(await readMoveCommits(target, base, head)).toEqual(commits);
+});
+
+it("refuses unsupported history even if a later commit removes the file", async () => {
+  const root = await realpath((await createRepository()).repository);
+  const git = async (...args: string[]) =>
+    (
+      await execFileAsync("git", [
+        "-C",
+        root,
+        "-c",
+        "user.name=Octant Test",
+        "-c",
+        "user.email=test@octant.local",
+        "-c",
+        "commit.gpgSign=false",
+        ...args,
+      ])
+    ).stdout.trim();
+  let base = await git("rev-parse", "HEAD");
+  for (const [path, value] of [
+    ["private.bin", "a\0b"],
+    [".gitattributes", "*.txt text"],
+    [".env", "local only"],
+    ["script.sh", "echo test"],
+  ] as const) {
+    await writeFile(join(root, path), value);
+    await git("add", "-f", "--", path);
+    if (path === "script.sh") await git("update-index", "--chmod=+x", "--", path);
+    await git("commit", "-m", "Add a file");
+    await git("rm", "-f", "--", path);
+    await git("commit", "-m", "Remove it again");
+    const head = await git("rev-parse", "HEAD");
+    expect(await readMoveCommits(root, base, head), path).toBeUndefined();
+    base = head;
+  }
+  await git("switch", "-c", "side");
+  await git("commit", "--allow-empty", "-m", "Side");
+  await git("switch", "development");
+  await git("merge", "--no-ff", "-m", "Merge a side branch", "side");
+  expect(await readMoveCommits(root, base, await git("rev-parse", "HEAD"))).toBeUndefined();
+});
+
+it("keeps new files out of the index and refuses links, conflicting paths and injected staging", async () => {
+  const root = await realpath((await createRepository()).repository);
+  const git = (...args: string[]) => execFileAsync("git", ["-C", root, ...args]);
+  await git("remote", "add", "origin", "https://example.test/owner/project.git");
+  await writeFile(join(root, "staged.md"), "Index version.");
+  await git("add", "staged.md");
+  await writeFile(join(root, "staged.md"), "Work in progress.");
+  await writeFile(join(root, "new.txt"), "New text.");
+  await writeFile(join(root, "original.txt"), "Stays here.");
+  await link(join(root, "original.txt"), join(root, "linked.txt"));
+  const selection = (paths: readonly string[]) => cleanMoveCheckout(root, undefined, { paths });
+  const selected = await selection(["new.txt"]);
+  expect(selected).toMatchObject({
+    newFiles: {
+      review: { untracked: ["new.txt"], selectedUntracked: ["new.txt"], excludedUntracked: 2 },
+    },
+    files: [
+      { path: "staged.md", staged: "Index version.", unstaged: "Work in progress." },
+      { path: "new.txt", unstaged: "New text.", untracked: true },
+    ],
+  });
+  expect((await git("diff", "--cached", "--name-only")).stdout.trim()).toBe("staged.md");
+  expect(await selection(["linked.txt"])).toEqual({ reason: "dirty" });
+  expect(await selection(["new.txt", "new.txt"])).toEqual({ reason: "dirty" });
+  const untracked = { path: "new.txt", unstaged: "New text.", untracked: true } as const;
+  for (const file of [
+    { ...untracked, staged: "Surprise." },
+    { ...untracked, path: "../outside" },
+    { ...untracked, path: "NEW.TXT" },
+    { ...untracked, path: "new.txt/child" },
+  ]) {
+    expect(
+      await moveFileModes(root, "HEAD", "staged" in file ? [file] : [untracked, file]),
+    ).toBeUndefined();
+  }
+  expect(
+    await moveFileModes(root, "HEAD", [
+      { ...untracked, path: "Notes/first.md" },
+      { ...untracked, path: "notes/second.md" },
+    ]),
+  ).toBeUndefined();
+});
+
+it("checks a restored selection before reading new files and refuses an incomplete Git listing", async () => {
+  const root = await realpath((await createRepository()).repository);
+  await execFileAsync("git", [
+    "-C",
+    root,
+    "remote",
+    "add",
+    "origin",
+    "https://example.test/owner/project.git",
+  ]);
+  const hidden = join(root, "notes");
+  await mkdir(hidden);
+  await writeFile(join(hidden, "draft.md"), "Selected.");
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    await chmod(hidden, 0);
+    try {
+      expect(await cleanMoveCheckout(root, undefined, { paths: [] })).toEqual({
+        reason: "checkout",
+      });
+    } finally {
+      await chmod(hidden, 0o700);
+    }
+  }
+  const files = [{ path: "notes/draft.md", unstaged: "Selected.", untracked: true }] as const;
+  const restored = restoredInventory(files);
+  if (!restored) throw new Error("Expected a file inventory.");
+  const inspect = () => cleanMoveCheckout(root, undefined, { restored });
+  expect(await inspect()).toMatchObject({ files });
+  await writeFile(join(root, "unexpected.md"), "Unrelated.");
+  expect(await inspect()).toEqual({ reason: "dirty" });
+});
+
+it("explains unsupported checkout states before attempting to move any working files", async () => {
+  const root = await realpath((await createRepository()).repository);
+  const git = async (...args: string[]) =>
+    execFileAsync(
+      "git",
+      [
+        "-C",
+        root,
+        "-c",
+        "user.name=Octant Test",
+        "-c",
+        "user.email=test@octant.local",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      {
+        env: {
+          ...process.env,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_TERMINAL_PROMPT: "0",
+        },
+      },
+    );
+  await git("remote", "add", "origin", "https://example.test/personal/project.git");
+  const branch = await cleanMoveCheckout(root);
+  if ("reason" in branch) throw new Error("Expected a clean branch");
+  await git("switch", "-c", "feature", "--track", "development");
+  await writeFile(join(root, "notes.txt"), "Ordinary text.");
+  await git("add", "notes.txt");
+  await git("commit", "-m", "Feature");
+  expect(await cleanMoveCheckout(root)).toMatchObject({ ahead: true, behind: false, bytes: 4096 });
+  await git("switch", "development");
+  await git("commit", "--allow-empty", "-m", "Elsewhere");
+  await git("switch", "feature");
+  expect(await cleanMoveCheckout(root)).toMatchObject({ ahead: true, behind: true });
+  expect(await cleanMoveCheckout(root, { ...branch.checkout, plan: false })).toEqual({
+    reason: "revision",
+  });
+  const nested = join(root, "another");
+  await git("init", "-b", "child", nested);
+  await git("-C", nested, "commit", "--allow-empty", "-m", "Nested");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "nested" });
+  await rm(nested, { recursive: true });
+  const head = (await git("rev-parse", "HEAD")).stdout.trim();
+  await git("update-index", "--add", "--cacheinfo", "160000," + head + ",sub");
+  await git("commit", "-m", "Gitlink");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "submodule" });
+  await git("rm", "--cached", "sub");
+  await writeFile(
+    join(root, "pointer.bin"),
+    "version https://git-lfs.github.com/spec/v1\noid sha256:" + "a".repeat(64) + "\nsize 10\n",
+  );
+  await git("add", "pointer.bin");
+  await git("commit", "-m", "Pointer");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "lfs" });
+  await git("rm", "pointer.bin");
+  await writeFile(join(root, ".gitattributes"), "*.mov filter=lfs diff=lfs merge=lfs -text\n");
+  await git("add", ".gitattributes");
+  await git("commit", "-m", "LFS");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "lfs" });
+  await git("switch", "--detach", head);
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "detached" });
+});

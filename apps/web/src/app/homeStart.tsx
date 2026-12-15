@@ -143,6 +143,7 @@ export interface HomeStartInput {
   readonly hostResourceClient: LaunchedShellClients["hostResourceClient"];
   /** A desktop window reads this computer; a browser window names its host. */
   readonly isDesktop: boolean;
+  readonly windowCapability?: string;
   readonly loadHomePullRequests: ReturnType<typeof sharePullRequestRead>;
   readonly needsYouCoordinatorTitles: ReadonlyMap<string, string>;
   readonly needsYouThreadProviders: ReadonlyMap<string, ThreadProviderIdentity>;
@@ -227,7 +228,19 @@ export type HomeSources = Omit<
  */
 export function useHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefined {
   const retained = useRetainedRecord(input);
-  return useMemo(() => buildHomeBoardSources(retained), [retained]);
+  const { isDesktop, serverUrl, windowCapability, workspace } = retained;
+  const handovers = useMemo(() => {
+    if (!isDesktop || !windowCapability || !workspace) return undefined;
+    return async (signal: AbortSignal) => {
+      const { readReceivedMoves } =
+        await import("@octant/client-runtime/thread-move-request-client");
+      return readReceivedMoves(
+        { fetch: globalThis.fetch, baseUrl: serverUrl, windowCapability },
+        signal,
+      );
+    };
+  }, [isDesktop, serverUrl, windowCapability, workspace]);
+  return useMemo(() => buildHomeBoardSources(retained, handovers), [retained, handovers]);
 }
 
 /** Whether the pull-request snapshot can be read here; not known yet is loading. */
@@ -304,7 +317,10 @@ function repositoryAvailability(input: {
  * it has always had (Working now speaks for Code in Code, for Chat and Work
  * elsewhere), so what a tile's data means does not change.
  */
-function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefined {
+function buildHomeBoardSources(
+  input: HomeStartInput,
+  handovers: HomeBoardSources["handovers"],
+): HomeBoardSources | undefined {
   const {
     actions,
     activeMode,
@@ -488,6 +504,28 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
   const readHomeActivity = codeClient.readHomeActivity;
   return {
     mode: activeMode,
+    handovers,
+    ...(handovers && input.windowCapability
+      ? {
+          gitHandovers: {
+            open: (threadId: string) => openThread("code", threadId),
+            send: async (command, signal) => {
+              if (!input.windowCapability) return;
+              const { requestPersonalMove } =
+                await import("@octant/client-runtime/thread-move-request-client");
+              return requestPersonalMove(
+                {
+                  fetch: globalThis.fetch,
+                  baseUrl: serverUrl,
+                  windowCapability: input.windowCapability,
+                },
+                command,
+                signal,
+              );
+            },
+          },
+        }
+      : {}),
     ...(input.activeProjectId === undefined ? {} : { activeProjectId: input.activeProjectId }),
     now,
     needsYou:

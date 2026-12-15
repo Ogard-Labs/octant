@@ -84,7 +84,6 @@ export interface ShellSettingsSurfaceProps {
   readonly isNarrow: boolean;
   readonly nativeBoundsAvailable: boolean;
   readonly reservesTitlebarInset?: boolean;
-  readonly presentation?: "page" | "sheet";
   readonly onBack: () => void;
   readonly onDeepLinkApplied: () => void;
   readonly onResetLayout: () => void;
@@ -123,6 +122,8 @@ export interface ShellSettingsSurfaceProps {
   readonly providerToolingClient?: ProviderToolingClient;
   readonly serverProjectsClient?: ServerProjectsClient;
   readonly agentGrantClient?: AgentGrantClient;
+  /** The local server's address, which Agent access offers an app to sign in at. */
+  readonly serverUrl?: string;
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectActionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
@@ -168,11 +169,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
       {...(props.theme === undefined ? {} : { theme: props.theme })}
     >
       <SettingsSurfaceErrorBoundary onReload={() => globalThis.location.reload()}>
-        <Suspense
-          fallback={
-            <SettingsLoading narrow={props.isNarrow} sheet={props.presentation === "sheet"} />
-          }
-        >
+        <Suspense fallback={<SettingsLoading narrow={props.isNarrow} />}>
           <LazySettingsView
             chatController={props.chatController}
             {...(props.workSettings === undefined ? {} : { workSettings: props.workSettings })}
@@ -202,7 +199,6 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             {...(props.reservesTitlebarInset === undefined
               ? {}
               : { reservesTitlebarInset: props.reservesTitlebarInset })}
-            {...(props.presentation === undefined ? {} : { presentation: props.presentation })}
             onBack={props.onBack}
             onDeepLinkApplied={props.onDeepLinkApplied}
             onResetLayout={props.onResetLayout}
@@ -274,6 +270,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             {...(props.agentGrantClient === undefined
               ? {}
               : { agentGrantClient: props.agentGrantClient })}
+            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
             {...(props.serverProjectsClient === undefined
               ? {}
               : { serverProjectsClient: props.serverProjectsClient })}

@@ -406,21 +406,15 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("stands the Settings sheet's close control in its top right corner, as far from the right edge as from the top", () => {
-    const band = rule(settings, ".settings-view--sheet .settings-view__workspace-titlebar");
-    // The rail head's inset from the top, so the control is on the line of
-    // the rail's "Settings" title...
-    expect(rule(settings, ".settings-view--sheet .settings-view__sidebar-content")).toContain(
-      "padding-top: var(--oct-space-3);",
+  it("fills the window and keeps the Settings rail the same width while loading", () => {
+    expect(rule(dock, ".octant-page__viewport")).toContain("inset: 0;");
+    expect(rule(dock, ".octant-page")).toContain("padding: 0;");
+    expect(rule(dock, ".settings-loading")).toContain(
+      "grid-template-columns: 232px minmax(0, 1fr);",
     );
-    expect(band).toContain("padding-top: var(--oct-space-3);");
-    // ...and the same 14px from the right edge that its box then stands from
-    // the top: that inset and the 2px a 28px button stands inside a 32px line.
-    expect(band).toContain(
-      "padding-inline-end: calc(var(--oct-space-3) + var(--oct-space-1) / 2);",
+    expect(settings).toMatch(
+      /\.settings-view:not\(\.settings-view--narrow\) \{[^}]*grid-template-columns: 232px minmax\(0, 1fr\);/,
     );
-    // Nothing pulls the control back onto the page's column.
-    expect(rule(settings, ".settings-view__close")).not.toContain("margin-inline-end");
   });
 
   it("leaves 12px under a Settings label and 12px under its note, in whole pixels", () => {

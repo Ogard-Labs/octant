@@ -91,6 +91,8 @@ const ConversationTurnStartedEvent = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
   freshContext: Schema.optional(Schema.Boolean),
   kind: Schema.Literal("conversation-turn-started"),
+  /** Never recover a one-time message from an interrupted move as a new provider launch. */
+  moveContinuation: Schema.optional(Schema.Literal(true)),
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   sessionId: ProviderSessionId,
