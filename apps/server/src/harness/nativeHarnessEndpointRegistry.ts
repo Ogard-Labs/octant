@@ -95,7 +95,7 @@ export interface NativeHarnessEndpointHooks {
   /** Where what a request teaches about its model's window is kept past the session. */
   readonly contextWindows?: ModelContextWindowMemory;
   /** Whether the person turned background compaction on; absent reads as off. */
-  readonly backgroundCompaction?: () => boolean;
+  readonly backgroundCompaction?: (providerInstanceId: ProviderInstanceId) => boolean;
   /**
    * The host's memory of background summaries that went unused, shared by
    * every driver, so neither a session stopped at turn end nor a driver built

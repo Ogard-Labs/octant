@@ -40,7 +40,7 @@ export interface TurnEndCompactionOptions {
    * Whether the person turned background compaction on, read on every turn's
    * end. Absent reads as off.
    */
-  readonly background?: () => boolean;
+  readonly background?: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly latestCompaction: (subject: ContextSubjectRef) => ContextCompactionRecord | undefined;
   /** Whether the thread already has a compaction under this id. */
   readonly compactionExists: (
@@ -127,7 +127,7 @@ export class TurnEndCompactions {
     if (
       decided.cause.kind === "window-fill" &&
       fill.keeper === "octant" &&
-      this.#options.background?.() === true
+      this.#options.background?.(fill.providerInstanceId) === true
     ) {
       // Octant Harness prepares a Code thread's summary inside its own
       // session, at a step boundary, and swaps it in at a later one.

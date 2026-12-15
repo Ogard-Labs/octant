@@ -286,7 +286,7 @@ export interface SessionCompactionOptions {
    * Whether the person turned background compaction on, read when a summary
    * prepared in the background is about to be used. Absent reads as off.
    */
-  readonly backgroundCompaction?: () => boolean;
+  readonly backgroundCompaction?: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly uuid: () => string;
   /**
    * When the thread's last turn ended and the prompt cache it left, as the
@@ -690,7 +690,7 @@ export class SessionCompactionService {
    * on the same provider and model, able to take a turn.
    */
   #preparationWanted(run: AdmittedRun, threadId: string): boolean {
-    if (this.#options.backgroundCompaction?.() !== true) return false;
+    if (this.#options.backgroundCompaction?.(run.thread.providerInstanceId) !== true) return false;
     const current = run.threads.read(threadId);
     return (
       current !== undefined &&

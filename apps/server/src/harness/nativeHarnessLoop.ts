@@ -193,7 +193,7 @@ export interface NativeHarnessConnectionOptions {
    * boundary. Absent reads as off: a step that passes the compaction point
    * then summarizes earlier turns first, as before.
    */
-  readonly backgroundCompaction?: () => boolean;
+  readonly backgroundCompaction?: (providerInstanceId: ProviderInstanceId) => boolean;
   /**
    * Which conversations' background summaries went unused since their latest
    * compaction. The driver keeps one for all its connections, since a session
@@ -873,7 +873,7 @@ export function createNativeHarnessConnection(
       // A summary written in the background is swapped in at a step boundary
       // when it is ready and still covers the same turns; a request on its way
       // to the point starts one. No step ever waits for it.
-      if (options.backgroundCompaction?.() === true) {
+      if (options.backgroundCompaction?.(options.instanceId) === true) {
         current = swapBackgroundSummary(state) ?? current;
         if (
           state.background === undefined &&

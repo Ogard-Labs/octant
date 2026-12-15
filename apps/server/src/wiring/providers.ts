@@ -2308,8 +2308,11 @@ export function wireProviders(deps: ProvidersDependencies) {
         return instance !== undefined && providerOwnSearchOrigin(instance) !== undefined;
       },
       providerSearch: nativeHarnessProviderSearchGrants,
-      backgroundCompaction: () =>
-        persistence.readShellSettings()?.settings.backgroundCompaction === true,
+      backgroundCompaction: (providerInstanceId) =>
+        resolveAccountCompactionRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          providerInstanceId,
+        ).backgroundCompaction === true,
       unusedBackgroundSummaries: new UnusedBackgroundSummaries(),
     };
     const isProjectConfinedPath = options.isProjectConfinedPath ?? pathIsProjectConfined;

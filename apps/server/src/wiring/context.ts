@@ -334,6 +334,11 @@ export function wireContext(deps: ContextDependencies) {
   // Each thread's last turn and the Claude prompt cache it left, for the
   // offer to compact when the person comes back after it has expired.
   const promptCacheAfterLastTurn = new PromptCacheAfterLastTurn();
+  const compactionRulesOf = (providerInstanceId: ProviderInstance["id"] | undefined) =>
+    resolveAccountCompactionRules(
+      persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+      providerInstanceId,
+    );
   const sessionCompaction = new SessionCompactionService({
     promptCacheAfterLastTurn: (subject) => promptCacheAfterLastTurn.read(subject),
     claudeQuietCompaction: (providerInstanceId) =>
@@ -612,8 +617,8 @@ export function wireContext(deps: ContextDependencies) {
     },
     capacity: capacityScheduler,
     spendCeiling: spendCeilingService,
-    backgroundCompaction: () =>
-      persistence.readShellSettings()?.settings.backgroundCompaction === true,
+    backgroundCompaction: (providerInstanceId) =>
+      compactionRulesOf(providerInstanceId).backgroundCompaction === true,
     uuid: randomUUID,
   });
   // A thread archived, deleted or marked Done takes no next request, so the
@@ -622,11 +627,6 @@ export function wireContext(deps: ContextDependencies) {
   const unsubscribeFinishedThreads = persistence.journal.subscribeCommitted((append) => {
     for (const subject of threadsFinishedBy(append)) contextHarness.discardPreparation(subject);
   });
-  const compactionRulesOf = (providerInstanceId: ProviderInstance["id"] | undefined) =>
-    resolveAccountCompactionRules(
-      persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-      providerInstanceId,
-    );
   const idleCompactions = new IdleCompactions({
     compactions: sessionCompaction,
     latestCompaction: (subject) => contextHarness.latestCompaction(subject),
@@ -654,7 +654,8 @@ export function wireContext(deps: ContextDependencies) {
           : [],
       );
     },
-    background: () => persistence.readShellSettings()?.settings.backgroundCompaction === true,
+    background: (providerInstanceId) =>
+      compactionRulesOf(providerInstanceId).backgroundCompaction === true,
     rules: (providerInstanceId) => {
       const rules = compactionRulesOf(providerInstanceId);
       return {

@@ -37,6 +37,8 @@ function harness(input: {
   readonly latest?: ContextCompactionRecord;
   readonly refusals?: ReadonlyArray<"turn-running" | "spend-ceiling-reached">;
   readonly background?: boolean;
+  /** Accounts whose own choice turned background compaction on. */
+  readonly backgroundAccounts?: ReadonlyArray<string>;
   readonly preparation?: Preparation;
 }) {
   const starts: Array<Start> = [];
@@ -74,7 +76,8 @@ function harness(input: {
       (input.existing ?? []).includes(String(compactionId)) ||
       starts.some(([command]) => String(command.compactionId) === String(compactionId)),
     rules: () => rules,
-    background: () => input.background === true,
+    background: (instance) =>
+      input.background === true || (input.backgroundAccounts ?? []).includes(String(instance)),
     nextRun: () => input.nextRun,
     accountWindows: () => input.windows ?? [],
     clock: () => Date.parse("2026-11-07T10:00:00.000Z"),
@@ -351,6 +354,24 @@ describe("compacting in the background after a turn ends", () => {
     const [command, cause] = prepares[0] ?? [];
     expect(command?.subject).toEqual(chatSubject);
     expect(cause).toEqual({ kind: "window-fill", filledPercent: 90, thresholdPercent: 85 });
+  });
+
+  it("prepares in the background only for a thread whose account turned it on", () => {
+    const other = decodeProviderInstanceId("81000000-0000-4000-8000-000000000002");
+    const own = harness({ fill: full, backgroundAccounts: [String(providerInstanceId)] });
+    own.compactions.turnEnded({ subject: chatSubject, turnKey: "turn-a", windowId });
+    own.drain();
+    expect(own.prepares).toHaveLength(1);
+    expect(own.starts).toEqual([]);
+
+    const elsewhere = harness({
+      fill: { ...full, providerInstanceId: other },
+      backgroundAccounts: [String(providerInstanceId)],
+    });
+    elsewhere.compactions.turnEnded({ subject: chatSubject, turnKey: "turn-a", windowId });
+    elsewhere.drain();
+    expect(elsewhere.prepares).toEqual([]);
+    expect(elsewhere.starts).toHaveLength(1);
   });
 
   it("runs today's path when the spend ceiling refuses the background summary", () => {
