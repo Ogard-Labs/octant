@@ -11,9 +11,13 @@ describe("window startup gate", () => {
     gate.hold(7);
     let answered = false;
     const answer = gate
-      .answer(7, () => {
-        throw new Error("a held window is not asked about its registration");
-      })
+      .answer(
+        7,
+        () => {
+          throw new Error("a held window is not asked about its registration");
+        },
+        () => false,
+      )
       .then((value) => {
         answered = true;
         return value;
@@ -29,21 +33,52 @@ describe("window startup gate", () => {
   it("refuses a held window whose host never starts, also when it asks afterwards", async () => {
     const gate = createWindowStartupGate();
     gate.hold(7);
-    const early = gate.answer(7, () => undefined);
+    const early = gate.answer(
+      7,
+      () => undefined,
+      () => false,
+    );
     gate.refuse(7);
     await expect(early).rejects.toThrow(WINDOW_START_REFUSED);
     // Released from the hold, the window now answers only by its registration,
     // which a refused window never has.
     await expect(
-      gate.answer(7, () => {
-        throw new Error("no registered window");
-      }),
+      gate.answer(
+        7,
+        () => {
+          throw new Error("no registered window");
+        },
+        () => false,
+      ),
     ).rejects.toThrow(WINDOW_START_REFUSED);
   });
 
   it("answers a window registered before it loaded without naming an address", async () => {
     const gate = createWindowStartupGate();
-    await expect(gate.answer(9, () => undefined)).resolves.toEqual({});
+    await expect(
+      gate.answer(
+        9,
+        () => undefined,
+        () => false,
+      ),
+    ).resolves.toEqual({});
+  });
+
+  it("answers a launch window that is gone before its refusal without reporting a failed start", async () => {
+    // Closing the launch window while its host starts, or a killed page, ends
+    // the opening quietly; a rejected answer would be logged by Electron as
+    // "Octant could not start." although nothing failed.
+    const gate = createWindowStartupGate();
+    gate.hold(7);
+    let gone = false;
+    const answer = gate.answer(
+      7,
+      () => undefined,
+      () => gone,
+    );
+    gone = true;
+    gate.refuse(7);
+    await expect(answer).resolves.toBeNull();
   });
 
   it("cancels every network request a held renderer starts, except its own development page", () => {

@@ -2851,7 +2851,11 @@ function installWindowStartupAnswer(): void {
     ) {
       throw new Error("Octant rejected an IPC request from an untrusted renderer origin.");
     }
-    return windowStartupGate.answer(event.sender.id, () => void ownedWindowContext(event));
+    return windowStartupGate.answer(
+      event.sender.id,
+      () => void ownedWindowContext(event),
+      () => event.sender.isDestroyed(),
+    );
   });
 }
 

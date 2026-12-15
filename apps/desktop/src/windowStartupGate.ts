@@ -54,10 +54,25 @@ export function createWindowStartupGate() {
      * What the window's preload is told. A held window waits for its outcome; a
      * window that was never held was registered before it loaded, so it is
      * answered only when `registered` confirms it still owns an authority.
+     *
+     * A held window already `gone` when it is refused (closed, or its page
+     * killed, while the host started) is answered `null`, which its preload
+     * reads as a refusal, instead of with an error: no page is left to read
+     * either, and Electron logs a rejected answer as "Octant could not start."
+     * although nothing failed.
      */
-    answer: async (webContentsId: number, registered: () => void): Promise<WindowStartupAnswer> => {
+    answer: async (
+      webContentsId: number,
+      registered: () => void,
+      gone: () => boolean,
+    ): Promise<WindowStartupAnswer | null> => {
       const window = held.get(webContentsId);
-      if (window !== undefined) return window.settled;
+      if (window !== undefined) {
+        return window.settled.catch((error: unknown) => {
+          if (gone()) return null;
+          throw error;
+        });
+      }
       try {
         registered();
       } catch {
