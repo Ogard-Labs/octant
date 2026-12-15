@@ -1,15 +1,32 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { Animated } from "react-native";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { WaitingAsks } from "./WaitingAsks";
 
-vi.mock("react-native", async () => ({
-  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
+const motion = vi.hoisted(() => ({
+  read: vi.fn(async () => true),
+  change: (_reduced: boolean): void => undefined,
 }));
+vi.mock("react-native", async () => {
+  const native = await vi.importActual<typeof import("react-native")>("react-native-web");
+  return {
+    ...native,
+    Platform: { ...native.Platform, OS: "ios" },
+    AccessibilityInfo: {
+      ...native.AccessibilityInfo,
+      isReduceMotionEnabled: motion.read,
+      addEventListener: (event: string, notify: typeof motion.change) => {
+        if (event === "reduceMotionChanged") motion.change = notify;
+        return { remove: vi.fn() };
+      },
+    },
+  };
+});
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../ui/haptics", () => ({ hapticSelection: () => undefined }));
@@ -35,6 +52,8 @@ async function draw(children: ReactNode): Promise<HTMLElement> {
   return host;
 }
 afterEach(async () => {
+  motion.read.mockClear();
+  vi.restoreAllMocks();
   const held = mounted;
   mounted = null;
   if (held === null) return;
@@ -60,6 +79,33 @@ const press = async (host: HTMLElement, id: string) => {
   if (button === null) throw new Error(`No ${id}.`);
   await act(async () => button.click());
 };
+
+it("only animates the incoming request and stops immediately for Reduce Motion", async () => {
+  const stop = vi.fn();
+  const entry = vi
+    .spyOn(Animated, "timing")
+    .mockReturnValue({ start: vi.fn(), stop, reset: vi.fn() });
+  const cards = () => createElement(WaitingAsks, { children: [ask("approval"), ask("question")] });
+  const host = await draw(cards());
+  expect(motion.read).toHaveBeenCalledOnce();
+  act(() => motion.change(false));
+  expect(entry).not.toHaveBeenCalled();
+  await press(host, "mobile-thread-asks-next");
+  await draw(cards());
+  expect(entry).toHaveBeenCalledOnce();
+  expect(shown(host)).toEqual(["question"]);
+  expect(
+    host.querySelector('[data-testid="mobile-thread-ask-aside"]')?.getAttribute("aria-hidden"),
+  ).toBe("true");
+  await press(host, "mobile-thread-asks-previous");
+  expect(stop).toHaveBeenCalledOnce();
+  expect(entry).toHaveBeenCalledTimes(2);
+  act(() => motion.change(true));
+  expect(stop).toHaveBeenCalledTimes(2);
+  await press(host, "mobile-thread-asks-next");
+  expect(entry).toHaveBeenCalledTimes(2);
+  expect(shown(host)).toEqual(["question"]);
+});
 
 it("shows the oldest of several asks with its place in the count, and steps to the others", async () => {
   const host = await draw(

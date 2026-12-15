@@ -1,15 +1,17 @@
-import { useMemo } from "react";
-import {
-  KeyboardStickyView,
-  useKeyboardState,
-  useReanimatedKeyboardAnimation,
-} from "react-native-keyboard-controller";
+import { useKeyboardState, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import type { KeyboardRoomProps } from "./KeyboardRoom";
 
 /** Size changing content once per keyboard transition. Sticky views still follow each frame. */
 export function useKeyboardHeight(): number {
   return useKeyboardState((state) => state.height);
+}
+
+// Match the transcript's inset on each native frame, including a cancelled
+// interactive dismissal. A short keyboard must never push the dock below rest.
+function keyboardLift(height: number, progress: number, leaves: number) {
+  "worklet";
+  return Math.max(0, -height - leaves * progress);
 }
 
 /**
@@ -20,16 +22,20 @@ export function useKeyboardHeight(): number {
  */
 export function KeyboardRoom(props: KeyboardRoomProps) {
   const leaves = props.leaves ?? 0;
-  const offset = useMemo(() => ({ closed: 0, opened: leaves }), [leaves]);
+  const enabled = props.enabled ?? true;
+  const { height, progress } = useReanimatedKeyboardAnimation();
+  const dock = useAnimatedStyle(
+    () => ({
+      transform: [
+        { translateY: enabled ? -keyboardLift(height.value, progress.value, leaves) : 0 },
+      ],
+    }),
+    [enabled, leaves],
+  );
   return (
-    <KeyboardStickyView
-      enabled={props.enabled ?? true}
-      offset={offset}
-      style={props.style}
-      testID={props.testID}
-    >
+    <Animated.View style={[props.style, dock]} testID={props.testID}>
       {props.children}
-    </KeyboardStickyView>
+    </Animated.View>
   );
 }
 
@@ -40,11 +46,11 @@ export function KeyboardRoom(props: KeyboardRoomProps) {
  */
 export function KeyboardPage(props: KeyboardRoomProps) {
   const leaves = props.leaves ?? 0;
+  const enabled = props.enabled ?? true;
   const { height, progress } = useReanimatedKeyboardAnimation();
-  // The keyboard's height is negative while it is up.
   const room = useAnimatedStyle(
-    () => ({ paddingBottom: Math.max(0, -height.value - leaves * progress.value) }),
-    [leaves],
+    () => ({ paddingBottom: enabled ? keyboardLift(height.value, progress.value, leaves) : 0 }),
+    [enabled, leaves],
   );
   return (
     <Animated.View style={[props.style, room]} testID={props.testID}>

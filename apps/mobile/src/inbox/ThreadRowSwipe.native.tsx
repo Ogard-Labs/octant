@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -12,6 +12,7 @@ import { typography, useTheme } from "../../design-system";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
 import { hapticSelect } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
+import { useReduceMotion } from "../ui/useReduceMotion";
 import type { SwipeAction, ThreadRowSwipeProps } from "./ThreadRowSwipe";
 
 const ACTION_WIDTH = 76;
@@ -27,15 +28,18 @@ const STRETCH = 2_000;
 /** Keeps swipe action buttons tucked outside the row over transparent picture grounds. */
 function SwipeActionStrip(props: {
   readonly side: "leading" | "trailing";
-  readonly totalWidth: number;
+  readonly offered: ReadonlyArray<SwipeAction>;
   readonly translation: SharedValue<number>;
   readonly overPicture: boolean;
   readonly onCross: (past: boolean) => void;
-  readonly children: ReactNode;
+  readonly onPress: (action: SwipeAction) => void;
 }) {
+  const { colors } = useTheme();
+  const reduced = useReduceMotion();
   // Both strips observe the same translation. Opening the two-button tray
   // travels farther than a single full swipe, but must never arm either side.
-  const { translation, onCross, overPicture, side, totalWidth } = props;
+  const { translation, onCross, overPicture, side, offered } = props;
+  const totalWidth = offered.length * ACTION_WIDTH;
   const threshold = Math.max(MIN_FULL_SWIPE, totalWidth + 28);
   useAnimatedReaction(
     () => (side === "leading" ? translation.value : -translation.value) >= threshold,
@@ -56,13 +60,51 @@ function SwipeActionStrip(props: {
     };
   }, [overPicture, side, totalWidth, translation]);
 
+  // Only the outermost icon grows beyond the open tray. The tap targets,
+  // labels and the gesture's measured width stay still.
+  const outerIcon = useAnimatedStyle(() => {
+    const distance = side === "leading" ? translation.value : -translation.value;
+    const progress = Math.max(0, Math.min(1, (distance - totalWidth) / (threshold - totalWidth)));
+    return { transform: [{ scale: reduced ? 1 : 1 + 0.16 * progress }] };
+  });
+
   return (
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[styles.actions, animatedStyle]}
     >
-      {props.children}
+      {offered.map((action, index) => {
+        const ink = action.ink ?? colors.statusForeground;
+        return (
+          <Pressable
+            key={action.id}
+            onPress={() => props.onPress(action)}
+            style={[styles.action, { backgroundColor: action.fill }]}
+          >
+            {index === 0 && !overPicture ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.stretch,
+                  side === "leading" ? styles.stretchLeading : styles.stretchTrailing,
+                  { backgroundColor: action.fill },
+                ]}
+              />
+            ) : null}
+            <Animated.View style={index === 0 ? outerIcon : undefined}>
+              <Icon color={ink} name={action.icon} size={19} />
+            </Animated.View>
+            <Text
+              maxFontSizeMultiplier={1.3}
+              numberOfLines={1}
+              style={[styles.label, { color: ink }]}
+            >
+              {action.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </Animated.View>
   );
 }
@@ -96,48 +138,22 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
       ? undefined
       : (_progress: SharedValue<number>, translation: SharedValue<number>) => (
           <SwipeActionStrip
+            offered={offered}
             onCross={(past) => {
               const first = offered[0];
-              if (past && first) armed.current = { side, id: first.id };
-              else if (armed.current?.side === side) disarm();
+              // Closing after a full swipe crosses the line again without a finger.
+              if (!first || (!past && armed.current?.side !== side)) return;
+              armed.current = past ? { side, id: first.id } : undefined;
               hapticSelect();
+            }}
+            onPress={(action) => {
+              swipe.current?.close();
+              action.onPress();
             }}
             overPicture={overPicture}
             side={side}
-            totalWidth={offered.length * ACTION_WIDTH}
             translation={translation}
-          >
-            {offered.map((action, index) => (
-              <Pressable
-                key={action.id}
-                onPress={() => {
-                  swipe.current?.close();
-                  action.onPress();
-                }}
-                style={[styles.action, { backgroundColor: action.fill }]}
-              >
-                {/* The outermost action is the one a full swipe does. */}
-                {index === 0 && !overPicture ? (
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.stretch,
-                      side === "leading" ? styles.stretchLeading : styles.stretchTrailing,
-                      { backgroundColor: action.fill },
-                    ]}
-                  />
-                ) : null}
-                <Icon color={action.ink ?? colors.statusForeground} name={action.icon} size={19} />
-                <Text
-                  maxFontSizeMultiplier={1.3}
-                  numberOfLines={1}
-                  style={[styles.label, { color: action.ink ?? colors.statusForeground }]}
-                >
-                  {action.label}
-                </Text>
-              </Pressable>
-            ))}
-          </SwipeActionStrip>
+          />
         );
   const left = actions(props.leading, "leading");
   const right = actions(props.trailing, "trailing");

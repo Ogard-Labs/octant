@@ -5,12 +5,19 @@ import { expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadRowSwipe } from "./ThreadRowSwipe.native";
 
+interface Feedback {
+  readonly opacity?: number;
+  readonly transform?: ReadonlyArray<{ readonly scale?: number }>;
+}
+
 // Drive the native gesture callbacks with the row's signed travel in points.
 const drag = vi.hoisted(() => ({
   translation: { value: 0 },
-  styles: new Array<() => { readonly opacity?: number }>(),
+  styles: new Array<() => Feedback>(),
   listeners: new Set<() => void>(),
   release: (_direction: "left" | "right"): void => undefined,
+  reduced: false,
+  tick: vi.fn(),
 }));
 vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
   default: (props: {
@@ -29,7 +36,7 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
 }));
 vi.mock("react-native-reanimated", async () => ({
   default: { View: (await import("react-native")).View },
-  useAnimatedStyle: (read: () => { readonly opacity?: number }) => {
+  useAnimatedStyle: (read: () => Feedback) => {
     drag.styles.push(read);
     return read();
   },
@@ -46,6 +53,8 @@ vi.mock("react-native-worklets", () => ({
   scheduleOnRN: (fn: (past: boolean) => void, past: boolean) => fn(past),
 }));
 vi.mock("../appearance/AppearanceContext", () => ({ useOptionalAppearance: () => undefined }));
+vi.mock("../ui/haptics", () => ({ hapticSelect: drag.tick }));
+vi.mock("../ui/useReduceMotion", () => ({ useReduceMotion: () => drag.reduced }));
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
@@ -54,7 +63,10 @@ vi.mock("../../design-system", async () => ({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
 
-it("reveals both buttons without firing and settles only after a full swipe on its own side", () => {
+it.each([false, true])("previews only its own swipe (Reduce Motion %s)", (reduced) => {
+  drag.reduced = reduced;
+  drag.translation.value = 0;
+  drag.tick.mockClear();
   const pin = vi.fn();
   const snooze = vi.fn();
   const settle = vi.fn();
@@ -63,6 +75,9 @@ it("reveals both buttons without firing and settles only after a full swipe on i
     drag.translation.value = distance;
     for (const notify of drag.listeners) notify();
   };
+  const trays = () => drag.styles.map((style) => style().opacity).filter((v) => v !== undefined);
+  const emphasized = () =>
+    drag.styles.filter((style) => style().transform?.some(({ scale }) => (scale ?? 1) > 1)).length;
   try {
     act(() =>
       root.render(
@@ -96,24 +111,32 @@ it("reveals both buttons without firing and settles only after a full swipe on i
     );
     move(152);
     // The trailing action stretches over the full row behind the two buttons.
-    expect(drag.styles.map((style) => style().opacity)).toEqual([1, 0]);
+    expect(trays()).toEqual([1, 0]);
+    expect(emphasized()).toBe(0);
     drag.release("right");
     expect(pin).not.toHaveBeenCalled();
     expect(snooze).not.toHaveBeenCalled();
     move(220);
+    expect(emphasized()).toBe(reduced ? 0 : 1);
     drag.release("left");
     expect(settle).not.toHaveBeenCalled();
     move(-150);
-    expect(drag.styles.map((style) => style().opacity)).toEqual([0, 1]);
+    expect(trays()).toEqual([0, 1]);
+    expect(emphasized()).toBe(reduced ? 0 : 1);
     move(-76);
+    expect(emphasized()).toBe(0);
     drag.release("left");
     expect(settle).not.toHaveBeenCalled();
     move(-150);
     drag.release("left");
     expect(settle).toHaveBeenCalledOnce();
+    drag.tick.mockClear();
+    move(0);
+    expect(drag.tick).not.toHaveBeenCalled();
     move(220);
     drag.release("right");
     expect(pin).toHaveBeenCalledOnce();
+    expect(drag.tick).toHaveBeenCalledOnce();
   } finally {
     act(() => root.unmount());
     drag.listeners.clear();
