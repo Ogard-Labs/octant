@@ -1,3 +1,4 @@
+import { ToolButton } from "../ui/ToolButton";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
@@ -274,34 +275,19 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
           {stepList}
           {props.canMutate ? (
             <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => void approve()}
-                style={[
-                  styles.primaryBtn,
-                  { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
-                ]}
-                testID="mobile-thread-plan-approve"
-              >
-                <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
-                  Approve plan
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
+              <ToolButton
+                label="Withdraw"
                 disabled={busy}
                 onPress={() => void withdraw()}
-                style={[
-                  styles.secondaryBtn,
-                  { borderColor: colors.hairlineStrong, opacity: busy ? 0.5 : 1 },
-                ]}
                 testID="mobile-thread-plan-withdraw"
-              >
-                <Text style={[styles.secondaryLabel, { color: colors.textSecondary }]}>
-                  Withdraw
-                </Text>
-              </Pressable>
+              />
+              <ToolButton
+                label="Approve plan"
+                disabled={busy}
+                onPress={() => void approve()}
+                primary
+                testID="mobile-thread-plan-approve"
+              />
             </View>
           ) : null}
           {notice === undefined ? null : (
@@ -382,33 +368,11 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   actions: {
+    justifyContent: "flex-end",
     flexDirection: "row",
     flexWrap: "wrap",
     gap: space.sm,
     paddingTop: space.xs,
-  },
-  primaryBtn: {
-    minHeight: 36,
-    paddingHorizontal: space.md,
-    borderRadius: radii.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryLabel: {
-    fontSize: typography.rowLabel.fontSize,
-    fontWeight: "600",
-  },
-  secondaryBtn: {
-    minHeight: 36,
-    paddingHorizontal: space.md,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryLabel: {
-    fontSize: typography.rowLabel.fontSize,
-    fontWeight: "500",
   },
   notice: {
     fontSize: typography.caption.fontSize,

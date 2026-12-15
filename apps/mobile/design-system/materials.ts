@@ -16,7 +16,7 @@ export interface GlassMaterialRecipe {
   readonly shadowOpacity: number;
 }
 
-function buildGlassMaterials(
+export function buildGlassMaterials(
   c: ThemeColors,
   blurTint: "light" | "dark",
 ): Record<GlassMaterial, GlassMaterialRecipe> {
@@ -75,9 +75,10 @@ export function glassChromeStyle(
   material: GlassMaterial = "regular",
   radius: number = radii.md,
   scheme: ThemeScheme = "light",
+  recipe = materialsForScheme(scheme)[material],
 ): ViewStyle {
   const colors = scheme === "dark" ? darkColors : lightColors;
-  const recipe = materialsForScheme(scheme)[material];
+
   const base: ViewStyle = {
     backgroundColor: recipe.fill,
     borderRadius: radius,

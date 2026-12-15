@@ -619,12 +619,16 @@ draws Low for every thread. The phone has no quiet view yet, so it draws
 Answers only and Failures only as Low; a paired browser draws them as a
 window does. On the phone the
 reasoning panel opens at High and shows its first line at Medium. A run of
-consecutive tool calls draws as one rail of 28pt rows, each with a round
+consecutive tool calls draws as one rail, each call with a round
 status mark (a finished call shows its check alone; Running and Failed keep
 their words); a settled run folds behind "N tool calls" at Low (naming any
 failed calls) and starts open at Medium and High, a finished call's detail
 opens at High, and an open run past five rows shows its latest five behind
-"+N earlier". A change of level remounts them.
+"+N earlier". A change of level remounts them. Running calls stay visible
+and a run the reader opened stays open through updates. Short Thinking and
+tool summaries share a line and wrap. Passive entries start at 24pt. An action
+keeps at least 44pt on iOS or 48dp on Android. The phone's row density changes
+message and detail spacing while keeping body type and touch targets intact.
 
 ## Streaming and earlier messages
 
@@ -673,10 +677,22 @@ On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
 thread sits against the composer rather than under the header. Dragging the
 transcript pulls the keyboard down with the finger, and the newest message
-stays above the composer while it moves. The phone keeps the reader's row per
-thread in memory, so a change between one and two columns (a fold or a
-resize), which mounts the thread again, leaves them on it; a row that is gone
-leaves them at the end.
+stays above the composer while it moves. In memory, the phone keeps the
+visible row and offset and the last turn seen at the end for the 50 most
+recent threads, separately by pairing, mode and thread. Removing or revoking
+the pairing clears them. The demo has its own temporary history. These marks
+contain identifiers, counts and turn states only and do not change the
+[shared read state](mobile-maturity.md). Reopening or crossing between one and
+two columns restores the row, loading earlier pages as needed. A missing row
+falls back to the end. Search hits, notification actions and tapping the open
+row take precedence.
+
+On a live return, **Since last visit** jumps to the first unread message and
+the first turn for each reported change, including completed and failed turns
+and file changes. A turn finishing in place counts. A current question leads
+to the waiting cards and failing checks to the linked pull request. Only
+recorded facts count. A saved page never advances the mark or offers this bar.
+**Jump to latest** resumes following the thread.
 
 Find (⌘F, Ctrl+F) opens for the thread in the active pane, including while
 focus is still on the sidebar row that just chose it; the code editor, the
@@ -1152,7 +1168,15 @@ the full list.
 
 ## Suggested follow-ups
 
-When the empty composer has several predicted messages, it shows the current
+On a directly paired phone, focus the empty follow-up field in an idle
+Chat, Work or Code thread to see a prediction from its latest reply. The
+preview is separate from the draft. Tap **Space to use** or enter a single
+space to insert it and keep editing. The position button cycles through up
+to three choices. Close hides the set for this reply in this composer.
+Typing normally takes precedence. An accepted prediction carries no claim
+that the person typed it. Only an explicit send submits it.
+
+On desktop and web, when the empty composer has several predicted messages, it shows the current
 position and up to three choices in rank order, one at a time. Alt or Option
 with Down or Up cycles forward or backward. Tab or Right Arrow copies only the
 chosen text. Escape hides the set for this reply in this pane. These shortcuts
@@ -2166,11 +2190,10 @@ turn ends; the next one runs at" the level it returns to, with **Keep
 planning** first and **Approve plan ·** that level last. The rules are in
 [Provider runtimes](runtime-claude.md#plan-mode-as-level-changes).
 
-The phone draws the same block on a Work thread's screen, above the
-thread's level: the label, the agent's sentence, the plan whole in a
-bordered monospace block that scrolls inside the card past 18rem, the line
-saying what happens to this turn, and the two answers with the desktop's
-words. The phone reads the thread's pending requests from the host and
+The phone shows the agent's sentence without the internal level-change
+name. The full plan scrolls in a copyable well past 18rem. A line above
+**Keep planning** and **Approve plan** names the next turn's access level.
+The phone reads the thread's pending requests from the host and
 sends only yes or no with the version it read; the host applies the level
 change and journals it as the device. Approving a plan, which widens what
 the next turn may do, asks for the phone's own confirmation (Face ID, Touch
@@ -2178,25 +2201,34 @@ ID or passcode) first; switching to Plan and keeping the level do not. A
 Code thread's level-change ask stays with the desktop, like the phone's
 other Code approvals.
 
-Every other request a Work agent waits on draws on the same screen, oldest
-first, with the desktop's words: a tool call as **Provider approval** (the
-action and what it does, **Approve** and **Deny**), and a question or a whole
-question set on one question card shared with native-harness, Chat and Code
-threads: each question's header and prompt with a limit on several choices
-(**Choose 1–n**), each choice as a quiet 44pt row (the radio or check mark,
-its words, its description under them, a quiet **Recommended** tag; a chosen
-row takes a light ink fill), an **Other…** row that opens the written-answer
-field (always open for a question with no choices), the optional **Anything
-to add?**, one **Send answers** (**Send answer** for a single question) and,
-in Work, **Dismiss**, which ends the question unanswered as the desktop's
-does. A set of several shows one question at a time by default, with its
-header and "1 of 3", **Back** and **Next** (**Send answers** on the last),
-step dots that mark each question answered or not and step to it, a selection
-tick of the phone's haptics on a step, and a spoken "Question 2 of 3"; a
-segmented control under the title switches to **All at once**, and the phone
-remembers that choice in its own preference storage (maintainer request,
-2026-11-29). Answers are kept across steps and a change of layout. Its unsent draft is kept in memory per request, so it
-survives leaving the thread. In Chat and Code the card reads the thread's own
+The phone shows one request at a time. Arrows in the header surround a
+request count announced as “1 of 3 waiting on you”. Moving to another
+request preserves drafts. A tool request shows the action as its heading
+and its description separately, so Copy gets the original text. Give
+**Deny** and **Allow once** a row together when they fit. If more answers
+are available, show **Deny** first, longer grants in quiet rows with their
+scope named, then **Allow once** if offered.
+
+Work, Chat, Code and the native harness share a question card. Keep a
+distinct set title as context and make the prompt the heading. Each
+44pt option row has a radio or check mark, its label and any description
+or **Recommended** tag. Show selection limits for multiple choices.
+**Other…** opens a written answer. Questions without options show the
+field immediately. While the on-screen keyboard is open for an answer,
+keep the prompt, field and next action together, folding other choices
+and the thread composer without discarding its draft. **Show choices**
+restores the options. The composer send shortcut is inactive while the
+answer field has focus, including with a hardware keyboard.
+
+Start one question at a time. **Question 1 of 3** opens a list of
+answered and unanswered steps for direct navigation. **Show all** and
+**One at a time** switch layouts, remembered on that phone. The all-at-once
+view counts answered questions. **Back** and **Next** move without sending,
+with a selection tick and spoken position. On the last step **Add a
+comment** opens an optional field when supported. Only **Send answers**
+(**Send answer** for one) submits the response. Work also offers **Dismiss**
+to leave the question unanswered. The unsent draft stays in memory per
+request across steps, layout changes and leaving the thread. In Chat and Code the card reads the thread's own
 waiting requests, narrowed by the host before its cap, so many requests on
 other threads never hide them (a host from before that read is asked for its
 whole list); a draft is dropped only when a whole list shows

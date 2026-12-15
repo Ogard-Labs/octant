@@ -20,6 +20,9 @@ export const TranscriptList = forwardRef<TranscriptListRef, TranscriptListProps>
         {...transcriptListBasics}
         // Android's scroll view has no interactive dismissal; a drag closes it.
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        // Lift new turns with the composer. Keep an earlier turn where the
+        // reader left it when they bring up the keyboard to reply.
+        keyboardLiftBehavior="whenAtEnd"
         keyboardOffset={keyboardOffset}
         keyboardShouldPersistTaps="handled"
         testID="mobile-thread-transcript"

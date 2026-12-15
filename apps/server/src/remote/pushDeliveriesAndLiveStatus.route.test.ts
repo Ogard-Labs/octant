@@ -212,6 +212,15 @@ describe("push deliveries and live-status token route policy", () => {
         .status,
     ).toBe(403);
 
+    const profiles = makeSigned(
+      "/api/remote/auth/push-token",
+      "PUT",
+      JSON.stringify({ expectedUpdatedAt: "2026-11-28T12:00:00.000Z", viewProfiles: [] }),
+    );
+    expect(
+      (await auth.handleAuthenticated(profiles.request, transport, profiles.route)).status,
+    ).toBe(403);
+
     const putLive = makeSigned(
       "/api/remote/auth/live-status-token",
       "PUT",

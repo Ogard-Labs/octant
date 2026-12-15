@@ -4,7 +4,8 @@ import { Text } from "./Text";
 import type { MobileIconName } from "./symbols";
 import { Icon } from "./Icon";
 import { messageTime } from "./turnTime";
-import { typography, useTheme } from "../../design-system";
+import { transcriptTarget } from "./transcriptLayout";
+import { space, typography, useTheme } from "../../design-system";
 
 export interface MessageActionItem {
   readonly id: string;
@@ -12,9 +13,6 @@ export interface MessageActionItem {
   readonly icon: MobileIconName;
   readonly onPress: () => void | Promise<void>;
 }
-
-/** The smallest target a finger can hit without aiming. */
-const TARGET = 44;
 
 /**
  * The row of action glyphs under a message, with its time. Only the newest
@@ -46,40 +44,37 @@ export function MessageActions(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        // The outer targets reach past the row's ends so the glyphs line up
-        // with the message's edge while each target keeps its full size.
         row: {
+          alignSelf: "stretch",
           flexDirection: "row",
           alignItems: "center",
-          marginHorizontal: -(TARGET - iconSize) / 2,
-          marginTop: -4,
+          justifyContent: props.trailing ? "flex-end" : "flex-start",
+          flexWrap: "wrap",
         },
-        // Plain glyphs in the muted ink, each with its name spoken, on a whole
-        // 44pt target: a slop around an 18pt glyph was easy to miss.
         chip: {
-          minWidth: TARGET,
-          minHeight: TARGET,
+          minWidth: transcriptTarget,
+          minHeight: transcriptTarget,
+          maxWidth: "100%",
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 4,
+          gap: space.xs,
         },
         label: {
-          color: colors.textTertiary,
+          flexShrink: 1,
+          color: colors.accent,
           fontSize: typography.meta.fontSize,
           fontWeight: "500",
         },
         time: {
+          maxWidth: "100%",
           color: colors.textTertiary,
           fontSize: typography.meta.fontSize,
           fontVariant: ["tabular-nums"],
-          paddingHorizontal: (TARGET - iconSize) / 2,
-        },
-        labelActive: {
-          color: colors.accent,
+          paddingHorizontal: space.xs,
         },
       }),
-    [colors, iconSize],
+    [colors, props.trailing],
   );
 
   const time = props.at === undefined ? "" : messageTime(props.at, new Date());
@@ -125,9 +120,7 @@ export function MessageActions(props: {
               name={active && action.id === "copy" ? "checkmark" : action.icon}
               size={iconSize}
             />
-            {active && action.id === "copy" ? (
-              <Text style={[styles.label, styles.labelActive]}>Copied</Text>
-            ) : null}
+            {active && action.id === "copy" ? <Text style={styles.label}>Copied</Text> : null}
           </Pressable>
         );
       })}

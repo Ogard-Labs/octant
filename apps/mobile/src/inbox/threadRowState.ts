@@ -76,18 +76,18 @@ export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string 
     .join(" · ");
 }
 
-export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
+export function threadRowState(row: MobileInboxRow, now: Date, showAge = true): ThreadRowState {
   if (row.completedAt !== undefined) {
-    const settled = compactAge(row.completedAt, now);
+    const settled = showAge ? compactAge(row.completedAt, now) : "";
     const cause = settledCauseText(row.settledBy);
     return {
       kind: "settled",
       word: settled,
-      spoken: cause === undefined ? `Settled ${settled} ago` : `Settled ${settled} ago, ${cause}`,
+      spoken: [settled ? `Settled ${settled} ago` : "Settled", cause].filter(Boolean).join(", "),
       age: settled,
     };
   }
-  const age = compactAge(row.freshness, now);
+  const age = showAge ? compactAge(row.freshness, now) : "";
   const said = (kind: ThreadRowKind, word: string): ThreadRowState => ({
     kind,
     word,
@@ -127,7 +127,7 @@ export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
   if (row.reviewState === "approved") return said("approved", "Approved");
   if (lifecycleNeedsPerson(row.status)) return said("asking", "Needs you");
   if (row.waitingSince !== undefined) {
-    const waited = compactAge(row.waitingSince, now);
+    const waited = showAge ? compactAge(row.waitingSince, now) : "";
     return {
       kind: "waiting",
       word: MOBILE_COPY.rowWaiting,

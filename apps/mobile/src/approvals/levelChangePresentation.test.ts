@@ -33,10 +33,10 @@ describe("the phone's Plan block for a Work agent's level change", () => {
     ).toEqual({
       entering: false,
       label: "Approve the plan",
-      summary: "exit-plan: The plan is ready.",
+      summary: "The plan is ready.",
       plan,
       detail: "This turn ends; the next one runs at Ask first.",
-      approveLabel: "Approve plan · Ask first",
+      approveLabel: "Approve plan",
       keepLabel: "Keep planning",
     });
   });

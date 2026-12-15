@@ -39,6 +39,7 @@ import {
   decodeRemotePushTokenClearV1,
   decodeRemotePushTokenReceiptV1,
   decodeRemotePushTokenRegistrationV2,
+  decodeRemotePushViewProfilesUpdate,
   type RemotePushDeliveryItemV1,
   type RemotePushTestResultV1,
   type RemotePushStatusV1,
@@ -349,6 +350,7 @@ export interface RemoteHttpAuthenticationOptions {
   readonly credentialSelfService?: RemoteCredentialSelfServicePort;
   readonly pushTokenStore?: PushNotificationTokenStore;
   readonly pushStatus?: () => Promise<RemotePushStatusV1>;
+  readonly readPushViewIds?: () => ReadonlySet<string>;
   readonly readRecentPushDeliveries?: (input: {
     readonly hostId: StableHostId;
     readonly deviceId: string;
@@ -1223,13 +1225,58 @@ async function handlePushTokenRoute(
       options.pushStatus === undefined
         ? ({ status: "unavailable", reason: "off" } as const)
         : await options.pushStatus();
-    return jsonResponse(200, decodeRemotePushStatusV1(status));
+    if (status.status !== "available") return jsonResponse(200, decodeRemotePushStatusV1(status));
+    requireActiveSession();
+    // A delegated push sender can report availability only. These choices
+    // belong to the local listener's device, never the forwarding hub.
+    const available = { status: status.status, platforms: status.platforms };
+    if (!principalActsAsHostPerson(handoff.principal) || !options.readPushViewIds) {
+      return jsonResponse(200, decodeRemotePushStatusV1(available));
+    }
+    const current = store.get({ hostId, deviceId });
+    const ids = current?.viewProfiles?.length ? options.readPushViewIds() : undefined;
+    return jsonResponse(
+      200,
+      decodeRemotePushStatusV1({
+        ...available,
+        viewProfiles: current
+          ? {
+              updatedAt: current.updatedAt,
+              profiles: current.viewProfiles?.filter(({ filterId }) => ids?.has(filterId)) ?? [],
+            }
+          : null,
+      }),
+    );
   }
   if (handoff.request.method === "PUT") {
-    const body = decodeBounded(
-      decodeRemotePushTokenRegistrationV2,
-      await readJsonObject(handoff.request),
-    );
+    const raw = await readJsonObject(handoff.request);
+    if (typeof raw === "object" && raw !== null && "viewProfiles" in raw) {
+      const change = decodeBounded(decodeRemotePushViewProfilesUpdate, raw);
+      requireActiveSession();
+      if (!principalActsAsHostPerson(handoff.principal) || !options.readPushViewIds) {
+        throw new RemoteHttpAuthFailure(403, "invalid");
+      }
+      const current = store.get({ hostId, deviceId });
+      const ids = options.readPushViewIds();
+      if (
+        !current ||
+        current.updatedAt !== change.expectedUpdatedAt ||
+        change.viewProfiles.some(({ filterId }) => !ids.has(filterId))
+      ) {
+        throw new RemoteHttpAuthFailure(409, "invalid");
+      }
+      const { result } = store.register({
+        hostId,
+        deviceId,
+        platform: current.platform,
+        token: current.token,
+        preferences: current.preferences,
+        viewProfiles: change.viewProfiles,
+        now: occurredAt,
+      });
+      return jsonResponse(200, decodeRemotePushTokenReceiptV1({ result, occurredAt }));
+    }
+    const body = decodeBounded(decodeRemotePushTokenRegistrationV2, raw);
     requireActiveSession();
     const outcome = store.register({
       hostId,

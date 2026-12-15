@@ -20,8 +20,12 @@ describe("list, thread, and inspector columns", () => {
     expect(showsColumns(466)).toBe(false);
     expect(showsColumns(669)).toBe(true);
     expect(showsColumns(951)).toBe(true);
-    expect(listColumnWidth(951)).toBe(361);
+  });
+
+  it("leaves room for a reply while keeping the sidebar wide enough for its filters", () => {
     expect(listColumnWidth(669)).toBe(300);
+    expect(listColumnWidth(951)).toBe(304);
+    expect(listColumnWidth(1366)).toBe(380);
   });
 
   it("keeps the list beside the stage wherever a phone's width is left for the stage", () => {

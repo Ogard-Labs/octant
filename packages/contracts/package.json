@@ -164,6 +164,7 @@
     "./shell": "./src/shell.ts",
     "./thread-draft": "./src/threadDraft.ts",
     "./thread-folders": "./src/threadFolders.ts",
+    "./continue-on-desktop": "./src/continueOnDesktop.ts",
     "./thread-read-positions": "./src/threadReadPositions.ts",
     "./thread-dialogue": "./src/threadDialogue.ts",
     "./theme": "./src/theme.ts",

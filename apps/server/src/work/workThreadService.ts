@@ -18,6 +18,7 @@ import {
   DEFAULT_WORK_ACCESS,
   WorkSettings as WorkSettingsSchema,
   type ThreadLiveStep,
+  type ThreadTurnProgress,
   type ThreadFinishedReceipt,
   type AggregateVersion,
   type WorkSettings,
@@ -3495,12 +3496,14 @@ export interface WorkThreadRuntimeActivity {
   /** Present while a turn runs: its start and latest step, already redacted. */
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
+  readonly turnProgress?: ThreadTurnProgress;
 }
 
 function liveTurnFacts(activity: WorkThreadRuntimeActivity) {
   return {
     ...(activity.turnStartedAt === undefined ? {} : { turnStartedAt: activity.turnStartedAt }),
     ...(activity.liveStep === undefined ? {} : { liveStep: activity.liveStep }),
+    ...(activity.turnProgress === undefined ? {} : { turnProgress: activity.turnProgress }),
   };
 }
 

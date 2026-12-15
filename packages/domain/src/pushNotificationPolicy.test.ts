@@ -20,6 +20,7 @@ import {
   remotePushRateBucket,
   remotePushDedupeKey,
   remotePushPreferenceAllows,
+  threadPushDelivery,
   remotePushUrgency,
   remotePushWantsNewDevices,
   type RemotePushRateState,
@@ -53,6 +54,68 @@ const prefs = (overrides: Partial<AutomationNotificationPreferences> = {}) =>
   }) as AutomationNotificationPreferences;
 
 const encoder = new TextEncoder();
+
+describe("delivery for saved thread views", () => {
+  const filters = [
+    { id: "work", name: "Mine", projectIds: ["mine"], mode: "work" },
+    { id: "all", name: "All", projectIds: [], mode: "all" },
+    { id: "lead", name: "Lead", projectIds: [], mode: "coordinators" },
+  ] as const;
+  const thread = { mode: "work", projectId: "mine" } as const;
+  const quietHours = { start: "22:00", end: "07:30", immediateDecisions: true };
+  const work = { filterId: "work", profile: { completions: "grouped", quietHours } } as const;
+  it("leaves unrelated projects, modes, removed views and ordinary threads alone", () => {
+    const profile = { filterId: "lead", profile: { completions: "off" } } as const;
+    expect(
+      threadPushDelivery([work], filters, { ...thread, projectId: "other" }, "completion", "23:00"),
+    ).toBe("immediate");
+    expect(
+      threadPushDelivery([work], filters, { ...thread, mode: "chat" }, "completion", "23:00"),
+    ).toBe("immediate");
+    expect(threadPushDelivery([work], [], thread, "completion", "23:00")).toBe("immediate");
+    expect(threadPushDelivery([profile], filters, thread, "completion", "12:00")).toBe("immediate");
+    expect(
+      threadPushDelivery(
+        [profile],
+        filters,
+        { ...thread, coordinator: true },
+        "completion",
+        "12:00",
+      ),
+    ).toBe("off");
+  });
+  it("observes inclusive starts and exclusive ends and lets only opted-in decisions interrupt", () => {
+    expect(threadPushDelivery([work], filters, thread, "completion", "22:00")).toBe("off");
+    expect(threadPushDelivery([work], filters, thread, "failure", "07:29")).toBe("off");
+    expect(threadPushDelivery([work], filters, thread, "completion", "07:30")).toBe("grouped");
+    expect(threadPushDelivery([work], filters, thread, "approval-needed", "06:00")).toBe(
+      "immediate",
+    );
+    expect(threadPushDelivery([work], filters, thread, "waiting", "06:00")).toBe("immediate");
+    const quiet = {
+      ...work,
+      profile: {
+        ...work.profile,
+        quietHours: { start: "09:00", end: "17:00", immediateDecisions: false },
+      },
+    };
+    expect(threadPushDelivery([quiet], filters, thread, "waiting", "12:00")).toBe("off");
+    expect(threadPushDelivery([quiet], filters, thread, "failure", "17:00")).toBe("immediate");
+  });
+  it("chooses the earliest delivery across overlapping profiles regardless of order", () => {
+    const all = { filterId: "all", profile: { completions: "off" } } as const;
+    const lead = { filterId: "lead", profile: { completions: "immediate" } } as const;
+    for (const views of [
+      [all, work, lead],
+      [lead, work, all],
+    ]) {
+      expect(threadPushDelivery(views, filters, thread, "completion", "10:00")).toBe("grouped");
+      expect(
+        threadPushDelivery(views, filters, { ...thread, coordinator: true }, "completion", "10:00"),
+      ).toBe("immediate");
+    }
+  });
+});
 
 describe("checkPushLabel", () => {
   it("drops strings matching secret patterns, paths, or exact held secrets even when no pattern matches", () => {
@@ -322,6 +385,8 @@ describe("buildLiveStatusPushMessage and hub re-check", () => {
       mode: "code" as const,
       status: "working" as const,
       updatedAt: `2026-11-28T12:00:0${7 - i}.000Z` as UtcTimestamp,
+      turnStartedAt: occurredAt,
+      turnProgress: { completed: 1, total: 2 },
       title: i === 0 ? `Leak ${heldSecret}` : `Thread ${i + 1}`,
       projectName: i === 1 ? "Project /Users/example/repo" : "Octant",
     }));
@@ -341,6 +406,21 @@ describe("buildLiveStatusPushMessage and hub re-check", () => {
     expect(optedOut.type).toBe("live-status");
     if (optedOut.type === "live-status") {
       expect(optedOut.liveStatus.rows).toHaveLength(5);
+      expect(optedOut.liveStatus.rows[0]).toMatchObject({
+        turnStartedAt: occurredAt,
+        turnProgress: { completed: 1, total: 2 },
+      });
+      const refreshed = recheckHubPushMessage(optedOut, readyEmpty);
+      expect(refreshed).toEqual(optedOut);
+      expect(liveStatusStateFingerprint(optedOut.liveStatus)).not.toEqual(
+        liveStatusStateFingerprint({
+          ...optedOut.liveStatus,
+          rows: optedOut.liveStatus.rows.map((row) => ({
+            ...row,
+            turnProgress: { completed: 2, total: 2 },
+          })),
+        }),
+      );
       expect(
         optedOut.liveStatus.rows.every((r) => r.title === undefined && r.projectName === undefined),
       ).toBe(true);

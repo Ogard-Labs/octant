@@ -98,11 +98,13 @@ import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
 import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
-import { readChatAttempt } from "./persistence/chatProjection";
+import { readActiveChatTurnIds, readChatAttempt } from "./persistence/chatProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
+import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
+import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
 import {
   CANVAS_DESIGN_FRAME_MAX_HEIGHT,
   CANVAS_DESIGN_FRAME_MIN_HEIGHT,
@@ -1262,7 +1264,7 @@ export function startOctantServer(
     githubIssueContextService.bindProjectRepository((projectId) =>
       projectPullRequestService.resolveRepository(decodeProjectId(projectId)),
     );
-    const connectorAppReadAuthority = createThreadReadAuthority({
+    const threadReadAuthority = createThreadReadAuthority({
       chat: (threadId) => assertReadableChatThread(persistence, threadId),
       work: (scope, threadId) => workThreadService.read(scope, threadId),
       code: async (scope, threadId) => (await routeCodeService.read(scope, threadId)).thread,
@@ -1273,7 +1275,7 @@ export function startOctantServer(
       request: Pick<ConnectorAppRunRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
     ) =>
       makeConnectorAppSource({
-        readAuthority: connectorAppReadAuthority,
+        readAuthority: threadReadAuthority,
         chatSteps: (threadId, attemptId) => {
           const attempt = readChatAttempt(persistence.connection, attemptId);
           return attempt === undefined || String(attempt.threadId) !== String(threadId)
@@ -1290,7 +1292,7 @@ export function startOctantServer(
     // The host's own person may drive a thread they can open there.
     connectorAppReads.current = {
       mayDrive: async (scopeId, thread) =>
-        (await connectorAppReadAuthority(scopeId, thread)).kind === "readable",
+        (await threadReadAuthority(scopeId, thread)).kind === "readable",
       findApp: findConnectorApp,
     };
     let issueVideoClipTicketSlot:
@@ -1354,12 +1356,7 @@ export function startOctantServer(
       },
       // A paired device reads a thread's Canvases under the same Open check
       // its own thread routes run: Chat's read rule, Work's and Code's reads.
-      threadReadAuthority: (scopeId, thread) =>
-        createThreadReadAuthority({
-          chat: (threadId) => assertReadableChatThread(persistence, threadId),
-          work: (scope, threadId) => workThreadService.read(scope, threadId),
-          code: async (scope, threadId) => (await routeCodeService.read(scope, threadId)).thread,
-        })(scopeId, thread),
+      threadReadAuthority,
       agentRunPersistence,
       browserCaptures,
       chatDataDirectory,
@@ -2838,6 +2835,7 @@ export function startOctantServer(
         pushNotificationTokenStore,
         pushRateWindows,
         pushReceivingDevicesSlot,
+        workCoordinatorProjection,
         workThreadProjection,
       });
     waitingAskAnnouncement.notify = notifyWaitingAsk;
@@ -3670,12 +3668,59 @@ export function startOctantServer(
             };
       },
     });
+    const continueOnDesktopRoutes = createContinueOnDesktopRoutes({
+      windowAuthorityStore,
+      changed: () => machineChangeFeed.publish(["change-notices"]),
+      resolve: async (scope, target) => {
+        const { mode, threadId, turnId, diff } = target;
+        if (mode === "chat") {
+          const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
+          if (
+            turnId !== undefined &&
+            !readActiveChatTurnIds(persistence.connection, threadId).includes(turnId)
+          )
+            return undefined;
+          return {
+            title: thread.title,
+            ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+          };
+        }
+        if (mode === "work") {
+          const thread = await workThreadService.read(scope, decodeWorkThreadId(threadId));
+          if (
+            !thread ||
+            (turnId !== undefined &&
+              !workTurnProjection
+                .listForThread(thread.id)
+                .some((turn) => String(turn.turnId) === turnId))
+          )
+            return undefined;
+          return { title: thread.title, projectId: thread.projectId };
+        }
+        const { thread } = await routeCodeService.read(scope, decodeCodeThreadId(threadId));
+        if (diff && String(thread.checkoutId) !== String(diff.checkoutId)) return undefined;
+        if (turnId !== undefined) {
+          const read = await routeCodeService.conversationWindow?.(scope, thread.id, {
+            through: decodeCodeOperationId(turnId),
+            limit: 1,
+          });
+          if (read?.status !== "ok") return undefined;
+        }
+        return { title: thread.title, projectId: thread.projectId };
+      },
+    });
     const { authenticatedProductDispatch, dispatchMeasuredProductRoutes } = wireRoutes({
+      continueOnDesktopRoutes,
       scriptedWorkflowService: () => scriptedWorkflowEngine?.service,
       projectHookRoutes,
       agentGrantRoutes: agentGrantRouteSlot.routes,
       pairedDeviceRoutes: pairedDeviceRouteSlot.routes,
       conversationInputRoutes,
+      threadNextMessagesRoutes: createThreadNextMessagesRoutes({
+        store: threadFollowUpSuggestions,
+        authorize: threadReadAuthority,
+        settings: () => persistence.readShellSettings()?.settings.nextMessageSuggestions,
+      }),
       providerCloudSessionRoutes: cloudSessions.routes,
       credentialRequestRoutes,
       commandCredentialRoutes: commandRoutes,

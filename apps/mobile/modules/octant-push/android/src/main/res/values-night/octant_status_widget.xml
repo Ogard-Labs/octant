@@ -1,0 +1,6 @@
+<resources>
+  <color name="octant_widget_surface">#1C1C1E</color>
+  <color name="octant_widget_ink">#F4F4F5</color>
+  <color name="octant_widget_secondary">#B9BAC0</color>
+  <style name="OctantWidgetPicker" parent="@android:style/Theme.DeviceDefault.Dialog" />
+</resources>

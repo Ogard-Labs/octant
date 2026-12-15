@@ -173,14 +173,15 @@ async function type(container: ParentNode, label: string, value: string) {
 const toolCall = { kind: "approval", action: "Run command", description: "npm test" };
 
 describe("a Work tool approval on the phone", () => {
-  it("shows the desktop's provider approval and approves only after the phone confirms", async () => {
+  it("shows the tool action separately and approves only after the phone confirms", async () => {
     const { transport, commands } = hostWith(toolCall);
     const auth = authenticator();
     const container = await render(transport, auth);
 
-    expect(container.textContent).toContain("Provider approval");
-    expect(container.textContent).toContain("Run command: npm test");
-    await press(byText(container, "button", "Approve"));
+    expect(container.textContent).toContain("Run command");
+    expect(container.textContent).not.toContain("Run command: npm test");
+    expect(container.textContent).toContain("npm test");
+    await press(byText(container, "button", "Allow once"));
 
     expect(auth.authenticate).toHaveBeenCalledTimes(1);
     expect(commands).toEqual([
@@ -206,7 +207,7 @@ describe("a Work tool approval on the phone", () => {
 
     const cancelled = hostWith(toolCall);
     const second = await render(cancelled.transport, authenticator("denied"));
-    await press(byText(second, "button", "Approve"));
+    await press(byText(second, "button", "Allow once"));
     expect(cancelled.commands).toEqual([]);
     expect(second.textContent).toContain("Allow cancelled.");
   });
@@ -249,7 +250,7 @@ describe("a Work tool approval on the phone", () => {
       refuse: "This thread's permissions changed since it asked; it asks again.",
     });
     const container = await render(transport, authenticator());
-    await press(byText(container, "button", "Approve"));
+    await press(byText(container, "button", "Allow once"));
     expect(container.querySelector('[data-testid="mobile-work-request-note"]')?.textContent).toBe(
       "This thread's permissions changed since it asked; it asks again.",
     );
@@ -258,6 +259,25 @@ describe("a Work tool approval on the phone", () => {
 });
 
 describe("a Work level change on the phone", () => {
+  it("names the next mode once, keeps the plan and confirms before leaving Plan", async () => {
+    const { transport, commands } = hostWith({
+      kind: "approval",
+      action: "exit-plan",
+      description: "Ready to build.",
+      levelChange: { to: "ask-first", plan: "Build the package." },
+    });
+    const auth = authenticator();
+    const container = await render(transport, auth);
+    expect(container.textContent).not.toContain("exit-plan");
+    expect(container.textContent).toContain("Build the package.");
+    expect(container.textContent?.match(/Ask first/g)).toHaveLength(1);
+    await press(byText(container, "button", "Approve plan"));
+    expect(auth.authenticate).toHaveBeenCalledTimes(1);
+    expect(commands).toEqual([
+      expect.objectContaining({ resolution: { kind: "approval", approved: true } }),
+    ]);
+  });
+
   it("switches to Plan without confirmation, since entering Plan is the safe direction", async () => {
     const { transport, commands } = hostWith({
       kind: "approval",
@@ -386,6 +406,8 @@ describe("a provider questionnaire on the phone", () => {
     const container = await render(transport, authenticator());
     expect(byLabel(container, "button", "Send answer").getAttribute("aria-disabled")).toBe("true");
     await press(byLabel(container, "radio", "Hall B, recommended"));
+    expect(container.querySelector('[aria-label="Anything to add?"]')).toBeNull();
+    await press(byText(container, "button", "Add a comment"));
     await type(container, "Anything to add?", "Thanks");
     await press(byLabel(container, "button", "Send answer"));
     expect(commands).toEqual([
@@ -412,8 +434,8 @@ describe("a provider questionnaire on the phone", () => {
     // The first step leads on; Send waits on the last.
     expect(container.querySelector('[data-testid="mobile-questionnaire-submit"]')).toBeNull();
     expect(container.querySelectorAll('[data-testid="mobile-questionnaire-next"]')).toHaveLength(1);
-    expect(container.textContent).toContain("Waiting for 2 answers");
-    expect(container.textContent).toContain("2 questions");
+    expect(container.textContent).not.toContain("Waiting for 2 answers");
+    expect(container.textContent).toContain("Question 1 of 2");
     expect(container.textContent).toContain("Venue");
     expect(container.textContent).toContain("1 of 2");
     expect(container.textContent).toContain("Seats forty");

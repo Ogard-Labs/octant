@@ -58,6 +58,8 @@ public struct WidgetRowV1: Codable, Equatable, Hashable {
   public var deepLinkURL: URL? {
     URL(string: "octant://hosts/\(hostId)/threads/\(mode)/\(threadId)")
   }
+
+  var visibleProject: String? { title == nil ? nil : projectName }
 }
 
 public struct WidgetHostSnapshotV1: Codable, Equatable, Hashable {
@@ -85,22 +87,145 @@ public struct WidgetHostSnapshotV1: Codable, Equatable, Hashable {
   }
 }
 
+public struct WidgetFilterV1: Codable, Equatable, Hashable {
+  public let id: String
+  public let name: String?
+  public let host: WidgetHostSnapshotV1
+}
+
+public struct WidgetCollectionV1: Codable, Equatable, Hashable {
+  public let id: String
+  public let name: String?
+  public let hosts: [WidgetHostSnapshotV1]
+
+  // Check the whole collection before caching it. Otherwise an unrelated
+  // alert could bring a missing computer back and revive its old rows.
+  fileprivate static func eligible(
+    _ collections: [Self], among computers: [WidgetHostSnapshotV1]
+  ) -> [Self] {
+    let byID = Dictionary(grouping: collections, by: \.id)
+    let paired = Dictionary(grouping: computers, by: \.hostId)
+    return collections.filter { collection in
+      guard collection.id.hasPrefix("collection:"),
+        UUID(uuidString: String(collection.id.dropFirst("collection:".count))) != nil,
+        byID[collection.id]?.count == 1, !collection.hosts.isEmpty,
+        Set(collection.hosts.map(\.hostId)).count == collection.hosts.count
+      else { return false }
+      return collection.hosts.allSatisfy { host in
+        paired[host.hostId]?.count == 1 &&
+          paired[host.hostId]?.first?.computerName == host.computerName &&
+          host.rows.allSatisfy { $0.hostId == host.hostId && $0.computerName == host.computerName }
+      }
+    }
+  }
+}
+
 public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
   public let version: Int
   public let hosts: [WidgetHostSnapshotV1]
   public let updatedAt: String
   public let staleAt: String
+  public let arrangement: String?
+  public let filters: [WidgetFilterV1]?
+  public let collections: [WidgetCollectionV1]?
 
   public init(
     version: Int = 1,
     hosts: [WidgetHostSnapshotV1],
     updatedAt: String,
-    staleAt: String
+    staleAt: String,
+    arrangement: String? = nil,
+    filters: [WidgetFilterV1]? = nil,
+    collections: [WidgetCollectionV1]? = nil
   ) {
     self.version = version
     self.hosts = hosts
     self.updatedAt = updatedAt
     self.staleAt = staleAt
+    self.arrangement = arrangement
+    self.filters = filters
+    self.collections = collections.map { WidgetCollectionV1.eligible($0, among: hosts) }
+  }
+
+  public init(from decoder: Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      version: try fields.decode(Int.self, forKey: .version),
+      hosts: try fields.decode([WidgetHostSnapshotV1].self, forKey: .hosts),
+      updatedAt: try fields.decode(String.self, forKey: .updatedAt),
+      staleAt: try fields.decode(String.self, forKey: .staleAt),
+      arrangement: try fields.decodeIfPresent(String.self, forKey: .arrangement),
+      filters: try fields.decodeIfPresent([WidgetFilterV1].self, forKey: .filters),
+      collections: try? fields.decode([WidgetCollectionV1].self, forKey: .collections)
+    )
+  }
+
+  var orderedRows: [(row: WidgetRowV1, staleAt: String)] {
+    hosts.flatMap { host in host.rows.map { (row: $0, staleAt: host.staleAt) } }
+      .sorted { WidgetSnapshotStore.precedes($0.row, $1.row, arrangement: arrangement) }
+  }
+
+  func staleDeadlines(after now: Date) -> [Date] {
+    let deadlines = hosts.compactMap { WidgetSnapshotStore.parseISO($0.staleAt) }
+    return Set(deadlines.filter { $0 > now }).sorted()
+  }
+}
+
+// WidgetKit persists only the choice ID. Resolve the label, rows and deadlines
+// together from the latest checked snapshot, including after a privacy change.
+struct WidgetActivityView {
+  static let allID = "all"
+  let id: String
+  let title: String
+  let subtitle: String?
+  let snapshot: WidgetSnapshotV1?
+
+  var unavailable: Bool { id != Self.allID && snapshot == nil }
+
+  static func options(in snapshot: WidgetSnapshotV1?) -> [Self] {
+    var views = [Self(id: allID, title: "All threads", subtitle: nil, snapshot: snapshot)]
+    guard let snapshot else { return views }
+    let filters = snapshot.filters ?? []
+    let byID = Dictionary(grouping: filters, by: \.id)
+    let hosts = Set(snapshot.hosts.map(\.hostId))
+    var numbers: [String: Int] = [:]
+    for filter in filters {
+      let host = filter.host
+      guard !filter.id.isEmpty, byID[filter.id]?.count == 1, hosts.contains(host.hostId),
+        host.rows.allSatisfy({ $0.hostId == host.hostId })
+      else { continue }
+      let number = numbers[host.hostId, default: 0] + 1
+      numbers[host.hostId] = number
+      views.append(Self(
+        id: "saved:\(filter.id)",
+        title: filter.name ?? "\(host.computerName) · View \(number)",
+        subtitle: filter.name == nil ? nil : host.computerName,
+        snapshot: WidgetSnapshotV1(
+          hosts: [host], updatedAt: host.updatedAt, staleAt: host.staleAt,
+          arrangement: snapshot.arrangement
+        )
+      ))
+    }
+    for (index, collection) in (snapshot.collections ?? []).enumerated() {
+      guard let updatedAt = collection.hosts.map(\.updatedAt).min(),
+        let staleAt = collection.hosts.map(\.staleAt).min()
+      else { continue }
+      views.append(Self(
+        id: collection.id,
+        title: collection.name ?? "Collection \(index + 1)",
+        subtitle: nil,
+        snapshot: WidgetSnapshotV1(
+          hosts: collection.hosts, updatedAt: updatedAt, staleAt: staleAt,
+          arrangement: snapshot.arrangement
+        )
+      ))
+    }
+    return views
+  }
+
+  static func resolve(_ id: String, in snapshot: WidgetSnapshotV1?) -> Self {
+    options(in: snapshot).first { $0.id == id }
+      ?? Self(id: id, title: "View unavailable", subtitle: nil, snapshot: nil)
   }
 }
 
@@ -118,6 +243,23 @@ public enum WidgetSnapshotStore {
     "done": 4,
   ]
 
+  // A checked alert can change which five rows fit on a computer. Use the
+  // same order before that cut as when combining all the computers.
+  fileprivate static func precedes(
+    _ left: WidgetRowV1, _ right: WidgetRowV1, arrangement: String?
+  ) -> Bool {
+    let lp = statusPriority[left.status] ?? 99
+    let rp = statusPriority[right.status] ?? 99
+    if min(lp, rp) < 3 || (arrangement != "activity" && arrangement != "projects") {
+      if lp != rp { return lp < rp }
+    } else if arrangement == "projects" {
+      let order = (left.visibleProject ?? left.computerName)
+        .localizedCaseInsensitiveCompare(right.visibleProject ?? right.computerName)
+      if order != .orderedSame { return order == .orderedAscending }
+    }
+    return left.updatedAt > right.updatedAt
+  }
+
   public static func appGroupContainerURL() -> URL? {
     guard let group = Bundle.main.object(forInfoDictionaryKey: suiteInfoKey) as? String,
       !group.isEmpty
@@ -134,7 +276,10 @@ public enum WidgetSnapshotStore {
 
   public static func load(fromContainer containerURL: URL? = appGroupContainerURL()) -> WidgetSnapshotV1? {
     guard let containerURL else { return nil }
-    let url = snapshotURL(inContainer: containerURL)
+    return read(at: snapshotURL(inContainer: containerURL))
+  }
+
+  private static func read(at url: URL) -> WidgetSnapshotV1? {
     guard let data = try? Data(contentsOf: url) else { return nil }
     guard let decoded = try? JSONDecoder().decode(WidgetSnapshotV1.self, from: data),
       decoded.version == 1
@@ -149,6 +294,14 @@ public enum WidgetSnapshotStore {
     _ snapshot: WidgetSnapshotV1,
     toContainer containerURL: URL? = appGroupContainerURL()
   ) -> Bool {
+    update(in: containerURL) { _ in snapshot }
+  }
+
+  // The app and notification service can both write the cache. Atomic rename
+  // alone lets an overlapping alert or removal restore a revoked computer.
+  private static func update(
+    in containerURL: URL?, _ next: (URL) -> WidgetSnapshotV1?
+  ) -> Bool {
     guard let containerURL else { return false }
     let url = snapshotURL(inContainer: containerURL)
     let directory = url.deletingLastPathComponent()
@@ -158,18 +311,30 @@ public enum WidgetSnapshotStore {
       dirValues.isExcludedFromBackup = true
       var mutableDirectory = directory
       try? mutableDirectory.setResourceValues(dirValues)
-
-      let data = try JSONEncoder().encode(snapshot)
-      try data.write(to: url, options: .atomic)
-
-      var fileValues = URLResourceValues()
-      fileValues.isExcludedFromBackup = true
-      var mutableFile = url
-      try mutableFile.setResourceValues(fileValues)
-      return true
     } catch {
       return false
     }
+
+    var error: NSError?
+    var saved = false
+    NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &error) { file in
+      guard let snapshot = next(file) else {
+        saved = true
+        return
+      }
+      do {
+        let data = try JSONEncoder().encode(snapshot)
+        try data.write(to: file, options: .atomic)
+        var fileValues = URLResourceValues()
+        fileValues.isExcludedFromBackup = true
+        var mutableFile = file
+        try mutableFile.setResourceValues(fileValues)
+        saved = true
+      } catch {
+        saved = false
+      }
+    }
+    return error == nil && saved
   }
 
   @discardableResult
@@ -178,18 +343,17 @@ public enum WidgetSnapshotStore {
     inContainer containerURL: URL? = appGroupContainerURL(),
     now: Date = Date()
   ) -> Bool {
-    guard let containerURL else { return false }
-    guard let current = load(fromContainer: containerURL) else { return true }
-    let remaining = current.hosts.filter { $0.hostId != hostId }
-    let isoNow = isoString(now)
-    let isoStale = isoString(now.addingTimeInterval(staleIntervalSeconds))
-    let updated = WidgetSnapshotV1(
-      version: 1,
-      hosts: remaining,
-      updatedAt: isoNow,
-      staleAt: isoStale
-    )
-    return save(updated, toContainer: containerURL)
+    update(in: containerURL) { file in
+      guard let current = read(at: file) else { return nil }
+      return WidgetSnapshotV1(
+        hosts: current.hosts.filter { $0.hostId != hostId },
+        updatedAt: isoString(now),
+        staleAt: isoString(now.addingTimeInterval(staleIntervalSeconds)),
+        arrangement: current.arrangement,
+        filters: current.filters?.filter { $0.host.hostId != hostId },
+        collections: current.collections
+      )
+    }
   }
 
   /// Updates the cached widget snapshot on arrival of a checked direct v2 push
@@ -217,56 +381,57 @@ public enum WidgetSnapshotStore {
 
     let isoNow = isoString(occurredAt)
     let isoStale = isoString(occurredAt.addingTimeInterval(staleIntervalSeconds))
-    let current = load(fromContainer: containerURL)
-    let existingHost = current?.hosts.first(where: { $0.hostId == hostId })
-    let computerName = existingHost?.computerName ?? extractComputerName(from: body)
+    return update(in: containerURL) { file in
+      let current = read(at: file)
+      let existingHost = current?.hosts.first(where: { $0.hostId == hostId })
+      let computerName = existingHost?.computerName ?? extractComputerName(from: body)
 
-    // Extract optional thread title only if the checked alert carried one
-    // after `": "`; when "Show thread names" is off, no title is present.
-    let extractedTitle = extractCheckedTitle(from: title)
+      // Extract optional thread title only if the checked alert carried one
+      // after `": "`; when "Show thread names" is off, no title is present.
+      let extractedTitle = extractCheckedTitle(from: title)
 
-    let newRow = WidgetRowV1(
-      hostId: hostId,
-      threadId: threadId,
-      mode: mode,
-      status: status,
-      title: extractedTitle,
-      projectName: nil,
-      computerName: computerName,
-      updatedAt: isoNow
-    )
+      let newRow = WidgetRowV1(
+        hostId: hostId,
+        threadId: threadId,
+        mode: mode,
+        status: status,
+        title: extractedTitle,
+        projectName: nil,
+        computerName: computerName,
+        updatedAt: isoNow
+      )
 
-    var hostRows = (existingHost?.rows ?? []).filter { $0.threadId != threadId }
-    hostRows.append(newRow)
-    hostRows.sort { left, right in
-      let lp = statusPriority[left.status] ?? 99
-      let rp = statusPriority[right.status] ?? 99
-      if lp != rp { return lp < rp }
-      return left.updatedAt > right.updatedAt
+      var hostRows = (existingHost?.rows ?? []).filter { $0.threadId != threadId }
+      hostRows.append(newRow)
+      hostRows.sort { precedes($0, $1, arrangement: current?.arrangement) }
+      if hostRows.count > maxRowsPerHost {
+        hostRows = Array(hostRows.prefix(maxRowsPerHost))
+      }
+
+      let counts = computeCounts(rows: hostRows)
+      let updatedHost = WidgetHostSnapshotV1(
+        hostId: hostId,
+        computerName: computerName,
+        counts: counts,
+        rows: hostRows,
+        updatedAt: isoNow,
+        staleAt: isoStale
+      )
+
+      var hosts = (current?.hosts ?? []).filter { $0.hostId != hostId }
+      hosts.append(updatedHost)
+      return WidgetSnapshotV1(
+        version: 1,
+        hosts: hosts,
+        updatedAt: isoNow,
+        staleAt: isoStale,
+        arrangement: current?.arrangement,
+        // Alerts carry no checked Project membership or complete view counts.
+        // Only a refresh from the phone can replace these rows and deadlines.
+        filters: current?.filters,
+        collections: current?.collections
+      )
     }
-    if hostRows.count > maxRowsPerHost {
-      hostRows = Array(hostRows.prefix(maxRowsPerHost))
-    }
-
-    let counts = computeCounts(rows: hostRows)
-    let updatedHost = WidgetHostSnapshotV1(
-      hostId: hostId,
-      computerName: computerName,
-      counts: counts,
-      rows: hostRows,
-      updatedAt: isoNow,
-      staleAt: isoStale
-    )
-
-    var hosts = (current?.hosts ?? []).filter { $0.hostId != hostId }
-    hosts.append(updatedHost)
-    let snapshot = WidgetSnapshotV1(
-      version: 1,
-      hosts: hosts,
-      updatedAt: isoNow,
-      staleAt: isoStale
-    )
-    return save(snapshot, toContainer: containerURL)
   }
 
   /// Unfinished rows (`working`, `needs-input`, `approval-needed`) read

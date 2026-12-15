@@ -7,6 +7,15 @@ package sh.octant.push
 
 import java.time.Instant
 
+data class TurnProgress(val completed: Int, val total: Int?) {
+  val label: String
+    get() = when {
+      total != null -> "$completed/$total tasks"
+      completed == 1 -> "1 step"
+      else -> "$completed steps"
+    }
+}
+
 data class LiveStatusRow(
   val threadId: String,
   val mode: String,
@@ -14,6 +23,8 @@ data class LiveStatusRow(
   val title: String?,
   val projectName: String?,
   val updatedAt: String,
+  val turnStartedAt: Long? = null,
+  val turnProgress: TurnProgress? = null,
 )
 
 data class LiveStatusCounts(
@@ -35,10 +46,72 @@ data class ParsedLiveStatus(
   val deepLink: String,
 )
 
+data class WidgetThread(val host: ParsedLiveStatus, val row: LiveStatusRow) {
+  val deepLink = "octant://hosts/${host.hostId}/threads/${row.mode}/${row.threadId}"
+
+  fun text(nowMs: Long): Pair<String, String> {
+    val label = LiveStatusNotificationParser.statusLabel(row.status, host.staleAt, nowMs)
+    val detail = listOfNotNull(label.takeIf { row.title != null }, row.projectName, host.computerName)
+    return (row.title ?: label) to detail.joinToString(" · ")
+  }
+}
+
+sealed interface WidgetChoice {
+  val id: String
+  val label: String
+  val hosts: List<ParsedLiveStatus>
+}
+
+data class WidgetFilter(
+  override val id: String,
+  val name: String?,
+  val host: ParsedLiveStatus,
+  val number: Int,
+) : WidgetChoice {
+  override val label = if (name == null) "${host.computerName} · View $number" else "$name · ${host.computerName}"
+  override val hosts = listOf(host)
+}
+
+data class WidgetCollection(
+  override val id: String,
+  val name: String?,
+  override val hosts: List<ParsedLiveStatus>,
+  val number: Int,
+) : WidgetChoice {
+  override val label = name ?: "Collection $number"
+}
+
+data class WidgetView(val label: String?, val updatedAt: String, val rows: List<WidgetThread>)
+
+data class WidgetSnapshot(
+  val updatedAt: String,
+  val staleAt: String,
+  val arrangement: String,
+  val hosts: List<ParsedLiveStatus>,
+  val filters: List<WidgetFilter>,
+  val collections: List<WidgetCollection>,
+) {
+  val rows = LiveStatusNotificationParser.widgetRows(hosts, arrangement)
+  val choices: List<WidgetChoice> = filters + collections
+
+  // Only an explicit choice of All threads may show rows from other filters.
+  fun view(id: String?): WidgetView? {
+    if (id == null) return WidgetView(null, updatedAt, rows)
+    val choice = choices.singleOrNull { it.id == id } ?: return null
+    val oldest = choice.hosts.minOfOrNull { it.occurredAt } ?: return null
+    return WidgetView(choice.label, oldest, LiveStatusNotificationParser.widgetRows(choice.hosts, arrangement))
+  }
+
+  fun nextRedrawMs(nowMs: Long): Long? =
+    (hosts.asSequence() + choices.asSequence().flatMap { it.hosts })
+      .mapNotNull { LiveStatusNotificationParser.nextStaleRedrawEpochMs(it, nowMs) }.minOrNull()
+}
+
 object LiveStatusNotificationParser {
   private const val MAX_TITLE_BYTES = 80
   private const val MAX_PROJECT_BYTES = 60
   private const val MAX_ROWS = 5
+  private val collectionId = Regex("collection:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
   private val validEvents = setOf("start", "update", "end")
   private val validUrgencies = setOf("high", "normal")
@@ -68,14 +141,102 @@ object LiveStatusNotificationParser {
     payloadJson: String,
     forgottenHosts: Set<String> = emptySet(),
   ): ParsedLiveStatus? {
+    // This limit is for one push. A local snapshot can include many saved views.
+    if (payloadJson.length > 65_536) return null
     val root = MinimalJson.parse(payloadJson) as? Map<*, *> ?: return null
     val version = (root["version"] as? Number)?.toInt() ?: (root["v"] as? Number)?.toInt()
     if (version != 1) return null
+    return parseHost(root, forgottenHosts)
+  }
+
+  fun parseWidgetSnapshot(
+    json: String,
+    forgottenHosts: Set<String> = emptySet(),
+    removedThrough: Map<String, Long> = emptyMap(),
+  ): WidgetSnapshot? {
+    val root = MinimalJson.parse(json) as? Map<*, *> ?: return null
+    if (root["version"] != 1L) return null
+    val updatedAt = root["updatedAt"] as? String ?: return null
+    val staleAt = root["staleAt"] as? String ?: return null
+    val updatedMs = parseStaleEpochMs(updatedAt) ?: return null
+    if (parseStaleEpochMs(staleAt) == null) return null
+    val arrangement = when (root["arrangement"]) {
+      "projects" -> "projects"
+      "activity" -> "activity"
+      else -> "status"
+    }
+    val hosts = mutableListOf<ParsedLiveStatus>()
+    for (item in root["hosts"] as? List<*> ?: return null) {
+      val host = item as? Map<*, *> ?: return null
+      val hostId = host["hostId"] as? String ?: return null
+      if (hostId in forgottenHosts || updatedMs <= (removedThrough[hostId] ?: Long.MIN_VALUE)) continue
+      hosts.add(parseHost(host, forgottenHosts, widget = true) ?: return null)
+    }
+    // Use the surviving computers, including the cutoff for queued writes.
+    val computers = hosts.groupBy { it.hostId }
+    fun member(value: Any?): ParsedLiveStatus? {
+      val raw = value as? Map<*, *> ?: return null
+      val host = parseHost(raw, forgottenHosts, widget = true) ?: return null
+      return host.takeIf { computers[it.hostId]?.singleOrNull()?.computerName == it.computerName }
+    }
+    fun checkedName(value: Any?) = (value as? String)?.let(DirectNotificationParser::displayText)
+      ?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= MAX_TITLE_BYTES }
+
+    val filters = mutableListOf<WidgetFilter>()
+    val ids = mutableSetOf<String>()
+    val numbers = mutableMapOf<String, Int>()
+    for (item in root["filters"] as? List<*> ?: emptyList<Any>()) {
+      val filter = item as? Map<*, *> ?: continue
+      val id = (filter["id"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+      if (id.startsWith("collection:")) continue
+      val host = member(filter["host"]) ?: continue
+      if (!ids.add(id)) return null
+      val number = (numbers[host.hostId] ?: 0) + 1
+      numbers[host.hostId] = number
+      filters.add(WidgetFilter(id, checkedName(filter["name"]), host, number))
+    }
+
+    val collections = mutableListOf<WidgetCollection>()
+    val groups = (root["collections"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+    val occurrences = groups.groupingBy { it["id"] as? String }.eachCount()
+    for (group in groups) {
+      val id = group["id"] as? String ?: continue
+      if (!collectionId.matches(id) || occurrences[id] != 1) continue
+      val rawHosts = group["hosts"] as? List<*> ?: continue
+      val members = rawHosts.mapNotNull(::member)
+      // A missing member invalidates the whole choice, including its cached name.
+      if (members.isEmpty() || members.distinctBy { it.hostId }.size != rawHosts.size) continue
+      collections.add(WidgetCollection(id, checkedName(group["name"]), members, collections.size + 1))
+    }
+    return WidgetSnapshot(updatedAt, staleAt, arrangement, hosts, filters, collections)
+  }
+
+  internal fun widgetRows(hosts: List<ParsedLiveStatus>, arrangement: String): List<WidgetThread> {
+    // The three attention states stay pinned even when the person groups by
+    // Project or asks for recent activity across all their computers.
+    return hosts.flatMap { host -> host.rows.map { WidgetThread(host, it) } }
+      .sortedWith(
+        compareBy<WidgetThread> {
+          val priority = statusPriority.getValue(it.row.status)
+          if (arrangement == "status") priority else minOf(priority, 3)
+        }.thenBy {
+          if (arrangement == "projects" && statusPriority.getValue(it.row.status) >= 3) {
+            (it.row.projectName ?: it.host.computerName).lowercase()
+          } else ""
+        }.thenByDescending { it.row.updatedAt }
+      )
+  }
+
+  private fun parseHost(
+    root: Map<*, *>,
+    forgottenHosts: Set<String>,
+    widget: Boolean = false,
+  ): ParsedLiveStatus? {
     val hostId = root["hostId"] as? String ?: return null
     if (!isLinkSegment(hostId) || forgottenHosts.contains(hostId)) return null
 
     val event = (root["event"] as? String) ?: "update"
-    if (event !in validEvents) return null
+    if (event !in validEvents || (widget && event != "update")) return null
     val urgency = (root["urgency"] as? String) ?: "normal"
     if (urgency !in validUrgencies) return null
 
@@ -104,6 +265,8 @@ object LiveStatusNotificationParser {
       val status = rowMap["status"] as? String ?: return null
       val updatedAt = rowMap["updatedAt"] as? String ?: return null
       if (!isLinkSegment(threadId) || mode !in validModes || status !in statusPriority) return null
+      if (widget && (rowMap["hostId"] != hostId || rowMap["computerName"] != rawComputerName ||
+        parseStaleEpochMs(updatedAt) == null)) return null
 
       val rawTitle = rowMap["title"]
       val title =
@@ -141,6 +304,8 @@ object LiveStatusNotificationParser {
           title = title,
           projectName = projectName,
           updatedAt = updatedAt,
+          turnStartedAt = (rowMap["turnStartedAt"] as? String)?.let(::parseStaleEpochMs),
+          turnProgress = progress(rowMap["turnProgress"]),
         )
       )
     }
@@ -153,8 +318,9 @@ object LiveStatusNotificationParser {
         )
         .take(MAX_ROWS)
 
-    val occurredAt = root["occurredAt"] as? String ?: return null
+    val occurredAt = root[if (widget) "updatedAt" else "occurredAt"] as? String ?: return null
     val staleAt = root["staleAt"] as? String ?: return null
+    if (widget && (parseStaleEpochMs(occurredAt) == null || parseStaleEpochMs(staleAt) == null)) return null
     val topRow = orderedRows.firstOrNull()
     val deepLink =
       if (topRow != null) {
@@ -181,6 +347,26 @@ object LiveStatusNotificationParser {
     val staleMs = parseStaleEpochMs(staleAt) ?: return true
     return nowEpochMs >= staleMs
   }
+
+  private fun progress(raw: Any?): TurnProgress? {
+    val counts = raw as? Map<*, *> ?: return null
+    val completed = counts["completed"] as? Long ?: return null
+    val total = counts["total"] as? Long
+    if (counts.containsKey("total")) {
+      if (total == null || total !in 1L..64L || completed !in 0L..total) return null
+    } else if (completed !in 1L..Int.MAX_VALUE.toLong()) return null
+    return TurnProgress(completed.toInt(), total?.toInt())
+  }
+
+  fun currentRow(status: ParsedLiveStatus, nowMs: Long): LiveStatusRow? =
+    status.rows.firstOrNull()?.takeIf {
+      status.event != "end" && it.status != "done" && it.status != "failed" &&
+        !isRowOutOfDate(it.status, status.staleAt, nowMs)
+    }
+
+  // The chronometer, progress bar and tap target must describe the same thread.
+  fun turnStartMs(status: ParsedLiveStatus, nowMs: Long): Long? =
+    currentRow(status, nowMs)?.turnStartedAt?.takeIf { it in 1L..nowMs }
 
   fun parseStaleEpochMs(staleAt: String): Long? =
     try {
@@ -217,7 +403,10 @@ object LiveStatusNotificationParser {
     }
   }
 
-  fun formatSummaryTitle(status: ParsedLiveStatus): String {
+  fun formatSummaryTitle(status: ParsedLiveStatus, nowEpochMs: Long): String {
+    if (status.rows.any { isRowOutOfDate(it.status, status.staleAt, nowEpochMs) }) {
+      return "${status.computerName} · Out of date"
+    }
     val parts = mutableListOf<String>()
     if (status.counts.needsYou > 0) parts.add("${status.counts.needsYou} needs you")
     if (status.counts.failed > 0) parts.add("${status.counts.failed} failed")
@@ -229,11 +418,21 @@ object LiveStatusNotificationParser {
 
   fun formatLines(status: ParsedLiveStatus, nowEpochMs: Long): List<String> =
     status.rows.map { row ->
-      val label = statusLabel(row.status, status.staleAt, nowEpochMs)
+      val stale = isRowOutOfDate(row.status, status.staleAt, nowEpochMs)
+      val label = when {
+        stale -> "Out of date"
+        row.status == "approval-needed" -> "Waiting for approval"
+        row.status == "needs-input" -> "Waiting for input"
+        else -> statusLabel(row.status, status.staleAt, nowEpochMs)
+      }
+      val progress = row.turnProgress?.takeUnless {
+        stale || row.status == "done" || row.status == "failed" || status.event == "end"
+      }
+      val detail = if (progress == null) label else "$label · ${progress.label}"
       when {
-        row.title != null && row.projectName != null -> "$label · ${row.title} (${row.projectName})"
-        row.title != null -> "$label · ${row.title}"
-        else -> label
+        row.title != null && row.projectName != null -> "$detail · ${row.title} (${row.projectName})"
+        row.title != null -> "$detail · ${row.title}"
+        else -> detail
       }
     }
 
@@ -257,7 +456,6 @@ private class MinimalJson(private val input: String) {
 
   companion object {
     fun parse(text: String): Any? {
-      if (text.length > 65_536) return null
       val parser = MinimalJson(text)
       return try {
         val value = parser.readValue()

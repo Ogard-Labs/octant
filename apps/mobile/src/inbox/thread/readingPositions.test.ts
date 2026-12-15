@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createReadingPositions } from "./readingPositions";
+import { changedRows, createReadingPositions, readingKey } from "./readingPositions";
 
 describe("where a reader left each thread", () => {
   it("keeps the top row and how far past it the reader was, per thread", () => {
@@ -28,5 +28,39 @@ describe("where a reader left each thread", () => {
     expect(positions.read("two")).toBeUndefined();
     expect(positions.read("one")).toEqual({ rowKey: "r1", offset: 80 });
     expect(positions.read("three")).toEqual({ rowKey: "r3", offset: 0 });
+  });
+});
+
+describe("returning to a transcript", () => {
+  it("recognizes a turn that finished in place, without reporting an earlier page as new", () => {
+    const before = { key: "work:b", status: "running" };
+    const rows = [
+      { key: "earlier" },
+      { key: "work:a", mark: { status: "failed" } },
+      { key: "work:b", mark: { status: "completed", files: 3 } },
+    ];
+    expect(changedRows(rows, before)).toEqual([rows[2]]);
+    expect(changedRows(rows, { ...before, status: "completed", files: 3 })).toEqual([]);
+    expect(changedRows(rows, { ...before, key: "work:rewound" })).toEqual([]);
+    expect(changedRows([], before)).toEqual([]);
+  });
+
+  it("separates a prior empty visit from a first visit and excludes transcript furniture", () => {
+    const first = { key: "chat:u", mark: { status: "message" } };
+    expect(changedRows([{ key: "chat-head" }, first, { key: "chat-trailing" }], null)).toEqual([
+      first,
+    ]);
+    expect(changedRows([first], undefined)).toEqual([]);
+  });
+
+  it("forgets a revoked pairing even when another phone key uses the same computer id", () => {
+    const positions = createReadingPositions();
+    const host = { hostId: "one", keyId: "old", hostKeyFingerprint: "fingerprint" };
+    const key = readingKey(host, { mode: "work", threadId: "thread" });
+    positions.keep(key, { rowKey: "work:a", offset: 10 });
+    positions.note(key, { key: "work:b", status: "completed" });
+    positions.setPairings([{ ...host, keyId: "new" }]);
+    expect(positions.read(key)).toBeUndefined();
+    expect(positions.latest(key)).toBeUndefined();
   });
 });

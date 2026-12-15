@@ -37,10 +37,12 @@ import type { BenchmarksWiring } from "./benchmarks";
 import type { WorkRequestsWiring } from "./workRequests";
 
 export type RoutesDependencies = {
+  readonly continueOnDesktopRoutes: (request: Request) => Promise<Response | undefined>;
   readonly projectHookRoutes: (request: Request) => Promise<Response | undefined>;
   /** Agent grant reads and revoke; answers nothing until the remote wiring binds it. */
   readonly agentGrantRoutes: (request: Request) => Promise<Response | undefined>;
   readonly conversationInputRoutes: (request: Request) => Promise<Response | undefined>;
+  readonly threadNextMessagesRoutes: (request: Request) => Promise<Response | undefined>;
   /** The remote wiring's routes a paired device reaches; answers nothing until that wiring binds them. */
   readonly pairedDeviceRoutes: (request: Request) => Promise<Response | undefined>;
   readonly credentialRequestRoutes: (request: Request) => Promise<Response | undefined>;
@@ -209,6 +211,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     agentGrantRoutes,
     pairedDeviceRoutes,
     conversationInputRoutes,
+    threadNextMessagesRoutes,
     credentialRequestRoutes,
     commandCredentialRoutes,
     threadSecretRoutes,
@@ -406,6 +409,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["native-harness"], handle: nativeHarnessEgressRoutes },
     { segments: ["access"], handle: safeNetworkRoutes },
     { segments: ["follow-up-suggestions"], handle: followUpSuggestionRoutes },
+    { segments: ["thread-next-messages"], handle: threadNextMessagesRoutes },
     { segments: ["side-tasks"], handle: sideTaskRoutes },
     { segments: ["finished-receipts"], handle: finishedReceiptRoutes },
     { segments: ["github"], handle: githubRoutes },
@@ -502,6 +506,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["threads"], handle: threadExportRoutes },
     { segments: ["threads"], handle: threadHandOffRoutes },
     { segments: ["threads"], handle: threadReadPositionRoutes },
+    { segments: ["threads"], handle: deps.continueOnDesktopRoutes },
     { segments: ["computer-use"], handle: computerUseRoutes },
     { segments: ["extensions"], handle: extensionRoutes },
     {

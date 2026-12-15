@@ -41,6 +41,7 @@ import {
   readDeviceRegistrations,
   readRemoteAccessPaused,
 } from "../persistence/remoteAccessProjection";
+import { readShellSettings } from "../persistence/shellProjection";
 import { readRecentPushDeliveries } from "../persistence/pushDeliveryRecentProjection";
 import { RemoteRequestProofService } from "../remoteRequestProofService";
 import { RemoteCredentialLifecycleService } from "../remoteCredentialLifecycleService";
@@ -1090,6 +1091,12 @@ function assembleServices(
     ...(pushTokenStore === undefined ? {} : { pushTokenStore }),
     ...(options.pushStatus === undefined ? {} : { pushStatus: options.pushStatus }),
     ...(options.sendPushTest === undefined ? {} : { sendPushTest: options.sendPushTest }),
+    readPushViewIds: () =>
+      new Set(
+        readShellSettings(options.connection)?.settings.mobileThreadViews?.filters.flatMap(
+          ({ id }) => (id === undefined ? [] : [id]),
+        ),
+      ),
     readRecentPushDeliveries: ({ hostId, deviceId }) =>
       readRecentPushDeliveries(options.connection, {
         hostId: String(hostId),

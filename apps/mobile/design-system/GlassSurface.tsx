@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { glassChromeStyle } from "./materials";
 import { radii, type GlassMaterial } from "./tokens";
 import { useTheme } from "./theme";
@@ -13,23 +13,6 @@ export interface GlassSurfaceProps {
   readonly testID?: string;
 }
 
-function flatFillFor(
-  material: GlassMaterial,
-  surfaceSolid: string,
-  surfaceElevatedSolid: string,
-): string {
-  switch (material) {
-    case "ultraThin":
-    case "thin":
-      return surfaceSolid;
-    case "regular":
-    case "chrome":
-      return surfaceElevatedSolid;
-    case "thick":
-      return surfaceElevatedSolid;
-  }
-}
-
 /**
  * Panel surface. In glass mode: a translucent tinted fill over the ground (web
  * adds a backdrop blur). In flat mode: solid Distilled fill with a hairline
@@ -41,14 +24,20 @@ function flatFillFor(
  * composer. The desktop's glass tints its panes rather than blurring too.
  */
 export function GlassSurface(props: GlassSurfaceProps) {
-  const { scheme, materials, colors, surfaceStyle } = useTheme();
+  const { scheme, colors, surfaceStyle, materials } = useTheme();
   const material = props.material ?? "regular";
   const radius = props.radius ?? radii.md;
-  const recipe = materials[material];
-  const flat = surfaceStyle === "flat";
-  const fill = flat
-    ? flatFillFor(material, colors.surfaceSolid, colors.surfaceElevatedSolid)
-    : recipe.fill;
+  // Android toolbars and message fields use tonal surfaces. Picture panels
+  // can still be translucent independently of the floating controls.
+  const flat =
+    surfaceStyle === "flat" ||
+    (Platform.OS === "android" && (material === "chrome" || material === "thick"));
+  const fill =
+    material === "thick"
+      ? colors.composer
+      : material === "thin" || material === "ultraThin"
+        ? colors.surfaceSolid
+        : colors.surfaceElevatedSolid;
   const chrome = flat
     ? ({
         backgroundColor: fill,
@@ -57,7 +46,7 @@ export function GlassSurface(props: GlassSurfaceProps) {
         borderColor: colors.border,
         overflow: "hidden",
       } satisfies ViewStyle)
-    : glassChromeStyle(material, radius, scheme);
+    : glassChromeStyle(material, radius, scheme, materials[material]);
 
   return (
     <View style={[chrome, props.style]} testID={props.testID}>

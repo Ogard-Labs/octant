@@ -1,3 +1,5 @@
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { getDefaultToken } from "@octant/theme/tokens";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { decodeTodoCommand, decodeTodoListView } from "@octant/contracts/todos";
 import {
@@ -1439,10 +1441,48 @@ function createMockTransport(input: {
   return {
     hostId: input.hostId,
     async authenticatedFetch(request) {
+      if (request.method === "GET" && request.path === "/api/theme/bootstrap") {
+        const preset = input.hostId === STUDIO_HOST_ID ? "moss" : "ember";
+        return mockJsonResponse({
+          version: 1,
+          settings: {
+            ...DEFAULT_THEME_SETTINGS,
+            lightPresetId: preset,
+            darkPresetId: preset,
+            semanticOverrides: (["light", "dark"] as const).map((mode) => ({
+              role: "accent",
+              mode,
+              color: getDefaultToken("palette-orange", mode),
+            })),
+          },
+        });
+      }
       // The real transport puts the query after the path as given, so one
       // without its "?" reaches no route; the sample computer refuses it too.
       if (request.query !== undefined && request.query !== "" && !request.query.startsWith("?"))
         return new Response(null, { status: 404 });
+      if (request.method === "GET" && request.path === "/api/thread-next-messages") {
+        const query = new URLSearchParams(request.query);
+        const mode = query.get("mode");
+        const threadId = query.get("threadId");
+        const beta =
+          mode === "chat" &&
+          threadId === CHAT_THREAD_ID &&
+          chatViews.get(threadId)?.turns.length === 1;
+        return mockJsonResponse({
+          mode,
+          threadId,
+          prediction: beta
+            ? {
+                turnId: "8b000000-0000-4000-8000-000000000001",
+                messages: [
+                  "Fix the dark mode colours and check the thread list at the largest text size.",
+                  "Show me the review screen before we change it.",
+                ],
+              }
+            : null,
+        });
+      }
       const pullRequestAnswer = pullRequests(request);
       if (pullRequestAnswer !== undefined) return pullRequestAnswer;
       if (request.method === "GET" && request.path === "/api/agent-runs/parent-summary") {

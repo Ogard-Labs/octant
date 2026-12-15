@@ -2,7 +2,6 @@ import { Fragment, useMemo, useRef, type ReactElement } from "react";
 import * as Clipboard from "expo-clipboard";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { Icon } from "../../ui/Icon";
 import { buildMobilePromptDeepLink } from "../../notifications/deepLinks";
 import {
   chatAttemptStatusLabel,
@@ -23,6 +22,7 @@ import type {
   WorkTurnState,
 } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
+import { useAppearance } from "../../appearance/AppearanceContext";
 import { mobileSpacing, mobileTypography } from "../../theme/tokens";
 import { radii, useTheme } from "../../../design-system";
 import { AttemptStatus } from "../../ui/AttemptStatus";
@@ -50,6 +50,7 @@ import { placeAttachments } from "./attachmentPlacement";
 import { SentAttachments, type SentAttachmentSource } from "./SentAttachments";
 import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
 import type { useChatThread } from "./useChatThread";
+import type { MarkedRow, TurnMark } from "./readingPositions";
 import type { ConnectorAppTurn } from "./connectorApp";
 
 type ChatThread = ReturnType<typeof useChatThread>;
@@ -58,6 +59,7 @@ export interface ThreadTranscriptProps {
   readonly workTurns: ReadonlyArray<WorkTurnState> | undefined;
   readonly codeConversation: MobileCodeConversation | undefined;
   readonly chat: ChatThread;
+  readonly onContinueOnDesktop?: ((turnId: string) => void) | undefined;
   /** Opens a Code thread's changes; absent where they cannot be read. */
   readonly onOpenReview?: (() => void) | undefined;
   /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
@@ -90,8 +92,7 @@ export interface ThreadTranscriptProps {
   readonly toolRecordsTransport?: MobileRemoteTransport | undefined;
 }
 
-export interface TranscriptRow {
-  readonly key: string;
+export interface TranscriptRow extends MarkedRow {
   /** The turn a message search named. */
   readonly focused: boolean;
   /** Load earlier and the Chat head: they stay above the turns as earlier ones arrive. */
@@ -152,11 +153,16 @@ export function useThreadTranscriptRows(
   props: ThreadTranscriptProps,
 ): ReadonlyArray<TranscriptRow> {
   const { colors } = useTheme();
+  const { threadDensity } = useAppearance().preferences;
+  // The list already separates its rows. Each Chat message gets one row,
+  // whereas a Work or Code row holds the whole turn.
+  const extra = threadDensity === "compact" ? 0 : threadDensity === "spacious" ? 8 : 4;
+  const gap = mobileSpacing.xs + extra;
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        transcript: { gap: mobileSpacing.sm, paddingTop: mobileSpacing.sm },
-        chatHead: { gap: mobileSpacing.sm },
+        transcript: { gap, paddingTop: extra },
+        chatHead: { gap },
         emptyChat: {
           flexGrow: 1,
           justifyContent: "center",
@@ -179,7 +185,7 @@ export function useThreadTranscriptRows(
           textAlign: "center",
           maxWidth: 280,
         },
-        metaBlock: { gap: mobileSpacing.xs, marginBottom: mobileSpacing.sm },
+        metaBlock: { gap: gap / 2 },
         chipRow: {
           flexDirection: "row",
           flexWrap: "wrap",
@@ -198,7 +204,7 @@ export function useThreadTranscriptRows(
           borderColor: colors.glassStroke,
           backgroundColor: colors.glassFillThin,
         },
-        messageWithAttachments: { gap: mobileSpacing.xs },
+        messageWithAttachments: { gap: gap / 2, paddingBottom: extra / 2 },
         chipLabel: {
           flexShrink: 1,
           color: colors.textSecondary,
@@ -215,7 +221,7 @@ export function useThreadTranscriptRows(
           lineHeight: 16,
         },
       }),
-    [colors],
+    [colors, extra, gap],
   );
   const { chat, workTurns, codeConversation } = props;
   const modelOptions = props.modelOptions ?? EMPTY_MODEL_OPTIONS;
@@ -338,7 +344,7 @@ export function useThreadTranscriptRows(
       : view.turns
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString();
-  const { allowProductMutations, replyDetail, turnActionsFor } = props;
+  const { allowProductMutations, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
   const { pendingPrompt, pendingFailure, activeAttempt, retryableAttempt } = chat;
   return useMemo(() => {
     const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
@@ -387,6 +393,22 @@ export function useThreadTranscriptRows(
       appTransport === undefined || appOrigin === undefined
         ? undefined
         : { transport: appTransport, origin: appOrigin, mode, threadId, turnId };
+    const messageActions = (
+      turnId: string | undefined,
+      targets?: MobileTurnTargets,
+    ): ReadonlyArray<MessageActionItem> => {
+      const actions = turnActionsFor(targets);
+      if (turnId === undefined || onContinueOnDesktop === undefined) return actions;
+      return [
+        {
+          id: "continue-on-desktop",
+          label: "Continue on desktop",
+          icon: "desktop-outline",
+          onPress: () => onContinueOnDesktop(turnId),
+        },
+        ...actions,
+      ];
+    };
     const stableOpenReview = hasOpenReview ? () => onOpenReviewRef.current?.() : undefined;
     const stableOpenCitedFile = hasOpenCitedFile
       ? (path: string) => onOpenCitedFileRef.current?.(path)
@@ -394,8 +416,8 @@ export function useThreadTranscriptRows(
     // A search hit names a turn; its row is marked so the list can bring it into view.
     const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
     const rows: TranscriptRow[] = [];
-    const row = (key: string, node: ReactElement, focused = false) =>
-      rows.push({ key, focused, node });
+    const row = (key: string, node: ReactElement, focused = false, mark?: TurnMark) =>
+      rows.push({ key, focused, node, ...(mark === undefined ? {} : { mark }) });
     const rowAboveTurns = (key: string, node: ReactElement) =>
       rows.push({ key, focused: false, aboveTurns: true, node });
     if (hasEarlier) {
@@ -443,7 +465,10 @@ export function useThreadTranscriptRows(
               body={turn.prompt}
               role="user"
               testID={`mobile-work-prompt-${String(turn.turnId)}`}
-              turnActions={turnActionsFor(mobileWorkTurnTargets(workTurns, index, "user"))}
+              turnActions={messageActions(
+                String(turn.turnId),
+                mobileWorkTurnTargets(workTurns, index, "user"),
+              )}
             />
             {sentWithTurn(turn.attachments)}
             <TurnActivityView
@@ -474,7 +499,8 @@ export function useThreadTranscriptRows(
                 body={turn.response}
                 role="assistant"
                 testID={`mobile-work-reply-${String(turn.turnId)}`}
-                turnActions={turnActionsFor(
+                turnActions={messageActions(
+                  String(turn.turnId),
                   turn.status === "completed"
                     ? mobileWorkTurnTargets(workTurns, index, "assistant")
                     : undefined,
@@ -501,6 +527,11 @@ export function useThreadTranscriptRows(
             ))}
           </View>,
           String(turn.turnId) === focusTurnId,
+          {
+            status: turn.status,
+            files: turn.wroteFiles?.paths.length,
+            truncated: turn.wroteFiles?.truncated,
+          },
         );
       });
     }
@@ -539,7 +570,10 @@ export function useThreadTranscriptRows(
                 body={turn.prompt}
                 role="user"
                 testID={`mobile-code-prompt-${turn.operationId}`}
-                turnActions={turnActionsFor(mobileCodeTurnTargets(codeTurns, turnIndex, "user"))}
+                turnActions={messageActions(
+                  turn.operationId,
+                  mobileCodeTurnTargets(codeTurns, turnIndex, "user"),
+                )}
               />
             )}
             {sentWithTurn(turn.attachments)}
@@ -564,13 +598,16 @@ export function useThreadTranscriptRows(
                   : { onOpenCitedFile: stableOpenCitedFile })}
                 role="assistant"
                 testID={`mobile-code-reply-${turn.operationId}-${index}`}
+                turnActions={messageActions(
+                  turn.operationId,
+                  index === turn.assistant.length - 1
+                    ? mobileCodeTurnTargets(codeTurns, turnIndex, "assistant")
+                    : undefined,
+                )}
                 {...(index === turn.assistant.length - 1
                   ? {
                       actionRow: turnIndex === codeTurns.length - 1,
                       ...(turn.status === "completed" ? { at: turn.updatedAt } : {}),
-                      turnActions: turnActionsFor(
-                        mobileCodeTurnTargets(codeTurns, turnIndex, "assistant"),
-                      ),
                     }
                   : {})}
               />
@@ -599,6 +636,7 @@ export function useThreadTranscriptRows(
             ))}
           </View>,
           String(turn.operationId) === focusTurnId,
+          { status: turn.status, files: turn.changedFiles?.total },
         );
       });
     }
@@ -670,8 +708,25 @@ export function useThreadTranscriptRows(
         }
       }
       const attemptByResponseContentId = new Map<string, ChatAttempt>();
+      // A Chat turn may have many message rows, but its outcome belongs to
+      // the last reply alone, or to the prompt if it never got a reply.
+      const outcomeByContentId = new Map<string, ChatAttempt["outcome"]>();
+      const turnByContentId = new Map<string, string>();
       for (const turn of view.turns) {
+        if (onContinueOnDesktop !== undefined) {
+          turnByContentId.set(String(turn.userMessageRef.contentId), String(turn.id));
+          for (const attempt of turn.attempts) {
+            for (const ref of attempt.responseRefs)
+              turnByContentId.set(String(ref.contentId), String(turn.id));
+            if (attempt.researchRef)
+              turnByContentId.set(String(attempt.researchRef.contentId), String(turn.id));
+          }
+        }
         const latestAttempt = turn.attempts.at(-1);
+        if (latestAttempt !== undefined) {
+          const last = latestAttempt.responseRefs.at(-1) ?? turn.userMessageRef;
+          outcomeByContentId.set(String(last.contentId), latestAttempt.outcome);
+        }
         const firstResponse = latestAttempt?.responseRefs[0];
         if (latestAttempt !== undefined && firstResponse !== undefined) {
           attemptByResponseContentId.set(String(firstResponse.contentId), latestAttempt);
@@ -782,7 +837,7 @@ export function useThreadTranscriptRows(
                 ? { onOpenCitedFile: stableOpenCitedFile }
                 : {})}
               testID={`mobile-message-${content.contentId}`}
-              turnActions={turnActionsFor(targets)}
+              turnActions={messageActions(turnByContentId.get(String(content.contentId)), targets)}
               {...(content.parts === undefined ? {} : { parts: content.parts })}
               {...(content.role === "user"
                 ? {
@@ -846,6 +901,7 @@ export function useThreadTranscriptRows(
             )}
           </View>,
           String(content.contentId) === focusContentId,
+          { status: outcomeByContentId.get(String(content.contentId)) ?? "message" },
         );
       });
       if (chatAnnotations.trailing.length > 0)
@@ -907,6 +963,7 @@ export function useThreadTranscriptRows(
     styles,
     toolRecordsTransport,
     turnActionsFor,
+    onContinueOnDesktop,
     view,
     workHandoffs,
     workTurns,

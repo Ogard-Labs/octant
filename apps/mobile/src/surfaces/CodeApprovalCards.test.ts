@@ -174,7 +174,7 @@ describe("CodeApprovalCards", () => {
     });
 
     expect(container.textContent).toContain("Run `bun test` in the repository?");
-    expect(buttonLabels(container)).toEqual(["Allow once", "Deny", "Always allow"]);
+    expect(buttonLabels(container)).toEqual(["Deny", "Always allow", "Allow once"]);
 
     await press(container, "Always allow");
     expect(auth.authenticate).toHaveBeenCalledTimes(1);
@@ -202,7 +202,7 @@ describe("CodeApprovalCards", () => {
     });
 
     expect(host.reads[0]).toContain("reads=approval-answers");
-    expect(buttonLabels(container)).toEqual(["Allow once", "Deny", "Allow for this session"]);
+    expect(buttonLabels(container)).toEqual(["Deny", "Allow for this session", "Allow once"]);
     await press(container, "Allow for this session");
     expect(auth.authenticate).toHaveBeenCalledTimes(1);
     expect(host.sent).toEqual([
@@ -223,7 +223,7 @@ describe("CodeApprovalCards", () => {
       authenticator: makeAuthenticator("confirmed"),
     });
 
-    expect(buttonLabels(container)).toEqual(["Allow for this session", "Deny"]);
+    expect(buttonLabels(container)).toEqual(["Deny", "Allow for this session"]);
     await press(container, "Allow for this session");
     expect(host.sent).toEqual([expect.objectContaining({ keepForSession: true })]);
   });
@@ -249,7 +249,7 @@ describe("CodeApprovalCards", () => {
       authenticator: auth,
     });
 
-    expect(buttonLabels(container)).toEqual(["Allow once", "Deny"]);
+    expect(buttonLabels(container)).toEqual(["Deny", "Allow once"]);
     expect(container.textContent).not.toContain("Always allow");
 
     await press(container, "Allow once");
@@ -274,7 +274,7 @@ describe("CodeApprovalCards", () => {
       authenticator: auth,
     });
 
-    expect(buttonLabels(container)).toEqual(["Allow once", "Deny"]);
+    expect(buttonLabels(container)).toEqual(["Deny", "Allow once"]);
 
     await press(container, "Deny");
     expect(auth.authenticate).not.toHaveBeenCalled();

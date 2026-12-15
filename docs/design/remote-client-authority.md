@@ -81,6 +81,29 @@
     and No-project scratch threads), while host administration (packages,
     providers and keys, replica rings, Shield routing, listener controls) lives
     on desktop and paired browser (maintainer decision, 2026-12-11).
+  - **Next-message previews.** A directly paired device can read
+    `GET /api/thread-next-messages?mode=…&threadId=…` under
+    `project.overview.read`. Check the transcript's Open authority and
+    require a matching mode, thread and Project. Return only the current
+    prediction's turn identifier and one to three ranked messages, or
+    no prediction when spent, dismissed or disabled for the mode. The
+    response is non-cacheable. This grants no access to the suggestion
+    set, its actions or lineage, and invokes no provider.
+  - **Continue on desktop.** A directly paired Full device acting as this host’s
+    person can offer a location to [one desktop window](workspace.md#navigation-and-projects)
+    on this computer. Only `POST /api/threads/continue-on-desktop` is forwarded.
+    It takes the mode and thread id, optionally a turn id (a Code operation id)
+    or a Code checkout id and relative diff path. It accepts no URL, prompt,
+    draft, window, host or permission. The host checks the sender’s Open access,
+    thread and turn membership or current checkout, and signals a change notice
+    without putting the location on the Machine feed. One local window takes
+    the offer through the loopback-only `/window` subroute. The host repeats
+    the checks for that window, supplies the title, and acknowledges receipt to
+    the phone. If no window takes it in five seconds, it expires unanswered.
+    The latest offer stays usable for one minute, only by that window, once.
+    Choosing Open checks the location again and resolves the Project on the
+    host. This is transient navigation. Nothing is written to the thread,
+    queued for later delivery or sent to a provider.
   - **What a Full device holds today.** Each journaled as the device, its
     pairing re-read on the host where a window's capability would be: shell
     settings; Browser session, upload and download permissions for every

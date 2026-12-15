@@ -12,6 +12,7 @@ import {
   type ThreadBoardPullRequestSummaries,
   type ProviderModelOptionValues,
   type ThreadSettledBy,
+  type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
   type WorkThread,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
@@ -55,6 +56,9 @@ export type MobileThreadLiveState = "working" | "needs-input";
  * Each is carried only when true, so absence is never read as a status.
  */
 export interface MobileThreadRuntimeFacts {
+  readonly awaitingKind?: "approval" | "user-input" | undefined;
+  readonly turnStartedAt?: string | undefined;
+  readonly turnProgress?: ThreadTurnProgress | undefined;
   /** The latest turn failed and nothing has replaced it. */
   readonly latestTurnFailed?: true | undefined;
   /** The latest turn is stopped on a provider usage limit; `resetsAt` is the provider's declared reset. */
@@ -110,6 +114,9 @@ export interface MobileRowPullRequests {
 }
 
 export interface MobileInboxRow {
+  readonly awaitingKind?: "approval" | "user-input";
+  readonly turnStartedAt?: string;
+  readonly turnProgress?: ThreadTurnProgress;
   readonly hostId: string;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
@@ -198,7 +205,15 @@ export function mobileThreadLiveState(
 /** The runtime facts a report carries, for the row of the thread it describes. */
 function runtimeFacts(
   report: MobileThreadRuntimeFacts | undefined,
-): Pick<MobileInboxRow, "latestTurnFailed" | "limited" | "waitingSince"> {
+): Pick<
+  MobileInboxRow,
+  | "latestTurnFailed"
+  | "limited"
+  | "waitingSince"
+  | "awaitingKind"
+  | "turnStartedAt"
+  | "turnProgress"
+> {
   if (report === undefined) return {};
   return {
     ...(report.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
@@ -209,6 +224,9 @@ function runtimeFacts(
             report.limited.resetsAt === undefined ? {} : { resetsAt: report.limited.resetsAt },
         }),
     ...(report.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
+    ...(report.awaitingKind === undefined ? {} : { awaitingKind: report.awaitingKind }),
+    ...(report.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
+    ...(report.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),
   };
 }
 
@@ -571,9 +589,8 @@ async function fetchMobileInboxBootstrapRows(
     chatRuntime: chatNavigation.map((thread) => ({
       threadId: thread.id,
       executing: thread.executing,
+      ...runtimeFacts(thread),
       ...(thread.awaitingInput === undefined ? {} : { awaitingInput: thread.awaitingInput }),
-      ...(thread.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
-      ...(thread.limited === undefined ? {} : { limited: thread.limited }),
     })),
     chatActivity: new Map(chatNavigation.map((thread) => [String(thread.id), thread.lastSequence])),
     codeActivity: new Map(

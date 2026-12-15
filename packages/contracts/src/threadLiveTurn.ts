@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 import { UtcTimestamp } from "./events";
+import { NonNegativeInt } from "./schemaPrimitives";
+import { MAX_THREAD_TASKS_PER_TURN } from "./threadTasks";
 
 /** Longest tool label a navigation row carries; the host truncates before this. */
 export const MAX_LIVE_STEP_TOOL_LENGTH = 80;
@@ -28,15 +30,34 @@ export const ThreadLiveStep = Schema.Union([
 ]);
 export type ThreadLiveStep = typeof ThreadLiveStep.Type;
 
+/** Completed provider tasks, or successful tool steps when no plan has been reported. */
+export const ThreadTurnProgress = Schema.Struct({
+  completed: NonNegativeInt,
+  total: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_THREAD_TASKS_PER_TURN })),
+  ),
+}).check(
+  Schema.makeFilter(({ completed, total }) =>
+    total === undefined ? completed > 0 : completed <= total,
+  ),
+);
+export type ThreadTurnProgress = typeof ThreadTurnProgress.Type;
+
+/** Only time and counts can travel on to the phone's live status. */
+export const ThreadTurnProgressFields = {
+  turnStartedAt: Schema.optional(UtcTimestamp),
+  turnProgress: Schema.optional(ThreadTurnProgress),
+} as const;
+
 /**
  * The live-turn facts a Chat, Work, or Code navigation row may carry while its
- * turn is running. Both are optional and absent together outside a live turn:
+ * turn is running. All are optional and absent together outside a live turn:
  * the host holds them in memory for the turn's lifetime, so an older host, a
  * restarted host, and an idle thread all read as "nothing to say".
  *
  * `turnStartedAt` is when the latest turn began. `liveStep` is its latest step.
  */
 export const ThreadLiveTurnFields = {
-  turnStartedAt: Schema.optional(UtcTimestamp),
+  ...ThreadTurnProgressFields,
   liveStep: Schema.optional(ThreadLiveStep),
 } as const;

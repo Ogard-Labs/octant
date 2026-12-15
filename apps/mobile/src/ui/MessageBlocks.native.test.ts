@@ -50,6 +50,34 @@ it("draws a reply's task list in theme colours that read at 4.5:1 in light and d
   }
 });
 
+it("keeps tables and lists at reading size and aligns bullets with task boxes", async () => {
+  const { replyMarkdownStyle } = await import("./MessageBlocks.native");
+  for (const scheme of ["light", "dark"] as const) {
+    const colors = colorsForScheme(scheme);
+    const { paragraph, list, taskList, table } = replyMarkdownStyle(colors);
+    for (const block of [list, table]) {
+      expect(block?.fontSize).toBe(paragraph?.fontSize);
+      expect(block?.lineHeight).toBe(paragraph?.lineHeight);
+    }
+    expect(list?.markerMinWidth).toBeGreaterThan(0);
+    expect(list?.markerMinWidth).toBe(taskList?.checkboxSize);
+    expect(
+      contrastRatio(table?.headerTextColor ?? "", table?.headerBackgroundColor ?? ""),
+    ).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+it("keeps inline code, headings and body text in proportion when the phone supplies a larger font scale", async () => {
+  const { replyMarkdownStyle } = await import("./MessageBlocks.native");
+  const colors = colorsForScheme("light");
+  const normal = replyMarkdownStyle(colors);
+  const large = replyMarkdownStyle(colors, 1.5);
+  for (const key of ["paragraph", "code", "h1", "blockquote", "list", "table"] as const) {
+    expect(large[key]?.fontSize).toBe((normal[key]?.fontSize ?? 0) * 1.5);
+  }
+  expect(large.paragraph?.lineHeight).toBe((normal.paragraph?.lineHeight ?? 0) * 1.5);
+});
+
 it("opens a file a Code reply cites when its link is pressed, and leaves web links to the browser", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const { MessageBlocks } = await import("./MessageBlocks.native");

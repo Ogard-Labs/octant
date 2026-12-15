@@ -26,6 +26,105 @@ function memoryStorage() {
 }
 
 describe("liveStatusSync & preferences", () => {
+  it("uses the current turn start and counts during work and waits, never the thread update or ask text", () => {
+    const turnStartedAt = "2026-11-28T11:40:00.000Z";
+    const turnProgress = { completed: 1, total: 4 };
+    const row: MobileInboxRow = {
+      hostId: hostA,
+      mode: "work",
+      threadId: "busy",
+      title: "Private",
+      status: "running",
+      freshness: "2026-11-28T11:58:00.000Z",
+      turnStartedAt,
+      turnProgress,
+    };
+    const { payload } = buildMobileLiveStatusPayload({
+      hostId: hostA,
+      computerName: "Home",
+      threadTitles: false,
+      projectName: () => "Hidden",
+      sequence: 3,
+      nowMs: Date.parse("2026-11-28T12:00:00.000Z"),
+      rows: [
+        row,
+        {
+          ...row,
+          threadId: "ask",
+          waitingAsk: { label: "Question", question: true, text: "Private" },
+        },
+        { ...row, threadId: "approval", live: "needs-input", awaitingKind: "approval" },
+        { ...row, threadId: "finished", status: "active", unread: true },
+        { ...row, threadId: "future", turnStartedAt: "2026-11-28T13:00:00.000Z" },
+      ],
+    });
+    expect(payload.rows.slice(0, 3)).toMatchObject([
+      { status: "approval-needed", turnStartedAt, turnProgress },
+      { status: "needs-input", turnStartedAt, turnProgress },
+      { status: "working", turnStartedAt, turnProgress },
+    ]);
+    expect(payload.rows.at(-1)).not.toHaveProperty("turnProgress");
+    expect(payload.rows.at(-1)).not.toHaveProperty("turnStartedAt");
+    expect(payload.rows.find((item) => item.threadId === "future")).not.toHaveProperty(
+      "turnStartedAt",
+    );
+    expect(JSON.stringify(payload)).not.toMatch(/private|hidden/i);
+  });
+  it("applies each widget view before the row limit and keeps hidden names out of its identity", () => {
+    const row: MobileInboxRow = {
+      hostId: hostA,
+      mode: "code",
+      threadId: "picked",
+      projectId: "private-id",
+      title: "Details",
+      status: "running",
+      freshness: "2026-11-28T11:58:00.000Z",
+    };
+    const id = "70000000-1111-4111-8111-111111111111";
+    const input = {
+      hosts: [{ hostId: hostA, label: "Home" }],
+      rows: [
+        ...Array.from({ length: 6 }, (_, i) => ({
+          ...row,
+          threadId: String(i),
+          projectId: "other",
+          status: "failed" as const,
+        })),
+        row,
+        { ...row, mode: "work" as const, threadId: "work" },
+        { ...row, hostId: "elsewhere", threadId: "different" },
+      ],
+      projectName: () => "Private project",
+      threadTitlesForHost: () => false,
+      nowMs: 1000,
+      viewsByHost: new Map([
+        [
+          hostA,
+          {
+            hidden: { projects: [], activity: [] },
+            filters: [{ id, name: "Personal", mode: "code" as const, projectIds: ["private-id"] }],
+          },
+        ],
+      ]),
+    };
+    const snapshot = buildMobileWidgetSnapshot(input);
+    expect(snapshot.hosts[0]?.rows).toHaveLength(5);
+    expect(snapshot.filters?.[0]?.host.rows.map((r) => r.threadId)).toEqual(["picked"]);
+    expect(snapshot.filters?.[0]?.host.counts).toEqual({
+      needsYou: 0,
+      working: 1,
+      done: 0,
+      failed: 0,
+    });
+    expect(JSON.stringify(snapshot.filters)).not.toMatch(/private|personal|details/i);
+    const shown = buildMobileWidgetSnapshot({ ...input, threadTitlesForHost: () => true });
+    expect(shown.filters?.[0]?.name).toBe("Personal");
+    expect(shown.filters?.[0]?.id).toBe(snapshot.filters?.[0]?.id);
+    expect(buildMobileWidgetSnapshot({ ...input, viewsByHost: new Map() }).filters ?? []).toEqual(
+      [],
+    );
+  });
+
   it("omits thread titles and project names when Show thread names is off and orders at most five rows", () => {
     const nowMs = Date.parse("2026-11-28T12:00:00.000Z");
     const rows: ReadonlyArray<MobileInboxRow> = [
@@ -218,4 +317,55 @@ describe("liveStatusSync & preferences", () => {
       threadTitles: false,
     });
   });
+});
+
+it("orders the widget before limiting rows, keeping questions and failures first without leaking private project order", () => {
+  const common = {
+    hostId: hostA,
+    mode: "code",
+    title: "Private",
+    status: "active",
+    unread: true,
+  } as const;
+  const rows: MobileInboxRow[] = Array.from({ length: 7 }, (_, i) => ({
+    ...common,
+    threadId: String(i),
+    freshness: `2026-12-01T10:0${i}:00.000Z`,
+  }));
+  rows.push(
+    {
+      ...common,
+      threadId: "settled",
+      freshness: "2026-12-02T00:00:00Z",
+      latestTurnFailed: true,
+      completedAt: "2026-12-02T00:00:00Z",
+    },
+    { ...common, threadId: "failure", freshness: "2026-11-01T00:00:00Z", latestTurnFailed: true },
+    {
+      ...common,
+      threadId: "question",
+      freshness: "2026-11-01T00:00:00Z",
+      waitingAsk: { label: "Answer", question: true },
+    },
+    {
+      ...common,
+      threadId: "run",
+      freshness: "2026-11-02T00:00:00Z",
+      live: "working",
+      latestTurnFailed: true,
+    },
+  );
+  const list = (arrangement: "activity" | "status" | "projects", names = true) =>
+    buildMobileWidgetSnapshot({
+      hosts: [{ hostId: hostA, label: "Studio" }],
+      rows,
+      arrangement,
+      nowMs: 0,
+      threadTitlesForHost: () => names,
+      projectName: (row) => (row.threadId === "0" ? "Alpha" : "Zulu"),
+    }).hosts[0]?.rows.map((r) => r.threadId);
+  expect(list("status")).toEqual(["question", "failure", "run", "6", "5"]);
+  expect(list("activity")).toEqual(["question", "failure", "6", "5", "4"]);
+  expect(list("projects")).toEqual(["question", "failure", "0", "6", "5"]);
+  expect(list("projects", false)).toEqual(list("activity"));
 });

@@ -1,6 +1,6 @@
 import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
@@ -86,8 +86,8 @@ function actionsSignature(actions: ReadonlyArray<ScreenHeaderAction>): string {
  * or pull request): the sidebar button, then the title and its second line.
  * The page's actions go to the workbench's More menu while the page is on top.
  * A floating bar lies over the page, which scrolls under it and fades out
- * beneath the title; the page then leaves `STAGE_BAR_HEIGHT` and the top inset
- * free at its head.
+ * beneath the title. The page leaves room for the expanded bar, including
+ * any Next action, at the start of its content.
  */
 export function StageHeaderBar(props: {
   readonly controls: StageBarControls;
@@ -95,6 +95,9 @@ export function StageHeaderBar(props: {
   readonly subtitle?: string | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction> | undefined;
   readonly floating?: boolean | undefined;
+  /** While reading earlier turns, Next takes the title's place beside the toggle. */
+  readonly reading?: boolean;
+  readonly next?: ReactNode;
 }) {
   const { colors } = useTheme();
   const topInset = props.controls.topInset ?? 0;
@@ -113,23 +116,23 @@ export function StageHeaderBar(props: {
     return () => showPageActions(undefined);
   }, [beside, focused, showPageActions, signature]);
   const floating = props.floating === true;
+  const reading = props.reading === true;
   const barStyles = useMemo(
     () =>
       StyleSheet.create({
         bar: {
-          paddingTop: topInset + 8,
-          paddingBottom: 8,
+          paddingTop: topInset,
           paddingHorizontal: space.md,
-          height: topInset + STAGE_BAR_HEIGHT,
+          height: topInset + (reading ? 48 : STAGE_BAR_HEIGHT),
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm + 4,
-          backgroundColor: floating ? "transparent" : colors.canvas,
         },
         floating: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 5 },
-        // Solid behind the title, then gone well below it, so the page
-        // scrolling under reads as passing beneath the bar, never cut by it.
-        fade: { position: "absolute", top: 0, left: 0, right: 0, height: topInset + 96 },
+        // The toggle alone over the transcript hid a table's first column
+        // heading. Fade the text just below the controls, including Next.
+        solid: { backgroundColor: colors.canvas },
+        fade: { position: "absolute", left: 0, right: 0, top: "100%", height: space.md },
         titles: { flex: 1, minWidth: 0, gap: 1 },
         title: {
           color: colors.textStrong,
@@ -142,29 +145,37 @@ export function StageHeaderBar(props: {
           fontSize: typography.detail.fontSize,
         },
       }),
-    [colors, floating, topInset],
+    [colors, reading, topInset],
   );
   return (
-    <View pointerEvents="box-none" style={[barStyles.bar, floating ? barStyles.floating : null]}>
+    <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>
       {floating ? (
         <LinearGradient
-          colors={[colors.canvas, withAlpha(colors.canvas, 0.92), withAlpha(colors.canvas, 0)]}
-          locations={[0, 0.55, 1]}
+          colors={[colors.canvas, withAlpha(colors.canvas, 0)]}
           pointerEvents="none"
           style={barStyles.fade}
         />
       ) : null}
-      <StageSidebarToggle controls={props.controls} />
-      <View style={barStyles.titles}>
-        <Text accessibilityRole="header" numberOfLines={1} style={barStyles.title}>
-          {props.title}
-        </Text>
-        {props.subtitle !== undefined && props.subtitle.length > 0 ? (
-          <Text numberOfLines={1} style={barStyles.subtitle}>
-            {props.subtitle}
-          </Text>
-        ) : null}
+      <View pointerEvents="box-none" style={barStyles.bar}>
+        <StageSidebarToggle controls={props.controls} />
+        {reading && props.next ? (
+          props.next
+        ) : (
+          <View style={barStyles.titles}>
+            {reading ? null : (
+              <Text accessibilityRole="header" numberOfLines={1} style={barStyles.title}>
+                {props.title}
+              </Text>
+            )}
+            {props.subtitle !== undefined && props.subtitle.length > 0 ? (
+              <Text numberOfLines={1} style={barStyles.subtitle}>
+                {props.subtitle}
+              </Text>
+            ) : null}
+          </View>
+        )}
       </View>
+      {reading ? null : props.next}
     </View>
   );
 }

@@ -1,0 +1,87 @@
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { space, typography, useTheme } from "../../../design-system";
+import { Text } from "../../ui/Text";
+import { IconButton } from "../../ui/IconButton";
+import type { MarkedRow } from "./readingPositions";
+
+/** A shortcut points to the first turn counted, never to a guessed tool result. */
+export function ThreadCatchUp(props: {
+  readonly changes: ReadonlyArray<MarkedRow>;
+  readonly question: boolean;
+  readonly failingPull: number | undefined;
+  readonly onJump: (key: string) => void;
+  readonly onQuestion: () => void;
+  readonly onChecks: () => void;
+  readonly onDismiss: () => void;
+}) {
+  const { colors } = useTheme();
+  const { changes, onJump } = props;
+  const first = changes[0];
+  const completed = changes.filter((row) => row.mark?.status === "completed");
+  const failed = changes.filter((row) => row.mark?.status === "failed");
+  const files = changes.filter((row) => (row.mark?.files ?? 0) > 0);
+  const count = files[0]?.mark?.files;
+  const filesLabel =
+    files.length > 1
+      ? `${files.length} turns with file changes`
+      : `${count}${files[0]?.mark?.truncated ? "+" : ""} ${count === 1 ? "file" : "files"} changed`;
+  const action = (id: string, title: string, onPress: () => void) => (
+    <Pressable
+      accessibilityLabel={title}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.action,
+        pressed && { backgroundColor: colors.controlPressed },
+      ]}
+      testID={`mobile-thread-${id}`}
+    >
+      <Text style={[styles.label, { color: colors.accent }]}>{title}</Text>
+    </Pressable>
+  );
+  const jump = (id: string, label: string, row: MarkedRow | undefined) =>
+    row === undefined ? null : action(id, label, () => onJump(row.key));
+  return (
+    <View style={[styles.bar, { borderColor: colors.hairline }]} testID="mobile-thread-catch-up">
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.links}
+      >
+        <Text style={[styles.heading, { color: colors.textSecondary }]}>
+          {first ? "Since last visit" : "Needs attention"}
+        </Text>
+        {jump("first-unread", "First unread", first)}
+        {props.question ? action("catch-up-question", "Question waiting", props.onQuestion) : null}
+        {props.failingPull !== undefined
+          ? action("catch-up-checks", `Checks failing · #${props.failingPull}`, props.onChecks)
+          : null}
+        {jump("catch-up-failed", `${failed.length} failed`, failed[0])}
+        {jump("catch-up-completed", `${completed.length} completed`, completed[0])}
+        {jump("catch-up-files", filesLabel, files[0])}
+      </ScrollView>
+      <IconButton
+        name="close"
+        accessibilityLabel="Dismiss catch-up"
+        variant="ghost"
+        size={Platform.OS === "android" ? 48 : 44}
+        iconSize={16}
+        onPress={props.onDismiss}
+        testID="mobile-thread-catch-up-dismiss"
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: { flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth },
+  links: { alignItems: "center", paddingLeft: space.md },
+  heading: { fontSize: typography.meta.fontSize, paddingRight: space.xs },
+  action: {
+    minHeight: Platform.OS === "android" ? 48 : 44,
+    justifyContent: "center",
+    paddingHorizontal: space.sm,
+  },
+  label: { fontSize: typography.detail.fontSize, fontWeight: "500" },
+});

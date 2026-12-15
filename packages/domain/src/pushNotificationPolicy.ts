@@ -7,14 +7,17 @@ import type {
   LiveStatusRowState,
   LiveStatusRowV1,
   LiveStatusV1,
+  MobileThreadViews,
   PushAlertV2,
   PushMessageV2,
   RemotePushAlertKind,
   RemotePushNotificationKind,
   RemotePushNotificationMode,
   RemotePushPreferencesV1,
+  RemotePushViewProfiles,
   RemotePushUrgency,
   StableHostId,
+  ThreadTurnProgress,
   UtcTimestamp,
 } from "@octant/contracts";
 import { REMOTE_PUSH_PLACEHOLDER_ALERT } from "@octant/contracts";
@@ -311,6 +314,32 @@ export interface LiveStatusRowInput {
   readonly title?: string;
   readonly projectName?: string;
   readonly updatedAt: UtcTimestamp;
+  readonly turnStartedAt?: UtcTimestamp;
+  readonly turnProgress?: ThreadTurnProgress;
+}
+
+/** Project just time and numbers, even when a live turn also knows tool arguments. */
+export function liveStatusProgress<T extends string>(
+  row: {
+    readonly turnStartedAt?: T | undefined;
+    readonly turnProgress?: ThreadTurnProgress | undefined;
+  },
+  status: LiveStatusRowState,
+  nowMs: number,
+) {
+  if (status === "done" || status === "failed") return {};
+  const { turnStartedAt, turnProgress } = row;
+  return {
+    ...(turnStartedAt !== undefined && Date.parse(turnStartedAt) <= nowMs ? { turnStartedAt } : {}),
+    ...(turnProgress === undefined
+      ? {}
+      : {
+          turnProgress: {
+            completed: turnProgress.completed,
+            ...(turnProgress.total === undefined ? {} : { total: turnProgress.total }),
+          },
+        }),
+  };
 }
 
 export interface LiveStatusBuildInput {
@@ -359,6 +388,7 @@ export function buildLiveStatusPushMessage(input: LiveStatusBuildInput): Checked
         threadId: row.threadId,
         mode: row.mode,
         status: row.status,
+        ...liveStatusProgress(row, row.status, Date.parse(input.occurredAt)),
         updatedAt: row.updatedAt,
       })),
       sequence: input.sequence,
@@ -377,6 +407,7 @@ export function buildLiveStatusPushMessage(input: LiveStatusBuildInput): Checked
       threadId: row.threadId,
       mode: row.mode,
       status: row.status,
+      ...liveStatusProgress(row, row.status, Date.parse(input.occurredAt)),
       ...(checkedTitle === undefined ? {} : { title: clampBytes(checkedTitle, MAX_TITLE_BYTES) }),
       ...(checkedProject === undefined
         ? {}
@@ -477,6 +508,7 @@ export function recheckHubPushMessage(
           threadId: row.threadId,
           mode: row.mode,
           status: row.status,
+          ...liveStatusProgress(row, row.status, Date.parse(liveStatus.occurredAt)),
           updatedAt: row.updatedAt,
         })),
       },
@@ -495,6 +527,7 @@ export function recheckHubPushMessage(
           threadId: row.threadId,
           mode: row.mode,
           status: row.status,
+          ...liveStatusProgress(row, row.status, Date.parse(liveStatus.occurredAt)),
           ...(title === undefined ? {} : { title: clampBytes(title, MAX_TITLE_BYTES) }),
           ...(projectName === undefined
             ? {}
@@ -543,6 +576,53 @@ export function isAutomationNotificationKindEnabled(
     case "completion":
       return preferences.completion;
   }
+}
+
+/**
+ * The phone's per-kind switch is checked first. Only explicitly profiled
+ * matches compete, so an unconfigured All view cannot undo quiet hours.
+ * Times are zero-padded HH:mm in the paired computer's local time.
+ */
+export function threadPushDelivery(
+  profiles: RemotePushViewProfiles,
+  filters: MobileThreadViews["filters"],
+  thread: {
+    readonly mode: RemotePushNotificationMode;
+    readonly coordinator?: boolean;
+    readonly projectId?: string;
+  },
+  kind: RemotePushNotificationKind,
+  time: string,
+): "immediate" | "grouped" | "off" {
+  let result: "grouped" | "off" | undefined;
+  const decision = kind === "approval-needed" || kind === "waiting";
+  for (const { filterId, profile } of profiles) {
+    const view = filters.find((filter) => filter.id === filterId);
+    if (!view) continue;
+    if (
+      view.mode === "coordinators"
+        ? !thread.coordinator
+        : view.mode !== "all" && view.mode !== thread.mode
+    )
+      continue;
+    if (
+      view.projectIds.length &&
+      (thread.projectId === undefined || !view.projectIds.includes(thread.projectId))
+    )
+      continue;
+    result ??= "off";
+    const hours = profile.quietHours;
+    if (hours && !(decision && hours.immediateDecisions)) {
+      const quiet =
+        hours.start < hours.end
+          ? time >= hours.start && time < hours.end
+          : time >= hours.start || time < hours.end;
+      if (quiet) continue;
+    }
+    if (kind !== "completion" || profile.completions === "immediate") return "immediate";
+    if (profile.completions === "grouped") result = "grouped";
+  }
+  return result ?? "immediate";
 }
 
 /** Whether a phone asked to hear about this kind. */
@@ -687,6 +767,8 @@ export function liveStatusStateFingerprint(liveStatus: LiveStatusV1): string {
       status: row.status,
       title: row.title ?? null,
       projectName: row.projectName ?? null,
+      turnStartedAt: row.turnStartedAt,
+      turnProgress: row.turnProgress,
     })),
   });
 }

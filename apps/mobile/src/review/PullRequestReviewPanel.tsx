@@ -17,7 +17,8 @@ import type {
   CodeThread,
 } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
-import { openExternalCheckUrl } from "../pulls/PullRequestChecksSheet";
+import { ChangedFilePager } from "../pulls/ChangedFilePager";
+import { FailedChecksButton, openExternalCheckUrl } from "../pulls/PullRequestChecksSheet";
 import type {
   PullRequestGuideAnchor,
   PullRequestGuideView,
@@ -438,14 +439,16 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     const anchorVerified =
       anchor !== undefined && guideView?.stale === false && review.headSha !== undefined;
     return (
-      <View style={styles.block} testID="mobile-pr-file-view">
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setOpenedFile(undefined)}
-          testID="mobile-pr-file-back"
-        >
-          <Text style={styles.link}>← Back to pull request</Text>
-        </Pressable>
+      <ChangedFilePager
+        backLabel="Back to pull request"
+        backTestID="mobile-pr-file-back"
+        files={review.files}
+        onBack={() => setOpenedFile(undefined)}
+        onOpen={(path) => openChangedFile(review, { path })}
+        path={openedFile.path}
+        style={styles.block}
+        testID="mobile-pr-file-view"
+      >
         <Text style={styles.title} testID="mobile-pr-file-path">
           {openedFile.path}
         </Text>
@@ -487,7 +490,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         ) : parsedFile.binary ? (
           <Text style={styles.help}>Binary file.</Text>
         ) : (
-          <ScrollView nestedScrollEnabled style={styles.diffScroll}>
+          <ScrollView key={openedFile.path} nestedScrollEnabled style={styles.diffScroll}>
             {numbered.map((line, index) => {
               const inAnchor =
                 anchorVerified &&
@@ -523,12 +526,10 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
             })}
           </ScrollView>
         )}
-      </View>
+      </ChangedFilePager>
     );
   }
 
-  const truncated = review.files.length > 12;
-  const files = review.files.slice(0, 12);
   const guide = guideView?.guide;
   const stops = guide?.stops ?? [];
 
@@ -545,6 +546,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         freshness {review.freshness}
         {review.ambiguous ? " · waiting on stale sections" : ""}
       </Text>
+      <FailedChecksButton checks={review.checks} />
       <View style={styles.guideStops} testID="mobile-pr-guide">
         <Text style={styles.section}>Review guide</Text>
         {guideBusy && guideView === undefined ? (
@@ -632,7 +634,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
       </View>
       <Text style={styles.section}>Changed files</Text>
       <ScrollView nestedScrollEnabled style={styles.fileList}>
-        {files.map((file) => (
+        {review.files.map((file) => (
           <Pressable
             accessibilityRole="button"
             key={file.path}
@@ -646,9 +648,6 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           </Pressable>
         ))}
       </ScrollView>
-      {truncated ? (
-        <Text style={styles.help}>More files — open the full review on the desktop host.</Text>
-      ) : null}
       <Text style={styles.section}>Checks</Text>
       {review.checks.length === 0 ? (
         <Text style={styles.help}>No checks reported.</Text>

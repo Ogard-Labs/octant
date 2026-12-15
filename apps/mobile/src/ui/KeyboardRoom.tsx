@@ -11,6 +11,11 @@ export interface KeyboardRoomProps {
   readonly testID?: string;
 }
 
+/** The browser already gives the page its usable height. */
+export function useKeyboardHeight(): number {
+  return 0;
+}
+
 /**
  * The foot of a screen (its composer and what stands over it), kept above the
  * keyboard. A browser makes room for its keyboard itself.

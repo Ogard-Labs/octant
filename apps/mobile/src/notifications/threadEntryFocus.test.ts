@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createThreadEntryFocus } from "./threadEntryFocus";
 
-const key = { hostId: "host", threadId: "thread" };
+const key = { hostId: "host", threadId: "thread", mode: "work" } as const;
 
 describe("what a notification action asks the opened thread to look at", () => {
   it("hands the request to the thread when it opens, once", () => {
@@ -20,7 +20,8 @@ describe("what a notification action asks the opened thread to look at", () => {
     const open = vi.fn();
     const other = vi.fn();
     entry.subscribe(key, open);
-    entry.subscribe({ hostId: "host", threadId: "elsewhere" }, other);
+    entry.subscribe({ ...key, threadId: "elsewhere" }, other);
+    entry.subscribe({ ...key, mode: "chat" }, other);
     entry.note(key, "card");
     expect(open).toHaveBeenCalledWith("card");
     expect(other).not.toHaveBeenCalled();

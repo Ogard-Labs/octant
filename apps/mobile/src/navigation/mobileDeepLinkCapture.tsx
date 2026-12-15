@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Linking } from "react-native";
-import type { MobileInboxRow } from "@octant/client-runtime";
 import type {
   MobileComputersDeepLinkTarget,
   MobilePromptLinkTarget,
@@ -10,13 +9,13 @@ import {
   captureMobileDeepLink,
   consumeMobileDeepLink,
   consumeMobileShareSignal,
-  noteThreadFocusFromLink,
   type MobileDeepLinkCaptureState,
+  type PendingThreadLink,
 } from "./mobileDeepLinkCaptureState";
 
 export function MobileDeepLinkCapture(props: {
   readonly children: (
-    pendingDeepLinkRow: MobileInboxRow | undefined,
+    pendingDeepLinkRow: PendingThreadLink | undefined,
     onDeepLinkConsumed: () => void,
     pendingComputersLink: MobileComputersDeepLinkTarget | undefined,
     pendingQuickAction: MobileQuickActionTarget | undefined,
@@ -28,7 +27,6 @@ export function MobileDeepLinkCapture(props: {
   const [state, setState] = useState<MobileDeepLinkCaptureState>({});
   const openUrl = useCallback((url: string | null | undefined) => {
     if (url === null || url === undefined) return;
-    noteThreadFocusFromLink(url);
     setState((current) => captureMobileDeepLink(current, url));
   }, []);
 

@@ -51,6 +51,7 @@ import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
+import { ChangedFilePager } from "../pulls/ChangedFilePager";
 import {
   contextMeterPresentation,
   diffstatText,
@@ -67,6 +68,11 @@ export interface ThreadPanesContentProps {
   readonly visible: boolean;
   /** The pane it opens on; the last one shown otherwise. */
   readonly initialPane?: MobileThreadPaneId | undefined;
+  readonly onContinueOnDesktop?:
+    | ((location: {
+        readonly diff: { readonly checkoutId: string; readonly path: string };
+      }) => void)
+    | undefined;
   /** Optional controlled pane selection, preserved across sheet/inspector transitions. */
   readonly activePane?: MobileThreadPaneId | undefined;
   readonly onSelectPane?: ((pane: MobileThreadPaneId) => void) | undefined;
@@ -216,7 +222,12 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
       {props.visible && active === "review" && scope !== undefined ? (
         // The Review pane brings its own scrolling: its open diff is a
         // virtualized list, which a vertical ScrollView around it would defeat.
-        <ReviewPane scope={scope} transport={props.transport} />
+        <ReviewPane
+          key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}`}
+          scope={scope}
+          transport={props.transport}
+          onContinueOnDesktop={props.onContinueOnDesktop}
+        />
       ) : props.visible ? (
         <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
           {active === "environment" ? (
@@ -729,6 +740,7 @@ function EnvironmentPane(props: {
 }
 
 function ReviewPane(props: {
+  readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
 }) {
@@ -780,20 +792,36 @@ function ReviewPane(props: {
     });
   };
   if (opened !== undefined) {
+    const showDiff = (path: string | undefined) => {
+      setOpen(path);
+      setPreviewError(undefined);
+    };
     return (
-      <View style={styles.fill} testID="mobile-pane-review-file">
+      <ChangedFilePager
+        backLabel="All changes"
+        backTestID="mobile-pane-review-back"
+        editing={previewBusy}
+        files={files.filter((file) => !file.binary && !file.withoutDiff)}
+        onBack={() => showDiff(undefined)}
+        onOpen={showDiff}
+        path={opened.path}
+        style={styles.fill}
+        testID="mobile-pane-review-file"
+      >
         <ListSection>
-          <ListRow
-            accessibilityLabel="Back to all changes"
-            icon="chevron-back"
-            label="All changes"
-            onPress={() => {
-              setOpen(undefined);
-              setPreviewError(undefined);
-            }}
-            testID="mobile-pane-review-back"
-            accessory="none"
-          />
+          {props.onContinueOnDesktop === undefined ? null : (
+            <ListRow
+              label="Continue on desktop"
+              icon="desktop-outline"
+              onPress={() =>
+                props.onContinueOnDesktop?.({
+                  diff: { checkoutId: props.scope.checkoutId, path: opened.path },
+                })
+              }
+              testID="mobile-pane-review-continue-on-desktop"
+              accessory="none"
+            />
+          )}
           <ListRow
             accessibilityLabel={MOBILE_COPY.filePreviewOpen}
             icon="open-outline"
@@ -807,6 +835,7 @@ function ReviewPane(props: {
           )}
         </ListSection>
         <UnifiedDiff
+          key={opened.path}
           file={opened}
           truncated={changes.status === "ready" && changes.value.truncated}
         />
@@ -821,7 +850,7 @@ function ReviewPane(props: {
           uri={imageModal?.uri}
           visible={imageModal !== undefined}
         />
-      </View>
+      </ChangedFilePager>
     );
   }
   const totals = workingTreeTotals(files);

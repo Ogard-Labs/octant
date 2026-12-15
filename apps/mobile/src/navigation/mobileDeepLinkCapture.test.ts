@@ -5,12 +5,10 @@ import {
   parseMobilePromptDeepLink,
 } from "../notifications/deepLinks";
 import { DEEP_LINK_HOST_NOT_PAIRED, computersLinkOpening } from "./deepLinkNavigation";
-import { createThreadEntryFocus } from "../notifications/threadEntryFocus";
 import {
   captureMobileDeepLink,
   consumeMobileDeepLink,
   consumeMobileShareSignal,
-  noteThreadFocusFromLink,
 } from "./mobileDeepLinkCaptureState";
 
 describe("mobile deep-link capture", () => {
@@ -64,6 +62,24 @@ describe("mobile deep-link capture", () => {
     expect(consumeMobileDeepLink(captured)).toEqual({});
   });
 
+  it("keeps a Snooze request behind unlock without sending focus to any open thread", () => {
+    const url = "octant://hosts/studio/threads/code/a?focus=snooze";
+    const pending = captureMobileDeepLink({}, url);
+    expect(pending.pendingDeepLinkRow).toMatchObject({
+      hostId: "studio",
+      mode: "code",
+      threadId: "a",
+      entryFocus: "snooze",
+    });
+    expect(captureMobileDeepLink({}, "octant://hosts/studio/threads/a?focus=snooze")).toEqual({});
+    expect(captureMobileDeepLink(pending, "octant://activity")).toEqual({
+      pendingQuickAction: "activity",
+    });
+    for (const extra of ["?hostId=studio", "/send", "#approve"]) {
+      expect(captureMobileDeepLink({}, "octant://activity" + extra)).toEqual({});
+    }
+  });
+
   it("captures New chat and Inbox quick actions behind the unlock gate without mutating", () => {
     expect(captureMobileDeepLink({}, "octant://new-chat")).toEqual({
       pendingQuickAction: "new-chat",
@@ -114,19 +130,30 @@ describe("a notification action's focus on the thread it opens", () => {
     threadId: "00000000-0000-4000-8000-000000000001",
   };
 
-  it("hands the thread its card or composer request, and nothing for a plain tap", () => {
-    const entry = createThreadEntryFocus(() => 0);
-    noteThreadFocusFromLink(
-      buildMobileThreadDeepLink({ ...key, mode: "work", focus: "card" }),
-      entry,
+  it("keeps the requested composer with only the latest link until unlock", () => {
+    const followUp = captureMobileDeepLink(
+      {},
+      buildMobileThreadDeepLink({ ...key, mode: "code", focus: "composer" }),
     );
-    const seen: string[] = [];
-    entry.subscribe(key, (focus) => seen.push(focus));
-    expect(seen).toEqual(["card"]);
-
-    const plain = createThreadEntryFocus(() => 0);
-    noteThreadFocusFromLink(buildMobileThreadDeepLink({ ...key, mode: "work" }), plain);
-    plain.subscribe(key, (focus) => seen.push(focus));
-    expect(seen).toEqual(["card"]);
+    expect(followUp.pendingDeepLinkRow).toMatchObject({
+      ...key,
+      mode: "code",
+      entryFocus: "composer",
+    });
+    expect(captureMobileDeepLink(followUp, "octant://activity")).toEqual({
+      pendingQuickAction: "activity",
+    });
+  });
+  it("keeps a Review request on its own thread and drops it on a plain tap", () => {
+    const review = captureMobileDeepLink(
+      {},
+      buildMobileThreadDeepLink({ ...key, mode: "work", focus: "card" }),
+    );
+    expect(review.pendingDeepLinkRow).toMatchObject({ ...key, mode: "work", entryFocus: "card" });
+    const plain = captureMobileDeepLink(
+      review,
+      buildMobileThreadDeepLink({ ...key, mode: "work" }),
+    );
+    expect(plain.pendingDeepLinkRow?.entryFocus).toBeUndefined();
   });
 });

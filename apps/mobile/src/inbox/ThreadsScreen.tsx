@@ -16,6 +16,10 @@ import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { IconButton } from "../ui/IconButton";
+import { collectionRows, memberView } from "./threadCollections";
+import { ThreadViewsSheet } from "./ThreadViewsSheet";
+import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentation";
@@ -24,6 +28,7 @@ import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext
 import { useFollowThreadList } from "./useFollowThreadList";
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
+import { AwayRecap } from "./AwayRecap";
 import { ThreadUndo } from "./ThreadUndo";
 import { ThreadList } from "./ThreadList";
 import { filterThreads, type MobileThreadFilter } from "./threadFilters";
@@ -56,6 +61,7 @@ const SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
 
 /** Chat, Work and Code threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
+  readonly onOpenActivity?: (() => void) | undefined;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
   readonly mode: MobileThreadFilter["mode"];
@@ -86,9 +92,13 @@ export function ThreadsScreen(props: {
   } = useMobileThreads();
   const { loadOlderSettled, hostLabel } = useMobileThreadActions();
   useFollowThreadList();
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const shared = useThreadViews();
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
-  const [{ search: query, project, folded }, keep] = usePlaceList(livePlaceListState.threads);
+  const [{ search: query, project, folded, saved, collectionId }, keep] = usePlaceList(
+    livePlaceListState.threads,
+  );
   const [messageHits, setMessageHits] = useState<ReadonlyArray<MobileTranscriptHit>>([]);
   useFocusEffect(
     useCallback(() => {
@@ -128,13 +138,63 @@ export function ThreadsScreen(props: {
     !hosts.some((host) => host.hostId === project.hostId)
       ? "all"
       : project;
-  const shown = useMemo(() => {
-    return filterThreads(rows, {
+  const active =
+    saved?.hostId === inboxHostFilter
+      ? shared.byHost
+          .get(saved.hostId)
+          ?.filters.find((f) => (saved.id ? f.id === saved.id : f.name === saved.name))
+      : undefined;
+  const collection = shared.collections.find((c) => c.id === collectionId);
+  const collectionMissing =
+    collectionId !== undefined &&
+    (!collection || collection.members.some((m) => !memberView(m, shared.byHost)));
+  function applyCollection(id: string) {
+    setInboxHostFilter("all");
+    props.onSelectMode("all");
+    keep({ collectionId: id, saved: undefined, project: "all", search: "" });
+    setViewsOpen(false);
+  }
+  const hiddenDetails = useMemo(
+    () =>
+      new Map(
+        [...shared.byHost].map(([hostId, views]) => [
+          hostId,
+          views.hidden[props.arrangement === "projects" ? "projects" : "activity"],
+        ]),
+      ),
+    [shared.byHost, props.arrangement],
+  );
+  const filteredRows = useMemo(() => {
+    if (saved && saved.hostId === inboxHostFilter && !active) return [];
+    const scoped =
+      collectionId === undefined ? rows : collectionRows(rows, collection, shared.byHost);
+    return filterThreads(scoped, {
       mode: props.mode,
       hostId: inboxHostFilter,
       project: heldProject,
-    }).filter((row) => threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }));
-  }, [heldProject, hostLabel, inboxHostFilter, projectName, props.mode, query, rows]);
+      saved:
+        active === undefined
+          ? undefined
+          : { hostId: inboxHostFilter, projectIds: active.projectIds },
+    });
+  }, [
+    active,
+    heldProject,
+    inboxHostFilter,
+    props.mode,
+    rows,
+    collection,
+    collectionId,
+    shared.byHost,
+    saved,
+  ]);
+  const shown = useMemo(
+    () =>
+      filteredRows.filter((row) =>
+        threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }),
+      ),
+    [filteredRows, query, projectName, hostLabel],
+  );
   const groups = useMemo(
     () =>
       arrangeMobileThreads({
@@ -202,11 +262,19 @@ export function ThreadsScreen(props: {
     selectedProjectStanding.actsAsHostPerson &&
     selectedProjectStanding.accessLevel !== "read-only" &&
     !selectedProjectStale;
-  const threadHits = useMemo(() => searchHitsBesideList(messageHits, shown), [messageHits, shown]);
+  const threadHits = useMemo(() => {
+    if (saved === undefined && collectionId === undefined)
+      return searchHitsBesideList(messageHits, shown);
+    const allowed = new Set(filteredRows.map((row) => `${row.hostId}:${row.mode}:${row.threadId}`));
+    return searchHitsBesideList(
+      messageHits.filter((hit) => allowed.has(`${hit.hostId}:${hit.mode}:${hit.threadId}`)),
+      shown,
+    );
+  }, [saved, collectionId, filteredRows, messageHits, shown]);
   const offeredProjects = projects.filter(
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
   );
-  const filtered = inboxHostFilter !== "all" || heldProject !== "all";
+  const filtered = collectionId !== undefined || inboxHostFilter !== "all" || heldProject !== "all";
   // The workbench's More menu offers modes and arrangements beside the
   // sidebar, so there their pills show only while one narrows or reorders
   // the list, and the computer and Project pills fit the column on one line.
@@ -238,18 +306,28 @@ export function ThreadsScreen(props: {
     <ScreenBody style={{ flex: 1 }} testID="mobile-threads">
       {embedded ? null : (
         <ScreenHeader
-          {...(props.onOpenTodos === undefined
-            ? {}
-            : {
-                actions: [
+          actions={[
+            ...(props.onOpenActivity
+              ? [
+                  {
+                    label: "Activity across computers",
+                    icon: "pulse-outline" as const,
+                    onPress: props.onOpenActivity,
+                    testID: "mobile-open-activity",
+                  },
+                ]
+              : []),
+            ...(props.onOpenTodos
+              ? [
                   {
                     label: MOBILE_SCREEN_TITLES.todos,
                     icon: "checkbox-outline" as const,
                     onPress: props.onOpenTodos,
                     testID: "mobile-threads-open-todos",
                   },
-                ],
-              })}
+                ]
+              : []),
+          ]}
           search={{
             placeholder: MOBILE_COPY.searchThreads,
             onChangeText: (search) => keep({ search }),
@@ -260,6 +338,7 @@ export function ThreadsScreen(props: {
         />
       )}
       <ThreadList
+        hiddenDetails={hiddenDetails}
         contentContainerStyle={styles.content}
         header={
           <>
@@ -279,9 +358,20 @@ export function ThreadsScreen(props: {
                   testID="mobile-threads-active-query"
                 />
               )}
+              <IconButton
+                name="options-outline"
+                accessibilityLabel="Thread views and details"
+                size={34}
+                onPress={() => {
+                  setViewsOpen(true);
+                  void shared.reload();
+                }}
+                testID="mobile-thread-views-open"
+              />
               <ChoicePill
                 neutral="all"
                 onSelect={(hostId) => {
+                  if (saved?.hostId !== hostId) keep({ saved: undefined, collectionId: undefined });
                   setInboxHostFilter(hostId);
                   // A Project leaves the filter with the computer that holds it.
                   const held = livePlaceListState.threads.read().project;
@@ -298,10 +388,18 @@ export function ThreadsScreen(props: {
               <ChoicePill
                 neutral="all"
                 onSelect={(id) => {
+                  if (id === "saved") return;
+                  if (shared.collections.some((c) => c.id === id)) {
+                    applyCollection(id);
+                    return;
+                  }
+                  if (id === collectionId) return;
                   const chosen = offeredProjects.find(
                     (entry) => `${entry.hostId}:${entry.projectId}` === id,
                   );
                   keep({
+                    saved: undefined,
+                    collectionId: undefined,
                     project:
                       chosen === undefined
                         ? "all"
@@ -310,12 +408,31 @@ export function ThreadsScreen(props: {
                 }}
                 options={[
                   { id: "all", label: MOBILE_COPY.allProjects },
+                  ...(saved && saved.hostId === inboxHostFilter
+                    ? [
+                        {
+                          id: "saved",
+                          label: active
+                            ? formatScreenshotSafeLabel(active.name)
+                            : "Filter unavailable",
+                        },
+                      ]
+                    : []),
+                  ...shared.collections.map((c) => ({
+                    id: c.id,
+                    label: formatScreenshotSafeLabel(c.name),
+                  })),
+                  ...(collectionId && !collection
+                    ? [{ id: collectionId, label: "Collection unavailable" }]
+                    : []),
                   ...offeredProjects.map((entry) => ({
                     id: `${entry.hostId}:${entry.projectId}`,
                     label: formatScreenshotSafeLabel(entry.name),
                   })),
                 ]}
-                selected={projectId}
+                selected={
+                  collectionId ?? (saved && saved.hostId === inboxHostFilter ? "saved" : projectId)
+                }
                 testID="mobile-threads-filter-project"
                 title={MOBILE_COPY.projects}
               />
@@ -339,6 +456,15 @@ export function ThreadsScreen(props: {
                 />
               ) : null}
             </ScrollView>
+            {collectionMissing ? (
+              <ListRow
+                label={collection ? "Some views are unavailable" : "Collection unavailable"}
+                detail="Choose another view or reconnect the computer."
+                onPress={() => setViewsOpen(true)}
+                last
+              />
+            ) : null}
+            <AwayRecap onOpenThread={props.onOpenThread} />
             {canRunSelectedProjectActions && selectedProject !== undefined ? (
               <ListSection
                 testID="mobile-project-view-actions"
@@ -428,6 +554,29 @@ export function ThreadsScreen(props: {
         kept={livePlaceListState.threads}
         selectedKey={props.selectedKey}
         testID="mobile-home-thread-list"
+      />
+      <ThreadViewsSheet
+        visible={viewsOpen}
+        shared={shared}
+        arrangement={props.arrangement}
+        onSelectArrangement={props.onSelectArrangement}
+        project={heldProject}
+        mode={props.mode}
+        projects={projects}
+        hostId={inboxHostFilter}
+        onClose={() => setViewsOpen(false)}
+        onApplyCollection={applyCollection}
+        onApply={(hostId, filter) => {
+          setInboxHostFilter(hostId);
+          props.onSelectMode(filter.mode);
+          keep({
+            collectionId: undefined,
+            saved: { hostId, name: filter.name, ...(filter.id ? { id: filter.id } : {}) },
+            project: "all",
+            search: "",
+          });
+          setViewsOpen(false);
+        }}
       />
       <ThreadUndo />
       {canRunSelectedProjectActions &&

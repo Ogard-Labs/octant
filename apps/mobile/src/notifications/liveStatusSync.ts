@@ -1,7 +1,15 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import type { LiveStatusCountsV1, LiveStatusRowState } from "@octant/contracts";
+import { collectionRows, memberView, type ThreadCollection } from "../inbox/threadCollections";
+import { filterThreads } from "../inbox/threadFilters";
+import type {
+  MobileThreadViews,
+  LiveStatusCountsV1,
+  LiveStatusRowState,
+  ThreadTurnProgress,
+} from "@octant/contracts";
 import { checkPushLabel } from "@octant/domain/push-label-policy";
-import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
+import { LIVE_STATUS_LIMITS, liveStatusProgress } from "@octant/domain/push-notification-policy";
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 
 const MAX_ROWS = 5;
 const MAX_TITLE_BYTES = 80;
@@ -40,15 +48,26 @@ function checkedShortLabel(value: string | undefined, maxBytes: number): string 
 /** Maps a mobile inbox row's live state onto the closed live-status row vocabulary. */
 export function liveStatusStateForInboxRow(row: MobileInboxRow): LiveStatusRowState | undefined {
   if (row.status === "waiting-approval") return "approval-needed";
-  if (row.status === "needs-input" || row.status === "follow-up-required") return "needs-input";
+  if (row.waitingAsk !== undefined)
+    return row.waitingAsk.question || row.waitingAsk.decision ? "needs-input" : "approval-needed";
+  if (row.live === "needs-input" && row.awaitingKind === "approval") return "approval-needed";
+  if (
+    row.live === "needs-input" ||
+    row.status === "needs-input" ||
+    row.status === "follow-up-required"
+  )
+    return "needs-input";
+  if (row.completedAt !== undefined) return undefined;
   if (row.status === "failed") return "failed";
   if (row.status === "running" || row.live === "working") return "working";
-  if (row.live === "needs-input") return "needs-input";
+  if (row.latestTurnFailed === true) return "failed";
   if (row.unread === true) return "done";
   return undefined;
 }
 
 export interface MobileLiveStatusRowPayload {
+  readonly turnStartedAt?: string;
+  readonly turnProgress?: ThreadTurnProgress;
   readonly threadId: string;
   readonly mode: "chat" | "work" | "code";
   readonly status: LiveStatusRowState;
@@ -92,8 +111,19 @@ export interface MobileWidgetHostSnapshotPayload {
 }
 
 export interface MobileWidgetSnapshotPayload {
+  readonly arrangement: MobileThreadArrangement;
   readonly version: 1;
   readonly hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload>;
+  readonly collections: ReadonlyArray<{
+    readonly id: string;
+    readonly name?: string;
+    readonly hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload>;
+  }>;
+  readonly filters: ReadonlyArray<{
+    readonly id: string;
+    readonly name?: string;
+    readonly host: MobileWidgetHostSnapshotPayload;
+  }>;
   readonly updatedAt: string;
   readonly staleAt: string;
 }
@@ -105,6 +135,7 @@ export interface MobileWidgetSnapshotPayload {
  * text never enters Live Activity or Android ongoing notification state.
  */
 export function buildMobileLiveStatusPayload(input: {
+  readonly widgetArrangement?: MobileThreadArrangement;
   readonly hostId: string;
   readonly computerName: string;
   readonly rows: ReadonlyArray<MobileInboxRow>;
@@ -124,6 +155,7 @@ export function buildMobileLiveStatusPayload(input: {
   const candidates: Array<{
     readonly row: MobileInboxRow;
     readonly status: LiveStatusRowState;
+    readonly project?: string | undefined;
   }> = [];
 
   for (const row of hostRows) {
@@ -133,28 +165,47 @@ export function buildMobileLiveStatusPayload(input: {
     else if (status === "failed") failed += 1;
     else if (status === "working") working += 1;
     else done += 1;
-    candidates.push({ row, status });
+    // Use only publishable labels for ordering, never a hidden Project name.
+    const project =
+      input.widgetArrangement === "projects" && input.threadTitles
+        ? checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES)
+        : undefined;
+    candidates.push({ row, status, project });
   }
 
   candidates.sort((left, right) => {
     const priority = ROW_PRIORITY[left.status] - ROW_PRIORITY[right.status];
-    if (priority !== 0) return priority;
+    const order = input.widgetArrangement ?? "status";
+    if (
+      order === "status" ||
+      ROW_PRIORITY[left.status] < ROW_PRIORITY.working ||
+      ROW_PRIORITY[right.status] < ROW_PRIORITY.working
+    ) {
+      if (priority !== 0) return priority;
+    } else if (order === "projects") {
+      const byProject = (left.project ?? computerName).localeCompare(right.project ?? computerName);
+      if (byProject !== 0) return byProject;
+    }
     return right.row.freshness.localeCompare(left.row.freshness);
   });
 
   const rows: ReadonlyArray<MobileLiveStatusRowPayload> = candidates
     .slice(0, MAX_ROWS)
-    .map(({ row, status }) => {
+    .map(({ row, status, project }) => {
       const checkedTitle = input.threadTitles
         ? checkedShortLabel(row.title, MAX_TITLE_BYTES)
         : undefined;
-      const checkedProject = input.threadTitles
-        ? checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES)
-        : undefined;
+      const checkedProject =
+        input.widgetArrangement === "projects"
+          ? project
+          : input.threadTitles
+            ? checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES)
+            : undefined;
       return {
         threadId: row.threadId,
         mode: row.mode,
         status,
+        ...liveStatusProgress(row, status, input.nowMs),
         ...(checkedTitle === undefined ? {} : { title: checkedTitle }),
         ...(checkedProject === undefined ? {} : { projectName: checkedProject }),
         updatedAt: row.freshness,
@@ -188,12 +239,18 @@ export function buildMobileLiveStatusPayload(input: {
 }
 
 /**
- * Builds the `WidgetSnapshotV1` JSON payload for the iOS Home Screen & Lock
- * Screen widget across all paired computers, honoring each computer's own
+ * Builds the `WidgetSnapshotV1` JSON payload for phone widgets across all paired computers, honoring each computer's own
  * `"Show thread names"` setting (off by default).
  */
 export function buildMobileWidgetSnapshot(input: {
-  readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
+  readonly collections?: ReadonlyArray<ThreadCollection> | undefined;
+  readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews> | undefined;
+  readonly arrangement?: MobileThreadArrangement;
+  readonly hosts: ReadonlyArray<{
+    readonly hostId: string;
+    readonly label: string;
+    readonly readAt?: number;
+  }>;
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
   readonly threadTitlesForHost: (hostId: string) => boolean;
@@ -202,15 +259,19 @@ export function buildMobileWidgetSnapshot(input: {
   const updatedAt = new Date(input.nowMs).toISOString();
   const staleAt = new Date(input.nowMs + LIVE_STATUS_LIMITS.staleAfterMs).toISOString();
 
-  const hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload> = input.hosts.map((host) => {
+  function snapshotFor(
+    host: (typeof input.hosts)[number],
+    rows: ReadonlyArray<MobileInboxRow>,
+  ): MobileWidgetHostSnapshotPayload {
     const { payload } = buildMobileLiveStatusPayload({
       hostId: host.hostId,
+      widgetArrangement: input.arrangement ?? "status",
       computerName: host.label,
-      rows: input.rows,
+      rows,
       projectName: input.projectName,
       threadTitles: input.threadTitlesForHost(host.hostId),
       sequence: 1,
-      nowMs: input.nowMs,
+      nowMs: host.readAt ?? input.nowMs,
     });
     return {
       hostId: host.hostId,
@@ -226,14 +287,58 @@ export function buildMobileWidgetSnapshot(input: {
         computerName: payload.computerName,
         updatedAt: row.updatedAt,
       })),
-      updatedAt,
-      staleAt,
+      updatedAt: payload.occurredAt,
+      staleAt: payload.staleAt,
     };
+  }
+
+  const filters = input.hosts.flatMap((host) => {
+    const hostId = host.hostId;
+    return (input.viewsByHost?.get(hostId)?.filters ?? []).flatMap((view) => {
+      if (!view.id) return [];
+      const name = input.threadTitlesForHost(hostId)
+        ? checkedShortLabel(view.name, MAX_PROJECT_BYTES)
+        : undefined;
+      const rows = filterThreads(input.rows, {
+        mode: view.mode,
+        hostId,
+        project: "all",
+        saved: { hostId, projectIds: view.projectIds },
+      });
+      return [
+        { id: hostId + ":" + view.id, ...(name ? { name } : {}), host: snapshotFor(host, rows) },
+      ];
+    });
   });
 
   return {
     version: 1,
-    hosts,
+    arrangement: input.arrangement ?? "status",
+    hosts: input.hosts.map((host) => snapshotFor(host, input.rows)),
+    filters,
+    collections: (input.collections ?? []).flatMap((collection) => {
+      const views = input.viewsByHost;
+      if (
+        !views ||
+        !collection.members.length ||
+        collection.members.some((m) => !memberView(m, views))
+      )
+        return [];
+      const ids = new Set(collection.members.map((m) => m.hostId));
+      const members = input.hosts.filter((h) => ids.has(h.hostId));
+      if (members.length !== ids.size) return [];
+      const name = members.every((h) => input.threadTitlesForHost(h.hostId))
+        ? checkedShortLabel(collection.name, MAX_PROJECT_BYTES)
+        : undefined;
+      const matches = collectionRows(input.rows, collection, views);
+      return [
+        {
+          id: collection.id,
+          ...(name ? { name } : {}),
+          hosts: members.map((host) => snapshotFor(host, matches)),
+        },
+      ];
+    }),
     updatedAt,
     staleAt,
   };

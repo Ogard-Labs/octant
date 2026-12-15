@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import {
   clearMobileLiveStatusToken,
   registerMobileLiveStatusToken,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import type { MobileThreadViews } from "@octant/contracts";
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import type { HostLiveStatusPreference, LiveStatusPreferencesStore } from "./liveStatusPreferences";
+import type { ThreadCollection } from "../inbox/threadCollections";
 import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveStatusSync";
 
 /**
- * Keeps the iOS Agent Activity widget snapshot (in App Group `Library/Caches/`,
- * excluded from backup), per-computer Live Activities (iOS), and ongoing
+ * Keeps the backup-excluded Agent Activity widget snapshot, per-computer Live Activities (iOS), and ongoing
  * notifications (Android) synchronized with the app's live session and
  * per-computer "Live status" / "Show thread names" choices.
  *
@@ -20,7 +23,11 @@ import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveS
  * notification, live-status token, and widget rows immediately.
  */
 export function useLiveStatusSync(input: {
+  readonly collections?: ReadonlyArray<ThreadCollection>;
+  readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
+  readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews>;
   readonly enabled: boolean;
+  readonly arrangement?: MobileThreadArrangement;
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
   readonly hostsLoaded: boolean;
   readonly health: ReadonlyArray<MobileHostHealth>;
@@ -31,6 +38,10 @@ export function useLiveStatusSync(input: {
   readonly preferences: LiveStatusPreferencesStore;
 }): void {
   const {
+    collections,
+    currentLists,
+    viewsByHost,
+    arrangement = "status",
     enabled,
     health,
     hosts,
@@ -44,7 +55,7 @@ export function useLiveStatusSync(input: {
 
   const [prefList, setPrefList] = useState<ReadonlyArray<HostLiveStatusPreference>>([]);
   const sequenceRef = useRef(0);
-  const activeLiveHosts = useRef(new Set<string>());
+  const activeLiveHosts = useRef(new Map<string, { readonly threadTitles: boolean }>());
   const liveTokensByHostRef = useRef(new Map<string, string>());
   const lastSyncedLiveRegRef = useRef(
     new Map<string, { readonly token: string; readonly threadTitles: boolean }>(),
@@ -65,11 +76,23 @@ export function useLiveStatusSync(input: {
     };
     reload();
     const unsubscribe = preferences.subscribe(reload);
+    // Android has no cache until a widget is installed. Republish on
+    // return from the launcher even if the thread list hasn't changed.
+    const subscription =
+      permission.platform === "android"
+        ? AppState.addEventListener("change", (state) => {
+            if (state === "active") {
+              lastWidgetJson.current = undefined;
+              reload();
+            }
+          })
+        : undefined;
     return () => {
       live = false;
+      subscription?.remove();
       unsubscribe();
     };
-  }, [enabled, preferences]);
+  }, [enabled, preferences, permission.platform]);
 
   // Forward iOS ActivityKit push token updates to the computer over its
   // authenticated session so the host can push live updates directly. Also
@@ -106,7 +129,7 @@ export function useLiveStatusSync(input: {
     const activeHostIds = new Set(activeHosts.map((host) => host.hostId));
 
     // Clear any unauthorized or removed computer from Live Activities and widgets.
-    for (const hostId of [...activeLiveHosts.current]) {
+    for (const hostId of activeLiveHosts.current.keys()) {
       if (!activeHostIds.has(hostId)) {
         activeLiveHosts.current.delete(hostId);
         liveTokensByHostRef.current.delete(hostId);
@@ -170,22 +193,30 @@ export function useLiveStatusSync(input: {
       }
     }
 
-    // Update the backup-excluded iOS widget snapshot whenever session rows or
-    // preferences change.
+    // Another computer's refresh or a preference change cannot renew a deadline.
+    const currentHosts = activeHosts.flatMap((host) => {
+      const source = transportForHost(host.hostId);
+      const readAt = source && currentLists.get(source);
+      return readAt !== undefined &&
+        health.some((entry) => entry.hostId === host.hostId && entry.kind === "ready")
+        ? [{ ...host, readAt }]
+        : [];
+    });
     const snapshot = buildMobileWidgetSnapshot({
-      hosts: activeHosts,
+      arrangement,
+      viewsByHost,
+      collections,
+      hosts: currentHosts,
       rows,
       projectName,
       threadTitlesForHost: (hostId) => prefByHost.get(hostId)?.threadTitles === true,
       nowMs,
     });
     const comparable = JSON.stringify({
-      hosts: snapshot.hosts.map((host) => ({
-        hostId: host.hostId,
-        computerName: host.computerName,
-        counts: host.counts,
-        rows: host.rows,
-      })),
+      arrangement,
+      hosts: snapshot.hosts,
+      collections: snapshot.collections,
+      filters: snapshot.filters,
     });
     if (comparable !== lastWidgetJson.current) {
       lastWidgetJson.current = comparable;
@@ -210,6 +241,16 @@ export function useLiveStatusSync(input: {
         continue;
       }
 
+      // A cached list or a disconnected computer must never renew the stale deadline.
+      const current = currentHosts.find((entry) => entry.hostId === host.hostId);
+      if (!current) {
+        // If names were just hidden, remove the previous activity even while offline.
+        if (!pref.threadTitles && activeLiveHosts.current.get(host.hostId)?.threadTitles) {
+          activeLiveHosts.current.delete(host.hostId);
+          void permission.endLiveStatus?.(host.hostId);
+        }
+        continue;
+      }
       sequenceRef.current += 1;
       const { payload, hasActiveTurn } = buildMobileLiveStatusPayload({
         hostId: host.hostId,
@@ -218,7 +259,7 @@ export function useLiveStatusSync(input: {
         projectName,
         threadTitles: pref.threadTitles === true,
         sequence: sequenceRef.current,
-        nowMs,
+        nowMs: current.readAt,
       });
 
       if (!hasActiveTurn && !activeLiveHosts.current.has(host.hostId)) {
@@ -231,13 +272,17 @@ export function useLiveStatusSync(input: {
         continue;
       }
 
-      activeLiveHosts.current.add(host.hostId);
+      activeLiveHosts.current.set(host.hostId, { threadTitles: pref.threadTitles });
       void permission.updateLiveStatus?.(host.hostId, JSON.stringify(payload));
     }
     return () => {
       cancelled = true;
     };
   }, [
+    currentLists,
+    arrangement,
+    collections,
+    viewsByHost,
     enabled,
     health,
     hosts,

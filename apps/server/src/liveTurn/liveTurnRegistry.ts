@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { ProviderConnection } from "@octant/provider-sdk";
 import {
   decodeUtcTimestamp,
+  MAX_THREAD_TASKS_PER_TURN,
   type MachineChangeTopic,
   type ProviderInstanceId,
   type ProviderSessionId,
   type ProviderRuntimeEvent,
   type ThreadLiveStep,
+  type ThreadTurnProgress,
   type ThreadMessageQueueSnapshot,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -21,6 +23,7 @@ import {
 export interface LiveTurnFacts {
   readonly turnStartedAt: UtcTimestamp;
   readonly liveStep?: ThreadLiveStep;
+  readonly turnProgress?: ThreadTurnProgress;
 }
 
 /**
@@ -80,9 +83,54 @@ interface LiveTurn {
   readonly topic: MachineChangeTopic;
   readonly startedAt: UtcTimestamp;
   state: LiveTurnState;
+  completedSteps: number;
+  tasks?: Map<string, boolean>;
+  replacements?: Map<string, boolean>;
   connection?: LiveTurnConnection;
   /** Whether the runtime has the turn's prompt: it was sent, or it answered. */
   answering?: true;
+}
+
+function progress(turn: LiveTurn): ThreadTurnProgress | undefined {
+  if (turn.tasks?.size) {
+    let completed = 0;
+    for (const done of turn.tasks.values()) if (done) completed++;
+    return { completed, total: turn.tasks.size };
+  }
+  return turn.completedSteps > 0 ? { completed: turn.completedSteps } : undefined;
+}
+
+/** A restated plan can replace even a full list. Keep ids and completion bits only. */
+function observeProgress(turn: LiveTurn, event: ProviderRuntimeEvent): boolean {
+  if (event.kind === "tool-success") {
+    turn.completedSteps++;
+    return !turn.tasks?.size;
+  }
+  if (event.kind === "task-progress") {
+    const tasks = (turn.tasks ??= new Map());
+    const completed = event.status === "completed";
+    if (!tasks.has(event.taskId) && tasks.size >= MAX_THREAD_TASKS_PER_TURN) {
+      const replacements = (turn.replacements ??= new Map());
+      if (replacements.size < MAX_THREAD_TASKS_PER_TURN || replacements.has(event.taskId))
+        replacements.set(event.taskId, completed);
+      return false;
+    }
+    if (tasks.get(event.taskId) === completed) return false;
+    tasks.set(event.taskId, completed);
+    return true;
+  }
+  if (event.kind !== "task-list") return false;
+  const next = new Map<string, boolean>();
+  for (const id of event.taskIds) {
+    const done = turn.tasks?.get(id) ?? turn.replacements?.get(id);
+    if (done !== undefined) next.set(id, done);
+    if (next.size === MAX_THREAD_TASKS_PER_TURN) break;
+  }
+  const before = progress(turn);
+  turn.tasks = next;
+  delete turn.replacements;
+  const after = progress(turn);
+  return before?.completed !== after?.completed || before?.total !== after?.total;
 }
 
 /**
@@ -111,6 +159,14 @@ export class LiveTurnRegistry {
   readonly #onChanged: ((topic: MachineChangeTopic) => void) | undefined;
   readonly #coalesceMs: number;
   readonly #pending = new Map<MachineChangeTopic, ReturnType<typeof setTimeout>>();
+  readonly #progressListeners = new Set<() => void>();
+  readonly #progressChanged = new Set<MachineChangeTopic>();
+
+  /** Work can report task changes without a journal append. Share the navigation cadence. */
+  subscribeProgress(listener: () => void): () => void {
+    this.#progressListeners.add(listener);
+    return () => this.#progressListeners.delete(listener);
+  }
 
   constructor(options: LiveTurnRegistryOptions = {}) {
     this.#onChanged = options.onChanged;
@@ -123,10 +179,13 @@ export class LiveTurnRegistry {
    * out after the first change, carrying whatever the step has become by then.
    */
   #changed(topic: MachineChangeTopic): void {
-    if (this.#onChanged === undefined || this.#pending.has(topic)) return;
+    if (this.#pending.has(topic) || (!this.#onChanged && !this.#progressListeners.size)) return;
     const timer = setTimeout(() => {
       this.#pending.delete(topic);
       this.#onChanged?.(topic);
+      if (this.#progressChanged.delete(topic)) {
+        for (const listener of this.#progressListeners) listener();
+      }
     }, this.#coalesceMs);
     timer.unref?.();
     this.#pending.set(topic, timer);
@@ -174,6 +233,7 @@ export class LiveTurnRegistry {
             topic,
             startedAt: decoded,
             state: startLiveTurn(decoded),
+            completedSteps: 0,
           });
         } catch {
           this.#turns.delete(threadId);
@@ -194,6 +254,10 @@ export class LiveTurnRegistry {
           return;
         }
         if (event.kind === "failed" || event.kind === "interrupted") this.forgetQuestions(threadId);
+        if (observeProgress(turn, event)) {
+          this.#progressChanged.add(topic);
+          this.#changed(topic);
+        }
         // Text deltas arrive many times a second and never move the step; the
         // fold hands back the same state for them, so they cost one comparison.
         const next = observeLiveTurn(turn.state, event);
@@ -245,8 +309,10 @@ export class LiveTurnRegistry {
     const turn = this.#turns.get(threadId);
     if (turn === undefined) return undefined;
     const step = liveTurnStep(turn.state);
+    const turnProgress = progress(turn);
     return {
       turnStartedAt: turn.startedAt,
+      ...(turnProgress === undefined ? {} : { turnProgress }),
       ...(step === undefined ? {} : { liveStep: step }),
     };
   }

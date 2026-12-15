@@ -16,6 +16,7 @@ export interface TrackerMentionScope {
 }
 
 export interface TrackerMentionSuggestionsProps {
+  readonly maxHeight: number;
   readonly draft: string;
   readonly selectionEnd?: number | undefined;
   readonly transport: MobileRemoteTransport | undefined;
@@ -88,7 +89,7 @@ export function TrackerMentionSuggestions(props: TrackerMentionSuggestionsProps)
       StyleSheet.create({
         list: {
           marginBottom: space.xs,
-          maxHeight: 220,
+          flexGrow: 0,
           borderRadius: radii.md,
           overflow: "hidden",
           backgroundColor: colors.glassFillThin,
@@ -123,7 +124,7 @@ export function TrackerMentionSuggestions(props: TrackerMentionSuggestionsProps)
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      style={styles.list}
+      style={[styles.list, { maxHeight: props.maxHeight }]}
       testID="mobile-tracker-mention-suggestions"
     >
       {candidates.map((candidate) => {

@@ -8,27 +8,18 @@ import {
   type MobileComputersDeepLinkTarget,
   type MobilePromptLinkTarget,
   type MobileQuickActionTarget,
+  type MobileThreadFocus,
 } from "../notifications/deepLinks";
-import { threadEntryFocus } from "../notifications/threadEntryFocus";
-import { resolveDeepLinkToInboxRow } from "./deepLinkNavigation";
+import { inboxRowFromDeepLinkTarget } from "./deepLinkNavigation";
 
-/**
- * A notification's Review or Reply action opens its thread and asks it to look
- * at the card or the composer. This only carries that request to the thread
- * screen; opening never answers or sends anything.
- */
-export function noteThreadFocusFromLink(
-  url: string,
-  entry: Pick<typeof threadEntryFocus, "note"> = threadEntryFocus,
-): void {
-  const target = parseMobileThreadDeepLink(url);
-  if (target?.focus === undefined) return;
-  entry.note({ hostId: target.hostId, threadId: target.threadId }, target.focus);
-}
+/** The last alert keeps its destination and requested action together until unlock. */
+export type PendingThreadLink = MobileInboxRow & {
+  readonly entryFocus?: MobileThreadFocus | "snooze";
+};
 
 /** At most one navigation link waits, plus a counter for bare `octant://share` signals. */
 export interface MobileDeepLinkCaptureState {
-  readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
+  readonly pendingDeepLinkRow?: PendingThreadLink | undefined;
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
   readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
   readonly pendingPromptLink?: MobilePromptLinkTarget | undefined;
@@ -72,14 +63,16 @@ export function captureMobileDeepLink(
       pendingComputersLink: computers,
     };
   }
-  const row = resolveDeepLinkToInboxRow(url);
+  const target = parseMobileThreadDeepLink(url);
+  const row = target === undefined ? undefined : inboxRowFromDeepLinkTarget(target);
   return row === undefined
     ? state
     : {
         ...(state.pendingShareSignal === undefined
           ? {}
           : { pendingShareSignal: state.pendingShareSignal }),
-        pendingDeepLinkRow: row,
+        pendingDeepLinkRow:
+          target?.focus === undefined ? row : { ...row, entryFocus: target.focus },
       };
 }
 

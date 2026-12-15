@@ -102,7 +102,12 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
   const runtime = (seed: Seed) => ({
     threadId: seed.id,
     executing: seed.executing === true,
-    ...(seed.awaitingInput === true ? { awaitingInput: true as const } : {}),
+    ...(seed.executing
+      ? { turnStartedAt: iso(NOW - HOUR), turnProgress: { completed: 2, total: 4 } }
+      : {}),
+    ...(seed.awaitingInput === true
+      ? { awaitingInput: true as const, awaitingKind: "approval" as const }
+      : {}),
     ...(seed.failed === true ? { latestTurnFailed: true as const } : {}),
   });
   const chatSeeds = ofMode("chat");
@@ -225,6 +230,11 @@ describe("thread list", () => {
     expect(page.rows).toHaveLength(40 + 10 + 2 + 300);
     expect(page.olderSettled?.count).toBe(SETTLED - 300);
     expect(page.truncated).toBeUndefined();
+    expect(page.rows.find((row) => row.executing)).toMatchObject({
+      turnStartedAt: iso(NOW - HOUR),
+      turnProgress: { completed: 2, total: 4 },
+    });
+    expect(page.rows.find((row) => row.awaitingInput)?.awaitingKind).toBe("approval");
   });
 
   it("reads the Chat navigation rows once however many unsettled Chats lie past the navigation slice", async () => {

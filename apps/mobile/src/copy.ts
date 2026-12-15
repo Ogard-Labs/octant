@@ -8,6 +8,7 @@ export const MOBILE_SCREEN_TITLES = {
   home: "Octant",
   threads: "Threads",
   inbox: "Inbox",
+  activity: "Activity",
   pullRequests: "Pull requests",
   thread: "Thread",
   settings: "Settings",
@@ -317,8 +318,9 @@ export const MOBILE_COPY = {
   threadJumpToLatest: "Jump to latest",
   loadingList: "Loading",
   asksWaiting: (at: number, count: number) => `${at} of ${count} waiting on you`,
-  asksPrevious: "Show the one before",
-  asksNext: "Show the next one",
+  requestPosition: (at: number, count: number) => `${at} of ${count}`,
+  asksPrevious: "Previous request",
+  asksNext: "Next request",
   threadFiles: "Files",
   threadModeSheet: "Mode",
   attachSheetTitle: "Attach",
@@ -398,7 +400,7 @@ export const MOBILE_COPY = {
   threadRoutineResumeAtWindow: "Resume it at a window on this computer.",
   approvalDesktopOnly:
     "Approve or reject on the desktop host. High-risk approval challenges stay local-host-only.",
-  approvalAllow: "Allow",
+  approvalAllow: "Allow once",
   approvalAllowSession: "Allow this session",
   /** The agent's runtime keeps this answer for the rest of its session. */
   approvalAllowForSession: "Allow for this session",
@@ -430,13 +432,9 @@ export const MOBILE_COPY = {
   askKindProposal: "Proposal",
   askCopy: "Copy",
   askCopied: "Copied",
-  workApprovalApprove: "Approve",
   workQuestionChooseOne: "Choose one",
   workQuestionChooseSeveral: (min: number, max: number) =>
     min === max ? `Choose ${max}` : min === 0 ? `Choose up to ${max}` : `Choose ${min}–${max}`,
-  /** Above a question card: what the agent is held on. */
-  questionCardEyebrow: (questions: number) =>
-    questions === 1 ? "Waiting for your answer" : `Waiting for ${questions} answers`,
   questionWrittenLabel: (question: string | undefined) =>
     question === undefined ? "Your own answer" : `Your own answer for ${question}`,
   questionWrittenPlaceholder: "Write your own answer…",
@@ -457,12 +455,10 @@ export const MOBILE_COPY = {
   questionFileRemove: (file: string, name: string) => `Remove ${file} from ${name}`,
   questionFileReceived: (name: string, file: string, bytes: number) =>
     `Octant accepted ${name} · ${file} (${bytes} bytes)`,
-  /** A set's title when the agent's own title only lists the questions' headers. */
-  questionCount: (questions: number) => `${questions} questions`,
-  questionLayoutLabel: "Show questions",
+  questionAddComment: "Add a comment",
+  questionsAnswered: (count: number, total: number) => `${count} of ${total} answered`,
   questionLayoutPaged: "One at a time",
-  questionLayoutAll: "All at once",
-  questionStep: (step: number, of: number) => `${step} of ${of}`,
+  questionLayoutAll: "Show all",
   questionStepSpoken: (step: number, of: number) => `Question ${step} of ${of}`,
   questionStepLabel: (step: number, of: number, name: string, answered: boolean) =>
     `Question ${step} of ${of}, ${name}, ${answered ? "answered" : "not answered"}`,
@@ -544,11 +540,11 @@ export const MOBILE_COPY = {
   surfaceSectionTitle: "Surfaces",
   surfaceGlass: "Glass",
   surfaceFlat: "Flat",
-  surfaceHelp: "Flat uses solid panels like the desktop. Glass frosts over the canvas.",
+  surfaceHelp: "Glass lets the background show through panels. Flat keeps panels solid.",
   accentSectionTitle: "Accent",
   accentColour: "Colour",
   accentMono: "Mono",
-  accentHelp: "Colour uses Cobalt for active controls and links. Mono stays neutral ink.",
+  accentHelp: "Colour highlights links and work in progress. Mono uses neutral tones for both.",
   backgroundSectionTitle: "Background",
   backgroundPictureSoftGlow: "Soft glow",
   backgroundPictureSoftGraphite: "Graphite",

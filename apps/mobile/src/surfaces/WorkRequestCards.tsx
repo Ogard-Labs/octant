@@ -235,6 +235,7 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
       {shown.plan === undefined ? null : (
         <AskWell
           accessibilityLabel="Proposed plan"
+          prose
           copyable
           maxHeight={PLAN_MAX_HEIGHT}
           scrollable
@@ -266,7 +267,7 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
 }
 
 /**
- * A provider's ask to run a tool, with the desktop card's words. Approving
+ * The action labels the card. Copy takes just the description. Approving
  * lets the agent act, so it asks for the phone's own confirmation (Face ID,
  * Touch ID or passcode) first; denying never does.
  */
@@ -296,13 +297,8 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
       <AskWell copyable value={props.summary} />
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
-          allowLabel={
-            sessionAnswer === "only"
-              ? MOBILE_COPY.approvalAllowForSession
-              : sessionAnswer === "offered"
-                ? "Allow once"
-                : MOBILE_COPY.workApprovalApprove
-          }
+          allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : undefined}
+          persistentGrant={sessionAnswer === "only"}
           busy={busy}
           // Where the agent offers only a session answer, that is the allow.
           onAllow={() => decide(true, sessionAnswer === "only")}

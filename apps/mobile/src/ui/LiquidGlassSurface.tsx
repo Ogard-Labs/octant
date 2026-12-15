@@ -35,6 +35,7 @@ export function LiquidGlassSurface(props: LiquidGlassSurfaceProps) {
 }
 
 export interface LiquidGlassGroupProps {
+  readonly testID?: string;
   readonly children?: ReactNode;
   readonly spacing?: number;
   readonly style?: StyleProp<ViewStyle>;
@@ -42,5 +43,9 @@ export interface LiquidGlassGroupProps {
 
 /** Groups neighboring Liquid Glass surfaces so they share an effect container on iOS 26+. */
 export function LiquidGlassGroup(props: LiquidGlassGroupProps) {
-  return <View style={props.style}>{props.children}</View>;
+  return (
+    <View style={props.style} testID={props.testID}>
+      {props.children}
+    </View>
+  );
 }

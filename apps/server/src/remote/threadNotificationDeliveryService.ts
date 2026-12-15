@@ -35,6 +35,7 @@ import {
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
   type OctantMode,
+  type MobileThreadViews,
   type RemotePushAlertKind,
   type RemotePushDeliveryOutcome,
   type RemotePushNotificationKind,
@@ -46,6 +47,7 @@ import {
   remotePushDedupeKey,
   remotePushPreferenceAllows,
   remotePushWantsNewDevices,
+  threadPushDelivery,
   type CheckedPushMessageV2,
   type HeldSecretSnapshot,
 } from "@octant/domain/push-notification-policy";
@@ -58,6 +60,15 @@ import type { PushNotificationTokenStore, PushTokenRecord } from "./pushNotifica
 export const PUSH_DELIVERY_AGGREGATE = "remote-push-delivery";
 const TEST_NOTIFICATION_INTERVAL_MS = 30_000;
 
+interface NotificationThread {
+  readonly mode: OctantMode;
+  readonly title: string;
+  readonly projectName?: string;
+  readonly projectId?: string;
+  readonly coordinator?: boolean;
+  readonly filters?: MobileThreadViews["filters"];
+}
+
 export interface ThreadNotificationDeliveryOptions {
   readonly journal: Pick<Journal, "append" | "replayAggregate">;
   readonly registrations: Pick<PushNotificationTokenStore, "listDestinations" | "get" | "clear">;
@@ -68,11 +79,7 @@ export interface ThreadNotificationDeliveryOptions {
    * The thread's mode and title when a paired device could read it, and
    * nothing when it could not (deleted, hidden, or in a mode that is off).
    */
-  readonly readThread: (
-    threadId: string,
-  ) =>
-    | { readonly mode: OctantMode; readonly title: string; readonly projectName?: string }
-    | undefined;
+  readonly readThread: (threadId: string) => NotificationThread | undefined;
   /** The name the paired computer shows the phone. */
   readonly computerLabel: () => string;
   /** Reads the host's held secret values for the push-label secret floor. */
@@ -343,6 +350,8 @@ export class ThreadNotificationDeliveryService {
   readonly #onError: ((message: string) => void) | undefined;
   readonly #rateWindows: RemotePushRateWindows;
   readonly #schedule: (run: () => void, delayMs: number) => void;
+  /** Per registration, keep just the dedupe and thread IDs until the one-minute summary. */
+  readonly #grouped = new Map<string, Map<string, string>>();
   readonly #lastTestAt = new Map<string, number>();
   /** Notifications go out one at a time, in commit order. */
   #queue: Promise<void> = Promise.resolve();
@@ -453,18 +462,52 @@ export class ThreadNotificationDeliveryService {
     }
   }
 
+  #deliveryFor(
+    destination: PushTokenRecord,
+    thread: NotificationThread,
+    kind: RemotePushNotificationKind,
+  ) {
+    if (!remotePushPreferenceAllows(destination.preferences, kind)) return "off";
+    if (!destination.viewProfiles?.length) return "immediate";
+    const localTime = new Date(this.#clock()).toTimeString().slice(0, 5);
+    return threadPushDelivery(
+      destination.viewProfiles,
+      thread.filters ?? [],
+      thread,
+      kind,
+      localTime,
+    );
+  }
+
   async #notifyDevice(
     observed: ThreadNotificationFact,
-    thread: { readonly mode: OctantMode; readonly title: string; readonly projectName?: string },
+    thread: NotificationThread,
     listed: PushTokenRecord,
   ): Promise<void> {
     const destination = this.#current(listed);
     if (destination === undefined) return;
-    if (!remotePushPreferenceAllows(destination.preferences, observed.kind)) return;
+    const delivery = this.#deliveryFor(destination, thread, observed.kind);
+    if (delivery === "off") return;
+    const receiptId = receiptAggregateId(destination, remotePushDedupeKey(observed));
+    const pending = this.#grouped.get(destination.collapseKey);
+    if (pending?.has(receiptId)) return;
+    if (delivery === "grouped") {
+      if (this.#receipted(receiptId)) return;
+      if (pending) pending.set(receiptId, observed.threadId);
+      else {
+        this.#grouped.set(destination.collapseKey, new Map([[receiptId, observed.threadId]]));
+        this.#scheduleSummary(
+          `${destination.hostId}\0${destination.deviceId}`,
+          destination.collapseKey,
+          60_000,
+        );
+      }
+      return;
+    }
     await this.#deliver({
       destination,
       kind: observed.kind,
-      receiptId: receiptAggregateId(destination, remotePushDedupeKey(observed)),
+      ...this.#threadReceipt(destination, receiptId, observed.threadId, observed.kind),
       collapseOn: observed.threadId,
       buildMessage: ({ collapseId, sequence, occurredAt, heldSecrets }) =>
         buildPushAlert({
@@ -482,18 +525,29 @@ export class ThreadNotificationDeliveryService {
           occurredAt,
           heldSecrets,
         }),
+    });
+  }
+
+  #threadReceipt(
+    destination: PushTokenRecord,
+    receiptId: string,
+    threadId: string,
+    kind: RemotePushNotificationKind,
+  ): Pick<Delivery, "receiptId" | "receipt"> {
+    return {
+      receiptId,
       receipt: (result, recordedAt) => ({
         eventName: REMOTE_PUSH_DELIVERY_EVENT_NAMES.recorded,
         payload: decodeRemotePushDeliveryRecordedV1({
           hostId: destination.hostId,
           deviceId: destination.deviceId,
-          threadId: observed.threadId,
-          kind: observed.kind,
+          threadId,
+          kind,
           ...result,
           recordedAt,
         }),
       }),
-    });
+    };
   }
 
   /**
@@ -698,12 +752,13 @@ export class ThreadNotificationDeliveryService {
     }
   }
 
-  #scheduleSummary(deviceKey: string): void {
+  #scheduleSummary(deviceKey: string, groupKey?: string, initialDelay?: number): void {
     const now = Date.parse(this.#clock());
-    const delayMs = Math.max(0, this.#rateWindows.nextNormalSlotAt(deviceKey, now) - now);
+    const delayMs =
+      initialDelay ?? Math.max(0, this.#rateWindows.nextNormalSlotAt(deviceKey, now) - now);
     this.#schedule(() => {
       this.#queue = this.#queue
-        .then(() => this.#sendSummary(deviceKey))
+        .then(() => this.#sendSummary(deviceKey, groupKey))
         .catch(() => this.#report("A held-notifications summary stopped on an unexpected error."));
     }, delayMs);
   }
@@ -712,23 +767,40 @@ export class ThreadNotificationDeliveryService {
    * Once a device's window frees, the completions and failures it held back
    * arrive as one alert with their count, so a burst is never silently lost.
    */
-  async #sendSummary(deviceKey: string): Promise<void> {
-    if (this.#rateWindows.heldCount(deviceKey) === 0) return;
+  async #sendSummary(deviceKey: string, groupKey?: string): Promise<void> {
+    const group = groupKey === undefined ? undefined : this.#grouped.get(groupKey);
+    if (!group && this.#rateWindows.heldCount(deviceKey) === 0) return;
     const listed = this.#registrations
       .listDestinations()
       .find((entry) => `${entry.hostId}\0${entry.deviceId}` === deviceKey);
     const destination = listed === undefined ? undefined : this.#current(listed);
-    if (destination === undefined || this.#transport.providerDelivery() !== "available") {
-      this.#rateWindows.takeHeld(deviceKey);
+    if (
+      destination === undefined ||
+      this.#transport.providerDelivery() !== "available" ||
+      (groupKey !== undefined && destination.collapseKey !== groupKey)
+    ) {
+      if (groupKey === undefined) this.#rateWindows.takeHeld(deviceKey);
+      else this.#grouped.delete(groupKey);
       return;
     }
     const recordedAt = this.#clock();
     if (!this.#rateWindows.wouldAdmit(deviceKey, "held-summary", Date.parse(recordedAt))) {
-      this.#scheduleSummary(deviceKey);
+      this.#scheduleSummary(deviceKey, groupKey);
       return;
     }
+    // Re-read the current view, quiet hours, and per-kind settings before a
+    // delayed send. A view or thread that went away cannot contribute a count.
+    if (groupKey !== undefined) this.#grouped.delete(groupKey);
+    const stillGrouped = (threadId: string) => {
+      const thread = this.#readThread(threadId);
+      return (
+        thread !== undefined && this.#deliveryFor(destination, thread, "completion") === "grouped"
+      );
+    };
+    const entries = group && [...group].filter(([, threadId]) => stillGrouped(threadId));
+    const count = entries?.length ?? this.#rateWindows.takeHeld(deviceKey);
+    if (!count) return;
     this.#rateWindows.admit(deviceKey, "held-summary", Date.parse(recordedAt));
-    const count = this.#rateWindows.takeHeld(deviceKey);
     let heldSecrets: HeldSecretSnapshot;
     try {
       heldSecrets = await this.#readHeldSecrets();
@@ -742,7 +814,10 @@ export class ThreadNotificationDeliveryService {
       hostId: destination.hostId as StableHostId,
       computerLabel: this.#computerLabel(),
       count,
-      collapseId: derivePushCollapseId(destination.collapseKey, "held-summary"),
+      collapseId: derivePushCollapseId(
+        destination.collapseKey,
+        group ? "grouped-completions" : "held-summary",
+      ),
       sequence: this.#sequence,
       occurredAt: recordedAt as UtcTimestamp,
       heldSecrets,
@@ -756,7 +831,9 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
-        current: () => this.#current(destination) === destination,
+        current: () =>
+          this.#current(destination) === destination &&
+          (entries?.every(([, id]) => stillGrouped(id)) ?? true),
       });
     } catch {
       this.#report("A held-notifications summary failed in the push transport.");
@@ -778,6 +855,12 @@ export class ThreadNotificationDeliveryService {
         break;
     }
     this.#recordSummary(destination, count, outcome, failureCategory);
+    for (const [receiptId, threadId] of entries ?? []) {
+      this.#receipt(
+        this.#threadReceipt(destination, receiptId, threadId, "completion"),
+        failureCategory === undefined ? { outcome } : { outcome, failureCategory },
+      );
+    }
   }
 
   #recordSummary(
@@ -827,7 +910,7 @@ export class ThreadNotificationDeliveryService {
     );
   }
 
-  #receipt(delivery: Delivery, result: DeliveryResult): void {
+  #receipt(delivery: Pick<Delivery, "receiptId" | "receipt">, result: DeliveryResult): void {
     const occurredAt = this.#clock();
     try {
       const { eventName, payload } = delivery.receipt(result, occurredAt);

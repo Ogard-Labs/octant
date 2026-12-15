@@ -38,9 +38,7 @@ class NotificationService: UNNotificationServiceExtension {
     // `kind` lets the app tell a completion about the open thread (listed
     // quietly) from an approval about it (still a banner).
     content.userInfo = ["url": parsed.deepLink, "kind": parsed.kind]
-    // The action comes from the checked kind, not the payload, so only an alert
-    // that passed the checks offers Review or Reply.
-    content.categoryIdentifier = parsed.category ?? ""
+    content.categoryIdentifier = parsed.category?.identifier ?? ""
     content.threadIdentifier = parsed.hostId
 
     // Refresh the backup-excluded widget snapshot in App Group Library/Caches
@@ -69,9 +67,8 @@ class NotificationService: UNNotificationServiceExtension {
   private static func placeholderContent(
     from original: UNNotificationContent
   ) -> UNNotificationContent {
-    guard let mutable = original.mutableCopy() as? UNMutableNotificationContent else {
-      return original
-    }
+    let mutable =
+      original.mutableCopy() as? UNMutableNotificationContent ?? UNMutableNotificationContent()
     mutable.title = DirectNotificationParser.placeholderTitle
     mutable.body = DirectNotificationParser.placeholderBody
     mutable.threadIdentifier = ""

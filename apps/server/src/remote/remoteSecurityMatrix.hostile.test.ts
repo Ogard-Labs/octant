@@ -43,6 +43,7 @@ import {
   buildRemoteChallengeProofPayload,
   buildRemoteRequestProofPayload,
   canonicalizeRemotePathQuery,
+  defaultShellSettings,
   sessionExpiry,
 } from "@octant/domain";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -253,6 +254,7 @@ async function setup(options: SetupOptions = {}): Promise<Harness> {
     uuid,
     clock: () => nowIso,
     pushTokenStore: pushRegistrations,
+    pushStatus: async () => ({ status: "available" }),
     config: options.config ?? makeConfig(),
   });
   const lifecycle = capturedLifecycles[capturedLifecycles.length - 1];
@@ -1274,6 +1276,60 @@ function pushRegistrationEvents(harness: Harness): ReadonlyArray<{
 }
 
 describe("push registrations follow the paired device (in-memory gateway)", () => {
+  it("changes saved view alerts only on the signed-in phone and keeps them through rotation and restart", async () => {
+    const harness = await setup();
+    const filterId = "10000000-0000-4000-8000-000000000001";
+    const viewProfiles = [{ filterId, profile: { completions: "grouped" } }];
+    try {
+      const phone = await establishSession(harness, deviceKeypair("Phone"));
+      const tablet = await establishSession(harness, deviceKeypair("Tablet"));
+      const read = (session: EstablishedSession) =>
+        callAuthenticated(harness, session, {
+          method: "GET",
+          path: PUSH_TOKEN_PATH,
+          nonce: nextNonce(),
+        });
+      await putPushToken(harness, phone, "phone-token");
+      const previous = harness.pushRegistrations.get({ hostId, deviceId: phone.deviceId });
+      const change = { expectedUpdatedAt: previous?.updatedAt, viewProfiles };
+      const put = (body: unknown) =>
+        putPushToken(harness, phone, "unused", { body: JSON.stringify(body) });
+      expect((await read(phone)).json()).toMatchObject({ viewProfiles: { profiles: [] } });
+      expect((await put(change)).status).toBe(409);
+      harness.connection
+        .prepare("INSERT INTO shell_settings_projection VALUES ('shell-settings', 1, ?, 1)")
+        .run(
+          JSON.stringify({
+            ...defaultShellSettings(),
+            mobileThreadViews: {
+              filters: [{ id: filterId, name: "Travel", mode: "all", projectIds: [] }],
+              hidden: { activity: [], projects: [] },
+            },
+          }),
+        );
+      expect((await put({ ...change, deviceId: tablet.deviceId })).status).toBe(400);
+      expect((await put(change)).status).toBe(200);
+      expect((await read(phone)).json()).toMatchObject({
+        viewProfiles: { profiles: viewProfiles },
+      });
+      expect((await read(tablet)).json()).toMatchObject({ viewProfiles: null });
+      await putPushToken(harness, phone, "rotated-token");
+      expect((await put({ ...change, viewProfiles: [] })).status).toBe(409);
+      expect((await read(phone)).bodyText).not.toContain("rotated-token");
+      expect(JSON.stringify(pushRegistrationEvents(harness))).not.toContain(filterId);
+    } finally {
+      await harness.gateway.stop();
+    }
+    const restarted = await setup({ restartOf: harness.directory });
+    try {
+      expect(restarted.pushRegistrations.listDestinations()).toMatchObject([
+        { token: "rotated-token", preferences: PUSH_PREFERENCES, viewProfiles },
+      ]);
+    } finally {
+      await restarted.gateway.stop();
+    }
+  });
+
   it("keeps a phone's push registration across a host restart and journals the add without the token", async () => {
     const token = "apns-device-token-survives-restart";
     const harness = await setup();

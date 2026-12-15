@@ -89,11 +89,11 @@ class OctantMessagingService : FirebaseMessagingService() {
         )
       }
       val nowMs = System.currentTimeMillis()
-      val title = LiveStatusNotificationParser.formatSummaryTitle(status)
+      val title = LiveStatusNotificationParser.formatSummaryTitle(status, nowMs)
       val lines = LiveStatusNotificationParser.formatLines(status, nowMs)
       val primaryText = lines.firstOrNull() ?: "No active threads"
-      val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
-      for (line in lines) inboxStyle.addLine(line)
+      val current = LiveStatusNotificationParser.currentRow(status, nowMs)
+      val start = LiveStatusNotificationParser.turnStartMs(status, nowMs)
 
       val open =
         Intent(Intent.ACTION_VIEW, Uri.parse(status.deepLink))
@@ -113,15 +113,21 @@ class OctantMessagingService : FirebaseMessagingService() {
           .setSmallIcon(context.applicationInfo.icon)
           .setContentTitle(title)
           .setContentText(primaryText)
-          .setStyle(inboxStyle)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+          .setShowWhen(start != null)
+          .setAllowSystemGeneratedContextualActions(false)
           .setOngoing(true)
           .setOnlyAlertOnce(silent)
           .setSilent(silent)
           .setContentIntent(pendingOpen)
+      if (start != null) builder.setWhen(start).setUsesChronometer(true)
+      current?.turnProgress?.let { progress ->
+        progress.total?.let { total -> builder.setProgress(total, progress.completed, false) }
+      }
 
       // Request Android 16+ (API 36) Live Update promotion when allowed; fall
       // back to an ordinary ongoing notification if unavailable or declined.
-      if (Build.VERSION.SDK_INT >= 36) {
+      if (Build.VERSION.SDK_INT >= 36 && current != null) {
         try {
           val systemManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -165,6 +171,7 @@ class OctantMessagingService : FirebaseMessagingService() {
           .setSmallIcon(context.applicationInfo.icon)
           .setContentTitle(parsed?.title ?: DirectNotificationParser.PLACEHOLDER_TITLE)
           .setContentText(parsed?.body ?: DirectNotificationParser.PLACEHOLDER_BODY)
+          .setAllowSystemGeneratedContextualActions(false)
           .setAutoCancel(true)
       // A thread keeps one notification: the next update replaces it.
       var tag: String? = null
@@ -177,41 +184,22 @@ class OctantMessagingService : FirebaseMessagingService() {
           } else {
             parsed.deepLink.hashCode()
           }
-        val open =
-          Intent(Intent.ACTION_VIEW, Uri.parse(parsed.deepLink))
-            .setPackage(context.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        builder.setContentIntent(
-          PendingIntent.getActivity(
-            context,
-            id,
-            open,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-          )
-        )
-        // Review and Reply only open the thread (the app's own unlock still
-        // stands in front of it); neither approves or sends anything.
-        val action =
-          when (parsed.category) {
-            "review" -> "Review" to "card"
-            "reply" -> "Reply" to "composer"
-            else -> null
-          }
-        if (action != null && !parsed.deepLink.contains('?')) {
-          val focused =
-            Intent(Intent.ACTION_VIEW, Uri.parse(parsed.deepLink + "?focus=" + action.second))
+        // Every tap goes through the foreground app's unlock and confirmation flow.
+        fun open(link: String, requestCode: Int): PendingIntent {
+          val intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse(link))
               .setPackage(context.packageName)
               .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-          builder.addAction(
-            0,
-            action.first,
-            PendingIntent.getActivity(
-              context,
-              id + 1,
-              focused,
-              PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
+          return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
           )
+        }
+        builder.setContentIntent(open(parsed.deepLink, id))
+        parsed.actions.forEachIndexed { index, (label, link) ->
+          builder.addAction(0, label, open(link, id + index + 1))
         }
       }
       try {

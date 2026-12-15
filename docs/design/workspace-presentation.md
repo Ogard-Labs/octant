@@ -162,8 +162,20 @@ also shows a single label. Settings still
 offers a dropdown that names the current mode, in the same places as the
 segments; a host that stored that choice keeps it. The dropdown and the single
 label name the mode alone ("Code", not "Octant Code"): the window already says
-which app it is (maintainer request, 2026-12-10). Code and Work keep separate Project View sets. The
-sidebar keeps Projects as a first-class destination alongside the active mode's
+which app it is (maintainer request, 2026-12-10). Code and Work keep separate Project View sets.
+
+A desktop Project view starts local. **Share with paired devices** on a
+new or existing view shares its name and explicit Project selection through
+the owning computer's [thread views](mobile-maturity.md#the-phone-stays-a-remote-client).
+The selected view, icon, color and additional sidebar filters remain local.
+An empty desktop selection stays local because an empty mobile filter means
+all Projects. A phone's named selection appears in the matching sidebar.
+Work includes Chat Projects. An all-mode selection appears in each sidebar
+with matching Projects and edits preserve the other sidebar's membership.
+All-Projects and coordinator filters stay on mobile. Renaming a shared view
+preserves its identity. Confirm deletion across devices and refuse stale edits.
+
+The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
 empty Projects line says "Your Projects are in Code." with a Switch to Code
 link; starting a Work Project stays on the section header. Code does not

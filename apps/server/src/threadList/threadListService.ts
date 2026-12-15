@@ -2,6 +2,7 @@ import {
   type GlobalSequence,
   type ThreadBoardPullRequestSummaries,
   type ThreadSnooze,
+  type ThreadTurnProgress,
   type ThreadUsageLimited,
   type UtcTimestamp,
   type WindowId,
@@ -43,6 +44,9 @@ interface ListedThread {
 
 interface RuntimeFacts {
   readonly executing: boolean;
+  readonly turnStartedAt?: UtcTimestamp | undefined;
+  readonly turnProgress?: ThreadTurnProgress | undefined;
+  readonly awaitingKind?: "approval" | "user-input" | undefined;
   readonly awaitingInput?: boolean | undefined;
   readonly limited?: ThreadUsageLimited | undefined;
   readonly latestTurnFailed?: true | undefined;
@@ -407,6 +411,9 @@ function candidate(
     ...extra,
     ...(executing ? { executing: true as const } : {}),
     ...(awaitingInput ? { awaitingInput: true as const } : {}),
+    ...(awaitingInput && report?.awaitingKind ? { awaitingKind: report.awaitingKind } : {}),
+    ...(report?.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
+    ...(report?.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),
     ...(report?.lastSequence === undefined ? {} : { lastSequence: report.lastSequence }),
     ...(report?.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
     ...(report?.limited === undefined ? {} : { limited: report.limited }),

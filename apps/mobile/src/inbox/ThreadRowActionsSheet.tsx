@@ -24,6 +24,8 @@ export function ThreadRowActionsSheet(props: {
   readonly onPromoteScratch?: (() => void) | undefined;
   /** Opens on the new-title field, as the row menu's Rename does. */
   readonly renaming?: boolean | undefined;
+  /** A swipe on Snooze opens just the time picker. */
+  readonly snoozeOnly?: boolean;
 }) {
   const { colors } = useTheme();
   const [message, setMessage] = useState<string | undefined>();
@@ -62,7 +64,10 @@ export function ThreadRowActionsSheet(props: {
       borderColor: colors.hairlineStrong,
     },
   });
-  const [first, ...rest] = threadRowActions(props.row, new Date(), { watchOnly });
+  const offers = threadRowActions(props.row, new Date(), { watchOnly });
+  const [first, ...rest] = props.snoozeOnly
+    ? offers.filter((offer) => offer.kind === "choice" && offer.id === "snooze")
+    : offers;
   const offered = (offer: typeof first, last: boolean) => {
     if (offer === undefined) return null;
     if (offer.kind === "refused")
@@ -132,36 +137,31 @@ export function ThreadRowActionsSheet(props: {
             />
           </View>
         ) : null}
-        {renaming ? null : (
-          <>
-            <ListSection
-              {...(first?.kind === "action" || first === undefined ? {} : { title: first.label })}
-            >
-              {offered(first, true)}
-            </ListSection>
-            <ListSection>
-              {rest.map((offer, index) => (
-                <Fragment key={index}>
-                  {offered(
-                    offer,
-                    index === rest.length - 1 && props.onPromoteScratch === undefined,
-                  )}
-                </Fragment>
-              ))}
-              {props.onPromoteScratch === undefined ? null : (
-                <ListRow
-                  icon="folder-outline"
-                  label={MOBILE_COPY.promoteScratchAction}
-                  last
-                  onPress={() => {
-                    setVisible(false);
-                    props.onPromoteScratch?.();
-                  }}
-                  testID="mobile-thread-action-promote-scratch"
-                />
-              )}
-            </ListSection>
-          </>
+        {renaming || first === undefined ? null : (
+          <ListSection title={first.kind === "action" ? undefined : first.label}>
+            {offered(first, true)}
+          </ListSection>
+        )}
+        {renaming || (rest.length === 0 && props.onPromoteScratch === undefined) ? null : (
+          <ListSection>
+            {rest.map((offer, index) => (
+              <Fragment key={index}>
+                {offered(offer, index === rest.length - 1 && props.onPromoteScratch === undefined)}
+              </Fragment>
+            ))}
+            {props.onPromoteScratch === undefined ? null : (
+              <ListRow
+                icon="folder-outline"
+                label={MOBILE_COPY.promoteScratchAction}
+                last
+                onPress={() => {
+                  setVisible(false);
+                  props.onPromoteScratch?.();
+                }}
+                testID="mobile-thread-action-promote-scratch"
+              />
+            )}
+          </ListSection>
         )}
       </View>
     </BottomSheet>

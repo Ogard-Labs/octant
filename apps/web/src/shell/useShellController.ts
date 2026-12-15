@@ -61,6 +61,7 @@ import {
   reconcileWorkspaceWithSettings,
   sameWorkspaceSurface,
   workspaceWelcomeSurface,
+  sameThreadViews,
 } from "@octant/domain/shell-policy";
 import { enabledModes } from "@octant/domain/mode-policy";
 import { sideChatTitle } from "@octant/domain";
@@ -301,7 +302,11 @@ type WorkspaceIntent =
   | { readonly kind: "set-mode"; readonly mode: OctantMode };
 
 type SemanticMutation =
-  | { readonly kind: "settings"; readonly patch: Partial<ShellSettings> }
+  | {
+      readonly kind: "settings";
+      readonly patch: Partial<ShellSettings>;
+      readonly previousViews: ShellSettings["mobileThreadViews"];
+    }
   | { readonly intent: WorkspaceIntent; readonly kind: "workspace" };
 
 function nextAnnouncement(current: AnnouncementEvent, message: string): AnnouncementEvent {
@@ -523,6 +528,12 @@ export function useShellController(options: ShellControllerOptions) {
       setCrossContextOffer(undefined);
       try {
         if (mutation.kind === "settings") {
+          // A queued desktop edit can follow a settings refresh from a paired phone.
+          if (
+            mutation.patch.mobileThreadViews &&
+            !sameThreadViews(mutation.previousViews, latest.settings.mobileThreadViews)
+          )
+            return false;
           return await commitSettings(latest, mutation.patch);
         }
         const workspaceMutation = createWorkspaceMutation(latest, mutation.intent);
@@ -1071,7 +1082,11 @@ export function useShellController(options: ShellControllerOptions) {
 
   /** Resolves to whether the host accepted the patch. */
   async function updateSettings(patch: Partial<ShellSettings>): Promise<boolean> {
-    return await enqueueMutation({ kind: "settings", patch });
+    return await enqueueMutation({
+      kind: "settings",
+      patch,
+      previousViews: authoritative?.settings.mobileThreadViews,
+    });
   }
 
   async function commitSettings(
@@ -1133,7 +1148,10 @@ export function useShellController(options: ShellControllerOptions) {
       setStatus("ready");
       setErrorMessage(undefined);
       setCrossContextOffer(undefined);
-      return true;
+      return (
+        !patch.mobileThreadViews ||
+        sameThreadViews(patch.mobileThreadViews, result.settings.mobileThreadViews)
+      );
     } catch (error) {
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
       await recoverCommandFailure(error);

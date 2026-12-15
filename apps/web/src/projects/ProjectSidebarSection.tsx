@@ -50,7 +50,6 @@ import {
   SquarePen,
   Star,
   Terminal,
-  X,
   type IconComponent,
 } from "../ui/icons";
 import {
@@ -71,7 +70,6 @@ import {
 } from "./ProjectTile";
 import { ProjectIcon } from "./ProjectIcon";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -98,12 +96,12 @@ import {
 import {
   ALL_CODE_PROJECTS_VIEW_ID,
   ALL_CODE_PROJECTS_VIEW_NAME,
-  CODE_PROJECT_VIEW_COLORS,
-  CODE_PROJECT_VIEW_ICONS,
   DEFAULT_CODE_PROJECT_VIEW_COLOR,
   DEFAULT_CODE_PROJECT_VIEW_ICON,
+  SHARED_VIEW_PREFIX,
+  withSharedProjectViews,
+  type SharedProjectViews,
   createCodeProjectView,
-  createCodeProjectViewId,
   deleteCodeProjectView,
   filterProjectViewThreads,
   filterProjectsForView,
@@ -121,7 +119,6 @@ import {
   type CodeProjectView,
   type CodeProjectViewColor,
   type CodeProjectViewIcon,
-  type CodeProjectViewInput,
   type CodeProjectViewState,
   type ProjectViewEnvironment,
   type ProjectViewFilters,
@@ -226,6 +223,8 @@ const ProjectViewFilterMenuItems = lazy(() =>
   })),
 );
 
+const CodeProjectViewEditorDialog = lazy(() => import("./CodeProjectViewEditorDialog"));
+
 const SidebarRowCustomizer = lazy(() =>
   import("./SidebarRowCustomizer").then((module) => ({
     default: module.SidebarRowCustomizer,
@@ -280,32 +279,6 @@ const CODE_PROJECT_VIEW_ICON_COMPONENTS: Readonly<Record<CodeProjectViewIcon, Ic
   bug: Bug,
   briefcase: Briefcase,
   sparkles: Sparkles,
-};
-
-const CODE_PROJECT_VIEW_ICON_LABELS: Readonly<Record<CodeProjectViewIcon, string>> = {
-  folder: "Folder",
-  code: "Code",
-  terminal: "Terminal",
-  box: "Box",
-  layers: "Layers",
-  rocket: "Rocket",
-  star: "Star",
-  flag: "Flag",
-  bug: "Bug",
-  briefcase: "Briefcase",
-  sparkles: "Sparkles",
-};
-
-const CODE_PROJECT_VIEW_COLOR_LABELS: Readonly<Record<CodeProjectViewColor, string>> = {
-  neutral: "Neutral",
-  red: "Red",
-  orange: "Orange",
-  yellow: "Yellow",
-  green: "Green",
-  teal: "Teal",
-  blue: "Blue",
-  purple: "Purple",
-  pink: "Pink",
 };
 
 function CodeProjectViewGlyph(props: {
@@ -407,6 +380,7 @@ export interface ProjectSidebarSectionProps {
   readonly onRetryThreads?: () => void;
   readonly projectViewsEnabled?: boolean;
   readonly projectViewsMode?: ProjectViewMode;
+  readonly sharedViews?: SharedProjectViews;
   readonly projectViewSwitcherPresentation?: ProjectViewSwitcherPresentation;
   /**
    * Saves the views' presentation from the filter menu, so switching between
@@ -521,10 +495,21 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     () => new Set(),
   );
   const [focusedProjectThreads, setFocusedProjectThreads] = useState<ProjectId>();
-  const [projectViewState, setProjectViewState] = useState(() =>
+  const [localViews, setProjectViewState] = useState(() =>
     props.projectViewsEnabled === true
       ? readProjectViewState(props.projectViewsMode ?? "code")
       : undefined,
+  );
+  const projectViewState = useMemo(
+    () =>
+      localViews &&
+      withSharedProjectViews(
+        localViews,
+        props.sharedViews?.views,
+        props.projectViewsMode ?? "code",
+        props.projects,
+      ),
+    [localViews, props.sharedViews?.views, props.projectViewsMode, props.projects],
   );
   const [allProjectsPreferences, setAllProjectsPreferences] = useState(() =>
     props.projectViewsEnabled === true
@@ -532,7 +517,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       : undefined,
   );
   const [projectViewEditor, setProjectViewEditor] = useState<
-    { readonly mode: "create" } | { readonly mode: "edit"; readonly viewId: string } | undefined
+    | { readonly mode: "create" }
+    | { readonly mode: "edit" | "delete"; readonly view: CodeProjectView }
+    | undefined
   >();
   const activityMode = props.activityMode ?? "chat";
   const [filterRangeOpen, setFilterRangeOpen] = useState(false);
@@ -885,10 +872,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     );
   }
 
-  const editingView =
-    projectViewEditor?.mode === "edit"
-      ? projectViewState?.views.find((view) => view.id === projectViewEditor.viewId)
-      : undefined;
+  const editingView = projectViewEditor?.mode === "create" ? undefined : projectViewEditor?.view;
 
   const projectViewsAvailable =
     props.projectViewsEnabled === true &&
@@ -1176,10 +1160,16 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       <CodeProjectViewSwitcher
         coordinatorFilter={props.coordinatorFilter}
         onCreate={() => setProjectViewEditor({ mode: "create" })}
-        onDelete={(viewId) =>
-          persistProjectViewState(deleteCodeProjectView(projectViewState, viewId))
-        }
-        onEdit={(viewId) => setProjectViewEditor({ mode: "edit", viewId })}
+        onDelete={(viewId) => {
+          const view = projectViewState.views.find((v) => v.id === viewId);
+          if (view?.id.startsWith(SHARED_VIEW_PREFIX))
+            setProjectViewEditor({ mode: "delete", view });
+          else persistProjectViewState(deleteCodeProjectView(projectViewState, viewId));
+        }}
+        onEdit={(viewId) => {
+          const view = projectViewState.views.find((v) => v.id === viewId);
+          if (view) setProjectViewEditor({ mode: "edit", view });
+        }}
         onSelect={(viewId) =>
           persistProjectViewState(selectCodeProjectView(projectViewState, viewId))
         }
@@ -1267,20 +1257,33 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
               {showPinSlot ? <SidebarRowDropSlot label="Pinned" zone="pinned" /> : null}
               <OctantDialogPresence>
                 {projectViewEditor === undefined || projectViewState === undefined ? null : (
-                  <CodeProjectViewEditorDialog
-                    mode={projectViewEditor.mode}
-                    onClose={() => setProjectViewEditor(undefined)}
-                    onSave={(input) => {
-                      persistProjectViewState(
-                        projectViewEditor.mode === "create"
-                          ? createCodeProjectView(projectViewState, input)
-                          : updateCodeProjectView(projectViewState, input),
-                      );
-                      setProjectViewEditor(undefined);
-                    }}
-                    projects={listedActiveProjects}
-                    {...(editingView === undefined ? {} : { view: editingView })}
-                  />
+                  <LazyPartBoundary what="the project view editor">
+                    <Suspense fallback={null}>
+                      <CodeProjectViewEditorDialog
+                        mode={projectViewEditor.mode}
+                        scope={props.projectViewsMode ?? "code"}
+                        glyph={CodeProjectViewGlyph}
+                        sharedViews={props.sharedViews}
+                        onClose={() => setProjectViewEditor(undefined)}
+                        onSave={(input) => {
+                          const base =
+                            editingView && editingView.id !== input?.id
+                              ? deleteCodeProjectView(projectViewState, editingView.id)
+                              : projectViewState;
+                          persistProjectViewState(
+                            !input
+                              ? base
+                              : projectViewEditor.mode === "create"
+                                ? createCodeProjectView(base, input)
+                                : updateCodeProjectView(base, input),
+                          );
+                          setProjectViewEditor(undefined);
+                        }}
+                        projects={listedActiveProjects}
+                        {...(editingView === undefined ? {} : { view: editingView })}
+                      />
+                    </Suspense>
+                  </LazyPartBoundary>
                 )}
               </OctantDialogPresence>
               <OctantDialogPresence>
@@ -2611,7 +2614,7 @@ function CodeProjectViewSwitcher(props: {
   ): ReadonlyArray<OctantMenuItem> => [
     {
       disabled: true,
-      label: `${view.name} · Projects ${props.projectCountFor(view.id)}`,
+      label: `${view.name} · Projects ${props.projectCountFor(view.id)}${view.id.startsWith(SHARED_VIEW_PREFIX) ? " · Shared" : ""}`,
       value: "summary",
     },
     ...(view.id === ALL_CODE_PROJECTS_VIEW_ID
@@ -2737,7 +2740,7 @@ function CodeProjectViewChip(props: {
       items={[
         {
           disabled: true,
-          label: `${props.view.name} · Projects ${props.projectCount}`,
+          label: `${props.view.name} · Projects ${props.projectCount}${props.view.id.startsWith(SHARED_VIEW_PREFIX) ? " · Shared" : ""}`,
           value: "summary",
         },
         ...(props.view.id === ALL_CODE_PROJECTS_VIEW_ID
@@ -2930,164 +2933,6 @@ function ProjectViewFilterMenu(props: {
         </div>
       </OctantDialog>
     </>
-  );
-}
-
-function CodeProjectViewEditorDialog(props: {
-  readonly mode: "create" | "edit";
-  readonly onClose: () => void;
-  readonly onSave: (input: CodeProjectViewInput) => void;
-  readonly projects: ReadonlyArray<ProjectSummary>;
-  readonly view?: CodeProjectView;
-}) {
-  const titleId = useId();
-  const descriptionId = useId();
-  const nameInputRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(props.view?.name ?? "");
-  const [icon, setIcon] = useState<CodeProjectViewIcon>(
-    props.view?.icon ?? DEFAULT_CODE_PROJECT_VIEW_ICON,
-  );
-  const [color, setColor] = useState<CodeProjectViewColor>(
-    props.view?.color ?? DEFAULT_CODE_PROJECT_VIEW_COLOR,
-  );
-  const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () => new Set(props.view?.projectIds ?? []),
-  );
-  const title = props.mode === "create" ? "New project view" : "Edit project view";
-
-  function toggle(projectId: string) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(projectId)) next.delete(projectId);
-      else next.add(projectId);
-      return next;
-    });
-  }
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const normalized = name.trim();
-    if (normalized === "") return;
-    props.onSave({
-      id: props.view?.id ?? createCodeProjectViewId(),
-      name: normalized,
-      projectIds: [...selected],
-      icon,
-      color,
-    });
-  }
-
-  return (
-    <OctantDialog
-      className="project-dialog"
-      initialFocus={nameInputRef}
-      describedBy={descriptionId}
-      label={title}
-      labelledBy={titleId}
-      onClose={props.onClose}
-      open
-      popupId="code-project-view-dialog"
-    >
-      <div className="project-dialog__header">
-        <div>
-          <span>Code</span>
-          <h1 id={titleId}>{title}</h1>
-        </div>
-        <OctantButton
-          aria-label="Close project view"
-          onClick={props.onClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
-      <p id={descriptionId}>
-        Choose which saved Code Projects this sidebar view shows. A view changes only what the
-        sidebar lists.
-      </p>
-      <form noValidate onSubmit={submit}>
-        <label htmlFor="code-project-view-name">Project view name</label>
-        <OctantInput
-          id="code-project-view-name"
-          onChange={(event) => setName(event.currentTarget.value)}
-          placeholder="Main"
-          ref={nameInputRef}
-          required
-          value={name}
-        />
-        <fieldset className="code-project-views__fieldset">
-          <legend>Icon</legend>
-          <div className="code-project-views__swatches">
-            {CODE_PROJECT_VIEW_ICONS.map((candidate) => (
-              <OctantButton
-                aria-label={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                aria-pressed={candidate === icon}
-                className="code-project-views__swatch"
-                key={candidate}
-                onClick={() => setIcon(candidate)}
-                size="icon"
-                title={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                type="button"
-                variant="bare"
-              >
-                <CodeProjectViewGlyph color={color} icon={candidate} />
-              </OctantButton>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="code-project-views__fieldset">
-          <legend>Color</legend>
-          <div className="code-project-views__swatches">
-            {CODE_PROJECT_VIEW_COLORS.map((candidate) => (
-              <OctantButton
-                aria-label={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                aria-pressed={candidate === color}
-                className="code-project-views__swatch"
-                key={candidate}
-                onClick={() => setColor(candidate)}
-                size="icon"
-                title={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                type="button"
-                variant="bare"
-              >
-                <span
-                  aria-hidden="true"
-                  className="code-project-views__color-dot"
-                  data-view-color={candidate}
-                />
-              </OctantButton>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="code-project-views__fieldset">
-          <legend>Projects</legend>
-          {props.projects.map((project) => (
-            <label className="code-project-views__choice" key={project.id}>
-              <OctantCheckbox
-                checked={selected.has(String(project.id))}
-                onChange={() => toggle(String(project.id))}
-              />
-              <span>{project.name}</span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="project-dialog__actions">
-          <OctantButton
-            onClick={props.onClose}
-            type="button"
-            className="project-button project-button--quiet"
-            variant="outline"
-          >
-            Cancel
-          </OctantButton>
-          <OctantButton disabled={name.trim() === ""} type="submit">
-            {props.mode === "create" ? "Create project view" : "Save project view"}
-          </OctantButton>
-        </div>
-      </form>
-    </OctantDialog>
   );
 }
 

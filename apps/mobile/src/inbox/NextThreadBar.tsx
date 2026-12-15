@@ -6,6 +6,8 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
 
+export const NEXT_THREAD_HEIGHT = 44;
+
 /**
  * Whether the thread's ask was just answered: its computer reported a wait a
  * moment ago and now reports none. Read from the row, so it stands apart from
@@ -35,6 +37,7 @@ export function useJustAnswered(row: MobileInboxRow | undefined): boolean {
 export function NextThreadBar(props: {
   readonly next: MobileInboxRow;
   readonly answered: boolean;
+  readonly inline?: boolean;
   readonly onOpen: () => void;
 }) {
   const { colors } = useTheme();
@@ -42,7 +45,7 @@ export function NextThreadBar(props: {
     () =>
       StyleSheet.create({
         bar: {
-          minHeight: 44,
+          minHeight: NEXT_THREAD_HEIGHT,
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm,
@@ -50,6 +53,7 @@ export function NextThreadBar(props: {
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.hairline,
         },
+        inline: { flex: 1, paddingHorizontal: 0, borderBottomWidth: 0 },
         text: {
           flex: 1,
           color: colors.textPrimary,
@@ -66,13 +70,53 @@ export function NextThreadBar(props: {
       accessibilityLabel={label}
       accessibilityRole="button"
       onPress={props.onOpen}
-      style={styles.bar}
+      style={[styles.bar, props.inline ? styles.inline : null]}
       testID="mobile-thread-next"
     >
       <Text numberOfLines={1} style={styles.text}>
         {label}
       </Text>
       <Icon color={colors.accent} name="arrow-forward" size={16} />
+    </Pressable>
+  );
+}
+
+export interface DecisionReviewControl {
+  readonly label: string;
+  readonly action: string;
+  readonly onPress: () => void;
+}
+
+export function DecisionReviewBar({ label, action, onPress }: DecisionReviewControl) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID="mobile-decision-next"
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. ${action}`}
+      onPress={onPress}
+      style={{
+        minHeight: NEXT_THREAD_HEIGHT,
+        paddingHorizontal: space.md,
+        paddingVertical: space.sm,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: space.sm,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.hairline,
+      }}
+    >
+      <Text
+        accessibilityLiveRegion="polite"
+        style={{ fontSize: typography.detail.fontSize, color: colors.textSecondary }}
+      >
+        {label}
+      </Text>
+      <Text style={{ fontSize: typography.body.fontSize, fontWeight: "600", color: colors.accent }}>
+        {action}
+      </Text>
     </Pressable>
   );
 }

@@ -14,6 +14,10 @@ import {
 } from "./transcriptHandoffPresentation";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("./useScreenReader", () => ({ useScreenReaderRunning: () => false }));
+vi.mock("../appearance/AppearanceContext", () => ({
+  useAppearance: () => ({ preferences: { threadDensity: "comfortable" } }),
+}));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("../surfaces/presentFilePreview", () => ({

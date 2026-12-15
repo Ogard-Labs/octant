@@ -154,6 +154,7 @@
     "./use-connection-status": "./src/useConnectionStatus.ts",
     "./theme-client": "./src/themeClient.ts",
     "./thread-folder-client": "./src/threadFolderClient.ts",
+    "./continue-on-desktop": "./src/continueOnDesktop.ts",
     "./thread-read-position-client": "./src/threadReadPositionClient.ts",
     "./thread-read-outbox": "./src/threadReadOutbox.ts",
     "./usage-client": "./src/usageClient.ts",

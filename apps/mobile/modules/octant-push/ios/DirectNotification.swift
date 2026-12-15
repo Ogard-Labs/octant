@@ -14,10 +14,44 @@ struct DirectNotification: Equatable {
   let title: String
   let body: String
   let deepLink: String
-  /// The action the notification offers: `review` on an approval, `reply` on a
-  /// waiting or completed thread, nothing on the rest. Both only open the
-  /// thread, so a notification stays awareness and never authority.
-  let category: String?
+  let category: DirectNotificationCategory?
+}
+
+enum DirectNotificationCategory: String, CaseIterable {
+  case review, reply, activity
+  case replySnooze = "reply-snooze"
+  case followUpSnooze = "follow-up-snooze"
+
+  // APNs can still deliver the original alert if the extension doesn't run.
+  // Only the extension assigns these local identifiers after checking the alert.
+  var identifier: String { "octant.checked.\(rawValue)" }
+
+  var actions: [DirectNotificationAction] {
+    switch self {
+    case .review: return [.review]
+    case .reply: return [.reply]
+    case .replySnooze: return [.reply, .snooze]
+    case .followUpSnooze: return [.followUp, .snooze]
+    case .activity: return [.activity]
+    }
+  }
+}
+
+enum DirectNotificationAction: String {
+  case review, reply, snooze, activity
+  case followUp = "follow-up"
+
+  var identifier: String { "octant.action.\(rawValue)" }
+
+  var title: String {
+    switch self {
+    case .review: return "Review"
+    case .reply: return "Reply"
+    case .followUp: return "Follow up"
+    case .snooze: return "Snooze"
+    case .activity: return "View activity"
+    }
+  }
 }
 
 enum DirectNotificationParser {
@@ -32,8 +66,8 @@ enum DirectNotificationParser {
   private static let modes: Set<String> = ["chat", "work", "code"]
 
   /// Validates the `octant` metadata dictionary and alert text from an APNs v2
-  /// payload. Returns nil for malformed payloads, wrong versions, or a host the
-  /// person removed from this phone.
+  /// payload. Returns nil for malformed payloads, wrong versions, placeholders,
+  /// or a host the person removed from this phone.
   static func parse(
     octant: [String: Any],
     title rawTitle: String,
@@ -87,6 +121,9 @@ enum DirectNotificationParser {
       title.utf8.count <= titleMaximumBytes,
       body.utf8.count <= bodyMaximumBytes
     else { return nil }
+    // A host or forwarding hub unable to check the text keeps the routing IDs
+    // even though it has replaced both display fields with the placeholder.
+    guard title != placeholderTitle || body != placeholderBody else { return nil }
 
     return DirectNotification(
       hostId: hostId,
@@ -94,17 +131,54 @@ enum DirectNotificationParser {
       title: title,
       body: body,
       deepLink: deepLink,
-      category: category(for: kind)
+      category: category(for: kind, hostId: hostId, deepLink: deepLink)
     )
   }
 
-  /// Set from the checked kind, never read from the payload, so an alert whose
-  /// metadata failed the checks cannot carry an action.
-  static func category(for kind: String) -> String? {
+  // The same rules govern presentation and taps on previously delivered alerts.
+  // A thread link without a mode cannot open the thread in the app.
+  private static func category(
+    for kind: String, hostId: String, deepLink: String
+  ) -> DirectNotificationCategory? {
+    if kind == "held-summary" { return deepLink == "octant://inbox" ? .activity : nil }
+    let prefix = "octant://hosts/\(hostId)/threads/"
+    guard deepLink.hasPrefix(prefix) else { return nil }
+    let target = deepLink.dropFirst(prefix.count)
+      .split(separator: "/", omittingEmptySubsequences: false)
+    guard target.count == 2, modes.contains(String(target[0])), isLinkSegment(String(target[1]))
+    else { return nil }
     switch kind {
-    case "approval-needed": return "review"
-    case "waiting", "completion": return "reply"
+    case "approval-needed": return .review
+    case "waiting": return .reply
+    case "completion": return .replySnooze
+    case "failure": return .followUpSnooze
     default: return nil
+    }
+  }
+
+  /// A default tap keeps its original destination. Named actions only navigate
+  /// in the unlocked app, where the person still has to confirm any change.
+  static func responseLink(
+    kind: String, hostId: String, deepLink: String, categoryIdentifier: String,
+    actionIdentifier: String?, forgottenHosts: Set<String>
+  ) -> String? {
+    guard isLinkSegment(hostId), !forgottenHosts.contains(hostId),
+      !deepLink.contains("?"), !deepLink.contains("#")
+    else { return nil }
+    guard let actionIdentifier else {
+      if kind == "held-summary" { return deepLink == "octant://inbox" ? deepLink : nil }
+      let host = "octant://hosts/\(hostId)"
+      return deepLink == host || deepLink.hasPrefix(host + "/") ? deepLink : nil
+    }
+    guard let category = category(for: kind, hostId: hostId, deepLink: deepLink),
+      category.identifier == categoryIdentifier,
+      let action = category.actions.first(where: { $0.identifier == actionIdentifier })
+    else { return nil }
+    switch action {
+    case .review: return deepLink + "?focus=card"
+    case .reply, .followUp: return deepLink + "?focus=composer"
+    case .snooze: return deepLink + "?focus=snooze"
+    case .activity: return "octant://activity"
     }
   }
 

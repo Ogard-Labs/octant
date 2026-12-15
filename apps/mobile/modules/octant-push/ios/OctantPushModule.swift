@@ -304,33 +304,22 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
   ) -> Bool {
     // Set before launch finishes, so a tap that launched the app is delivered.
     UNUserNotificationCenter.current().delegate = self
-    // Review and Reply only open the thread after unlock; neither approves or
-    // sends anything, so a notification stays awareness and never authority.
-    UNUserNotificationCenter.current().setNotificationCategories([
+    let categories = DirectNotificationCategory.allCases.map { category in
       UNNotificationCategory(
-        identifier: "review",
-        actions: [
+        identifier: category.identifier,
+        actions: category.actions.map { action in
           UNNotificationAction(
-            identifier: Self.reviewAction, title: "Review",
+            identifier: action.identifier, title: action.title,
             options: [.foreground, .authenticationRequired])
-        ],
-        intentIdentifiers: [], options: []),
-      UNNotificationCategory(
-        identifier: "reply",
-        actions: [
-          UNNotificationAction(
-            identifier: Self.replyAction, title: "Reply", options: [.foreground])
-        ],
-        intentIdentifiers: [], options: []),
-    ])
+        },
+        intentIdentifiers: [], options: [])
+    }
+    UNUserNotificationCenter.current().setNotificationCategories(Set(categories))
     if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
       Self.openQuickAction(shortcutItem)
     }
     return true
   }
-
-  private static let reviewAction = "octant.action.review"
-  private static let replyAction = "octant.action.reply"
 
   public func application(
     _ application: UIApplication,
@@ -389,18 +378,17 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     defer { completionHandler() }
-    // Review and Reply are the only actions; each opens the thread at its card
-    // or with its composer focused, and any other action id does nothing.
-    let focus: String
-    switch response.actionIdentifier {
-    case UNNotificationDefaultActionIdentifier: focus = ""
-    case Self.reviewAction: focus = "?focus=card"
-    case Self.replyAction: focus = "?focus=composer"
-    default: return
-    }
-    guard let link = response.notification.request.content.userInfo["url"] as? String,
-      link.hasPrefix("octant://hosts/") || link == "octant://inbox", !link.contains("?"),
-      let url = URL(string: link + focus)
+    let content = response.notification.request.content
+    let action = response.actionIdentifier
+    guard let kind = content.userInfo["kind"] as? String,
+      let deepLink = content.userInfo["url"] as? String,
+      let link = DirectNotificationParser.responseLink(
+        kind: kind, hostId: content.threadIdentifier, deepLink: deepLink,
+        categoryIdentifier: content.categoryIdentifier,
+        actionIdentifier: action == UNNotificationDefaultActionIdentifier ? nil : action,
+        forgottenHosts: ForgottenHostStore.readForgottenHosts()
+      ),
+      let url = URL(string: link)
     else { return }
     DispatchQueue.main.async { UIApplication.shared.open(url) }
   }

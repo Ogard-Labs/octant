@@ -1,3 +1,4 @@
+import { CONTINUE_ON_DESKTOP_PATH } from "@octant/contracts/continue-on-desktop";
 import {
   MOVE_PHONE_PATH,
   PERSONAL_MOVE_MAX_BYTES,
@@ -1219,7 +1220,8 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 8_192,
-    maxResponseBytes: 4_096,
+    // GET can include this phone’s saved profiles from an 8 KiB PUT.
+    maxResponseBytes: 16_384,
   },
   // A test notification to the asking device's own registration. The device
   // comes only from the authenticated principal; no body or query names one.
@@ -1281,6 +1283,15 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: true,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     maxResponseBytes: 128 * 1_024,
+  },
+  {
+    id: "thread-next-messages",
+    match: { kind: "exact", path: "/api/thread-next-messages" },
+    surface: "authenticated-product",
+    methods: ["GET"],
+    allowQuery: true,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 8 * 1_024,
   },
   // The message queue: a paired device reads a thread's queue and queues a
   // message on a thread it may already send to. The service rechecks the
@@ -1698,6 +1709,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     }),
   ),
+  // A Full device may offer a location. Only a local window can take or open it.
+  {
+    kind: "exact" as const,
+    path: CONTINUE_ON_DESKTOP_PATH,
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16_384,
+  },
   // The bounded thread list: the route parses its own query (`shelf`,
   // `before`, `modes`) and answers a device the person paired at Full only;
   // the restricted catalogue has no action for it.

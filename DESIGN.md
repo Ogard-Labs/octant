@@ -2881,6 +2881,19 @@ pass or redesign leaves these rules intact. If the lock in
   answers at its end. A step does not animate, and the stacked list fades
   over 24px at the edge it continues past. Increased contrast draws the strong
   hairline round a chosen row; forced colours draw it in `Highlight`.
+- **Phone layout** (maintainer request, 2026-12-15). The mobile card keeps
+  this material and uses the phone's own controls. Put the request arrows
+  and count in the selected card's head. Give a question's prompt the
+  strongest type and show its context once. Use one question counter that
+  opens a list of steps, with **Show all** alongside. The last step offers
+  **Add a comment** when supported. While writing an answer, make room for
+  the prompt, field and next action by folding the choices and temporarily
+  hiding the message composer. Fit the visible buttons to their labels,
+  with a minimum face height of 32pt on iOS and 36dp on Android. Keep
+  44pt and 48dp touch targets respectively and wrap as text grows.
+  A simple permission pairs **Deny** and **Allow once** when
+  they fit. With more choices, keep the reading order above and give each
+  its own row. See [Phone questions and approvals](docs/design/thread-view.md#plan-mode-asks).
 - **Once answered.** A sign-in leaves one quiet line at the end of the
   conversation (Saved securely, Declined) until its turn ends; an answered
   question leaves its summary in the transcript.

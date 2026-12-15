@@ -221,20 +221,6 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
                     accessibilityRole="button"
                     accessibilityState={{ disabled: busy }}
                     disabled={busy}
-                    onPress={() => void approve(item)}
-                    style={[
-                      styles.primaryButton,
-                      { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
-                    ]}
-                  >
-                    <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
-                      Approve and start
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: busy }}
-                    disabled={busy}
                     onPress={() => void decline(item)}
                     style={[
                       styles.secondaryButton,
@@ -243,6 +229,20 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
                   >
                     <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>
                       Decline
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy }}
+                    disabled={busy}
+                    onPress={() => void approve(item)}
+                    style={[
+                      styles.primaryButton,
+                      { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
+                      Approve and start
                     </Text>
                   </Pressable>
                 </View>
@@ -284,7 +284,9 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   primaryButton: {
-    minHeight: 40,
+    minHeight: 44,
+    flexGrow: 1,
+    maxWidth: "100%",
     paddingHorizontal: space.md,
     borderRadius: radii.sm,
     alignItems: "center",
@@ -295,7 +297,9 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   secondaryButton: {
-    minHeight: 40,
+    minHeight: 44,
+    flexGrow: 1,
+    maxWidth: "100%",
     paddingHorizontal: space.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,

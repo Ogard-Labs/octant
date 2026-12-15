@@ -212,7 +212,15 @@ function BrowserApprovalItem(props: {
           {view.detail}
         </Text>
         {props.watchingOnly === true ? null : (
-          <View style={styles.answers} testID="mobile-browser-approval-answers">
+          <View
+            style={[
+              styles.answers,
+              view.answers.length === 2 && view.answers.some((answer) => answer.id === "once")
+                ? styles.pair
+                : null,
+            ]}
+            testID="mobile-browser-approval-answers"
+          >
             {view.answers.map((answer) => {
               const isPrimary = answer.id === "once";
               const isDeny = answer.decision.decision === "denied";
@@ -269,8 +277,12 @@ function BrowserApprovalItem(props: {
 }
 
 const styles = StyleSheet.create({
-  answers: { gap: mobileSpacing.xs, marginTop: mobileSpacing.xs },
+  pair: { flexDirection: "row", flexWrap: "wrap" },
+  answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
   button: {
+    minWidth: 96,
+    flexGrow: 1,
+    maxWidth: "100%",
     minHeight: 44,
     borderRadius: radii.sm,
     paddingVertical: mobileSpacing.sm,

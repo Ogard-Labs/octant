@@ -22,6 +22,20 @@ function memoryStorage() {
 }
 
 describe("AppearanceStore", () => {
+  it("remembers only the selected pairing and keeps the local style when disconnected", async () => {
+    const storage = memoryStorage();
+    const store = createAppearanceStore(storage);
+    await store.setAccentStyle("mono");
+    await store.setThemeSource("pairing");
+    await store.setColorSchemePreference("dark");
+    expect((await createAppearanceStore(storage).load()).themeSource).toBe("pairing");
+    await store.setThemeSource(undefined);
+    const local = await store.load();
+    expect(local.themeSource).toBeUndefined();
+    expect(local.accentStyle).toBe("mono");
+    expect(local.colorSchemePreference).toBe("dark");
+  });
+
   it("starts a fresh install on the plain page with the effect off", () => {
     expect(DEFAULT_APPEARANCE.picture).toBe("plain");
     expect(DEFAULT_APPEARANCE.effect).toEqual({ kind: "none", cell: 4, levels: 4 });
@@ -77,6 +91,8 @@ describe("AppearanceStore", () => {
         colorSchemePreference: "system",
         surfaceStyle: "glass",
         accentStyle: "colour",
+        threadArrangement: "status",
+        threadDensity: "comfortable",
       },
     );
   });
@@ -159,6 +175,8 @@ describe("AppearanceStore", () => {
       colorSchemePreference: "system",
       surfaceStyle: "glass",
       accentStyle: "colour",
+      threadArrangement: "status",
+      threadDensity: "comfortable",
     });
   });
 
@@ -191,6 +209,8 @@ describe("AppearanceStore", () => {
       colorSchemePreference: "system",
       surfaceStyle: "glass",
       accentStyle: "colour",
+      threadArrangement: "status",
+      threadDensity: "comfortable",
     });
     expect(await store.load()).toEqual(cleared);
   });
@@ -210,6 +230,8 @@ describe("wallpaper survival", () => {
       colorSchemePreference: "system",
       surfaceStyle: "glass",
       accentStyle: "colour",
+      threadArrangement: "status",
+      threadDensity: "comfortable",
     });
   });
 
@@ -268,4 +290,31 @@ describe("wallpaper copies on disk", () => {
     expect(next.customImageUri).toBe("file:///docs/background-2.jpg");
     expect((await store.load()).customImageUri).toBe("file:///docs/background-2.jpg");
   });
+});
+
+it("keeps the chosen thread view after restarting and ignores unknown arrangements", async () => {
+  const storage = memoryStorage();
+  const store = createAppearanceStore(storage);
+  await store.setThreadArrangement("projects");
+  await store.setAccentStyle("mono");
+  expect((await createAppearanceStore(storage).load()).threadArrangement).toBe("projects");
+  expect(parseAppearancePreferences('{"threadArrangement":"other"}').threadArrangement).toBe(
+    "status",
+  );
+});
+
+it("remembers thread density on this device without overwriting the chosen view", async () => {
+  const storage = memoryStorage();
+  const store = createAppearanceStore(storage);
+  await Promise.all([store.setThreadDensity("compact"), store.setThreadArrangement("activity")]);
+  expect(await createAppearanceStore(storage).load()).toMatchObject({
+    threadDensity: "compact",
+    threadArrangement: "activity",
+  });
+  await store.setThreadDensity("spacious");
+  expect((await store.load()).threadDensity).toBe("spacious");
+  expect((await createAppearanceStore(memoryStorage()).load()).threadDensity).toBe("comfortable");
+  expect(parseAppearancePreferences('{"threadDensity":"unknown"}').threadDensity).toBe(
+    "comfortable",
+  );
 });

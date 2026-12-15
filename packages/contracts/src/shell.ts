@@ -5,6 +5,7 @@ import { AppReleaseRing } from "./appUpdates";
 import { AppleProjectPath } from "./appleToolchain";
 import { AgentRunId, AgentRunParentThreadId } from "./agentRun";
 import { CanvasContextElementTarget } from "./canvasContext";
+import { isExportCredentialFreeText } from "./canvasExportText";
 import { CanvasVersionId } from "./canvasIdentity";
 import { ChatThreadId } from "./chat";
 import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId, CodeThreadId } from "./code";
@@ -616,6 +617,60 @@ export const SidebarRowLayouts = Schema.Struct({
   ),
 );
 export type SidebarRowLayouts = typeof SidebarRowLayouts.Type;
+
+export const MobileThreadDetail = Schema.Literals([
+  "project",
+  "computer",
+  "mode",
+  "provider",
+  "branch",
+  "pullRequest",
+  "age",
+]);
+export type MobileThreadDetail = typeof MobileThreadDetail.Type;
+
+const HiddenMobileThreadDetails = Schema.Array(MobileThreadDetail).check(
+  Schema.makeFilter((details) => new Set(details).size === details.length),
+);
+
+const MobileProjectFilter = Schema.Struct({
+  // Older phone filters acquire a stable identity when next edited.
+  id: Schema.optional(Schema.String.check(Schema.isGUID())),
+  name: NonEmptyTrimmedString.check(
+    Schema.isMaxLength(80),
+    Schema.isPattern(/[\p{L}\p{N}\p{P}\p{S}]/u),
+    Schema.makeFilter(
+      (name) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name) && isExportCredentialFreeText(name),
+    ),
+  ),
+  // The paired computer supplies the scope. Never persist a device's host:project key.
+  projectIds: Schema.Array(
+    Schema.String.check(
+      Schema.isPattern(/^[A-Za-z0-9_.-]{1,128}$/),
+      Schema.makeFilter(isExportCredentialFreeText),
+    ),
+  ).check(Schema.makeFilter((ids) => new Set(ids).size === ids.length)),
+  mode: Schema.Literals(["all", "work", "code", "chat", "coordinators"]),
+});
+
+/** Status and Activity share their thread details. */
+export const MobileThreadViews = Schema.Struct({
+  filters: Schema.Array(MobileProjectFilter).check(
+    Schema.makeFilter(
+      (filters) =>
+        new Set(filters.map(({ name }) => name.normalize().toLowerCase())).size === filters.length,
+    ),
+    Schema.makeFilter((filters) => {
+      const ids = filters.flatMap((f) => (f.id === undefined ? [] : [f.id]));
+      return new Set(ids).size === ids.length;
+    }),
+  ),
+  hidden: Schema.Struct({
+    projects: HiddenMobileThreadDetails,
+    activity: HiddenMobileThreadDetails,
+  }),
+});
+export type MobileThreadViews = typeof MobileThreadViews.Type;
 
 /**
  * The row a new install draws (maintainer decision, 2026-12-07): a quiet line
@@ -1812,6 +1867,8 @@ export const ShellSettings = Schema.Struct({
    * layout from `sidebarRowProperties` and `showThreadProviderIcons`.
    */
   sidebarRowLayouts: Schema.optional(SidebarRowLayouts),
+  /** Older clients omit this field. An explicit empty selection resets the views. */
+  mobileThreadViews: Schema.optional(MobileThreadViews),
   // Navigator settings section. A store persisted before Navigator shipped
   // decodes to the empty section — both roles absent — which the snapshot
   // reports as `unconfigured` rather than inventing a default model.

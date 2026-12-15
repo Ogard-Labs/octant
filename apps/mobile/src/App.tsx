@@ -15,8 +15,9 @@ import { Text } from "./ui/Text";
 import Constants from "expo-constants";
 import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import type { MobileInboxRow } from "@octant/client-runtime";
+import type { PendingThreadLink } from "./navigation/mobileDeepLinkCaptureState";
 import { colorsForScheme, resolveThemeScheme, typography, useTheme } from "../design-system";
+import { PairedTheme } from "./appearance/PairedTheme";
 import { AppearanceProvider } from "./appearance/AppearanceContext";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
@@ -35,11 +36,19 @@ import { reclaimFilePreviewCache } from "./surfaces/filePreviewCache";
 import { reclaimReadAloudCache } from "./voice/expoReadAloudPlayer";
 import { useDistilledFonts } from "./theme/useDistilledFonts";
 
-function AppShell(props: {
+function AppShell(props: React.ComponentProps<typeof ThemedShell>) {
+  return (
+    <PairedTheme>
+      <ThemedShell {...props} />
+    </PairedTheme>
+  );
+}
+
+function ThemedShell(props: {
   readonly mockScenario?: MobileMockScenario | undefined;
   readonly onLeaveDemo?: () => void;
   readonly onDeepLinkConsumed: () => void;
-  readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
+  readonly pendingDeepLinkRow?: PendingThreadLink | undefined;
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
   readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
   readonly pendingPromptLink?: MobilePromptLinkTarget | undefined;
@@ -225,7 +234,7 @@ export default function App() {
   if (mockScenario !== undefined)
     return (
       <SafeAreaProvider>
-        <AppearanceProvider>
+        <AppearanceProvider store={demoAppearance}>
           <MobileSessionProvider mockScenario={mockScenario}>
             <AppShell mockScenario={mockScenario} onDeepLinkConsumed={() => undefined} />
           </MobileSessionProvider>

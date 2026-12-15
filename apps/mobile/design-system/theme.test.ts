@@ -1,10 +1,35 @@
+import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
+import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import { describe, expect, it } from "vitest";
+import { labelSurfaces, workspaceSurfaces } from "@octant/theme/contrast";
 import { contrastRatio } from "@octant/theme/color";
 import { getDefaultToken } from "@octant/theme/tokens";
 import { resolveThemeScheme } from "./resolveThemeScheme";
 import { colorsForScheme, darkColors, lightColors } from "./tokens";
 
 describe("mobile theme resolution", () => {
+  it("uses the paired preset and readable custom accent for the phone's own scheme", () => {
+    const settings = decodeThemeSettings({
+      ...DEFAULT_THEME_SETTINGS,
+      mode: "light",
+      darkPresetId: "moss",
+      semanticOverrides: [{ role: "accent", color: "#fac781", mode: "dark" }],
+    });
+    const expected = resolveEffectiveTokens({ ...settings, mode: "dark" }, true);
+    const colors = colorsForScheme("dark", "colour", settings);
+    expect(colors.canvas).toBe(expected.surfaces.base);
+    expect(colors.composer).toBe(expected.surfaces.composer);
+    expect(colors.primary).toBe("#fac781");
+    expect(colors.accent).toBe(colors.link);
+    expect(colors.proceedFill).toBe(colors.textStrong);
+    for (const surface of labelSurfaces(expected.surfaces)) {
+      for (const ink of [colors.textPrimary, colors.textTertiary, colors.accent]) {
+        expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(colorsForScheme("light", "colour", settings).primary).toBe(lightColors.primary);
+  });
+
   it("resolves system preference from device scheme", () => {
     expect(resolveThemeScheme("system", "dark")).toBe("dark");
     expect(resolveThemeScheme("system", "light")).toBe("light");
@@ -18,10 +43,26 @@ describe("mobile theme resolution", () => {
     expect(darkColors.primary).toBe(getDefaultToken("accent", "dark"));
     expect(colorsForScheme("dark").canvas).toBe(darkColors.canvas);
     expect(colorsForScheme("light").canvas).toBe(lightColors.canvas);
-    expect(lightColors.selection).toBe(getDefaultToken("selection", "light"));
-    expect(darkColors.selection).toBe(getDefaultToken("selection", "dark"));
-    expect(lightColors.sidebar).not.toBe(lightColors.canvas);
-    expect(darkColors.sidebar).not.toBe(darkColors.canvas);
+    for (const scheme of ["light", "dark"] as const) {
+      const paint = workspaceSurfaces({}, scheme);
+      for (const style of ["colour", "mono"] as const) {
+        const colors = colorsForScheme(scheme, style);
+        expect(colors.canvas).toBe(paint.base);
+        expect(colors.sidebar).toBe(paint.base);
+        expect(colors.selection).toBe(paint.selected);
+        expect(colors.surfaceSolid).toBe(paint.card);
+        expect(colors.surfaceElevatedSolid).toBe(paint.popup);
+        expect(colors.decision).toBe(paint.decision);
+        expect(colors.composer).toBe(paint.composer);
+        expect(colors.send).toBe(colors.textStrong);
+        expect(colors.accent).toBe(colors.textStrong);
+        for (const ground of labelSurfaces(paint)) {
+          for (const ink of [colors.link, colors.textTertiary, colors.textSecondary]) {
+            expect(contrastRatio(ink, ground), ink + " on " + ground).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
     // The phone's text steps are the desktop's: strong titles, then the reading
     // and secondary inks.
     expect(darkColors.textStrong).toBe(getDefaultToken("text-strong", "dark"));
@@ -109,6 +150,8 @@ describe("mobile theme resolution", () => {
       const mono = colorsForScheme(scheme, "mono");
       const colour = colorsForScheme(scheme, "colour");
       expect(mono.primary).not.toBe(colour.primary);
+      expect(mono.link).not.toBe(colour.link);
+      expect(mono.paletteBlue).toBe(mono.textSecondary);
       for (const fill of [
         mono.canvas,
         mono.background,

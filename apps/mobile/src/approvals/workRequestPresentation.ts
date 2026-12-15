@@ -28,8 +28,8 @@ export function workRequestCard(request: WorkRequest): WorkRequestCard | undefin
     if (shown !== undefined) return { kind: "level-change", shown };
     return {
       kind: "tool-approval",
-      label: "Provider approval",
-      summary: `${detail.action}: ${detail.description}`,
+      label: detail.action,
+      summary: detail.description,
     };
   }
   return detail.questionnaire === undefined

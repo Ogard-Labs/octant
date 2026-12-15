@@ -180,6 +180,16 @@ a central workspace on one sheet whose top row is its columns' headers; and an
 optional right dock on the same sheet. Mode changes alter content, authority, default composition, and density,
 never the navigation grammar.
 
+**Continue from phone** appears in the receiving desktop window’s notice
+stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
+on a paired phone. The window keeps its focus and drafts. Dismissing the notice
+leaves it where it was. **Open thread** uses the thread’s own mode and Project.
+**Open message** also jumps to the containing turn as a search result would.
+**Open diff** opens Review on the file in that thread’s current working tree.
+If the file has left the comparison, Review says so and never substitutes a
+finished run’s diff. An expired or inaccessible location leaves the workspace
+alone and the window says it could not open it.
+
 **Home** leads the places: first in the icon rail, above Inbox, and among the
 sidebar's own actions when no rail stands beside it. It closes any reader and
 puts the active pane back on its mode's start screen (Code Home in Code), and

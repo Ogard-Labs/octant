@@ -121,13 +121,13 @@ describe("Browser prompt on the phone", () => {
     expect(
       container.querySelector('[data-testid="mobile-browser-approval-file"]')?.textContent,
     ).toBe("report.pdf (12 KB)");
-    expect(choices(container)).toEqual(["Upload once", "Always allow", "Deny"]);
+    expect(choices(container)).toEqual(["Deny", "Always allow", "Upload once"]);
   });
 
   it("offers a restricted session only the one-time answer and Deny", async () => {
     const { transport } = host();
     const container = await mount({ transport });
-    expect(choices(container)).toEqual(["Upload once", "Deny"]);
+    expect(choices(container)).toEqual(["Deny", "Upload once"]);
   });
 
   it("sends Always allow as remembered after the phone confirms, and clears the prompt", async () => {
@@ -221,7 +221,7 @@ describe("Browser prompt on the phone", () => {
     const shown = container.querySelector('[data-testid="mobile-browser-approval-context"]');
     expect(shown?.textContent).toBe(source);
     expect(shown?.getAttribute("data-selectable")).not.toBe("false");
-    expect(choices(container)).toEqual(["Run once", "Cancel"]);
+    expect(choices(container)).toEqual(["Cancel", "Run once"]);
   });
 
   it("words and limits a program in a terminal's request as the web does", async () => {
@@ -242,6 +242,6 @@ describe("Browser prompt on the phone", () => {
     expect(container.textContent).toContain(
       "Asked by a program in a terminal of “Fix the login page”, not by this thread's agent",
     );
-    expect(choices(container)).toEqual(["Approve once", "Always allow", "Deny"]);
+    expect(choices(container)).toEqual(["Deny", "Always allow", "Approve once"]);
   });
 });

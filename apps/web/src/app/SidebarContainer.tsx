@@ -1,5 +1,5 @@
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
-import { couldNotDo } from "../shell/windowNotice";
+import { couldNotDo, LazyPartBoundary } from "../shell/windowNotice";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
@@ -10,7 +10,16 @@ import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   ChatController,
   ChatThreadRestOutcome,
@@ -39,7 +48,6 @@ import { isScratchProject } from "../projects/scratchProject";
 import { coordinatorThreads } from "../code/coordinatorWorkerListing";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
-import { PairedComputersSidebarGroup } from "../projects/PairedComputersSidebarGroup";
 import type { FederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
@@ -84,6 +92,12 @@ import { OctantButton } from "../ui/base/OctantButton";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
+
+const PairedComputersSidebarGroup = lazy(() =>
+  import("../projects/PairedComputersSidebarGroup").then((module) => ({
+    default: module.PairedComputersSidebarGroup,
+  })),
+);
 
 type ProjectController = ReturnType<typeof useProjectController>;
 
@@ -1040,6 +1054,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 >
                   <ProjectSidebarSection
                     projectViewsEnabled
+                    sharedViews={{
+                      views: settings.mobileThreadViews,
+                      save: (mobileThreadViews) => updateSettings({ mobileThreadViews }),
+                    }}
                     coordinatorFilter={
                       activeMode === "code"
                         ? {
@@ -1251,12 +1269,17 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                   ) : null}
                   {activeMode === "code" &&
                   pairedComputerThreads !== undefined &&
+                  pairedComputerThreads.length > 0 &&
                   onOpenPairedComputerThread !== undefined ? (
-                    <PairedComputersSidebarGroup
-                      onOpenThread={onOpenPairedComputerThread}
-                      selection={environmentSelection}
-                      threads={pairedComputerThreads}
-                    />
+                    <LazyPartBoundary what="threads on your other computers">
+                      <Suspense fallback={null}>
+                        <PairedComputersSidebarGroup
+                          onOpenThread={onOpenPairedComputerThread}
+                          selection={environmentSelection}
+                          threads={pairedComputerThreads}
+                        />
+                      </Suspense>
+                    </LazyPartBoundary>
                   ) : null}
                   {activeMode === "work" && workStatus === "ready" ? (
                     <ServerProjectsSidebarGroup

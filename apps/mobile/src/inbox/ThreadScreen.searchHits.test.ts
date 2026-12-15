@@ -13,18 +13,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
+import { STAGE_BAR_HEIGHT, type StageBarControls } from "../navigation/StageHeaderBar";
+import { NEXT_THREAD_HEIGHT } from "./NextThreadBar";
 
 vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
+vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 
 const harness = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
     scrollToEndCalls: 0,
+    restored: [] as Array<{ key: string; viewOffset?: number }>,
+    anchor: undefined as { key: string; offset: number } | undefined,
+    changes: false,
+    hideOldest: false,
+    loadEarlier: vi.fn(),
+    openPull: vi.fn(),
+    health: "ready",
+    pairing: 0,
+    rows: [] as ReadonlyArray<MobileInboxRow>,
+    hitOffset: 0,
     scrollToIndexCalls: [] as Array<number>,
     onToggleInspector: undefined as undefined | (() => void),
     requestMove: undefined as undefined | (() => void),
     onOpenBrowserView: undefined as undefined | (() => void),
     latestComposerValue: "",
+    onComposerKeyboard: undefined as undefined | ((open: boolean) => void),
     latestComposerOnChange: undefined as undefined | ((value: string) => void),
     latestComposerOnChooseFileMention: undefined as undefined | ((path: string) => void),
     latestComposerOnSubmit: undefined as undefined | (() => void),
@@ -50,19 +65,28 @@ vi.mock("@legendapp/list/react-native", () => ({
     props: {
       readonly data: ReadonlyArray<{ readonly key: string; readonly node: ReactNode }>;
       readonly ListHeaderComponent?: ReactNode;
+      readonly onScroll?: () => void;
     },
     ref,
   ) {
     useImperativeHandle(ref, () => ({
+      getState: () => ({ isWithinMaintainScrollAtEndThreshold: false }),
+      anchorVisibleContent: () => harness.anchor,
+      scrollToKey: (target: { key: string; viewOffset?: number }) => harness.restored.push(target),
       scrollToEnd: () => {
         harness.scrollToEndCalls += 1;
       },
-      scrollToIndex: (opts: { readonly index: number }) => {
+      scrollToIndex: (opts: { readonly index: number; readonly viewOffset?: number }) => {
+        harness.hitOffset = opts.viewOffset ?? 0;
         harness.scrollToIndexCalls.push(opts.index);
       },
     }));
     harness.shownSurface = "chat";
-    return createElement("div", { "data-testid": "mock-legend-list" }, props.ListHeaderComponent);
+    return createElement(
+      "div",
+      { "data-testid": "mock-legend-list", onScroll: props.onScroll },
+      props.ListHeaderComponent,
+    );
   }),
 }));
 
@@ -101,8 +125,16 @@ vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => ({
     environment: { kind: "live", offlineDemo: false },
     transportForHost: () => stableFixtures.transport,
-    hosts: [{ hostId: "h1", label: "Mac", origin: "https://mac.local", hostKeyFingerprint: "fp" }],
-    health: [{ hostId: "h1", kind: "ready" }],
+    hosts: [
+      {
+        hostId: "h1",
+        label: "Mac",
+        origin: "https://mac.local",
+        hostKeyFingerprint: "fp",
+        keyId: String(harness.pairing),
+      },
+    ],
+    health: [{ hostId: "h1", kind: harness.health }],
     hub: { supervisorForOrigin: () => undefined },
     fullAccessWarnings: { acknowledged: async () => true, acknowledge: async () => undefined },
   }),
@@ -113,7 +145,8 @@ vi.mock("./MobileThreadsContext", async () => {
   const drafts = createThreadDrafts();
   return {
     useMobileThreads: () => ({
-      rows: [],
+      rows: harness.rows,
+      currentLists: new Map([[stableFixtures.transport, Date.now()]]),
       drafts,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,
@@ -268,8 +301,10 @@ vi.mock("./thread/useCodeThread", () => ({
   useCodeThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
     policy: "full-access",
     thread: stableFixtures.codeThread,
+    earlier: harness.loadEarlier.mock.calls.length > 0 && harness.hideOldest ? "loading" : "idle",
+    loadEarlier: harness.loadEarlier,
     conversation: {
-      hasEarlier: false,
+      hasEarlier: harness.hideOldest,
       hasLater: harness.codeHasLater,
       turns: [
         {
@@ -314,33 +349,44 @@ vi.mock("./thread/useCodeThread", () => ({
 }));
 
 vi.mock("./thread/ThreadTranscript", () => ({
-  useThreadTranscriptRows: (input: { readonly focus?: { readonly turnId: string } }) => [
-    {
-      key: "r0",
-      focused:
-        input.focus?.turnId === "turn-1" ||
-        input.focus?.turnId === "work-1" ||
-        input.focus?.turnId === "op-1",
-      node: null,
-    },
-    {
-      key: "r1",
-      focused:
-        input.focus?.turnId === "turn-2" ||
-        input.focus?.turnId === "work-2" ||
-        input.focus?.turnId === "op-2",
-      node: null,
-    },
-  ],
+  useThreadTranscriptRows: (input: { readonly focus?: { readonly turnId: string } }) =>
+    [
+      {
+        key: "r0",
+        mark: { status: "completed" },
+        focused:
+          input.focus?.turnId === "turn-1" ||
+          input.focus?.turnId === "work-1" ||
+          input.focus?.turnId === "op-1",
+        node: null,
+      },
+      {
+        key: "r1",
+        mark: { status: "completed" },
+        focused:
+          input.focus?.turnId === "turn-2" ||
+          input.focus?.turnId === "work-2" ||
+          input.focus?.turnId === "op-2",
+        node: null,
+      },
+      ...(harness.changes
+        ? [
+            { key: "r2", mark: { status: "failed" }, focused: false, node: null },
+            { key: "r3", mark: { status: "completed", files: 2 }, focused: false, node: null },
+          ]
+        : []),
+    ].slice(harness.hideOldest ? 1 : 0),
 }));
 
 vi.mock("../ui/FloatingComposer", () => ({
   FloatingComposer: (props: {
     readonly value?: string;
+    readonly onKeyboardChange?: (open: boolean) => void;
     readonly onChangeText?: (value: string) => void;
     readonly onChooseFileMention?: (path: string) => void;
     readonly onSubmit?: () => void;
   }) => {
+    harness.onComposerKeyboard = props.onKeyboardChange;
     harness.latestComposerValue = props.value ?? "";
     harness.latestComposerOnChange = props.onChangeText;
     harness.latestComposerOnChooseFileMention = props.onChooseFileMention;
@@ -462,6 +508,16 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  harness.rows = [];
+  harness.restored = [];
+  harness.pairing += 1;
+  harness.health = "ready";
+  harness.changes = false;
+  harness.hideOldest = false;
+  harness.openPull.mockClear();
+  harness.loadEarlier.mockClear();
+  harness.anchor = undefined;
+  harness.hitOffset = 0;
   harness.scrollToEndCalls = 0;
   harness.scrollToIndexCalls = [];
   harness.onToggleInspector = undefined;
@@ -484,6 +540,8 @@ afterEach(() => {
 
 async function renderThread(props: {
   readonly mode: "chat" | "work" | "code";
+  readonly stageBar?: StageBarControls;
+  readonly onOpenThread?: (row: MobileInboxRow) => void;
   readonly focusTurnId?: string;
   readonly focusNonce?: number;
 }) {
@@ -493,7 +551,9 @@ async function renderThread(props: {
         preference: "light",
         children: createElement(ThreadScreen, {
           selected: ROWS[props.mode],
-          onOpenThread: () => undefined,
+          onOpenThread: props.onOpenThread ?? (() => undefined),
+          onOpenPullRequest: harness.openPull,
+          stageBar: props.stageBar,
           focusTurnId: props.focusTurnId,
           focusNonce: props.focusNonce,
         }),
@@ -524,6 +584,160 @@ it.each(["chat", "work", "code"] as const)(
     } finally {
       send.mockReset();
     }
+  },
+);
+
+const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+it("restores the earlier row and opens the first unread and changed-file turns directly", async () => {
+  await renderThread({ mode: "work" });
+  expect(control("mobile-thread-catch-up")).toBeNull();
+  harness.anchor = { key: "r0", offset: 23 };
+  await act(async () => control("mock-legend-list")?.dispatchEvent(new Event("scroll")));
+  await act(async () => root.render(null));
+  harness.changes = true;
+  await renderThread({ mode: "work" });
+  expect(harness.restored).toMatchObject([{ key: "r0", viewOffset: -23 }]);
+  expect(control("mobile-thread-catch-up")?.textContent).toContain("2 files changed");
+  await act(async () => control("mobile-thread-first-unread")?.click());
+  await act(async () => control("mobile-thread-catch-up-files")?.click());
+  expect(harness.scrollToIndexCalls).toEqual([2, 3]);
+  await act(async () => control("mobile-thread-jump-to-latest")?.click());
+  expect(harness.scrollToEndCalls).toBe(1);
+  expect(control("mobile-thread-catch-up")).toBeNull();
+});
+
+it("keeps the old end as a boundary and defers to an explicit search or notification", async () => {
+  await renderThread({ mode: "code" });
+  await act(async () => root.render(null));
+  harness.changes = true;
+  await renderThread({ mode: "code", focusTurnId: "op-1" });
+  expect(harness.restored).toEqual([]);
+  expect(control("mobile-thread-catch-up")).toBeNull();
+  await act(async () => root.render(null));
+  await renderThread({ mode: "code" });
+  expect(harness.restored).toMatchObject([{ key: "r1", viewPosition: 1 }]);
+  expect(control("mobile-thread-first-unread")).not.toBeNull();
+  await act(async () => {
+    const { threadEntryFocus } = await import("../notifications/threadEntryFocus");
+    threadEntryFocus.note(ROWS.code, "composer");
+  });
+  expect(control("mobile-thread-catch-up")).toBeNull();
+});
+
+it("drops current question and check shortcuts when the computer goes stale", async () => {
+  await renderThread({ mode: "code" });
+  await act(async () => root.render(null));
+  harness.rows = [
+    {
+      ...ROWS.code,
+      waitingAsk: { question: true, label: "Question" },
+      pullRequests: {
+        number: 8,
+        count: 1,
+        state: "open",
+        checks: "failing",
+        projectId: "proj-1",
+        repositoryOwner: "studio",
+        repositoryName: "notes",
+      },
+    },
+  ];
+  await renderThread({ mode: "code" });
+  expect(control("mobile-thread-catch-up")?.textContent).toContain("Question waiting");
+  expect(control("mobile-thread-catch-up")?.textContent).toContain("Checks failing");
+  await act(async () => control("mobile-thread-catch-up-checks")?.click());
+  expect(harness.openPull).toHaveBeenCalledWith({
+    hostId: "h1",
+    target: { projectId: "proj-1", repositoryOwner: "studio", repositoryName: "notes", number: 8 },
+  });
+  harness.health = "stale";
+  await renderThread({ mode: "code" });
+  expect(control("mobile-thread-catch-up")).toBeNull();
+});
+
+it("restores a row loaded above the original window without treating that page as new", async () => {
+  harness.hideOldest = true;
+  await renderThread({ mode: "code" });
+  harness.anchor = { key: "r1", offset: 12 };
+  await act(async () => control("mock-legend-list")?.dispatchEvent(new Event("scroll")));
+  harness.hideOldest = false;
+  await renderThread({ mode: "code" });
+  harness.anchor = { key: "r0", offset: 42 };
+  await act(async () => control("mock-legend-list")?.dispatchEvent(new Event("scroll")));
+  await act(async () => root.render(null));
+  harness.hideOldest = true;
+  await renderThread({ mode: "code" });
+  expect(harness.loadEarlier).toHaveBeenCalledOnce();
+  harness.hideOldest = false;
+  await renderThread({ mode: "code" });
+  expect(harness.restored).toMatchObject([{ key: "r0", viewOffset: -42 }]);
+  expect(control("mobile-thread-catch-up")).toBeNull();
+});
+
+it("falls back to latest when a rewind removed the old row without inventing unread turns", async () => {
+  harness.changes = true;
+  await renderThread({ mode: "work" });
+  await act(async () => root.render(null));
+  harness.changes = false;
+  await renderThread({ mode: "work" });
+  expect(harness.scrollToEndCalls).toBe(1);
+  expect(control("mobile-thread-catch-up")).toBeNull();
+});
+
+it("offers a named icon to return to the newest reply while reading earlier turns", async () => {
+  await renderThread({ mode: "chat" });
+  const jump = () =>
+    container.querySelector<HTMLElement>('[data-testid="mobile-thread-jump-to-latest"]');
+  expect(jump()).toBeNull();
+  await act(async () => {
+    container.querySelector('[data-testid="mock-legend-list"]')?.dispatchEvent(new Event("scroll"));
+  });
+  expect(jump()?.getAttribute("aria-label")).toBe("Jump to latest");
+  expect(jump()?.textContent).not.toContain("Jump to latest");
+  await act(async () => jump()?.click());
+  expect(harness.scrollToEndCalls).toBe(1);
+  expect(jump()).toBeNull();
+});
+
+it.each([true, false])(
+  "clears the floating title while reading and keeps navigation usable (another thread waiting: %s)",
+  async (waiting) => {
+    const onToggleSidebar = vi.fn();
+    const onOpenThread = vi.fn();
+    const next = { ...ROWS.work, unread: true };
+    if (waiting) harness.rows = [next];
+    const topInset = 24;
+    await renderThread({
+      mode: "chat",
+      focusTurnId: "turn-1",
+      onOpenThread,
+      stageBar: { sidebarOpen: true, topInset, onToggleSidebar, showPageActions: () => undefined },
+    });
+    expect(harness.hitOffset).toBeGreaterThanOrEqual(
+      topInset + STAGE_BAR_HEIGHT + (waiting ? NEXT_THREAD_HEIGHT : 0),
+    );
+    const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const heading = () => container.querySelector('[role="heading"]')?.textContent;
+    expect(heading()).toBe(ROWS.chat.title);
+    await act(async () => harness.onComposerKeyboard?.(true));
+    expect(heading()).toBeUndefined();
+    expect(control("mobile-sidebar-toggle")).not.toBeNull();
+    await act(async () => harness.onComposerKeyboard?.(false));
+    expect(heading()).toBe(ROWS.chat.title);
+    await act(async () => {
+      control("mock-legend-list")?.dispatchEvent(new Event("scroll"));
+    });
+    expect(heading()).toBeUndefined();
+    await act(async () => control("mobile-sidebar-toggle")?.click());
+    expect(onToggleSidebar).toHaveBeenCalledOnce();
+    if (waiting) {
+      await act(async () => control("mobile-thread-next")?.click());
+      expect(onOpenThread).toHaveBeenCalledWith(next);
+    }
+    await act(async () => control("mobile-thread-jump-to-latest")?.click());
+    expect(heading()).toBe(ROWS.chat.title);
+    expect(control("mobile-thread-next") !== null).toBe(waiting);
   },
 );
 

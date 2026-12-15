@@ -33,6 +33,7 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 
 /** What waits on the person, followed by recent notifications from every paired computer. */
 export function InboxScreen(props: {
+  readonly onOpenActivity?: (() => void) | undefined;
   readonly onOpenThread: (row: MobileInboxRow) => void;
   /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
   readonly embeddedInSidebar?: boolean | undefined;
@@ -176,6 +177,18 @@ export function InboxScreen(props: {
     <ScreenBody style={{ flex: 1 }} testID="mobile-inbox">
       {embedded ? null : (
         <ScreenHeader
+          actions={
+            props.onOpenActivity
+              ? [
+                  {
+                    label: "Activity across computers",
+                    icon: "pulse-outline",
+                    onPress: props.onOpenActivity,
+                    testID: "mobile-open-activity",
+                  },
+                ]
+              : []
+          }
           search={{
             placeholder: MOBILE_COPY.searchInbox,
             onChangeText: (search) => keep({ search }),

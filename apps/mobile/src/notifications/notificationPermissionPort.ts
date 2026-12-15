@@ -46,7 +46,7 @@ export interface MobileNotificationPermissionPort {
   readonly updateLiveStatus?: (hostId: string, payloadJson: string) => Promise<boolean>;
   /** Ends the per-computer Live Activity (iOS) or cancels the ongoing notification (Android). */
   readonly endLiveStatus?: (hostId: string) => Promise<void>;
-  /** Writes the backup-excluded widget snapshot (iOS App Group Library/Caches). */
+  /** Writes the Agent Activity snapshot to iOS App Group Library/Caches or the Android app cache. */
   readonly writeWidgetSnapshot?: (snapshotJson: string) => Promise<boolean>;
   /** Removes one computer's rows from the widget snapshot and reloads timelines. */
   readonly removeWidgetHost?: (hostId: string) => Promise<void>;

@@ -1,3 +1,4 @@
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { ExpoSecureStringStorage } from "@octant/client-runtime";
 import {
   clampEffect,
@@ -14,7 +15,11 @@ import type {
 const PREFS_KEY = "appearance.preferences.v1";
 const IMAGE_KEY = "appearance.backgroundImage.v1";
 
+export type ThreadDensity = "compact" | "comfortable" | "spacious";
+
 export interface AppearancePreferences {
+  readonly threadArrangement: MobileThreadArrangement;
+  readonly threadDensity: ThreadDensity;
   readonly picture: GroundPicture;
   readonly effect: GroundEffect;
   /** Data URI or file URI for custom wallpaper. */
@@ -23,7 +28,7 @@ export interface AppearancePreferences {
   readonly colorSchemePreference: ColorSchemePreference;
   /** Frosted glass vs solid flat panels. */
   readonly surfaceStyle: SurfaceStylePreference;
-  /** Cobalt colour accent vs monochrome ink accent. */
+  readonly themeSource?: string;
   readonly accentStyle: AccentStylePreference;
 }
 
@@ -31,6 +36,8 @@ export interface AppearancePreferences {
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
   // The system look: a picture is drawn only once the person chooses one.
   picture: "plain",
+  threadArrangement: "status",
+  threadDensity: "comfortable",
   effect: DEFAULT_EFFECT,
   colorSchemePreference: "system",
   surfaceStyle: "glass",
@@ -99,10 +106,23 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return DEFAULT_APPEARANCE;
     const record = parsed as Record<string, unknown>;
+    const threadArrangement: MobileThreadArrangement =
+      record.threadArrangement === "projects" || record.threadArrangement === "activity"
+        ? record.threadArrangement
+        : "status";
+    const threadDensity: ThreadDensity =
+      record.threadDensity === "compact" || record.threadDensity === "spacious"
+        ? record.threadDensity
+        : DEFAULT_APPEARANCE.threadDensity;
     const base = {
+      threadArrangement,
+      threadDensity,
       effect: parseEffect(record.effect),
       colorSchemePreference: parseColorSchemePreference(record.colorSchemePreference),
       surfaceStyle: parseSurfaceStyle(record.surfaceStyle),
+      ...(typeof record.themeSource === "string" && record.themeSource.length > 0
+        ? { themeSource: record.themeSource }
+        : {}),
       accentStyle: parseAccentStyle(record.accentStyle),
     };
     const picture = parsePicture(record);
@@ -116,6 +136,10 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
 }
 
 export interface AppearanceStore {
+  readonly setThreadArrangement: (
+    arrangement: MobileThreadArrangement,
+  ) => Promise<AppearancePreferences>;
+  readonly setThreadDensity: (density: ThreadDensity) => Promise<AppearancePreferences>;
   readonly load: () => Promise<AppearancePreferences>;
   readonly save: (prefs: AppearancePreferences) => Promise<void>;
   readonly saveCustomImage: (dataUri: string) => Promise<AppearancePreferences>;
@@ -124,6 +148,7 @@ export interface AppearanceStore {
     preference: ColorSchemePreference,
   ) => Promise<AppearancePreferences>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<AppearancePreferences>;
+  readonly setThemeSource: (source: string | undefined) => Promise<AppearancePreferences>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<AppearancePreferences>;
   readonly setPicture: (
     picture: Exclude<GroundPicture, "custom">,
@@ -177,10 +202,13 @@ export function createAppearanceStore(
 
   const writeMeta = async (prefs: AppearancePreferences): Promise<void> => {
     const meta: Record<string, unknown> = {
+      threadArrangement: prefs.threadArrangement,
+      threadDensity: prefs.threadDensity,
       picture: prefs.picture,
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,
       surfaceStyle: prefs.surfaceStyle,
+      themeSource: prefs.themeSource,
       accentStyle: prefs.accentStyle,
     };
     if (prefs.picture === "custom") {
@@ -244,6 +272,13 @@ export function createAppearanceStore(
     setColorSchemePreference: (preference) =>
       update((current) => ({ ...current, colorSchemePreference: preference })),
     setSurfaceStyle: (style) => update((current) => ({ ...current, surfaceStyle: style })),
+    setThreadArrangement: (threadArrangement) =>
+      update((current) => ({ ...current, threadArrangement })),
+    setThreadDensity: (threadDensity) => update((current) => ({ ...current, threadDensity })),
+    setThemeSource: (source) =>
+      update(({ themeSource: _old, ...current }) =>
+        source === undefined ? current : { ...current, themeSource: source },
+      ),
     setAccentStyle: (style) => update((current) => ({ ...current, accentStyle: style })),
     setPicture: (picture) =>
       update(({ customImageUri: _removed, ...current }) => ({ ...current, picture })),

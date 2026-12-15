@@ -10,8 +10,19 @@
 
 import Foundation
 
-#if canImport(ActivityKit)
-  import ActivityKit
+  public struct LiveTurnProgress: Codable, Hashable {
+    public let completed: Int
+    public let total: Int?
+
+    var label: String? {
+      if let total {
+        guard (1...64).contains(total), (0...total).contains(completed) else { return nil }
+        return "\(completed)/\(total) tasks"
+      }
+      guard completed > 0 else { return nil }
+      return completed == 1 ? "1 step" : "\(completed) steps"
+    }
+  }
 
   public struct LiveStatusRowProps: Codable, Hashable {
     public let threadId: String
@@ -20,6 +31,8 @@ import Foundation
     public let title: String?
     public let projectName: String?
     public let updatedAt: String
+    public let turnStartedAt: String?
+    public let turnProgress: LiveTurnProgress?
 
     public init(
       threadId: String,
@@ -27,7 +40,9 @@ import Foundation
       status: String,
       title: String?,
       projectName: String?,
-      updatedAt: String
+      updatedAt: String,
+      turnStartedAt: String? = nil,
+      turnProgress: LiveTurnProgress? = nil
     ) {
       self.threadId = threadId
       self.mode = mode
@@ -35,6 +50,19 @@ import Foundation
       self.title = title
       self.projectName = projectName
       self.updatedAt = updatedAt
+      self.turnStartedAt = turnStartedAt
+      self.turnProgress = turnProgress
+    }
+
+    var unfinished: Bool {
+      status == "working" || status == "needs-input" || status == "approval-needed"
+    }
+
+    func elapsedInterval(staleAt: String, now: Date) -> ClosedRange<Date>? {
+      guard unfinished, let turnStartedAt, let start = WidgetSnapshotStore.parseISO(turnStartedAt),
+        start <= now, let deadline = WidgetSnapshotStore.parseISO(staleAt), deadline > now
+      else { return nil }
+      return start...deadline
     }
   }
 
@@ -68,6 +96,9 @@ import Foundation
       self.staleAt = staleAt
     }
   }
+
+#if canImport(ActivityKit) && os(iOS)
+  import ActivityKit
 
   @available(iOS 16.2, *)
   public struct AgentActivityAttributes: ActivityAttributes {

@@ -119,6 +119,30 @@ describe("a thread's live turn", () => {
     expect(registry.read("t1")).toEqual({ turnStartedAt: START });
   });
 
+  it("counts successful steps until the provider reports a plan and follows its replacements", () => {
+    const registry = new LiveTurnRegistry();
+    const tracker = registry.tracker("t1", "work-navigation");
+    tracker.begin(START);
+    tracker.observe(event("tool-success", { toolCallId: "c1", summary: "private" }));
+    tracker.observe(event("tool-failure", { toolCallId: "c2", summary: "private" }));
+    expect(registry.read("t1")?.turnProgress).toEqual({ completed: 1 });
+    const task = (taskId: string, status: string) =>
+      tracker.observe(event("task-progress", { taskId, status, summary: "private" }));
+    task("first", "in-progress");
+    task("second", "pending");
+    task("first", "completed");
+    task("third", "failed");
+    expect(registry.read("t1")).toEqual({
+      turnStartedAt: START,
+      turnProgress: { completed: 1, total: 3 },
+    });
+    tracker.observe(event("task-list", { taskIds: ["second", "third"] }));
+    expect(registry.read("t1")?.turnProgress).toEqual({ completed: 0, total: 2 });
+    tracker.end();
+    tracker.begin(START);
+    expect(registry.read("t1")).toEqual({ turnStartedAt: START });
+  });
+
   it("updates its step on tool activity and on an approval wait", () => {
     const registry = new LiveTurnRegistry();
     const tracker = registry.tracker("t1", "code-navigation");
@@ -181,7 +205,7 @@ describe("telling the navigation read that a live step moved", () => {
     expect(notices).toEqual(["work-navigation"]);
   });
 
-  it("stays quiet when an event does not change what the row would say", () => {
+  it("stays quiet for text and notifies both list and live status when a step completes", () => {
     vi.useFakeTimers();
     const notices: string[] = [];
     const registry = new LiveTurnRegistry({ onChanged: (topic) => notices.push(topic) });
@@ -190,10 +214,16 @@ describe("telling the navigation read that a live step moved", () => {
     tracker.observe(event("tool-start", { toolCallId: "c1", toolName: "Command" }));
     vi.advanceTimersByTime(300);
     notices.length = 0;
+    const refresh = vi.fn();
+    registry.subscribeProgress(refresh);
     tracker.observe(event("text-delta", { text: "hello" }));
-    tracker.observe(event("tool-success", { toolCallId: "c1", summary: "ok" }));
     vi.advanceTimersByTime(300);
     expect(notices).toEqual([]);
+    expect(refresh).not.toHaveBeenCalled();
+    tracker.observe(event("tool-success", { toolCallId: "c1", summary: "ok" }));
+    vi.advanceTimersByTime(300);
+    expect(notices).toEqual(["code-navigation"]);
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("sends a notice when the turn ends so the row stops showing a step", () => {

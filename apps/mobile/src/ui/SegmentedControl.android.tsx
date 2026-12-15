@@ -5,13 +5,12 @@ import {
   Text,
 } from "@expo/ui/jetpack-compose";
 import { View } from "react-native";
-import { useTheme, withAlpha } from "../../design-system";
+import { useTheme } from "../../design-system";
 import type { SegmentedControlProps } from "./SegmentedControl";
 
 /** Material 3 SingleChoiceSegmentedButtonRow rendered through Jetpack Compose. */
 export function SegmentedControl<Id extends string>(props: SegmentedControlProps<Id>) {
   const { colors, scheme } = useTheme();
-  const activeContainer = withAlpha(colors.accent, scheme === "dark" ? 0.24 : 0.14);
 
   return (
     <View testID={props.testID}>
@@ -24,7 +23,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
                 colors={{
                   activeBorderColor: colors.hairlineStrong,
                   inactiveBorderColor: colors.hairlineStrong,
-                  activeContainerColor: activeContainer,
+                  activeContainerColor: colors.selection,
                   inactiveContainerColor: colors.control,
                   activeContentColor: colors.accent,
                   inactiveContentColor: colors.textPrimary,

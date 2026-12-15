@@ -2081,6 +2081,96 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("button", { name: "New project view" })).not.toBeInTheDocument();
   });
 
+  it("opens a phone view, keeps selection local, and sends edits to the owning computer", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    chooseProjectTree();
+    const id = "7b15e44c-8111-4311-8811-111111111111";
+    const phone = {
+      id,
+      name: "Focus",
+      projectIds: [String(codeProjectA.id)],
+      mode: "code" as const,
+    };
+    const other = { name: "Coordinators", mode: "coordinators" as const, projectIds: [] };
+    const hidden = { projects: ["age" as const], activity: [] };
+    const save = vi.fn(async () => true);
+    const section = (name: string) => (
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        projectViewsEnabled
+        projectViewSwitcherPresentation="inline"
+        projects={[codeProjectA, codeProjectB]}
+        sharedViews={{ views: { filters: [{ ...phone, name }, other], hidden }, save }}
+      />
+    );
+    const { rerender } = render(section("Focus"));
+    await user.click(screen.getByRole("button", { name: "Focus" }));
+    expect(screen.queryByRole("button", { name: "Collapse auroradocs" })).not.toBeInTheDocument();
+    rerender(section("Today"));
+    expect(screen.queryByRole("button", { name: "Collapse auroradocs" })).not.toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Today" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit view" }));
+    await user.click(await screen.findByRole("checkbox", { name: "auroradocs" }));
+    await user.click(screen.getByRole("button", { name: "Save project view" }));
+    expect(save).toHaveBeenCalledWith({
+      hidden,
+      filters: [{ ...phone, name: "Today", projectIds: [codeProjectA.id, codeProjectB.id] }, other],
+    });
+  });
+
+  it("shares only an explicit project selection and keeps the editor open when the computer refuses it", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    chooseProjectTree();
+    const save = vi.fn(async () => false);
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        projectViewsEnabled
+        projects={[codeProjectA, codeProjectB]}
+        sharedViews={{ views: undefined, save }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Project view filters" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New view" }));
+    await user.type(await screen.findByLabelText("Project view name"), "Releases");
+    const share = screen.getByRole("checkbox", { name: "Share with paired devices" });
+    expect(share).not.toBeChecked();
+    await user.click(share);
+    const create = screen.getByRole("button", { name: "Create project view" });
+    expect(create).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "octant" }));
+    await user.click(create);
+    expect(save).toHaveBeenCalledWith({
+      hidden: { projects: [], activity: [] },
+      filters: [
+        {
+          id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+          name: "Releases",
+          mode: "code",
+          projectIds: [codeProjectA.id],
+        },
+      ],
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save");
+    expect(screen.getByLabelText("Project view name")).toHaveValue("Releases");
+    expect(window.localStorage.getItem("octant.code.project-views.v1")).toBeNull();
+  });
+
   it("creates a named Code view that shows only the selected Projects", async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
@@ -2108,7 +2198,7 @@ describe("ProjectSidebarSection code project views", () => {
 
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
-    await user.type(screen.getByLabelText("Project view name"), "Main");
+    await user.type(await screen.findByLabelText("Project view name"), "Main");
     await user.click(screen.getByRole("checkbox", { name: "octant" }));
     await user.click(screen.getByRole("button", { name: "Rocket" }));
     await user.click(screen.getByRole("button", { name: "Purple" }));
@@ -2214,7 +2304,7 @@ describe("ProjectSidebarSection code project views", () => {
     // currently showing: All Projects is active and holds both.
     expect(await screen.findByText("Main · Projects 1")).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "Edit view" }));
-    expect(screen.getByLabelText("Project view name")).toHaveValue("Main");
+    expect(await screen.findByLabelText("Project view name")).toHaveValue("Main");
   });
 
   it("keeps All Projects free of edits it cannot take", async () => {
@@ -2392,7 +2482,7 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
-    expect(screen.getByRole("dialog", { name: "New project view" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "New project view" })).toBeVisible();
   });
 
   it("opens an accessible Project View filter menu with only truthful environments", async () => {

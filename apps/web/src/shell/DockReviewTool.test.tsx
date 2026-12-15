@@ -133,6 +133,24 @@ describe("Review beside the active thread", () => {
     expect(screen.queryByRole("navigation", { name: "Changed files" })).not.toBeInTheDocument();
   });
 
+  it("never substitutes a run diff when the working tree file from the phone is gone", async () => {
+    render(
+      <DockReviewTool
+        {...bound({
+          executeOperation: vi.fn(async (command) => {
+            if (command.kind === "observe-git") return cleanObservation(command.operationId);
+            if (command.kind === "review-run") return runReviewed(command.operationId);
+            return failed(command);
+          }),
+        })}
+        requestedCodeReviewFile={{ checkoutId: ids.checkout as never, path: "src/index.ts" }}
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "Checkout is clean" })).toBeVisible();
+    expect(screen.getByRole("note")).toHaveTextContent("src/index.ts");
+    expect(screen.queryByRole("region", { name: "Line notes" })).toBeNull();
+  });
+
   it("reviews a finished run against its base when the worktree checkout is clean", async () => {
     render(
       <DockReviewTool

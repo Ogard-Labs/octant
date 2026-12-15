@@ -29,6 +29,7 @@ import {
 import { loadMobilePullRequestGuide } from "@octant/client-runtime/pull-request-guide-client";
 import {
   decodeProjectId,
+  MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS,
   MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestAutoFixState,
@@ -57,6 +58,7 @@ import {
 import { usePullRequestMerge } from "../review/usePullRequestMerge";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { pullRequestStateInk, STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
@@ -66,9 +68,14 @@ import {
   type DiffLineCommentTarget,
   type DraftDiffLineComment,
 } from "../ui/UnifiedDiff";
+import { ChangedFilePager } from "./ChangedFilePager";
 import { PullRequestGuideSection } from "./PullRequestGuideSection";
 import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
-import { openExternalCheckUrl, PullRequestChecksSheet } from "./PullRequestChecksSheet";
+import {
+  FailedChecksButton,
+  openExternalCheckUrl,
+  PullRequestChecksSheet,
+} from "./PullRequestChecksSheet";
 import { PullRequestMarkdown } from "./PullRequestMarkdownView";
 import { PullRequestReactionsRow } from "./PullRequestReactionsRow";
 import {
@@ -166,11 +173,23 @@ const DETAIL_TABS: ReadonlyArray<{ readonly id: PullRequestDetailTab; readonly l
 
 interface PullRequestDraftLineComment extends DraftDiffLineComment {
   readonly headSha: string;
+  readonly text: string;
 }
+
+const REVIEW_ACTIONS = {
+  "review-comment": {
+    label: MOBILE_COPY.pullRequestSubmitCommentReview,
+    done: "Submitted review comments.",
+  },
+  approve: { label: MOBILE_COPY.pullRequestApprove, done: "Approved the pull request." },
+  "request-changes": { label: MOBILE_COPY.pullRequestRequestChanges, done: "Requested changes." },
+} as const;
+
+type ReviewKind = keyof typeof REVIEW_ACTIONS;
 
 interface EditingLineCommentTarget extends DiffLineCommentTarget {
   readonly id?: string;
-  readonly staleFromHeadSha?: string;
+  readonly headSha: string;
 }
 
 interface PullRequestEditSnapshot {
@@ -180,25 +199,25 @@ interface PullRequestEditSnapshot {
   readonly expectedUpdatedAt?: string;
 }
 
-function diffContainsTargetLine(
+function diffTargetText(
   file: MobileDiffFile | undefined,
   side: "LEFT" | "RIGHT",
   line: number,
-): boolean {
-  if (file === undefined) return false;
+): string | undefined {
+  if (file === undefined) return undefined;
   for (const entry of numberedDiffLines(file.lines)) {
     if (side === "LEFT" && entry.kind === "removed" && entry.oldNumber === line) {
-      return true;
+      return entry.text;
     }
     if (
       side === "RIGHT" &&
       (entry.kind === "added" || entry.kind === "context") &&
       entry.newNumber === line
     ) {
-      return true;
+      return entry.text;
     }
   }
-  return false;
+  return undefined;
 }
 
 function stateFromDetail(detail: CodeProjectPullRequestDetailObserved): {
@@ -267,6 +286,10 @@ export function PullRequestDetailScreen(props: {
   >();
   const [commentDraft, setCommentDraft] = useState("");
   const [reviewNote, setReviewNote] = useState("");
+  const [reviewPreview, setReviewPreview] = useState<{
+    readonly kind: ReviewKind;
+    readonly headSha: string;
+  }>();
   const [replyThreadId, setReplyThreadId] = useState<string | undefined>();
   const [replyDraft, setReplyDraft] = useState("");
   const [labelsExpanded, setLabelsExpanded] = useState(false);
@@ -314,6 +337,10 @@ export function PullRequestDetailScreen(props: {
       setPendingNewHeadSha(undefined);
       setSavedAt(undefined);
       setDraftLineComments([]);
+      setReviewPreview(undefined);
+      setReviewNote("");
+      setOpenedDiffPath(undefined);
+      setActionContext(undefined);
       setEditingLineTarget(undefined);
       setLineCommentDraft("");
       setEditSnapshot(undefined);
@@ -465,7 +492,7 @@ export function PullRequestDetailScreen(props: {
           setAutoFix(switches.autoFix);
           setMergeWhenReadyRead(switches.mergeWhenReadyOn);
         }
-        if (contextRead !== undefined) setActionContext(contextRead);
+        setActionContext(contextRead);
       } finally {
         if (loadGeneration.current === run) {
           setDetailLoading(false);
@@ -885,51 +912,59 @@ export function PullRequestDetailScreen(props: {
   };
 
   const reviewedHead = observed?.headSha ?? "";
+  const canReview =
+    !hostStale &&
+    !refreshing &&
+    !detailLoading &&
+    open &&
+    reviewedHead.length > 0 &&
+    actionContext?.status === "read" &&
+    observed?.freshness === "fresh";
   const isDraftStale = (draft: PullRequestDraftLineComment): boolean =>
     reviewedHead.length > 0 && draft.headSha !== reviewedHead;
   const hasStaleDraftLineComments = draftLineComments.some(isDraftStale);
   const currentHeadDraftLineComments = draftLineComments.filter((draft) => !isDraftStale(draft));
 
-  const openLineComposer = (target: DiffLineCommentTarget) => {
-    if (editingLineTarget?.id !== undefined) {
-      setEditingLineTarget({
-        ...editingLineTarget,
-        path: target.path,
-        side: target.side,
-        line: target.line,
-        text: target.text,
-      });
-      return;
-    }
-    setEditingLineTarget(target);
-    setLineCommentDraft("");
-  };
+  const staleFromHeadSha =
+    editingLineTarget && editingLineTarget.headSha !== reviewedHead
+      ? editingLineTarget.headSha
+      : undefined;
+  const openLineComposer = (target: DiffLineCommentTarget) =>
+    setEditingLineTarget({ headSha: reviewedHead, ...editingLineTarget, ...target });
 
   const openDraftLineEditor = (draft: DraftDiffLineComment) => {
     const existing = draftLineComments.find((entry) => entry.id === draft.id);
-    const staleFromHeadSha =
-      existing !== undefined && isDraftStale(existing) ? existing.headSha : undefined;
+    if (!existing) return;
     setEditingLineTarget({
       id: draft.id,
       path: draft.path,
       side: draft.side,
       line: draft.line,
-      text: "",
-      ...(staleFromHeadSha === undefined ? {} : { staleFromHeadSha }),
+      text: existing.text,
+      headSha: existing.headSha,
     });
     setLineCommentDraft(draft.body);
   };
 
+  const selectedLine = useMemo(
+    () =>
+      editingLineTarget === undefined
+        ? undefined
+        : diffTargetText(
+            parsedDiffFiles.find((file) => file.path === editingLineTarget.path),
+            editingLineTarget.side,
+            editingLineTarget.line,
+          ),
+    [editingLineTarget, parsedDiffFiles],
+  );
+  const atDraftLimit =
+    currentHeadDraftLineComments.length >= MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS &&
+    !currentHeadDraftLineComments.some((draft) => draft.id === editingLineTarget?.id);
   const saveDraftLineComment = () => {
-    if (editingLineTarget === undefined || reviewedHead.length === 0) return;
+    if (editingLineTarget === undefined || !canReview || selectedLine === undefined || atDraftLimit)
+      return;
     const trimmed = lineCommentDraft.trim();
     if (trimmed.length === 0) return;
-    if (observed?.diffTruncated !== true) {
-      const targetFile = parsedDiffFiles.find((entry) => entry.path === editingLineTarget.path);
-      if (!diffContainsTargetLine(targetFile, editingLineTarget.side, editingLineTarget.line)) {
-        return;
-      }
-    }
     if (editingLineTarget.id !== undefined) {
       const targetId = editingLineTarget.id;
       setDraftLineComments((current) =>
@@ -940,6 +975,7 @@ export function PullRequestDetailScreen(props: {
                 path: editingLineTarget.path,
                 side: editingLineTarget.side,
                 line: editingLineTarget.line,
+                text: selectedLine,
                 body: trimmed,
                 headSha: reviewedHead,
               }
@@ -956,6 +992,7 @@ export function PullRequestDetailScreen(props: {
           path: editingLineTarget.path,
           side: editingLineTarget.side,
           line: editingLineTarget.line,
+          text: selectedLine,
           body: trimmed,
           headSha: reviewedHead,
         },
@@ -1230,11 +1267,26 @@ export function PullRequestDetailScreen(props: {
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },
+        code: {
+          color: colors.textPrimary,
+          fontFamily: fonts.mono,
+          fontSize: typography.meta.fontSize,
+        },
+        reviewHeader: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: space.md,
+          gap: space.xs,
+        },
         draftSummaryBar: {
           marginHorizontal: space.md,
           marginBottom: space.xs,
           paddingHorizontal: space.sm,
           paddingVertical: 6,
+          minHeight: 44,
+          flexWrap: "wrap",
           borderRadius: radii.sm,
           backgroundColor: withAlpha(colors.accent, 0.12),
           flexDirection: "row",
@@ -1251,6 +1303,25 @@ export function PullRequestDetailScreen(props: {
     [colors],
   );
 
+  const hasObservedChecks = observed !== undefined && observed.checks.length > 0;
+  const sortedObservedChecks = hasObservedChecks
+    ? [...observed.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state])
+    : (row?.checkRuns ?? []);
+  const checksTruncated = hasObservedChecks
+    ? observed.checksTruncated === true
+    : row?.checkRunsTruncated === true;
+  const failing = row?.failingChecks ?? [];
+  const failedChecksButton = (
+    <FailedChecksButton
+      checks={
+        sortedObservedChecks.length > 0
+          ? sortedObservedChecks
+          : failing.map(({ name }) => ({ name, state: "failure" }))
+      }
+      truncated={checksTruncated}
+    />
+  );
+
   // Full-height native UnifiedDiff view when inspecting a single changed file.
   if (openedDiffPath !== undefined) {
     const summaryFile = observed?.files.find((entry) => entry.path === openedDiffPath);
@@ -1264,14 +1335,12 @@ export function PullRequestDetailScreen(props: {
     const staleDraftsInFile = draftLineComments.filter(
       (draft) => draft.path === openedDiffPath && isDraftStale(draft),
     );
-    const editingTargetLineValid =
-      editingLineTarget === undefined ||
-      observed?.diffTruncated === true ||
-      diffContainsTargetLine(parsedFile, editingLineTarget.side, editingLineTarget.line);
+    const editing =
+      canReview && editingLineTarget !== undefined && editingLineTarget.path === openedDiffPath;
     const saveDraftDisabled =
-      lineCommentDraft.trim().length === 0 || reviewedHead.length === 0 || !editingTargetLineValid;
+      lineCommentDraft.trim().length === 0 || selectedLine === undefined || atDraftLimit;
     return (
-      <View style={styles.fill} testID="mobile-pr-file-diff">
+      <View style={styles.fill}>
         {props.stageBar !== undefined ? (
           <StageHeaderBar
             controls={props.stageBar}
@@ -1284,7 +1353,7 @@ export function PullRequestDetailScreen(props: {
             title={`#${switchTarget.number}`}
           />
         )}
-        {pendingNewHeadSha !== undefined ? (
+        {pendingNewHeadSha !== undefined && !editing ? (
           <ListSection testID="mobile-pr-new-commits-banner">
             <ListNote text={MOBILE_COPY.pullRequestNewCommitsBanner} tone={colors.accent} />
             <ListRow
@@ -1298,137 +1367,162 @@ export function PullRequestDetailScreen(props: {
             />
           </ListSection>
         ) : null}
-        <ListSection>
-          <ListRow
-            accessory="none"
-            icon="chevron-back"
-            label={MOBILE_COPY.pullRequestBackToFiles}
-            last
-            onPress={() => {
-              setEditingLineTarget(undefined);
-              setOpenedDiffPath(undefined);
-            }}
-            testID="mobile-pr-file-diff-back"
-          />
-        </ListSection>
-        {draftLineComments.length > 0 ? (
-          <View style={styles.draftSummaryBar} testID="mobile-pr-diff-draft-summary">
-            <Text style={styles.draftSummaryText}>
-              {MOBILE_COPY.pullRequestDraftCommentsCount(draftLineComments.length)}
-            </Text>
+        <ChangedFilePager
+          backLabel={MOBILE_COPY.pullRequestBackToFiles}
+          backTestID="mobile-pr-file-diff-back"
+          editing={editing}
+          files={observed?.files ?? []}
+          onBack={() => setOpenedDiffPath(undefined)}
+          onOpen={setOpenedDiffPath}
+          path={openedDiffPath}
+          style={styles.fill}
+          testID="mobile-pr-file-diff"
+        >
+          {!editing ? (
+            <View style={styles.reviewHeader}>
+              {canReview ? <Text style={styles.meta}>Tap a line to draft a comment.</Text> : null}
+              {failedChecksButton}
+            </View>
+          ) : null}
+          {draftLineComments.length > 0 && !editing && canReview ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                setEditingLineTarget(undefined);
                 setOpenedDiffPath(undefined);
                 setTab("conversation");
               }}
+              style={styles.draftSummaryBar}
               testID="mobile-pr-diff-review-drafts"
             >
-              <Text style={styles.draftSummaryText}>{MOBILE_COPY.pullRequestTabConversation}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-        {staleDraftsInFile.length > 0 && editingLineTarget === undefined ? (
-          <ListSection testID="mobile-pr-diff-stale-drafts">
-            <ListNote text={MOBILE_COPY.pullRequestDraftCommentsStaleNotice} tone={colors.danger} />
-            {staleDraftsInFile.map((draft, index) => (
-              <ListRow
-                accessory="none"
-                key={draft.id}
-                label={`${draft.path}:${draft.line} (${draft.side}) · ${draft.body}`}
-                labelTone={colors.danger}
-                last={index === staleDraftsInFile.length - 1}
-                onPress={!hostStale && open ? () => openDraftLineEditor(draft) : undefined}
-                testID={`mobile-pr-diff-stale-draft-${index}`}
-                value={MOBILE_COPY.pullRequestLineCommentReanchor}
-              />
-            ))}
-          </ListSection>
-        ) : null}
-        {editingLineTarget !== undefined && !hostStale && open ? (
-          <View style={styles.formBox} testID="mobile-pr-line-comment-composer">
-            <Text style={styles.meta}>
-              {`${editingLineTarget.id === undefined ? MOBILE_COPY.pullRequestLineCommentAdd : MOBILE_COPY.pullRequestLineCommentEdit} · ${editingLineTarget.path}:${editingLineTarget.line} (${editingLineTarget.side})`}
-            </Text>
-            {editingLineTarget.staleFromHeadSha !== undefined ? (
-              <Text
-                style={[styles.meta, { color: colors.danger }]}
-                testID="mobile-pr-line-comment-reanchor-hint"
-              >
-                {editingTargetLineValid
-                  ? MOBILE_COPY.pullRequestLineCommentReanchorHint(
-                      editingLineTarget.staleFromHeadSha.slice(0, 7),
-                    )
-                  : MOBILE_COPY.pullRequestLineCommentReanchorPickLine}
+              <Text style={styles.draftSummaryText} testID="mobile-pr-diff-draft-summary">
+                {MOBILE_COPY.pullRequestDraftCommentsCount(draftLineComments.length)}
               </Text>
-            ) : null}
-            <TextInput
-              accessibilityLabel={MOBILE_COPY.pullRequestLineCommentPlaceholder}
-              multiline
-              onChangeText={setLineCommentDraft}
-              placeholder={MOBILE_COPY.pullRequestLineCommentPlaceholder}
-              placeholderTextColor={colors.textTertiary}
-              style={styles.textarea}
-              testID="mobile-pr-line-comment-input"
-              value={lineCommentDraft}
-            />
-            <View style={styles.actionBar}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={saveDraftDisabled}
-                onPress={saveDraftLineComment}
-                style={[
-                  styles.button,
-                  styles.buttonPrimary,
-                  saveDraftDisabled ? styles.buttonDisabled : null,
-                ]}
-                testID="mobile-pr-line-comment-save"
-              >
-                <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                  {editingLineTarget.staleFromHeadSha !== undefined
-                    ? MOBILE_COPY.pullRequestLineCommentReanchorConfirm
-                    : MOBILE_COPY.pullRequestLineCommentSave}
+              <Text style={styles.draftSummaryText}>Review drafts</Text>
+            </Pressable>
+          ) : null}
+          {staleDraftsInFile.length > 0 && !editing ? (
+            <ScrollView style={{ flexGrow: 0, maxHeight: "30%" }}>
+              <ListSection testID="mobile-pr-diff-stale-drafts">
+                <ListNote
+                  text={MOBILE_COPY.pullRequestDraftCommentsStaleNotice}
+                  tone={colors.danger}
+                />
+                {staleDraftsInFile.map((draft, index) => (
+                  <ListRow
+                    accessory="none"
+                    key={draft.id}
+                    label={`${draft.path}:${draft.line} (${draft.side}) · ${draft.body}`}
+                    labelTone={colors.danger}
+                    last={index === staleDraftsInFile.length - 1}
+                    onPress={canReview ? () => openDraftLineEditor(draft) : undefined}
+                    testID={`mobile-pr-diff-stale-draft-${index}`}
+                    value={MOBILE_COPY.pullRequestLineCommentReanchor}
+                  />
+                ))}
+              </ListSection>
+            </ScrollView>
+          ) : null}
+          {editing ? (
+            <ScrollView
+              automaticallyAdjustKeyboardInsets
+              contentContainerStyle={styles.formBox}
+              keyboardShouldPersistTaps="handled"
+              style={{ flexGrow: 0, maxHeight: "75%" }}
+              testID="mobile-pr-line-comment-composer"
+            >
+              <Text style={styles.meta}>
+                {`${editingLineTarget.id === undefined ? MOBILE_COPY.pullRequestLineCommentAdd : MOBILE_COPY.pullRequestLineCommentEdit} · ${editingLineTarget.path}:${editingLineTarget.line} (${editingLineTarget.side})`}
+              </Text>
+              {selectedLine !== undefined ? (
+                <Text style={styles.code} numberOfLines={2}>
+                  {selectedLine}
                 </Text>
-              </Pressable>
-              {editingLineTarget.id !== undefined ? (
+              ) : null}
+              {atDraftLimit ? (
+                <Text style={[styles.meta, { color: colors.danger }]}>
+                  {`A review can include up to ${MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS} line comments.`}
+                </Text>
+              ) : null}
+              {staleFromHeadSha !== undefined ? (
+                <Text
+                  style={[styles.meta, { color: colors.danger }]}
+                  testID="mobile-pr-line-comment-reanchor-hint"
+                >
+                  {selectedLine !== undefined
+                    ? MOBILE_COPY.pullRequestLineCommentReanchorHint(staleFromHeadSha.slice(0, 7))
+                    : MOBILE_COPY.pullRequestLineCommentReanchorPickLine}
+                </Text>
+              ) : null}
+              <TextInput
+                accessibilityLabel={MOBILE_COPY.pullRequestLineCommentPlaceholder}
+                multiline
+                onChangeText={setLineCommentDraft}
+                placeholder={MOBILE_COPY.pullRequestLineCommentPlaceholder}
+                placeholderTextColor={colors.textTertiary}
+                style={styles.textarea}
+                testID="mobile-pr-line-comment-input"
+                value={lineCommentDraft}
+              />
+              <View style={styles.actionBar}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={saveDraftDisabled}
+                  onPress={saveDraftLineComment}
+                  style={[
+                    styles.button,
+                    styles.buttonPrimary,
+                    saveDraftDisabled ? styles.buttonDisabled : null,
+                  ]}
+                  testID="mobile-pr-line-comment-save"
+                >
+                  <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+                    {staleFromHeadSha !== undefined
+                      ? MOBILE_COPY.pullRequestLineCommentReanchorConfirm
+                      : MOBILE_COPY.pullRequestLineCommentSave}
+                  </Text>
+                </Pressable>
+                {editingLineTarget.id !== undefined ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      if (editingLineTarget.id !== undefined) {
+                        removeDraftLineComment(editingLineTarget.id);
+                      }
+                    }}
+                    style={[styles.button, styles.buttonDanger]}
+                    testID="mobile-pr-line-comment-remove"
+                  >
+                    <Text style={[styles.buttonText, styles.buttonDangerText]}>
+                      {MOBILE_COPY.pullRequestLineCommentRemove}
+                    </Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
-                    if (editingLineTarget.id !== undefined) {
-                      removeDraftLineComment(editingLineTarget.id);
-                    }
+                    setEditingLineTarget(undefined);
+                    setLineCommentDraft("");
                   }}
-                  style={[styles.button, styles.buttonDanger]}
-                  testID="mobile-pr-line-comment-remove"
+                  style={styles.button}
+                  testID="mobile-pr-line-comment-cancel"
                 >
-                  <Text style={[styles.buttonText, styles.buttonDangerText]}>
-                    {MOBILE_COPY.pullRequestLineCommentRemove}
-                  </Text>
+                  <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestMergeCancel}</Text>
                 </Pressable>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setEditingLineTarget(undefined);
-                  setLineCommentDraft("");
-                }}
-                style={styles.button}
-                testID="mobile-pr-line-comment-cancel"
-              >
-                <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestMergeCancel}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-        <UnifiedDiff
-          draftLineComments={currentHeadDraftLineComments}
-          file={parsedFile}
-          onPressDraftComment={!hostStale && open ? openDraftLineEditor : undefined}
-          onPressLine={!hostStale && open ? openLineComposer : undefined}
-          testID="mobile-pr-unified-diff"
-          truncated={observed?.diffTruncated === true}
-        />
+              </View>
+            </ScrollView>
+          ) : null}
+          <UnifiedDiff
+            draftLineComments={currentHeadDraftLineComments}
+            file={parsedFile}
+            key={openedDiffPath}
+            onPressDraftComment={
+              canReview && !editing && !actionBusy ? openDraftLineEditor : undefined
+            }
+            onPressLine={canReview && !actionBusy ? openLineComposer : undefined}
+            testID="mobile-pr-unified-diff"
+            truncated={observed?.diffTruncated === true}
+          />
+        </ChangedFilePager>
       </View>
     );
   }
@@ -1440,12 +1534,6 @@ export function PullRequestDetailScreen(props: {
   const review = row !== undefined ? pullRequestReview(row) : undefined;
   const mergeability = row !== undefined ? pullRequestMergeability(row) : undefined;
   const badges = shownRow !== undefined ? pullRequestBadges(shownRow) : [];
-  const failing = row?.failingChecks ?? [];
-  const sortedObservedChecks =
-    observed === undefined
-      ? []
-      : [...observed.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]);
-
   const readContext = actionContext?.status === "read" ? actionContext : undefined;
   const appliedLabels = new Set(readContext?.labels ?? []);
   const availableLabels = (readContext?.repositoryLabels ?? []).filter(
@@ -1468,6 +1556,173 @@ export function PullRequestDetailScreen(props: {
       (observed.bodySha256 !== undefined &&
         editSnapshot.expectedBodySha256 !== undefined &&
         observed.bodySha256 !== editSnapshot.expectedBodySha256));
+
+  const reviewActions: ReadonlyArray<ReviewKind> =
+    draftLineComments.length > 0
+      ? ["review-comment", "approve", "request-changes"]
+      : ["approve", "request-changes"];
+  const reviewBlocked =
+    !canReview || actionBusy || hasStaleDraftLineComments || pendingNewHeadSha !== undefined;
+  const confirmBlocked = reviewBlocked || reviewPreview?.headSha !== reviewedHead;
+  const reviewNoteLabel =
+    draftLineComments.length === 0
+      ? MOBILE_COPY.pullRequestReviewNotePlaceholder
+      : "Add a review note (optional)";
+  const postReview = () => {
+    if (reviewPreview === undefined || confirmBlocked) return;
+    const { kind, headSha } = reviewPreview;
+    const comments = currentHeadDraftLineComments.map(({ path, side, line, body }) => ({
+      path,
+      side,
+      line,
+      body,
+    }));
+    const note = reviewNote.trim();
+    const target = { ...targetPayload, headSha, ...(note.length === 0 ? {} : { body: note }) };
+    setReviewPreview(undefined);
+    void runAction(
+      kind === "review-comment"
+        ? { ...target, kind, comments }
+        : { ...target, kind, ...(comments.length === 0 ? {} : { comments }) },
+      REVIEW_ACTIONS[kind].done,
+      () => {
+        setReviewNote("");
+        setDraftLineComments([]);
+      },
+    );
+  };
+  const reviewForm =
+    canReview && tab === "conversation" ? (
+      <View style={styles.formBox}>
+        {draftLineComments.length > 0 ? (
+          <View style={{ gap: space.xs }} testID="mobile-pr-draft-comments">
+            <View style={styles.actionBar}>
+              <Text style={styles.draftSummaryText}>
+                {MOBILE_COPY.pullRequestDraftCommentsCount(draftLineComments.length)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={actionBusy}
+                onPress={() => setDraftLineComments([])}
+                style={styles.button}
+                testID="mobile-pr-draft-comments-discard"
+              >
+                <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestDraftCommentsDiscard}</Text>
+              </Pressable>
+            </View>
+            {hasStaleDraftLineComments ? (
+              <Text
+                style={[styles.meta, { color: colors.danger }]}
+                testID="mobile-pr-draft-comments-stale-notice"
+              >
+                {MOBILE_COPY.pullRequestDraftCommentsStaleNotice}
+              </Text>
+            ) : null}
+            {draftLineComments.map((draft, draftIndex) => {
+              const draftStale = isDraftStale(draft);
+              return (
+                <View
+                  key={draft.id}
+                  style={styles.timelineItem}
+                  testID={`mobile-pr-draft-comment-${draftIndex}`}
+                >
+                  <Text style={styles.meta}>{`${draft.path}:${draft.line} (${draft.side})`}</Text>
+                  {draftStale ? (
+                    <Text
+                      style={[styles.meta, { color: colors.danger }]}
+                      testID={`mobile-pr-draft-comment-stale-${draftIndex}`}
+                    >
+                      {MOBILE_COPY.pullRequestDraftCommentOlderCommit(draft.headSha.slice(0, 7))}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.code} numberOfLines={2}>
+                    {draft.text}
+                  </Text>
+                  <Text style={styles.buttonText}>{draft.body}</Text>
+                  <View style={styles.actionBar}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={actionBusy}
+                      onPress={() => {
+                        openDraftLineEditor(draft);
+                        setOpenedDiffPath(draft.path);
+                      }}
+                      style={styles.button}
+                      testID={
+                        draftStale
+                          ? `mobile-pr-draft-comment-reanchor-${draftIndex}`
+                          : `mobile-pr-draft-comment-edit-${draftIndex}`
+                      }
+                    >
+                      <Text style={styles.buttonText}>
+                        {draftStale
+                          ? MOBILE_COPY.pullRequestLineCommentReanchor
+                          : MOBILE_COPY.pullRequestLineCommentEdit}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={actionBusy}
+                      onPress={() => removeDraftLineComment(draft.id)}
+                      style={[styles.button, styles.buttonDanger]}
+                      testID={`mobile-pr-draft-comment-remove-${draftIndex}`}
+                    >
+                      <Text style={[styles.buttonText, styles.buttonDangerText]}>
+                        {MOBILE_COPY.pullRequestLineCommentRemove}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+        <TextInput
+          accessibilityLabel={reviewNoteLabel}
+          editable={!actionBusy}
+          multiline
+          onChangeText={setReviewNote}
+          placeholder={reviewNoteLabel}
+          placeholderTextColor={colors.textTertiary}
+          style={styles.textarea}
+          testID="mobile-pr-review-note-input"
+          value={reviewNote}
+        />
+        <View style={styles.actionBar}>
+          {reviewActions.map((kind) => {
+            const disabled =
+              reviewBlocked ||
+              (kind === "request-changes" &&
+                reviewNote.trim().length === 0 &&
+                draftLineComments.length === 0);
+            const changes = kind === "request-changes";
+            return (
+              <Pressable
+                key={kind}
+                accessibilityRole="button"
+                disabled={disabled}
+                onPress={() => setReviewPreview({ kind, headSha: reviewedHead })}
+                style={[
+                  styles.button,
+                  changes ? styles.buttonDanger : styles.buttonPrimary,
+                  disabled ? styles.buttonDisabled : null,
+                ]}
+                testID={`mobile-pr-action-${kind}`}
+              >
+                <Text
+                  style={[
+                    styles.buttonText,
+                    changes ? styles.buttonDangerText : styles.buttonPrimaryText,
+                  ]}
+                >
+                  {REVIEW_ACTIONS[kind].label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    ) : null;
 
   return (
     <View style={styles.fill}>
@@ -1493,8 +1748,10 @@ export function PullRequestDetailScreen(props: {
         />
       )}
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             onRefresh={() => void loadAll(true)}
@@ -1524,6 +1781,7 @@ export function PullRequestDetailScreen(props: {
                 <Text style={styles.removed}>{`−${deletions}`}</Text>
               </View>
             ) : null}
+            {failedChecksButton}
             {hostStale ? (
               <Text
                 style={[
@@ -2440,6 +2698,9 @@ export function PullRequestDetailScreen(props: {
 
         {tab === "conversation" ? (
           <>
+            {draftLineComments.length > 0 && reviewForm !== null ? (
+              <ListSection title="Your review">{reviewForm}</ListSection>
+            ) : null}
             <ListSection
               testID="mobile-pr-conversation"
               title={MOBILE_COPY.pullRequestSectionConversation}
@@ -2717,246 +2978,7 @@ export function PullRequestDetailScreen(props: {
                   </View>
                 </View>
 
-                {open && reviewedHead.length > 0 ? (
-                  <View style={styles.formBox}>
-                    {draftLineComments.length > 0 ? (
-                      <View style={{ gap: space.xs }} testID="mobile-pr-draft-comments">
-                        <View style={styles.actionBar}>
-                          <Text style={styles.draftSummaryText}>
-                            {MOBILE_COPY.pullRequestDraftCommentsCount(draftLineComments.length)}
-                          </Text>
-                          <Pressable
-                            accessibilityRole="button"
-                            disabled={actionBusy}
-                            onPress={() => setDraftLineComments([])}
-                            style={styles.button}
-                            testID="mobile-pr-draft-comments-discard"
-                          >
-                            <Text style={styles.buttonText}>
-                              {MOBILE_COPY.pullRequestDraftCommentsDiscard}
-                            </Text>
-                          </Pressable>
-                        </View>
-                        {hasStaleDraftLineComments ? (
-                          <Text
-                            style={[styles.meta, { color: colors.danger }]}
-                            testID="mobile-pr-draft-comments-stale-notice"
-                          >
-                            {MOBILE_COPY.pullRequestDraftCommentsStaleNotice}
-                          </Text>
-                        ) : null}
-                        {draftLineComments.map((draft, draftIndex) => {
-                          const draftStale = isDraftStale(draft);
-                          return (
-                            <View
-                              key={draft.id}
-                              style={styles.timelineItem}
-                              testID={`mobile-pr-draft-comment-${draftIndex}`}
-                            >
-                              <Text style={styles.meta}>
-                                {`${draft.path}:${draft.line} (${draft.side})`}
-                              </Text>
-                              {draftStale ? (
-                                <Text
-                                  style={[styles.meta, { color: colors.danger }]}
-                                  testID={`mobile-pr-draft-comment-stale-${draftIndex}`}
-                                >
-                                  {MOBILE_COPY.pullRequestDraftCommentOlderCommit(
-                                    draft.headSha.slice(0, 7),
-                                  )}
-                                </Text>
-                              ) : null}
-                              <Text style={styles.buttonText}>{draft.body}</Text>
-                              <View style={styles.actionBar}>
-                                <Pressable
-                                  accessibilityRole="button"
-                                  disabled={actionBusy}
-                                  onPress={() => {
-                                    openDraftLineEditor(draft);
-                                    setOpenedDiffPath(draft.path);
-                                  }}
-                                  style={styles.button}
-                                  testID={
-                                    draftStale
-                                      ? `mobile-pr-draft-comment-reanchor-${draftIndex}`
-                                      : `mobile-pr-draft-comment-edit-${draftIndex}`
-                                  }
-                                >
-                                  <Text style={styles.buttonText}>
-                                    {draftStale
-                                      ? MOBILE_COPY.pullRequestLineCommentReanchor
-                                      : MOBILE_COPY.pullRequestLineCommentEdit}
-                                  </Text>
-                                </Pressable>
-                                <Pressable
-                                  accessibilityRole="button"
-                                  disabled={actionBusy}
-                                  onPress={() => removeDraftLineComment(draft.id)}
-                                  style={[styles.button, styles.buttonDanger]}
-                                  testID={`mobile-pr-draft-comment-remove-${draftIndex}`}
-                                >
-                                  <Text style={[styles.buttonText, styles.buttonDangerText]}>
-                                    {MOBILE_COPY.pullRequestLineCommentRemove}
-                                  </Text>
-                                </Pressable>
-                              </View>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    ) : null}
-                    <TextInput
-                      accessibilityLabel={MOBILE_COPY.pullRequestReviewNotePlaceholder}
-                      multiline
-                      onChangeText={setReviewNote}
-                      placeholder={MOBILE_COPY.pullRequestReviewNotePlaceholder}
-                      placeholderTextColor={colors.textTertiary}
-                      style={styles.textarea}
-                      testID="mobile-pr-review-note-input"
-                      value={reviewNote}
-                    />
-                    <View style={styles.actionBar}>
-                      {draftLineComments.length > 0 ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={actionBusy || hasStaleDraftLineComments}
-                          onPress={() => {
-                            if (hasStaleDraftLineComments) return;
-                            void runAction(
-                              {
-                                kind: "review-comment",
-                                ...targetPayload,
-                                headSha: reviewedHead,
-                                ...(reviewNote.trim().length === 0
-                                  ? {}
-                                  : { body: reviewNote.trim() }),
-                                comments: currentHeadDraftLineComments.map(
-                                  ({ path, side, line, body }) => ({
-                                    path,
-                                    side,
-                                    line,
-                                    body,
-                                  }),
-                                ),
-                              },
-                              "Submitted review comments.",
-                              () => {
-                                setReviewNote("");
-                                setDraftLineComments([]);
-                              },
-                            );
-                          }}
-                          style={[
-                            styles.button,
-                            styles.buttonPrimary,
-                            actionBusy || hasStaleDraftLineComments ? styles.buttonDisabled : null,
-                          ]}
-                          testID="mobile-pr-action-review-comment"
-                        >
-                          <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                            {MOBILE_COPY.pullRequestSubmitCommentReview}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={actionBusy || hasStaleDraftLineComments}
-                        onPress={() => {
-                          if (hasStaleDraftLineComments) return;
-                          void runAction(
-                            {
-                              kind: "approve",
-                              ...targetPayload,
-                              headSha: reviewedHead,
-                              ...(reviewNote.trim().length === 0
-                                ? {}
-                                : { body: reviewNote.trim() }),
-                              ...(currentHeadDraftLineComments.length === 0
-                                ? {}
-                                : {
-                                    comments: currentHeadDraftLineComments.map(
-                                      ({ path, side, line, body }) => ({
-                                        path,
-                                        side,
-                                        line,
-                                        body,
-                                      }),
-                                    ),
-                                  }),
-                            },
-                            "Approved the pull request.",
-                            () => {
-                              setReviewNote("");
-                              setDraftLineComments([]);
-                            },
-                          );
-                        }}
-                        style={[
-                          styles.button,
-                          styles.buttonPrimary,
-                          actionBusy || hasStaleDraftLineComments ? styles.buttonDisabled : null,
-                        ]}
-                        testID="mobile-pr-action-approve"
-                      >
-                        <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                          {MOBILE_COPY.pullRequestApprove}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={
-                          actionBusy ||
-                          hasStaleDraftLineComments ||
-                          (reviewNote.trim().length === 0 && draftLineComments.length === 0)
-                        }
-                        onPress={() => {
-                          if (hasStaleDraftLineComments) return;
-                          void runAction(
-                            {
-                              kind: "request-changes",
-                              ...targetPayload,
-                              headSha: reviewedHead,
-                              ...(reviewNote.trim().length === 0
-                                ? {}
-                                : { body: reviewNote.trim() }),
-                              ...(currentHeadDraftLineComments.length === 0
-                                ? {}
-                                : {
-                                    comments: currentHeadDraftLineComments.map(
-                                      ({ path, side, line, body }) => ({
-                                        path,
-                                        side,
-                                        line,
-                                        body,
-                                      }),
-                                    ),
-                                  }),
-                            },
-                            "Requested changes.",
-                            () => {
-                              setReviewNote("");
-                              setDraftLineComments([]);
-                            },
-                          );
-                        }}
-                        style={[
-                          styles.button,
-                          styles.buttonDanger,
-                          actionBusy ||
-                          hasStaleDraftLineComments ||
-                          (reviewNote.trim().length === 0 && draftLineComments.length === 0)
-                            ? styles.buttonDisabled
-                            : null,
-                        ]}
-                        testID="mobile-pr-action-request-changes"
-                      >
-                        <Text style={[styles.buttonText, styles.buttonDangerText]}>
-                          {MOBILE_COPY.pullRequestRequestChanges}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ) : null}
+                {draftLineComments.length === 0 ? reviewForm : null}
 
                 {!merged ? (
                   <ListRow
@@ -3005,10 +3027,65 @@ export function PullRequestDetailScreen(props: {
           />
         ) : null}
       </ScrollView>
+      <BottomSheet
+        visible={reviewPreview !== undefined}
+        onClose={() => setReviewPreview(undefined)}
+        title={
+          reviewPreview === undefined ? "Confirm review" : REVIEW_ACTIONS[reviewPreview.kind].label
+        }
+        testID="mobile-pr-review-preview"
+      >
+        {reviewPreview !== undefined ? (
+          <ScrollView contentContainerStyle={styles.formBox}>
+            <Text
+              style={styles.buttonText}
+            >{`${switchTarget.repositoryOwner}/${switchTarget.repositoryName} #${switchTarget.number} · ${reviewPreview.headSha.slice(0, 7)}`}</Text>
+            <Text style={styles.meta}>{MOBILE_COPY.pullRequestPostsUnderYourName}</Text>
+            {reviewNote.trim().length > 0 ? (
+              <Text style={styles.buttonText}>{reviewNote.trim()}</Text>
+            ) : null}
+            {draftLineComments.map((draft) => (
+              <View key={draft.id} style={styles.timelineItem}>
+                <Text style={styles.meta}>{`${draft.path}:${draft.line} (${draft.side})`}</Text>
+                <Text style={styles.code}>{draft.text}</Text>
+                <Text style={styles.buttonText}>{draft.body}</Text>
+              </View>
+            ))}
+            {confirmBlocked ? (
+              <Text style={[styles.meta, { color: colors.danger }]}>
+                Close this preview and refresh the pull request before posting.
+              </Text>
+            ) : null}
+            <View style={styles.actionBar}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setReviewPreview(undefined)}
+                style={styles.button}
+                testID="mobile-pr-review-cancel"
+              >
+                <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestMergeCancel}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={confirmBlocked}
+                onPress={postReview}
+                style={[
+                  styles.button,
+                  styles.buttonPrimary,
+                  confirmBlocked ? styles.buttonDisabled : null,
+                ]}
+                testID="mobile-pr-review-confirm"
+              >
+                <Text style={[styles.buttonText, styles.buttonPrimaryText]}>Post review</Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        ) : null}
+      </BottomSheet>
       <PullRequestChecksSheet
         checks={sortedObservedChecks}
         onClose={() => setChecksSheetOpen(false)}
-        truncated={observed?.checksTruncated === true}
+        truncated={checksTruncated}
         visible={checksSheetOpen}
       />
     </View>

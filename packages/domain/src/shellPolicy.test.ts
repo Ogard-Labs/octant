@@ -341,6 +341,21 @@ describe("shell settings policy", () => {
     ).toBe("system");
   });
 
+  it("keeps mobile views omitted by an older client and honours an explicit reset", () => {
+    const mobileThreadViews = {
+      filters: [{ name: "Work", projectIds: [ids.project], mode: "work" }],
+      hidden: { projects: ["age"], activity: ["provider"] },
+    } as const;
+    const current = { ...defaultShellSettings(), mobileThreadViews };
+    const older = { ...defaultShellSettings(), showThreadStats: false };
+    const kept = replaceShellSettings(current, older);
+    expect(kept).toMatchObject({ mobileThreadViews, showThreadStats: false });
+    const reset = { filters: [], hidden: { projects: [], activity: [] } };
+    expect(
+      replaceShellSettings(kept, { ...older, mobileThreadViews: reset }).mobileThreadViews,
+    ).toEqual(reset);
+  });
+
   it("remembers a Browser upload or download for its site, folder and profile, and for no other profile", () => {
     const transfer = {
       direction: "upload",

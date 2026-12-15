@@ -4,11 +4,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import { ThemeProvider } from "../../../design-system/theme";
+import { typography } from "../../../design-system/tokens";
 import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
+import { changedRows } from "./readingPositions";
 import { transcriptListBasics } from "./transcriptListShape";
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true }));
 vi.mock("react-native", () => vi.importActual("react-native-web"));
+const preferences = vi.hoisted(() => ({ threadDensity: "comfortable" }));
+vi.mock("../../appearance/AppearanceContext", () => ({ useAppearance: () => ({ preferences }) }));
+// The web accessibility shim reports a screen reader after the first mount.
+vi.mock("../../ui/useScreenReader", () => ({ useScreenReaderRunning: () => false }));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
@@ -20,6 +26,7 @@ vi.mock("../../../design-system", async () => ({
 
 const roots: Root[] = [];
 afterEach(() => {
+  preferences.threadDensity = "comfortable";
   while (roots.length > 0) {
     const root = roots.pop();
     act(() => root?.unmount());
@@ -39,7 +46,10 @@ const turn = (index: number): MobileCodeConversationTurn => ({
   updatedAt: "2026-11-25T08:01:00.000Z",
 });
 
-function render(turns: ReadonlyArray<MobileCodeConversationTurn>) {
+function render(
+  turns: ReadonlyArray<MobileCodeConversationTurn>,
+  onContinueOnDesktop?: (turnId: string) => void,
+) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -54,6 +64,7 @@ function render(turns: ReadonlyArray<MobileCodeConversationTurn>) {
           chat: { view: undefined } as never,
           codeConversation: { turns, hasEarlier: false, hasLater: false } as never,
           replyDetail: "low",
+          onContinueOnDesktop,
           turnActionsFor: () => [
             {
               id: "fork",
@@ -71,6 +82,35 @@ function render(turns: ReadonlyArray<MobileCodeConversationTurn>) {
 }
 
 describe("message actions in a long thread", () => {
+  it("tightens the conversation with the device's row density and keeps the reply and controls at reading and touch size", () => {
+    const gapAt = (density: string) => {
+      preferences.threadDensity = density;
+      const host = render([turn(1)]);
+      const prompt = host.querySelector('[data-testid="mobile-code-prompt-op1"]');
+      const reply = host.querySelector('[data-testid="mobile-code-reply-op1-0-prose"]');
+      const copy = host.querySelector('[aria-label="Copy"]');
+      const text = reply?.querySelector('[data-testid="mobile-message-blocks"]')?.firstElementChild;
+      if (!prompt?.parentElement || !text || !copy?.parentElement) throw new Error("Missing turn");
+      const body = getComputedStyle(text);
+      expect(parseFloat(body.lineHeight)).toBe(typography.body.lineHeight);
+      expect(parseFloat(body.fontSize)).toBe(typography.body.fontSize);
+      expect(parseFloat(getComputedStyle(copy).minHeight)).toBeGreaterThanOrEqual(44);
+      expect(getComputedStyle(copy.parentElement).flexWrap).toBe("wrap");
+      return parseFloat(getComputedStyle(prompt.parentElement).gap);
+    };
+    const comfortable = gapAt("comfortable");
+    expect(gapAt("compact")).toBeLessThan(comfortable);
+    expect(gapAt("spacious")).toBeGreaterThan(comfortable);
+  });
+
+  it("offers the displayed reply’s operation on desktop without using a fork or rewind target", async () => {
+    const request = vi.fn();
+    const host = render([turn(1), turn(2)], request);
+    const button = host.querySelector<HTMLElement>('[aria-label="Continue on desktop"]');
+    expect(button).not.toBeNull();
+    await act(async () => button?.click());
+    expect(request).toHaveBeenCalledWith("op2");
+  });
   it("shows one action row, under the newest reply, for a thread of ten turns", () => {
     const host = render(Array.from({ length: 10 }, (_, index) => turn(index)));
     const rows = [...host.querySelectorAll('[data-testid$="-actions"]')].map((row) =>
@@ -166,6 +206,23 @@ describe("loading earlier turns", () => {
     expect(rowsTheListWillNotHold(rows)).toEqual(["earlier"]);
   });
 
+  it("uses the reported file total and never infers a failed check from a failed tool", () => {
+    const rows = rowsOf({
+      codeConversation: {
+        turns: [
+          {
+            ...turn(1),
+            steps: [{ kind: "tool", toolName: "Read", state: "failed", summary: "tests failed" }],
+            changedFiles: { files: [{ path: "notes.md" }], total: 3, truncated: true },
+          },
+        ],
+        hasEarlier: false,
+        hasLater: false,
+      } as never,
+    });
+    expect(rows.at(-1)?.mark).toEqual({ status: "completed", files: 3 });
+  });
+
   it("keeps the reader on a Chat message, not on Load earlier or the work above the messages", () => {
     const rows = rowsOf({
       chat: {
@@ -175,14 +232,20 @@ describe("loading earlier turns", () => {
             {
               id: "turn-1",
               userMessageRef: { contentId: "m1" },
-              attempts: [],
+              attempts: [
+                { outcome: "completed", responseRefs: [{ contentId: "m2" }, { contentId: "m3" }] },
+              ],
               createdAt: "2026-11-27T10:00:00Z",
             },
           ],
           attachments: [],
           citations: [],
           workItems: [],
-          contents: [{ contentId: "m1", role: "user", body: "first" }],
+          contents: [
+            { contentId: "m1", role: "user", body: "first" },
+            { contentId: "m2", role: "assistant", body: "part" },
+            { contentId: "m3", role: "assistant", body: "reply" },
+          ],
           lastSequence: 1,
         },
         activeAttempt: undefined,
@@ -195,5 +258,10 @@ describe("loading earlier turns", () => {
     });
     expect(rows.map((row) => row.key)).toContain("chat:m1");
     expect(rowsTheListWillNotHold(rows)).toEqual(["earlier", "chat-head"]);
+    const replies = changedRows(rows, { key: "chat:m1", status: "streaming" });
+    expect(replies.map((row) => [row.key, row.mark?.status])).toEqual([
+      ["chat:m2", "message"],
+      ["chat:m3", "completed"],
+    ]);
   });
 });

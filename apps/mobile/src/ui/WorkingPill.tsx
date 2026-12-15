@@ -38,7 +38,7 @@ export function WorkingPill(props: {
   );
   return (
     <View pointerEvents="none" style={styles.place}>
-      <ComposerSurface contentStyle={styles.content} radius={18}>
+      <ComposerSurface interactive={false} contentStyle={styles.content} radius={18}>
         {/* The clock ticks for the eye; a screen reader hears the state once. */}
         <Text
           accessibilityLabel={props.spoken ?? props.label}

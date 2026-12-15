@@ -1779,7 +1779,10 @@ function LaunchedShell(
   // plain open-tab the server-authoritative workspace policy rejects. With
   // `findText`, the thread's own Find opens on those words once the turn is in
   // view, so the person lands on the match rather than the top of a long reply.
-  const openSearchHit = (hit: ThreadSearchHit, findText?: string): void => {
+  const openSearchHit = (
+    hit: Omit<ThreadSearchHit, "folderLabel" | "archived">,
+    findText?: string,
+  ): void => {
     const hitProjectId = hit.projectId === undefined ? undefined : decodeProjectId(hit.projectId);
     const find = findText === undefined ? {} : { findText };
     // A Canvas hit opens the Canvas, in its thread's mode and Project (none
@@ -13211,6 +13214,23 @@ function LaunchedShell(
           <Suspense fallback={null}>
             <LazyHostNoticeToasts
               changeRevision={machineChanges.changeNotices}
+              onContinueFromPhone={
+                props.hostBridge?.subscribeCodeDeepLinks === undefined
+                  ? undefined
+                  : ({ target, title, projectId }) => {
+                      if (zen.active) zen.exitZen();
+                      closeWorkspaceReaders();
+                      openSearchHit({
+                        mode: target.mode,
+                        threadId: target.threadId,
+                        title,
+                        ...(projectId === undefined ? {} : { projectId }),
+                        ...(target.turnId === undefined ? {} : { turnId: target.turnId }),
+                      });
+                      if (target.diff !== undefined)
+                        openReviewForThread(target.threadId, target.diff);
+                    }
+              }
               host={launchedClients.hostControlClient}
               onOpenHost={() => void controller.openSettings({ section: "host" })}
               onOpenThread={openCommandThread}

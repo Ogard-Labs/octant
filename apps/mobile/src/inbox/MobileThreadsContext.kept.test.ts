@@ -369,6 +369,7 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     // The app writes the list after it shows it, so quitting waits for both
     // the row and its Project's name to be kept.
     await listKept();
+    expect(first.threads().currentLists.has(transport)).toBe(true);
     first.quit();
     expect([...phone.files.values()].join("")).not.toContain("Plan the trip");
 
@@ -377,6 +378,7 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     await settled(() => expect(later.threads().rows[0]?.title).toBe("Plan the trip"));
     const [kept] = later.threads().rows;
     expect(kept?.live).toBeUndefined();
+    expect(later.threads().currentLists.has(transport)).toBe(false);
     expect(kept === undefined ? undefined : later.threads().projectName(kept)).toBe("Travel");
     later.quit();
   });

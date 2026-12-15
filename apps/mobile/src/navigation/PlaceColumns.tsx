@@ -262,6 +262,7 @@ function OpenThreadColumn(props: {
       key={rowKey(row)}
       onOpenPullRequest={props.onOpenPullRequest}
       onOpenThread={props.onOpenThread}
+      onScreen={placeFocused}
       selected={row}
     />
   );

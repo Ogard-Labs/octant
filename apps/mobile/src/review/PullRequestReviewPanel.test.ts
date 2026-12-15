@@ -155,8 +155,17 @@ function createTransport(input: {
           commits: [
             { oid: EARLIER_COMMIT_SHA, messageHeadline: "Earlier commit", author: "henrik" },
           ],
-          files: [{ path: "src/auth.ts", additions: 1, deletions: 0 }],
-          checks: [{ name: "CI", state: "success" }],
+          files: [
+            { path: "src/auth.ts", additions: 1, deletions: 0 },
+            { path: "src/auth.test.ts", additions: 2, deletions: 0 },
+          ],
+          checks: [
+            ...Array.from({ length: 8 }, (_, index) => ({
+              name: `Test ${index}`,
+              state: "success",
+            })),
+            { name: "Integration", state: "failure" },
+          ],
           reviews: [],
           comments: [],
         });
@@ -275,6 +284,7 @@ describe("the phone's pull request review guide", () => {
     });
 
     expect(container.querySelector("[data-testid='mobile-pr-guide-stale']")).toBeNull();
+    expect(container.querySelector("[data-testid='mobile-pr-failed-checks']")).not.toBeNull();
 
     const stop0 = container.querySelector("[data-testid='mobile-pr-guide-stop-0']");
     const stop1 = container.querySelector("[data-testid='mobile-pr-guide-stop-1']");
@@ -308,6 +318,15 @@ describe("the phone's pull request review guide", () => {
     ).toContain("if (token.length === 0) return false;");
     // Even with captured lines present, a truncated diff shows the truncation warning.
     expect(container.querySelector("[data-testid='mobile-pr-file-truncated']")).not.toBeNull();
+
+    await act(async () =>
+      container.querySelector<HTMLElement>("[data-testid='mobile-pr-file-next']")?.click(),
+    );
+    expect(container.querySelector("[data-testid='mobile-pr-file-path']")?.textContent).toBe(
+      "src/auth.test.ts",
+    );
+    expect(container.querySelector("[data-testid='mobile-pr-file-anchor-line-11']")).toBeNull();
+    expect(container.querySelector("[data-testid='mobile-pr-file-no-diff']")).not.toBeNull();
 
     const backButton = container.querySelector<HTMLElement>("[data-testid='mobile-pr-file-back']");
     await act(async () => {

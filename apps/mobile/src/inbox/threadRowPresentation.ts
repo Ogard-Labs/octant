@@ -23,9 +23,7 @@ export function threadModeIcon(mode: MobileInboxRow["mode"]): MobileIconName {
 /**
  * Each row state's tone and glyph, from the shared status table so a thread
  * reads the same on the phone as in the desktop's sidebar. The phone says the
- * state in its own words. The table has no failed turn and no quiet thread:
- * a failure takes the negative tone and the cross, and a quiet or settled
- * thread is neutral and shows only its age.
+ * state in its own words. A quiet or settled thread shows only its age.
  */
 export const THREAD_ROW_PRESENTATION: Readonly<
   Record<ThreadRowKind, { readonly tone: StatusTone; readonly glyph?: StatusGlyph }>
@@ -34,7 +32,7 @@ export const THREAD_ROW_PRESENTATION: Readonly<
   // Every other ask, and a thread that needs the person without saying why.
   asking: ASK_PRESENTATION.approval,
   "changes-requested": REVIEW_PRESENTATION["changes-requested"],
-  failed: { tone: "negative", glyph: "cross" },
+  failed: THREAD_STATUS_PRESENTATION.failed,
   limited: THREAD_STATUS_PRESENTATION.limited,
   waiting: THREAD_STATUS_PRESENTATION.waiting,
   finished: THREAD_STATUS_PRESENTATION.unread,

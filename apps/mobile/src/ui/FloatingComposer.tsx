@@ -1,11 +1,14 @@
 import {
   composerValueShown,
+  composerTextReplaced,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
 import type { MobileMentionFileScope, MobileRemoteTransport } from "@octant/client-runtime";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Keyboard,
   Platform,
+  ScrollView,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -17,6 +20,7 @@ import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
 import { classifyComposerKeyPress } from "./composerKeyInput";
+import { LiquidGlassGroup } from "./LiquidGlassSurface";
 import { ComposerSurface } from "./ComposerSurface";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { MOBILE_COPY } from "../copy";
@@ -24,6 +28,7 @@ import { FileMentionSuggestions } from "./FileMentionSuggestions";
 import { TrackerMentionSuggestions, type TrackerMentionScope } from "./TrackerMentionSuggestions";
 import { hapticSend } from "./haptics";
 import { IconButton, type MobileIconName } from "./IconButton";
+import { useKeyboardHeight } from "./KeyboardRoom";
 import { NativeKeyboardScope } from "./NativeKeyboardScope";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
@@ -40,14 +45,27 @@ export interface FloatingComposerProps {
   readonly value?: string;
   /** The draft this composer holds, which says whose typing a send may claim. */
   readonly typedScope: string;
+  readonly prediction?:
+    | { readonly turnId: string; readonly messages: ReadonlyArray<string> }
+    | undefined;
   readonly onChangeText?: (value: string) => void;
   readonly onSubmit?: () => void;
+  readonly onFocusChange?: (focused: boolean) => void;
+  readonly onKeyboardChange?: (open: boolean) => void;
   /** When set with busy, show Stop instead of Send (interrupt in-flight turn). */
   readonly onStop?: () => void;
   readonly modelLabel?: string;
   /** The model's provider, whose mark stands for the model where it has one. */
   readonly modelDriverKind?: string | undefined;
   readonly onPressModel?: () => void;
+  /** In an existing Work or Code thread only the access level is a picker. */
+  readonly threadModel?:
+    | {
+        readonly driverKind?: string;
+        readonly modelLabel: string;
+        readonly fullLabel: string;
+      }
+    | undefined;
   /**
    * A glyph for a chip that names something other than a model, such as the
    * mode the next turn runs under; a bare word with a chevron read as a model.
@@ -67,6 +85,8 @@ export interface FloatingComposerProps {
   readonly testID?: string;
   readonly footerHint?: string | undefined;
   readonly busyLabel?: string;
+  readonly agents?: ReactNode;
+  readonly queueSummary?: string | undefined;
   /** What a screen reader hears of the busy label, where it differs. */
   readonly busySpoken?: string | undefined;
   /** When the running turn started, where the thread says. */
@@ -91,8 +111,22 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const { colors } = useTheme();
   // The system scales the line with the text but not a fixed height, so an
   // empty box at the largest accessibility sizes clipped its placeholder.
-  const { fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const keyboard = useKeyboardHeight();
+  const [focused, setFocused] = useState(false);
+  const { onKeyboardChange } = props;
+  useEffect(() => {
+    onKeyboardChange?.(focused && keyboard > 0);
+  }, [focused, keyboard, onKeyboardChange]);
+  const available = Math.max(0, height - keyboard);
+  const [measured, setMeasured] = useState<number>();
+  const lineWidth = measured ?? width - space.md * 2 - 12;
   const lineBox = Math.ceil(INPUT_LINE_HEIGHT * Math.max(fontScale, 1));
+  // Let the field scroll on whole lines. A long draft can otherwise occupy
+  // the entire area left by a landscape keyboard.
+  const lines = Math.max(1, Math.floor(available / 5 / lineBox));
+  const maxDraftHeight = Math.max(24, Math.min(Math.max(140, lineBox * 3), lines * lineBox));
+  const suggestionHeight = Math.max(56, Math.min(220, Math.floor(available / 3)));
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -108,6 +142,20 @@ export function FloatingComposer(props: FloatingComposerProps) {
         // the words have the composer's whole width.
         controls: { flexDirection: "row", alignItems: "center", gap: 2, marginTop: 2 },
         spring: { flex: 1 },
+        activity: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: space.sm },
+        queue: { paddingBottom: space.sm },
+        queueContent: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+        },
+        queueText: {
+          color: colors.textPrimary,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "500",
+        },
         placeholder: {
           color: colors.textTertiary,
           flex: 1,
@@ -123,7 +171,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
           minHeight: Math.max(24, lineBox),
-          maxHeight: Math.max(140, lineBox * 3),
+          maxHeight: maxDraftHeight,
           marginVertical: 6,
           paddingHorizontal: 6,
           paddingVertical: 0,
@@ -135,15 +183,29 @@ export function FloatingComposer(props: FloatingComposerProps) {
           outlineStyle: "solid",
           outlineWidth: 0,
         },
+        identity: {
+          flexDirection: "row",
+          alignItems: "center",
+          flexShrink: 1,
+          gap: 5,
+          paddingHorizontal: 5,
+          maxWidth: 152,
+        },
+        identityText: {
+          flexShrink: 1,
+          color: colors.textSecondary,
+          fontSize: typography.caption.fontSize,
+        },
         modelChipWide: { maxWidth: 220 },
         modelChip: {
           maxWidth: 128,
+          flexShrink: 1,
           flexDirection: "row",
           alignItems: "center",
           gap: 4,
           minHeight: 30,
           marginVertical: 2,
-          paddingHorizontal: 10,
+          paddingHorizontal: 8,
           borderRadius: radii.pill,
           backgroundColor: colors.glassFillThin,
           borderWidth: StyleSheet.hairlineWidth,
@@ -165,7 +227,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           lineHeight: 16,
         },
       }),
-    [colors, lineBox],
+    [colors, lineBox, maxDraftHeight],
   );
 
   const inputRef = useRef<TextInputRef>(null);
@@ -182,7 +244,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
   useEffect(() => {
     if (drafted === "") setWrapped(false);
   }, [drafted]);
-  const tall = drafted !== "" && (wrapped || drafted.includes("\n"));
+
   // What the person types is theirs; a value a screen writes is not, and
   // replaces the draft's note unless it is text the person left there.
   useEffect(() => {
@@ -198,6 +260,52 @@ export function FloatingComposer(props: FloatingComposerProps) {
     (props.value ?? "").trim().length > 0 &&
     props.onSubmit !== undefined;
 
+  const showVoice = (props.busy !== true || queues) && props.voice !== undefined;
+  const showStop = props.busy === true && props.onStop !== undefined;
+  const showSend = props.onSubmit !== undefined && (!showStop || (queues && canSend));
+  // Measure the pane, not the whole tablet. Keep space for a useful line
+  // before the access label or an extra Queue button can squeeze it out.
+  const buttonCount = [props.onPressAttach !== undefined, showVoice, showStop, showSend].filter(
+    Boolean,
+  ).length;
+  const chipWidth = props.modelLabel === undefined ? 0 : marked ? 48 : 112;
+  const thread = props.threadModel;
+  const threadMark = thread?.driverKind !== undefined && hasProviderMark(thread.driverKind);
+  const identityWidth = thread === undefined ? 0 : threadMark ? 30 : 80;
+  const remaining = lineWidth - buttonCount * 36 - chipWidth - identityWidth;
+  const recording = showVoice && props.voice?.state !== "idle";
+  const [choice, setChoice] = useState<{ readonly key: string; readonly index: number | null }>();
+  const predictions = props.prediction;
+  const key = JSON.stringify([props.typedScope, predictions?.turnId]);
+  const index = choice?.key === key ? choice.index : 0;
+  const count = predictions?.messages.length ?? 0;
+  const suggestion =
+    focused &&
+    editable &&
+    props.value === "" &&
+    props.onChangeText &&
+    !props.sending &&
+    !props.busy &&
+    !recording &&
+    index !== null
+      ? predictions?.messages[index]
+      : undefined;
+  const hideSuggestion = () => setChoice({ key, index: null });
+  const acceptSuggestion = () => {
+    if (!suggestion) return;
+    hideSuggestion();
+    composerTextReplaced(props.typedScope, suggestion);
+    props.onChangeText?.(suggestion);
+    inputRef.current?.focus();
+  };
+  const tall =
+    suggestion !== undefined ||
+    (drafted !== "" && (wrapped || drafted.includes("\n"))) ||
+    remaining < 90 * Math.max(1, fontScale) ||
+    recording;
+  const showName =
+    !recording && (tall ? lineWidth - buttonCount * 36 - chipWidth >= 100 : remaining >= 270);
+
   const submitNow = () => {
     if (!canSend) return;
     hapticSend();
@@ -211,6 +319,11 @@ export function FloatingComposer(props: FloatingComposerProps) {
       readonly ctrlKey?: boolean;
       readonly altKey?: boolean;
     };
+    if (suggestion && native.key === "Escape") {
+      event.preventDefault();
+      hideSuggestion();
+      return;
+    }
     const action = classifyComposerKeyPress({
       key: native.key,
       shiftKey: native.shiftKey,
@@ -237,6 +350,28 @@ export function FloatingComposer(props: FloatingComposerProps) {
         variant="ghost"
       />
     ) : null;
+  const identity =
+    thread === undefined ? null : (
+      <View
+        accessible
+        accessibilityLabel={thread.fullLabel}
+        style={styles.identity}
+        testID="mobile-composer-thread-model"
+      >
+        {threadMark && thread.driverKind !== undefined ? (
+          <ProviderMark driverKind={thread.driverKind} size={18} />
+        ) : null}
+        {!threadMark || showName ? (
+          <Text
+            maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
+            numberOfLines={1}
+            style={styles.identityText}
+          >
+            {thread.modelLabel}
+          </Text>
+        ) : null}
+      </View>
+    );
   const modelChip =
     props.modelLabel !== undefined && props.onPressModel !== undefined ? (
       <Pressable
@@ -246,7 +381,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
         onPress={props.onPressModel}
         style={[
           styles.modelChip,
-          marked && !tall ? styles.modelMark : null,
+          marked && !showName ? styles.modelMark : null,
           tall ? styles.modelChipWide : null,
         ]}
         testID="mobile-composer-model"
@@ -256,9 +391,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
         ) : props.modelIcon === undefined ? null : (
           <Icon color={colors.textSecondary} name={props.modelIcon} size={14} />
         )}
-        {/* A mark names the model by itself on the one line; under a
-                wrapped message there is room for its name too. */}
-        {marked && !tall ? null : (
+        {marked && !showName ? null : (
           <Text
             maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
             numberOfLines={1}
@@ -276,10 +409,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
     ) : null;
   const sendButtons = (
     <>
-      {props.busy === true && !queues ? null : props.voice !== undefined ? (
+      {showVoice && props.voice !== undefined ? (
         <ComposerVoiceButton size={34} voice={props.voice} />
       ) : null}
-      {props.busy === true && props.onStop !== undefined ? (
+      {showStop ? (
         <IconButton
           accessibilityLabel="Stop"
           name="stop"
@@ -289,16 +422,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
           variant="stop"
         />
       ) : null}
-      {props.onSubmit !== undefined &&
-      (props.busy !== true || props.onStop === undefined || (queues && canSend)) ? (
+      {showSend ? (
         <IconButton
           accessibilityLabel={queues ? MOBILE_COPY.queueSend : "Send"}
           disabled={!canSend}
           name="arrow-up"
-          onPress={() => {
-            hapticSend();
-            props.onSubmit?.();
-          }}
+          onPress={submitNow}
           size={34}
           testID="mobile-composer-send"
           variant="send"
@@ -307,25 +436,68 @@ export function FloatingComposer(props: FloatingComposerProps) {
     </>
   );
 
+  const working =
+    props.busy === true ? (
+      <WorkingPill
+        label={props.busyLabel ?? "Working"}
+        since={props.busySince}
+        spoken={props.busySpoken}
+      />
+    ) : null;
+  const typing = focused && keyboard > 0;
   return (
-    <View style={styles.wrap} testID={props.testID ?? "mobile-floating-composer"}>
-      {props.busy === true ? (
-        <WorkingPill
-          label={props.busyLabel ?? "Working"}
-          since={props.busySince}
-          spoken={props.busySpoken}
-        />
-      ) : null}
+    <LiquidGlassGroup
+      spacing={space.xs}
+      style={styles.wrap}
+      testID={props.testID ?? "mobile-floating-composer"}
+    >
+      {typing && (props.queueSummary || props.agents) ? (
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.activity}
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0 }}
+        >
+          {props.queueSummary ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={props.queueSummary}
+              accessibilityHint="Dismisses the keyboard to show the message queue."
+              onPress={Keyboard.dismiss}
+              hitSlop={6}
+              style={styles.queue}
+              testID="mobile-composer-show-queue"
+            >
+              <ComposerSurface contentStyle={styles.queueContent} radius={18}>
+                <Icon color={colors.textSecondary} name="layers-outline" size={15} />
+                <Text maxFontSizeMultiplier={1.6} style={styles.queueText}>
+                  {props.queueSummary}
+                </Text>
+              </ComposerSurface>
+            </Pressable>
+          ) : null}
+          {working}
+          {props.agents}
+        </ScrollView>
+      ) : (
+        <>
+          {props.agents}
+          {working}
+        </>
+      )}
       {/* A composer that cannot send has no draft to write a command or mention into. */}
       {!editable || props.value === undefined || props.onChangeText === undefined ? null : (
         <>
           <SlashCommandSuggestions
             commands={props.slashCommands}
+            maxHeight={suggestionHeight}
             draft={props.value}
             onChoose={props.onChangeText}
             providerLabel={props.slashProviderLabel ?? ""}
           />
           <FileMentionSuggestions
+            maxHeight={suggestionHeight}
             draft={props.value}
             onChoose={(nextDraft, chosenPath) => {
               noteTypedComposerText(props.typedScope, nextDraft);
@@ -338,6 +510,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
             transport={props.fileMentionTransport}
           />
           <TrackerMentionSuggestions
+            maxHeight={suggestionHeight}
             draft={props.value}
             onChoose={(nextDraft) => {
               noteTypedComposerText(props.typedScope, nextDraft);
@@ -353,7 +526,11 @@ export function FloatingComposer(props: FloatingComposerProps) {
       <ComposerSurface contentStyle={styles.card}>
         {/* The field keeps its place in the tree as the controls move, so the
             keyboard and the cursor stay where they are. */}
-        <View style={styles.line} testID={tall ? "mobile-composer-tall" : undefined}>
+        <View
+          onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}
+          style={styles.line}
+          testID={tall ? "mobile-composer-tall" : undefined}
+        >
           {tall ? null : attachButton}
           {multiline ? (
             <NativeKeyboardScope
@@ -364,24 +541,57 @@ export function FloatingComposer(props: FloatingComposerProps) {
               returnToSend={canSend}
               style={{ flex: 1 }}
             >
+              {suggestion ? (
+                <Text
+                  accessible={false}
+                  pointerEvents="none"
+                  numberOfLines={Math.max(1, Math.min(lines, 3))}
+                  style={{
+                    ...typography.body,
+                    lineHeight: INPUT_LINE_HEIGHT,
+                    color: colors.textTertiary,
+                    marginVertical: 6,
+                    paddingHorizontal: 6,
+                  }}
+                >
+                  {suggestion}
+                </Text>
+              ) : null}
               <TextInput
+                key="draft"
                 accessibilityLabel={props.placeholder}
                 autoFocus={props.autoFocus === true}
                 ref={inputRef}
                 editable={editable}
                 multiline
                 onChangeText={(value) => {
+                  if (suggestion && value === " ") {
+                    acceptSuggestion();
+                    return;
+                  }
                   noteTypedComposerText(props.typedScope, value);
                   props.onChangeText?.(value);
                 }}
+                onFocus={() => {
+                  setFocused(true);
+                  props.onFocusChange?.(true);
+                }}
+                onBlur={() => {
+                  setFocused(false);
+                  props.onFocusChange?.(false);
+                }}
                 onKeyPress={handleKeyPress}
                 onContentSizeChange={(event) => {
-                  if (event.nativeEvent.contentSize.height > lineBox * 1.5) setWrapped(true);
+                  if (drafted !== "" && event.nativeEvent.contentSize.height > lineBox * 1.5)
+                    setWrapped(true);
                 }}
                 onSelectionChange={(event) => setSelectionEnd(event.nativeEvent.selection.end)}
-                placeholder={props.placeholder}
+                placeholder={suggestion ? "" : props.placeholder}
                 placeholderTextColor={colors.textTertiary}
-                style={styles.input}
+                {...(Platform.OS === "android"
+                  ? { cursorColor: colors.accent }
+                  : { selectionColor: colors.accent })}
+                style={[styles.input, suggestion ? StyleSheet.absoluteFill : null]}
                 testID="mobile-composer-input"
                 value={props.value}
               />
@@ -389,12 +599,76 @@ export function FloatingComposer(props: FloatingComposerProps) {
           ) : (
             <Text style={styles.placeholder}>{props.placeholder}</Text>
           )}
+          {tall ? null : identity}
           {tall ? null : modelChip}
           {tall ? null : sendButtons}
         </View>
+        {suggestion ? (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 6,
+              minHeight: Platform.OS === "android" ? 48 : 44,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Use suggestion: ${suggestion}`}
+              accessibilityHint="Adds the text to your draft."
+              onPress={acceptSuggestion}
+              testID="mobile-next-message-use"
+              style={{ flexShrink: 1, justifyContent: "center", alignSelf: "stretch" }}
+            >
+              <Text
+                maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
+                style={{
+                  ...typography.caption,
+                  fontWeight: "500",
+                  color: colors.textSecondary,
+                  backgroundColor: colors.control,
+                  borderRadius: radii.pill,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  overflow: "hidden",
+                }}
+              >
+                Space to use
+              </Text>
+            </Pressable>
+            <View style={styles.spring} />
+            {count > 1 && index !== null ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Next suggestion, ${index + 1} of ${count}`}
+                onPress={() => setChoice({ key, index: (index + 1) % count })}
+                testID="mobile-next-message-cycle"
+                style={{ ...styles.line, alignSelf: "stretch", paddingHorizontal: 8 }}
+              >
+                <Text
+                  maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
+                  style={{ ...typography.caption, color: colors.textSecondary }}
+                >
+                  {index + 1} of {count}
+                </Text>
+                <Icon color={colors.textSecondary} name="chevron-forward" size={14} />
+              </Pressable>
+            ) : null}
+            <IconButton
+              accessibilityLabel="Dismiss suggestions"
+              name="close"
+              variant="ghost"
+              size={32}
+              iconSize={17}
+              onPress={hideSuggestion}
+              testID="mobile-next-message-dismiss"
+            />
+          </View>
+        ) : null}
         {tall ? (
           <View style={styles.controls}>
             {attachButton}
+            {identity}
             {modelChip}
             <View style={styles.spring} />
             {sendButtons}
@@ -409,6 +683,6 @@ export function FloatingComposer(props: FloatingComposerProps) {
       {props.footerHint !== undefined ? (
         <Text style={styles.footerHint}>{props.footerHint}</Text>
       ) : null}
-    </View>
+    </LiquidGlassGroup>
   );
 }

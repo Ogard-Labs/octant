@@ -3914,6 +3914,30 @@ describe("useShellController", () => {
     expect(result.current.status).toBe("ready");
   });
 
+  it("refuses a desktop view edit queued before a phone saved its changes", async () => {
+    const server = statefulClient();
+    const { result } = renderHook(() =>
+      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const edit = result.current.updateSettings;
+    const journaled = server.read();
+    const phone = { filters: [], hidden: { projects: ["age" as const], activity: [] } };
+    server.write({
+      ...journaled,
+      settings: { ...journaled.settings, mobileThreadViews: phone },
+      settingsVersion: (journaled.settingsVersion + 1) as ShellBootstrap["settingsVersion"],
+    });
+    act(() => window.dispatchEvent(new Event(SHELL_SETTINGS_WRITTEN)));
+    await waitFor(() => expect(result.current.settings?.mobileThreadViews).toEqual(phone));
+    await act(async () => {
+      expect(
+        await edit({ mobileThreadViews: { filters: [], hidden: { projects: [], activity: [] } } }),
+      ).toBe(false);
+    });
+    expect(server.read().settings.mobileThreadViews).toEqual(phone);
+  });
+
   it("re-reads shell state when the host announces a settings write it journaled itself", async () => {
     // An always-allow approval writes remembered origins on the server; the
     // window that answered refreshes quietly so its next settings edit does

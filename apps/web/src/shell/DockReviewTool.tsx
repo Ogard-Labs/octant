@@ -134,7 +134,11 @@ export function DockReviewTool(props: DockReviewToolProps) {
     return (
       <OctantEmpty
         state="warning"
-        title="Receipt checkout unavailable"
+        title={
+          props.requestedCodeReviewFile.receiptOperationId === undefined
+            ? "Checkout unavailable"
+            : "Receipt checkout unavailable"
+        }
         message="This belongs to an earlier checkout. Open that checkout to review it. Its files cannot be moved here."
       />
     );
@@ -236,12 +240,20 @@ function BoundReview(props: {
     [props.checkoutId, props.threadId],
   );
 
+  const workingTreeOnly =
+    props.requestedCodeReviewFile !== undefined &&
+    props.requestedCodeReviewFile.receiptOperationId === undefined;
   const observe = useCallback(async () => {
     setLine(undefined);
     setStale(false);
     setProjection({ state: "loading" });
-    setProjection(await observeCodeThreadDiff(props.client, nextUuid, scope, { ignoreWhitespace }));
-  }, [ignoreWhitespace, nextUuid, props.client, scope]);
+    setProjection(
+      await observeCodeThreadDiff(props.client, nextUuid, scope, {
+        ignoreWhitespace,
+        workingTreeOnly,
+      }),
+    );
+  }, [ignoreWhitespace, nextUuid, props.client, scope, workingTreeOnly]);
 
   useEffect(() => {
     // Clear the previous subject's files before the next observation lands.
@@ -278,7 +290,9 @@ function BoundReview(props: {
   const unreadable = projection.state === "unavailable";
   return (
     <>
-      {props.requestedCodeReviewFile === undefined ? null : (
+      {props.requestedCodeReviewFile === undefined ? null : workingTreeOnly ? (
+        <p role="note">Current working tree · {props.requestedCodeReviewFile.path}</p>
+      ) : (
         <p role="note">
           Opened {props.requestedCodeReviewFile.path} from a completed turn in this checkout. This
           is the current captured comparison, not a frozen diff of that turn.
@@ -288,7 +302,7 @@ function BoundReview(props: {
         onSelectReviewLine={(selection, text) => {
           setLine(selection);
           // Line notes answer a turn, so they appear only in Review opened from one.
-          if (props.requestedCodeReviewFile !== undefined)
+          if (props.requestedCodeReviewFile?.receiptOperationId !== undefined)
             setNoteAnchor({
               path: selection.path,
               side: selection.side,
@@ -340,7 +354,7 @@ function BoundReview(props: {
             }
           : {})}
       />
-      {props.requestedCodeReviewFile === undefined || unreadable ? null : (
+      {props.requestedCodeReviewFile?.receiptOperationId === undefined || unreadable ? null : (
         <CodeLineNotes
           {...(noteAnchor === undefined ? {} : { anchor: noteAnchor })}
           {...(props.onSendLineNotes === undefined ? {} : { onSend: props.onSendLineNotes })}

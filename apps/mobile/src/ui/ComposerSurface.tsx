@@ -6,6 +6,7 @@ export interface ComposerSurfaceProps {
   readonly children: ReactNode;
   readonly contentStyle?: StyleProp<ViewStyle>;
   readonly radius?: number;
+  readonly interactive?: boolean;
 }
 
 /** What the composer stands on, over the end of the transcript. */

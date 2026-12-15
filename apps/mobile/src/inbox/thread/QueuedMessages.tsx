@@ -5,6 +5,7 @@ import { Text, TextInput } from "../../ui/Text";
 import type { ThreadMessageQueueSnapshot } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";
+import { useKeyboardHeight } from "../../ui/KeyboardRoom";
 import { IconButton } from "../../ui/IconButton";
 import { queuedMessageRows } from "./queuedMessageRows";
 
@@ -21,6 +22,8 @@ export function QueuedMessages(props: {
   readonly queue: ThreadMessageQueueSnapshot;
   /** A change is on its way, so no second one starts. */
   readonly changing: boolean;
+  /** The composer shows a shortcut to the queue while it holds the keyboard. */
+  readonly collapsed?: boolean;
   /** Undefined where this phone may only read the queue. */
   readonly actions:
     | {
@@ -36,6 +39,11 @@ export function QueuedMessages(props: {
 }) {
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
+  const keyboard = useKeyboardHeight();
+  const queueHeight =
+    keyboard > 0
+      ? Math.max(40, Math.min(80, Math.floor((height - keyboard) / 200) * 40))
+      : Math.round(height / 4);
   const [editing, setEditing] = useState<{ readonly messageId: string; readonly text: string }>();
   const { items, holdReason, paused } = props.queue;
   const styles = useMemo(
@@ -48,9 +56,8 @@ export function QueuedMessages(props: {
           backgroundColor: colors.control,
           paddingVertical: 4,
         },
-        // The computer holds up to 32 messages; past a quarter of the screen
-        // the rows scroll, so the composer below them stays on screen.
-        rows: { maxHeight: Math.round(height / 4) },
+        // While typing, leave one or two complete rows before scrolling.
+        rows: { maxHeight: queueHeight, flexGrow: 0 },
         row: {
           minHeight: 40,
           flexDirection: "row",
@@ -62,6 +69,7 @@ export function QueuedMessages(props: {
         state: { color: colors.textTertiary, fontSize: typography.caption.fontSize },
         text: { flex: 1, color: colors.textPrimary, fontSize: typography.detail.fontSize },
         input: {
+          maxHeight: queueHeight,
           flex: 1,
           color: colors.textPrimary,
           fontSize: typography.detail.fontSize,
@@ -76,9 +84,9 @@ export function QueuedMessages(props: {
           paddingVertical: 4,
         },
       }),
-    [colors, height],
+    [colors, queueHeight],
   );
-  if (items.length === 0) return null;
+  if (props.collapsed || items.length === 0) return null;
   const rows = queuedMessageRows(items, props.actions !== undefined);
   const textAction = (label: string, onPress: () => void, disabled: boolean, testID: string) => (
     <Pressable

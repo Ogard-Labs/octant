@@ -25,6 +25,7 @@ import {
   DEFAULT_PICK_COMPONENT_PROPERTY_READS,
 } from "@octant/contracts/product-feedback";
 import {
+  type MobileThreadViews,
   DEFAULT_AUTO_COMPACT_OCTANT_WINDOW_PERCENT,
   DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS,
   DEFAULT_OPEN_IN_APPLICATIONS,
@@ -811,6 +812,9 @@ export function replaceShellSettings(
       : {}),
     ...(replacement.sidebarRowLayouts === undefined && current.sidebarRowLayouts !== undefined
       ? { sidebarRowLayouts: current.sidebarRowLayouts }
+      : {}),
+    ...(replacement.mobileThreadViews === undefined && current.mobileThreadViews !== undefined
+      ? { mobileThreadViews: current.mobileThreadViews }
       : {}),
     ...(replacement.sidebarListHeadings === undefined && current.sidebarListHeadings !== undefined
       ? { sidebarListHeadings: current.sidebarListHeadings }
@@ -2282,4 +2286,32 @@ function withSideChatSidecar(tab: WorkspaceTab, sidecarThreadId: ChatThreadId): 
     return tab;
   }
   return { ...tab, sidecarThreadId };
+}
+
+function sameSelection(a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean {
+  const selected = new Set(b);
+  return a.length === b.length && a.every((value) => selected.has(value));
+}
+
+// The filter list has a display order. The projects and hidden details are selections.
+export function sameThreadViews(
+  a: MobileThreadViews | undefined,
+  b: MobileThreadViews | undefined,
+): boolean {
+  if (!a || !b) return a === b;
+  return (
+    sameSelection(a.hidden.projects, b.hidden.projects) &&
+    sameSelection(a.hidden.activity, b.hidden.activity) &&
+    a.filters.length === b.filters.length &&
+    a.filters.every((filter, index) => {
+      const other = b.filters[index];
+      return (
+        other !== undefined &&
+        filter.id === other.id &&
+        filter.name === other.name &&
+        filter.mode === other.mode &&
+        sameSelection(filter.projectIds, other.projectIds)
+      );
+    })
+  );
 }

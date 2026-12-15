@@ -144,6 +144,8 @@ it("names every place on an iPad's floating bar, which speaks a tab's title and 
 
 it("keeps a phone's bar to icons, each place named only to VoiceOver", async () => {
   await render(vi.fn());
+  const { lightColors } = await import("../../design-system/tokens");
+  expect(native.host).toMatchObject({ ios: { tabBarTintColor: lightColors.textStrong } });
   const places = drawnTabs().filter((screen) => screen["screenKey"] !== "new");
   expect(places.map((screen) => screen["title"])).toEqual([
     undefined,
@@ -168,7 +170,7 @@ it("sets explicit Android Material tab bar glyph tints in both light and dark sc
     expect(appearance.tabBarBackgroundColor).toBe(colors.surfaceElevatedSolid);
     expect(appearance.tabBarItemLabelVisibilityMode).toBe("unlabeled");
     expect(appearance.normal?.tabBarItemIconColor).toBe(colors.textSecondary);
-    expect(appearance.selected?.tabBarItemIconColor).toBe(colors.accent);
-    expect(appearance.tabBarItemActiveIndicatorColor).toBeDefined();
+    expect(appearance.selected?.tabBarItemIconColor).toBe(colors.textStrong);
+    expect(appearance.tabBarItemActiveIndicatorColor).toBe(colors.selection);
   }
 });

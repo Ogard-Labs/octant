@@ -88,6 +88,12 @@ def record_command_cleanup_failure(child, arguments, error):
     print("OCTANT_COMMAND_CLEANUP_FAILURE " + json.dumps(receipt), flush=True)
 
 
+class CommandFailure(RuntimeError):
+    def __init__(self, command, code):
+        super().__init__(f"Owned command failed ({code}): {command}")
+        self.code = code
+
+
 def run(arguments, *, cwd=ROOT, timeout=60, capture=False):
     child = subprocess.Popen(arguments, cwd=cwd, env=ENV, start_new_session=True,
                              stdout=subprocess.PIPE if capture else None,
@@ -96,7 +102,7 @@ def run(arguments, *, cwd=ROOT, timeout=60, capture=False):
     try:
         output, _ = child.communicate(timeout=timeout)
         if child.returncode:
-            raise RuntimeError(f"Owned command failed ({child.returncode}): {arguments[0]}")
+            raise CommandFailure(arguments[0], child.returncode)
         return output or ""
     finally:
         try:
@@ -105,6 +111,28 @@ def run(arguments, *, cwd=ROOT, timeout=60, capture=False):
             record_command_cleanup_failure(child, arguments, cleanup_error)
             raise
         ACTIVE.remove(child)
+
+
+def run_scenario(arguments, label, result):
+    try:
+        run(arguments, timeout=1800)
+    except CommandFailure as failure:
+        # On a fresh runner Xcode sometimes times out launching the app before
+        # the first UI check. Keep both reports and never retry an assertion.
+        if label != "standard" or failure.code != 65 or not result.is_dir():
+            raise
+        summary = json.loads(run(["xcrun", "xcresulttool", "get", "test-results", "summary",
+                                  "--path", str(result)], capture=True))
+        failures = summary.get("testFailures", [])
+        if (summary.get("totalTestCount") != 1 or len(failures) != 1
+                or failures[0].get("testName") != "testColdDemoReplyForegroundAndReset()"
+                or not re.fullmatch(r"Failed to launch <XCUIApplicationImpl: .* app\.octant\.mobile .*"
+                                    r"> via Xcode: Timed out while launching application via Xcode\.",
+                                    failures[0].get("failureText", ""))):
+            raise
+        result.rename(result.with_name("standard-launch-timeout.xcresult"))
+        print("Xcode timed out launching Octant. Retrying the cold demo once.", flush=True)
+        run(arguments, timeout=1800)
 
 
 def set_content_size(device, size):
@@ -301,14 +329,15 @@ try:
         observed_size = run(["xcrun", "simctl", "ui", device, "content_size"], capture=True).strip()
         if observed_size != size:
             raise RuntimeError("The owned Simulator did not adopt the requested system text size.")
-        run(["xcodebuild", "test-without-building", "-workspace", str(ios / "Octant.xcworkspace"),
+        result = artifacts / (label + ".xcresult")
+        run_scenario(["xcodebuild", "test-without-building", "-workspace", str(ios / "Octant.xcworkspace"),
              "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
              "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
-             "-resultBundlePath", str(artifacts / (label + ".xcresult")),
+             "-resultBundlePath", str(result),
              "-parallel-testing-enabled", "NO", "-test-timeouts-enabled", "YES",
              "-maximum-test-execution-time-allowance", "300",
              "-only-testing:OctantOfflineNativeTests/OfflineDemoTests/" + method,
-             "CODE_SIGNING_ALLOWED=NO"], timeout=1800)
+             "CODE_SIGNING_ALLOWED=NO"], label, result)
         checks.append({"scenario": label, "systemTextSize": observed_size,
                        "systemAppearance": observed_appearance})
     (artifacts / "acceptance.json").write_text(json.dumps({

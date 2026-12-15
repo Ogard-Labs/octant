@@ -986,6 +986,32 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   background: var(--oct-wash-pressed);
 }
 
+/* Keep errors and both actions in reach even with a long Project list. */
+.project-dialog.code-project-views__editor {
+  --octant-dialog-height: 640px;
+  display: flex;
+  flex-direction: column;
+}
+
+.project-dialog.code-project-views__editor form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.code-project-views__fields {
+  display: grid;
+  gap: var(--oct-space-2);
+  overflow: auto;
+  padding: var(--oct-space-1);
+  margin: calc(-1 * var(--oct-space-1));
+}
+
+.code-project-views__editor .callout--row {
+  flex-wrap: nowrap;
+  padding-inline: 0;
+}
+
 .code-project-views__fieldset {
   display: grid;
   gap: 8px;

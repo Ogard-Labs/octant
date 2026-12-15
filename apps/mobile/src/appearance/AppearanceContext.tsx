@@ -1,3 +1,4 @@
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import {
   createContext,
   useCallback,
@@ -23,6 +24,7 @@ import {
   DEFAULT_APPEARANCE,
   type AppearancePreferences,
   type AppearanceStore,
+  type ThreadDensity,
 } from "./AppearanceStore";
 
 export interface AppearanceContextValue {
@@ -34,6 +36,9 @@ export interface AppearanceContextValue {
   readonly setEffect: (effect: GroundEffect) => Promise<void>;
   readonly setColorSchemePreference: (preference: ColorSchemePreference) => Promise<void>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<void>;
+  readonly setThreadArrangement: (arrangement: MobileThreadArrangement) => void;
+  readonly setThreadDensity: (density: ThreadDensity) => void;
+  readonly setThemeSource: (source: string | undefined) => Promise<void>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
@@ -128,6 +133,33 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setThreadArrangement = useCallback(
+    (threadArrangement: MobileThreadArrangement) => {
+      setPreferences((current) => ({ ...current, threadArrangement }));
+      void store.setThreadArrangement(threadArrangement).catch(() => {
+        // A storage failure still leaves the current session in the chosen view.
+      });
+    },
+    [store],
+  );
+
+  const setThreadDensity = useCallback(
+    (threadDensity: ThreadDensity) => {
+      setPreferences((current) => ({ ...current, threadDensity }));
+      void store.setThreadDensity(threadDensity).catch(() => {
+        // Keep this session's spacing even when the device can't save it.
+      });
+    },
+    [store],
+  );
+
+  const setThemeSource = useCallback(
+    async (source: string | undefined) => {
+      setPreferences(await store.setThemeSource(source));
+    },
+    [store],
+  );
+
   const setAccentStyle = useCallback(
     async (style: AccentStylePreference) => {
       const next = await store.setAccentStyle(style);
@@ -146,6 +178,9 @@ export function AppearanceProvider(props: {
       setEffect,
       setColorSchemePreference,
       setSurfaceStyle,
+      setThreadArrangement,
+      setThreadDensity,
+      setThemeSource,
       setAccentStyle,
     }),
     [
@@ -157,6 +192,9 @@ export function AppearanceProvider(props: {
       setEffect,
       setColorSchemePreference,
       setSurfaceStyle,
+      setThreadArrangement,
+      setThreadDensity,
+      setThemeSource,
       setAccentStyle,
     ],
   );

@@ -75,8 +75,8 @@ export function androidTabBarAppearance(
   return {
     tabBarBackgroundColor: colors.surfaceElevatedSolid,
     tabBarItemLabelVisibilityMode: "unlabeled",
-    tabBarItemActiveIndicatorColor: withAlpha(colors.accent, scheme === "dark" ? 0.24 : 0.14),
-    tabBarItemRippleColor: withAlpha(colors.accent, 0.16),
+    tabBarItemActiveIndicatorColor: colors.selection,
+    tabBarItemRippleColor: withAlpha(colors.textStrong, scheme === "dark" ? 0.16 : 0.12),
     normal: {
       tabBarItemIconColor: colors.textSecondary,
       tabBarItemTitleFontColor: colors.textSecondary,

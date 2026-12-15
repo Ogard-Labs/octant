@@ -18,7 +18,12 @@ export function ComposerVoiceButton(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        state: { fontSize: typography.meta.fontSize, fontWeight: "600", marginRight: 4 },
+        state: {
+          flexShrink: 1,
+          fontSize: typography.meta.fontSize,
+          fontWeight: "600",
+          marginRight: 4,
+        },
       }),
     [],
   );
@@ -27,6 +32,7 @@ export function ComposerVoiceButton(props: {
     <>
       {state === "idle" ? null : (
         <Text
+          maxFontSizeMultiplier={1.3}
           style={[styles.state, { color: state === "recording" ? colors.danger : colors.accent }]}
           testID="mobile-composer-voice-state"
         >

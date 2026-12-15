@@ -55,6 +55,9 @@ function lasting(row: MobileInboxRow): MobileInboxRow {
   const {
     unread: _unread,
     live: _live,
+    turnStartedAt: _turnStartedAt,
+    turnProgress: _turnProgress,
+    awaitingKind: _awaitingKind,
     waitingAsk: _waitingAsk,
     limited: _limited,
     waitingSince: _waitingSince,

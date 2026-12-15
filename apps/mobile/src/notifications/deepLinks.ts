@@ -11,7 +11,7 @@ export interface MobileDeepLinkTarget {
   readonly hostId: string;
   readonly threadId: string;
   readonly mode?: "chat" | "work" | "code";
-  readonly focus?: MobileThreadFocus;
+  readonly focus?: MobileThreadFocus | "snooze";
 }
 
 /**
@@ -38,11 +38,11 @@ export interface MobileComputersDeepLinkTarget {
 }
 
 /**
- * App-icon Quick Actions (iOS UIApplicationShortcutItems and Android
- * shortcuts.xml). Strictly navigation — never auto-sends or mutates — and
+ * App-icon Quick Actions, widget destinations and the grouped alert.
+ * Strictly navigation — never auto-sends or mutates — and
  * always lands behind the normal vault and session gate.
  */
-export type MobileQuickActionTarget = "new-chat" | "inbox" | "usage";
+export type MobileQuickActionTarget = "new-chat" | "inbox" | "usage" | "activity";
 
 function octantLinkSegments(
   url: string,
@@ -75,8 +75,10 @@ export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | u
   const pathSegments = link?.segments;
   if (link === undefined || pathSegments === undefined) return undefined;
   const requested = link.parsed.searchParams.get("focus");
-  const focus: { readonly focus?: MobileThreadFocus } =
-    requested === "card" || requested === "composer" ? { focus: requested } : {};
+  const focus: Pick<MobileDeepLinkTarget, "focus"> =
+    requested === "card" || requested === "composer" || requested === "snooze"
+      ? { focus: requested }
+      : {};
   // hosts/<hostId>/threads/<threadId>
   // hosts/<hostId>/threads/<mode>/<threadId>
   if (pathSegments[0] !== "hosts" || pathSegments[2] !== "threads") return undefined;
@@ -245,11 +247,11 @@ export function buildMobilePromptDeepLink(input: {
 }
 
 /**
- * Parse `octant://new-chat`, `octant://inbox`, or `octant://usage`, the Home
- * Screen quick-action and widget links. Rejects any extra path segments or query params
+ * Parse bare app destinations. Rejects extra path segments or query params
  * so a quick action can never carry prompt text or trigger a mutation.
  */
 export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTarget | undefined {
+  if (url === "octant://activity") return "activity";
   let parsed: URL;
   try {
     parsed = new URL(url);
