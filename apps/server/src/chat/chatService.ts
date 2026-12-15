@@ -878,6 +878,7 @@ export interface ChatServiceOptions {
   readonly spendCeiling?: {
     readonly admit: import("../spendCeilingService").SpendCeilingService["admit"];
     readonly settle: import("../spendCeilingService").SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: import("../context/backgroundSummarySpend").RecordBackgroundSummaryUsage;
   };
   /** The notes connector apps left for the model, sent with each turn. */
   readonly connectorAppNotes?: ChatTurnRunnerOptions["connectorAppNotes"];
@@ -6586,6 +6587,18 @@ export class ChatService {
             "The saved session has different tools. Choose Continue with updated tools to start a fresh session with the conversation handed over as text. Your draft and saved conversation are preserved.",
         });
       }
+      // A summary a rule prepared in the background after an earlier turn is
+      // committed now, before the session decision reads it, when the part it
+      // summarized is unchanged; otherwise it is discarded. One still being
+      // written is left alone: this message never waits for it.
+      this.#contextHarness.usePreparedCompaction(
+        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: String(thread.id) }),
+        {
+          conversation: () => this.sessionCompactionConversation(thread.id),
+          providerInstanceId: thread.providerInstanceId,
+          modelId: thread.modelId,
+        },
+      );
       const sessionDecision = decideConversationSession({
         recipient: {
           providerInstanceId: String(thread.providerInstanceId),

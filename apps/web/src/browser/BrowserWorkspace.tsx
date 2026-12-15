@@ -3345,6 +3345,8 @@ function recordingEndedWords(reason: BrowserRecordingEnding): string {
       return "the agent's turn ended";
     case "encoder-failed":
       return "the video encoder failed";
+    case "unapproved-page":
+      return "the page went to a site this thread hasn't approved";
     case "browser-exited":
       return "the Browser stopped, and nothing of it was kept";
   }

@@ -41,7 +41,8 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerCompactionSend } from "../context/composerContextMeterScope";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { ProviderModelOptionValues, ThreadDocumentDelivery } from "@octant/contracts";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import {
@@ -725,7 +726,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       .then(() => codeClient.noteComposerActivity?.(threadId))
       .catch(() => undefined);
   }, [codeClient, draft, props.threadId]);
-  const compacting = useComposerCompacting();
+  // A compaction a person asked for holds Send; one a rule started takes the
+  // message into the queue, which sends it when the compaction ends.
+  const compactionSend = useComposerCompactionSend();
+  const returnCompaction = useComposerReturnCompaction();
   // A Code turn keeps the operation id its sender chose, which is how a turn
   // an outside agent sent is named for that agent. A fork's inherited turns,
   // however many forks back, are named under the thread that ran them.
@@ -1435,6 +1439,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     (props.controller.turnStatus === "waiting" && !parkedTurn && !releasedStop);
   const queueFollowUp =
     busy ||
+    compactionSend === "queues" ||
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||
     messageQueue.snapshot?.paused === true ||
     messageQueue.snapshot?.holdReason !== undefined;
@@ -1532,7 +1537,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const canSend =
     worktreeCleanup === undefined &&
     trimmed.length > 0 &&
-    !compacting &&
+    compactionSend !== "holds" &&
     !attachments.busy &&
     !atMenu.resolving &&
     !queuePreparing &&
@@ -1889,7 +1894,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     setSendNotice(undefined);
     setImageSaveMessage(undefined);
     const originThreadKey = String(props.threadId);
-    if (queueFollowUp) {
+    // "Compact first" on a thread whose cache has expired: the message waits
+    // in the queue, which the host holds until the compaction ends.
+    const compactFirst =
+      !queueFollowUp &&
+      (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
+    if (queueFollowUp || compactFirst) {
       let accepted = false;
       queuePreparingRef.current = true;
       setQueuePreparing(true);

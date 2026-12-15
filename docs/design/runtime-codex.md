@@ -421,6 +421,21 @@ about 780 KB. Every `thread/resume` asks for `excludeTurns` from `0.143.0`
 turns and a thread whose history held such an image could not be resumed
 again. An older release is not asked, and resumes as before.
 
+**Codex background compaction** (built). With the person's Background
+compaction switch on, a thread on codex-cli 0.177.4 or later carries
+`features.async_compaction = true` and `suppress_unstable_features_warning =
+true` in its config on `thread/start` and every `thread/resume`, beside
+`model_auto_compact_token_limit`; off, or on an older release, neither is sent
+and Codex compacts as before (`backgroundCompaction` reads `unavailable`
+there). Both keys were read from the 0.177.4 binary and its `features list`.
+Its source (`core/src/session/async_compaction.rs`, rust-v0.177.4) prepares a
+summary only where the backend offers remote compaction v2, so on any other
+backend the flag changes nothing. A thread Codex still holds idle, with no
+other client subscribed, is shut down and loaded again with the config a
+resume restates (`thread_processor.rs`); one still subscribed keeps the flag
+it was loaded with until it is next loaded. The same Codex thread carries on
+either way.
+
 **Codex skills and plugins in `@`** (maintainer requests, 2026-11-18 and 2026-11-19; built).
 The composer's `@` menu lists Codex's own skills and plugins after Octant's,
 labelled as Codex's. The probe reads the account's skills with `skills/list`

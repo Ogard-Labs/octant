@@ -259,11 +259,18 @@ const fs=require('node:fs');process.on('SIGTERM',()=>{});fs.writeFileSync(${JSON
           signal: abort.signal,
         },
       );
+      // The fixture creates the file before it writes the pid. Read while still
+      // empty, the pid was 0, and `process.kill(0, 0)` signals this test's own
+      // process group and never throws: the test failed that way in a loaded
+      // full server run on 2026-12-15.
+      const readPid = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0);
       const deadline = Date.now() + 2_000;
-      while (!existsSync(pidFile) && Date.now() < deadline)
+      let pid = readPid();
+      while (!(pid > 0) && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(existsSync(pidFile)).toBe(true);
-      const pid = Number(readFileSync(pidFile, "utf8"));
+        pid = readPid();
+      }
+      expect(pid).toBeGreaterThan(0);
       abort.abort();
       expect(await pending).toMatchObject({ status: "cancelled" });
       expect(() => process.kill(pid, 0)).toThrow();

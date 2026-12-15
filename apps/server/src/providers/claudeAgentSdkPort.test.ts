@@ -1415,6 +1415,9 @@ describe("Claude Agent SDK port", () => {
 
   test("looks up an isolated account's sessions under that account directory", async () => {
     const harness = makeHarness();
+    // A developer's shell may export its own account folder; the lookup has to
+    // put back whatever was there.
+    const { CLAUDE_CONFIG_DIR, CLAUDE_SECURESTORAGE_CONFIG_DIR } = process.env;
     harness.listSessions.mockImplementation(async () => {
       expect(process.env.CLAUDE_CONFIG_DIR).toBe("/Users/example/.claude-accounts/work");
       expect(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(
@@ -1444,8 +1447,8 @@ describe("Claude Agent SDK port", () => {
       lastModified: 123,
       createdAt: 100,
     });
-    expect(process.env.CLAUDE_CONFIG_DIR).toBeUndefined();
-    expect(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR).toBeUndefined();
+    expect(process.env.CLAUDE_CONFIG_DIR).toBe(CLAUDE_CONFIG_DIR);
+    expect(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(CLAUDE_SECURESTORAGE_CONFIG_DIR);
   });
 
   test("rejects a resumed runtime whose initialized session identity does not match", async () => {

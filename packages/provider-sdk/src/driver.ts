@@ -294,6 +294,21 @@ export interface ProviderSessionStart {
   readonly nativeSetup?: ProviderNativeSetup;
   /** The person's compaction point for this session; absent leaves the runtime its own. */
   readonly compactionPoint?: ProviderCompactionPoint;
+  /**
+   * The person's Background compaction switch, read as the session starts. A
+   * driver that reports the `backgroundCompaction` capability lets its runtime
+   * prepare a compaction's summary ahead of time when this is true, and keeps
+   * that preparation off when it is false or absent, for this session or
+   * launch only (never in the person's own configuration files).
+   */
+  readonly backgroundCompaction?: boolean;
+  /**
+   * The host's spend ceiling for a summary a driver prepares ahead of time
+   * itself (a second request on the same account, outside any turn); see
+   * {@link ProviderBackgroundSummarySpend}. Absent, such a driver prepares
+   * nothing.
+   */
+  readonly backgroundSummarySpend?: ProviderBackgroundSummarySpend;
   /** The host's schedule for this session's thread; see {@link ProviderWakeupSchedule}. */
   readonly wakeups?: ProviderWakeupSchedule;
   /**
@@ -388,6 +403,38 @@ export type ProviderWakeupRequest =
     };
 
 /**
+ * The host's spend ceiling for one session's thread, for a compaction summary
+ * a driver prepares before its runtime compacts. The driver reserves an upper
+ * bound before it spends anything, exactly as a compaction a rule starts
+ * does; a refusal means nothing is prepared and the runtime compacts as it
+ * would have. A reservation is settled once, with what the summary spent: the
+ * host records reported usage on the thread's usage ledger, where its spend
+ * ceilings and the usage page count it. Releasing the reservation alone
+ * would leave a summary that is never used counted nowhere.
+ */
+export interface ProviderBackgroundSummarySpend {
+  readonly reserve: (upperBoundTokens: number) =>
+    | {
+        readonly status: "reserved";
+        readonly settle: (spent: ProviderBackgroundSummarySpent) => void;
+      }
+    | { readonly status: "refused" };
+}
+
+/**
+ * What a summary prepared ahead of time spent. `unreported` is a request that
+ * never reached the provider, or a failed reply that reported no usage; as
+ * for a requested compaction that fails, nothing is recorded for it.
+ */
+export type ProviderBackgroundSummarySpent =
+  | { readonly status: "unreported" }
+  | {
+      readonly status: "reported";
+      readonly modelId: ProviderModelId;
+      readonly usage: TurnUsage;
+    };
+
+/**
  * The host's schedule for one session's thread. A runtime that can wake its
  * model later keeps no schedule of its own: its driver hands each wake-up
  * here, and the host journals it, shows it in the thread, lets the person
@@ -467,6 +514,10 @@ export interface ProviderSessionResume {
   readonly nativeSetup?: ProviderNativeSetup;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly compactionPoint?: ProviderCompactionPoint;
+  /** As on {@link ProviderSessionStart}; restated on every resume. */
+  readonly backgroundCompaction?: boolean;
+  /** As on {@link ProviderSessionStart}; restated on every resume. */
+  readonly backgroundSummarySpend?: ProviderBackgroundSummarySpend;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly wakeups?: ProviderWakeupSchedule;
   /** As on {@link ProviderSessionStart}; restated on every resume. */

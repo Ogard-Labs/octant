@@ -289,6 +289,38 @@ describe("context RPC contracts", () => {
     rejects({ subject: { ...subject, aggregateId: "10000000-0000-4000-8000-000000000099" } });
   });
 
+  it("carries the person's choice to compact on return, and the offer only while compaction is available", () => {
+    const compactionId = "60000000-0000-4000-8000-000000000001";
+    expect(
+      decodeContextCommand({
+        kind: "compact-session",
+        subject,
+        compactionId,
+        occasion: "returned",
+      }),
+    ).toEqual({ kind: "compact-session", subject, compactionId, occasion: "returned" });
+    expect(() =>
+      decodeContextCommand({ kind: "compact-session", subject, compactionId, occasion: "idle" }),
+    ).toThrow();
+    const executor = { kind: "runtime", driverKind: "claude", providerInstanceId };
+    const returnOffer = { cacheExpiresAt: timestamp };
+    expect(
+      decodeContextCompactionState({
+        subject,
+        compaction: { status: "available" },
+        executor,
+        returnOffer,
+      }).returnOffer,
+    ).toEqual(returnOffer);
+    expect(() =>
+      decodeContextCompactionState({
+        subject,
+        compaction: { status: "refused", reason: "turn-running" },
+        returnOffer,
+      }),
+    ).toThrow();
+  });
+
   it("names who would compact only while the server offers it", () => {
     const executor = { kind: "runtime", driverKind: "codex", providerInstanceId };
     expect(

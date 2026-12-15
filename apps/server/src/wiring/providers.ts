@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
+import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
 import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { openAdmittedSqlite, openSqlite } from "../persistence/sqlitePort";
@@ -206,7 +207,11 @@ import { HeldTurnContextFile, heldTurnContext } from "../providers/heldTurnConte
 import { ProviderAvailabilityMarks } from "../providers/providerAvailabilityMarks";
 import { ProviderRuntimeUsageLimitsStore } from "../providers/providerRuntimeUsageLimitsStore";
 import { attachProviderRuntimeUsageLimits } from "../providers/providerRuntimeUsageLimitsDriver";
-import { compactionPointFor, withCompactionPoint } from "../providers/compactionPointDriver";
+import {
+  compactionPointFor,
+  withBackgroundCompaction,
+  withCompactionPoint,
+} from "../providers/compactionPointDriver";
 import { withBlockedTools } from "../providers/blockedToolsDriver";
 import { BlockedToolsService } from "../providers/blockedToolsService";
 import { createBlockedToolsRouteHandler } from "../blockedToolsRoutes";
@@ -229,6 +234,7 @@ import {
 } from "../extensions/connectorAppToolCalls";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { NativeHarnessLeadFallbackService } from "../harness/nativeHarnessLeadFallback";
+import { UnusedBackgroundSummaries } from "../harness/nativeHarnessLoop";
 import { GeneratedImageStore } from "../image/generatedImageStore";
 import { ImageJobService } from "../image/imageJobService";
 import { VideoClipStore } from "../video/videoClipStore";
@@ -286,6 +292,8 @@ import { LocalPluginFolderRegistry } from "../extensions/localPluginFolderRegist
 import { createConnectorPackageInstaller } from "../extensions/connectorPackageInstall";
 import { UserAddedMcpServerStore } from "../extensions/userAddedMcpServers";
 import { AgentToolingDiscovery } from "../extensions/agentToolingDiscovery";
+import { snapshotClaudeHostEnvironment } from "../providers/claudeAccountDirectory";
+import { claudeSettingsFolders } from "../providers/providerToolingAccount";
 import { McpServerSignIn } from "../extensions/mcpServerSignIn";
 import { listMcpServerConnections, transportOf } from "../extensions/mcpServerConnections";
 import {
@@ -409,7 +417,15 @@ export interface ConfiguredProviderDriverOptions {
    * session compacted: for threads Octant keeps, or for runtimes; `null` for
    * none. Read at every session start and resume.
    */
-  readonly compactionShare?: (keeper: "octant" | "runtime") => number | null;
+  readonly compactionShare?: (
+    keeper: "octant" | "runtime",
+    providerInstanceId: ProviderInstanceId,
+  ) => number | null;
+  /**
+   * The person's Background compaction switch from Settings for this account,
+   * read at every session start and resume.
+   */
+  readonly backgroundCompaction?: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly permissionPersistence: () => PermissionPersistence;
   /** The person's runtime-turn count from Settings, read when a runtime starts a turn itself. */
   readonly runtimeTurnsPerTurn?: () => number;
@@ -678,12 +694,16 @@ export function makeConfiguredProviderDriver(
         const window =
           (model === undefined ? undefined : resolveModelContextWindow(model)?.contextWindow) ??
           REPORTED_MODEL_WINDOWS.get(windowKey(modelId));
-        return compactionPointFor(share(keeper), window);
+        return compactionPointFor(share(keeper, instance.id), window);
       },
       (modelId, contextWindow) => {
         REPORTED_MODEL_WINDOWS.set(windowKey(modelId), contextWindow);
       },
     );
+  }
+  if (options.backgroundCompaction !== undefined) {
+    const switchedOn = options.backgroundCompaction;
+    driver = withBackgroundCompaction(driver, () => switchedOn(instance.id));
   }
   // The person's blocked tools ride on every launch of a provider that can
   // keep them out; a provider not offered in Settings never gets a list.
@@ -1360,6 +1380,12 @@ export function wireProviders(deps: ProvidersDependencies) {
           ),
       env: process.env,
       parseToml: (text) => Bun.TOML.parse(text),
+      claudeFolders: async () =>
+        claudeSettingsFolders(
+          persistence.readProviderInstances(),
+          await snapshotClaudeHostEnvironment(),
+          homedir(),
+        ),
     });
     const extensionPackageResolver =
       options.extensionPackageResolver ??
@@ -2286,6 +2312,12 @@ export function wireProviders(deps: ProvidersDependencies) {
         return instance !== undefined && providerOwnSearchOrigin(instance) !== undefined;
       },
       providerSearch: nativeHarnessProviderSearchGrants,
+      backgroundCompaction: (providerInstanceId) =>
+        resolveAccountCompactionRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          providerInstanceId,
+        ).backgroundCompaction === true,
+      unusedBackgroundSummaries: new UnusedBackgroundSummaries(),
     };
     const isProjectConfinedPath = options.isProjectConfinedPath ?? pathIsProjectConfined;
     const credentialBroker =
@@ -2806,12 +2838,21 @@ export function wireProviders(deps: ProvidersDependencies) {
       claudeChromeAvailable: async () =>
         persistence.readShellSettings()?.settings.claudeChrome === true &&
         claudeChromeInstalled(homedir(), process.platform),
-      compactionShare: (keeper) => {
-        const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
+      // The rules of the account the session runs on: its own choice, else the default.
+      compactionShare: (keeper, providerInstanceId) => {
+        const rules = resolveAccountCompactionRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          providerInstanceId,
+        );
         return keeper === "octant"
-          ? settings.autoCompactOctantWindowPercent
-          : settings.autoCompactRuntimeWindowPercent;
+          ? rules.autoCompactOctantWindowPercent
+          : rules.autoCompactRuntimeWindowPercent;
       },
+      backgroundCompaction: (providerInstanceId) =>
+        resolveAccountCompactionRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          providerInstanceId,
+        ).backgroundCompaction,
       openCodeProcess,
       codexProcess,
       acpProcess,

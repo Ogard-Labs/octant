@@ -55,18 +55,18 @@ rather than as the last page (maintainer request, 2026-11-29); a list that fits
 draws no fade. There are six groups, each one question a
 person brings to Settings, and a group lists its pages in this order:
 
-| Group          | Pages, in order                                                                  | The question it answers                                                                               |
-| -------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| General        | General                                                                          | Who you are, app-wide defaults, and what Octant tells you                                             |
-| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                               | How it looks and is driven                                                                            |
-| AI             | Providers & Models, Octant Harness, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, how each mode starts, and where worktrees live and clean up |
-| Tools          | Skills & Extensions, Computer use, Integrations                                  | What a running agent may reach                                                                        |
-| Safety         | Permissions, Limits, Secret stores, Memory                                       | What an agent may touch, reach and remember, and how far it runs unattended                           |
-| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage       | What this computer stores and the other computers it talks to                                         |
+| Group          | Pages, in order                                                                              | The question it answers                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| General        | General                                                                                      | Who you are, app-wide defaults, and what Octant tells you                                                                       |
+| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                           | How it looks and is driven                                                                                                      |
+| AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, when its threads compact, how each mode starts, and where worktrees live and clean up |
+| Tools          | Skills & Extensions, Computer use, Integrations                                              | What a running agent may reach                                                                                                  |
+| Safety         | Permissions, Limits, Secret stores, Memory                                                   | What an agent may touch, reach and remember, and how far it runs unattended                                                     |
+| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage                   | What this computer stores and the other computers it talks to                                                                   |
 
 A page holds the settings of one question. No page holds more than thirty
-settings, and a page of one to three is folded into the page that asks the
-same question (maintainer decisions, 2026-11-25 and 2026-11-26: Permissions
+settings, and a page of one to three is
+folded into the page that asks the same question (maintainer decisions, 2026-11-25 and 2026-11-26: Permissions
 had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
@@ -86,6 +86,26 @@ before stopping a busy terminal**, on by default, asks before Stop terminal,
 Close or Restart ends a terminal while a program runs in it, naming the
 program; a terminal at its prompt never asks. **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
 replies, which covers every mode's transcript).
+**Compaction** holds every rule for compacting a thread on its own, and sits
+in AI after Octant Harness because each rule can differ per provider account,
+the accounts Providers & Models and Octant Harness set up (maintainer
+decision, 2026-12-14; the rows had filled General past thirty, and **Compact
+Claude threads** sat apart under Providers & Models). It opens on **When the
+window fills** (Compact Octant threads, Compact runtime threads), then **When
+a thread goes quiet** (Compact quiet threads, Claude threads after the cache
+expires, Claude threads between scheduled runs), **Near a usage limit** and
+**Background compaction**, and ends on **Each account**: one compact row per
+enabled account that can compact (an image or video profile cannot), saying
+"Uses the defaults" or how many own choices it keeps. Its name opens the rules
+that apply to its runtime, each a select led by "Use default", which names
+the default it follows: the share for threads Octant keeps on an Octant Harness or
+model endpoint account and the runtime share on a runtime's, the quiet minutes
+and the usage-limit share on every account, the two Claude cache rules on a
+Claude Code account, and Background compaction on an Octant Harness or model
+endpoint account (Octant prepares those summaries) and where the runtime takes
+it. The rules are in
+[Automatic compaction](automatic-compaction.md#settings-and-provider-accounts); links to the
+rows' places on General and Providers & Models open them here.
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
 **Integrations** opens on web search (the data policy, then the backends) and
 then draws the Settings section each enabled plugin contributes, GitHub then
@@ -447,7 +467,7 @@ default, kept on this device only), which says which key sends a prompt, and
 **Markdown as you type** (on by default, kept on this device only: lists
 continue, the prompt's Markdown is drawn formatted, ⌘B, ⌘I, ⌘⇧S and ⌘E
 format the selection, and ⌘⇧C checks a task) ([Thread view](thread-view.md#composer-behavior)). They sit with the keys rather
-than in General's Composer group because General is at the thirty-setting cap. Inline profile and provider editors keep
+than in General's Composer group because General was at the thirty-setting cap. Inline profile and provider editors keep
 their aligned row edges, measured from the card's inset. Ready providers
 open onto a bounded model list with search, shown counts, and shared visibility
 switches. Routine connection diagnostics and capabilities use a separate

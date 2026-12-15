@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AgentToolingDiscovery } from "./agentToolingDiscovery";
+import { decodeProviderInstanceId } from "@octant/contracts";
+import { AgentToolingDiscovery, type ClaudeSettingsFolders } from "./agentToolingDiscovery";
 
 const HOME = "/Users/ada";
 
@@ -84,6 +85,7 @@ function discovery(
     readonly env?: Readonly<Record<string, string>>;
     readonly projectRoots?: ReadonlyArray<string>;
     readonly toml?: unknown;
+    readonly claudeFolders?: ClaudeSettingsFolders;
   } = {},
 ) {
   return new AgentToolingDiscovery({
@@ -92,6 +94,9 @@ function discovery(
     env: options.env ?? {},
     parseToml: (text) => (options.toml !== undefined ? options.toml : parseFixtureToml(text)),
     fs: fixtureFs(files, options.directories ?? []),
+    ...(options.claudeFolders === undefined
+      ? {}
+      : { claudeFolders: async () => options.claudeFolders ?? { own: undefined, accounts: [] } }),
   });
 }
 
@@ -694,6 +699,105 @@ describe("what the person's own runtime files say about compacting", () => {
     });
     expect((await off.compactionDefaults()).claude.autoCompact).toBe(false);
     expect((await env.compactionDefaults()).claude.autoCompact).toBe(false);
+  });
+
+  const WORK = "/Users/ada/.claude-accounts/work";
+  const workId = decodeProviderInstanceId("71000000-0000-4000-8000-000000000001");
+
+  it("shows an added Claude account's own compaction settings, not the person's home files", async () => {
+    const found = discovery(
+      {
+        [`${HOME}/.claude.json`]: JSON.stringify({ autoCompactEnabled: false }),
+        [`${HOME}/.claude/settings.json`]: JSON.stringify({ autoCompactWindow: 180_000 }),
+        [`${WORK}/settings.json`]: JSON.stringify({ autoCompactWindow: 400_000 }),
+      },
+      {
+        claudeFolders: {
+          own: undefined,
+          accounts: [{ providerInstanceId: workId, name: "Work", directory: WORK }],
+        },
+      },
+    );
+
+    const defaults = await found.compactionDefaults();
+
+    expect(defaults.claude).toEqual({ autoCompact: false, autoCompactWindow: 180_000 });
+    expect(defaults.claudeAccounts).toEqual([
+      { providerInstanceId: workId, name: "Work", autoCompact: true, autoCompactWindow: 400_000 },
+    ]);
+  });
+
+  it("reads the person's own sign-in from the folder their environment names", async () => {
+    const found = discovery(
+      {
+        [`${HOME}/.claude.json`]: JSON.stringify({ autoCompactEnabled: false }),
+        [`${WORK}/.claude.json`]: JSON.stringify({ precomputeCompactionEnabled: true }),
+      },
+      { claudeFolders: { own: WORK, accounts: [] } },
+    );
+
+    expect((await found.compactionDefaults()).claude).toEqual({
+      autoCompact: true,
+      backgroundSummary: true,
+    });
+  });
+
+  it("reads Claude's background-summary and idle-compaction switches", async () => {
+    const found = discovery({
+      [`${HOME}/.claude.json`]: JSON.stringify({ precomputeCompactionEnabled: false }),
+      [`${HOME}/.claude/settings.json`]: JSON.stringify({ idleCompaction: false }),
+    });
+
+    expect((await found.compactionDefaults()).claude).toEqual({
+      autoCompact: true,
+      backgroundSummary: false,
+      idleCompaction: false,
+    });
+  });
+
+  it("reads the window Claude saved for a model, and lets the environment's window replace them all", async () => {
+    const modelSettings = {
+      "claude-opus-4-6": { autoCompactWindow: 200_000 },
+      "claude-sonnet-4-6": { autoCompactWindow: "auto" },
+      "claude-haiku-4-5": { effortLevel: "low" },
+    };
+    const perModel = discovery({
+      [`${HOME}/.claude/settings.json`]: JSON.stringify({
+        autoCompactWindow: 180_000,
+        modelSettings,
+      }),
+    });
+    const environment = discovery({
+      [`${HOME}/.claude/settings.json`]: JSON.stringify({
+        autoCompactWindow: 180_000,
+        modelSettings,
+        env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300k" },
+      }),
+    });
+
+    expect((await perModel.compactionDefaults()).claude).toEqual({
+      autoCompact: true,
+      autoCompactWindow: 180_000,
+      modelWindows: [
+        { model: "claude-opus-4-6", window: 200_000 },
+        { model: "claude-sonnet-4-6", window: "auto" },
+      ],
+    });
+    expect((await environment.compactionDefaults()).claude).toEqual({
+      autoCompact: true,
+      autoCompactWindow: 300_000,
+    });
+  });
+
+  it("still reads the switches from a global file grown past the usual size limit", async () => {
+    const found = discovery({
+      [`${HOME}/.claude.json`]: JSON.stringify({
+        history: "x".repeat(400 * 1024),
+        autoCompactEnabled: false,
+      }),
+    });
+
+    expect((await found.compactionDefaults()).claude.autoCompact).toBe(false);
   });
 
   it("reads the runtimes' own defaults where no file says anything", async () => {

@@ -1182,7 +1182,7 @@ describe("CodeThreadWorkspace", () => {
     });
   });
 
-  it("holds a follow-up while the host compacts the session, from Enter and from the button", async () => {
+  it("holds a follow-up while a compaction the person asked for runs, from Enter and from the button", async () => {
     const user = userEvent.setup();
     const sendFollowUp = vi.fn(async () => true);
     render(
@@ -1201,6 +1201,33 @@ describe("CodeThreadWorkspace", () => {
     await user.keyboard("{Enter}");
     expect(sendFollowUp).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Follow-up message")).toHaveValue("check tests too");
+  });
+
+  it("queues a follow-up sent while a rule compacts the session, for the host to send when it ends", async () => {
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    const sendFollowUp = vi.fn(async () => true);
+    render(
+      <CodeThreadWorkspace
+        messageQueueClient={host}
+        controller={controller({ sendFollowUp })}
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <CompactingThread cause={{ kind: "idle", idleMinutes: 45, thresholdMinutes: 30 }}>
+            {children}
+          </CompactingThread>
+        ),
+      },
+    );
+
+    await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ kind: "enqueue" });
+    expect(sendFollowUp).not.toHaveBeenCalled();
   });
 
   it("does not offer a Browser chip even when the provider can carry the tool", async () => {

@@ -23,7 +23,12 @@ import {
   Suspense,
 } from "react";
 import { ArrowUp, Stop } from "../ui/icons";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import {
+  useComposerCompacting,
+  useComposerCompactionSend,
+} from "../context/composerContextMeterScope";
+import { returnCompactionNotice } from "../context/ReturnCompactionNotice";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { PickerGroup } from "@octant/domain";
 import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
 import {
@@ -276,9 +281,12 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       return next;
     });
   }, []);
-  // The host refuses a turn while the session compacts, so send waits too, and
-  // says why under the row.
+  // The host refuses a turn while the session compacts. A compaction the
+  // person asked for holds Send and says why under the row; one a rule
+  // started lets the message go to the queue.
   const compacting = useComposerCompacting();
+  const sendHeld = useComposerCompactionSend() === "holds";
+  const returnCompaction = useComposerReturnCompaction();
   const compactingNoteId = useId();
   const regionFallbackId = useId();
   const regionId = props.statusId ?? regionFallbackId;
@@ -308,7 +316,14 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // One group of cards directly above the box, under the start row: what the
   // thread did or what sending refused, then the Project offer and the
   // outside-content mark.
-  const all = [...(props.notices ?? []), ...published.values()];
+  // The offer to compact before the next message, once the thread's prompt
+  // cache has probably expired. Only a thread's own composer makes it.
+  const returnNotice = followUp ? returnCompactionNotice(returnCompaction) : undefined;
+  const all = [
+    ...(props.notices ?? []),
+    ...(returnNotice === undefined ? [] : [returnNotice]),
+    ...published.values(),
+  ];
   // A card is for something the person must read or act on, or a fact that
   // stays until they do. Only a state a surface marks as passing by itself
   // (and with text it can draw on one line) is the quiet line.
@@ -394,7 +409,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const sendCell = (
     <ComposerSendCell
       actions={props.row.actions}
-      compactingNoteId={compacting ? compactingNoteId : undefined}
+      compactingNoteId={sendHeld ? compactingNoteId : undefined}
       dictate={props.row.dictate}
       saveDraft={
         props.stash?.newThreadDraft === undefined ? undefined : (

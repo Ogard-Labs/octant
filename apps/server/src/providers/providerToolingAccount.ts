@@ -2,10 +2,12 @@ import { isAbsolute } from "node:path";
 import type { ProviderInstance, ProviderToolingProvider } from "@octant/contracts";
 import type { ProviderOwnChannels } from "@octant/provider-sdk";
 import { accountRunsAsItself, effectiveClaudeAccountConfigDirectory } from "@octant/domain";
+import type { ClaudeSettingsFolders } from "../extensions/agentToolingDiscovery";
 import { isolatedClaudeAccountEnvironment } from "./claudeAccountIsolation";
 import { codexAccountProcessEnvironment } from "./codexProcess";
 import { effectiveCodexAccountHome, openCodexAccountEnvironment } from "./providerDriverFactory";
 import { DEFAULT_PROVIDER_OWN_CHANNELS } from "./providerOwnChannels";
+import { claudeAccountNeedsOwnConfigDirectory } from "./providerService";
 
 export interface ProviderToolingAccount {
   readonly provider: ProviderToolingProvider;
@@ -90,6 +92,34 @@ export function resolveProviderToolingAccount(
     };
   }
   return undefined;
+}
+
+/**
+ * The settings folder of the person's own sign-in and of each enabled Claude
+ * account, so what Settings reads is what that account's launch reads. An
+ * account the launch would refuse for lack of its own folder is left out.
+ */
+export function claudeSettingsFolders(
+  instances: ReadonlyArray<ProviderInstance>,
+  hostEnvironment: NodeJS.ProcessEnv,
+  homeDirectory: string,
+): ClaudeSettingsFolders {
+  return {
+    own: absoluteOrUndefined(hostEnvironment.CLAUDE_CONFIG_DIR),
+    accounts: instances.flatMap((instance) => {
+      if (instance.driverKind !== "claude" || !instance.enabled) return [];
+      if (claudeAccountNeedsOwnConfigDirectory(instances, instance)) return [];
+      const account = resolveProviderToolingAccount(instance, hostEnvironment, homeDirectory);
+      if (account === undefined) return [];
+      return [
+        {
+          providerInstanceId: instance.id,
+          name: instance.displayName,
+          directory: account.directory,
+        },
+      ];
+    }),
+  };
 }
 
 function absoluteOrUndefined(directory: string | undefined): string | undefined {

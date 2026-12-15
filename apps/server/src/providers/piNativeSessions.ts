@@ -640,6 +640,59 @@ function entryId(line: string): string | undefined {
   }
 }
 
+/** How much of a session's tail is read for the compaction Pi wrote last. */
+const COMPACTION_TAIL_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The first entry kept by the compaction Pi wrote last to an Octant session.
+ * Undefined unless the session's last entry is a compaction.
+ */
+export function piSessionLastCompaction(
+  octantSessionDirectory: string,
+  sessionId: string,
+): { readonly firstKeptEntryId: string } | undefined {
+  try {
+    const file = octantSessionFile(octantSessionDirectory, sessionId);
+    if (file === undefined) return undefined;
+    const descriptor = openSync(file.path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      const size = fstatSync(descriptor).size;
+      const length = Math.min(COMPACTION_TAIL_BYTES, size);
+      const buffer = Buffer.alloc(length);
+      readSync(descriptor, buffer, 0, length, size - length);
+      const last = buffer
+        .toString("utf8")
+        .split("\n")
+        .filter((line) => line.trim().length > 0)
+        .at(-1);
+      if (last === undefined) return undefined;
+      const entry: unknown = JSON.parse(last);
+      if (typeof entry !== "object" || entry === null) return undefined;
+      if (!("type" in entry) || entry.type !== "compaction") return undefined;
+      const firstKeptEntryId = "firstKeptEntryId" in entry ? entry.firstKeptEntryId : undefined;
+      if (typeof firstKeptEntryId !== "string" || !SESSION_ID.test(firstKeptEntryId))
+        return undefined;
+      return { firstKeptEntryId };
+    } finally {
+      closeSync(descriptor);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/** Removes the file of an Octant session only the host used, such as a fork it summarized. */
+export function removePiSessionFile(octantSessionDirectory: string, sessionId: string): void {
+  if (!SESSION_ID.test(sessionId)) return;
+  try {
+    for (const path of sessionFiles(octantSessionDirectory)) {
+      if (path.endsWith(`_${sessionId}.jsonl`)) rmSync(path, { force: true });
+    }
+  } catch {
+    // A file left behind is a stray copy in Octant's own folder, never the thread's session.
+  }
+}
+
 /**
  * The id of the last entry Pi wrote to an Octant session: where its newest
  * turn ends, the anchor a later fork or rewind cuts at. Pi appends each entry

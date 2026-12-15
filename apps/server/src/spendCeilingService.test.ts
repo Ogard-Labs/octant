@@ -12,6 +12,10 @@ import {
 } from "@octant/contracts";
 import { recordAgentRunTurnUsage } from "./agentRun/agentRunUsageLedger";
 import {
+  backgroundSummarySpend,
+  backgroundSummaryUsageRecorder,
+} from "./context/backgroundSummarySpend";
+import {
   recordOneShotUsage,
   recordShieldReviewUsage,
   recordUnplannedUsage,
@@ -547,6 +551,77 @@ describe("SpendCeilingService", () => {
         countsAsTurn: false,
       }).status,
     ).toBe("refused");
+  });
+
+  it("counts a summary a driver prepared ahead of time against the thread's ceiling once it settles", () => {
+    const { connection, journal, service } = openService();
+    const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
+    service.execute("local-window", {
+      kind: "set-spend-ceiling",
+      scope: { kind: "thread", threadType: "code-thread", threadId: ids.thread },
+      expectedVersion: decodeAggregateVersion(0),
+      policy: { tokenBudget: 1_000 },
+      window: { kind: "lifetime" },
+    });
+    const port = backgroundSummarySpend(
+      {
+        admit: (request) => service.admit(request),
+        settle: (input) => service.settle(input),
+        recordBackgroundSummaryUsage: backgroundSummaryUsageRecorder(ledger),
+      },
+      {
+        threadId: ids.thread,
+        threadType: "code-thread",
+        providerInstanceId: ids.provider as never,
+      },
+      () => crypto.randomUUID(),
+    );
+    const reservation = port?.reserve(700);
+    if (reservation?.status !== "reserved") throw new Error("The preparation was reserved");
+    reservation.settle({
+      status: "reported",
+      modelId: "model-a" as never,
+      usage: { inputTokens: 600, outputTokens: 40, cacheReadInputTokens: 500 },
+    });
+    // The summary is never used, but what it spent stays counted.
+    expect(
+      remainingOf(
+        service.snapshot({
+          principalKind: "local-window",
+          threadId: ids.thread,
+          threadType: "code-thread",
+        }),
+        "thread",
+      ),
+    ).toMatchObject({ committedTokens: 640 });
+    expect(
+      connection
+        .prepare(
+          "SELECT subject_type, subject_id FROM usage_record_projection WHERE request_shape = ?",
+        )
+        .get("background-summary"),
+    ).toEqual({ subject_type: "code-thread", subject_id: ids.thread });
+    expect(
+      service.admit({
+        reservationId: ids.reservationA,
+        threadId: ids.thread,
+        threadType: "code-thread",
+        turnUpperBoundTokens: 400,
+        countsAsTurn: false,
+      }).status,
+    ).toBe("refused");
+    // A host with no ledger to record on offers the driver no port.
+    expect(
+      backgroundSummarySpend(
+        { admit: (request) => service.admit(request), settle: (input) => service.settle(input) },
+        {
+          threadId: ids.thread,
+          threadType: "code-thread",
+          providerInstanceId: ids.provider as never,
+        },
+        () => crypto.randomUUID(),
+      ),
+    ).toBeUndefined();
   });
 
   it("counts a suggested branch name against its own Project's ceiling and no other's", () => {

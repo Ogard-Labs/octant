@@ -236,6 +236,11 @@ import { WorkTurnLiveStore } from "./workTurnLiveStore";
 import { WorkTurnUsageStore } from "./workTurnUsageStore";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import {
+  backgroundSummarySpend,
+  backgroundSummarySpendOption,
+  type RecordBackgroundSummaryUsage,
+} from "../context/backgroundSummarySpend";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -695,6 +700,7 @@ export interface WorkTurnServiceDependencies {
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
+    readonly recordBackgroundSummaryUsage?: RecordBackgroundSummaryUsage;
   };
   /**
    * The person-memory block for this thread's turn, or undefined when the
@@ -2439,6 +2445,21 @@ export class WorkTurnService {
           "Only a person can choose to replace a native session's tools.",
         );
       }
+      // A summary a rule prepared in the background after an earlier turn is
+      // committed now, before the session decision reads it, when the part it
+      // summarized is unchanged; otherwise it is discarded. One still being
+      // written is left alone: this message never waits for it.
+      this.#contextHarness?.usePreparedCompaction(
+        decodeContextSubjectRef({
+          aggregateType: "work-thread",
+          aggregateId: String(command.threadId),
+        }),
+        {
+          conversation: () => this.sessionCompactionConversation(command.threadId),
+          providerInstanceId: command.authority.providerInstanceId,
+          modelId: command.authority.modelId,
+        },
+      );
       const sessionDecision = decideConversationSession({
         recipient: {
           providerInstanceId: String(command.authority.providerInstanceId),
@@ -3977,6 +3998,18 @@ export class WorkTurnService {
           ),
         ),
         ...wakeupsOption(this.#wakeupsForThread?.(String(input.command.threadId))),
+        ...backgroundSummarySpendOption(
+          backgroundSummarySpend(
+            this.#spendCeiling,
+            {
+              threadId: String(input.command.threadId),
+              threadType: "work-thread",
+              projectId: String(input.command.authority.projectId),
+              providerInstanceId: input.command.authority.providerInstanceId,
+            },
+            this.#uuid,
+          ),
+        ),
         ...(input.resumeCursor === undefined ? {} : { resumeCursor: input.resumeCursor }),
         ...(input.driver.conversationOwnership !== "provider" &&
         input.driver.conversationOwnership !== "host-resumable"

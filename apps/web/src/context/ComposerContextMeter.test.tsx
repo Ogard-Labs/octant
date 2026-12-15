@@ -16,6 +16,7 @@ import {
 import { compactionStateFixture, contextFixture } from "./contextFixtures";
 import type { SessionCompactionController } from "./useSessionCompaction";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { useComposerReturnCompaction } from "./returnCompaction";
 import type { ContextControllerStatus } from "./useContextController";
 import type {
   ContextCompactionState,
@@ -1090,6 +1091,7 @@ describe("Compact session", () => {
       starting: false,
       stateUnknown: false,
       compact: vi.fn(async () => undefined),
+      compactFirst: vi.fn(async () => "started" as const),
       ...overrides,
     };
   }
@@ -1380,12 +1382,146 @@ describe("Compact session", () => {
     );
   });
 
+  describe("when the person returns after the prompt cache expired", () => {
+    const claudeExecutor = {
+      kind: "runtime",
+      driverKind: "claude",
+      providerInstanceId,
+      modelId: "claude-test",
+    } as const;
+    const expired = { cacheExpiresAt: "2026-07-18T19:00:00.000Z" };
+
+    /** A thread composer whose send asks the offer first, as each workspace's does. */
+    function ReturnComposer(props: { readonly routes: Array<string> }) {
+      const offer = useComposerReturnCompaction();
+      return (
+        <ThreadComposer
+          presentation="follow-up"
+          input={<textarea aria-label="Message" className="composer-input" />}
+          row={{
+            actions: {
+              kind: "send",
+              send: {
+                ariaLabel: "Send",
+                onSend: () => {
+                  void offer.beforeSend(true).then((route) => props.routes.push(route));
+                },
+              },
+            },
+          }}
+        />
+      );
+    }
+
+    it("offers to compact first when the person returns to a large thread whose cache has expired", async () => {
+      const user = userEvent.setup();
+      const routes: Array<string> = [];
+      const controller = controllerFor({
+        compaction: { status: "available" },
+        executor: claudeExecutor,
+        returnOffer: expired,
+      });
+      render(
+        <CompactionHarness controller={controller} meter={false}>
+          <ReturnComposer routes={routes} />
+        </CompactionHarness>,
+      );
+
+      expect(
+        screen.getByText(
+          "The cache for this thread has expired. Compacting first makes this message and the ones after it cheaper.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Compact first" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await user.click(screen.getByRole("button", { name: "Send" }));
+      // The message waits in the queue behind the compaction it started.
+      await waitFor(() => expect(routes).toEqual(["compacting"]));
+      expect(controller.compactFirst).toHaveBeenCalledOnce();
+    });
+
+    it("says nothing while the cache is still warm", () => {
+      render(
+        <CompactionHarness
+          controller={controllerFor({
+            compaction: { status: "available" },
+            executor: claudeExecutor,
+            returnOffer: { cacheExpiresAt: new Date(Date.now() + 60 * 60_000).toISOString() },
+          })}
+          meter={false}
+        >
+          <ReturnComposer routes={[]} />
+        </CompactionHarness>,
+      );
+      expect(screen.queryByRole("button", { name: "Compact first" })).not.toBeInTheDocument();
+    });
+
+    it("keeps the full history for one send when the person chooses Keep, and switches back before sending", async () => {
+      const user = userEvent.setup();
+      const routes: Array<string> = [];
+      const controller = controllerFor({
+        compaction: { status: "available" },
+        executor: claudeExecutor,
+        returnOffer: expired,
+      });
+      render(
+        <CompactionHarness controller={controller} meter={false}>
+          <ReturnComposer routes={routes} />
+        </CompactionHarness>,
+      );
+      const compactFirst = screen.getByRole("button", { name: "Compact first" });
+      const keep = screen.getByRole("button", { name: "Keep full history" });
+
+      await user.click(keep);
+      expect(keep).toHaveAttribute("aria-pressed", "true");
+      await user.click(compactFirst);
+      expect(compactFirst).toHaveAttribute("aria-pressed", "true");
+      await user.click(keep);
+      await user.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => expect(routes).toEqual(["send"]));
+      expect(controller.compactFirst).not.toHaveBeenCalled();
+      // The choice was for that send; the next one starts at Compact first.
+      expect(screen.getByRole("button", { name: "Compact first" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("sends the message anyway, and says why, when the compaction it chose is refused", async () => {
+      const user = userEvent.setup();
+      const routes: Array<string> = [];
+      const controller = controllerFor(
+        { compaction: { status: "available" }, executor: claudeExecutor, returnOffer: expired },
+        {
+          compactFirst: vi.fn(async () => "spend-ceiling-reached" as const),
+        },
+      );
+      render(
+        <CompactionHarness controller={controller} meter={false}>
+          <ReturnComposer routes={routes} />
+        </CompactionHarness>,
+      );
+      await user.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => expect(routes).toEqual(["send"]));
+      expect(
+        await screen.findByText(
+          "Couldn't compact: a spend ceiling has been reached. Your message was sent with the full history.",
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("says the state is unknown once the window stops following a compaction", async () => {
     const user = userEvent.setup();
     const controller: SessionCompactionController = {
       starting: false,
       stateUnknown: true,
       compact: vi.fn(async () => undefined),
+      compactFirst: vi.fn(async () => "started" as const),
     };
     render(
       <CompactionHarness controller={controller} meter={false}>
