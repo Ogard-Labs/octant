@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { codeThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
@@ -880,6 +881,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "probeProviderForThreads"
     | "providerFolderDiscoveryPorts"
     | "refreshStandaloneSkills"
+    | "newThreadOfferIds"
   > & {
     /** The model call behind Suggest name in the Code composer. */
     readonly worktreeBranchSuggestion: CodeWorktreeBranchSuggestionPort;
@@ -1563,7 +1565,9 @@ export function wireCode(deps: CodeDependencies) {
       const codeService =
         options.codeService ??
         new CodeService({
+          moveHeld: (id) => threadMoveHeld(persistence.journal, id),
           ...projectReportsReader(persistence.connection),
+          newThreadOfferIds: deps.newThreadOfferIds,
           threadStrict: (threadId) => resolveThreadStrict(String(threadId)),
           checkWorktreeLocation: async (location) => {
             const expanded = expandWorktreeLocation(location, homedir());

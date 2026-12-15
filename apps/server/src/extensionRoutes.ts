@@ -9,6 +9,7 @@ import type { GoogleWorkspaceAccess } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
 import { CodeWorktreeLocation } from "@octant/contracts/code";
+import type { ToolExtensionId } from "@octant/contracts";
 import type {
   ExtensionCommand,
   ExtensionCommandResult,
@@ -94,6 +95,11 @@ export function createExtensionRouteHandler(options: {
     add(request: UserAddedMcpServerRequest): Promise<{ readonly source: ExtensionSource }>;
     remove(sourceRef: string): Promise<void>;
   };
+  /**
+   * The connectors marked to be offered in every new thread, shown to every
+   * device that reads the snapshot. Only `connectorAccess` changes them.
+   */
+  readonly newThreadOffers?: () => ReadonlyArray<ToolExtensionId>;
   /** Plugins pinned to Projects, and the Projects a local window may pin to. */
   readonly extensionProjectPins?: {
     list(): ExtensionProjectPinListing;
@@ -527,7 +533,11 @@ export function createExtensionRouteHandler(options: {
     }
     if (url.pathname === "/api/extensions/snapshot") {
       try {
-        const snapshot = options.service.snapshot();
+        const marked = options.newThreadOffers?.();
+        const snapshot: ExtensionSnapshot =
+          marked === undefined
+            ? options.service.snapshot()
+            : { ...options.service.snapshot(), newThreadOffers: marked };
         if (principalActsAsHostPerson(principalContext.principal))
           return response(snapshot, 200, origin);
         const { skillRoots: _localRootDiagnostics, ...remoteSnapshot } = snapshot;
@@ -649,9 +659,11 @@ export function createExtensionRouteHandler(options: {
     }
     if (url.pathname === "/api/extensions/user-servers") {
       // Adding a server names a command this host will run or an address it
-      // will send a key to, so only a local window may do it, never a paired
-      // device, and the whole add is one local act: the package is written,
-      // installed, trusted and enabled without a second prompt.
+      // will send a key to, so only this host's own person may do it: the
+      // local window, or a device that person paired at Full. A restricted,
+      // hub-introduced or agent session never does. The whole add is one act:
+      // the package is written, installed, trusted and enabled without a
+      // second prompt.
       if (!principalActsAsHostPerson(principalContext.principal)) {
         return response(
           failure("unauthorized", "Adding an MCP server requires the Octant window on this host."),

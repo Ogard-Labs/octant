@@ -452,6 +452,7 @@ export class CanvasService {
       readonly threadId: string;
     };
     readonly carriesOutsideContent: boolean;
+    readonly afterCommit?: (publish: () => void) => void;
   }): void {
     let current = this.#projection.getById(input.canvasId)?.currentVersion;
     for (const [index, carried] of input.versions.entries()) {
@@ -466,6 +467,7 @@ export class CanvasService {
           ...carried.source.definition,
           provenance: { ...carried.source.definition.provenance, ...input.provenance },
         },
+        ...(carried.source.checkpoint ? { checkpoint: carried.source.checkpoint } : {}),
         createdBy: carried.source.createdBy,
         createdAt: carried.source.createdAt,
       });
@@ -486,7 +488,8 @@ export class CanvasService {
         });
         this.#projection.applyVersionAppended({ canvasId: input.canvasId, version });
       }
-      this.#announceVersion(version);
+      if (input.afterCommit) input.afterCommit(() => this.#announceVersion(version));
+      else this.#announceVersion(version);
       current = version;
     }
   }

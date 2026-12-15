@@ -8,7 +8,10 @@ import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   buildCatalogs,
+  pinnedSelections,
+  placedMcpServers,
   type ExtensionSelectionSubject,
+  type PlacedMcpServer,
   type ExtensionMaterialLoaderPort,
   type ExtensionToolExecutionPort,
   type ExtensionToolThread,
@@ -42,8 +45,24 @@ export type CodeToolHostFactory = (input: {
   readonly current: () => boolean;
 }) => CodeToolHostPort | undefined;
 
+/**
+ * Why a thread in a Project on a server refuses a skill, a command connector,
+ * or another plugin part: each runs on this computer, and its program or files
+ * are not on the server. A connector reached over an address is offered there.
+ */
+export const SERVER_CONNECTORS_UNAVAILABLE =
+  "A thread in a Project on a server can use connectors reached over an address. Skills, plugins and connectors that run a program on this computer are not offered there. Send the message without them.";
+
+/** How an MCP server's installed entry is reached, as its `mcp.json` names it. */
+export type McpServerTransport = "stdio" | "streamable-http" | "unknown";
+
 export type SelectedExtensionResolver = (input: {
   readonly mode: "work" | "code";
+  /**
+   * The connectors in its `offeredExtensionIds`, captured when it was created
+   * because the person had marked them for every new thread, are placed the
+   * way pins are.
+   */
   readonly thread: WorkThread | CodeThread;
   readonly selections: ReadonlyArray<ExtensionSelection>;
   /**
@@ -52,6 +71,12 @@ export type SelectedExtensionResolver = (input: {
    * catalog, or not fully effective there, is skipped rather than refused.
    */
   readonly pinnedExtensionIds?: ReadonlyArray<string>;
+  /**
+   * The thread works in a Project on a server. Only MCP servers reached over
+   * an address are offered: a named selection of anything else is refused,
+   * and a pin of anything else is skipped.
+   */
+  readonly onServer?: true;
   /** The window a person answers this turn's tool approvals in. */
   readonly windowId: WindowId;
 }) => Promise<
@@ -78,9 +103,10 @@ export function createSelectedExtensionResolver(options: {
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
   readonly providerFamily: (thread: WorkThread | CodeThread) => ExtensionProviderFamily | undefined;
-  /** Connects the scope's MCP sessions and reports which stayed effective. */
+  /** Connects the MCP sessions of the servers the turn places, and reports which stayed effective. */
   readonly reconcileEffectiveState?: (
     snapshot: ExtensionEffectiveSnapshot,
+    placed: ReadonlyArray<PlacedMcpServer>,
   ) => Promise<ExtensionEffectiveSnapshot | void>;
   readonly materialLoader: ExtensionMaterialLoaderPort;
   /** Absent on a host that runs no MCP sessions; a selected server is then refused. */
@@ -95,8 +121,71 @@ export function createSelectedExtensionResolver(options: {
   readonly currentEffectiveState?: (
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
+  /**
+   * How an installed MCP server is reached, read from its verified package.
+   * Absent, no server counts as reached over an address, so a server thread
+   * is offered none.
+   */
+  readonly mcpServerTransport?: (server: {
+    readonly extensionId: string;
+    readonly packageId: string;
+    readonly version: string;
+    readonly digest: string;
+    readonly componentId: string;
+    readonly displayName: string;
+  }) => Promise<McpServerTransport>;
+  /**
+   * Whether the person set this connection's Agent access to Off. A pin or a
+   * mark for every new thread is then not offered at all, rather than offered
+   * with every call refused. Absent, nothing counts as Off here.
+   */
+  readonly connectorOff?: (target: {
+    readonly extensionId: string;
+    readonly componentId: string;
+  }) => Promise<boolean>;
 }): SelectedExtensionResolver {
-  return async ({ mode, thread, selections, pinnedExtensionIds, windowId }) => {
+  // A server thread's turn reaches only MCP servers the host calls over an
+  // address: the call runs from this computer with its sign-in and approvals,
+  // and only the tool's answer goes to the runtime on the server. A command
+  // server, a skill, or a Code tool would act on this computer's programs or
+  // files on behalf of work that happens on the server.
+  const reachedOverAddress = async (
+    snapshot: ExtensionSnapshot,
+    selection: ExtensionSelection,
+  ): Promise<boolean> => {
+    if (selection.kind !== "plugin") return false;
+    const pkg = snapshot.packages.find(
+      (candidate) => String(candidate.packageId) === String(selection.packageId),
+    );
+    const component = pkg?.components.find(
+      (candidate) => String(candidate.component.id) === String(selection.componentId),
+    )?.component;
+    if (pkg === undefined || component === undefined) return false;
+    // A tool, prompt or resource of a server is reached as its server is.
+    const server =
+      component.kind === "mcp-server"
+        ? component
+        : component.parentComponentId === undefined
+          ? undefined
+          : pkg.components.find(
+              (candidate) =>
+                String(candidate.component.id) === String(component.parentComponentId) &&
+                candidate.component.kind === "mcp-server",
+            )?.component;
+    if (server === undefined || options.mcpServerTransport === undefined) return false;
+    const transport = await options
+      .mcpServerTransport({
+        extensionId: String(pkg.extensionId),
+        packageId: String(pkg.packageId),
+        version: pkg.version,
+        digest: pkg.digest,
+        componentId: String(server.id),
+        displayName: server.displayName,
+      })
+      .catch((): McpServerTransport => "unknown");
+    return transport === "streamable-http";
+  };
+  return async ({ mode, thread, selections, pinnedExtensionIds, onServer, windowId }) => {
     const unavailable = (message: string) => ({ kind: "unavailable" as const, message });
     const codeSets: CodeToolSet[] = [];
     let delivered = false;
@@ -105,6 +194,14 @@ export function createSelectedExtensionResolver(options: {
       if (providerFamily === undefined)
         return unavailable("Selected extension provider is unavailable.");
       const snapshot = await options.snapshot();
+      // Refused before any session is reconciled, so a server thread's turn
+      // never starts a program here for a selection it cannot use.
+      if (onServer === true) {
+        for (const selection of selections) {
+          if (!(await reachedOverAddress(snapshot, selection)))
+            return unavailable(SERVER_CONNECTORS_UNAVAILABLE);
+        }
+      }
       let effectiveSnapshot = options.resolveEffectiveState(snapshot, {
         scope: {
           hostId: LOCAL_HOST_ID,
@@ -114,40 +211,95 @@ export function createSelectedExtensionResolver(options: {
           providerFamily,
         },
       });
-      const reconciled = await options.reconcileEffectiveState?.(effectiveSnapshot);
-      if (reconciled !== undefined) effectiveSnapshot = reconciled;
-      const catalogs = buildCatalogs(snapshot, effectiveSnapshot, {
+      const subject = {
         mode,
         threadId: String(thread.id),
         projectId: String(thread.projectId),
         threadVersion: Number(thread.version),
         providerInstanceId: thread.providerInstanceId,
         modelId: thread.modelId,
-      });
+      };
       // A new-task draft is selected before its thread exists. Validate that
       // original Project/mode/provider catalog first, then the actual thread;
       // arbitrary stale epochs still refuse and no activation is carried over.
-      let scopedSelections = selections;
+      // Reconciling keeps the catalog epoch, so this runs before it.
       const rebound = rebindDraftSelections(selections, effectiveSnapshot.catalogEpoch, () =>
         draftAddressing(options.resolveEffectiveState, snapshot, effectiveSnapshot, thread, mode),
       );
       const refused = rebound.find((result) => result.kind === "blocked");
       if (refused?.kind === "blocked")
         return unavailable(`Selected extension is unavailable (${refused.reason}).`);
-      scopedSelections = rebound.flatMap((result) =>
+      const named = rebound.flatMap((result) =>
         result.kind === "selected" ? [result.selection] : [],
       );
       // A pin is resolved here, against the same catalog the turn's own
       // selections are checked against, so it carries the package identity
       // and epoch a selection needs (observed: a pin built from the id alone
       // was refused as stale on every turn).
-      const pinned = pinnedSelections(
-        pinnedExtensionIds ?? [],
-        scopedSelections,
-        catalogs.addressing,
-        String(thread.projectId),
+      const carriesTools = options.carriesAppManagedTools?.(thread) === true;
+      const standingIn = (addressing: ExtensionAddressingCatalog) => {
+        const pinned = pinnedSelections(
+          pinnedExtensionIds ?? [],
+          named,
+          addressing,
+          `pin:${String(thread.projectId)}`,
+        );
+        // A connector both pinned and marked is offered once, as its pin.
+        const offered = pinnedSelections(
+          (thread.offeredExtensionIds ?? []).map(String),
+          [...named, ...pinned],
+          addressing,
+          `offer:${String(thread.id)}`,
+        );
+        // A mark is the person's choice for every thread, whatever its model.
+        // A thread whose provider cannot carry Octant's tools starts without
+        // the marked connectors rather than refusing every turn because of them.
+        return [...pinned, ...(carriesTools ? offered : [])];
+      };
+      const candidates = standingIn(buildCatalogs(snapshot, effectiveSnapshot, subject).addressing);
+      const off = new Set<string>();
+      if (options.connectorOff !== undefined) {
+        for (const selection of candidates) {
+          if (selection.kind !== "plugin") continue;
+          const turnedOff = await options
+            .connectorOff({
+              extensionId: String(selection.extensionId),
+              componentId: String(selection.componentId),
+            })
+            .catch(() => true);
+          if (turnedOff) off.add(String(selection.extensionId));
+        }
+      }
+      const standingKey = (selection: ExtensionSelection) =>
+        selection.kind === "plugin"
+          ? `${String(selection.extensionId)}\u0000${String(selection.componentId)}`
+          : undefined;
+      const placeable = new Set<string>();
+      for (const selection of candidates) {
+        if (selection.kind === "plugin" && off.has(String(selection.extensionId))) continue;
+        if (onServer !== true || (await reachedOverAddress(snapshot, selection))) {
+          const key = standingKey(selection);
+          if (key !== undefined) placeable.add(key);
+        }
+      }
+      // Only the MCP servers this turn places are started, so a server thread
+      // never launches a command connector's program and one mark does not
+      // start every enabled connector in each new thread.
+      const reconciled = await options.reconcileEffectiveState?.(
+        effectiveSnapshot,
+        placedMcpServers(effectiveSnapshot, [
+          ...named,
+          ...candidates.filter((selection) => placeable.has(standingKey(selection) ?? "")),
+        ]),
       );
-      scopedSelections = [...scopedSelections, ...pinned];
+      if (reconciled !== undefined) effectiveSnapshot = reconciled;
+      const catalogs = buildCatalogs(snapshot, effectiveSnapshot, subject);
+      // Read again after reconciling: a pin or mark whose server failed to
+      // start is skipped rather than refusing the turn.
+      const placedStanding = standingIn(catalogs.addressing).filter((selection) =>
+        placeable.has(standingKey(selection) ?? ""),
+      );
+      const scopedSelections = [...named, ...placedStanding];
       if (scopedSelections.length === 0) return { kind: "resolved", context: [] };
       const codeBindings = new Map<string, CodeToolSet>();
       for (const selection of scopedSelections) {
@@ -342,44 +494,6 @@ export function draftAddressing(
     providerInstanceId: thread.providerInstanceId,
     modelId: thread.modelId,
   }).addressing;
-}
-
-/** The selections a Project's pins add to a turn, beside the ones it names itself. */
-export function pinnedSelections(
-  pinnedExtensionIds: ReadonlyArray<string>,
-  explicit: ReadonlyArray<ExtensionSelection>,
-  catalog: ExtensionAddressingCatalog,
-  projectId: string,
-): ReadonlyArray<ExtensionSelection> {
-  const named = new Set(
-    explicit.flatMap((selection) =>
-      selection.kind === "plugin" ? [String(selection.extensionId)] : [],
-    ),
-  );
-  // A pin means the whole plugin, so it becomes one selection per component,
-  // the way a person naming each would; a plugin the person named this turn
-  // keeps exactly the components they chose.
-  return pinnedExtensionIds.flatMap((extensionId) => {
-    if (named.has(extensionId)) return [];
-    const plugin = catalog.plugins.find((entry) => String(entry.extensionId) === extensionId);
-    if (
-      plugin === undefined ||
-      plugin.components.length === 0 ||
-      plugin.components.some((component) => component.effectiveState.kind !== "effective")
-    ) {
-      return [];
-    }
-    return plugin.components.map((component) => ({
-      kind: "plugin" as const,
-      extensionId: plugin.extensionId,
-      packageId: plugin.packageId,
-      componentId: component.componentId,
-      packageVersion: plugin.packageVersion,
-      packageDigest: plugin.packageDigest,
-      catalogEpoch: catalog.epoch,
-      origin: { kind: "turn" as const, reference: `pin:${projectId}` },
-    }));
-  });
 }
 
 /** A refusal the reader returns instead of throwing; its message is for the model. */

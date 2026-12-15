@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { browserUseSelection } from "@octant/plugin-host/browser-use";
 import { computerUseSelection } from "@octant/plugin-host/computer-use";
 import { useExtensionDraftSelections } from "./useExtensionDraftSelections";
+import { SERVER_THREAD_UNAVAILABLE_REASON, serverConnectorReach } from "./useServerConnectorReach";
 
 const projectA = "70000000-0000-4000-8000-000000000001";
 const projectB = "70000000-0000-4000-8000-000000000002";
@@ -212,5 +213,23 @@ describe("draft extension selections", () => {
       await result.current.resolveReference("$alpha-notes");
     });
     expect(result.current.receipts.map((receipt) => receipt.status.kind)).not.toContain("selected");
+
+    // On a thread in a Project on a server the same skill runs on this
+    // computer, so it stays blocked and says why.
+    const onServer = renderHook(() =>
+      useExtensionDraftSelections({
+        client,
+        mode: "code",
+        projectId: projectA,
+        providerFamily,
+        serverReach: serverConnectorReach({ packages: [] }, { servers: [] }),
+      }),
+    );
+    await act(async () => {
+      await onServer.result.current.resolveReference("$alpha-notes");
+    });
+    expect(onServer.result.current.receipts.map((receipt) => receipt.status)).toEqual([
+      { kind: "blocked", reason: SERVER_THREAD_UNAVAILABLE_REASON },
+    ]);
   });
 });

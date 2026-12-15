@@ -414,6 +414,7 @@ export interface ServerWorkTurns {
 }
 
 export interface WorkTurnServiceDependencies {
+  readonly moveHeld?: (threadId: string) => boolean;
   /**
    * The host's schedule for a thread's wake-ups, read at each session start;
    * absent, or answering undefined, offers the runtime no wake-up tool.
@@ -436,6 +437,10 @@ export interface WorkTurnServiceDependencies {
       modelId: WorkThread["modelId"],
     ) => ProviderModel | undefined;
     readonly journal: {
+      readonly latestAggregateEvent?: (input: {
+        readonly aggregateType: string;
+        readonly aggregateId: string;
+      }) => { readonly aggregateVersion: number } | undefined;
       append: (request: {
         readonly aggregate: {
           readonly aggregateType: string;
@@ -896,6 +901,7 @@ export type RunningWorkTurnAccess = Map<
 >;
 
 export class WorkTurnService {
+  readonly #moveHeld: WorkTurnServiceDependencies["moveHeld"];
   /** Turns being prepared, per thread, until they are accepted or refused. */
   readonly #startingTurns = new Map<string, number>();
   /**
@@ -1002,6 +1008,7 @@ export class WorkTurnService {
   readonly #platform: NodeJS.Platform | undefined;
 
   constructor(dependencies: WorkTurnServiceDependencies) {
+    this.#moveHeld = dependencies.moveHeld;
     this.#platform = dependencies.platform;
     this.#wakeupsForThread = dependencies.wakeupsForThread;
     this.#runningAccess = dependencies.runningAccess ?? new Map();
@@ -1446,6 +1453,8 @@ export class WorkTurnService {
   ): Promise<WorkTurnAdmission> {
     this.#assertReady();
     const command = decodeStartWorkThreadTurnCommand(input);
+    if (this.#moveHeld?.(command.threadId))
+      throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const existing = this.#projection.lookup(command.requestId);
     if (existing !== undefined && command.delivery === undefined) {
       return this.#lookupMatching(
@@ -1569,6 +1578,17 @@ export class WorkTurnService {
     return owed;
   }
 
+  busyForMove(threadId: WorkThreadId) {
+    return (
+      this.isTurnStarting(threadId) ||
+      this.isTurnActive(threadId) ||
+      this.#adoptingThreads.has(threadId) ||
+      this.#contextHarness?.compactionRunning(
+        decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
+      ) === true
+    );
+  }
+
   /** Whether a turn on this thread is being prepared and not yet accepted. */
   isTurnStarting(threadId: WorkThreadId): boolean {
     return this.#startingTurns.has(String(threadId));
@@ -1648,6 +1668,11 @@ export class WorkTurnService {
     nativeSessionId: ProviderNativeSessionId,
     actor?: EventActor,
   ): Promise<AdoptWorkNativeSessionResult> {
+    if (this.#moveHeld?.(threadId))
+      return {
+        kind: "work-native-session-refused",
+        message: "This thread is moving or has moved to another computer.",
+      };
     const key = String(threadId);
     if (this.#adoptingThreads.has(key))
       return {
@@ -1867,6 +1892,31 @@ export class WorkTurnService {
     };
   }
 
+  // A Work turn has its own aggregate. Even an unchanged thread version
+  // can have an intervening turn, including a turn since rewound.
+  #requireFirstTurn(command: StartWorkThreadTurnCommand, thread: WorkThread | undefined) {
+    const expected = command.expectedFirstTurn;
+    if (!expected) return;
+    if (
+      thread?.version !== expected.threadVersion ||
+      this.#persistence.journal.latestAggregateEvent?.({
+        aggregateType: "work-thread",
+        aggregateId: command.threadId,
+      })?.aggregateVersion !== expected.threadVersion ||
+      this.#persistence.readProject(command.authority.projectId)?.version !==
+        expected.projectVersion ||
+      this.#persistence.readProviderInstance(command.authority.providerInstanceId)?.version !==
+        expected.providerVersion ||
+      this.#projection.latestForThread(command.threadId) !== undefined ||
+      this.#projection.rewoundSinceLatest(command.threadId) ||
+      this.#moveHeld?.(command.threadId)
+    )
+      throw this.#failure(
+        "stale",
+        "The Work thread, Project or provider changed. Review the thread before sending.",
+      );
+  }
+
   async #admitTurn(
     authenticatedWindowId: WindowId,
     command: StartWorkThreadTurnCommand,
@@ -1951,6 +2001,7 @@ export class WorkTurnService {
     if (!accessible) {
       throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
     }
+    this.#requireFirstTurn(command, thread);
     if (server?.status === "refused") throw this.#failure("unavailable", server.message);
     // A person's Done mark locks the thread for every turn: a typed message,
     // a queued follow-up, a usage-limit continuation, a child's result, a
@@ -2212,13 +2263,15 @@ export class WorkTurnService {
       thread === undefined ? [] : (this.#pinnedExtensionIds?.(String(thread.projectId)) ?? []);
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
-    if (server !== undefined && (selections.length > 0 || pinnedExtensionIds.length > 0)) {
-      throw this.#failure(
-        "unsupported",
-        "Extensions act on this computer, so a thread in a Project on a server does not use them.",
-      );
-    }
-    if (selections.length > 0 || pinnedExtensionIds.length > 0) {
+    // A thread on a server is offered only connectors reached over an
+    // address; the resolver refuses a named selection of anything else and
+    // skips such a pin. Their calls run from this computer, as the Harness does.
+    // The connectors the thread was created with ride on the thread itself.
+    if (
+      selections.length > 0 ||
+      pinnedExtensionIds.length > 0 ||
+      (thread?.offeredExtensionIds?.length ?? 0) > 0
+    ) {
       const resolved =
         thread === undefined
           ? undefined
@@ -2230,6 +2283,7 @@ export class WorkTurnService {
               thread: { ...thread, access: turnAccess },
               selections,
               pinnedExtensionIds,
+              ...(server === undefined ? {} : { onServer: true as const }),
               windowId: authenticatedWindowId,
             }).catch(() => undefined);
       if (resolved === undefined || resolved.kind === "unavailable") {
@@ -2256,6 +2310,7 @@ export class WorkTurnService {
       server !== undefined &&
       (command.computerUseDestination !== undefined || command.computerUseSelection !== undefined)
     ) {
+      await extensionTools?.close?.().catch(() => undefined);
       throw this.#failure(
         "unsupported",
         "Browser and Computer act on this computer, so a thread in a Project on a server does not offer them. Send the message without them.",
@@ -2909,6 +2964,10 @@ export class WorkTurnService {
         throw this.#failure("unauthorized", "Work turn admission is no longer current.");
       }
 
+      // From this check through spend admission and journal append there is
+      // no await. A competing turn cannot claim the first send in between.
+      this.#requireFirstTurn(command, thread);
+
       // A drain that began while the turn was prepared refuses it here; from
       // here the drain counts it, before its provider reports a start.
       const acceptance =
@@ -3224,6 +3283,8 @@ export class WorkTurnService {
   ): Promise<WorkThreadRewindResult> {
     this.#assertReady();
     const command = decodeRewindWorkThreadCommand(input);
+    if (this.#moveHeld?.(command.threadId))
+      throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
     if (thread === undefined) {
       throw this.#failure("unauthorized", "Work thread is unavailable for this window.");

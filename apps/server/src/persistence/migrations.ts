@@ -3208,7 +3208,19 @@ CREATE INDEX validation_evidence_authority_idx
     `,
   },
   {
-    version: 132,
+    version: 133,
+    name: "create_extension_new_thread_offer_projection",
+    sql: `
+      CREATE TABLE extension_new_thread_offer_projection (
+        extension_id TEXT PRIMARY KEY CHECK(length(trim(extension_id)) > 0),
+        offered INTEGER NOT NULL CHECK(offered IN (0, 1)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0)
+      ) STRICT;
+    `,
+  },
+  {
+    version: 134,
     name: "create_agent_access_oauth_connection_store",
     // Apps signed in to an agent grant with OAuth, beside the direct keys'
     // hashes. A store, not a projection: the token hashes are in no event.

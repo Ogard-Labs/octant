@@ -19,6 +19,7 @@ import { AddRepositoryToComputerDialog } from "./AddRepositoryToComputerDialog";
 interface RepositoryBootstrapRequest {
   readonly projectId?: ProjectId;
   readonly destinationHostId?: HostId;
+  readonly onAdded?: () => void;
 }
 
 export interface RepositoryBootstrapSelection {
@@ -87,19 +88,32 @@ export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostPr
     [request?.projectId, localActiveCodeProjects],
   );
 
+  // A move must never fall back to another computer or local repository
+  // when the reviewed one disappears while the dialog is open.
+  const choices = useMemo(
+    () =>
+      request?.onAdded
+        ? destinations.filter((target) => target.hostId === request.destinationHostId)
+        : destinations,
+    [destinations, request],
+  );
   return (
     <OctantDialogPresence>
       {request === undefined ? null : (
         <AddRepositoryToComputerDialog
-          destinations={destinations}
+          destinations={choices}
           {...(request.destinationHostId === undefined
             ? {}
             : { initialDestinationHostId: request.destinationHostId })}
-          localProjects={localActiveCodeProjects}
+          {...(request.onAdded ? {} : { localProjects: localActiveCodeProjects })}
           onClose={() => setRequest(undefined)}
           onCompleted={(result) => {
             const nextSequence = refreshKey + 1;
             setRefreshKey(nextSequence);
+            if (request.onAdded) {
+              if (result.destinationHostId === request.destinationHostId) request.onAdded();
+              return;
+            }
             props.onCompleted({
               hostId: result.destinationHostId,
               projectId: String(result.projectId),

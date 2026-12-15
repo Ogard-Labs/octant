@@ -6,6 +6,7 @@ import type { HomeTileAction, HomeWidgetReading } from "../reading";
 import { useAutomationsReading, useRoutinesDueTodayReading } from "./automations";
 import { useBranchesToPushReading } from "./branchesToPush";
 import { useComputersReading } from "./computers";
+import { useHandoversReading } from "./handovers";
 import { useNewIssuesReading, useOpenIssuesReading } from "./issues";
 import { useFailingChecksReading, usePullRequestsReading } from "./pullRequests";
 import { useYourRepositoriesReading } from "./repositories";
@@ -25,15 +26,6 @@ export type HomeReadHook = (
   shared: HomeSharedReads,
 ) => HomeWidgetReading;
 
-const RETIRED_HANDOVERS_READING: HomeWidgetReading = {
-  status: "unavailable",
-  sentence: "Handovers are no longer available.",
-};
-
-function useRetiredHandoversReading(): HomeWidgetReading {
-  return RETIRED_HANDOVERS_READING;
-}
-
 /** How each read is made, called as a hook by one component per read on the board. */
 export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook } = {
   "waiting-requests": useWaitingRequestsReading,
@@ -48,7 +40,7 @@ export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook } = {
   "local-servers": useLocalServersReading,
   computers: useComputersReading,
   automations: useAutomationsReading,
-  handovers: useRetiredHandoversReading,
+  handovers: useHandoversReading,
   "failing-checks": useFailingChecksReading,
   "your-repositories": useYourRepositoriesReading,
   "branches-to-push": useBranchesToPushReading,
@@ -97,6 +89,7 @@ export function homeReadSeeAll(
       case "turns-by-hour":
         return sources.onOpenUsage;
       case "handovers":
+        return sources.handovers ? openOnHome : undefined;
       case "activity":
       case "local-servers":
         return undefined;

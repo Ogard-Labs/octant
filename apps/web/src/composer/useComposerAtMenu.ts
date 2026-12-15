@@ -29,6 +29,10 @@ import { readPathMentionQuery, type PathMentionCandidate } from "../code/pathMen
 import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupContext";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import type { ComposerInputElement } from "./ComposerInput";
+import {
+  SERVER_THREAD_UNAVAILABLE_ROW,
+  type ServerConnectorReach,
+} from "../chat/useServerConnectorReach";
 // The picker and chip load the first time a prompt shows one, so the start
 // screen's initial load carries neither them nor their styles.
 const loadSubagentModelPicker = () => import("./SubagentModelPicker");
@@ -52,6 +56,8 @@ export interface AtMenuRow {
   readonly title: string;
   readonly meta: string;
   readonly icon: AtMenuIcon;
+  /** Shown but not chosen; `meta` then says why. */
+  readonly unavailable?: true;
   /** Runs after the `@…` token is out of the draft; never grants anything. */
   readonly choose: () => void;
 }
@@ -227,6 +233,12 @@ export function useComposerAtMenu(input: {
    * the composer offers no model picker and tags show their raw ids.
    */
   readonly modelGroups?: ReadonlyArray<PickerGroup> | undefined;
+  /**
+   * The thread works in a Project on a server: only connectors reached over
+   * an address are offered, and the rest are listed as unavailable. The host
+   * refuses them at send either way.
+   */
+  readonly serverReach?: ServerConnectorReach | undefined;
 }) {
   const listId = useId();
   const commands = useOctantCommands();
@@ -376,11 +388,23 @@ export function useComposerAtMenu(input: {
       )) {
         if (command.action.kind !== "address") continue;
         const reference = command.action.reference;
+        const icon = command.group === "Skills" ? "skill" : "server";
+        if (input.serverReach !== undefined && !input.serverReach.hostedReferences.has(reference)) {
+          rows.push({
+            id: command.id,
+            title: command.title,
+            meta: SERVER_THREAD_UNAVAILABLE_ROW,
+            icon,
+            unavailable: true,
+            choose: () => undefined,
+          });
+          continue;
+        }
         rows.push({
           id: command.id,
           title: command.title,
           meta: command.detail ?? command.group,
-          icon: command.group === "Skills" ? "skill" : "server",
+          icon,
           choose: () => {
             const start = token.start;
             const draft = `${input.draft.slice(0, start)}${input.draft.slice(start + raw.length)}`;
@@ -455,7 +479,7 @@ export function useComposerAtMenu(input: {
     setActiveIndex(0);
   };
   const choose = (row: AtMenuRow) => {
-    if (resolving) return;
+    if (resolving || row.unavailable === true) return;
     setToken(undefined);
     setActiveIndex(0);
     row.choose();
@@ -471,6 +495,7 @@ export function useComposerAtMenu(input: {
       if (row !== undefined) choose(row);
     },
     onActiveIndexChange: setActiveIndex,
+    isIndexDisabled: (index) => rows[index]?.unavailable === true,
     onDismiss: open && modelPicker === undefined ? () => setToken(undefined) : undefined,
   });
   const handleKeyDown = (event: KeyboardEvent<ComposerInputElement>): boolean => {
@@ -574,6 +599,7 @@ export function ComposerAtTypeahead(props: {
             OctantListboxOption,
             {
               id: `${controller.listId}-${row.id}`,
+              ...(row.unavailable === true ? { disabled: true } : {}),
               onClick: () => controller.choose(row),
               onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
               onMouseEnter: () => controller.setActiveIndex(index),

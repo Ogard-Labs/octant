@@ -140,6 +140,7 @@ interface HarnessOptions {
   /** Which member's agent started each thread here. */
   readonly memberStart?: SiblingThreadSource["memberStart"];
   readonly memberActs?: SiblingThreadSource["memberActs"];
+  readonly requestMove?: SiblingThreadSource["requestMove"];
   readonly threadLevel?: SiblingThreadSource["threadLevel"];
   /** The caller is a helper standing for its parent thread. */
   readonly helper?: boolean;
@@ -206,6 +207,7 @@ function harness(options: HarnessOptions = {}) {
       : { widerView: true, remoteActions: options.remoteActions }),
     ...(options.memberStart === undefined ? {} : { memberStart: options.memberStart }),
     ...(options.memberActs === undefined ? {} : { memberActs: options.memberActs }),
+    ...(options.requestMove ? { requestMove: options.requestMove } : {}),
     ...(options.threadLevel === undefined ? {} : { threadLevel: options.threadLevel }),
   };
   const navigatorConversation = {
@@ -1478,6 +1480,46 @@ describe("moving the caller's own thread into a worktree through the threads too
       | undefined;
     return schema?.properties.operation.enum ?? [];
   };
+  it("only proposes moving the calling thread and cannot preapprove a turn", async () => {
+    const requestMove = vi.fn(() => true);
+    const member = randomUUID();
+    const move = { operation: "move", reason: "Run the build on the desktop.", member };
+    for (const deny of [
+      { helper: true },
+      { deviceRestricted: true },
+      { memberStart: () => ({ memberId: member, fenced: true }) },
+      { navigator: true },
+    ]) {
+      const blocked = harness({ ...deny, requestMove });
+      expect(operationsOf(blocked.tools)).not.toContain("move");
+      expect((await blocked.call(move)).isError).toBe(true);
+    }
+    for (const mode of ["work", "code"] as const) {
+      const own = harness({ requestMove, mode, readPosture: () => "plan" });
+      expect(operationsOf(own.tools)).toContain("move");
+      for (const invalid of [
+        { reference: "another" },
+        { continueCode: true },
+        { member: "other" },
+        { reason: " " },
+      ])
+        expect((await own.call({ ...move, ...invalid })).isError).toBe(true);
+      expect(requestMove).not.toHaveBeenCalled();
+      expect(await own.call(move)).toMatchObject({
+        result: { status: "proposed" },
+        isError: false,
+      });
+      expect(requestMove).toHaveBeenCalledExactlyOnceWith({
+        thread: { mode, threadId: String(ids.caller) },
+        memberId: member,
+        reason: move.reason,
+      });
+      requestMove.mockClear();
+    }
+    requestMove.mockReturnValue(false);
+    expect((await harness({ requestMove }).call(move)).isError).toBe(true);
+  });
+
   it("schedules the move after the turn, says whether the person was asked, and refuses Plan, offering the operation only where the host can", async () => {
     const plain = harness();
     expect(operationsOf(plain.tools)).not.toContain("move-to-worktree");

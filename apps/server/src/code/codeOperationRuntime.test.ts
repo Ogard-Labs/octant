@@ -1,3 +1,5 @@
+import { PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
+import { OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
 import { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { ThreadPlanAggregate } from "@octant/domain";
@@ -250,6 +252,79 @@ afterEach(() => {
 });
 
 describe("CodeOperationRuntime", () => {
+  it("keeps source conversation evidence readable during a move and checks Project access on each read", async () => {
+    const fixture = runtimeFixture({});
+    try {
+      const operation = operationId(40);
+      const prompt = storedEvidence(40, "Implement this.");
+      fixture.appendOperationEvent({
+        threadId,
+        operationId: operation,
+        expectedCursor: 0,
+        event: decodeCodeOperationEvent({
+          kind: "conversation-turn-started",
+          providerInstanceId: thread().providerInstanceId,
+          modelId: thread().modelId,
+          sessionId,
+          prompt,
+          checkoutId,
+        }),
+      });
+      fixture.appendOperationEvent({
+        threadId,
+        operationId: operation,
+        expectedCursor: 1,
+        event: decodeCodeOperationEvent({ kind: "operation-state", state: "completed" }),
+      });
+      fixture.journal.append({
+        aggregate: { aggregateType: OUTGOING_MOVE, aggregateId: threadId },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "thread.personal-move@1",
+            eventVersion: 1,
+            actor,
+            correlationId: randomUUID(),
+            occurredAt: now,
+            payload: {
+              phase: "preparing",
+              move: {
+                sendVersion: 1,
+                receiveVersion: 1,
+                threadId,
+                source: randomUUID(),
+                destination: randomUUID(),
+                moveId: randomUUID(),
+                provider: randomUUID(),
+                model: "model-a",
+                revision: 1,
+                digest: "d".repeat(64),
+              },
+            },
+          },
+        ],
+      });
+      const read = () =>
+        fixture.runtime.readEvidence(windowId, threadId, operation, prompt.contentId);
+      const batch = () =>
+        fixture.runtime.readEvidenceBatch?.(windowId, {
+          threadId,
+          items: [{ operationId: operation, contentId: prompt.contentId }],
+        });
+      expect(new TextDecoder().decode((await read()).bytes)).toBe("Implement this.");
+      expect(await batch()).toMatchObject({ items: [{ text: "Implement this." }] });
+      expect(
+        await fixture.runtime.readEvidenceForHostExport?.(threadId, operation, prompt.contentId),
+      ).toMatchObject({ digest: prompt.digest });
+      fixture.access.mockResolvedValue(false);
+      await expect(read()).rejects.toThrow();
+      await expect(batch()).rejects.toThrow();
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("refuses a Windows Strict terminal before it can start", async () => {
     const fixture = runtimeFixture({});
     fixture.setThread(decodeCodeThread({ ...thread(), strict: true }));
@@ -2208,6 +2283,47 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("holds the first message when the moved checkout changes during credential preparation", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    let changed = false;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+      inspectMovedTurn: async () => (changed ? undefined : () => true),
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        resolve: async () => {
+          changed = true;
+          return "credential-value";
+        },
+      },
+    });
+    try {
+      const command = {
+        kind: "start-provider-turn",
+        operationId: operationId(13),
+        threadId,
+        checkoutId,
+        sessionId: operationId(13),
+        prompt: fixture.prompt,
+        typedByPerson: true,
+        expectedFirstTurn: { threadVersion: 1 },
+      } as const;
+      const outcome = await fixture.runtime.execute(windowId, command, {
+        initiator: "user",
+        typedByPerson: true,
+        admissionCurrent: () => true,
+      });
+      expect(changed).toBe(true);
+      expect(outcome).toMatchObject({ admission: "refused" });
+      expect(connection.send).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("keeps feedback images pending through refused credentials and sends them once on retry", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -3055,6 +3171,74 @@ describe("CodeOperationRuntime", () => {
       );
       await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalledOnce());
       expect(execute).toHaveBeenCalledOnce();
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("offers a server Project's turn its hosted connector beside the server's tools, and runs the call from this computer", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const starts: Array<ProviderSessionStart> = [];
+    const connection = providerConnection(queue, starts);
+    const connectorCall = vi.fn(async () => ({ result: "framed notes" }));
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      holdsServerThread: () => true,
+      serverCodeTurn: () => ({
+        status: "bound",
+        tools: {
+          definitions: [
+            { name: "read", description: "Read a file.", inputSchema: { type: "object" } },
+          ],
+          execute: async () => ({ result: {} }),
+        },
+      }),
+      resolveSelectedExtensions: async () => ({
+        kind: "resolved",
+        context: [],
+        tools: {
+          definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+          execute: connectorCall,
+        },
+      }),
+    });
+    try {
+      fixture.bindCheckoutToRemoteFolder();
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(1465),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        extensionSelections: [
+          {
+            kind: "plugin",
+            extensionId: "94000000-0000-4000-8000-000000000011",
+            packageId: "94000000-0000-4000-8000-000000000012",
+            componentId: "notes-server",
+            packageVersion: "1.0.0",
+            packageDigest: `sha256:${"a".repeat(64)}`,
+            catalogEpoch: `sha256:${"b".repeat(64)}`,
+            origin: { kind: "draft", reference: "notes" },
+          },
+        ] as never,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(1));
+      expect(starts.at(-1)?.tools?.map((tool) => tool.name)).toEqual(["read", "notes_search"]);
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "server-notes-1",
+            toolName: "notes_search",
+            inputJson: "{}",
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalledOnce());
+      expect(connectorCall).toHaveBeenCalledOnce();
     } finally {
       fixture.close();
     }
@@ -17502,6 +17686,7 @@ function runtimeFixture(options: {
   canvas?: Parameters<typeof createCodeOperationRuntime>[0]["canvas"];
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
   projectMemoryEntries?: Parameters<typeof createCodeOperationRuntime>[0]["projectMemoryEntries"];
+  inspectMovedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["inspectMovedTurn"];
   restartCutOffNotes?: Parameters<typeof createCodeOperationRuntime>[0]["restartCutOffNotes"];
   recordDeclineReason?: Parameters<typeof createCodeOperationRuntime>[0]["recordDeclineReason"];
   octantInstructionBlocks?: Parameters<
@@ -17708,6 +17893,7 @@ function runtimeFixture(options: {
         options.onFeedbackDelivered?.();
     },
     registry: new EventRegistry()
+      .register("thread.personal-move@1", 1, PersonalMoveRecord)
       .register(CODE_OPERATION_EVENT_RECORDED, 1, CodeOperationEventFrame)
       .register(CODE_RUNTIME_WORK_UPDATED, 1, CodeRuntimeWorkUpdated)
       .register("code.review-finding-updated@1", 1, CodeReviewFindingUpdated)
@@ -18056,6 +18242,9 @@ function runtimeFixture(options: {
     ...(options.recordDeclineReason === undefined
       ? {}
       : { recordDeclineReason: options.recordDeclineReason }),
+    ...(options.inspectMovedTurn === undefined
+      ? {}
+      : { inspectMovedTurn: options.inspectMovedTurn }),
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),

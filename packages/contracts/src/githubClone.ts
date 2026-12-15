@@ -7,7 +7,7 @@ import {
   GithubRepositoryVisibility,
 } from "./githubCatalogue";
 import { GithubHostname, GithubProfileLogin, GithubProfileRef } from "./githubOnboarding";
-import { BindingReceiptId } from "./projects";
+import { BindingReceiptId, ProjectId } from "./projects";
 
 export const MAX_GITHUB_CLONE_BATCH_ITEMS = 50;
 
@@ -37,9 +37,13 @@ export type GithubCloneRequestId = typeof GithubCloneRequestId.Type;
  * The durable managed-clone lifecycle. `requested` collapses directly into
  * `awaiting-confirmation`: no filesystem or network side effect exists before
  * the user confirms, so the first journaled state is already confirmable.
+ * `queued` is a confirmed operation waiting for one of the host's clone slots:
+ * a batch confirmation hands every repository to the host at once, and the
+ * host, not the window that confirmed, works through them.
  */
 export const GithubCloneState = Schema.Literals([
   "awaiting-confirmation",
+  "queued",
   "reserved",
   "cloning",
   "verifying",
@@ -151,6 +155,8 @@ export const GithubCloneOperation = Schema.Struct({
   destination: GithubCloneDestination,
   failure: Schema.optional(GithubCloneFailure),
   bindingIssued: Schema.optional(Schema.Boolean),
+  /** The Code Project the host made from this clone itself, after a batch confirmation. */
+  projectId: Schema.optional(ProjectId),
   version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   requestedAt: isoTimestamp,
   updatedAt: isoTimestamp,
@@ -175,6 +181,7 @@ export const GithubCloneTransitioned = Schema.Struct({
   /** Updated verification facts (for example the observed default branch). */
   repository: Schema.optional(GithubCloneRepositoryFacts),
   bindingIssued: Schema.optional(Schema.Boolean),
+  projectId: Schema.optional(ProjectId),
 });
 export type GithubCloneTransitioned = typeof GithubCloneTransitioned.Type;
 
@@ -211,6 +218,21 @@ export const GithubCloneBatchItem = Schema.Struct({
 });
 export type GithubCloneBatchItem = typeof GithubCloneBatchItem.Type;
 
+/**
+ * One repository of a confirmed batch, bound to the plan the person saw: the
+ * same node identity, the exact previewed destination, and whether it clones
+ * or attaches the verified checkout already there.
+ */
+export const GithubCloneBatchConfirmationItem = Schema.Struct({
+  requestId: GithubCloneRequestId,
+  nodeId: GithubRepositoryNodeId,
+  destinationDigest,
+  mode: GithubCloneMode,
+  /** The Code Project's name; absent uses the repository name. */
+  projectName: Schema.optional(safeText(255)),
+});
+export type GithubCloneBatchConfirmationItem = typeof GithubCloneBatchConfirmationItem.Type;
+
 export const GithubCloneCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("request-clone"),
@@ -245,6 +267,21 @@ export const GithubCloneCommand = Schema.Union([
     destinationDigest,
     /** Defaults to true; false completes the verified clone without issuing a Project binding receipt. */
     issueBinding: Schema.optional(Schema.Boolean),
+  }),
+  /**
+   * Hand a whole confirmed batch to the host. The host queues every item,
+   * runs a few at a time, and makes each verified checkout a Code Project
+   * itself, so closing the window that confirmed stops nothing.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("confirm-clone-batch"),
+    confirmation: Schema.Literal("confirm-github-managed-clone-batch"),
+    items: Schema.Array(GithubCloneBatchConfirmationItem).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_GITHUB_CLONE_BATCH_ITEMS),
+    ),
+    /** Defaults to true; false keeps every verified clone on disk without a Project. */
+    addAsCodeProjects: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("cancel-clone"),

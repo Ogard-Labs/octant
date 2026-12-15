@@ -21,6 +21,7 @@ import {
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { useExtensionDraftSelections } from "../../chat/useExtensionDraftSelections";
+import { useServerConnectorReach } from "../../chat/useServerConnectorReach";
 import {
   ComposerSlashTypeahead,
   useComposerSlashCommands,
@@ -415,10 +416,11 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   );
 
   const selectedFamily = providerFamilyForThread(providerGroups, props.selectedProviderInstanceId);
+  // A thread on a server is offered only connectors reached over an address.
+  const serverReach = useServerConnectorReach(props.extensionClient, isServer);
   const extensionDraft = useExtensionDraftSelections({
-    // A thread on a server carries none of Octant's connectors or plugins, so
-    // with no client a reference stays blocked rather than selected.
-    ...(props.extensionClient === undefined || isServer ? {} : { client: props.extensionClient }),
+    ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
+    ...(serverReach === undefined ? {} : { serverReach }),
     mode: "code",
     projectId: props.projectId ?? null,
     ...(selectedFamily === undefined ? {} : { providerFamily: selectedFamily }),
@@ -577,6 +579,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     draft: prompt,
     onDraftChange: setPrompt,
     onResolveExtensionReference: extensionDraft.resolveReference,
+    serverReach,
   });
   // F2: the default delivery branch must never collide with the base branch
   // (e.g. `development`), which normally exists. Derive a unique

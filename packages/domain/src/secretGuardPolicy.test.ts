@@ -308,6 +308,17 @@ describe("secret redaction", () => {
     ).toBe(false);
   });
 
+  it("redacts an Octant agent key, even when its secret ends in a dash", () => {
+    for (const key of [
+      `oak_${"0f".repeat(16)}_${"Ab9_".repeat(10)}xY-`,
+      `oak_${"a1".repeat(16)}_${"Z".repeat(43)}`,
+    ]) {
+      expect(redactSecrets(`OCTANT_AGENT_KEY=${key} next`).text).toBe(
+        `OCTANT_AGENT_KEY=${SECRET_REDACTION} next`,
+      );
+    }
+  });
+
   it("redacts a value the broker handed out even when it has no known shape", () => {
     expect(redactSecrets("export TOKEN=opaque-value-123", ["opaque-value-123"]).text).toBe(
       `export TOKEN=${SECRET_REDACTION}`,

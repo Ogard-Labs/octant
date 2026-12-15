@@ -69,6 +69,7 @@ interface DirectLinkOptions {
   readonly sshRoute?: (peer: ComputerEndpoint) => ComputerSshRoute | undefined;
   readonly now: () => number;
   readonly hold: (id: string) => Promise<void>;
+  readonly movePhones?: () => NonNullable<ComputerLinkInventory["movePhones"]>;
   readonly projects?: () => ComputerLinkInventory["projects"];
 }
 
@@ -202,6 +203,7 @@ function validAccess(access: ComputerLinkAccess, now: number) {
     (!access.autoApplySetup || access.receiveSetup) &&
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || access.projects === "all") &&
+    (!access.movePhone || access.receiveMoves) &&
     (!access.usePullRequests || access.outgoing) &&
     (!access.offerPullRequests ||
       (access.incoming !== "off" &&
@@ -372,6 +374,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     local = false,
   ): ComputerLinkInventory {
     return {
+      ...(local && options.movePhones ? { movePhones: options.movePhones() } : {}),
       endpoint: endpoint(includeRoutes),
       projects: options.projects?.() ?? [],
       links: Array.from(links, ([id, { change, version, lastUsedAt, routes }]) => ({
@@ -505,6 +508,11 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       timings = proof.timings;
       if (!endpoint() || !validAccess(command.access, now()))
         return refuse("Review this link again.");
+      const phone = command.access.movePhone;
+      if (actor.kind !== "local-user" && phone !== previous?.change.access?.movePhone)
+        return refuse("Change phone confirmation on the receiving computer.");
+      if (phone && !options.movePhones?.().some((device) => device.id === phone))
+        return refuse("Choose a full, directly paired phone on this computer.");
       if (command.access.useWake) {
         const selected = wakeSender();
         if (selected && selected !== id)
@@ -813,6 +821,12 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     change,
     expire,
     level,
+    permissionVersion: (id: string) => links.get(id)?.version ?? 0,
+    movePhone: (id: string) => active(id)?.access?.movePhone,
+    moveSourceName(id: string) {
+      const link = active(id);
+      return link?.access?.receiveMoves ? link.peer.name : undefined;
+    },
     outgoingComputers,
     outgoing: (id: string, version: number) =>
       links.get(id)?.version === version && active(id)?.access?.outgoing === true,

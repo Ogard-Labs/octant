@@ -221,3 +221,12 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+.folder-picker__item-tick {
+  margin-inline-end: var(--oct-space-1);
+}
+
+.folder-picker__tick-row {
+  display: flex;
+  justify-content: flex-start;
+}

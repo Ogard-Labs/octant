@@ -1051,7 +1051,10 @@
       `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
       `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
-      (the computer answers only its own person's device); `POST /api/folders/browse`,
+      (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,
+      `/user-servers`, `/sign-in` and `/mcp-sign-in/relay`, so Settings can read a
+      connector's state on that computer and connect it there (each answers by
+      the computer's own rules; a view-only session reads the snapshot only); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
       choose a folder on that computer and make it a Code Project there; and,
       only to a member of this host's hub (below), `POST /api/hub/guest`. An
@@ -1304,6 +1307,27 @@
   computer" on every host. Only copy for a macOS-only capability, such as
   Computer use or the Apple workbench, names the Mac, which tells a reader
   nothing the capability does not.
+
+## Requesting a move from mobile
+
+**Request a move…** in the Chat, Work or Code menu puts a suggestion on the
+source computer. Only a current, directly paired Full device can ask.
+The host matches mode and thread against its own records and checks any
+Project is active. A phone has no desktop layout. Opening the thread at
+the source reveals **Review move** and **Keep here**. This request sends
+no destination, input, permission or instruction. All approval and release
+checks remain with the source and destination.
+
+## Move confirmation on a paired phone
+
+A full device paired directly by the receiving host's person may read and
+answer only the [incoming moves](hub-and-spokes.md#moving-a-personal-conversation)
+assigned to its registration. The route checks its current authenticated
+session and matches the selected device, key and credential generation.
+No introduced device, agent, restricted session or local window can answer
+this second confirmation. This protects the device boundary even with
+Strict off. The approval admits only the reviewed content for preparation.
+The source owner's window retains authority over release and continuation.
 
 ## Remote clients and owner devices
 

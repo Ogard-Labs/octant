@@ -18,6 +18,8 @@ import {
   ORIGIN,
   TICKET_ID,
 } from "../../../../packages/client-runtime/src/remoteConnectionFixtures";
+import { continuationLink } from "../continuity/continuationLink";
+import { RemotePairingView } from "./RemotePairingView";
 import { RemoteShellView } from "./RemoteShellView";
 import { canvasFixture } from "../canvas/test-fixtures";
 
@@ -653,10 +655,64 @@ async function readyBridge(
     listenerTrust: PLATFORM_LISTENER_TRUST,
   });
   await waitUntil(() => bridge.getState().kind === "ready");
-  return { bridge, server };
+  return { bridge, server, pairingStore, deviceKeyId, deviceId };
 }
 
 describe("RemoteShellView", () => {
+  it("opens a moved thread only in a paired browser and preserves its read-only access", async () => {
+    const seen: ProductRequest[] = [];
+    const { bridge, server, pairingStore, deviceId, deviceKeyId } = await readyBridge(
+      seen,
+      false,
+      false,
+      false,
+      true,
+      "read-only",
+    );
+    bridge.disconnect();
+    await pairingStore.updateMetadata(deviceKeyId, {
+      deviceId,
+      credentialGeneration: 1,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    const url = continuationLink(ORIGIN, "chat", chatThreadId);
+    if (!url) throw new Error("No continuation link.");
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/" + new URL(url).search);
+    const other = createRemoteSessionBridge({
+      fetch: server.fetch,
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+    });
+    const saved = createRemoteSessionBridge({ fetch: server.fetch, deviceKeyStore: pairingStore });
+    try {
+      const unpaired = render(<RemotePairingView baseUrl={ORIGIN} sessionClient={other} />);
+      expect(
+        await screen.findByRole("heading", { name: "Pair this browser with Octant" }),
+      ).toBeVisible();
+      expect(seen).toEqual([]);
+      expect(screen.queryByText(chatThread.title)).toBeNull();
+      unpaired.unmount();
+      const paired = render(<RemotePairingView baseUrl={ORIGIN} sessionClient={saved} />);
+      try {
+        expect(
+          await screen.findByRole("region", { name: "Conversation" }, { timeout: 10000 }),
+        ).toBeVisible();
+        expect(
+          seen.some((r) => r.method === "GET" && r.path === "/api/chat/threads/" + chatThreadId),
+        ).toBe(true);
+        expect(screen.queryByRole("textbox", { name: /message/i })).toBeNull();
+        expect(seen.some((r) => r.path === "/api/chat/commands")).toBe(false);
+      } finally {
+        paired.unmount();
+      }
+    } finally {
+      window.history.replaceState(null, "", before);
+      other.disconnect();
+      saved.disconnect();
+    }
+  }, 20000);
+
   it("opens the paired desktop workspace without browser management controls", async () => {
     const { bridge } = await readyBridge();
     const page = render(

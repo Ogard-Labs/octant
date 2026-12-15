@@ -68,6 +68,7 @@ const OCTANT_HOME_WIDGETS = {
     ),
     widget("computers", "Computers", "computer", ["wide", "large"], "computers"),
     widget("automations", "Automations", "automation", ["small", "wide", "large"], "automations"),
+    widget("handovers", "Handovers", "handover", ["small", "wide", "large"], "handovers"),
     widget("open-issues", "Open issues", "issue", ["small", "wide", "large"], "open-issues"),
     widget("ci-failures", "CI failures", "check-failed", ["wide", "large"], "failing-checks"),
     widget(

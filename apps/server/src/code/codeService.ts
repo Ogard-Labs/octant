@@ -184,6 +184,7 @@ import {
   type UsageResumeRecord,
   type WindowsTerminalShell,
   type CodeRuntimeWorkId,
+  type ToolExtensionId,
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
@@ -697,6 +698,7 @@ export interface CodeWorktreeBranchSuggestionPort {
 }
 
 export interface ManagedCodeThreadCreationInput {
+  readonly inspectMovedCheckout?: (root: string) => Promise<"ready" | "clean" | "changed">;
   readonly authenticatedWindowId: WindowId;
   readonly projectId: ProjectId;
   readonly bindingRevisionId: BindingRevisionId;
@@ -935,6 +937,8 @@ export interface CodeServiceExecutionContext {
    * this clone. Host-resolved only, like a fork's files; no command carries it.
    */
   readonly movedFiles?: CodeForkFiles;
+  readonly inspectMovedCheckout?: ManagedCodeThreadCreationInput["inspectMovedCheckout"];
+  readonly commitPersonalMove?: (write: () => void) => void;
   /**
    * The coordinator a worker this command creates belongs to, set only by the
    * host's coordinator start and a confirmed coordinator proposal. No wire
@@ -969,6 +973,14 @@ export interface CodeServiceExecutionContext {
 }
 
 export interface CodeServiceOptions {
+  readonly moveHeld?: (id: string) => boolean;
+  /**
+   * The connectors the person marked to be offered in every new thread. A new
+   * thread or a fork copies them as they stand, whatever a command carries,
+   * and its turns read only that copy, so a later change never alters a
+   * thread that already started.
+   */
+  readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /**
    * When each thread began waiting on a pull request, by thread id. GitHub is
    * a separable integration, so the composition root binds this; absent, no
@@ -1556,6 +1568,7 @@ export class CodeService {
       readonly limit: ProviderUsageLimit | undefined;
     }
   >();
+  readonly #moveHeld: ((id: string) => boolean) | undefined;
   readonly #persistence: CodePersistencePort;
   readonly #coordinatorsPerProject: (() => number) | undefined;
   readonly #access: CodeWindowAccessPort;
@@ -1603,6 +1616,7 @@ export class CodeService {
   readonly #recordExternalContentIngestion: CodeServiceOptions["recordExternalContentIngestion"];
   readonly #probeProvider: CodeServiceOptions["probeProvider"];
   readonly #isProviderModelAllowed: CodeServiceOptions["isProviderModelAllowed"];
+  readonly #newThreadOfferIds: CodeServiceOptions["newThreadOfferIds"];
   readonly #workingDirectories: CodeServiceOptions["workingDirectories"];
   readonly #onWorkingDirectoryChanged: CodeServiceOptions["onWorkingDirectoryChanged"];
   readonly #onThreadArchived: CodeServiceOptions["onThreadArchived"];
@@ -1658,6 +1672,7 @@ export class CodeService {
   readonly #browsedFiles = new Map<string, CodeRelativePath>();
 
   constructor(options: CodeServiceOptions) {
+    this.#moveHeld = options.moveHeld;
     this.#persistence = options.persistence;
     this.#coordinatorsPerProject = options.coordinatorsPerProject;
     this.#access = options.access;
@@ -1699,6 +1714,7 @@ export class CodeService {
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#probeProvider = options.probeProvider;
     this.#isProviderModelAllowed = options.isProviderModelAllowed;
+    this.#newThreadOfferIds = options.newThreadOfferIds;
     this.#workingDirectories = options.workingDirectories;
     this.#onWorkingDirectoryChanged = options.onWorkingDirectoryChanged;
     this.#onThreadArchived = options.onThreadArchived;
@@ -3085,7 +3101,9 @@ export class CodeService {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
-    const stamped = this.#withGuardrailStamp(this.#withDefaultFullAccessSandbox(threadId));
+    const stamped = this.#withOfferedAtCreation(
+      this.#withGuardrailStamp(this.#withDefaultFullAccessSandbox(threadId)),
+    );
     this.#assertThreadIdFree(stamped.id);
     this.#inUnit(() => {
       if (!repeatsJournaledCheckout(this.#persistence.readCodeCheckout(checkout.id), checkout)) {
@@ -3172,6 +3190,15 @@ export class CodeService {
       } catch {
         throw this.#failure("invalid", "Code command is invalid.");
       }
+      if (
+        "threadId" in command &&
+        typeof command.threadId === "string" &&
+        this.#moveHeld?.(command.threadId)
+      )
+        throw this.#failure(
+          "unavailable",
+          "This thread is moving or has moved to another computer.",
+        );
       // A fork is a managed creation whose start the host resolves itself, so
       // it runs every gate that creation runs, plus laying the files down.
       let sourceFiles: CodeForkFiles | undefined =
@@ -3356,6 +3383,9 @@ export class CodeService {
               ? {}
               : { sourceRevision: command.sourceRevision }),
           ...(sourceFiles === undefined ? {} : { sourceFiles }),
+          ...(executionContext?.inspectMovedCheckout
+            ? { inspectMovedCheckout: executionContext.inspectMovedCheckout }
+            : {}),
           executionPolicy: managedAuthority.executionPolicy,
         };
         const creationSignal = signal ?? new AbortController().signal;
@@ -3391,47 +3421,50 @@ export class CodeService {
                 label: member.label,
               }))
             : undefined;
-        const thread = this.#withGuardrailStamp(
-          this.#withDefaultFullAccessSandbox(
-            decodeCodeThread({
-              id: command.threadId,
-              projectId: command.projectId,
-              bindingRevisionId: command.bindingRevisionId,
-              repositoryId: preparation.repositoryId,
-              checkoutId: preparation.checkoutId,
-              ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
-              ...(command.workingFolderId === undefined
-                ? {}
-                : { workingFolderId: command.workingFolderId }),
-              ...(command.workingDirectory === undefined
-                ? {}
-                : { workingDirectory: command.workingDirectory }),
-              title: command.title,
-              lifecycle: "active",
-              providerInstanceId: command.providerInstanceId,
-              modelId: command.modelId,
-              ...(command.modelOptionValues === undefined
-                ? {}
-                : { modelOptionValues: command.modelOptionValues }),
-              executionPolicy: managedAuthority.executionPolicy,
-              permissionPersistence: managedAuthority.permissionPersistence,
-              ...(command.autoApprove === true ? { autoApprove: true } : {}),
-              deliveryTarget: command.deliveryTarget,
-              ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
-              ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
-              ...profileToolSnapshot(managedAuthority),
-              ...profileContextSnapshot(managedAuthority),
-              ...(executionContext?.coordinatorThreadId === undefined
-                ? {}
-                : { coordinatorThreadId: executionContext.coordinatorThreadId }),
-              ...(executionContext?.coordinatorThreadId === undefined ||
-              executionContext.coordinatorChoice === undefined
-                ? {}
-                : { coordinatorChoice: executionContext.coordinatorChoice }),
-              version: 1,
-              createdAt: timestamp,
-              updatedAt: timestamp,
-            }),
+        const thread = this.#withOfferedAtCreation(
+          this.#withGuardrailStamp(
+            this.#withDefaultFullAccessSandbox(
+              decodeCodeThread({
+                id: command.threadId,
+                projectId: command.projectId,
+                bindingRevisionId: command.bindingRevisionId,
+                repositoryId: preparation.repositoryId,
+                checkoutId: preparation.checkoutId,
+                ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
+                ...(command.workingFolderId === undefined
+                  ? {}
+                  : { workingFolderId: command.workingFolderId }),
+                ...(command.workingDirectory === undefined
+                  ? {}
+                  : { workingDirectory: command.workingDirectory }),
+                title: command.title,
+                lifecycle: "active",
+                providerInstanceId: command.providerInstanceId,
+                modelId: command.modelId,
+                ...(command.modelOptionValues === undefined
+                  ? {}
+                  : { modelOptionValues: command.modelOptionValues }),
+                ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
+                executionPolicy: managedAuthority.executionPolicy,
+                permissionPersistence: managedAuthority.permissionPersistence,
+                ...(command.autoApprove === true ? { autoApprove: true } : {}),
+                deliveryTarget: command.deliveryTarget,
+                ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
+                ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
+                ...profileToolSnapshot(managedAuthority),
+                ...profileContextSnapshot(managedAuthority),
+                ...(executionContext?.coordinatorThreadId === undefined
+                  ? {}
+                  : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+                ...(executionContext?.coordinatorThreadId === undefined ||
+                executionContext.coordinatorChoice === undefined
+                  ? {}
+                  : { coordinatorChoice: executionContext.coordinatorChoice }),
+                version: 1,
+                createdAt: timestamp,
+                updatedAt: timestamp,
+              }),
+            ),
           ),
         );
         // Commit creates the worktree (the only mutation) and confirms the HEAD.
@@ -3542,24 +3575,31 @@ export class CodeService {
               "The selected working folder changed while the task was being created.",
             );
 
-          this.#journalNewThread(
-            thread.id,
-            inheritedMark ?? terminalSession?.mark,
-            () => {
-              this.#append(
-                "code-thread",
-                thread.id,
-                0,
-                "code.thread-created@1",
-                { kind: "thread-created", thread },
-                isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
-              );
-              if (terminalSession !== undefined) {
-                this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
-              }
-            },
-            thread.forkedFrom,
-          );
+          const bindThread = () =>
+            this.#journalNewThread(
+              thread.id,
+              inheritedMark ?? terminalSession?.mark,
+              () => {
+                this.#append(
+                  "code-thread",
+                  thread.id,
+                  0,
+                  "code.thread-created@1",
+                  { kind: "thread-created", thread },
+                  isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
+                );
+                if (terminalSession !== undefined) {
+                  this.#terminalSessions?.journalImported(
+                    String(thread.id),
+                    terminalSession,
+                    actor,
+                  );
+                }
+              },
+              thread.forkedFrom,
+            );
+          if (executionContext?.commitPersonalMove) executionContext.commitPersonalMove(bindThread);
+          else bindThread();
         } catch (bindingError) {
           for (const orphan of journaledCheckouts) {
             // Compensate the orphan checkout so replay/projections stay clean.
@@ -4067,9 +4107,13 @@ export class CodeService {
           requestedExecutionPolicy: command.thread.executionPolicy,
           requestedPermissionPersistence: command.thread.permissionPersistence,
         });
-        const thread = this.#withGuardrailStamp(
-          this.#withDefaultFullAccessSandbox(
-            this.#threadWithProfiledAuthority(command.thread, profiled),
+        // The command's own list of offered connectors is never taken: the
+        // thread starts with the marks as the host holds them.
+        const thread = this.#withOfferedAtCreation(
+          this.#withGuardrailStamp(
+            this.#withDefaultFullAccessSandbox(
+              this.#threadWithProfiledAuthority(command.thread, profiled),
+            ),
           ),
         );
         // The per-run flag is the person's own, typed on `octant agent` here:
@@ -5378,6 +5422,7 @@ export class CodeService {
    * it in view for anyone, or an open follow-up suggestion.
    */
   #holdsHostSettle(thread: CodeThread): "busy" | "child-work" | "follow-ups-open" | undefined {
+    if (this.#moveHeld?.(thread.id)) return "busy";
     return (
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)
@@ -6619,6 +6664,8 @@ export class CodeService {
     if (existingFile?.state === "saving") {
       throw this.#failure("waiting", "Code file save is already in progress.");
     }
+    if (this.#moveHeld?.(thread.id))
+      throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const expectedFileVersion =
       existingFile?.version ?? ("expectedFileVersion" in root ? root.expectedFileVersion : 0) ?? 0;
     const attemptedBytes = new TextEncoder().encode(input.text);
@@ -7071,6 +7118,34 @@ export class CodeService {
     reason: CodeThreadCheckoutRebindRefusal,
   ): CodeCommandResult {
     return { kind: "thread-checkout-rebind", threadId, outcome: { status: "refused", reason } };
+  }
+
+  async admitsMoveProject(
+    projectId: ProjectId,
+    providerInstanceId: ProviderInstanceId,
+    modelId: CodeThread["modelId"],
+  ) {
+    return (
+      this.#managedThreadCreation !== undefined &&
+      this.#isProviderModelAllowed?.({ projectId, providerInstanceId, modelId }) !== false &&
+      (await this.#access.canAccessProject(ROUTINE_HOST_SCOPE_ID, projectId))
+    );
+  }
+
+  async moveRoot(windowId: WindowId, thread: CodeThread) {
+    await this.#authorizeThread(windowId, thread);
+    const checkout = this.#persistence.readCodeCheckout(thread.checkoutId);
+    if (
+      this.#isDesignatedPlanner(thread) ||
+      projectConversationId(this.#persistence.journal, thread.projectId) === thread.id ||
+      this.#importedThreads?.awaitsOwnWorktree(String(thread.id)) ||
+      !checkout ||
+      checkout.availability !== "available" ||
+      (checkout.kind !== "managed-worktree" && checkout.kind !== "existing-worktree")
+    )
+      return;
+    return (await this.#roots.resolve(windowId, thread, checkout, CODE_LISTING_ROOT_PROBE_PATH))
+      ?.rootPath;
   }
 
   async #authorizeThread(authenticatedWindowId: WindowId, thread: CodeThread): Promise<void> {
@@ -8010,6 +8085,15 @@ export class CodeService {
       settings: this.#persistence.readCodeSettings()?.settings,
     });
     return sandboxed ? decodeCodeThread({ ...thread, fullAccessSandbox: true }) : thread;
+  }
+
+  /** The thread with the marks it copies at creation, replacing any it carried. */
+  #withOfferedAtCreation(thread: CodeThread): CodeThread {
+    const { offeredExtensionIds: _carried, ...rest } = thread;
+    const offered = this.#newThreadOfferIds?.() ?? [];
+    return decodeCodeThread(
+      offered.length === 0 ? rest : { ...rest, offeredExtensionIds: offered },
+    );
   }
 
   #withGuardrailStamp(thread: CodeThread): CodeThread {

@@ -5,13 +5,26 @@
 
 import { type EventActor, type MovedThreadReference, type WindowId } from "@octant/contracts";
 import {
+  MOVE_PHONE_PATH,
+  decodeMovePhoneAnswer,
+  PERSONAL_MOVE_COMMAND_PATH,
+  PERSONAL_MOVE_MAX_BYTES,
+  RECEIVED_MOVES_PATH,
+  type ReceivedMoves,
+  decodePersonalMoveCommand,
   decodeMovedThreadReference,
   decodeThreadMoveRequestCommand,
   type ThreadMoveRequestOutcome,
   type ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { authenticateRoutePrincipal, boundPrincipalIsAgent } from "../principalRouteContext";
+import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import {
+  authenticateRoutePrincipal,
+  boundPrincipalIsAgent,
+  boundPrincipalIsThePerson,
+  retainRouteAdmissionCurrent,
+} from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ComputerLinkRequests } from "../environment/computerLinkRequests";
@@ -24,6 +37,14 @@ export const THREAD_MOVE_REQUEST_ROUTES = {
 const MAX_BODY_BYTES = 4_096;
 
 export interface ThreadMoveRequestRouteOptions {
+  readonly received?: (windowId: WindowId) => ReceivedMoves;
+  readonly requestMove?: (thread: MovedThreadReference, deviceId: string) => boolean;
+  readonly transfer?: Pick<PersonalThreadMoves, "command">;
+  readonly phones?: Pick<
+    import("../environment/movePhoneApprovals").MovePhoneApprovals,
+    "list" | "answer"
+  >;
+  readonly proposals?: Pick<PersonalThreadMoves, "suggestion" | "dismiss">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** The agent's request that the person link a computer. */
   readonly links?: Pick<ComputerLinkRequests, "shown" | "answer">;
@@ -39,7 +60,17 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const read = url.pathname === THREAD_MOVE_REQUEST_ROUTES.read;
-    if (!read && url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands) return undefined;
+    const received = url.pathname === RECEIVED_MOVES_PATH;
+    const transfer = url.pathname === PERSONAL_MOVE_COMMAND_PATH;
+    const phone = url.pathname === MOVE_PHONE_PATH;
+    if (
+      !phone &&
+      !received &&
+      !transfer &&
+      !read &&
+      url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands
+    )
+      return undefined;
     const origin = request.headers.get("origin");
     if (
       !isLoopbackHostname(url.hostname) ||
@@ -50,7 +81,13 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: headers(origin) });
     }
-    if (read ? request.method !== "GET" : request.method !== "POST") {
+    if (
+      phone
+        ? request.method !== "GET" && request.method !== "POST"
+        : read || received
+          ? request.method !== "GET"
+          : request.method !== "POST"
+    ) {
       return respond({ error: "Computer link card method is not supported." }, 405, origin);
     }
     // An agent's grant never answers a computer link card, as it never answers an approval.
@@ -58,6 +95,8 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       return respond({ error: "Computer link card request is unauthorized." }, 401, origin);
     }
     let windowId: WindowId;
+    let localCurrent: (() => boolean) | undefined;
+    let deviceCurrent: (() => boolean) | undefined;
     // The journal names who answered a card: a paired device by its id, so its
     // answer is never recorded as the person here.
     let actor: EventActor;
@@ -67,6 +106,108 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         store: options.windowAuthorityStore,
         now: (options.now ?? Date.now)(),
       });
+      if (phone) {
+        const { principal } = context;
+        const current = retainRouteAdmissionCurrent({
+          request,
+          context,
+          store: options.windowAuthorityStore,
+          now: options.now ?? Date.now,
+        });
+        if (
+          !options.phones ||
+          principal.kind !== "remote-device" ||
+          principal.admittedBy !== "host-person" ||
+          principal.accessLevel !== undefined ||
+          !current() ||
+          url.search
+        )
+          return respond({ error: "Use the selected directly paired phone." }, 403, origin);
+        if (request.method === "GET")
+          return respond(options.phones.list(principal.deviceId), 200, origin);
+        let decision;
+        try {
+          const body = await request.text();
+          if (Buffer.byteLength(body) > MAX_BODY_BYTES) throw Error("size");
+          decision = decodeMovePhoneAnswer(JSON.parse(body));
+        } catch {
+          return respond({ error: "Invalid phone decision." }, 400, origin);
+        }
+        return current() &&
+          options.phones.answer(principal.deviceId, decision.requestId, decision.approve)
+          ? respond({ status: "answered" }, 200, origin)
+          : respond({ status: "refused" }, 409, origin);
+      }
+      if (received) {
+        if (
+          !options.received ||
+          context.principal.kind !== "local-window" ||
+          !boundPrincipalIsThePerson(request)
+        )
+          return respond(
+            { error: "A local window is required to list received threads." },
+            403,
+            origin,
+          );
+        if (url.search) return respond({ error: "Received threads take no scope." }, 400, origin);
+        return respond(options.received(context.scopeId), 200, origin);
+      }
+      if (transfer) {
+        if (
+          !options.transfer ||
+          context.principal.kind !== "local-window" ||
+          !boundPrincipalIsThePerson(request)
+        )
+          return respond(
+            { error: "A local window is required to move a conversation." },
+            403,
+            origin,
+          );
+        const current = retainRouteAdmissionCurrent({
+          request,
+          context,
+          store: options.windowAuthorityStore,
+          now: options.now ?? Date.now,
+        });
+        let command;
+        try {
+          const body = await request.text();
+          // A local file selection can exceed the small card-answer envelope.
+          if (url.search || Buffer.byteLength(body) > PERSONAL_MOVE_MAX_BYTES)
+            throw new Error("Invalid move.");
+          command = decodePersonalMoveCommand(JSON.parse(body));
+        } catch {
+          return respond({ error: "Invalid move." }, 400, origin);
+        }
+        return respond(
+          await options.transfer.command(
+            command,
+            eventActorForPrincipal(context.principal),
+            current,
+            context.scopeId,
+          ),
+          200,
+          origin,
+        );
+      }
+      if (context.principal.kind === "local-window" && boundPrincipalIsThePerson(request))
+        localCurrent = retainRouteAdmissionCurrent({
+          request,
+          context,
+          store: options.windowAuthorityStore,
+          now: options.now ?? Date.now,
+        });
+      if (
+        context.principal.kind === "remote-device" &&
+        context.principal.admittedBy === "host-person" &&
+        context.principal.accessLevel === undefined
+      )
+        deviceCurrent = retainRouteAdmissionCurrent({
+          request,
+          context,
+          store: options.windowAuthorityStore,
+          now: options.now ?? Date.now,
+        });
       windowId = context.scopeId;
       actor = eventActorForPrincipal(context.principal);
     } catch (error) {
@@ -90,10 +231,12 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       if (!options.authorizeThread({ thread, windowId })) {
         return respond({ status: "read" } satisfies ThreadMoveRequestsRead, 200, origin);
       }
-      const link = options.links?.shown(thread);
+      const link = thread.mode === "chat" ? undefined : options.links?.shown(thread);
+      const move = localCurrent?.() ? options.proposals?.suggestion(thread) : undefined;
       const answer: ThreadMoveRequestsRead = {
         status: "read",
         ...(link === undefined ? {} : { link }),
+        ...(move ? { move } : {}),
       };
       return respond(answer, 200, origin);
     }
@@ -110,7 +253,23 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     }
     const refused = (reason: Extract<ThreadMoveRequestOutcome, { status: "refused" }>["reason"]) =>
       respond({ status: "refused", reason } satisfies ThreadMoveRequestOutcome, 200, origin);
+    if (command.kind === "request-move") {
+      if (
+        !deviceCurrent?.() ||
+        actor.kind !== "remote-device" ||
+        !options.requestMove?.(command.thread, actor.deviceId)
+      )
+        return refused("refused");
+      return respond({ status: "answered" } satisfies ThreadMoveRequestOutcome, 200, origin);
+    }
     if (!options.authorizeThread({ thread: command.thread, windowId })) return refused("refused");
+    if (command.kind === "dismiss-move") {
+      if (!localCurrent?.()) return refused("refused");
+      return options.proposals?.dismiss(command.thread, command.requestId)
+        ? respond({ status: "answered" } satisfies ThreadMoveRequestOutcome, 200, origin)
+        : refused("no-such-request");
+    }
+    if (command.thread.mode === "chat") return refused("refused");
     const answered = options.links?.answer({
       thread: command.thread,
       requestId: String(command.requestId),

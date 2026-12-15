@@ -525,12 +525,22 @@ it("protects an unfinished browser sign-in from competing checks and updates", a
   setup.onBeginProviderAuthentication.mockResolvedValue({
     attemptId: "attempt" as never,
     signInUrl: "https://example.com/sign-in",
+    codeEntry: true,
     expiresAt: new Date(Date.now() + 600000).toISOString() as never,
   });
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: "Manage Personal" }));
-  await user.click(screen.getByRole("button", { name: "Sign in Personal" }));
+  const manage = screen.getByRole("button", { name: "Manage Personal" });
+  await user.click(manage);
+  await user.tab();
+  expect(screen.getByRole("button", { name: "Sign in Personal" })).toHaveFocus();
+  await user.keyboard("{Enter}");
   expect(await screen.findByRole("button", { name: "Cancel" })).toBeVisible();
+  const code = () => screen.getByRole("textbox", { name: "Code from the sign-in page" });
+  await user.type(code(), "example");
+  await user.click(manage);
+  await user.click(manage);
+  expect(code()).toHaveValue("example");
+  expect(setup.onBeginProviderAuthentication).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Check connection for Personal" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Update CLI for Personal" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Cancel" }));

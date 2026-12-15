@@ -161,6 +161,9 @@ export interface CodeWorkspaceApprovals {
 }
 
 export interface CodeWorkspaceProps {
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   readonly appleToolchainClient?: AppleToolchainClient;
   readonly approvals?: CodeWorkspaceApprovals;
   readonly client: CodeClient;
@@ -317,6 +320,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
   if (props.tab.kind === "code-overview") {
     return (
       <CodeThreadWorkspace
+        transfer={props.transfer}
         {...(props.onOpenReview === undefined ? {} : { onOpenReview: props.onOpenReview })}
         {...(props.revealOperationId === undefined
           ? {}

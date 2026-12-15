@@ -2,7 +2,7 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler, createElement, type ComponentType } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   chats,
@@ -299,14 +299,17 @@ const LISTED_THREADS = 1_500;
 async function renderOverListedThreads() {
   const base = codes();
   const rows = await codeThreadRows(base, LISTED_THREADS);
-  let answer = rows();
-  const bootstrap = await base.bootstrap();
+  const listed = rows();
+  let answer = listed.slice(0, 1);
   const api: CodeClient = {
     ...base,
-    bootstrap: vi.fn(async () => ({ ...bootstrap, threads: rows() }) as never),
     navigation: vi.fn(async () => ({ threads: answer, activity: [] }) as never),
   };
-  render(
+  const initialTranscriptCommits = commits.transcript;
+  // Mount and measure on the same clock. Rendering 1,500 rows on a busy worker
+  // can otherwise let unrelated refresh timers fire during a single notice.
+  vi.useFakeTimers();
+  const { container } = render(
     <App
       chatClient={chats()}
       codeClient={api}
@@ -318,11 +321,16 @@ async function renderOverListedThreads() {
       shellClient={client(codeShellBootstrap())}
     />,
   );
-  expect(
-    await screen.findByRole("region", { name: "Code thread" }, { timeout: 30_000 }),
-  ).toBeVisible();
-  // The first load's own reads settle before a change is measured.
-  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  await vi.waitFor(() => expect(commits.transcript).toBeGreaterThan(initialTranscriptCommits), {
+    timeout: 30_000,
+  });
+  expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
+  // Load the full list through the same feed as later changes. The first open
+  // also mounts lazy content, which is outside the cost of updating a listed row.
+  await act(() => vi.dynamicImportSettled());
+  answer = listed;
+  await readNavigationNotice(api);
+  expect(container.querySelectorAll("[data-thread-id]")).toHaveLength(LISTED_THREADS);
   return {
     api,
     rows,
@@ -332,23 +340,20 @@ async function renderOverListedThreads() {
   };
 }
 
-/**
- * What one change-feed notice commits, read after the list has been read and
- * settled. The notice, the wait for its read and the settle share one act, so
- * React batches what the read sets. Waiting outside act let the count follow
- * the machine's speed: one renamed row committed the open thread 4 times on a
- * fast Mac, 5 times on its efficiency cores and 6 times on CI (2026-12-14).
- */
-async function commitsAfterOneNotice(api: CodeClient) {
+async function readNavigationNotice(api: CodeClient) {
   const reads = vi.mocked(api.navigation).mock.calls.length;
-  const before = snapshot();
+  // The navigation read starts in an effect of the revision change. Waiting for
+  // it inside the callback can block the very commit that starts the read.
   await act(async () => {
     machineFeed.notify("code-navigation");
-    await vi.waitFor(() =>
-      expect(vi.mocked(api.navigation).mock.calls.length).toBeGreaterThan(reads),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 300));
   });
+  expect(vi.mocked(api.navigation).mock.calls.length).toBeGreaterThan(reads);
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+}
+
+async function commitsAfterOneNotice(api: CodeClient) {
+  const before = snapshot();
+  await readNavigationNotice(api);
   const after = snapshot();
   return Object.fromEntries(
     (Object.keys(commits) as ReadonlyArray<Region>).map((region) => [
@@ -364,6 +369,10 @@ async function commitsAfterOneNotice(api: CodeClient) {
 // rule is the renderer budget's: a number goes up only by the maintainer's
 // decision, and an improvement lowers the ceiling beside it.
 describe(`render fan-out of a thread list change over ${LISTED_THREADS} listed threads`, () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("leaves the sidebar, window chrome and readers uncommitted when a navigation read returns the rows it already holds", async () => {
     const { api, rows, answerWith } = await renderOverListedThreads();
     answerWith(rows());
@@ -400,10 +409,10 @@ describe(`render fan-out of a thread list change over ${LISTED_THREADS} listed t
     const { api } = await renderOverListedThreads();
     const reads = vi.mocked(api.navigation).mock.calls.length;
 
-    act(() => {
+    await act(async () => {
       for (let change = 0; change < 28; change += 1) machineFeed.notify("code-navigation");
     });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await act(async () => vi.advanceTimersByTimeAsync(600));
 
     // The first notice of a burst is read at once and the rest merge into one more read.
     expect(vi.mocked(api.navigation).mock.calls.length - reads).toBeGreaterThanOrEqual(1);

@@ -8,6 +8,7 @@ import {
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
+import { SERVER_CONNECTORS_UNAVAILABLE } from "../extensions/selectedExtensions";
 import { continueWorkTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { threadRestartContinuationId } from "../harness/threadRestartContinuation";
@@ -4223,6 +4224,77 @@ describe("WorkTurnService", () => {
     );
   });
 
+  const firstMessage = {
+    ...startCommand(),
+    turnId: ids.request,
+    expectedFirstTurn: { threadVersion: 1, projectVersion: 1, providerVersion: 1 },
+  };
+
+  it("accepts the same first message once and refuses another send after the thread has advanced", async () => {
+    const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "completed",
+      response: "Done",
+    });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+    await expect(fixture.service.startFirstTurn(ids.window, firstMessage)).resolves.toMatchObject({
+      kind: "accepted",
+    });
+    await fixture.waitForIdle();
+    await expect(fixture.service.startFirstTurn(ids.window, firstMessage)).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { requestId: ids.request, turnId: ids.request },
+    });
+    const another = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...firstMessage,
+        requestId: another,
+        turnId: another,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "stale" } });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["threadVersion", "projectVersion", "providerVersion"] as const)(
+    "refuses the first message when %s has changed since review",
+    async (field) => {
+      const fixture = serviceFixture();
+      await expect(
+        fixture.service.startFirstTurn(ids.window, {
+          ...firstMessage,
+          expectedFirstTurn: { ...firstMessage.expectedFirstTurn, [field]: 2 },
+        }),
+      ).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+      expect(fixture.acquireInputs).toHaveLength(0);
+    },
+  );
+
+  it.each(["stale", "unauthorized"] as const)(
+    "rechecks the first message after folder preparation (%s)",
+    async (category) => {
+      const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+        kind: "completed",
+        response: "Should not run",
+      });
+      const fixture = serviceFixture({ turnRuntime: { run } });
+      let current = true;
+      fixture.workingDirectories.resolve.mockImplementation(async (root) => {
+        if (category === "unauthorized") current = false;
+        else
+          fixture.persistence.journal.latestAggregateEvent.mockReturnValue({ aggregateVersion: 2 });
+        return root;
+      });
+      await expect(
+        fixture.service.startFirstTurn(ids.window, firstMessage, {
+          admissionCurrent: () => current,
+        }),
+      ).rejects.toMatchObject({ failure: { category } });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
   it("preserves draft semantics by rejecting a stale binding without creating a turn", async () => {
     const fixture = serviceFixture({
       project: {
@@ -7576,6 +7648,10 @@ describe("a Work turn in a Project on a server", () => {
   // local Work Project is open to the window.
   function onServer(
     bind: ReturnType<NonNullable<WorkTurnServiceDependencies["serverProjects"]>["bind"]>,
+    extensions: Pick<
+      NonNullable<Parameters<typeof serviceFixture>[0]>,
+      "resolveSelectedExtensions" | "pinnedExtensionIds"
+    > = {},
   ) {
     const observe = vi.fn(() => undefined);
     const resolveAppManagedTools = vi.fn(() => undefined);
@@ -7584,6 +7660,7 @@ describe("a Work turn in a Project on a server", () => {
       response: "Done there",
     }));
     const fixture = serviceFixture({
+      ...extensions,
       serverProjects: { holds: () => true, bind: () => bind },
       turnRuntime: { run },
       resolveAppManagedTools,
@@ -7618,6 +7695,104 @@ describe("a Work turn in a Project on a server", () => {
     expect(resolveAppManagedTools).not.toHaveBeenCalled();
     expect(observe).not.toHaveBeenCalled();
     expect(fixture.workingDirectories.resolve).not.toHaveBeenCalled();
+  });
+
+  it("a Work turn on a server may use a hosted connector", async () => {
+    const serverTools = {
+      definitions: [{ name: "octant_shell", inputSchema: { type: "object" } }],
+      execute: async () => ({ result: "shell" }),
+      close: async () => undefined,
+    };
+    const resolveSelectedExtensions = vi.fn<
+      NonNullable<WorkTurnServiceDependencies["resolveSelectedExtensions"]>
+    >(async () => ({
+      kind: "resolved",
+      context: [],
+      tools: {
+        definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+        execute: async () => ({ result: "framed notes" }),
+      },
+    }));
+    const { fixture, run } = onServer(
+      {
+        status: "bound",
+        folder: "/srv/notes",
+        tools: serverTools,
+        transferAttachments: async () => ({ status: "transferred", files: [] }),
+      },
+      {
+        resolveSelectedExtensions,
+        pinnedExtensionIds: () => ["94000000-0000-4000-8000-000000000031"],
+      },
+    );
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        extensionSelections: [
+          {
+            kind: "plugin",
+            extensionId: "94000000-0000-4000-8000-000000000011",
+            packageId: "94000000-0000-4000-8000-000000000012",
+            componentId: "notes-server",
+            packageVersion: "1.0.0",
+            packageDigest: `sha256:${"a".repeat(64)}`,
+            catalogEpoch: `sha256:${"b".repeat(64)}`,
+            origin: { kind: "draft", reference: "notes" },
+          },
+        ],
+      }),
+    ).resolves.toMatchObject({ kind: "accepted" });
+    await fixture.waitForIdle();
+    // The resolver is asked as a server thread, so only a hosted connector
+    // and the Project's hosted pins come back.
+    expect(resolveSelectedExtensions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "work",
+        onServer: true,
+        pinnedExtensionIds: ["94000000-0000-4000-8000-000000000031"],
+      }),
+    );
+    expect(run).toHaveBeenCalledOnce();
+    expect(
+      run.mock.calls[0]?.[0].appManagedTools?.definitions.map((definition) => definition.name),
+    ).toEqual(["octant_shell", "notes_search"]);
+  });
+
+  it("refuses a Work turn on a server whose connector runs a program on this computer", async () => {
+    const { fixture, run } = onServer(
+      {
+        status: "bound",
+        folder: "/srv/notes",
+        tools: { definitions: [], execute: async () => ({ result: {} }) },
+        transferAttachments: async () => ({ status: "transferred", files: [] }),
+      },
+      {
+        resolveSelectedExtensions: async () => ({
+          kind: "unavailable" as const,
+          message: SERVER_CONNECTORS_UNAVAILABLE,
+        }),
+      },
+    );
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        extensionSelections: [
+          {
+            kind: "plugin",
+            extensionId: "94000000-0000-4000-8000-000000000021",
+            packageId: "94000000-0000-4000-8000-000000000022",
+            componentId: "files-server",
+            packageVersion: "1.0.0",
+            packageDigest: `sha256:${"a".repeat(64)}`,
+            catalogEpoch: `sha256:${"b".repeat(64)}`,
+            origin: { kind: "draft", reference: "files" },
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      failure: { message: SERVER_CONNECTORS_UNAVAILABLE },
+    });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("copies a file it names by path to the thread's attachments folder on its server, and names the copy", async () => {
@@ -7813,6 +7988,7 @@ function serviceFixture(
     readonly contextFacts?: ProviderDriver["contextFacts"];
     readonly safeInputBudgetTokens?: number;
     readonly resolveSelectedExtensions?: WorkTurnServiceDependencies["resolveSelectedExtensions"];
+    readonly pinnedExtensionIds?: WorkTurnServiceDependencies["pinnedExtensionIds"];
     readonly resolveSideChatReturns?: WorkTurnServiceDependencies["resolveSideChatReturns"];
     readonly resolveThreadMentionContext?: WorkTurnServiceDependencies["resolveThreadMentionContext"];
     readonly connectorHistory?: WorkTurnServiceDependencies["connectorHistory"];
@@ -7947,6 +8123,7 @@ function serviceFixture(
       }),
     ),
     journal: {
+      latestAggregateEvent: vi.fn(() => ({ aggregateVersion: 1 })),
       append: vi.fn(),
     },
   };
@@ -8016,6 +8193,9 @@ function serviceFixture(
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
     ...(options.serverProjects === undefined ? {} : { serverProjects: options.serverProjects }),
+    ...(options.pinnedExtensionIds === undefined
+      ? {}
+      : { pinnedExtensionIds: options.pinnedExtensionIds }),
     ...(options.threadDesktopDestination === undefined
       ? {}
       : { threadDesktopDestination: options.threadDesktopDestination }),

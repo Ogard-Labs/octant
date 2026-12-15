@@ -22,6 +22,13 @@ const boundedToken = (maximumLength: number) =>
 
 export const ToolExtensionId = brandedUuid("ToolExtensionId");
 export type ToolExtensionId = typeof ToolExtensionId.Type;
+/**
+ * The connectors a thread was created with, marked by the person to be
+ * offered in every new thread. Captured once at creation so a later change to
+ * the marks never alters a running thread's tools.
+ */
+export const OfferedExtensionIds = Schema.Array(ToolExtensionId).check(Schema.isMaxLength(256));
+export type OfferedExtensionIds = typeof OfferedExtensionIds.Type;
 export const ExtensionPackageId = brandedUuid("ExtensionPackageId");
 export type ExtensionPackageId = typeof ExtensionPackageId.Type;
 export const ExtensionComponentId = boundedToken(64).pipe(Schema.brand("ExtensionComponentId"));

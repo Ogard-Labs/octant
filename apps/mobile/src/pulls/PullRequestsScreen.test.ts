@@ -71,6 +71,7 @@ vi.mock("@legendapp/list/react-native", () => ({
       props.ListFooterComponent as never,
     ),
 }));
+vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));

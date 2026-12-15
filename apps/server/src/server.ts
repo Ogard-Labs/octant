@@ -852,6 +852,8 @@ export function startOctantServer(
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      newThreadOfferIds,
+      connectorOff,
       reviewedModelManifest,
       managedWorktreeService,
       managedWorktreeSetService,
@@ -1178,6 +1180,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       hubActScopeSlot,
@@ -1803,6 +1806,8 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      newThreadOfferIds,
+      connectorOff,
       threadRuntimeScratch,
       threadReadPositionService,
       connectorHistory,
@@ -2084,6 +2089,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      newThreadOfferIds,
       threadRuntimeScratch,
       workThreadActionsSlot,
       codeThreadActionsFor,
@@ -3747,6 +3753,35 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
       threadRetention,
     } = wireRemote({
+      personalMoveActivity: (threadId) => {
+        const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const work = code ? undefined : workThreadProjection.read(decodeWorkThreadId(threadId));
+        const projectId = code?.projectId ?? work?.projectId;
+        const live = code
+          ? outlivingCodeSessions.liveTasks(codeSessionKey(code.id))
+          : work
+            ? outlivingWorkSessions.liveTasks(workSessionKey(work.id))
+            : undefined;
+        const threadTerminal = code
+          ? codeOperationRuntime?.terminalRunning?.(threadId) === true
+          : work &&
+            agentShellCommandRunning(
+              codeOperationRuntime?.terminals,
+              workAgentTerminalId(threadId),
+            );
+        return {
+          projectTerminal:
+            projectId !== undefined && projectTerminals?.hasRunning(projectId) === true,
+          blocking:
+            code && debugService.hasSession(code.id)
+              ? "debugger"
+              : live?.turnRunning || live?.tasks.length
+                ? "provider"
+                : threadTerminal
+                  ? "thread-terminal"
+                  : undefined,
+        };
+      },
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       codeThreadActionsFor,
       workThreadActionsSlot,

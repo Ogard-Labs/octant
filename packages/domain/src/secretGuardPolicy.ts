@@ -654,6 +654,9 @@ const SECRET_SHAPES: ReadonlyArray<RegExp> = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/gu,
   /\blin_api_[A-Za-z0-9][A-Za-z0-9_-]{8,}[A-Za-z0-9]\b/gu,
   /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/gu,
+  // Octant's own direct agent key, `oak_<grant>_<secret>`. Its base64url
+  // secret can end in `-`, where a closing `\b` would fail and leave it whole.
+  /\boak_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}/gu,
   /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/gu,
   /(?<=\b(?:aws_secret_access_key|AWS_SECRET_ACCESS_KEY)\s*[=:]\s*["']?)[A-Za-z0-9/+=]{40}\b/gu,
   /(?<=\bAuthorization:\s*(?:Bearer|Basic|token)\s+)[A-Za-z0-9._~+/=-]{8,}/giu,

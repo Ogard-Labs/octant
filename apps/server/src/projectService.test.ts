@@ -879,6 +879,92 @@ describe("ProjectService", () => {
     expect(codeFixture.append).toHaveBeenCalled();
   });
 
+  it("names the Code Project already on a folder instead of adding it twice when asked to skip", async () => {
+    const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 11));
+    const issue = () =>
+      codeReceipts.issue({
+        windowId,
+        projectType: "code",
+        canonicalBinding: { canonicalRoot: "/canonical/work" },
+        now: 0,
+      });
+    const initializeGitRepository = vi.fn(async () => ({ status: "initialized" as const }));
+    const existing = codeProject();
+    const codeFixture = fixtureService({
+      projects: [existing],
+      receipts: codeReceipts,
+      nowMs: 1,
+      initializeGitRepository,
+    });
+    await expect(
+      codeFixture.service.executeProject(windowId, {
+        kind: "create-code-project",
+        projectId: decodeProjectId("00000000-0000-4000-8000-000000000679"),
+        expectedVersion: 0,
+        name: "Again",
+        receiptId: issue().receiptId,
+        hostId: "local",
+        initializeGit: true,
+        skipIfAlreadyAProject: true,
+      }),
+    ).resolves.toMatchObject({
+      kind: "code-project-already-added",
+      project: { id: existing.id, name: existing.name },
+    });
+    expect(initializeGitRepository).not.toHaveBeenCalled();
+    expect(codeFixture.append).not.toHaveBeenCalled();
+
+    await expect(
+      codeFixture.service.executeProject(windowId, {
+        kind: "create-code-project",
+        projectId: decodeProjectId("00000000-0000-4000-8000-000000000680"),
+        expectedVersion: 0,
+        name: "Second",
+        receiptId: issue().receiptId,
+        hostId: "local",
+      }),
+    ).resolves.toMatchObject({ kind: "code-project-created" });
+  });
+
+  it("makes one Project when two picked folders turn out to be one folder while Git is set up", async () => {
+    const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 12));
+    const receipt = () =>
+      codeReceipts.issue({
+        windowId,
+        projectType: "code",
+        canonicalBinding: { canonicalRoot: "/canonical/shared" },
+        now: 0,
+      }).receiptId;
+    const gitSetUp: Array<() => void> = [];
+    const codeFixture = fixtureService({
+      receipts: codeReceipts,
+      nowMs: 1,
+      initializeGitRepository: () =>
+        new Promise((resolve) => gitSetUp.push(() => resolve({ status: "initialized" }))),
+    });
+    const create = (projectId: string, receiptId: ReturnType<typeof receipt>) =>
+      codeFixture.service.executeProject(windowId, {
+        kind: "create-code-project",
+        projectId: decodeProjectId(projectId),
+        expectedVersion: 0,
+        name: "shared",
+        receiptId,
+        hostId: "local",
+        initializeGit: true,
+        skipIfAlreadyAProject: true,
+      });
+    const first = create("00000000-0000-4000-8000-000000000681", receipt());
+    const second = create("00000000-0000-4000-8000-000000000682", receipt());
+    await vi.waitFor(() => expect(gitSetUp).toHaveLength(2));
+    gitSetUp[0]?.();
+    await expect(first).resolves.toMatchObject({ kind: "code-project-created" });
+    gitSetUp[1]?.();
+    await expect(second).resolves.toMatchObject({
+      kind: "code-project-already-added",
+      project: { id: "00000000-0000-4000-8000-000000000681" },
+    });
+  });
+
   it("refuses Code Project creation when requested Git initialization fails", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 10));
     const codeReceipt = codeReceipts.issue({

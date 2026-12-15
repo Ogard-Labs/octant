@@ -306,7 +306,8 @@ function AccessFields({
 }) {
   const id = useId();
   const peer = partner.endpoint;
-  const { projects, incoming, expiresAt, inactivityDays } = access;
+  const { projects, incoming, expiresAt, inactivityDays, movePhone } = access;
+  const { movePhone: _, ...withoutPhone } = access;
   const saved = computer.links.find((item) => item.peer.id === peer.id);
   const path = peer.name + " → " + computer.endpoint.name;
   const wakeLabel = "Automation reminders from " + computer.endpoint.name + " to " + peer.name;
@@ -347,7 +348,7 @@ function AccessFields({
               checked={projects === "all"}
               onChange={(event) =>
                 onChange({
-                  ...access,
+                  ...withoutPhone,
                   projects: event.target.checked ? "all" : [],
                   receiveMoves: false,
                 })
@@ -549,10 +550,39 @@ function AccessFields({
         <label className="connections-map__node-select">
           <OctantCheckbox
             checked={access.receiveMoves}
-            onChange={(event) => onChange({ ...access, receiveMoves: event.target.checked })}
+            onChange={(event) => onChange({ ...withoutPhone, receiveMoves: event.target.checked })}
           />
           Allow thread moves to {computer.endpoint.name}
         </label>
+      )}
+      {access.receiveMoves && computer.movePhones && (
+        <div className="connections-map__plan-row">
+          <label htmlFor={id + "-phone"}>Phone confirmation</label>
+          <OctantSelectField
+            id={id + "-phone"}
+            aria-label={"Confirm incoming moves on " + computer.endpoint.name}
+            options={[
+              { id: "off", label: "Off" },
+              ...computer.movePhones.map((item) => ({ id: item.id, label: item.name })),
+              ...(movePhone && !computer.movePhones.some((item) => item.id === movePhone)
+                ? [{ id: movePhone, label: "Phone unavailable", disabled: true }]
+                : []),
+            ]}
+            value={movePhone ?? "off"}
+            onValueChange={(value) =>
+              onChange(value === "off" ? withoutPhone : { ...access, movePhone: value })
+            }
+          />
+          <span className="connections-map__node-meta">
+            Choose a directly paired phone with Full access. Open Home on that phone to approve
+            incoming threads.
+          </span>
+        </div>
+      )}
+      {access.receiveMoves && !computer.movePhones && movePhone && (
+        <span className="connections-map__node-meta">
+          {computer.endpoint.name} requires phone confirmation. Change it on that computer.
+        </span>
       )}
       <div className="connections-map__actions">
         <span className="connections-map__node-meta">
@@ -695,7 +725,11 @@ export function SavedComputerLinks({
                       : access.projects.length + " selected projects",
                   access.outgoing ? "Outgoing link" : undefined,
                   access.sendMoves ? "Send moves" : undefined,
-                  access.receiveMoves ? "Accept moves" : undefined,
+                  access.receiveMoves
+                    ? access.movePhone
+                      ? "Accept moves with phone confirmation"
+                      : "Accept moves"
+                    : undefined,
                   access.syncMemory ? "Memory sync allowed" : undefined,
                   access.offerWake === "lan"
                     ? "Send Wake on LAN and reminders"

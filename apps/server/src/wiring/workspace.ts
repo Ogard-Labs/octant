@@ -8,6 +8,7 @@ import {
   decodeCodeThreadId,
   decodeProjectId,
   decodeWorkThreadId,
+  LOCAL_HOST_ID,
   ReplayCursor,
   type ProjectId,
   type WindowId,
@@ -152,6 +153,11 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const githubRepositoryObservationPort = new GhRepositoryObservationPort(
       options.ghExecutable === undefined ? {} : { ghExecutable: options.ghExecutable },
     );
+    // A batch the host runs makes its Code Projects through the ordinary
+    // create path. The Project service is built further down, so the clone
+    // service reaches it through this slot, which is filled before any route
+    // can confirm a batch.
+    const cloneProjects: { service?: ProjectService } = {};
     const managedCloneService = new ManagedCloneService({
       journal: persistence.journal,
       projection: persistence.githubCloneProjection,
@@ -166,6 +172,27 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       isEffective: githubIntegrationIsEffective,
+      projects: {
+        createCodeProject: async ({ windowId, name, receiptId, actor }) => {
+          const service = cloneProjects.service;
+          if (service === undefined) return { status: "failed" };
+          const created = await service.executeProject(
+            windowId,
+            {
+              kind: "create-code-project",
+              projectId: decodeProjectId(randomUUID()),
+              expectedVersion: 0,
+              name,
+              receiptId,
+              hostId: LOCAL_HOST_ID,
+            },
+            actor,
+          );
+          return created.kind === "code-project-created"
+            ? { status: "created", projectId: created.project.id }
+            : { status: "failed" };
+        },
+      },
     });
     yield* Effect.promise(() => managedCloneService.recover());
     const githubCloneRoutes = createGithubCloneRouteHandler({
@@ -532,6 +559,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       }),
       resolveWorkStrictDefault: () => resolveStrict({ settings: workThreadProjection.settings() }),
     });
+    cloneProjects.service = projectService;
     // Memory changes a thread's agent asked for wait for the window whose
     // turn raised them, like the routine proposals, so they ride the same
     // change topic.

@@ -1122,8 +1122,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   }
 
   if (props.mode === "work") {
-    // A Work thread on a server runs on the Octant Harness with nothing of
-    // this host: no extension, and no issue or terminal session to start from.
+    // A Work thread on a server runs on the Octant Harness with only
+    // connectors reached over an address from this host, and no issue or
+    // terminal session to start from.
     const onServer = selectedServerProject !== undefined;
     return (
       <>
@@ -1163,7 +1164,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(props.windowCapability === undefined
             ? {}
             : { windowCapability: props.windowCapability })}
-          {...(props.extensionClient === undefined || onServer
+          {...(props.extensionClient === undefined
             ? {}
             : { extensionClient: props.extensionClient })}
           onCreateThread={(
