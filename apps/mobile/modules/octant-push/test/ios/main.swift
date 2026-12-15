@@ -30,7 +30,7 @@ let output: [String: String] =
   parsed.map {
     [
       "status": "parsed",
-      "category": $0.category ?? "",
+      "category": $0.category?.rawValue ?? "",
       "hostId": $0.hostId,
       "kind": $0.kind,
       "title": $0.title,
