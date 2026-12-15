@@ -55,10 +55,14 @@ export const MAX_SCRIPTED_WORKFLOW_TITLE_BYTES = 512;
 export const MAX_SCRIPTED_WORKFLOW_URL_BYTES = 2 * KIB;
 export const MAX_SCRIPTED_WORKFLOW_TAG_BYTES = 64;
 export const MAX_SCRIPTED_WORKFLOW_TAGS = 8;
+/** A question's choice value, as `w.ask` accepts it. */
+export const MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES = 256;
 /** `signalId`, an agent's start `key` and a person's command id each land in a receipt. */
 export const MAX_SCRIPTED_WORKFLOW_KEY_BYTES = 128;
 /** `ancestors` lands in `run-started`; a deeper chain is refused as `depth`. */
 export const MAX_SCRIPTED_WORKFLOW_ANCESTORS = 16;
+/** A purge's `turn-released` lists one entry per turn (about 115 bytes each), so 1,000 stay near 112 KiB. */
+export const MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS = 1_000;
 /** The largest event above plus its envelope. */
 export const MAX_SCRIPTED_WORKFLOW_EVENT_BYTES = 192 * KIB;
 /** A hundred years: a deadline stays a valid four-digit-year timestamp. */
@@ -106,6 +110,20 @@ export const ScriptedWorkflowKey = Schema.String.check(
   ),
 );
 export type ScriptedWorkflowKey = typeof ScriptedWorkflowKey.Type;
+
+/**
+ * An id another part of the host makes (a wait or request id, a receipt's
+ * scope and kind, an event's aggregate), bounded like a key so every receipt
+ * and event stays within its limit whatever the caller passed.
+ */
+export const ScriptedWorkflowIdText = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.makeFilter(
+    (value: string) =>
+      new TextEncoder().encode(value).byteLength <= MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
+    { message: `An id is at most ${MAX_SCRIPTED_WORKFLOW_KEY_BYTES} bytes.` },
+  ),
+);
 
 /** Levels in order, ask first to full access. A run's level is fixed when it starts. */
 export const SCRIPTED_WORKFLOW_LEVELS = [
@@ -293,7 +311,10 @@ export type ScriptedWorkflowBy = typeof ScriptedWorkflowBy.Type;
 /** The person behind a command: a window on this host, or a device paired at Full. */
 export const ScriptedWorkflowPrincipal = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("local-user") }),
-  Schema.Struct({ kind: Schema.Literal("remote-device"), deviceId: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("remote-device"),
+    deviceId: Schema.String.check(Schema.isGUID()),
+  }),
 ]);
 export type ScriptedWorkflowPrincipal = typeof ScriptedWorkflowPrincipal.Type;
 
@@ -454,7 +475,7 @@ export type ScriptedWorkflowRunAdmitted = typeof ScriptedWorkflowRunAdmitted.Typ
 
 /** A thread wait's baseline: the thread's latest finished turn and the arming time. */
 export const ScriptedWorkflowWaitBaseline = Schema.Struct({
-  latestFinishedTurnId: Schema.optional(Schema.String),
+  latestFinishedTurnId: Schema.optional(ScriptedWorkflowIdText),
   armedAt: UtcTimestamp,
 });
 export type ScriptedWorkflowWaitBaseline = typeof ScriptedWorkflowWaitBaseline.Type;
@@ -569,8 +590,8 @@ export const ScriptedWorkflowTurnEnded = Schema.Struct({
 export type ScriptedWorkflowTurnEnded = typeof ScriptedWorkflowTurnEnded.Type;
 
 export const ScriptedWorkflowAnswer = Schema.Struct({
-  requestId: Schema.String,
-  choice: Schema.String,
+  requestId: ScriptedWorkflowIdText,
+  choice: boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES, "A choice"),
   reason: Schema.optional(boundedText(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES, "A reason")),
   answeredAt: UtcTimestamp,
   by: ScriptedWorkflowPrincipal,
@@ -579,7 +600,7 @@ export type ScriptedWorkflowAnswer = typeof ScriptedWorkflowAnswer.Type;
 
 export const ScriptedWorkflowSignal = Schema.Struct({
   signalId: ScriptedWorkflowKey,
-  waitId: Schema.String,
+  waitId: ScriptedWorkflowIdText,
   valueDigest: ScriptedWorkflowDigest,
   receivedAt: UtcTimestamp,
   by: Schema.optional(ScriptedWorkflowBy),
@@ -720,16 +741,16 @@ export const ScriptedWorkflowReceiptTarget = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("wait"),
     runId: ScriptedWorkflowRunId,
-    waitId: Schema.String,
+    waitId: ScriptedWorkflowIdText,
   }),
 ]);
 export type ScriptedWorkflowReceiptTarget = typeof ScriptedWorkflowReceiptTarget.Type;
 
 export const ScriptedWorkflowReceiptRecorded = Schema.Struct({
   /** `command` for a person's command id, `signal:<runId>` for a signal. */
-  scope: Schema.String,
+  scope: ScriptedWorkflowIdText,
   id: ScriptedWorkflowKey,
-  kind: Schema.String,
+  kind: ScriptedWorkflowIdText,
   principal: ScriptedWorkflowPrincipal,
   target: ScriptedWorkflowReceiptTarget,
   valueDigest: ScriptedWorkflowDigest,
@@ -738,8 +759,8 @@ export const ScriptedWorkflowReceiptRecorded = Schema.Struct({
   definitionId: Schema.optional(ScriptedWorkflowDefinitionId),
   /** The event the command produced. */
   outcome: Schema.Struct({
-    aggregateType: Schema.String,
-    aggregateId: Schema.String,
+    aggregateType: ScriptedWorkflowIdText,
+    aggregateId: ScriptedWorkflowIdText,
     aggregateVersion: PositiveInt,
   }),
 });
@@ -761,7 +782,9 @@ export type ScriptedWorkflowReleasedTurn = typeof ScriptedWorkflowReleasedTurn.T
 
 export const ScriptedWorkflowTurnReleased = Schema.Struct({
   threadId: Schema.String.check(Schema.isGUID()),
-  released: Schema.Array(ScriptedWorkflowReleasedTurn),
+  released: Schema.Array(ScriptedWorkflowReleasedTurn).check(
+    Schema.isMaxLength(MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS),
+  ),
 });
 export type ScriptedWorkflowTurnReleased = typeof ScriptedWorkflowTurnReleased.Type;
 

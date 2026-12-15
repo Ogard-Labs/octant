@@ -32,6 +32,7 @@ import {
   type ScriptedWorkflowLiveFacts,
   type ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
+import type { ScriptedWorkflowActivations } from "./scriptedWorkflowActivations";
 import {
   ScriptedWorkflowRunDriver,
   scriptedWorkflowDigest,
@@ -393,6 +394,8 @@ export interface ScriptedTestHost {
   readonly ownership: ScriptedWorkflowOwnership;
   readonly driver: ScriptedWorkflowRunDriver;
   readonly activations: FakeActivations;
+  /** Real worker processes, when the harness was given them; `activations` is then unused. */
+  readonly workers?: ScriptedWorkflowActivations;
   readonly crash: CrashableJournal;
 }
 
@@ -481,10 +484,19 @@ export class ScriptedTestHarness {
   readonly receiver: FakeReceiver;
   readonly #directory: string;
   readonly #path: string;
+  readonly #workers:
+    | ((store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations)
+    | undefined;
   #host: ScriptedTestHost;
   #uuidCounter = 0;
 
-  constructor() {
+  constructor(
+    options: {
+      /** Real worker processes for each host this harness opens. */
+      readonly workers?: (store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations;
+    } = {},
+  ) {
+    this.#workers = options.workers;
     this.#directory = mkdtempSync(join(tmpdir(), "octant-scripted-workflows-"));
     this.#path = join(this.#directory, "octant.sqlite3");
     this.receiver = new FakeReceiver(this.clock);
@@ -524,12 +536,13 @@ export class ScriptedTestHarness {
     });
     const ownership = new ScriptedWorkflowOwnership({ store, policy: this.policy });
     const activations = new FakeActivations();
+    const workers = this.#workers?.(store);
     const driver = new ScriptedWorkflowRunDriver({
       store,
       ownership,
       policy: this.policy,
       launch: this.receiver,
-      activations,
+      activations: workers ?? activations,
       uuid: () => deterministicUuid(`test-uuid:${(this.#uuidCounter += 1)}`),
       approval: (run) => ({
         snapshot: snapshotFor(run.started.runLevel),
@@ -537,7 +550,17 @@ export class ScriptedTestHarness {
         approvalDigest: DIGEST,
       }),
     });
-    return { connection, journal, store, ownership, driver, activations, crash };
+    workers?.attach(driver);
+    return {
+      connection,
+      journal,
+      store,
+      ownership,
+      driver,
+      activations,
+      ...(workers === undefined ? {} : { workers }),
+      crash,
+    };
   }
 
   /**
@@ -596,6 +619,8 @@ export class ScriptedTestHarness {
 
   /** A crash and restart: every in-memory send, hold and activation is lost. */
   restart(): ScriptedTestHost {
+    // The dead host's worker processes end with it.
+    void this.#host.workers?.stopAll();
     this.#host.connection.close();
     this.receiver.holds.clear();
     this.#host = this.#open();
@@ -603,6 +628,7 @@ export class ScriptedTestHarness {
   }
 
   close(): void {
+    void this.#host.workers?.stopAll();
     try {
       this.#host.connection.close();
     } catch {
@@ -611,8 +637,16 @@ export class ScriptedTestHarness {
     rmSync(this.#directory, { recursive: true, force: true });
   }
 
-  /** Enables a workflow at the given level; returns its definition id. */
-  enable(name = "triage", level: ScriptedWorkflowLevel = "auto"): string {
+  /**
+   * Enables a workflow at the given level; returns its definition id. A real
+   * worker needs the revision's own source and the declaration it evaluates
+   * to, which the digest is taken from.
+   */
+  enable(
+    name = "triage",
+    level: ScriptedWorkflowLevel = "auto",
+    revision?: { readonly source: string; readonly declaration?: unknown },
+  ): string {
     const definitionId = deterministicUuid(`scripted-workflow-definition:${PROJECT_ID}:${name}`);
     const prior = this.store.projection.definition(definitionId);
     this.store.append(
@@ -627,10 +661,11 @@ export class ScriptedTestHarness {
             projectId: PROJECT_ID,
             name,
             revisionId: deterministicUuid(`revision:${name}:${prior?.version ?? 0}`),
-            sourceDigest: DIGEST,
-            source: "export default workflow({ run: async () => null })",
-            declaration: { concurrency: 1 },
-            declarationDigest: DIGEST,
+            sourceDigest: revision === undefined ? DIGEST : scriptedWorkflowDigest(revision.source),
+            source: revision?.source ?? "export default workflow({ run: async () => null })",
+            declaration: revision?.declaration ?? { concurrency: 1 },
+            declarationDigest:
+              revision === undefined ? DIGEST : digestOfArgs(revision.declaration ?? {}),
             snapshot: snapshotFor(level),
             factsDigest: DIGEST,
             approvalDigest: DIGEST,

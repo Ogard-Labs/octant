@@ -47,20 +47,20 @@ delivery progress.
 
 ### Modes, threads, Projects, and orchestration
 
-| Area                    | Owner                                                      | Read when changing                                                                                                                                 |
-| ----------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Thread lifecycle        | [Thread lifecycle and mode authority](thread-lifecycle.md) | Chat, Work, and Code authority, Project binding, promotion, rewind, finish receipts, and Done                                                      |
-| Checkouts and worktrees | [Code checkouts and worktrees](code-worktrees.md)          | Checkout binding, managed worktree lifecycle, Git checkpoints, file hunks, and Project commands and hooks                                          |
-| Git and pull requests   | [Pull requests and forge actions](pull-requests.md)        | Git changes, forge actions, watch, merge, review, and review guides                                                                                |
-| Language services       | [Language services](language-services.md)                  | Code editor diagnostics, definitions, references, language-server processes, their confinement, or their activation                                |
-| Code debugger           | [Code debugger](debugger.md)                               | Debug-adapter packages, launch configuration confirmation, confined DAP sessions, child-process debugging, Run and debug panel, or `octant_debug`  |
-| Server Projects         | [Server Projects](server-projects.md)                      | Code and Work Projects bound to a folder on a registered server, their SSH connection, or what a thread there runs                                 |
-| Managed agent runs      | [Managed agent runs](agent-runs.md)                        | Child admission and lifecycle, authority, provider-owned observations, and results                                                                 |
-| Coordinator threads     | [Coordinator threads](coordinator-threads.md)              | Coordinator threads, the worker threads they start, the start setting, state notices, or how worker requests reach the coordinator                 |
-| Workflows               | [Workflows](workflows.md)                                  | The host-run script engine: runs and their journal, launch claims and the fence, launch evidence, recovery, pauses and commands, cancel, or replay |
-| Thread messaging        | [Thread messaging and sibling reads](thread-messaging.md)  | Mentions, Side Chat reads, messages, and sibling-thread observations                                                                               |
-| Routines                | [Routines and scheduled starts](routines.md)               | Routine configuration, schedules, triggers, and agent wake-ups                                                                                     |
-| Bots                    | [Bots](bots.md)                                            | Bots, Navigator as the lead bot, the bot rail and list, bot routines, bot desktops, or the logins a bot may use                                    |
+| Area                    | Owner                                                      | Read when changing                                                                                                                                             |
+| ----------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Thread lifecycle        | [Thread lifecycle and mode authority](thread-lifecycle.md) | Chat, Work, and Code authority, Project binding, promotion, rewind, finish receipts, and Done                                                                  |
+| Checkouts and worktrees | [Code checkouts and worktrees](code-worktrees.md)          | Checkout binding, managed worktree lifecycle, Git checkpoints, file hunks, and Project commands and hooks                                                      |
+| Git and pull requests   | [Pull requests and forge actions](pull-requests.md)        | Git changes, forge actions, watch, merge, review, and review guides                                                                                            |
+| Language services       | [Language services](language-services.md)                  | Code editor diagnostics, definitions, references, language-server processes, their confinement, or their activation                                            |
+| Code debugger           | [Code debugger](debugger.md)                               | Debug-adapter packages, launch configuration confirmation, confined DAP sessions, child-process debugging, Run and debug panel, or `octant_debug`              |
+| Server Projects         | [Server Projects](server-projects.md)                      | Code and Work Projects bound to a folder on a registered server, their SSH connection, or what a thread there runs                                             |
+| Managed agent runs      | [Managed agent runs](agent-runs.md)                        | Child admission and lifecycle, authority, provider-owned observations, and results                                                                             |
+| Coordinator threads     | [Coordinator threads](coordinator-threads.md)              | Coordinator threads, the worker threads they start, the start setting, state notices, or how worker requests reach the coordinator                             |
+| Workflows               | [Workflows](workflows.md)                                  | The host-run script engine: runs and their journal, launch claims and the fence, launch evidence, recovery, pauses and commands, cancel, the worker, or replay |
+| Thread messaging        | [Thread messaging and sibling reads](thread-messaging.md)  | Mentions, Side Chat reads, messages, and sibling-thread observations                                                                                           |
+| Routines                | [Routines and scheduled starts](routines.md)               | Routine configuration, schedules, triggers, and agent wake-ups                                                                                                 |
+| Bots                    | [Bots](bots.md)                                            | Bots, Navigator as the lead bot, the bot rail and list, bot routines, bot desktops, or the logins a bot may use                                                |
 
 ### Data, memory, Canvas, and sync
 
