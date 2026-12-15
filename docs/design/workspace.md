@@ -3172,9 +3172,30 @@ Each of these reads also records the plan of the read-position lookup
 thread_read_position_projection WHERE mode = ?`), a search of
 `thread_read_position_projection_mode_idx` with and without planner statistics.
 
-They record the current cost, including the per-thread statements the Code and
-Work navigation reads still run; a change that lowers a measure may lower the
-budget in the same change.
+A change that lowers a measure may lower the budget in the same change. Once
+the list reads stopped running statements per listed thread (see
+[Journal and replay](journal-and-replay.md)), their statement budgets were
+re-recorded lower, with bytes and the plans of the remaining statements
+unchanged (2026-12-15):
+
+| Read               | Statements before | After  |
+| ------------------ | ----------------- | ------ |
+| code-bootstrap     | 11,235            | 54     |
+| code-navigation    | 9,830             | 41     |
+| code-archived-page | 59                | 16     |
+| work-bootstrap     | 4,217             | 1,417  |
+| work-navigation    | 4,225             | 1,425  |
+| thread-list        | 41,272            | 17,504 |
+
+The Code list reads are held to that: the smoke also checks that each runs
+fewer statements than it lists threads. Work's two reads still look up each
+thread's Project for its requests, and the phone's thread list still reads the
+Code board per thread. The same change keeps decoded thread and Project rows
+between reads, so a list read decodes only what changed. Measured once on an
+Apple M5 Max shared with other test runs, as evidence and not a gate (median of
+9 runs, 2026-12-15): code-bootstrap went from 139.6 to 22.1 ms on Node and from
+96.8 to 27.4 ms on Bun, and code-navigation from 96.9 to 17.0 ms on Node and
+from 77.9 to 19.9 ms on Bun.
 
 The sidebar's thread list draws only the rows in view and six either side
 (maintainer decision, 2026-12-14). With 6,000 threads it had mounted 1,400 to
