@@ -981,7 +981,11 @@ choice. Use 32px rows with a pointer and 44px targets on touchscreens,
 including in narrow windows. Show times in local chronological order with a single
 clock at the entry point. Align times on the right, include the weekday
 when a relative choice crosses midnight, and show just one choice per
-minute. The relative choice wins over **This evening**. Use the preferred
+minute. The relative choice wins over **This evening**. An open submenu,
+chooser or Review popover updates at each minute boundary and when the
+window returns. Keep focus on the same choice or an adjacent choice if it
+disappears. Count a relative snooze from the press, including the seconds.
+Use the preferred
 clock or the locale default for menu and palette times, the custom preview
 and wake tooltips. Pad the hour on a 24-hour clock (09:00). Let the locale
 supply the day period on a 12-hour clock.

@@ -7,13 +7,34 @@
   max-width: 312px;
 }
 
-/* The title and recency share one compact line so the card is scannable before
-   the supporting state and context details below it. */
+/* For a snoozed thread the two times share their own column under the title. */
 .thread-row-info-card__header {
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
   justify-content: space-between;
+}
+
+.thread-row-info-card__wake {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 2px var(--oct-space-2);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.thread-row-info-card__wake svg {
+  align-self: center;
+  color: var(--oct-fg-2);
+}
+
+.thread-row-info-card__wake .thread-row-info-card__age {
+  grid-column: 2;
+  font-weight: var(--oct-weight-regular);
 }
 
 .thread-row-info-card__states {
