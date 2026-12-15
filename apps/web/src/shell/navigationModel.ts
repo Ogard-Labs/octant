@@ -261,7 +261,7 @@ export interface ChatThreadNavigationItem {
    * reopen marks it Done again. Absent on Chat and Code rows.
    */
   readonly workDone?: boolean;
-  /** The thread's snooze as the host recorded it. Absent while it is awake. */
+  /** The recorded snooze can outlast its wake time. Use the shelf for current actions. */
   readonly snooze?: {
     readonly until: string;
     readonly at: string;

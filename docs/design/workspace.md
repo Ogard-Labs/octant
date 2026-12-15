@@ -993,7 +993,11 @@ snoozing. Leave the field absent for a thread without activity. Older snoozes
 remain valid without it. The snapshot affects only the card, leaving the
 thread's update time, ordering and wake rules unchanged.
 
-**Choosing a snooze.** On desktop and web the row and selection menus share
+**Choosing a snooze.** Only a thread still on the Snoozed shelf offers
+**Wake**. As soon as the time passes or the thread wakes early, its menus,
+selection actions and palette commands offer **Snooze** again. The host
+can still carry the ended snooze until the person opens the thread.
+On desktop and web the row and selection menus share
 one **Snooze** submenu. The compact ⋯ menu puts **Snooze…** in one row and
 keeps Archive last, apart. The compact chooser and Review's **Z** offer
 the same choices. The chooser uses a compact 320px dialog with the thread

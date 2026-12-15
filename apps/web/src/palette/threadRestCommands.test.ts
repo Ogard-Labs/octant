@@ -3,6 +3,7 @@ import { couldNotDo } from "../shell/windowNotice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadRestRowActions } from "../app/threadRestRowActions";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadRest } from "../shell/shellModeRouting";
 import { buildOctantCommands, type OctantCommandSources } from "./buildOctantCommands";
 import type { OctantCommand } from "./commandModel";
 
@@ -11,6 +12,7 @@ const WORK_ID = "00000000-0000-4000-8000-0000000000d1";
 const CHAT_ID = "00000000-0000-4000-8000-0000000000e1";
 const IDS = { code: CODE_ID, work: WORK_ID, chat: CHAT_ID } as const;
 const SNOOZE = { until: "2099-01-01T00:00:00.000Z", at: "2026-11-24T12:00:00.000Z" };
+const SNOOZED = { snooze: SNOOZE, shelf: "snoozed" } as const;
 
 type Mode = keyof typeof IDS;
 
@@ -121,7 +123,7 @@ describe("the commands for the thread in front", () => {
   it.each(["code", "work", "chat"] as const)(
     "offers a snoozed %s thread Wake in place of the snooze times",
     (mode) => {
-      expect(titles(frontCommands(mode, { snooze: SNOOZE }))).toEqual([
+      expect(titles(frontCommands(mode, SNOOZED))).toEqual([
         ...(mode === "code" ? ["Pin"] : []),
         "Settle",
         "Never settle automatically",
@@ -129,6 +131,17 @@ describe("the commands for the thread in front", () => {
       ]);
     },
   );
+
+  it("offers Snooze again when the turn finishes before the wake time", () => {
+    const snooze = { ...SNOOZE, duringTurn: true };
+    const returned = threadRest(
+      { snooze, executing: false },
+      { now: new Date(), awaitingInput: false },
+    );
+    const offered = titles(frontCommands("code", { snooze, ...returned }));
+    expect(offered).toEqual(expect.arrayContaining(snoozeTitles()));
+    expect(offered).not.toContain("Wake");
+  });
 
   it.each(["code", "work", "chat"] as const)(
     "offers a settled %s thread Un-settle in place of Settle",
@@ -188,7 +201,7 @@ describe("the commands for the thread in front", () => {
     run(open, "Pin");
     run(open, "Snooze · In 1 hour");
     run(frontCommands("code", { pinned: true }, shell), "Unpin");
-    run(frontCommands("code", { snooze: SNOOZE }, shell), "Wake");
+    run(frontCommands("code", SNOOZED, shell), "Wake");
     run(frontCommands("code", { completedAt: SNOOZE.at }, shell), "Un-settle");
     // Sending loads with the first change.
     await vi.dynamicImportSettled();
@@ -235,7 +248,7 @@ describe("the commands for the thread in front", () => {
   it("sends a Work thread's rest through the Work command with the row's version", async () => {
     const shell = shellActions();
     run(frontCommands("work", {}, shell), "Settle");
-    run(frontCommands("work", { snooze: SNOOZE }, shell), "Wake");
+    run(frontCommands("work", SNOOZED, shell), "Wake");
     await vi.dynamicImportSettled();
     const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map((call) => {
       const [threadId, command] = call as [string, (version: number) => unknown];

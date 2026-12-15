@@ -9,7 +9,7 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
  * Done while Settle threads automatically, or its When you mark it Done rule, is off.
  */
 export function threadRowRestState(
-  thread: Pick<ChatThreadNavigationItem, "pinned" | "completedAt" | "markedDone" | "snooze">,
+  thread: Pick<ChatThreadNavigationItem, "pinned" | "completedAt" | "markedDone" | "shelf">,
 ): {
   readonly pinned: boolean;
   readonly closed: boolean;
@@ -20,6 +20,7 @@ export function threadRowRestState(
     pinned: thread.pinned === true,
     closed: thread.completedAt !== undefined || thread.markedDone === true,
     reopenLabel: thread.completedAt === undefined ? "Reopen" : "Un-settle",
-    snoozed: thread.snooze !== undefined,
+    // The host keeps an ended snooze until the person opens the returned row.
+    snoozed: thread.shelf === "snoozed",
   };
 }

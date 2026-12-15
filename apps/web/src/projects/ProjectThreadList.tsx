@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { threadRowShortAge, threadWakeTitle } from "./threadRowShortAge";
+import { threadRowRestState } from "./threadRowRest";
 import { SidebarSelectionContext } from "./sidebarSelection";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
@@ -277,14 +278,10 @@ export function ThreadRowActionsGutter(props: {
   readonly thread: ChatThreadNavigationItem;
 }) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
-  const pinned = props.thread.pinned === true;
+  const { pinned, snoozed } = threadRowRestState(props.thread);
   const pinLabel = pinned ? "Unpin thread" : "Pin thread";
   const PinIcon = pinned ? PinOff : Pin;
-  // A thread that woke on its own can still carry a snooze until it is opened.
-  const wake =
-    props.thread.shelf === "snoozed" && props.thread.snooze !== undefined
-      ? props.actions.onWakeThread
-      : undefined;
+  const wake = snoozed ? props.actions.onWakeThread : undefined;
   // The gutter's second button settles or un-settles the thread, the action a
   // finished row most often wants; Archive moves to the menus for such rows,
   // since the slot holds two buttons and a third would cut every title short.
@@ -358,7 +355,7 @@ export function ThreadRowActionsGutter(props: {
               value: "complete",
             } as const,
           ]),
-    ...(props.thread.snooze !== undefined
+    ...(snoozed
       ? props.actions.onWakeThread === undefined
         ? []
         : [
