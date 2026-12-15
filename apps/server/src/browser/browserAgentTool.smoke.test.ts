@@ -186,15 +186,24 @@ const pages: Record<string, string> = {
     <p class="faint">Faint words</p><p>Plain words</p>
     <div><button style="width:16px;height:16px;padding:0;border:0">A</button><button style="width:16px;height:16px;padding:0;border:0;margin-left:2px">B</button></div>
     </body></html>`,
+  // Total blocking time counts only long tasks that start after the first
+  // contentful paint, so the page blocks only once it has painted; a loaded
+  // machine that painted late measured 0. The title tells the test it ran.
   "/perf": `<!doctype html><html lang="en"><title>Perf</title>
     <div id="above"></div>
     <h1 style="font-size:64px">Fast enough</h1>
     <img src="/pixel.svg?token=s3cret" width="300" height="200" alt="Pixel">
     <script>
-      addEventListener("load", () => setTimeout(() => {
+      const painted = new Promise((resolve) => new PerformanceObserver((list, observer) => {
+        if (list.getEntriesByName("first-contentful-paint").length === 0) return;
+        observer.disconnect();
+        resolve();
+      }).observe({ type: "paint", buffered: true }));
+      addEventListener("load", () => painted.then(() => setTimeout(() => {
         document.getElementById("above").style.height = "120px";
         const start = performance.now(); while (performance.now() - start < 150) {}
-      }, 100));
+        document.title = "Perf blocked";
+      }, 100)));
     </script></html>`,
   "/panel": `<!doctype html><title>Panel</title>
     <style>#box { width: 160px; height: 90px; background: rgb(200, 40, 40); }</style>
@@ -2471,7 +2480,12 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
   it("audits a page's load with rated vitals and redacted addresses, and Plan admits an audit", async () => {
     const tool = agentTool();
     await tool.call({ operation: "navigate", url: `${origin}/perf` });
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    const deadline = Date.now() + 10_000;
+    while (
+      (await tool.call({ operation: "snapshot" })).result.page?.title !== "Perf blocked" &&
+      Date.now() < deadline
+    )
+      await new Promise((resolve) => setTimeout(resolve, 100));
     const answer = await tool.call({ operation: "audit", kind: "performance" });
     expect(answer.isError).toBe(false);
     const audit = answer.result.page?.audit as BrowserPerformanceAudit;
