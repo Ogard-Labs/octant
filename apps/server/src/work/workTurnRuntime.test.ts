@@ -2703,7 +2703,7 @@ describe("WorkTurnRuntime", () => {
       ]);
     });
 
-    it("hands each command a runtime starts to the forge-change record, with the thread's level", async () => {
+    it("hands each command and tool a runtime starts to the forge-change record, with the thread's level", async () => {
       const observed: unknown[] = [];
       await new WorkTurnRuntime().run({
         command: command(),
@@ -2717,7 +2717,11 @@ describe("WorkTurnRuntime", () => {
             toolName: "Command",
             argument: "gh pr merge 3",
           }),
-          event(5, { kind: "tool-start", toolCallId: "t2", toolName: "read" }),
+          event(5, {
+            kind: "tool-start",
+            toolCallId: "t2",
+            toolName: "mcp__github__merge_pull_request",
+          }),
           event(12, { kind: "completed" }),
         ]),
         signal: new AbortController().signal,
@@ -2725,8 +2729,10 @@ describe("WorkTurnRuntime", () => {
         forgeChanges: { observe: (input) => observed.push(input) },
       });
 
+      const threadId = String(command().threadId);
       expect(observed).toEqual([
-        { threadId: String(command().threadId), command: "gh pr merge 3", fullAccess: true },
+        { threadId, command: "gh pr merge 3", toolName: "Command", fullAccess: true },
+        { threadId, toolName: "mcp__github__merge_pull_request", fullAccess: true },
       ]);
     });
 

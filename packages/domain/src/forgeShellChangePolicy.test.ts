@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { forgeShellChanges, forgeShellHardLine } from "./forgeShellChangePolicy";
+import {
+  forgeConnectorToolChanges,
+  forgeShellChanges,
+  forgeShellHardLine,
+} from "./forgeShellChangePolicy";
 
 const threads = { ownBranch: "feature/mine", otherThreadBranches: ["feature/theirs"] };
 const lineOf = (command: string) => forgeShellHardLine(forgeShellChanges(command), threads);
@@ -219,5 +223,43 @@ describe("hard lines on a shell command nothing else reviews", () => {
 
   it("does not refuse a push whose target it cannot read", () => {
     expect(lineOf('git push origin "$BRANCH"')).toBeUndefined();
+  });
+});
+
+describe("forge changes a connector tool makes", () => {
+  it("reads a GitHub connector's merge tool as a merge, however the runtime spells its name", () => {
+    for (const name of [
+      "mcp__github__merge_pull_request",
+      "mcp__plugin_github_github__merge_pull_request",
+      "MCP github/merge_pull_request",
+      "github/merge_pull_request",
+      "github_merge_pull_request",
+      "github-repositories/merge_pull_request",
+    ]) {
+      expect(forgeConnectorToolChanges(name)).toEqual([{ kind: "merge", unreadable: false }]);
+    }
+  });
+
+  it("does not read a GitHub tool that does not merge, or another server's merge, as a change", () => {
+    for (const name of [
+      "mcp__github__create_pull_request",
+      "mcp__github__update_pull_request_branch",
+      "mcp__github__pull_request_read",
+      "mcp__github__merge_pull_request_status",
+      "mcp__linear__merge_pull_request",
+      "merge_pull_request",
+      "Bash",
+      "mcp__octant__ext_mcp_github_merge_pull_request_0123456789abcdef",
+    ]) {
+      expect(forgeConnectorToolChanges(name)).toEqual([]);
+    }
+  });
+
+  it("holds a connector merge to the Agents may merge switch as a shell merge is", () => {
+    const changes = forgeConnectorToolChanges("mcp__github__merge_pull_request");
+    expect(forgeShellHardLine(changes, { ...threads, agentsMayMerge: false })).toBe(
+      "merge-not-asked",
+    );
+    expect(forgeShellHardLine(changes, { ...threads, agentsMayMerge: true })).toBeUndefined();
   });
 });

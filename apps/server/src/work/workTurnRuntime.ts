@@ -859,13 +859,16 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                     message: RUNTIME_OUTSIDE_CONTENT_REFUSAL,
                   });
                 }
+                // A connector tool's start names no command; its name alone
+                // says whether it merges.
                 if (
-                  (event.kind === "tool-start" || event.kind === "tool-progress") &&
-                  event.argument !== undefined
+                  event.kind === "tool-start" ||
+                  (event.kind === "tool-progress" && event.argument !== undefined)
                 ) {
                   input.forgeChanges?.observe({
                     threadId: String(input.command.threadId),
-                    command: event.argument,
+                    ...(event.argument === undefined ? {} : { command: event.argument }),
+                    ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
                     fullAccess:
                       workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy ===
                       "full-access",
