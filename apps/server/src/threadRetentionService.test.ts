@@ -20,7 +20,11 @@ import { rebuildProjection } from "./persistence/projection";
 import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
-import { ThreadRetentionService } from "./threadRetentionService";
+import {
+  ThreadPurgeStopped,
+  ThreadRetentionService,
+  type ThreadRetentionWorkflowScope,
+} from "./threadRetentionService";
 
 const directories: Array<string> = [];
 const now = "2026-08-19T12:00:00.000Z";
@@ -49,6 +53,13 @@ function openHarness(
     readonly purgeThreadArtifacts?: ConstructorParameters<
       typeof ThreadRetentionService
     >[0]["purgeThreadArtifacts"];
+    readonly quiesceWorkflows?: ConstructorParameters<
+      typeof ThreadRetentionService
+    >[0]["quiesceWorkflows"];
+    readonly forgetErasedAggregates?: ConstructorParameters<
+      typeof ThreadRetentionService
+    >[0]["forgetErasedAggregates"];
+    readonly purgeCanvasFiles?: (canvasIds: ReadonlyArray<string>) => void;
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-thread-retention-"));
@@ -92,6 +103,7 @@ function openHarness(
       canvasNetwork.forget(canvasIds);
     },
     purgeCanvasFiles: (canvasIds) => {
+      options.purgeCanvasFiles?.(canvasIds);
       erasedCanvasFiles.push(canvasIds);
     },
     forgetProjectData: (projectId) => {
@@ -100,6 +112,12 @@ function openHarness(
     ...(options.purgeThreadArtifacts === undefined
       ? {}
       : { purgeThreadArtifacts: options.purgeThreadArtifacts }),
+    ...(options.quiesceWorkflows === undefined
+      ? {}
+      : { quiesceWorkflows: options.quiesceWorkflows }),
+    ...(options.forgetErasedAggregates === undefined
+      ? {}
+      : { forgetErasedAggregates: options.forgetErasedAggregates }),
   });
   return {
     connection,
@@ -610,3 +628,372 @@ describe("a purged thread's presentation choices", () => {
 function count(connection: SqliteConnection, sql: string): number {
   return (connection.prepare(sql).get() as { readonly count: number }).count;
 }
+
+describe("workflow records in a purge", () => {
+  const projectId = "c1000000-0000-4000-8000-0000000000d1";
+  const otherProjectId = "c1000000-0000-4000-8000-0000000000d2";
+  const earlier = "2026-01-01T00:00:00.000Z";
+  const keptThread = "c1000000-0000-4000-8000-0000000000d3";
+  const runId = "c1000000-0000-4000-8000-0000000000d4";
+  const otherRunId = "c1000000-0000-4000-8000-0000000000d5";
+
+  /** A quiesce that records what it held and when each hold ended. */
+  function quiesceLog(failOn?: (scope: ThreadRetentionWorkflowScope, call: number) => boolean) {
+    const log: string[] = [];
+    let calls = 0;
+    const quiesceWorkflows = async (scope: ThreadRetentionWorkflowScope) => {
+      calls += 1;
+      const name =
+        scope.kind === "project" ? `project:${scope.projectId}` : `thread:${scope.threadId}`;
+      if (failOn?.(scope, calls) === true) {
+        log.push(`refused ${name}`);
+        throw new Error("A workflow run is still stopping. Try again in a moment.");
+      }
+      log.push(`quiet ${name}`);
+      return { end: () => log.push(`end ${name}`) };
+    };
+    return { log, quiesceWorkflows };
+  }
+
+  function seedWorkflowRecords(connection: SqliteConnection, project: string, run: string): void {
+    const definitionId = createHash("sha256").update(`definition:${project}`).digest("hex");
+    appendRaw(connection, "scripted-workflow-definition", definitionId, "fixture.enabled@1", {
+      definitionId,
+      projectId: project,
+    });
+    appendRaw(connection, "scripted-workflow-run", run, "fixture.started@1", {
+      runId: run,
+      projectId: project,
+      ownerThreadId: ids.thread,
+    });
+    appendRaw(connection, "scripted-workflow-thread-link", `${run}-link`, "fixture.linked@1", {
+      workflowLinkedThreadId: keptThread,
+      runId: run,
+      projectId: project,
+    });
+    appendRaw(connection, "scripted-workflow-receipt", `${run}-receipt`, "fixture.receipt@1", {
+      runId: run,
+      projectId: project,
+    });
+  }
+
+  function workflowRows(connection: SqliteConnection, project: string): number {
+    return count(
+      connection,
+      `SELECT COUNT(*) AS count FROM event_journal
+       WHERE aggregate_type LIKE 'scripted-workflow-%'
+         AND json_extract(payload_json, '$.projectId') = '${project}'`,
+    );
+  }
+
+  it("a Project erasure whose selection holds no thread still erases every workflow record of the Project", async () => {
+    const { log, quiesceWorkflows } = quiesceLog();
+    const forgotten: string[] = [];
+    const { connection, service } = openHarness({
+      quiesceWorkflows,
+      forgetErasedAggregates: (aggregates) =>
+        forgotten.push(...aggregates.map((aggregate) => aggregate.aggregateType)),
+    });
+    seedProject(connection, projectId);
+    seedWorkflowRecords(connection, projectId, runId);
+    seedWorkflowRecords(connection, otherProjectId, otherRunId);
+    appendRaw(connection, "scripted-workflow-released-turn", keptThread, "fixture.released@1", {
+      threadId: keptThread,
+      released: [],
+    });
+
+    const report = await service.purge(
+      { scope: { kind: "project", projectId: decodeProjectId(projectId) }, confirm: true },
+      "local-window",
+    );
+
+    if (!("purged" in report)) throw new Error("the purge was refused");
+    expect(report.purged).toEqual([]);
+    expect(workflowRows(connection, projectId)).toBe(0);
+    expect(workflowRows(connection, otherProjectId)).toBe(4);
+    // The released turns name no Project; they stay with their thread.
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal
+         WHERE aggregate_type = 'scripted-workflow-released-turn'`,
+      ),
+    ).toBe(1);
+    expect(log).toEqual([`quiet project:${projectId}`, `end project:${projectId}`]);
+    expect([...new Set(forgotten)].sort()).toEqual(
+      expect.arrayContaining([
+        "scripted-workflow-definition",
+        "scripted-workflow-receipt",
+        "scripted-workflow-run",
+        "scripted-workflow-thread-link",
+      ]),
+    );
+  });
+
+  it("a thread the retention selection keeps gets its released turns and loses its links", async () => {
+    const { quiesceWorkflows } = quiesceLog();
+    const { connection, service } = openHarness({
+      quiesceWorkflows,
+      workThreads: [
+        { id: String(ids.thread), projectId, updatedAt: earlier },
+        { id: keptThread, projectId, updatedAt: now },
+      ],
+    });
+    seedProject(connection, projectId);
+    service.setWindow(
+      {
+        scope: { kind: "project", projectId: decodeProjectId(projectId) },
+        window: { kind: "duration-days", days: 30 },
+      },
+      "local-window",
+    );
+    seedWorkflowRecords(connection, projectId, runId);
+    appendRaw(connection, "scripted-workflow-released-turn", keptThread, "fixture.released@1", {
+      threadId: keptThread,
+      released: [],
+    });
+
+    const report = await service.purge(
+      { scope: { kind: "project", projectId: decodeProjectId(projectId) }, confirm: true },
+      "local-window",
+    );
+
+    if (!("purged" in report)) throw new Error("the purge was refused");
+    expect(report.purged.map((thread) => String(thread.threadId))).toEqual([String(ids.thread)]);
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal
+         WHERE aggregate_type = 'scripted-workflow-thread-link'`,
+      ),
+    ).toBe(0);
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal
+         WHERE aggregate_type = 'scripted-workflow-released-turn' AND aggregate_id = '${keptThread}'`,
+      ),
+    ).toBe(1);
+  });
+
+  it("quiets workflow runs before a thread loses anything and holds them until its erasure is done", async () => {
+    const steps: string[] = [];
+    const { log, quiesceWorkflows } = quiesceLog();
+    const { connection, service } = openHarness({
+      workThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
+      quiesceWorkflows: async (scope) => {
+        const held = await quiesceWorkflows(scope);
+        steps.push("quiet");
+        return { end: () => (held.end(), steps.push("end")) };
+      },
+      purgeThreadArtifacts: async ({ beforeRemoval }) => {
+        await beforeRemoval();
+        steps.push("files removed");
+      },
+      forgetErasedAggregates: () => steps.push("journal erased"),
+    });
+    seedWorkflowRecords(connection, projectId, runId);
+
+    await service.purge(
+      { scope: { kind: "thread", mode: "work", threadId: ids.thread }, confirm: true },
+      "local-window",
+    );
+
+    expect(steps).toEqual(["quiet", "files removed", "journal erased", "end"]);
+    expect(log).toEqual([`quiet thread:${ids.thread}`, `end thread:${ids.thread}`]);
+    // The thread owned the run, so the run went with it; the Project's definition stays.
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type LIKE 'scripted-workflow-%'`,
+      ),
+    ).toBe(1);
+  });
+
+  it("a run that cannot quiesce in time stops the purge with nothing erased, and a retry succeeds", async () => {
+    let refuse = true;
+    const { log, quiesceWorkflows } = quiesceLog(() => refuse);
+    const removed: string[] = [];
+    const { connection, service } = openHarness({
+      workThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
+      quiesceWorkflows,
+      purgeThreadArtifacts: async ({ beforeRemoval, threadId }) => {
+        await beforeRemoval();
+        removed.push(String(threadId));
+      },
+    });
+    seedWorkflowRecords(connection, projectId, runId);
+    const purge = () =>
+      service.purge(
+        { scope: { kind: "thread", mode: "work", threadId: ids.thread }, confirm: true },
+        "local-window",
+      );
+
+    await expect(purge()).rejects.toThrow(
+      "A workflow run is still stopping. Try again in a moment.",
+    );
+    expect(removed).toEqual([]);
+    expect(service.readState().tombstones).toEqual([]);
+    expect(workflowRows(connection, projectId)).toBe(4);
+
+    refuse = false;
+    await purge();
+    expect(removed).toEqual([String(ids.thread)]);
+    expect(workflowRows(connection, projectId)).toBe(1);
+    expect(log.at(-1)).toBe(`end thread:${ids.thread}`);
+  });
+
+  it("a step thread whose removal failed after its owner was removed keeps its released turns", async () => {
+    const { quiesceWorkflows } = quiesceLog(
+      (scope) => scope.kind === "thread" && scope.threadId === ids.other,
+    );
+    const { connection, service } = openHarness({
+      quiesceWorkflows,
+      workThreads: [
+        { id: String(ids.thread), projectId, updatedAt: earlier },
+        { id: ids.other, projectId, updatedAt: earlier },
+      ],
+    });
+    seedProject(connection, projectId);
+    service.setWindow(
+      {
+        scope: { kind: "project", projectId: decodeProjectId(projectId) },
+        window: { kind: "duration-days", days: 30 },
+      },
+      "local-window",
+    );
+    // The owner's run claimed a turn on the step thread; a purge released it there.
+    seedWorkflowRecords(connection, projectId, runId);
+    appendRaw(connection, "scripted-workflow-released-turn", ids.other, "fixture.released@1", {
+      threadId: ids.other,
+      released: [{ mode: "work", requestId: "request-1", turnId: "turn-1" }],
+    });
+
+    const stopped = await service
+      .purge(
+        { scope: { kind: "project", projectId: decodeProjectId(projectId) }, confirm: true },
+        "local-window",
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+    expect(stopped).toBeInstanceOf(ThreadPurgeStopped);
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-run'`,
+      ),
+    ).toBe(0);
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal
+         WHERE aggregate_type = 'scripted-workflow-released-turn' AND aggregate_id = '${ids.other}'`,
+      ),
+    ).toBe(1);
+  });
+
+  it("a failure on the Project's own records after its threads were removed reports what was erased, and a retry finishes", async () => {
+    let failFiles = true;
+    const { quiesceWorkflows } = quiesceLog();
+    const { connection, journal, service } = openHarness({
+      quiesceWorkflows,
+      workThreads: [{ id: String(ids.thread), projectId, updatedAt: earlier }],
+      purgeCanvasFiles: () => {
+        if (failFiles) throw new Error("The Canvas folder could not be removed.");
+      },
+    });
+    seedProject(connection, projectId);
+    service.setWindow(
+      {
+        scope: { kind: "project", projectId: decodeProjectId(projectId) },
+        window: { kind: "duration-days", days: 30 },
+      },
+      "local-window",
+    );
+    seedWorkflowRecords(connection, projectId, runId);
+    appendCanvas(journal, "c1000000-0000-4000-8000-0000000000d6", projectId);
+    const purge = () =>
+      service.purge(
+        { scope: { kind: "project", projectId: decodeProjectId(projectId) }, confirm: true },
+        "local-window",
+      );
+
+    const stopped = await purge().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(stopped).toBeInstanceOf(ThreadPurgeStopped);
+    if (!(stopped instanceof ThreadPurgeStopped)) throw new Error("not a stopped purge");
+    expect(stopped.erasedThreads).toBe(1);
+    expect(stopped.projectRecordsLeft).toBe(true);
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-definition'`,
+      ),
+    ).toBe(1);
+
+    failFiles = false;
+    await purge();
+    expect(workflowRows(connection, projectId)).toBe(0);
+  });
+
+  it("a failure on a second thread after the first was removed reports what was erased, and a retry finishes", async () => {
+    let failSecond = true;
+    const { log, quiesceWorkflows } = quiesceLog(
+      (scope, call) => failSecond && scope.kind === "thread" && call === 3,
+    );
+    const { connection, service } = openHarness({
+      quiesceWorkflows,
+      workThreads: [
+        { id: String(ids.thread), projectId, updatedAt: earlier },
+        { id: ids.other, projectId, updatedAt: earlier },
+      ],
+    });
+    seedProject(connection, projectId);
+    service.setWindow(
+      {
+        scope: { kind: "project", projectId: decodeProjectId(projectId) },
+        window: { kind: "duration-days", days: 30 },
+      },
+      "local-window",
+    );
+    seedWorkflowRecords(connection, projectId, runId);
+    const purge = () =>
+      service.purge(
+        { scope: { kind: "project", projectId: decodeProjectId(projectId) }, confirm: true },
+        "local-window",
+      );
+
+    const stopped = await purge().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(stopped).toBeInstanceOf(ThreadPurgeStopped);
+    if (!(stopped instanceof ThreadPurgeStopped)) throw new Error("not a stopped purge");
+    expect(stopped.erasedThreads).toBe(1);
+    expect(stopped.projectRecordsLeft).toBe(true);
+    expect(stopped.message).toContain(
+      "It erased 1 thread first; the Project's own records are not erased yet. Run the purge again to finish.",
+    );
+    // The Project's own workflow records wait for the retry; every hold has ended.
+    expect(
+      count(
+        connection,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-definition'`,
+      ),
+    ).toBe(1);
+    expect(log.filter((line) => line.startsWith("quiet")).length).toBe(
+      log.filter((line) => line.startsWith("end")).length,
+    );
+
+    failSecond = false;
+    await purge();
+    expect(workflowRows(connection, projectId)).toBe(0);
+    expect(service.readState().tombstones).toHaveLength(2);
+  });
+});

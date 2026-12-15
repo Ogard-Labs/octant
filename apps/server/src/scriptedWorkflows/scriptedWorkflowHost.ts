@@ -14,7 +14,10 @@ import type { StructuredOutputStore } from "../structuredOutput/structuredOutput
 import type { WorkThreadService } from "../work/workThreadService";
 import type { WorkTurnService } from "../work/workTurnService";
 import type { ScriptedWorkflowWorkReceiver } from "./scriptedWorkflowAgentLaunchPort";
-import { scriptedWorkflowTurnOwner } from "./scriptedWorkflowOwnership";
+import {
+  scriptedWorkflowTurnOwner,
+  type ScriptedWorkflowErasureScope,
+} from "./scriptedWorkflowOwnership";
 import type { ScriptedWorkflowProjection } from "./scriptedWorkflowProjection";
 
 /**
@@ -37,6 +40,12 @@ export interface ScriptedWorkflowAttachment {
   readonly recover: () => Promise<void>;
   /** Called as the host stops, before its journal closes. */
   readonly stop?: () => void;
+  /**
+   * A purge's step before it removes anything: makes the scope's runs quiet
+   * and holds new ones back until the purge ends the returned erasure. It
+   * throws when a run is still stopping at its bound, and the purge stops.
+   */
+  readonly quiesce?: (scope: ScriptedWorkflowErasureScope) => Promise<{ readonly end: () => void }>;
 }
 
 /** Attaches the engine to a host; layer A ships no production caller. */
@@ -62,6 +71,8 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
     { readonly kind: "none" | "lifted" } | { readonly kind: "held"; readonly detail: string }
   >;
   readonly readThread: (threadId: ReturnType<typeof decodeWorkThreadId>) => WorkThread | undefined;
+  /** The host's record that a purge erased this Work thread. */
+  readonly purgeRecorded: (threadId: string) => boolean;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
   readonly resetValid: (stop: {
     readonly threadId: string;
@@ -109,6 +120,7 @@ export function createScriptedWorkflowWorkReceiver(
         turnId: decodeWorkTurnId(turn.turnId),
       });
     },
+    threadPurged: (threadId) => deps.purgeRecorded(threadId) && readThread(threadId) === undefined,
     threadBusy: (threadId) => {
       const id = decoded(decodeWorkThreadId, threadId);
       if (id === undefined) return false;

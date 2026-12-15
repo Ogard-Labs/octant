@@ -333,6 +333,30 @@ workflow({
     });
   });
 
+  it("redacts a secret before it cuts a log line, so no part of the secret reaches the host", async () => {
+    const secret = `ghp_${"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"}`;
+    // The worker cuts a line at 4 KiB, quotes included: the cut would fall inside the secret.
+    const source = `workflow({ run: async () => {
+      console.log("x".repeat(4096 - 2 - 17) + " ${secret} after");
+    } });`;
+    const probe = await runProbe(workers().launcher, source, (lines) => lines.length > 0);
+    channels.push(probe.channel);
+    expect(probe.lines[0]).not.toContain(secret.slice(0, 12));
+    expect(probe.lines[0]).toContain("[redacted]");
+  });
+
+  it("never sends part of a word its cut runs through, so a secret only the host recognises is not left as a prefix", async () => {
+    // The worker has no rule for this shape; the host has. The cut at 4 KiB falls inside it.
+    const token = `glpat-${"Zq9Xw8Vt".repeat(4)}`;
+    const source = `workflow({ run: async () => {
+      console.log("x".repeat(4096 - 2 - 12) + " ${token} after");
+    } });`;
+    const probe = await runProbe(workers().launcher, source, (lines) => lines.length > 0);
+    channels.push(probe.channel);
+    expect(probe.lines[0]).not.toContain("glpat-");
+    expect(probe.lines[0]?.endsWith("x ")).toBe(true);
+  });
+
   it("refuses non-erasable TypeScript", async () => {
     const options = { launcher: workers().launcher, scriptSeconds: () => 30 };
     const enumSource = `enum Color { Red }\nworkflow({ async run() { return Color.Red; } });`;

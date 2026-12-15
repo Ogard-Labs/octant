@@ -6,6 +6,7 @@ import {
   MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
   MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
   MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES,
+  MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS,
   MAX_SCRIPTED_WORKFLOW_REPLY_BYTES,
   MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES,
   MAX_SCRIPTED_WORKFLOW_TAGS,
@@ -13,7 +14,9 @@ import {
   MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
   MAX_SCRIPTED_WORKFLOW_URL_BYTES,
   MAX_SCRIPTED_WORKFLOW_VALUE_BYTES,
+  SCRIPTED_WORKFLOW_EVENT_NAMES,
   SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE,
   SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
   ScriptedWorkflowRunId,
   decodeScriptedWorkflowAgentRequest,
@@ -27,6 +30,7 @@ import {
   type ScriptedWorkflowPauseReason,
   type ScriptedWorkflowPrincipal,
   type ScriptedWorkflowRefusalReason,
+  type ScriptedWorkflowReleasedTurn,
   type ScriptedWorkflowRunFailure,
   type ScriptedWorkflowRunFailureKind,
   type ScriptedWorkflowStepSettled,
@@ -70,6 +74,8 @@ import { deterministicUuid } from "../deterministicUuid";
 import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
 import { eventActorForPrincipal } from "../principalEventActor";
 import {
+  scriptedWorkflowAttemptThreadId,
+  scriptedWorkflowNewThreadId,
   scriptedWorkflowReceiptId,
   scriptedWorkflowThreadLinkId,
   type ScriptedWorkflowEventStore,
@@ -77,10 +83,18 @@ import {
 } from "./scriptedWorkflowEventStore";
 import type {
   ScriptedWorkflowClaimRef,
+  ScriptedWorkflowErasureScope,
   ScriptedWorkflowFenceAnswer,
   ScriptedWorkflowOwnership,
   ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
+import {
+  fitRedactedText,
+  redactScriptedWorkflowText,
+  redactScriptedWorkflowValue,
+  scriptedWorkflowJsonHoldsSecret,
+  scriptedWorkflowTextHoldsSecret,
+} from "./scriptedWorkflowRedaction";
 
 // ---------------------------------------------------------------------------
 // Ports
@@ -156,12 +170,21 @@ export interface ScriptedWorkflowAgentLaunchPort {
   readonly interrupt: (claim: ScriptedWorkflowLaunchClaim) => Promise<void>;
   /** The thread runs no turn now. */
   readonly threadIdle: (threadId: string) => boolean;
+  /** The thread exists on the receiver now. */
+  readonly threadExists?: (threadId: string) => boolean;
+  /**
+   * A purge erased the thread: its purge is recorded and the thread is gone.
+   * Only then is `thread-purged` an outcome, so it commits with the erasure.
+   */
+  readonly threadPurged?: (threadId: string) => boolean;
 }
 
 /** Starts and stops a run's worker process (`ScriptedWorkflowActivations`, or a test's stand-in). */
 export interface ScriptedWorkflowActivationPort {
   readonly start: (runId: string, activationId: string) => void;
   readonly stop: (runId: string, activationId: string) => void;
+  /** The activation's worker is still running or starting; absent, a stopped worker counts as exited. */
+  readonly running?: (activationId: string) => boolean;
 }
 
 export interface ScriptedWorkflowRunDriverOptions {
@@ -181,7 +204,25 @@ export interface ScriptedWorkflowRunDriverOptions {
         readonly approvalDigest: string;
       }
     | undefined;
+  /** How long a purge waits for runs to go quiet before it stops; 10 seconds. */
+  readonly quiesceTimeoutMs?: number;
 }
+
+/** The purge waited its bound and a run still had a turn, a send or a worker going. */
+export class ScriptedWorkflowStillStopping extends Error {
+  constructor() {
+    super("A workflow run is still stopping. Try again in a moment.");
+    this.name = "ScriptedWorkflowStillStopping";
+  }
+}
+
+/** A purge's hold on a scope: released once its erasure is done or the purge stopped. */
+export interface ScriptedWorkflowErasure {
+  readonly end: () => void;
+}
+
+const QUIESCE_TIMEOUT_MS = 10_000;
+const QUIESCE_POLL_MS = 25;
 
 // ---------------------------------------------------------------------------
 // Results
@@ -234,12 +275,23 @@ export type ScriptedWorkflowCommandOutcome =
         | "not-found"
         | "unauthorized"
         | "invalid-command-id"
+        | "secret-in-control-value"
         | "command-id-reused"
         | "pause-changed"
         | "not-admitted"
         | "ended"
         | "conflict";
     };
+
+export interface ScriptedWorkflowStartRequest {
+  readonly definitionId: string;
+  readonly input: unknown;
+  readonly origin: "person" | "agent";
+  readonly principal?: ScriptedWorkflowPrincipal;
+  readonly commandId?: string;
+  readonly key?: string;
+  readonly ownerThreadId?: string;
+}
 
 export type ScriptedWorkflowStartOutcome =
   | { readonly status: "started"; readonly runId: string; readonly repeated: boolean }
@@ -249,8 +301,11 @@ export type ScriptedWorkflowStartOutcome =
         | "not-enabled"
         | "invalid-input"
         | "value-too-large"
+        | "secret-in-key"
+        | "secret-in-control-value"
         | "command-id-reused"
-        | "unauthorized";
+        | "unauthorized"
+        | "erasing";
     };
 
 /** What the host answers a worker message with; `ignored` for a stale activation or an old idle. */
@@ -277,25 +332,6 @@ const RECOVERY_PASSES = 64;
 
 const toRunId = Schema.decodeUnknownSync(ScriptedWorkflowRunId);
 const toProjectId = Schema.decodeUnknownSync(ProjectId);
-
-/**
- * Cuts text so its JSON encoding fits `maxBytes`: every journaled limit
- * counts the encoded value, escapes included.
- */
-function fitJsonText(text: string, maxBytes: number): string {
-  if (scriptedWorkflowJsonBytes(text) <= maxBytes) return text;
-  let low = 0;
-  let high = text.length;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (scriptedWorkflowJsonBytes(text.slice(0, middle)) <= maxBytes) low = middle;
-    else high = middle - 1;
-  }
-  const cut = text.slice(0, low);
-  const last = cut.charCodeAt(cut.length - 1);
-  // Never end on the first half of a surrogate pair.
-  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
-}
 
 const claimKey = (c: ScriptedWorkflowClaimRef) =>
   `${c.runId}:${c.seq}:${c.attempt}:${c.slot}:${c.claim}`;
@@ -376,6 +412,9 @@ export class ScriptedWorkflowRunDriver {
   readonly #interruptedAt = new Map<string, number>();
   readonly #background = new Set<Promise<unknown>>();
   readonly #activation = new Map<string, ActivationState>();
+  /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
+  readonly #stopping = new Map<string, Set<string>>();
+  readonly #quiesceTimeoutMs: number;
   #admission: Promise<unknown> = Promise.resolve();
 
   constructor(options: ScriptedWorkflowRunDriverOptions) {
@@ -387,6 +426,7 @@ export class ScriptedWorkflowRunDriver {
     this.#uuid = options.uuid;
     this.#authorizes = options.authorizes ?? (() => true);
     this.#approval = options.approval;
+    this.#quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_TIMEOUT_MS;
   }
 
   /** Resolves once no decision, send or wake-up of this driver is pending. */
@@ -420,15 +460,11 @@ export class ScriptedWorkflowRunDriver {
   // -------------------------------------------------------------------------
   // Starting and admission
 
-  startRun(input: {
-    readonly definitionId: string;
-    readonly input: unknown;
-    readonly origin: "person" | "agent";
-    readonly principal?: ScriptedWorkflowPrincipal;
-    readonly commandId?: string;
-    readonly key?: string;
-    readonly ownerThreadId?: string;
-  }): ScriptedWorkflowStartOutcome {
+  startRun(input: ScriptedWorkflowStartRequest): ScriptedWorkflowStartOutcome {
+    return this.#startRun(input, 0);
+  }
+
+  #startRun(input: ScriptedWorkflowStartRequest, pass: number): ScriptedWorkflowStartOutcome {
     const definition = this.#store.projection.definition(input.definitionId);
     const enabled = definition?.enabled;
     if (definition === undefined || enabled === undefined || !definition.active) {
@@ -440,7 +476,9 @@ export class ScriptedWorkflowRunDriver {
     }
     const canonical = canonicalizeScriptedWorkflowJson(input.input);
     if (canonical.status !== "canonical") return { status: "refused", reason: "invalid-input" };
-    if (scriptedWorkflowJsonBytes(input.input) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+    const redactedInput = redactScriptedWorkflowValue(input.input);
+    if (redactedInput.status === "refused") return { status: "refused", reason: "secret-in-key" };
+    if (scriptedWorkflowJsonBytes(redactedInput.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
       return { status: "refused", reason: "value-too-large" };
     }
     const id = input.origin === "person" ? input.commandId : input.key;
@@ -450,12 +488,24 @@ export class ScriptedWorkflowRunDriver {
     if (input.ownerThreadId !== undefined && !UUID_PATTERN.test(input.ownerThreadId)) {
       return { status: "refused", reason: "invalid-input" };
     }
+    // Before the run's and the receipt's ids are derived from it.
+    if (scriptedWorkflowTextHoldsSecret(id)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
+    // A purge of this Project or of the owner thread is under way: a run
+    // started now would be created underneath its erasure.
+    if (this.#ownership.refusesStart(String(enabled.projectId), input.ownerThreadId)) {
+      return { status: "refused", reason: "erasing" };
+    }
     const runId =
       input.origin === "person"
         ? deterministicUuid(`scripted-workflow-run:person:${projectId}:${input.definitionId}:${id}`)
         : deterministicUuid(
             `scripted-workflow-run:agent:${input.ownerThreadId ?? ""}:${input.definitionId}:${id}`,
           );
+    // Digests are of what was asked, not of what the journal keeps after
+    // redaction: a repeat sends the same input, and two inputs that differ only
+    // in a redacted secret are still two requests.
     const requestDigest = scriptedWorkflowDigest(canonical.text);
     const principal = input.principal ?? { kind: "local-user" as const };
     const receiptId = scriptedWorkflowReceiptId("command", id);
@@ -499,7 +549,7 @@ export class ScriptedWorkflowRunDriver {
               ancestors: [enabled.definitionId],
               origin: input.origin,
               ...(input.origin === "agent" ? { by: { kind: "agent" as const }, key: id } : {}),
-              input: input.input,
+              input: redactedInput.value,
               requestDigest,
             },
           },
@@ -528,8 +578,13 @@ export class ScriptedWorkflowRunDriver {
         }
       });
     } catch (error) {
-      if (!isRace(error)) throw error;
-      return this.startRun(input);
+      if (!isRace(error) || pass >= 3) throw error;
+      // Another writer started this run, or used this command id, first. Its
+      // records are not in this host's projection yet, so retrying without
+      // reading them again would repeat the same losing append.
+      this.#store.reloadRun(runId);
+      this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+      return this.#startRun(input, pass + 1);
     }
     this.#track(this.admitQueued());
     return { status: "started", runId, repeated: false };
@@ -621,6 +676,204 @@ export class ScriptedWorkflowRunDriver {
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Purge
+
+  /**
+   * Makes a scope quiet before a purge erases it, and holds it quiet until
+   * the purge ends the returned erasure. A thread scope is the thread's own
+   * run trees, and every other run's attempt on that thread; a Project scope
+   * is every run of the Project. Runs in scope are cancelled (cause
+   * `erasure`, one transaction, the durable part), their turns interrupted
+   * and drained, their workers stopped, and then each surviving step thread
+   * they claimed turns on is given a released-turn record, before anything
+   * is removed. Another run's attempt on a purged thread is interrupted and
+   * held; it settles `thread-purged` once the erasure is done. Past the
+   * bound the barrier lifts and the purge stops with nothing erased.
+   */
+  async quiesce(scope: ScriptedWorkflowErasureScope): Promise<ScriptedWorkflowErasure> {
+    const release = this.#ownership.raiseBarrier(scope);
+    const deadline = Date.now() + this.#quiesceTimeoutMs;
+    const inScope = this.#store.projection
+      .runIds()
+      .filter((runId) => this.#inErasureScope(runId, scope));
+    const onThread =
+      scope.kind === "thread"
+        ? this.#store.projection
+            .runIds()
+            .filter(
+              (runId) =>
+                !inScope.includes(runId) && this.#claimsOnThread(runId, scope.threadId).length > 0,
+            )
+        : [];
+    const end = () => {
+      release();
+      for (const runId of onThread) this.#wake(runId);
+    };
+    try {
+      this.#cancelForErasure(inScope);
+      for (;;) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new ScriptedWorkflowStillStopping();
+        await within(
+          Promise.all([...inScope, ...onThread].map((runId) => this.recover(runId))),
+          remaining,
+        );
+        const quiet =
+          inScope.every((runId) => this.#quietForErasure(runId)) &&
+          (scope.kind !== "thread" ||
+            onThread.every((runId) => this.#threadQuiet(runId, scope.threadId)));
+        if (quiet) break;
+        await delay(Math.min(QUIESCE_POLL_MS, Math.max(0, deadline - Date.now())));
+      }
+      this.#recordReleasedTurns(inScope, scope);
+    } catch (error) {
+      end();
+      throw error;
+    }
+    return { end };
+  }
+
+  #inErasureScope(runId: string, scope: ScriptedWorkflowErasureScope): boolean {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return false;
+    if (scope.kind === "project") return String(run.started.projectId) === scope.projectId;
+    let current: ScriptedWorkflowFoldedRun | undefined = run;
+    for (let depth = 0; current !== undefined && depth <= 17; depth += 1) {
+      if (String(current.started.ownerThreadId ?? "") === scope.threadId) return true;
+      const parentId: string | undefined =
+        current.started.parentRunId === undefined ? undefined : String(current.started.parentRunId);
+      current = parentId === undefined ? undefined : this.#store.readRun(parentId);
+    }
+    return false;
+  }
+
+  /** The run's claims whose attempt runs on this thread. */
+  #claimsOnThread(runId: string, threadId: string): ReadonlyArray<ScriptedWorkflowFoldedClaim> {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return [];
+    return run.steps.flatMap((step) =>
+      step.attempts.flatMap((attempt) =>
+        attempt.claims.length > 0 && this.#threadOf(run, step, attempt) === threadId
+          ? attempt.claims
+          : [],
+      ),
+    );
+  }
+
+  /** One transaction: every run of the scope not already ending gets `cancel-requested`. */
+  #cancelForErasure(runIds: ReadonlyArray<string>): void {
+    for (let pass = 0; ; pass += 1) {
+      try {
+        this.#store.transaction(() => {
+          for (const runId of runIds) {
+            const run = this.#store.readRun(runId);
+            if (run === undefined || run.ended !== undefined || run.cancel !== undefined) continue;
+            this.#store.appendRun(run, [
+              { name: "cancel-requested", payload: { cause: "erasure" } },
+            ]);
+          }
+        });
+        break;
+      } catch (error) {
+        if (!isRace(error) || pass >= 3) throw error;
+        for (const runId of runIds) this.#store.reloadRun(runId);
+      }
+    }
+    for (const runId of runIds) this.#stopActivation(runId);
+  }
+
+  /** Ended, with no turn that may still run, no send or creation in flight and no worker left. */
+  #quietForErasure(runId: string): boolean {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return true;
+    if (run.ended === undefined) return false;
+    return (
+      allClaims(run).every(
+        (claim) =>
+          !isScriptedWorkflowDrainObligation(claim) &&
+          !this.#inFlight.has(claimKey(launchClaim(runId, claim))),
+      ) && this.#workersExited(runId)
+    );
+  }
+
+  /** Every claim this run made on the thread has its evidence and no turn left running. */
+  #threadQuiet(runId: string, threadId: string): boolean {
+    return this.#claimsOnThread(runId, threadId).every(
+      (claim) =>
+        !isScriptedWorkflowDrainObligation(claim) &&
+        !this.#inFlight.has(claimKey(launchClaim(runId, claim))),
+    );
+  }
+
+  /**
+   * Gives each surviving step thread of these runs a record of every turn
+   * identity the runs claimed there, so the turns read as released, not as
+   * nobody's, once the runs are erased. Idempotent: a retry adds only what is
+   * missing, also for runs a previous pass already ended.
+   */
+  #recordReleasedTurns(runIds: ReadonlyArray<string>, scope: ScriptedWorkflowErasureScope): void {
+    const byThread = new Map<string, ScriptedWorkflowReleasedTurn[]>();
+    for (const runId of runIds) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) continue;
+      for (const step of run.steps) {
+        for (const attempt of step.attempts) {
+          if (attempt.claims.length === 0) continue;
+          const threadId = this.#threadOf(run, step, attempt);
+          if (threadId === undefined) continue;
+          if (scope.kind === "thread" && threadId === scope.threadId) continue;
+          if (this.#launch.threadExists?.(threadId) === false) continue;
+          const turns = byThread.get(threadId) ?? [];
+          for (const claim of attempt.claims) {
+            const identity = claim.identity;
+            if (identity.mode === "work") {
+              turns.push({ mode: "work", requestId: identity.requestId, turnId: identity.turnId });
+            } else if (identity.mode === "code") {
+              turns.push({ mode: "code", operationId: identity.operationId });
+            }
+          }
+          byThread.set(threadId, turns);
+        }
+      }
+    }
+    for (const [threadId, turns] of byThread) this.#appendReleased(threadId, turns);
+  }
+
+  #appendReleased(threadId: string, turns: ReadonlyArray<ScriptedWorkflowReleasedTurn>): void {
+    for (let pass = 0; ; pass += 1) {
+      const recorded = new Set(this.#store.projection.releasedTurnsOn(threadId).map(releasedKey));
+      const missing = [
+        ...new Map(
+          turns.filter((turn) => !recorded.has(releasedKey(turn))).map((t) => [releasedKey(t), t]),
+        ).values(),
+      ];
+      if (missing.length === 0) return;
+      const events: Array<{ readonly eventName: string; readonly payload: unknown }> = [];
+      for (let at = 0; at < missing.length; at += MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS) {
+        events.push({
+          eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.turnReleased,
+          payload: {
+            threadId,
+            released: missing.slice(at, at + MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS),
+          },
+        });
+      }
+      try {
+        this.#store.append(
+          SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE,
+          threadId,
+          this.#store.projection.releasedVersion(threadId),
+          events,
+        );
+        return;
+      } catch (error) {
+        if (!isRace(error) || pass >= 3) throw error;
+        this.#store.reload(SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE, threadId);
+      }
+    }
+  }
+
   async #recoverOnce(runId: string): Promise<ScriptedWorkflowRecovery | "again"> {
     const run = this.#store.readRun(runId);
     if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
@@ -675,7 +928,8 @@ export class ScriptedWorkflowRunDriver {
       const interrupt =
         status === "ended" ||
         !inOpenAttempt ||
-        (status !== "paused" && hasScriptedWorkflowDeadlinePassed(now, open.attempt.deadline));
+        (status !== "paused" && hasScriptedWorkflowDeadlinePassed(now, open.attempt.deadline)) ||
+        this.#ownership.attemptThreadErasing(run, claim.seq, claim.attempt);
       const observed = await this.#observe(runId, claim, interrupt);
       if (observed === "appended") return "again";
       if (observed === "nothing") continue;
@@ -726,6 +980,12 @@ export class ScriptedWorkflowRunDriver {
         return result();
       case "agent": {
         if (openAttemptWaits > 0) return result();
+        // A purge of this step's thread holds the step until its erasure ends:
+        // the step then settles `thread-purged`, or, if the purge stopped, goes on.
+        if (this.#ownership.attemptThreadErasing(run, step.seq, attempt.attempt)) {
+          waits.push({ wait: "erasure" });
+          return result();
+        }
         const outcome = await this.#decideAgent(run, step, attempt, overlay, now);
         if (outcome === "again") return "again";
         waits.push(...outcome);
@@ -779,8 +1039,20 @@ export class ScriptedWorkflowRunDriver {
       case "conflict":
         return this.#recordUncertain(ref, lookup.message) ? "appended" : "nothing";
       case "thread-missing":
+        // A purge quiets an attempt before it erases the thread, so an
+        // accepted turn whose end was never recorded is not proof of anything.
+        if (evidence.kind === "accepted") {
+          return this.#recordUncertain(
+            ref,
+            lookup.purged
+              ? "The step's thread was purged before its turn's end was recorded."
+              : "The step's thread is missing and no purge is recorded.",
+          )
+            ? "appended"
+            : "nothing";
+        }
         if (lookup.purged) return this.#recordPurged(ref) ? "appended" : "nothing";
-        if (lookup.known || evidence.kind === "accepted") {
+        if (lookup.known) {
           return this.#recordUncertain(
             ref,
             "The step's thread is missing and no purge is recorded.",
@@ -849,7 +1121,7 @@ export class ScriptedWorkflowRunDriver {
                   ...(lookup.outputErrors === undefined
                     ? {}
                     : {
-                        outputErrors: fitJsonText(
+                        outputErrors: fitRedactedText(
                           lookup.outputErrors,
                           MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES,
                         ),
@@ -857,7 +1129,7 @@ export class ScriptedWorkflowRunDriver {
                   ...(lookup.holdDetail === undefined
                     ? {}
                     : {
-                        holdDetail: fitJsonText(
+                        holdDetail: fitRedactedText(
                           lookup.holdDetail,
                           MAX_SCRIPTED_WORKFLOW_HOLD_DETAIL_BYTES,
                         ),
@@ -921,6 +1193,16 @@ export class ScriptedWorkflowRunDriver {
       });
       return "again";
     }
+    // Every turn of the attempt has ended, and a purge erased its thread:
+    // the purge's record is the outcome's evidence, so it commits only once
+    // the thread is gone, and a crash after the erasure settles the same way.
+    if (this.#attemptThreadPurged(run, step, attempt)) {
+      this.#settle(run.runId, step.seq, attempt.attempt, {
+        outcome: "failed",
+        failure: "thread-purged",
+      });
+      return "again";
+    }
     const deadlinePassed = hasScriptedWorkflowDeadlinePassed(now, attempt.deadline);
     const latest = attempt.claims.at(-1);
     const slotClaimed = attempt.claims.some((claim) => claim.slot === attempt.dueSlot);
@@ -961,6 +1243,16 @@ export class ScriptedWorkflowRunDriver {
         return "again";
       }
       if (overlay !== "none") return [];
+      // The erasure barrier refused it and the purge has since stopped: the
+      // thread is still there, so the claim is made again.
+      if (latest.refused?.cause === "erasing") {
+        if (
+          this.#ownership.erasingRun(run) ||
+          this.#ownership.attemptThreadErasing(run, step.seq, attempt.attempt)
+        )
+          return [{ wait: "erasure" }];
+        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+      }
       if (run.lastResumeVersion > refusal.version) {
         return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
       }
@@ -1177,7 +1469,11 @@ export class ScriptedWorkflowRunDriver {
           this.overlay(run) !== "none"
         )
           return;
-        if (this.#ownership.isErasing(String(run.started.projectId))) return;
+        if (
+          this.#ownership.erasingRun(run) ||
+          this.#ownership.attemptThreadErasing(run, seq, attemptNo)
+        )
+          return;
         const open = openScriptedWorkflowStep(run);
         if (open === undefined || open.step.seq !== seq || open.attempt.attempt !== attemptNo)
           return;
@@ -1292,16 +1588,22 @@ export class ScriptedWorkflowRunDriver {
     step: ScriptedWorkflowFoldedStep,
     attempt: ScriptedWorkflowFoldedAttempt,
   ): string | undefined {
-    const request = readAgentRequest(step.request);
-    if (request?.thread !== undefined) {
-      const parts = readScriptedWorkflowThreadRef(request.thread);
-      return this.#store.projection.link(
-        scriptedWorkflowThreadLinkId(parts.runId, parts.seq, parts.attempt),
-      )?.workflowLinkedThreadId;
-    }
-    return deterministicUuid(
-      `scripted-workflow-thread:${run.runId}:${step.seq}:${attempt.attempt}`,
+    return scriptedWorkflowAttemptThreadId(
+      this.#store.projection,
+      run.runId,
+      step.seq,
+      attempt.attempt,
     );
+  }
+
+  /** A purge erased the thread this attempt runs on, and recorded it. */
+  #attemptThreadPurged(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+  ): boolean {
+    const threadId = this.#threadOf(run, step, attempt);
+    return threadId !== undefined && this.#launch.threadPurged?.(threadId) === true;
   }
 
   /** Thread, link, hold and send for a committed claim; its answer is recorded as evidence. */
@@ -1330,9 +1632,7 @@ export class ScriptedWorkflowRunDriver {
         }
         threadId = link.workflowLinkedThreadId;
       } else {
-        threadId = deterministicUuid(
-          `scripted-workflow-thread:${claim.runId}:${claim.seq}:${claim.attempt}`,
-        );
+        threadId = scriptedWorkflowNewThreadId(claim.runId, claim.seq, claim.attempt);
       }
       const prepared = await this.#launch.prepareThread({
         claim,
@@ -1460,7 +1760,7 @@ export class ScriptedWorkflowRunDriver {
             reason,
             ...(message === undefined
               ? {}
-              : { message: fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+              : { message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
           },
         },
       ];
@@ -1489,7 +1789,7 @@ export class ScriptedWorkflowRunDriver {
             message:
               (message === undefined
                 ? undefined
-                : fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES)) ??
+                : fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES)) ??
               `The step's turn was refused (${reason}).`,
             ...(remainingMs === undefined ? {} : { remainingMs }),
           },
@@ -1520,7 +1820,7 @@ export class ScriptedWorkflowRunDriver {
             name: "launch-uncertain",
             payload: {
               ...claimFields(claim),
-              message: fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+              message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
             },
           },
         ];
@@ -1570,12 +1870,13 @@ export class ScriptedWorkflowRunDriver {
       const lookup = await this.#lookup(launchClaim(runId, claim));
       if (lookup.status === "read-failed") return { status: "read-failed" };
       if (lookup.status !== "found" || lookup.reply === undefined) return { status: "read" };
-      const text = fitJsonText(lookup.reply.text, MAX_SCRIPTED_WORKFLOW_REPLY_BYTES);
+      const whole = redactScriptedWorkflowText(lookup.reply.text);
+      const text = fitRedactedText(whole, MAX_SCRIPTED_WORKFLOW_REPLY_BYTES);
       return {
         status: "read",
         reply: {
           text,
-          truncated: lookup.reply.truncated || text.length < lookup.reply.text.length,
+          truncated: lookup.reply.truncated || text.length < whole.length,
         },
       };
     }
@@ -1623,7 +1924,7 @@ export class ScriptedWorkflowRunDriver {
             name: "paused",
             payload: {
               reason,
-              message: fitJsonText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+              message: fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
               ...(at.seq === undefined ? {} : { seq: at.seq }),
               ...(at.attempt === undefined ? {} : { attempt: at.attempt }),
               ...(at.slot === undefined ? {} : { slot: at.slot }),
@@ -1741,7 +2042,19 @@ export class ScriptedWorkflowRunDriver {
     this.#appendFresh(runId, (run) =>
       run.cancel !== undefined || run.ended !== undefined
         ? undefined
-        : [{ name: "cancel-requested", payload: { cause: "run-failed", failure } }],
+        : [
+            {
+              name: "cancel-requested",
+              payload: {
+                cause: "run-failed",
+                // A message can quote a name or a path out of the script's own values.
+                failure: {
+                  ...failure,
+                  message: fitRedactedText(failure.message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+                },
+              },
+            },
+          ],
     );
     this.#wake(runId);
   }
@@ -1839,6 +2152,10 @@ export class ScriptedWorkflowRunDriver {
     ) {
       return { status: "refused", reason: "invalid-command-id" };
     }
+    // Before the receipt's id is derived from it.
+    if (scriptedWorkflowTextHoldsSecret(command.commandId)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
     const run = this.#store.readRun(command.runId);
     if (run === undefined) return { status: "refused", reason: "not-found" };
     if (!this.#authorizes(command.principal, String(run.started.projectId))) {
@@ -1885,6 +2202,15 @@ export class ScriptedWorkflowRunDriver {
     }
     const drafts = this.#commandDrafts(run, command, overlay);
     if (drafts === undefined) return { status: "refused", reason: "not-admitted" };
+    // A new approval is what the run may do from here on: it is kept whole or not at all.
+    if (
+      drafts.some(
+        (draft) =>
+          draft.name === "reauthorized" && scriptedWorkflowJsonHoldsSecret(draft.payload.snapshot),
+      )
+    ) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
     let outcomeVersion = 0;
     try {
       this.#store.transaction(() => {
@@ -1973,7 +2299,7 @@ export class ScriptedWorkflowRunDriver {
               commandId: command.commandId,
               ...(command.reason === undefined
                 ? {}
-                : { reason: fitJsonText(command.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+                : { reason: fitRedactedText(command.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
             },
           },
         ];
@@ -2087,6 +2413,21 @@ export class ScriptedWorkflowRunDriver {
     if (state === undefined) return;
     this.#activation.delete(runId);
     this.#activations.stop(runId, state.id);
+    if (this.#activations.running === undefined) return;
+    const stopping = this.#stopping.get(runId) ?? new Set<string>();
+    stopping.add(state.id);
+    this.#stopping.set(runId, stopping);
+  }
+
+  /** The run's worker, and every worker it was asked to stop, has exited. */
+  #workersExited(runId: string): boolean {
+    if (this.#activation.has(runId)) return false;
+    const stopping = this.#stopping.get(runId);
+    if (stopping === undefined) return true;
+    for (const id of stopping) if (this.#activations.running?.(id) !== true) stopping.delete(id);
+    if (stopping.size > 0) return false;
+    this.#stopping.delete(runId);
+    return true;
   }
 
   #current(runId: string, activationId: string): ActivationState | undefined {
@@ -2105,7 +2446,8 @@ export class ScriptedWorkflowRunDriver {
       run.cancel === undefined &&
       run.pause === undefined &&
       run.conflict === undefined &&
-      this.overlay(run) === "none"
+      this.overlay(run) === "none" &&
+      !this.#ownership.erasingRun(run)
     );
   }
 
@@ -2179,7 +2521,7 @@ export class ScriptedWorkflowRunDriver {
     if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
     const read = readScriptedWorkflowLabel(label);
     if (read.status === "refused") {
-      this.#failRun(runId, { kind: "invalid-arguments", message: read.message });
+      this.#failRun(runId, { kind: read.kind, message: read.message });
       return this.#answer(state, { type: "stop" });
     }
     if (state.nextSeq <= run.steps.length) return { type: "ignored" };
@@ -2298,8 +2640,21 @@ export class ScriptedWorkflowRunDriver {
       if (!isScriptedWorkflowRefIssued(run, ref))
         return fail("foreign-ref", "A step names a thread this run never issued.");
     }
+    if (scriptedWorkflowTextHoldsSecret(call.name))
+      return fail("secret-in-control-value", "A step's name holds a secret.");
+    if (call.kind === "agent" && args !== null && typeof args === "object") {
+      const options = args as Readonly<Record<string, unknown>>;
+      if (scriptedWorkflowJsonHoldsSecret(options["model"]))
+        return fail("secret-in-control-value", "w.agent's model holds a secret.");
+      if (scriptedWorkflowJsonHoldsSecret(options["output"]))
+        return fail("secret-in-control-value", "w.agent's output schema holds a secret.");
+    }
+    // The digest above stays that of the raw arguments, which is what a replaying worker sends.
+    const redacted = redactScriptedWorkflowValue(args);
+    if (redacted.status === "refused")
+      return fail("secret-in-key", "A key in a step's arguments holds a secret.");
     const now = this.#store.now();
-    let request: unknown = args;
+    let request: unknown = redacted.value;
     let deadline: UtcTimestamp | undefined;
     switch (call.kind) {
       case "ask":
@@ -2320,7 +2675,7 @@ export class ScriptedWorkflowRunDriver {
         break;
       }
       case "agent": {
-        const normalized = normalizeAgentArgs(args);
+        const normalized = normalizeAgentArgs(redacted.value);
         if (normalized.status !== "read") return fail("invalid-arguments", normalized.message);
         request = normalized.request;
         deadline = addMs(now, normalized.request.timeoutMs);
@@ -2395,7 +2750,16 @@ export class ScriptedWorkflowRunDriver {
         });
         return this.#answer(state, { type: "stop" });
       }
-      if (scriptedWorkflowJsonBytes(value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+      const redacted = redactScriptedWorkflowValue(value);
+      if (redacted.status === "refused") {
+        this.#failRun(runId, {
+          kind: "secret-in-key",
+          message: "A key in a step's value holds a secret.",
+          seq: result.seq,
+        });
+        return this.#answer(state, { type: "stop" });
+      }
+      if (scriptedWorkflowJsonBytes(redacted.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
         this.#failRun(runId, {
           kind: "value-too-large",
           message: "A step's value is over 64 KiB.",
@@ -2403,12 +2767,15 @@ export class ScriptedWorkflowRunDriver {
         });
         return this.#answer(state, { type: "stop" });
       }
-      this.#settle(runId, result.seq, pending.attempt, { outcome: "done", value });
+      this.#settle(runId, result.seq, pending.attempt, {
+        outcome: "done",
+        value: redacted.value,
+      });
     } else {
       this.#settle(runId, result.seq, pending.attempt, {
         outcome: "failed",
         failure: "failed",
-        reason: fitJsonText(
+        reason: fitRedactedText(
           result.reason ?? "The step failed.",
           MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
         ),
@@ -2494,7 +2861,15 @@ export class ScriptedWorkflowRunDriver {
       this.#pause(runId, "diverged", "The script finished before replaying every journaled step.");
       return this.#answer(state, { type: "diverged" });
     }
-    const value = finished.value;
+    const redacted = redactScriptedWorkflowValue(finished.value);
+    if (redacted.status === "refused") {
+      this.#failRun(runId, {
+        kind: "secret-in-key",
+        message: "A key in the run's result holds a secret.",
+      });
+      return this.#answer(state, { type: "stop" });
+    }
+    const value = redacted.value;
     if (
       value !== undefined &&
       scriptedWorkflowJsonBytes(value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES
@@ -2517,7 +2892,9 @@ export class ScriptedWorkflowRunDriver {
                 ...(value === undefined ? {} : { value }),
                 ...(finished.reason === undefined
                   ? {}
-                  : { reason: fitJsonText(finished.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+                  : {
+                      reason: fitRedactedText(finished.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+                    }),
               },
             },
           ],
@@ -2536,11 +2913,12 @@ export class ScriptedWorkflowRunDriver {
     error: { readonly kind: ScriptedWorkflowRunFailureKind; readonly message: string },
   ): ScriptedWorkflowActivationAnswer {
     const state = this.#current(runId, activationId);
-    if (state === undefined) return { type: "ignored" };
-    this.#failRun(runId, {
-      kind: error.kind,
-      message: fitJsonText(error.message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
-    });
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    // An error in flight when a pause, Revoked or Suspended commits fails
+    // nothing: the run must stay continuable, as for every other message.
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    this.#failRun(runId, { kind: error.kind, message: error.message });
     return this.#answer(state, { type: "stop" });
   }
 
@@ -2638,7 +3016,11 @@ type ScriptedWorkflowLabelRead =
         readonly tags?: ReadonlyArray<string>;
       };
     }
-  | { readonly status: "refused"; readonly message: string };
+  | {
+      readonly status: "refused";
+      readonly kind: ScriptedWorkflowRunFailureKind;
+      readonly message: string;
+    };
 
 /** A label's fields within their bounds: a title, an http(s) link and up to 8 tags. */
 function readScriptedWorkflowLabel(label: {
@@ -2647,13 +3029,14 @@ function readScriptedWorkflowLabel(label: {
   readonly tags?: unknown;
 }): ScriptedWorkflowLabelRead {
   const read: { title?: string; subject?: string; tags?: ReadonlyArray<string> } = {};
+  const refused = (message: string) =>
+    ({ status: "refused", kind: "invalid-arguments", message }) as const;
   if (label.title !== undefined) {
-    if (
-      typeof label.title !== "string" ||
-      scriptedWorkflowJsonBytes(label.title) > MAX_SCRIPTED_WORKFLOW_TITLE_BYTES
-    )
-      return { status: "refused", message: "w.title takes text of at most 512 bytes." };
-    read.title = label.title;
+    const title =
+      typeof label.title === "string" ? redactScriptedWorkflowText(label.title) : undefined;
+    if (title === undefined || scriptedWorkflowJsonBytes(title) > MAX_SCRIPTED_WORKFLOW_TITLE_BYTES)
+      return refused("w.title takes text of at most 512 bytes.");
+    read.title = title;
   }
   if (label.subject !== undefined) {
     if (
@@ -2662,21 +3045,26 @@ function readScriptedWorkflowLabel(label: {
       !/^https?:\/\//i.test(label.subject) ||
       !URL.canParse(label.subject)
     )
-      return { status: "refused", message: "w.subject takes an http(s) link of at most 2 KiB." };
+      return refused("w.subject takes an http(s) link of at most 2 KiB.");
+    if (scriptedWorkflowTextHoldsSecret(label.subject))
+      return {
+        status: "refused",
+        kind: "secret-in-control-value",
+        message: "w.subject's link holds a secret.",
+      };
     read.subject = label.subject;
   }
   if (label.tags !== undefined) {
-    const tags = label.tags;
+    const tags =
+      Array.isArray(label.tags) && label.tags.every((tag): tag is string => typeof tag === "string")
+        ? label.tags.map(redactScriptedWorkflowText)
+        : undefined;
     if (
-      !Array.isArray(tags) ||
+      tags === undefined ||
       tags.length > MAX_SCRIPTED_WORKFLOW_TAGS ||
-      !tags.every(
-        (tag): tag is string =>
-          typeof tag === "string" &&
-          scriptedWorkflowJsonBytes(tag) <= MAX_SCRIPTED_WORKFLOW_TAG_BYTES,
-      )
+      !tags.every((tag) => scriptedWorkflowJsonBytes(tag) <= MAX_SCRIPTED_WORKFLOW_TAG_BYTES)
     )
-      return { status: "refused", message: "w.tags takes up to 8 tags of at most 64 bytes." };
+      return refused("w.tags takes up to 8 tags of at most 64 bytes.");
     read.tags = tags;
   }
   return { status: "read", label: read };
@@ -2808,4 +3196,32 @@ function normalizeAgentArgs(
 
 function isRace(error: unknown): boolean {
   return error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity;
+}
+
+function releasedKey(turn: ScriptedWorkflowReleasedTurn): string {
+  return turn.mode === "work"
+    ? `work:${turn.requestId}:${turn.turnId}`
+    : `code:${turn.operationId}`;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Waits for the work, or for `ms`, whichever comes first; the work goes on either way. */
+async function within(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work.then(
+        () => undefined,
+        () => undefined,
+      ),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }

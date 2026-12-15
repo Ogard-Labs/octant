@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScriptedTestHarness, digestOfArgs } from "./scriptedTestScript.test-support";
+import { PROJECT_ID, ScriptedTestHarness, digestOfArgs } from "./scriptedTestScript.test-support";
 import {
   describeScriptedWorkflow,
   type ScriptedWorkflowTimers,
@@ -637,5 +637,34 @@ workflow({
     await runToEnd(h, runId);
     expect(h.run(runId).ended?.payload).toMatchObject({ outcome: "completed", value: 7 });
     expect(h.run(runId).pause).toBeUndefined();
+  }, 60_000);
+
+  it("a stopped worker counts as running until its process has exited, and a purge's quiet waits for that", async () => {
+    const h = harness();
+    const runId = await startRun(h, NEVER);
+    await vi.waitFor(() => expect(activationIds(h)).toHaveLength(1), { timeout: 30_000 });
+    const [id] = activationIds(h);
+    if (id === undefined) throw new Error("expected a started activation");
+    await vi.waitFor(() => expect(h.host.workers?.running(id)).toBe(true), { timeout: 30_000 });
+
+    const erasure = await h.driver.quiesce({ kind: "project", projectId: PROJECT_ID });
+
+    expect(h.run(runId).ended?.payload).toMatchObject({ outcome: "cancelled" });
+    expect(h.host.workers?.running(id)).toBe(false);
+    erasure.end();
+  }, 60_000);
+
+  it("a stop does not count as an exit", async () => {
+    const h = harness();
+    const runId = await startRun(h, NEVER);
+    await vi.waitFor(() => expect(activationIds(h)).toHaveLength(1), { timeout: 30_000 });
+    const [id] = activationIds(h);
+    if (id === undefined) throw new Error("expected a started activation");
+    await vi.waitFor(() => expect(h.host.workers?.running(id)).toBe(true), { timeout: 30_000 });
+
+    h.host.workers?.stop(runId, id);
+
+    expect(h.host.workers?.running(id)).toBe(true);
+    await vi.waitFor(() => expect(h.host.workers?.running(id)).toBe(false), { timeout: 30_000 });
   }, 60_000);
 });

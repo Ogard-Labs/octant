@@ -2594,3 +2594,104 @@ function uuidFor(mode: string, kind: string): string {
   const salt = createHash("sha256").update(`${mode}:${kind}`).digest("hex");
   return `${salt.slice(0, 8)}-${salt.slice(8, 12)}-4${salt.slice(13, 16)}-8${salt.slice(17, 20)}-${salt.slice(20, 32)}`;
 }
+
+describe("workflow records in a thread purge", () => {
+  const owner = "c3630000-0000-4000-8000-000000000041";
+  const stepThread = "c3630000-0000-4000-8000-000000000042";
+  const run = "c3630000-0000-4000-8000-000000000043";
+  const child = "c3630000-0000-4000-8000-000000000044";
+  const otherRun = "c3630000-0000-4000-8000-000000000045";
+
+  function seed(connection: SqliteConnection): void {
+    insertEvent(connection, "scripted-workflow-run", run, {
+      runId: run,
+      projectId,
+      ownerThreadId: owner,
+    });
+    insertEvent(connection, "scripted-workflow-run", child, {
+      runId: child,
+      projectId,
+      parentRunId: run,
+    });
+    insertEvent(connection, "scripted-workflow-thread-link", `${run}-link`, {
+      workflowLinkedThreadId: stepThread,
+      runId: run,
+      projectId,
+    });
+    insertEvent(connection, "scripted-workflow-receipt", `${run}-receipt`, {
+      runId: run,
+      projectId,
+    });
+    insertEvent(connection, "scripted-workflow-released-turn", stepThread, {
+      threadId: stepThread,
+      released: [],
+    });
+    insertEvent(connection, "scripted-workflow-run", otherRun, {
+      runId: otherRun,
+      projectId,
+      ownerThreadId: controlThreadId,
+    });
+    // Another record that happens to carry the run's id is not the workflow's to take.
+    insertEvent(connection, "fixture-run-note", "note", { runId: run });
+  }
+
+  function left(connection: SqliteConnection): ReadonlyArray<string> {
+    return (
+      connection
+        .prepare(
+          `SELECT aggregate_type || ':' || aggregate_id AS key FROM event_journal
+           WHERE aggregate_type LIKE 'scripted-workflow-%' OR aggregate_type = 'fixture-run-note'
+           ORDER BY key`,
+        )
+        .all() as ReadonlyArray<{ readonly key: string }>
+    ).map((row) => row.key);
+  }
+
+  it("purging an owner thread erases its run tree with its links and receipts, and leaves the released turns and other runs", () => {
+    const harness = openHarness();
+    seed(harness.connection);
+
+    const erased = erasePurgedThread({
+      connection: harness.connection,
+      mode: "work",
+      threadId: decodeThreadRetentionThreadId(owner),
+    });
+
+    expect(left(harness.connection)).toEqual(
+      [
+        "fixture-run-note:note",
+        `scripted-workflow-released-turn:${stepThread}`,
+        `scripted-workflow-run:${otherRun}`,
+      ].sort(),
+    );
+    expect(erased.map((key) => `${key.aggregateType}:${key.aggregateId}`).sort()).toEqual(
+      expect.arrayContaining([
+        `scripted-workflow-run:${run}`,
+        `scripted-workflow-run:${child}`,
+        `scripted-workflow-thread-link:${run}-link`,
+        `scripted-workflow-receipt:${run}-receipt`,
+      ]),
+    );
+  });
+
+  it("purging a step thread erases its links and its released turns, and leaves the run", () => {
+    const harness = openHarness();
+    seed(harness.connection);
+
+    erasePurgedThread({
+      connection: harness.connection,
+      mode: "work",
+      threadId: decodeThreadRetentionThreadId(stepThread),
+    });
+
+    expect(left(harness.connection)).toEqual(
+      [
+        "fixture-run-note:note",
+        `scripted-workflow-receipt:${run}-receipt`,
+        `scripted-workflow-run:${child}`,
+        `scripted-workflow-run:${otherRun}`,
+        `scripted-workflow-run:${run}`,
+      ].sort(),
+    );
+  });
+});

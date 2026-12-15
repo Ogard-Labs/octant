@@ -33,6 +33,7 @@ import {
 } from "./scriptedWorkflowHost";
 import {
   ScriptedWorkflowOwnership,
+  type ScriptedWorkflowErasureScope,
   type ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
 import { ScriptedWorkflowRunDriver } from "./scriptedWorkflowRunDriver";
@@ -265,6 +266,8 @@ export class RealWorkflowHost {
   readonly windowId = randomUUID();
   /** Called in order to log each step the host takes at startup, for the startup-order test. */
   readonly startupLog: string[] = [];
+  /** How long a purge waits for runs to go quiet; the engine's own bound when unset. */
+  quiesceTimeoutMs: number | undefined;
   #boot: RealWorkflowBoot | undefined;
   #setUp = false;
   #uuidCounter = 0;
@@ -355,6 +358,7 @@ export class RealWorkflowHost {
           factsDigest: DIGEST,
           approvalDigest: DIGEST,
         }),
+        ...(this.quiesceTimeoutMs === undefined ? {} : { quiesceTimeoutMs: this.quiesceTimeoutMs }),
       });
       engine = { host, store, ownership, driver, activations };
       const woken = driver;
@@ -364,8 +368,10 @@ export class RealWorkflowHost {
         wake: (runId) => void woken.recover(runId).catch(() => undefined),
       });
       this.startupLog.push("workflow-attached");
+      const quiescing = driver;
       return {
         stop: unsubscribe,
+        quiesce: (scope: ScriptedWorkflowErasureScope) => quiescing.quiesce(scope),
         recover: async () => {
           this.startupLog.push("workflow-recovery");
           try {

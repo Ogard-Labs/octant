@@ -18,12 +18,21 @@ import {
   type ScriptedWorkflowReceiptRecorded as ReceiptPayload,
   type ScriptedWorkflowRunEvent,
   type ScriptedWorkflowThreadLinkRecorded as ThreadLinkPayload,
+  decodeScriptedWorkflowAgentRequest,
+  type ScriptedWorkflowAgentRequest,
 } from "@octant/contracts/scripted-workflows";
-import type { ScriptedWorkflowFoldedRun } from "@octant/domain/scripted-workflow-policy";
+import {
+  readScriptedWorkflowThreadRef,
+  type ScriptedWorkflowFoldedRun,
+} from "@octant/domain/scripted-workflow-policy";
 import { deterministicUuid } from "../deterministicUuid";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import type { ScriptedWorkflowProjection } from "./scriptedWorkflowProjection";
+import {
+  redactScriptedWorkflowPayload,
+  requireScriptedWorkflowPayloadWithoutSecrets,
+} from "./scriptedWorkflowRedaction";
 
 export function registerScriptedWorkflowEvents(registry: EventRegistry): EventRegistry {
   let next = registry
@@ -72,6 +81,48 @@ export function scriptedWorkflowReceiptId(scope: string, id: string): string {
 export function scriptedWorkflowThreadLinkId(runId: string, seq: number, attempt: number): string {
   return deterministicUuid(`scripted-workflow-thread-link:${runId}:${seq}:${attempt}`);
 }
+
+/** The Work thread an agent attempt creates when its step names no thread to continue. */
+export function scriptedWorkflowNewThreadId(runId: string, seq: number, attempt: number): string {
+  return deterministicUuid(`scripted-workflow-thread:${runId}:${seq}:${attempt}`);
+}
+
+/**
+ * The Work thread an agent attempt runs on: its link when one is recorded,
+ * else the thread its ref continues, followed through the run's own steps,
+ * else the thread it creates. It needs no link, so a run still knows the
+ * step thread whose links a purge erased, and reads that purge's record.
+ */
+export function scriptedWorkflowAttemptThreadId(
+  projection: Pick<ScriptedWorkflowProjection, "link" | "run">,
+  runId: string,
+  seq: number,
+  attempt: number,
+): string | undefined {
+  let at = { runId, seq, attempt };
+  // Each ref names an earlier step, so the walk ends within the run's steps.
+  for (let hops = 0; hops <= MAX_ATTEMPT_THREAD_HOPS; hops += 1) {
+    const link = projection.link(scriptedWorkflowThreadLinkId(at.runId, at.seq, at.attempt));
+    if (link !== undefined) return link.workflowLinkedThreadId;
+    const step = projection.run(at.runId)?.steps[at.seq - 1];
+    if (step === undefined) return undefined;
+    let request: ScriptedWorkflowAgentRequest;
+    try {
+      request = decodeScriptedWorkflowAgentRequest(step.request);
+    } catch {
+      return undefined;
+    }
+    if (request.thread === undefined) {
+      return scriptedWorkflowNewThreadId(at.runId, at.seq, at.attempt);
+    }
+    const parts = readScriptedWorkflowThreadRef(request.thread);
+    if (parts.seq === 0 || (parts.runId === at.runId && parts.seq >= at.seq)) return undefined;
+    at = parts;
+  }
+  return undefined;
+}
+
+const MAX_ATTEMPT_THREAD_HOPS = 10_000;
 
 const FULL_RUN_EVENT_NAME: Readonly<Record<ScriptedWorkflowRunEvent["name"], string>> = {
   "run-started": SCRIPTED_WORKFLOW_EVENT_NAMES.runStarted,
@@ -198,6 +249,10 @@ export class ScriptedWorkflowEventStore {
     );
   }
 
+  /**
+   * The one way this module reaches the journal, so no workflow event is
+   * appended with a string that was not redacted.
+   */
   append(
     aggregateType: string,
     aggregateId: string,
@@ -217,7 +272,10 @@ export class ScriptedWorkflowEventStore {
         correlationId: firstId,
         actor,
         occurredAt,
-        payload: event.payload,
+        payload:
+          event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled
+            ? requireScriptedWorkflowPayloadWithoutSecrets(event.payload)
+            : redactScriptedWorkflowPayload(event.payload),
       })),
     });
     return expectedVersion + events.length;

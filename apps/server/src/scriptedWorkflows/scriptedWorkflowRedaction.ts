@@ -1,3 +1,4 @@
+import { scriptedWorkflowJsonBytes } from "@octant/contracts/scripted-workflows";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { OwnedOutputRedaction } from "../structuredOutput/structuredOutputService";
@@ -5,6 +6,79 @@ import type { OwnedOutputRedaction } from "../structuredOutput/structuredOutputS
 /** One string through both passes: the host's own secrets, then secret-shaped text. */
 export function redactScriptedWorkflowText(text: string): string {
   return redactSecretsAndPrivateKeys(redactHostSecrets(text));
+}
+
+/**
+ * Whether a control string holds a secret. A control value (a step name, a
+ * model key, a schema string, a link, an id a receipt is derived from) is
+ * refused then, never rewritten, because a rewritten one would name or ask
+ * for something else.
+ */
+export function scriptedWorkflowTextHoldsSecret(text: string): boolean {
+  return redactScriptedWorkflowText(text) !== text;
+}
+
+/** The same for every string, keys included, inside a JSON control value such as a schema. */
+export function scriptedWorkflowJsonHoldsSecret(value: unknown): boolean {
+  if (typeof value === "string") return scriptedWorkflowTextHoldsSecret(value);
+  if (Array.isArray(value)) return value.some(scriptedWorkflowJsonHoldsSecret);
+  if (value === null || typeof value !== "object") return false;
+  return Object.entries(value).some(
+    ([key, inner]) =>
+      scriptedWorkflowTextHoldsSecret(key) || scriptedWorkflowJsonHoldsSecret(inner),
+  );
+}
+
+/**
+ * Cuts text so its JSON encoding fits `maxBytes`: every journaled limit
+ * counts the encoded value, escapes included.
+ */
+function fitJsonText(text: string, maxBytes: number): string {
+  if (scriptedWorkflowJsonBytes(text) <= maxBytes) return text;
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (scriptedWorkflowJsonBytes(text.slice(0, middle)) <= maxBytes) low = middle;
+    else high = middle - 1;
+  }
+  const cut = text.slice(0, low);
+  const last = cut.charCodeAt(cut.length - 1);
+  // Never end on the first half of a surrogate pair.
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
+/**
+ * Redacts, then fits. The other order would leave the first part of a secret
+ * that a cut runs through, too short for any rule to recognise.
+ */
+export function fitRedactedText(text: string, maxBytes: number): string {
+  return fitJsonText(redactScriptedWorkflowText(text), maxBytes);
+}
+
+/**
+ * Redacts every string of a journal payload. Every ingress refuses a key or a
+ * control value that holds a secret before it gets here, so a key that would
+ * change is a broken invariant and throws.
+ */
+export function redactScriptedWorkflowPayload(payload: unknown): unknown {
+  const redacted = redactScriptedWorkflowValue(payload);
+  if (redacted.status === "refused") {
+    throw new Error("A workflow event holds a secret in a key.");
+  }
+  return redacted.value;
+}
+
+/**
+ * A definition's payload is all control values (its source, declaration and
+ * approval): rewriting one would enable something other than what was
+ * reviewed, so one that holds a secret is not appended at all.
+ */
+export function requireScriptedWorkflowPayloadWithoutSecrets(payload: unknown): unknown {
+  if (scriptedWorkflowJsonHoldsSecret(payload)) {
+    throw new Error("A workflow definition holds a secret.");
+  }
+  return payload;
 }
 
 /**

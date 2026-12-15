@@ -167,6 +167,7 @@ import {
   type PersistenceService,
   PersistenceStartupFailed,
 } from "./persistence/persistenceService";
+import { readThreadPurgeTombstone } from "./persistence/threadRetentionProjection";
 import { LatencyStatsProjection } from "./latencyStatsProjection";
 import { HostHealthRecorder } from "./metrics/hostHealthRecorder";
 import {
@@ -2509,6 +2510,19 @@ export function startOctantServer(
         threads: workThreadService,
         turns: workTurnService,
         readThread: (threadId) => workThreadProjection.read(threadId),
+        purgeRecorded: (threadId) => {
+          try {
+            return (
+              readThreadPurgeTombstone(
+                persistence.connection,
+                "work",
+                decodeThreadRetentionThreadId(threadId),
+              ) !== undefined
+            );
+          } catch {
+            return false;
+          }
+        },
         turnsOnThread: (threadId) => workTurnProjection.listForThread(threadId),
         liftRestartRecovery,
         readProject: (projectId) => persistence.readProject(projectId),
@@ -3812,6 +3826,9 @@ export function startOctantServer(
                   : undefined,
         };
       },
+      ...(scriptedWorkflowAttachment === undefined
+        ? {}
+        : { scriptedWorkflows: scriptedWorkflowAttachment }),
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       codeThreadActionsFor,
       workThreadActionsSlot,

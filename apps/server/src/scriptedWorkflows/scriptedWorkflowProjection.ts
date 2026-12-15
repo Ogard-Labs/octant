@@ -80,7 +80,11 @@ export class ScriptedWorkflowProjection implements Projection {
   readonly #revisions = new Map<string, ScriptedWorkflowRevisionState>();
   readonly #links = new Map<string, ScriptedWorkflowThreadLinkRecorded>();
   readonly #receipts = new Map<string, ScriptedWorkflowReceiptState>();
-  readonly #released = new Map<string, ReadonlyArray<ScriptedWorkflowReleasedTurn>>();
+  /** Released turns by thread, with the record's aggregate version. */
+  readonly #released = new Map<
+    string,
+    { readonly turns: ReadonlyArray<ScriptedWorkflowReleasedTurn>; readonly version: number }
+  >();
   readonly #identities = new Map<ScriptedWorkflowTurnIdentityKey, string>();
 
   reset(_connection: SqliteConnection): void {
@@ -119,6 +123,9 @@ export class ScriptedWorkflowProjection implements Projection {
       case SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE:
         this.#definitions.delete(aggregateId);
         break;
+      case SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE:
+        this.#released.delete(aggregateId);
+        break;
       default:
         return;
     }
@@ -153,8 +160,11 @@ export class ScriptedWorkflowProjection implements Projection {
       case SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE: {
         if (event.eventName !== SCRIPTED_WORKFLOW_EVENT_NAMES.turnReleased) return;
         const released = decodeScriptedWorkflowTurnReleased(event.payload);
-        const prior = this.#released.get(released.threadId) ?? [];
-        this.#released.set(released.threadId, [...prior, ...released.released]);
+        const prior = this.#released.get(released.threadId)?.turns ?? [];
+        this.#released.set(released.threadId, {
+          turns: [...prior, ...released.released],
+          version: event.aggregateVersion,
+        });
         return;
       }
       default:
@@ -259,8 +269,30 @@ export class ScriptedWorkflowProjection implements Projection {
     return runId !== undefined && this.#runs.has(runId) ? runId : undefined;
   }
 
+  /**
+   * Turn identities a purge released on a surviving thread. The records are
+   * rebuilt from the journal at every host start, with the rest of this
+   * projection, before any continuation path asks.
+   */
   releasedTurnsOn(threadId: string): ReadonlyArray<ScriptedWorkflowReleasedTurn> {
-    return this.#released.get(threadId) ?? [];
+    return this.#released.get(threadId)?.turns ?? [];
+  }
+
+  /** The thread's released-turn record version: the aggregate is keyed by the thread id. */
+  releasedVersion(threadId: string): number {
+    return this.#released.get(threadId)?.version ?? 0;
+  }
+
+  /** Runs whose own `run-started` names this thread as their owner. */
+  runsOwnedBy(threadId: string): ReadonlyArray<string> {
+    return this.runIds().filter(
+      (runId) => String(this.run(runId)?.started.ownerThreadId ?? "") === threadId,
+    );
+  }
+
+  /** Thread links that name this thread. */
+  linksTo(threadId: string): ReadonlyArray<ScriptedWorkflowThreadLinkRecorded> {
+    return [...this.#links.values()].filter((link) => link.workflowLinkedThreadId === threadId);
   }
 
   /**
@@ -272,6 +304,7 @@ export class ScriptedWorkflowProjection implements Projection {
     readonly linkIds?: ReadonlyArray<string>;
     readonly receiptIds?: ReadonlyArray<string>;
     readonly releasedThreadIds?: ReadonlyArray<string>;
+    readonly definitionIds?: ReadonlyArray<string>;
   }): void {
     for (const runId of scope.runIds ?? []) {
       this.#runs.delete(runId);
@@ -281,5 +314,27 @@ export class ScriptedWorkflowProjection implements Projection {
     for (const linkId of scope.linkIds ?? []) this.#links.delete(linkId);
     for (const receiptId of scope.receiptIds ?? []) this.#receipts.delete(receiptId);
     for (const threadId of scope.releasedThreadIds ?? []) this.#released.delete(threadId);
+    for (const definitionId of scope.definitionIds ?? []) {
+      this.#definitions.delete(definitionId);
+      for (const [revisionId, revision] of this.#revisions)
+        if (revision.definitionId === definitionId) this.#revisions.delete(revisionId);
+    }
+  }
+
+  /** Forgets the workflow aggregates a purge erased from the journal, by type. */
+  forgetAggregates(
+    aggregates: ReadonlyArray<{ readonly aggregateType: string; readonly aggregateId: string }>,
+  ): void {
+    const ids = (aggregateType: string) =>
+      aggregates
+        .filter((aggregate) => aggregate.aggregateType === aggregateType)
+        .map((aggregate) => aggregate.aggregateId);
+    this.forget({
+      runIds: ids(SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE),
+      linkIds: ids(SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE),
+      receiptIds: ids(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE),
+      releasedThreadIds: ids(SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE),
+      definitionIds: ids(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE),
+    });
   }
 }

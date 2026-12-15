@@ -9,7 +9,7 @@
  * this process under is. The context keeps a script deterministic enough to
  * replay: time and randomness throw outside a `w.step` callback.
  *
- * The build bundles this file with its two imports into one standalone file,
+ * The build bundles this file with its imports into one standalone file,
  * which the launcher copies into the activation's scratch folder and runs.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -18,6 +18,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { format } from "node:util";
 import { Script, createContext, runInContext, type Context } from "node:vm";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import {
   ScriptedWorkflowFrameReader,
   SCRIPTED_WORKFLOW_IPC_MESSAGE_BYTES,
@@ -42,7 +43,14 @@ interface PendingStep {
   callbackRunning: boolean;
 }
 
-const LOG_LINE_BYTES = 1024;
+/*
+ * The worker sends four times what the host keeps (a 1 KiB log line, a 2 KiB
+ * message). The host redacts with its own secrets, which this process does not
+ * know, and only then cuts, so a host secret across the kept length arrives
+ * whole and is redacted rather than leaving a prefix.
+ */
+const LOG_LINE_SENT_BYTES = 4 * 1024;
+const MESSAGE_SENT_BYTES = 8 * 1024;
 const TIME_AND_RANDOMNESS = "use w.step for time and randomness";
 
 const reader = new ScriptedWorkflowFrameReader();
@@ -93,11 +101,18 @@ function write(message: unknown): void {
 function sendScriptError(kind: string, message: string): void {
   if (ended) return;
   ended = true;
-  write({ type: "script-error", kind, message: fitText(message, 2048) });
+  write({ type: "script-error", kind, message: fitRedactedText(message, MESSAGE_SENT_BYTES) });
 }
 
-/** Cuts text so its JSON encoding fits `maxBytes`. */
-function fitText(text: string, maxBytes: number): string {
+/**
+ * Redacts secret-shaped text, then cuts it so its JSON encoding fits
+ * `maxBytes`. The host redacts again, but a secret cut here would reach it as
+ * a prefix no rule recognises, so a cut never keeps part of a word: the host
+ * knows secrets and shapes this process does not, and its redaction can
+ * shorten the text before it, pulling such a prefix into what it keeps.
+ */
+function fitRedactedText(value: string, maxBytes: number): string {
+  const text = redactSecretsAndPrivateKeys(value);
   const encoded = (value: string) => Buffer.byteLength(JSON.stringify(value));
   if (encoded(text) <= maxBytes) return text;
   let low = 0;
@@ -107,7 +122,8 @@ function fitText(text: string, maxBytes: number): string {
     if (encoded(text.slice(0, middle)) <= maxBytes) low = middle;
     else high = middle - 1;
   }
-  const cut = text.slice(0, low);
+  let cut = text.slice(0, low);
+  if (/\S$/u.test(cut) && /^\S/u.test(text.slice(low))) cut = cut.replace(/\S+$/u, "");
   const last = cut.charCodeAt(cut.length - 1);
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
@@ -227,7 +243,7 @@ const GUARD_PRELUDE = `(function (guard) {
 function makeConsole() {
   const write = (...values: ReadonlyArray<unknown>) => {
     if (ended) return;
-    send({ type: "log", line: fitText(format(...values), LOG_LINE_BYTES) });
+    send({ type: "log", line: fitRedactedText(format(...values), LOG_LINE_SENT_BYTES) });
   };
   return Object.freeze({
     log: write,
@@ -502,7 +518,10 @@ function runCallback(step: PendingStep): void {
     try {
       result = callback();
     } catch (error) {
-      report({ outcome: "failed", reason: fitText(errorMessage(error), 2048) });
+      report({
+        outcome: "failed",
+        reason: fitRedactedText(errorMessage(error), MESSAGE_SENT_BYTES),
+      });
       return;
     }
     Promise.resolve(result).then(
@@ -521,7 +540,11 @@ function runCallback(step: PendingStep): void {
         }
         report({ outcome: "done", value: JSON.parse(canonical.text) });
       },
-      (error: unknown) => report({ outcome: "failed", reason: fitText(errorMessage(error), 2048) }),
+      (error: unknown) =>
+        report({
+          outcome: "failed",
+          reason: fitRedactedText(errorMessage(error), MESSAGE_SENT_BYTES),
+        }),
     );
   });
 }

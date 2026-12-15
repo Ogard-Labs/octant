@@ -935,7 +935,8 @@ export const ScriptedWorkflowWorkerMessage = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("log"),
-    line: boundedText(1 * KIB, "A log line"),
+    // Four times the line the host keeps: it redacts with its own secrets, then cuts.
+    line: boundedText(4 * KIB, "A log line"),
   }),
   Schema.Struct({
     type: Schema.Literal("label"),
