@@ -32,6 +32,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "externalContentRoutes.ts": "builds the device actor from the principal where it clears a mark",
   "folderBrowseRoutes.ts":
     "lists folders and issues a one-use binding receipt; journals nothing, and the Project command that spends the receipt names the device",
+  "followUps/threadNextMessagesRoutes.ts":
+    "reads existing next-message predictions without spending them or writing to the journal",
   "githubRoutes.ts":
     "reads GitHub authentication, profiles, and catalogue or runs local gh auth commands; journals nothing",
   "repositoryBootstrapRoutes.ts":
