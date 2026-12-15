@@ -286,7 +286,7 @@ export interface SessionCompactionOptions {
    * Whether the person turned background compaction on, read when a summary
    * prepared in the background is about to be used. Absent reads as off.
    */
-  readonly backgroundCompaction?: () => boolean;
+  readonly backgroundCompaction?: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly uuid: () => string;
   /**
    * When the thread's last turn ended and the prompt cache it left, as the
@@ -296,8 +296,13 @@ export interface SessionCompactionOptions {
   readonly promptCacheAfterLastTurn?: (
     subject: ContextSubjectRef,
   ) => { readonly endedAt: string; readonly cache: PromptCache } | undefined;
-  /** The person's rule for a Claude thread whose cache has expired, read on every inspection. */
-  readonly claudeQuietCompaction?: () => ClaudeQuietCompaction;
+  /**
+   * The person's rule for a Claude thread whose cache has expired, as the
+   * account that ran its last turn follows it; read on every inspection.
+   */
+  readonly claudeQuietCompaction?: (
+    providerInstanceId: ProviderInstanceId,
+  ) => ClaudeQuietCompaction;
   /** Epoch milliseconds. */
   readonly clock?: () => number;
   readonly summaryTimeoutMs?: number;
@@ -406,10 +411,11 @@ export class SessionCompactionService {
    * facts only, so every inspection can ask.
    */
   #returnOffer(subject: ContextSubjectRef): ReturnCompactionOffer | undefined {
-    const rule = this.#options.claudeQuietCompaction?.();
-    if (rule !== "when-you-return") return undefined;
     const last = this.#options.promptCacheAfterLastTurn?.(subject);
     if (last === undefined) return undefined;
+    // The cache, and so the rule, belong to the account that ran the turn.
+    const rule = this.#options.claudeQuietCompaction?.(last.cache.providerInstanceId);
+    if (rule !== "when-you-return") return undefined;
     const fill = this.windowFill(subject);
     if (fill === undefined) return undefined;
     const endedAt = Date.parse(last.endedAt);
@@ -684,7 +690,7 @@ export class SessionCompactionService {
    * on the same provider and model, able to take a turn.
    */
   #preparationWanted(run: AdmittedRun, threadId: string): boolean {
-    if (this.#options.backgroundCompaction?.() !== true) return false;
+    if (this.#options.backgroundCompaction?.(run.thread.providerInstanceId) !== true) return false;
     const current = run.threads.read(threadId);
     return (
       current !== undefined &&

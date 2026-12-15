@@ -154,6 +154,7 @@ describe("octantSettingsRegistry", () => {
       "worktrees",
       "providers",
       "harness",
+      "compaction",
       "voice",
       "skills",
       "computer-use",
@@ -198,16 +199,9 @@ describe("octantSettingsRegistry", () => {
   // held one to three each (counted 2026-11-25).
   it("keeps a page between four and thirty settings, but for the pages that are one tool", () => {
     const ONE_TOOL = new Set(["keybindings", "usage"]);
-    // General holds two more until the compaction rows are regrouped: the
-    // maintainer placed "Claude threads after the cache expires" and
-    // "Background compaction" there on 2026-12-14, with the regrouping to follow.
-    const CAP: Readonly<Record<string, number>> = { general: 32 };
     const outside = octantSettingsRegistry.sections
       .filter((section) => !ONE_TOOL.has(section.id))
-      .filter(
-        (section) =>
-          section.settings.length < 4 || section.settings.length > (CAP[section.id] ?? 30),
-      )
+      .filter((section) => section.settings.length < 4 || section.settings.length > 30)
       .map((section) => `${section.label}: ${section.settings.length}`);
     expect(outside).toEqual([]);
   });
@@ -575,7 +569,6 @@ describe("octantSettingsRegistry", () => {
       "full-access-stalled-turn-limit",
       "provider-tool-call-pause-limit",
       "background-session-idle-limit",
-      "claude-cache-compaction",
       "claude-in-chrome",
       "provider-own-telemetry",
       "provider-self-update",

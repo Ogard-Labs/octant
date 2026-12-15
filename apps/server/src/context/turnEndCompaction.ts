@@ -40,15 +40,18 @@ export interface TurnEndCompactionOptions {
    * Whether the person turned background compaction on, read on every turn's
    * end. Absent reads as off.
    */
-  readonly background?: () => boolean;
+  readonly background?: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly latestCompaction: (subject: ContextSubjectRef) => ContextCompactionRecord | undefined;
   /** Whether the thread already has a compaction under this id. */
   readonly compactionExists: (
     subject: ContextSubjectRef,
     compactionId: ContextCompactionId,
   ) => boolean;
-  /** Read on every turn's end, so a change in Settings applies to the next one. */
-  readonly rules: () => TurnEndRules;
+  /**
+   * Read on every turn's end for the thread's account, so a change in
+   * Settings applies to the next one.
+   */
+  readonly rules: (providerInstanceId: ProviderInstanceId) => TurnEndRules;
   readonly nextRun?: (subject: ContextSubjectRef) => number | undefined;
   /** The account windows the instance last reported; a stored reading, no request. */
   readonly accountWindows: (
@@ -113,7 +116,7 @@ export class TurnEndCompactions {
   }): "started" | "skipped" | "turn-running" {
     const fill = this.#options.compactions.windowFill(input.subject);
     if (fill === undefined) return "skipped";
-    const rules = this.#options.rules();
+    const rules = this.#options.rules(fill.providerInstanceId);
     const decided = this.#decide(input, fill, rules);
     if (decided === undefined) return "skipped";
     const command = {
@@ -124,7 +127,7 @@ export class TurnEndCompactions {
     if (
       decided.cause.kind === "window-fill" &&
       fill.keeper === "octant" &&
-      this.#options.background?.() === true
+      this.#options.background?.(fill.providerInstanceId) === true
     ) {
       // Octant Harness prepares a Code thread's summary inside its own
       // session, at a step boundary, and swaps it in at a later one.

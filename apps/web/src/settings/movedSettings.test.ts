@@ -210,6 +210,10 @@ describe("a link written for an earlier Settings layout", () => {
     ["appearance", "app-background-photo", "background"],
     ["appearance", "appearance.typography.ui.size", "text"],
     ["appearance", "reply-detail", "text"],
+    ["general", "auto-compact-idle", "compaction"],
+    ["general", "claude-quiet-compaction", "compaction"],
+    ["general", "background-compaction", "compaction"],
+    ["providers", "claude-cache-compaction", "compaction"],
   ] as const)("sends %s's %s to the page that holds it now", (page, setting, holder) => {
     expect(currentSettingsLink({ section: page, setting: settingId(setting) })).toEqual({
       section: holder,

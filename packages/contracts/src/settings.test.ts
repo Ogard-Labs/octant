@@ -26,6 +26,7 @@ describe("SettingsSectionId", () => {
       "worktrees",
       "providers",
       "harness",
+      "compaction",
       "voice",
       "skills",
       "web-search",

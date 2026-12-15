@@ -1,6 +1,7 @@
 import type { ContextEntryId, ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  resolveAccountCompactionRules,
   resolveClaudeQuietCompaction,
   decideReturnCompactionOffer,
   returnCompactionMinTokens,
@@ -713,6 +714,64 @@ describe("a Claude thread whose cache has expired", () => {
     expect(
       resolveClaudeQuietCompaction({ claudeCacheCompaction: true, claudeQuietCompaction: "never" }),
     ).toBe("never");
+  });
+});
+
+describe("the compaction rules one provider account follows", () => {
+  const claude = providerId("11111111-1111-4111-8111-111111111111");
+  const codex = providerId("22222222-2222-4222-8222-222222222222");
+  const defaults = {
+    autoCompactOctantWindowPercent: 85,
+    autoCompactRuntimeWindowPercent: null,
+    autoCompactIdleMinutes: 30,
+    autoCompactLimitPercent: null,
+    claudeCacheCompaction: true,
+    claudeScheduleCompaction: false,
+  } as const;
+
+  it("an account's own choice wins over the default, and Use default follows the default", () => {
+    const settings = {
+      ...defaults,
+      accountCompaction: {
+        [claude]: {
+          autoCompactIdleMinutes: null,
+          autoCompactRuntimeWindowPercent: 70,
+          claudeQuietCompaction: "never",
+          claudeScheduleCompaction: true,
+        },
+        [codex]: { backgroundCompaction: true },
+      },
+    } as const;
+    expect(resolveAccountCompactionRules(settings, claude)).toEqual({
+      autoCompactOctantWindowPercent: 85,
+      autoCompactRuntimeWindowPercent: 70,
+      autoCompactIdleMinutes: null,
+      claudeQuietCompaction: "never",
+      autoCompactLimitPercent: null,
+      backgroundCompaction: false,
+      claudeScheduleCompaction: true,
+    });
+    // Codex chose only Background compaction; every other rule is the default,
+    // and a later change to a default reaches it.
+    expect(
+      resolveAccountCompactionRules({ ...settings, autoCompactIdleMinutes: 60 }, codex),
+    ).toMatchObject({ autoCompactIdleMinutes: 60, backgroundCompaction: true });
+  });
+
+  it("reads an older record, with no account choices, as the host-wide rules", () => {
+    expect(resolveAccountCompactionRules(defaults, claude)).toEqual({
+      autoCompactOctantWindowPercent: 85,
+      autoCompactRuntimeWindowPercent: null,
+      autoCompactIdleMinutes: 30,
+      // The older "Before cache expiry" switch keeps its meaning.
+      claudeQuietCompaction: "before-cache-expiry",
+      autoCompactLimitPercent: null,
+      backgroundCompaction: false,
+      claudeScheduleCompaction: false,
+    });
+    expect(resolveAccountCompactionRules(defaults, undefined)).toEqual(
+      resolveAccountCompactionRules(defaults, claude),
+    );
   });
 });
 

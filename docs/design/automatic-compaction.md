@@ -4,7 +4,7 @@ Status: Built (all four slices; live-runtime checks open)
 Size: Full — crosses contracts, the context service, every runtime adapter,
 Settings and the provider-switch handoff.
 Owner: maintainers · Started: 2026-11-07 · Approved: 2026-11-07, maintainer (Q-1 and Q-2 answered)
-Working assumptions: rules are host-wide (Q-3 ruled Later).
+Working assumptions: each rule has a host-wide default that a provider account can override (Q-3 answered 2026-12-14); per-Project and per-thread overrides wait.
 
 This topic specification owns when Octant compacts a session without being asked
 each time, and how a person sets those rules. Architecture owns what a
@@ -14,12 +14,15 @@ DESIGN.md owns the Settings controls.
 
 ## Claude prompt cache
 
-A Claude Code thread's prompt cache gets two settings. **Claude threads after
-the cache expires** (Settings → General → Compaction) chooses what happens once
+A Claude Code thread's prompt cache gets two settings, both on Settings →
+Compaction under **When a thread goes quiet**. **Claude threads after the
+cache expires** chooses what happens once
 the cache has probably expired: **When you return** (the default), **Before
-the cache expires**, or **Never** (`claudeQuietCompaction`). **Compact Claude
-threads** under Providers & Models → Claude Code stays Off or **Between
-scheduled runs** (`claudeScheduleCompaction`). A compaction spends a model
+the cache expires**, or **Never** (`claudeQuietCompaction`). **Claude threads
+between scheduled runs** is off by default (`claudeScheduleCompaction`); until
+2026-12-14 it was **Compact Claude threads** under Providers & Models → Claude
+Code. Each can differ per Claude Code account
+([Settings and provider accounts](#settings-and-provider-accounts)). A compaction spends a model
 request. Neither setting changes the provider's own compaction settings, and
 the idle rule (**Compact quiet threads**) stays a separate rule for every
 runtime.
@@ -87,14 +90,41 @@ before its compaction starts. A message the person sends while one runs
 waits in the queue, as
 [Compacting a session by a rule](#compacting-a-session-by-a-rule) says.
 
+## Settings and provider accounts
+
+Every rule sits on one Settings page, **Compaction**, and each can differ per
+provider account (maintainer decision, 2026-12-14; [Settings](settings.md)
+owns the page). The rows on the page are the defaults. An account's own
+choices are kept in `accountCompaction` on the host settings, by provider
+instance id: the runtime share, the share for threads Octant keeps, the quiet
+minutes, the usage-limit share, Background compaction, and on a Claude Code
+account the two cache rules. A rule an account leaves out, an account with no
+entry, and a record from before the field existed all read as "Use default";
+an own `null` is that account's "Never" (or "Runtime decides"). Every rule
+applies per account because each already acts on one account's session: the
+share and the switch handed at a session start, the cache and quiet spell of
+the account that ran the last turn, and the account windows of the thread's
+instance.
+
+`resolveAccountCompactionRules` (`packages/domain`) returns the rules one
+account follows, reading an older record's cache switch as
+`resolveClaudeQuietCompaction` does. The host reads every rule through it, for
+the account in question, at the moment it applies: the share and the switch at
+each session start and resume, for the driver's own instance; the turn-end and
+limit rules for the instance whose window filled; the quiet and cache rules
+for the account that ran the thread's last turn; and the offer on return for
+the account whose cache it is. A runtime receives what it received before,
+only now from its own account's rules. Navigator may change the defaults it
+already could, and not an account's own choices.
+
 ## Background compaction
 
-Settings → General → Compaction → **Background compaction** (setting
+Settings → Compaction → **Background compaction** (setting
 `backgroundCompaction`, off by default; an older record without it reads off)
 lets a runtime prepare a compaction's summary before the compaction is due, so
 the thread is not held while it compacts. A summary prepared for a thread that
 never compacts still spends tokens, which is why it is off. The host hands the
-switch to every session start and resume (`withBackgroundCompaction`, beside
+switch, as the session's account follows it, to every session start and resume (`withBackgroundCompaction`, beside
 the compaction point; a one-request session gets none), and a runtime acts on
 it only where its driver reports `backgroundCompaction`. Nothing is written to
 the person's own runtime files.
@@ -203,7 +233,7 @@ for at most 1,024 threads, the oldest forgotten first.
 
 | ID    | Requirement                                                                                                                                                                                               | Priority    | Acceptance criterion                                                                                                                                                                                         | Sources |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| FR-1  | A person can turn each automatic trigger on or off and set its number in Settings.                                                                                                                        | Must        | Given Settings → General → Compaction, when the person picks "At 80% full", then the host's settings read back 80 and the next qualifying thread compacts at 80%.                                            | S1      |
+| FR-1  | A person can turn each automatic trigger on or off and set its number in Settings.                                                                                                                        | Must        | Given Settings → Compaction, when the person picks "At 80% full", then the host's settings read back 80 and the next qualifying thread compacts at 80%.                                                      | S1      |
 | FR-2  | **Window fill trigger.** When a thread's last usage report shows the window at or above the set share, Octant compacts it before the next turn.                                                           | Must        | Given the trigger at 70% and a Code turn on Octant Harness that ends at 72%, when the turn settles, then one compaction with reason `window-fill` is journaled and the next turn is built from its summary.  | S1, S3  |
 | FR-3  | Where a runtime takes a compaction point (Claude Code, Codex), Octant hands it the set share, so the runtime also compacts at that point inside a long turn.                                              | Should      | Given the trigger at 70%, when a Claude Code session opens, then its reported `autoCompactThreshold` is 70% of its window (± 1%).                                                                            | S1, S4  |
 | FR-4  | Octant Harness compacts inside a turn, between model steps, when the next request would pass the set share, instead of trimming history.                                                                  | Should      | Given the trigger at 70% and a harness turn whose next step would be at 75%, then the step is sent after a compaction, and no `OMITTED_HISTORY_NOTE` appears in that request.                                | S1, S3  |
@@ -225,7 +255,7 @@ for at most 1,024 threads, the oldest forgotten first.
 | --------------------------------- | ---------------------------------- |
 | "auto-compaction … for providers" | FR-2, FR-3, FR-6                   |
 | "… and harness"                   | FR-2, FR-4                         |
-| "Must be customizable"            | FR-1; per-Project → Q-3            |
+| "Must be customizable"            | FR-1; per account → Q-3            |
 | "auto-compact after inactivity"   | FR-5                               |
 | "when limits are getting close"   | FR-6, FR-8                         |
 | "in case you want to handover"    | FR-7, FR-8; automatic switch → Out |
@@ -235,8 +265,8 @@ for at most 1,024 threads, the oldest forgotten first.
 - In: FR-1 … FR-10, NFR-1, NFR-2, CON-1, CON-2.
 - Out: switching a thread to another provider automatically. The person picks the
   next model (S8; maintainer, 2026-11-07, with the plan's approval).
-- Later: per-Project or per-thread overrides (Q-3; host-wide rules first,
-  maintainer, 2026-11-07).
+- Later: per-Project or per-thread overrides (host-wide rules first,
+  maintainer, 2026-11-07; per provider account since Q-3, 2026-12-14).
 
 ## 3. Conceptual design
 
@@ -438,7 +468,7 @@ since its handoff carries the source's turns, which the summary never read.
 | --- | ---------------------------------------------------------------------------- | ------ |
 | Q-1 | Answered 2026-11-07: window fill on at 85% for threads Octant keeps (D-3).   | —      |
 | Q-2 | Answered 2026-11-07: yes, the limit trigger writes a handover summary (D-2). | —      |
-| Q-3 | Host-wide rules first; per-Project overrides wait (Later).                   | —      |
+| Q-3 | Answered 2026-12-14: yes, every rule can differ per provider account.        | —      |
 
 ## 8. Detailed design
 
@@ -447,7 +477,7 @@ since its handoff carries the source's turns, which the summary never read.
 - **Settings** (`packages/contracts/src/shell.ts`): `autoCompactOctantWindowPercent`
   (`AutoCompactWindowPercent | null`, default 85) and
   `autoCompactRuntimeWindowPercent` (default `null`, "Runtime decides").
-  `AutoCompactWindowPercent` is an integer from 50 to 95. Settings → General →
+  `AutoCompactWindowPercent` is an integer from 50 to 95. Settings →
   Compaction offers Off, then 50, 60, 70, 75, 80, 85, 90 and 95.
 - **Cause** (`packages/contracts/src/context.ts`): `ContextCompactionCause`, for
   example `{ "kind": "window-fill", "filledPercent": 91, "thresholdPercent": 85 }`.
@@ -498,7 +528,7 @@ for 5 more points after its last attempt; a restart closes a running rule compac
 ### Slice 2: idle sweep
 
 - **Setting** (`shell.ts`): `autoCompactIdleMinutes` (`AutoCompactIdleMinutes | null`,
-  5 to 1440, default `null`). Settings → General → Compaction → **Compact quiet
+  5 to 1440, default `null`). Settings → Compaction → **Compact quiet
   threads** offers Never, then 15, 30, 60, 120 and 240 minutes.
 - **Cause**: `ContextCompactionCause` becomes a union; the idle member is, for
   example, `{ "kind": "idle", "idleMinutes": 31, "thresholdMinutes": 30 }`.
@@ -528,7 +558,7 @@ spell waits for the thread's next turn.
 ### Slice 3: limit rule and handover summary
 
 - **Setting**: `autoCompactLimitPercent` (`AutoCompactLimitPercent | null`, 50 to
-  99, default `null`). Settings → General → Compaction → **Compact near a usage
+  99, default `null`). Settings → Compaction → **Compact near a usage
   limit** offers Never, then 75, 80, 85, 90 and 95% used.
 - **Cause**: `{ "kind": "limit-near", "window": "five_hour", "usedPercent": 91,
 "thresholdPercent": 90 }`. `window` is the provider's own name for the account
@@ -645,6 +675,9 @@ rule; files that cannot be read show the runtimes' defaults.
 | FR-9 (idle): timeline says how long it was quiet                                                | `CompactionDivider.test.tsx` "says how long the thread was quiet…"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Pass   | This change |
 | NFR-2: a pass with nothing due reads nothing                                                    | `idleCompaction.test.ts` "reads nothing and asks no provider…" (500 threads, under 50 ms, zero reads)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Pass   | This change |
 | FR-1 (limit): Settings writes the share, off by default                                         | `SettingsView.test.tsx` "leaves the limit rule off by default…"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Pass   | This change |
+| Q-3: an account's own choice wins, Use default follows the default                              | `contextCompaction.test.ts` "an account's own choice wins over the default, and Use default follows the default"; `shell.test.ts` "reads a settings record with no account choices…"                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Pass   | This change |
+| Q-3: the host reads the thread's account                                                        | `idleCompaction.test.ts` "waits as long as the account that ran the thread's last turn chose…"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Pass   | This change |
+| Q-3: every rule on one page; an account's choice saves and shows                                | `SettingsView.test.tsx` "holds every compaction rule on the Compaction page…", "saves an account's own choice…"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Pass   | This change |
 | FR-1 (idle, limit): all four rows rendered on an isolated host                                  | Playwright on a scratch host: defaults shown, 30 minutes and 90% survive a reload, no clipping at 1280 and 390 wide, no console errors                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Pass   | This change |
 | FR-6: once per limit period, ahead of window fill                                               | `turnEndCompaction.test.ts` limit tests; `contextCompaction.test.ts` "compacting when an account limit gets close"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Pass   | This change |
 | FR-7: handover written first, stored with the receipt                                           | `sessionCompaction.test.ts` "writes a handover summary with the thread's own provider…", "writes no handover summary…"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Pass   | This change |
@@ -734,6 +767,11 @@ rule; files that cannot be read show the runtimes' defaults.
 - 2026-12-15: Review found that a discarded Chat or Work summary let every
   later turn above the share pay for another. Such a thread now prepares no
   second summary until it compacts again.
+- 2026-12-14: Q-3 answered: every rule can differ per provider account. All
+  rules moved to Settings → Compaction (from General, and **Compact Claude
+  threads** from Providers & Models → Claude Code, now **Claude threads
+  between scheduled runs**); the host reads each through
+  `resolveAccountCompactionRules`.
 - 2026-11-08: Review of the Code handover: a conversation read that failed
   (the event store's scan bound on a long thread) threw out the whole limit
   compaction, a thread past 4,000 turns read its oldest part, identical texts
@@ -747,8 +785,7 @@ rule; files that cannot be read show the runtimes' defaults.
 ## Compacting a session by a rule
 
 **Compacting a session by a rule.** A person can also have Octant compact a
-thread without asking each time, by a rule set in Settings (General →
-Compaction). A rule runs exactly the compaction above, through the same
+thread without asking each time, by a rule set in Settings (Compaction). A rule runs exactly the compaction above, through the same
 service, as the `host-policy` caller: it is admitted wherever a local window is
 and refused wherever one would be, and the person's setting stands in for the
 confirm. A refused rule journals nothing. A Code thread's session runs in the

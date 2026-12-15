@@ -2630,7 +2630,7 @@ The kit is `settings/primitives.tsx`; contents are in
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Pages of four sections or more (General,
-  Providers & Models, Octant Harness, Code, Computer use, Integrations,
+  Providers & Models, Octant Harness, Compaction, Code, Computer use, Integrations,
   Permissions, Limits, Data & storage, Sync, Host; the list is
   `SETTINGS_OUTLINE_PAGES`) carry
   a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
@@ -2655,6 +2655,12 @@ The kit is `settings/primitives.tsx`; contents are in
   keeps its width, hidden, so the sentence never rewraps. In narrow Appearance
   rows the note reserves a line below the choices instead. A switch needs no
   default note. Its sentence says what on does.
+- **Per-account choices**: a rule that can differ per provider account
+  (Compaction) keeps its default as the page's row and lists the accounts as
+  compact rows under **Each account**, each saying "Uses the defaults" or how
+  many own choices it keeps; its name opens one select per rule that applies
+  to its runtime, led by "Use default (…)" naming the default it follows. A
+  grid of every account by every rule is not used.
 - **Long pages**: long lists draw as compact rows (the name opening the row's
   detail of paths, permissions and secondary actions, a short state in the
   meta ink, the one main control trailing), and only reference or empty
@@ -2727,8 +2733,8 @@ sheets share `--oct-z-floating`; popups stand above them.
   made, nothing waits on the person, and Send applies it. When the compaction
   is refused or fails, the same notice turns warning and says why and that the
   message went with the full history. Its rules and the Settings row that
-  turns it off (General → Compaction → **Claude threads after the cache
-  expires**) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
+  turns it off (Compaction → **Claude threads after the cache
+  expires**, also per account) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
 - **Questions about the whole app**, such as the quit confirmation, are an
   `OctantConfirmDialog` centred in the window the person is using, never a
   native sheet (maintainer request, 2026-12-10). The native dialog is only the
