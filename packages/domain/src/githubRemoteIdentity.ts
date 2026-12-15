@@ -1,3 +1,10 @@
+import {
+  forgeRepositoryPathSegments,
+  resolveForgeRepository,
+  splitForgeRemote,
+  type ForgeRemoteRule,
+} from "./forgeRemoteIdentity";
+
 export interface GithubRemoteIdentity {
   /** Lowercase host name, with an HTTPS remote's port when it names one. */
   readonly host: string;
@@ -11,9 +18,6 @@ export type GithubRemoteParseResult =
 
 const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
-const SCP_REMOTE = /^git@([^/:@\s]+):([^/:]+\/[^/]+?)(?:\.git)?$/;
-const HOSTNAME_PATTERN =
-  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 // A top-level domain is letters, or an internationalised one in punycode;
 // never a hyphenated label like `com-work`, which only an SSH alias has.
@@ -51,12 +55,14 @@ export function isRecognisedGithubHost(host: string): boolean {
  * Enterprise host the person's `gh` is signed in to). An HTTPS remote's port
  * belongs to the host; an ssh:// remote's port is the SSH port and is dropped.
  * Userinfo, credentials, IP addresses and any other host stay unconnected.
+ * Unlike `parseForgeRemote`, a host's trailing dot is kept, so such a
+ * remote stays unconnected here as it always has.
  */
 export function parseGithubRemote(
   remote: string,
   admittedHosts: ReadonlySet<string> = new Set(),
 ): GithubRemoteParseResult {
-  const parsed = splitRemote(remote);
+  const parsed = splitForgeRemote(remote);
   return parsed === undefined
     ? { status: "unconnected" }
     : identityFromPath(parsed.host, parsed.path, admittedHosts);
@@ -69,7 +75,7 @@ export function parseGithubRemote(
  * nobody signed in to is placed there, never on github.com.
  */
 export function remoteHostOf(remote: string): string | undefined {
-  const parsed = splitRemote(remote);
+  const parsed = splitForgeRemote(remote);
   if (parsed === undefined) return undefined;
   return identityFromPath(parsed.host, parsed.path, new Set([parsed.host])).status === "resolved"
     ? parsed.host
@@ -103,30 +109,21 @@ export function remoteNamedHost(remote: string): string | undefined {
   return raw.toLowerCase().replace(/\.$/, "");
 }
 
-function splitRemote(remote: string): { readonly host: string; readonly path: string } | undefined {
-  const trimmed = remote.trim();
-  if (trimmed.length === 0 || trimmed.includes("\0")) return undefined;
-
-  const scp = SCP_REMOTE.exec(trimmed);
-  if (scp?.[1] !== undefined && scp[2] !== undefined) {
-    return { host: scp[1].toLowerCase(), path: scp[2] };
-  }
-
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol !== "https:" && url.protocol !== "ssh:") return undefined;
-    if (url.password !== "") return undefined;
-    if (url.search !== "" || url.hash !== "") return undefined;
-    // HTTPS userinfo is always credential material. ssh:// may carry the
-    // conventional `git` login; any other username is treated as userinfo.
-    if (url.protocol === "https:" && url.username !== "") return undefined;
-    if (url.protocol === "ssh:" && url.username !== "" && url.username !== "git") return undefined;
-    // `URL` lowercases the host and drops HTTPS's default port.
-    const host = url.protocol === "https:" ? url.host : url.hostname;
-    return { host, path: url.pathname.replace(/^\//, "").replace(/\.git$/, "") };
-  } catch {
-    return undefined;
-  }
+/**
+ * GitHub's remote rule: a recognised host ({@link isRecognisedGithubHost}) or
+ * one in `admittedHosts`, and exactly one owner and one name.
+ */
+export function githubForgeRule(admittedHosts: ReadonlySet<string> = new Set()): ForgeRemoteRule {
+  return {
+    forge: "github",
+    claimsHost: (host) => isRecognisedGithubHost(host) || admittedHosts.has(host),
+    segments: { min: 2, max: 2 },
+    acceptsSegments: ([owner = "", name = ""]) =>
+      OWNER_PATTERN.test(owner) &&
+      NAME_PATTERN.test(name) &&
+      !owner.includes("..") &&
+      !name.includes(".."),
+  };
 }
 
 function identityFromPath(
@@ -134,23 +131,8 @@ function identityFromPath(
   path: string,
   admittedHosts: ReadonlySet<string>,
 ): GithubRemoteParseResult {
-  const [name = "", port] = host.split(":");
-  if (
-    !HOSTNAME_PATTERN.test(name) ||
-    /^\d+(?:\.\d+)+$/.test(name) ||
-    (port !== undefined && !/^[1-9]\d{0,4}$/.test(port)) ||
-    Number(port ?? 1) > 65_535 ||
-    (!isRecognisedGithubHost(host) && !admittedHosts.has(host))
-  ) {
-    return { status: "unconnected" };
-  }
-  const segments = path.split("/");
-  if (segments.length !== 2) return { status: "unconnected" };
-  const [owner, repository] = segments;
-  if (owner === undefined || repository === undefined) return { status: "unconnected" };
-  if (!OWNER_PATTERN.test(owner) || !NAME_PATTERN.test(repository)) {
-    return { status: "unconnected" };
-  }
-  if (owner.includes("..") || repository.includes("..")) return { status: "unconnected" };
-  return { status: "resolved", identity: { host, owner, name: repository } };
+  const resolved = resolveForgeRepository(host, path, [githubForgeRule(admittedHosts)]);
+  if (resolved.status !== "resolved") return { status: "unconnected" };
+  const [owner = "", name = ""] = forgeRepositoryPathSegments(resolved.repository.path);
+  return { status: "resolved", identity: { host, owner, name } };
 }

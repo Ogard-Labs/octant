@@ -8,6 +8,14 @@ import {
   CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
   CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
   CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED,
+  CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2,
+  CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2,
+  CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2,
+  decodeCodeProjectPullRequestAutoFixRecordedV2,
+  decodeCodeProjectPullRequestMergeWhenReadyRecordedV2,
+  decodeCodeProjectPullRequestWatchRecordedV2,
+  decodeCodeProjectPullRequestSwitchTarget,
+  type CodeProjectPullRequestSwitchTargetV2,
   CODE_PULL_REQUEST_LINK_AGGREGATE,
   decodeCodeProjectPullRequestAutoFixRecorded,
   decodeCodeProjectPullRequestMergeWhenReadyRecorded,
@@ -63,6 +71,7 @@ import {
   emptyPullRequestLinkRegistryState,
   reconcileMergedPullRequestSwitches,
   resolveCanonicalPullRequestLink,
+  githubCoordinatesOfPath,
   resolvePullRequestLink,
   type PullRequestLinkRecord,
   type PullRequestLinkRegistryState,
@@ -1910,7 +1919,7 @@ export class CodeProjectPullRequestSwitchService
       repositoryName: target.repositoryName,
       number: target.number,
     });
-    if (link === undefined) {
+    if (link === undefined || link.forge !== "github") {
       return { key: pullRequestSwitchKey(target), target };
     }
     const canonicalKey = `link:${String(link.linkId)}`;
@@ -2071,14 +2080,19 @@ export class CodeProjectPullRequestSwitchService
         }
       | undefined;
 
+    // Switches fold by GitHub owner and name, so a link on another forge has
+    // no switch target yet and replays without one.
     const canonicalTargetOf = (
       link: PullRequestLinkRecord,
-    ): CodeProjectPullRequestSwitchTarget => ({
-      projectId: link.projectId,
-      repositoryOwner: decodeRepositoryOwner(link.repositoryOwner),
-      repositoryName: decodeRepositoryName(link.repositoryName),
-      number: link.number,
-    });
+    ): CodeProjectPullRequestSwitchTarget | undefined =>
+      link.forge !== "github"
+        ? undefined
+        : {
+            projectId: link.projectId,
+            repositoryOwner: decodeRepositoryOwner(link.repositoryOwner),
+            repositoryName: decodeRepositoryName(link.repositoryName),
+            number: link.number,
+          };
 
     const adoptFoldKey = (
       fromKey: string,
@@ -2106,11 +2120,11 @@ export class CodeProjectPullRequestSwitchService
         repositoryName: target.repositoryName,
         number: target.number,
       });
-      if (link === undefined) {
+      const canonicalTarget = link === undefined ? undefined : canonicalTargetOf(link);
+      if (link === undefined || canonicalTarget === undefined) {
         return { key: pullRequestSwitchKey(target), target };
       }
       const canonicalKey = `link:${String(link.linkId)}`;
-      const canonicalTarget = canonicalTargetOf(link);
       adoptFoldKey(pullRequestSwitchKey(target), canonicalKey, canonicalTarget);
       return { key: canonicalKey, target: canonicalTarget };
     };
@@ -2126,8 +2140,8 @@ export class CodeProjectPullRequestSwitchService
         if (decoded.kind === "created") {
           linkState = applyPullRequestLinkEvent(linkState, decoded, envelope.globalSequence);
           const created = linkState.byId.get(String(decoded.payload.linkId));
-          if (created !== undefined) {
-            const target = canonicalTargetOf(created);
+          const target = created === undefined ? undefined : canonicalTargetOf(created);
+          if (created !== undefined && target !== undefined) {
             adoptFoldKey(pullRequestSwitchKey(target), `link:${String(created.linkId)}`, target);
           }
           continue;
@@ -2135,9 +2149,9 @@ export class CodeProjectPullRequestSwitchService
         if (decoded.kind === "display-updated") {
           linkState = applyPullRequestLinkEvent(linkState, decoded, envelope.globalSequence);
           const updated = linkState.byId.get(String(decoded.payload.linkId));
-          if (updated !== undefined) {
+          const target = updated === undefined ? undefined : canonicalTargetOf(updated);
+          if (updated !== undefined && target !== undefined) {
             const canonicalKey = `link:${String(updated.linkId)}`;
-            const target = canonicalTargetOf(updated);
             adoptFoldKey(pullRequestSwitchKey(target), canonicalKey, target);
             const existing = this.#folds.get(canonicalKey);
             if (existing !== undefined) {
@@ -2154,10 +2168,11 @@ export class CodeProjectPullRequestSwitchService
           const mergedBefore = linkState.byId.get(String(decoded.payload.linkId));
           linkState = applyPullRequestLinkEvent(linkState, decoded, envelope.globalSequence);
           if (survivingBefore === undefined || mergedBefore === undefined) continue;
-          const survivingKey = `link:${String(survivingBefore.linkId)}`;
-          const mergedKey = `link:${String(mergedBefore.linkId)}`;
           const survivingTarget = canonicalTargetOf(survivingBefore);
           const mergedTarget = canonicalTargetOf(mergedBefore);
+          if (survivingTarget === undefined || mergedTarget === undefined) continue;
+          const survivingKey = `link:${String(survivingBefore.linkId)}`;
+          const mergedKey = `link:${String(mergedBefore.linkId)}`;
           adoptFoldKey(pullRequestSwitchKey(survivingTarget), survivingKey, survivingTarget);
           adoptFoldKey(pullRequestSwitchKey(mergedTarget), mergedKey, mergedTarget);
           const survivingHadFold = this.#folds.has(survivingKey);
@@ -2689,5 +2704,47 @@ function decodeSwitchEnvelopeEvent(
       record: decodeCodeProjectPullRequestWatchRecorded(payload),
     };
   }
+  if (eventName === CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2) {
+    const record = decodeCodeProjectPullRequestMergeWhenReadyRecordedV2(payload);
+    const target = switchTargetFromV2(record.target);
+    return target === undefined
+      ? undefined
+      : { kind: "merge-when-ready", occurredAt, record: { ...record, target } };
+  }
+  if (eventName === CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2) {
+    const record = decodeCodeProjectPullRequestAutoFixRecordedV2(payload);
+    const target = switchTargetFromV2(record.target);
+    return target === undefined
+      ? undefined
+      : { kind: "auto-fix", occurredAt, record: { ...record, target } };
+  }
+  if (eventName === CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2) {
+    const record = decodeCodeProjectPullRequestWatchRecordedV2(payload);
+    const target = switchTargetFromV2(record.target);
+    return target === undefined
+      ? undefined
+      : { kind: "watch", occurredAt, record: { ...record, target } };
+  }
   return undefined;
+}
+
+/**
+ * Reads a `@2` switch target as the owner-and-name target the switches fold
+ * by. A path that is not one GitHub owner and name has no such target yet, so
+ * its record is skipped until switches fold by path.
+ */
+function switchTargetFromV2(
+  target: CodeProjectPullRequestSwitchTargetV2,
+): CodeProjectPullRequestSwitchTarget | undefined {
+  const { repositoryOwner, repositoryName } = githubCoordinatesOfPath(target.repositoryPath);
+  try {
+    return decodeCodeProjectPullRequestSwitchTarget({
+      projectId: target.projectId,
+      repositoryOwner,
+      repositoryName,
+      number: target.number,
+    });
+  } catch {
+    return undefined;
+  }
 }

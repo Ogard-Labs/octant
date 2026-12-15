@@ -236,6 +236,7 @@ export * from "./githubClone";
 export * from "./githubOnboarding";
 export * from "./codeProjectPullRequests";
 export * from "./codeProjectPullRequestSwitches";
+export * from "./forgeIdentity";
 export * from "./pullRequestIdentity";
 export * from "./pullRequestReviewer";
 export * from "./canvasShareSnapshot";

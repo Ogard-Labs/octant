@@ -246,6 +246,43 @@ hold for every action in it:
   checks after a rename, and refuse or ignore any forge response whose pull
   request node ID disagrees with the linked pull request so a head check never
   passes against another pull request's row.
+
+  The identity is forge-neutral (maintainer decision, 2026-12-15), so a GitLab
+  merge request fits it as a GitHub pull request does. A repository is
+  `{ forge, host, path, forgeId? }`: `forge` is an open token (`github`,
+  `gitlab`); `host` is lowercase with one trailing dot dropped, an HTTPS
+  non-default port kept and an `ssh://` port dropped; `path` is 2 to 22
+  segments of `[A-Za-z0-9_.-]` (never `.` or `..`, at most 1,024 bytes),
+  stored as observed and compared ignoring ASCII case; `forgeId` is always the
+  base (target) repository's id. Two repositories are the same only when
+  forge, host and path all match, so the same path on gitlab.com and on a
+  self-managed host is two repositories. GitHub keeps exactly two segments,
+  its owner and name. A change request is `{ number, forgeId? }`: GitHub's
+  `#n` and pull-request node ID, or GitLab's `!iid` and the merge request's
+  REST global `id` as a decimal string (never a `gid://` URI). GitLab's base
+  repository id is its numeric `target_project_id`, also as a decimal string.
+  A lookup by forge id also matches the forge, and the link resolver keeps
+  matching the host. A remote resolves
+  through the one forge rule that claims its host; no rule, or two rules
+  claiming it, leaves it unconnected, and a look-alike of a declared host
+  (`gitlab.com.evil.com`, `gitlab.com-work`, `gitlab.com:8443`) is another
+  host.
+
+  The journal keeps `@1` wherever the identity fits it and adds `@2` where a
+  nested path cannot: `code.pull-request-link-created@2`,
+  `code.pull-request-link-display-updated@2`,
+  `code.project-pull-request-merge-recorded@2`, `…-action-recorded@2`,
+  `…-stack-rebase-recorded@2`, and `@2` of the Merge when ready, Auto-fix and
+  watch switch records, whose target is `{ projectId, repositoryPath, number }`.
+  A writer appends `@1` when the repository is on `github` with one owner and
+  one name that GitHub's patterns admit, and `@2` otherwise. Thread-attached,
+  forge-ids-backfilled and merged-into stay `@1`; the link's `forge` says how
+  to read their ids. Readers decode each name with its own schema and read a
+  `@1` link as forge `github`, path `owner/name`, its host (or a record's
+  `repositoryHost`, absent meaning github.com) and its node IDs as the forge
+  ids, so a journal written before the change replays to the same links,
+  lookup keys and switch states.
+
 - **Credential.** Octant stores no forge token, as under the merge rules
   below.
 - **Approval shows the whole text.** Under Strict below Full access, a title
