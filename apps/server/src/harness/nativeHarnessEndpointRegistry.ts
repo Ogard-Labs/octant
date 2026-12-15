@@ -7,6 +7,7 @@ import type {
 import type { ProviderHarnessEndpoint } from "@octant/provider-sdk/harness-endpoint";
 import type { EndpointRetryOptions } from "../providers/endpointRetry";
 import type { ModelContextWindowMemory } from "../providers/modelContextWindowFacts";
+import type { UnusedBackgroundSummaries } from "./nativeHarnessLoop";
 import type {
   NativeHarnessLeadFallback,
   NativeHarnessProviderSearchDecisions,
@@ -93,4 +94,12 @@ export interface NativeHarnessEndpointHooks {
   readonly retry?: EndpointRetryOptions;
   /** Where what a request teaches about its model's window is kept past the session. */
   readonly contextWindows?: ModelContextWindowMemory;
+  /** Whether the person turned background compaction on; absent reads as off. */
+  readonly backgroundCompaction?: () => boolean;
+  /**
+   * The host's memory of background summaries that went unused, shared by
+   * every driver, so neither a session stopped at turn end nor a driver built
+   * again forgets it.
+   */
+  readonly unusedBackgroundSummaries?: UnusedBackgroundSummaries;
 }

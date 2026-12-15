@@ -498,6 +498,64 @@ export function decideWindowFillCompaction(
 }
 
 /**
+ * One item of the conversation a compaction reads, oldest first: an earlier
+ * summary or a message, keyed by its source, with the text the summary would
+ * read and whether it may be summarized (a pinned or excluded entry may not).
+ */
+export interface CompactionPrefixItem {
+  readonly key: string;
+  readonly content: string;
+  readonly summarizable: boolean;
+}
+
+/**
+ * Whether a summary prepared in the background still stands for the
+ * conversation now. It covers a prefix, so the conversation must still begin
+ * with exactly that prefix, item for item: a pin, an exclusion, an edit or a
+ * rewind inside it means the summary would restate something the person
+ * changed. What came after the prefix is free to grow.
+ */
+export function compactionPrefixHolds(
+  summarizedPrefix: ReadonlyArray<CompactionPrefixItem>,
+  current: ReadonlyArray<CompactionPrefixItem>,
+): boolean {
+  if (current.length < summarizedPrefix.length) return false;
+  return summarizedPrefix.every((prepared, index) => {
+    const now = current[index];
+    return (
+      now !== undefined &&
+      now.key === prepared.key &&
+      now.content === prepared.content &&
+      now.summarizable === prepared.summarizable
+    );
+  });
+}
+
+/**
+ * How far toward its compaction point a harness request must reach before a
+ * summary is prepared in the background, in percent of the point. Early
+ * enough that a long step usually finishes it before the point; late enough
+ * that a turn which never reaches the point rarely pays for one.
+ */
+export const BACKGROUND_PREPARATION_PERCENT = 65;
+
+/**
+ * Whether a request this large should start a background summary. One that
+ * went unused since the conversation's latest compaction (it was discarded,
+ * or the turn ended before it was ready) stops further ones until the next
+ * compaction: the person pays for at most one unused summary per window
+ * crossing, as the turn-end rule would spend one.
+ */
+export function preparesInBackground(facts: {
+  readonly requestTokens: number;
+  readonly pointTokens: number;
+  readonly unusedSinceCompaction: boolean;
+}): boolean {
+  if (facts.pointTokens <= 0 || facts.unusedSinceCompaction) return false;
+  return facts.requestTokens * 100 >= facts.pointTokens * BACKGROUND_PREPARATION_PERCENT;
+}
+
+/**
  * The least a window must hold before the idle rule compacts it. Below this
  * the next turn re-reads little, so the compaction's own full read of the
  * window would cost more than it saves.

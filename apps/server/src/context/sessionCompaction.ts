@@ -75,6 +75,20 @@ export interface ContextCompactionRefusal {
 
 export type SessionCompactionStart = ContextCommandResult | ContextCompactionRefusal;
 
+/**
+ * What asking for a background summary did. `runtime-kept` sends the caller
+ * back to a foreground compaction: only a conversation the host plans can be
+ * summarized without the session that holds it. `unused-since-compaction`
+ * does too: one the thread paid for went unused since its latest compaction,
+ * and a second would let every turn above the share pay for another.
+ */
+export type SessionCompactionPreparation =
+  | { readonly kind: "preparing" }
+  | { readonly kind: "already-prepared" }
+  | { readonly kind: "runtime-kept" }
+  | { readonly kind: "unused-since-compaction" }
+  | ContextCompactionRefusal;
+
 const refused = (reason: ContextCompactionRefusalReason): ContextCompactionRefusal => ({
   kind: "compaction-refused",
   reason,
@@ -268,6 +282,11 @@ export interface SessionCompactionOptions {
     | "recordTerminal"
   >;
   readonly spendCeiling?: Pick<SpendCeilingService, "admit" | "settle" | "snapshot">;
+  /**
+   * Whether the person turned background compaction on, read when a summary
+   * prepared in the background is about to be used. Absent reads as off.
+   */
+  readonly backgroundCompaction?: () => boolean;
   readonly uuid: () => string;
   /**
    * When the thread's last turn ended and the prompt cache it left, as the
@@ -530,6 +549,150 @@ export class SessionCompactionService {
     });
     this.#running.set(key, settled);
     return started(requested.record);
+  }
+
+  /**
+   * Writes a rule's summary of a host-planned thread in the background,
+   * without marking the thread compacting, so no message waits for it. It is
+   * admitted and reserved against the spend ceiling exactly as {@link start}
+   * would for `host-policy`; a refusal prepares nothing and the caller runs
+   * today's path. The thread's next request commits it under `compactionId`
+   * as an ordinary rule compaction when the summarized part is unchanged
+   * ({@link ContextHarnessService.usePreparedCompaction}), and discards it
+   * otherwise.
+   */
+  prepare(
+    command: CompactSessionCommand,
+    cause: ContextCompactionCause,
+  ): SessionCompactionPreparation {
+    const { harness } = this.#options;
+    const subject = command.subject;
+    if (harness.compaction(subject, command.compactionId) !== undefined) {
+      return { kind: "already-prepared" };
+    }
+    const admission = this.#admission(subject, "host-policy");
+    if (admission.availability.status === "refused") {
+      return refused(admission.availability.reason);
+    }
+    const run = admission.run;
+    if (run === undefined) return refused("no-session");
+    if (run.owner !== "host") return { kind: "runtime-kept" };
+    const { thread, threads } = run;
+    const planned = this.#planned(subject);
+    if (planned === undefined || threads.scratchRoot === undefined || thread.mode === "code") {
+      return refused("no-session");
+    }
+    if (harness.preparationWentUnused(subject)) return { kind: "unused-since-compaction" };
+    if (!harness.beginPreparation(subject)) return { kind: "already-prepared" };
+    const reservation = this.#reserve(subject, thread, planned);
+    if (reservation.kind === "refused") {
+      harness.discardPreparation(subject);
+      return reservation.refusal;
+    }
+    reservation.markRunning();
+    const threadId = String(subject.aggregateId);
+    const conversation = threads.conversation?.(threadId) ?? [];
+    const key = `${subjectKey(subject)}\u0000prepare`;
+    const work = this.#prepare(command, cause, run, conversation, reservation.release).finally(
+      () => {
+        this.#running.delete(key);
+      },
+    );
+    this.#running.set(key, work);
+    return { kind: "preparing" };
+  }
+
+  async #prepare(
+    command: CompactSessionCommand,
+    cause: ContextCompactionCause,
+    run: AdmittedRun,
+    conversation: ReadonlyArray<SessionConversationMessage>,
+    release: (usage?: ReportedCompactionUsage) => void,
+  ): Promise<void> {
+    const { harness } = this.#options;
+    const { thread, threads } = run;
+    const subject = command.subject;
+    const threadId = String(subject.aggregateId);
+    let usage: ReportedCompactionUsage | undefined;
+    let requested = false;
+    let held = false;
+    try {
+      if (threads.scratchRoot === undefined) return;
+      const scratchRoot = await threads.scratchRoot(threadId);
+      const sources = new Set(conversation.map((message) => contextSourceKey(message.source)));
+      const materialConversation =
+        threads.conversationForCompaction === undefined
+          ? undefined
+          : (await threads.conversationForCompaction(threadId)).filter((message) =>
+              sources.has(contextSourceKey(message.source)),
+            );
+      const generate = makeContextSummaryGenerator({
+        driver: run.driver,
+        providerInstanceId: thread.providerInstanceId,
+        scratchRoot,
+        sessionId: decodeProviderSessionId(this.#options.uuid()),
+        mode: thread.mode,
+        observeUsage: (reported) => {
+          usage = reported;
+        },
+        ...(this.#options.summaryTimeoutMs === undefined
+          ? {}
+          : { timeoutMs: this.#options.summaryTimeoutMs }),
+        ...(this.#options.summaryShutdownTimeoutMs === undefined
+          ? {}
+          : { shutdownTimeoutMs: this.#options.summaryShutdownTimeoutMs }),
+      });
+      const result = await harness.prepareSessionCompaction({
+        subject,
+        conversation,
+        ...(materialConversation === undefined ? {} : { materialConversation }),
+        generateSummary: async (request): Promise<CompactionSummaryOutcome> => {
+          requested = true;
+          try {
+            return { kind: "generated", summary: await generate(request, NEVER_CANCELLED) };
+          } catch {
+            return { kind: "failed", reason: "summary-failed" };
+          }
+        },
+        reportedUsage: () => usage,
+      });
+      if (result.kind !== "prepared") return;
+      held = harness.holdPreparation(subject, {
+        compactionId: command.compactionId,
+        cause,
+        prepared: result.prepared,
+        stillWanted: () => this.#preparationWanted(run, threadId),
+        committed: () => this.#announceSettled(command, threads),
+      });
+    } catch {
+      // A summary that could not be written leaves the thread as it was; the
+      // rule's next crossing, or the person, can still compact it.
+    } finally {
+      if (!held) {
+        // A summary request that went out was paid for, whether it failed or
+        // its thread finished meanwhile.
+        if (requested) harness.recordUnusedPreparation(subject);
+        harness.discardPreparation(subject);
+      }
+      release(usage);
+    }
+  }
+
+  /**
+   * Whether a summary written in the background may still be used: the
+   * switch is still on, and the thread is still the one it was written for,
+   * on the same provider and model, able to take a turn.
+   */
+  #preparationWanted(run: AdmittedRun, threadId: string): boolean {
+    if (this.#options.backgroundCompaction?.() !== true) return false;
+    const current = run.threads.read(threadId);
+    return (
+      current !== undefined &&
+      String(current.providerInstanceId) === String(run.thread.providerInstanceId) &&
+      String(current.modelId) === String(run.thread.modelId) &&
+      this.#modeEnabled(current) &&
+      run.threads.turnRefusal?.(threadId) === undefined
+    );
   }
 
   /**

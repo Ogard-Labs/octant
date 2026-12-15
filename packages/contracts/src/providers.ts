@@ -3310,6 +3310,11 @@ export const ProviderRuntimeEvent = Schema.Union([
     ...ProviderRuntimeEventFields,
     kind: Schema.Literal("context-compacted"),
     trigger: Schema.Literals(["requested", "automatic"]),
+    /**
+     * The summary was written beside the turn's steps and swapped in at a
+     * step boundary, so no step waited for it. Absent on every other one.
+     */
+    background: Schema.optional(Schema.Literal(true)),
     tokensBefore: Schema.optional(NonNegativeInt),
     tokensAfter: Schema.optional(NonNegativeInt),
   }),

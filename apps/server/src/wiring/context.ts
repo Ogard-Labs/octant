@@ -34,6 +34,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { threadsFinishedBy } from "../threadArchiveWatch";
 import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
 import { assertReadableChatThread } from "../chat/chatService";
@@ -610,7 +611,15 @@ export function wireContext(deps: ContextDependencies) {
     },
     capacity: capacityScheduler,
     spendCeiling: spendCeilingService,
+    backgroundCompaction: () =>
+      persistence.readShellSettings()?.settings.backgroundCompaction === true,
     uuid: randomUUID,
+  });
+  // A thread archived, deleted or marked Done takes no next request, so the
+  // summary written for it in the background is dropped now; its request is
+  // already on the ledger.
+  const unsubscribeFinishedThreads = persistence.journal.subscribeCommitted((append) => {
+    for (const subject of threadsFinishedBy(append)) contextHarness.discardPreparation(subject);
   });
   const idleCompactions = new IdleCompactions({
     compactions: sessionCompaction,
@@ -639,6 +648,7 @@ export function wireContext(deps: ContextDependencies) {
           : [],
       );
     },
+    background: () => persistence.readShellSettings()?.settings.backgroundCompaction === true,
     rules: () => {
       const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
       return {
@@ -1159,6 +1169,7 @@ export function wireContext(deps: ContextDependencies) {
     flowRuns,
     contextRoutes,
     idleCompactions,
+    unsubscribeFinishedThreads,
     windowCanOpenThread,
   };
 }
