@@ -1,4 +1,4 @@
-import { githubForgeRule } from "@octant/domain/github-remote-identity";
+import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
 import type {
   ForgeDeliveryTarget,
@@ -54,7 +54,11 @@ export function createGithubForgeBridge(options: {
   readonly admittedHostsRead?: () => Promise<void>;
   readonly inheritedEnvironment?: NodeJS.ProcessEnv;
 }): GithubForgeBridge {
-  const claims = (host: string) => githubForgeRule(options.admittedHosts()).claimsHost(host);
+  // GitHub's remote rule, with the host's name checked first: reading the
+  // admitted hosts can start a `gh auth status` run, which a call on a
+  // recognised GitHub host never needs.
+  const claims = (host: string) =>
+    isRecognisedGithubHost(host) || options.admittedHosts().has(host);
   const settled =
     options.admittedHostsRead === undefined ? {} : { hostsSettled: options.admittedHostsRead };
   const command = ((): GhCommandPort | undefined => {

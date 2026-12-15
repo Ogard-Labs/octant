@@ -264,6 +264,15 @@ describe("forge router", () => {
     }
   });
 
+  it("claims github.com without reading the hosts the person's gh admits, and an Enterprise host by reading them", () => {
+    const admittedHosts = vi.fn(() => new Set(["ghe.example"]));
+    const bridge = createGithubForgeBridge({ admittedHosts });
+    expect(bridge.claims("github.com")).toBe(true);
+    expect(admittedHosts).not.toHaveBeenCalled();
+    expect(bridge.claims("ghe.example")).toBe(true);
+    expect(bridge.claims("gitlab.example")).toBe(false);
+  });
+
   it("a GitHub Project's pull requests keep working with every forge plugin switched off", async () => {
     const { calls, ports } = recordingPorts();
     const router = createForgeRouter({
