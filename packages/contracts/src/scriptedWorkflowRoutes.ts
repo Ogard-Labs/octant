@@ -37,9 +37,6 @@ export const SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES = 2 * 1_048_576;
 /** A command with a start input at its longest, JSON-escaped, with room to spare. */
 export const SCRIPTED_WORKFLOW_ROUTE_BODY_BYTES = 256 * 1_024;
 
-/** The commands a later slice builds: answered `not-built` until then. */
-export const SCRIPTED_WORKFLOW_UNBUILT_COMMAND_KINDS = ["signal"] as const;
-
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 const Cursor = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(2_048));
@@ -135,6 +132,17 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
     requestId: ScriptedWorkflowIdText,
     attempt: PositiveInt,
     commandId: ScriptedWorkflowKey,
+  }),
+  /**
+   * Wakes one signal wait. `signalId` is the signal's only receipt key, so a
+   * signal carries no command id; `waitId` names the wait it is meant for.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("signal"),
+    runId: ScriptedWorkflowRunId,
+    waitId: ScriptedWorkflowIdText,
+    signalId: ScriptedWorkflowKey,
+    value: Schema.Unknown,
   }),
 ]);
 export type ScriptedWorkflowRouteCommand = typeof ScriptedWorkflowRouteCommand.Type;
@@ -355,6 +363,20 @@ export const ScriptedWorkflowRouteRunsAnswer = Schema.Union([
   ScriptedWorkflowRouteItemTooLarge,
 ]);
 
+/** A wait the run holds open: its id is `<seq>:<attempt>`, immutable for that attempt. */
+export const ScriptedWorkflowRouteWait = Schema.Struct({
+  waitId: Schema.String,
+  seq: PositiveInt,
+  attempt: PositiveInt,
+  name: Schema.String,
+  kind: Schema.Literals(["signal", "thread"]),
+  deadline: Schema.optional(Schema.String),
+  /** A thread wait: the thread ref it watches and what it waits for. */
+  thread: Schema.optional(Schema.String),
+  until: Schema.optional(Schema.Literals(["turn-finished", "done"])),
+});
+export type ScriptedWorkflowRouteWait = typeof ScriptedWorkflowRouteWait.Type;
+
 export const ScriptedWorkflowRouteRunAnswer = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("found"),
@@ -372,8 +394,8 @@ export const ScriptedWorkflowRouteRunAnswer = Schema.Union([
       ),
       next: Schema.optional(Cursor),
     }),
-    /** Open waits with their `waitId`: none until questions and signals exist. */
-    waits: Schema.Array(Schema.Unknown),
+    /** The run's open signal and thread waits, each with the `waitId` a signal names. */
+    waits: Schema.Array(ScriptedWorkflowRouteWait),
     log: Schema.Array(Schema.String),
   }),
   ScriptedWorkflowRouteItemTooLarge,

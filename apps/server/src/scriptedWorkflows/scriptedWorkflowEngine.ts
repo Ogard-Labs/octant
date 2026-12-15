@@ -39,6 +39,7 @@ import {
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
+  wakeScriptedWorkflowRunsOnThreads,
   wakeScriptedWorkflowRunsOnWorkTurns,
   type ScriptedWorkflowAttachment,
   type ScriptedWorkflowHost,
@@ -438,6 +439,20 @@ export function createScriptedWorkflowEngine(
       });
     },
   });
+  const unsubscribeThreadWake = wakeScriptedWorkflowRunsOnThreads({
+    journal: host.journal,
+    threadOfTurn: (requestId) => {
+      const read = host.work.observeTurn(requestId);
+      return read.status === "found" ? String(read.turn.threadId) : undefined;
+    },
+    waitingOn: (threadId) => running.runsWaitingOnThread(threadId),
+    wake: (runId) => {
+      if (!recovery.started()) return;
+      void running.recover(runId).catch((error: unknown) => {
+        log("[scripted-workflows] A run waiting on a thread did not recover.", error);
+      });
+    },
+  });
   const unsubscribeSwitch = followScriptedWorkflowSwitch({
     subscribe: subscribeToSettingsReplaced(host.journal),
     switchedOn: () => policy.switchedOn(),
@@ -455,6 +470,7 @@ export function createScriptedWorkflowEngine(
     stop: () => {
       running.close();
       unsubscribeWake();
+      unsubscribeThreadWake();
       unsubscribeSwitch();
       wakes.stop();
       describes.abort();

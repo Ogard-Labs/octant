@@ -1356,6 +1356,207 @@ describe("the workflow service's authority table", () => {
     });
   });
 
+  describe("a signal", () => {
+    const WAIT = { signal: true, timeout: "10 minutes" };
+
+    /** Enables a workflow of its own, starts it and leaves one signal wait open. */
+    async function waiting(
+      host: RealWorkflowHost,
+      fx: RealWorkflowService,
+      name: string,
+    ): Promise<{ readonly runId: string; readonly waitId: string }> {
+      await fx.write(name, SOURCE);
+      const definitionId = await enabled(fx, name);
+      const runId = await host.startRun(definitionId);
+      host.script(runId).wait("go", WAIT);
+      await host.settle(runId);
+      return { runId, waitId: "1:1" };
+    }
+
+    const signalOf = (
+      fx: RealWorkflowService,
+      principal: ClientPrincipal,
+      wait: { readonly runId: string; readonly waitId: string },
+      signalId: string,
+      value: unknown = { go: true },
+    ) => fx.service.signal(principal, { ...wait, signalId, value });
+
+    const signalReceiptOf = (host: RealWorkflowHost, runId: string, signalId: string) =>
+      host.engine.store.projection.receipt(scriptedWorkflowReceiptId(`signal:${runId}`, signalId));
+
+    it("is sent by a window, a device paired at Full and an owner device, and by no other principal", async () => {
+      const { host, fx } = await serviceHost();
+      const [full, steer, readOnly, hub, grant, owner] = [1, 2, 3, 4, 5, 6].map(() => randomUUID());
+      for (const id of [full, steer, readOnly, hub, grant, owner]) {
+        if (id !== undefined) pairDevice(host, id);
+      }
+      if (steer !== undefined) setDeviceLevel(host, steer, "approve-and-steer");
+      if (readOnly !== undefined) setDeviceLevel(host, readOnly, "read-only");
+      if (owner !== undefined) {
+        setDeviceLevel(host, owner, "read-only");
+        host.ownerDevices.add(owner);
+      }
+      const refused: ReadonlyArray<readonly [string, ClientPrincipal]> = [
+        ["approve-and-steer", devicePrincipal(String(steer), { accessLevel: "approve-and-steer" })],
+        ["read-only", devicePrincipal(String(readOnly), { accessLevel: "read-only" })],
+        ["hub-introduced", devicePrincipal(String(hub), { admittedBy: "hub-roster" })],
+        ["agent-grant", devicePrincipal(String(grant), { origin: "octant-agent-access" })],
+      ];
+      const open = await waiting(host, fx, "refused-all");
+      for (const [label, principal] of refused) {
+        expect(signalOf(fx, principal, open, `sig-${label}`), label).toEqual({
+          status: "refused",
+          reason: "not-the-person",
+        });
+        expect(signalReceiptOf(host, open.runId, `sig-${label}`)).toBeUndefined();
+      }
+      expect(runOf(host, open.runId).steps[0]?.attempts[0]?.settled).toBeUndefined();
+
+      const byWindow = await waiting(host, fx, "by-window");
+      const byDevice = await waiting(host, fx, "by-device");
+      const byOwner = await waiting(host, fx, "by-owner");
+      expect(signalOf(fx, fx.window, byWindow, "sig-window").status).toBe("done");
+      expect(signalOf(fx, devicePrincipal(String(full)), byDevice, "sig-full")).toMatchObject({
+        status: "done",
+      });
+      expect(signalOf(fx, devicePrincipal(String(owner)), byOwner, "sig-owner")).toMatchObject({
+        status: "done",
+      });
+      expect(actorOf(host, byWindow.runId, "step-settled")?.kind).toBe("local-user");
+      expect(actorOf(host, byDevice.runId, "step-settled")).toMatchObject({
+        kind: "remote-device",
+        deviceId: full,
+      });
+    });
+
+    it("is refused for a window that does not hold the Project, and a device narrowed since its request was authenticated", async () => {
+      const { host, fx } = await serviceHost();
+      const wait = await waiting(host, fx, "narrowed");
+      const device = randomUUID();
+      pairDevice(host, device);
+
+      setDeviceLevel(host, device, "approve-and-steer");
+      expect(signalOf(fx, devicePrincipal(device), wait, "sig-narrowed")).toEqual({
+        status: "refused",
+        reason: "not-the-person",
+      });
+      fx.held.delete(host.projectId);
+      expect(signalOf(fx, fx.window, wait, "sig-not-held")).toEqual({
+        status: "refused",
+        reason: "not-held",
+      });
+      expect(runOf(host, wait.runId).steps[0]?.attempts[0]?.settled).toBeUndefined();
+      expect(signalReceiptOf(host, wait.runId, "sig-narrowed")).toBeUndefined();
+      expect(signalReceiptOf(host, wait.runId, "sig-not-held")).toBeUndefined();
+    });
+
+    it("answers a repeat with its first outcome only after authority is checked again", async () => {
+      const { host, fx } = await serviceHost();
+      const wait = await waiting(host, fx, "repeated");
+      const device = randomUUID();
+      pairDevice(host, device);
+      const principal = devicePrincipal(device);
+      const first = signalOf(fx, principal, wait, "sig-once");
+      if (first.status !== "done") throw new Error("the signal was refused");
+
+      expect(signalOf(fx, principal, wait, "sig-once")).toEqual({ ...first, repeated: true });
+      // Another principal is not a repeat.
+      expect(signalOf(fx, fx.window, wait, "sig-once")).toEqual({
+        status: "refused",
+        reason: "signal-id-reused",
+      });
+      setDeviceLevel(host, device, "read-only");
+      expect(signalOf(fx, principal, wait, "sig-once")).toEqual({
+        status: "refused",
+        reason: "not-the-person",
+      });
+      expect(
+        host.engine.store.projection.runEvents(wait.runId).filter((e) => e.name === "step-settled"),
+      ).toHaveLength(1);
+    });
+
+    it("is sent by an agent only to a run its thread owns, at or below its live level, and not in Plan", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      const started = await fx.service.agentStart(caller, {
+        name: "triage",
+        input: {},
+        key: "own",
+      });
+      if (started.status !== "started") throw new Error("the start was refused");
+      await host.settle(started.runId);
+      host.script(started.runId).wait("go", WAIT);
+      await host.settle(started.runId);
+      const wait = { runId: started.runId, waitId: "1:1" };
+      const stranger = agentCaller(host);
+
+      expect(
+        await fx.service.agentSignal(stranger.caller, { ...wait, signalId: "s1", value: 1 }),
+      ).toEqual({
+        status: "refused",
+        reason: "not-owned",
+      });
+      state.plan = true;
+      expect(await fx.service.agentSignal(caller, { ...wait, signalId: "s2", value: 1 })).toEqual({
+        status: "refused",
+        reason: "plan-mode",
+      });
+      state.plan = false;
+      state.level = "ask-first";
+      expect(await fx.service.agentSignal(caller, { ...wait, signalId: "s3", value: 1 })).toEqual({
+        status: "refused",
+        reason: "level-exceeds-thread",
+      });
+      state.level = "auto";
+      expect(
+        await fx.service.agentSignal(caller, { ...wait, signalId: "s4", value: 1 }),
+      ).toMatchObject({
+        status: "done",
+        repeated: false,
+      });
+      expect(eventsNamed(host, started.runId, "step-settled")[0]?.payload).toMatchObject({
+        signal: { signalId: "s4", by: { kind: "agent" } },
+      });
+      // The agent is never named by thread: its actor is the system, and `by` says whose act it was.
+      expect(actorOf(host, started.runId, "step-settled")?.kind).toBe("system");
+      expect(signalReceiptOf(host, started.runId, "s4")?.payload.principal).toEqual({
+        kind: "agent",
+      });
+    });
+
+    it("asks a Strict thread below Full access, then reads the thread's level again", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      const started = await fx.service.agentStart(caller, {
+        name: "triage",
+        input: {},
+        key: "own",
+      });
+      if (started.status !== "started") throw new Error("the start was refused");
+      await host.settle(started.runId);
+      host.script(started.runId).wait("go", WAIT);
+      await host.settle(started.runId);
+      const wait = { runId: started.runId, waitId: "1:1" };
+      state.strict = true;
+      state.full = false;
+      state.asked = 0;
+      state.deciding = () => {
+        state.level = "ask-first";
+        return "approved";
+      };
+
+      expect(await fx.service.agentSignal(caller, { ...wait, signalId: "s1", value: 1 })).toEqual({
+        status: "refused",
+        reason: "level-exceeds-thread",
+      });
+      expect(state.asked).toBe(1);
+      expect(signalReceiptOf(host, started.runId, "s1")).toBeUndefined();
+      expect(runOf(host, started.runId).steps[0]?.attempts[0]?.settled).toBeUndefined();
+    });
+  });
+
   describe("actors and by", () => {
     it("journals a person's start with the window or device that sent it, and an agent's with by and no thread", async () => {
       const { host, fx } = await serviceHost();

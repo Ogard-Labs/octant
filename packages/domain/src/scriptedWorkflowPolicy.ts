@@ -1172,7 +1172,11 @@ export type ScriptedWorkflowOverlay = "none" | "revoked" | "suspended";
 export function scriptedWorkflowCommandsAdmitted(
   run: ScriptedWorkflowFoldedRun,
   overlay: ScriptedWorkflowOverlay,
-  context: { readonly validReset?: boolean; readonly limitAtMaximum?: boolean } = {},
+  context: {
+    readonly validReset?: boolean;
+    readonly limitAtMaximum?: boolean;
+    readonly refErased?: boolean;
+  } = {},
 ): ReadonlyArray<ScriptedWorkflowButton> {
   if (run.ended !== undefined) return [];
   // A cancel in progress or a damaged history admits nothing that could start work again.

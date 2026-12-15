@@ -4,7 +4,6 @@ import {
   decodeScriptedWorkflowRouteQuery,
   SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
   SCRIPTED_WORKFLOW_ROUTE_BODY_BYTES,
-  SCRIPTED_WORKFLOW_UNBUILT_COMMAND_KINDS,
 } from "@octant/contracts/scripted-workflow-routes";
 import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
@@ -31,6 +30,7 @@ export type ScriptedWorkflowRouteService = Pick<
   | "disable"
   | "start"
   | "command"
+  | "signal"
 >;
 
 export interface ScriptedWorkflowRouteDependencies {
@@ -73,6 +73,8 @@ const MALFORMED = new Set([
   "invalid-input",
   "invalid-choices",
   "invalid-answer",
+  "invalid-signal-id",
+  "invalid-value",
   "secret-in-control-value",
   "secret-in-key",
   "source-contains-secret",
@@ -92,7 +94,6 @@ function statusOf(reason: string): number {
   if (reason === "not-found") return 404;
   if (MALFORMED.has(reason)) return 400;
   if (reason === "too-large-body") return 413;
-  if (reason === "not-built") return 501;
   if (reason === "answer-too-large") return 500;
   if (reason === "workflows-unavailable") return 503;
   return 409;
@@ -422,16 +423,6 @@ async function commands(
       origin,
     );
   }
-  const kind =
-    typeof body === "object" && body !== null && "kind" in body ? body["kind"] : undefined;
-  // A signal needs waits, which come later: a clear refusal, so a client
-  // built ahead of them learns that, not a 404.
-  if (SCRIPTED_WORKFLOW_UNBUILT_COMMAND_KINDS.some((unbuilt) => unbuilt === kind)) {
-    return refused(
-      refusal({ reason: "not-built", message: `The ${String(kind)} command is not built yet.` }),
-      origin,
-    );
-  }
   let command;
   try {
     command = decodeScriptedWorkflowRouteCommand(body);
@@ -539,6 +530,16 @@ async function commands(
           requestId: command.requestId,
           attempt: command.attempt,
           commandId: command.commandId,
+        }),
+        origin,
+      );
+    case "signal":
+      return answered(
+        service.signal(principal, {
+          runId: String(command.runId),
+          waitId: command.waitId,
+          signalId: command.signalId,
+          value: command.value,
         }),
         origin,
       );

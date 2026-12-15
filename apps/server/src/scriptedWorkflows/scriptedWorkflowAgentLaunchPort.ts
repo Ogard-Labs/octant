@@ -6,12 +6,13 @@ import {
   type ScriptedWorkflowAgentRequest,
 } from "@octant/contracts/scripted-workflows";
 import type { WorkThread } from "@octant/contracts";
-import type { ProviderUsageLimit, WorkTurnState } from "@octant/contracts";
+import type { ProviderUsageLimit, UtcTimestamp, WorkTurnState } from "@octant/contracts";
 import type {
   ScriptedWorkflowFoldedClaim,
   ScriptedWorkflowFoldedRun,
   ScriptedWorkflowReceiverAnswer,
   ScriptedWorkflowReceiverTurnEnd,
+  ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import type {
@@ -629,5 +630,46 @@ export function createScriptedWorkflowWorkLaunchPort(
     threadIdle: (threadId) => !work.threadBusy(threadId),
     threadExists: (threadId) => work.readThread(threadId) !== undefined,
     threadPurged: (threadId) => work.threadPurged?.(threadId) === true,
+    readThreadWait: ({ threadId, projectId }) => readThreadWaitFacts(work, threadId, projectId),
+  };
+}
+
+/**
+ * What a thread wait reads of a Work thread, as an automation's thread-finish
+ * wait reads it: only a turn that completed counts as finished, newest by its
+ * last update, and Done is the thread's completion mark. A thread a purge
+ * erased is `purged`; one archived, moved to another Project or deleted is
+ * `unavailable`, which a person may retry once it is back.
+ */
+function readThreadWaitFacts(
+  work: Pick<ScriptedWorkflowWorkReceiver, "readThread" | "turnsOnThread" | "threadPurged">,
+  threadId: string,
+  projectId: string,
+): ScriptedWorkflowThreadWaitFacts {
+  const thread = work.readThread(threadId);
+  if (thread === undefined) {
+    return work.threadPurged?.(threadId) === true
+      ? { kind: "purged" }
+      : { kind: "unavailable", reason: "deleted" };
+  }
+  if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
+    return { kind: "unavailable", reason: "deleted" };
+  }
+  if (thread.lifecycle === "archived") return { kind: "unavailable", reason: "archived" };
+  if (String(thread.projectId) !== projectId) return { kind: "unavailable", reason: "moved" };
+  let latestCompletedTurn:
+    | { readonly turnId: string; readonly completedAt: UtcTimestamp }
+    | undefined;
+  for (const turn of work.turnsOnThread(threadId)) {
+    if (turn.status !== "completed") continue;
+    if (latestCompletedTurn === undefined || turn.updatedAt >= latestCompletedTurn.completedAt) {
+      latestCompletedTurn = { turnId: String(turn.turnId), completedAt: turn.updatedAt };
+    }
+  }
+  return {
+    kind: "present",
+    done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+    ...(thread.completedAt === undefined ? {} : { doneAt: thread.completedAt }),
+    ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
   };
 }

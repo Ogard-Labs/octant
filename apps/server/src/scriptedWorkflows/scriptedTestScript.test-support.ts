@@ -15,6 +15,7 @@ import {
   type ScriptedWorkflowFoldedRun,
   type ScriptedWorkflowReceiverAnswer,
   type ScriptedWorkflowReceiverTurnEnd,
+  type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
 import { deterministicUuid } from "../deterministicUuid";
 import { Journal } from "../persistence/journal";
@@ -195,6 +196,10 @@ export interface FakeTurn {
  */
 export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   readonly turns = new Map<string, FakeTurn>();
+  /** What a thread wait reads of each thread; a thread with no entry is present, not Done, with no finished turn. */
+  readonly threadFacts = new Map<string, ScriptedWorkflowThreadWaitFacts>();
+  /** Every thread a thread wait read, in order. */
+  readonly threadReads: string[] = [];
   readonly threads = new Set<string>();
   readonly purgedThreads = new Set<string>();
   readonly busyThreads = new Set<string>();
@@ -358,6 +363,12 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     if (turn !== undefined && turn.end === undefined && this.interruptEnds) {
       turn.end = { kind: "stopped", endedAt: this.clock.now() as UtcTimestamp };
     }
+  };
+
+  readonly readThreadWait: ScriptedWorkflowAgentLaunchPort["readThreadWait"] = ({ threadId }) => {
+    this.threadReads.push(threadId);
+    if (this.purgedThreads.has(threadId)) return { kind: "purged" };
+    return this.threadFacts.get(threadId) ?? { kind: "present", done: false };
   };
 
   readonly threadIdle = (threadId: string): boolean =>
@@ -866,6 +877,10 @@ export class ScriptedTestScript {
     form: ScriptedWorkflowCallForm = "call",
   ) {
     return this.call({ kind: "ask", name, args: options, form });
+  }
+
+  wait(name: string, options: Record<string, unknown>, form: ScriptedWorkflowCallForm = "call") {
+    return this.call({ kind: "wait", name, args: options, form });
   }
 
   idle(answered = this.answered): ScriptedWorkflowActivationAnswer {

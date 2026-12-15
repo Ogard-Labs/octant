@@ -36,6 +36,7 @@ import {
   type ScriptedWorkflowRunFailureKind,
   type ScriptedWorkflowStepSettled,
   type ScriptedWorkflowTryOutcome,
+  type ScriptedWorkflowWaitBaseline,
 } from "@octant/contracts/scripted-workflows";
 import {
   SCRIPTED_WORKFLOW_REFUSAL_ACTIONS,
@@ -52,6 +53,7 @@ import {
   isScriptedWorkflowRevoked,
   judgeScriptedWorkflowFinish,
   judgeScriptedWorkflowIdle,
+  judgeScriptedWorkflowThreadWait,
   lastScriptedWorkflowTurn,
   openScriptedWorkflowStep,
   readScriptedWorkflowDuration,
@@ -72,6 +74,7 @@ import {
   type ScriptedWorkflowReceiverAnswer,
   type ScriptedWorkflowReceiverTurnEnd,
   type ScriptedWorkflowRunStatus,
+  type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
 import { deterministicUuid } from "../deterministicUuid";
 import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
@@ -81,6 +84,7 @@ import {
   scriptedWorkflowNewThreadId,
   scriptedWorkflowReceiptId,
   scriptedWorkflowThreadLinkId,
+  SCRIPTED_WORKFLOW_SYSTEM_ACTOR,
   type ScriptedWorkflowEventStore,
   type ScriptedWorkflowRunEventDraft,
 } from "./scriptedWorkflowEventStore";
@@ -94,7 +98,12 @@ import type {
 import {
   isValidScriptedWorkflowAnswer,
   normalizeScriptedWorkflowAsk,
+  normalizeScriptedWorkflowWait,
   openScriptedWorkflowQuestion,
+  openScriptedWorkflowSignalWait,
+  openScriptedWorkflowWait,
+  readScriptedWorkflowWaitRequest,
+  type ScriptedWorkflowOpenWait,
 } from "./scriptedWorkflowWait";
 import {
   fitRedactedText,
@@ -185,6 +194,15 @@ export interface ScriptedWorkflowAgentLaunchPort {
    * Only then is `thread-purged` an outcome, so it commits with the erasure.
    */
   readonly threadPurged?: (threadId: string) => boolean;
+  /**
+   * What a thread wait reads of the thread now: whether it is Done and when,
+   * its newest completed turn, or that it is archived, moved, deleted or
+   * erased. A read, made again at every look at the wait.
+   */
+  readonly readThreadWait: (input: {
+    readonly threadId: string;
+    readonly projectId: string;
+  }) => ScriptedWorkflowThreadWaitFacts;
 }
 
 /** Starts and stops a run's worker process (`ScriptedWorkflowActivations`, or a test's stand-in). */
@@ -271,7 +289,7 @@ const QUIESCE_POLL_MS = 25;
 export interface ScriptedWorkflowRecovery {
   readonly status: ScriptedWorkflowRunStatus | "missing";
   readonly overlay: ScriptedWorkflowOverlay;
-  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`, `answer`. */
+  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`, `answer`, `signal`. */
   readonly waiting: ReadonlyArray<string>;
   readonly wakeAt?: string;
 }
@@ -353,6 +371,36 @@ export type ScriptedWorkflowCommandOutcome =
       /** `facts-changed`: the facts now and their digest. */
       readonly facts?: Readonly<Record<string, unknown>>;
       readonly factsDigest?: string;
+    };
+
+/**
+ * A signal for one wait of one run. `principal` is the person, or the agent of
+ * the run's own thread (the service checked it): `{ kind: "agent" }`.
+ */
+export interface ScriptedWorkflowSignalCommand {
+  readonly runId: string;
+  readonly waitId: string;
+  /** The signal's only receipt key, scoped to its run. */
+  readonly signalId: string;
+  readonly value: unknown;
+  readonly principal: ScriptedWorkflowPrincipal | ScriptedWorkflowBy;
+}
+
+export type ScriptedWorkflowSignalOutcome =
+  | Extract<ScriptedWorkflowCommandOutcome, { readonly status: "done" }>
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "not-found"
+        | "unauthorized"
+        | "invalid-signal-id"
+        | "secret-in-control-value"
+        | "secret-in-key"
+        | "invalid-value"
+        | "value-too-large"
+        | "signal-id-reused"
+        | "wait-not-open"
+        | "conflict";
     };
 
 export interface ScriptedWorkflowStartRequest {
@@ -501,6 +549,8 @@ export class ScriptedWorkflowRunDriver {
   readonly #activation = new Map<string, ActivationState>();
   /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
   readonly #stopping = new Map<string, Set<string>>();
+  /** The thread each run's open thread wait watches, so Work's events on it can wake the run. */
+  readonly #threadWaits = new Map<string, string>();
   readonly #quiesceTimeoutMs: number;
   readonly #recovered: ScriptedWorkflowRunDriverOptions["recovered"];
   #admission: Promise<unknown> = Promise.resolve();
@@ -553,6 +603,13 @@ export class ScriptedWorkflowRunDriver {
   /** A read: it changes nothing and has no recovery effect. */
   read(runId: string): ScriptedWorkflowFoldedRun | undefined {
     return this.#store.readRun(runId);
+  }
+
+  /** The runs whose open thread wait watches this thread, as the last recovery of each saw it. */
+  runsWaitingOnThread(threadId: string): ReadonlyArray<string> {
+    return [...this.#threadWaits].flatMap(([runId, watched]) =>
+      watched === threadId ? [runId] : [],
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -837,6 +894,10 @@ export class ScriptedWorkflowRunDriver {
     const end = () => {
       release();
       for (const runId of onThread) this.#wake(runId);
+      // A thread wait on the erased thread now reads it as purged.
+      if (scope.kind === "thread") {
+        for (const runId of this.runsWaitingOnThread(scope.threadId)) this.#wake(runId);
+      }
     };
     try {
       this.#cancelForErasure(inScope);
@@ -1011,6 +1072,7 @@ export class ScriptedWorkflowRunDriver {
 
   async #recoverOnce(runId: string): Promise<ScriptedWorkflowRecovery | "again"> {
     const run = this.#store.readRun(runId);
+    this.#threadWaits.delete(runId);
     if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
     const now = this.#store.now();
     const status = scriptedWorkflowRunStatus(run);
@@ -1129,9 +1191,20 @@ export class ScriptedWorkflowRunDriver {
         });
         return "again";
       }
-      case "wait":
+      case "wait": {
+        const wait = openScriptedWorkflowWait(run);
+        if (wait === undefined) {
+          this.#failRun(runId, {
+            kind: "invalid-arguments",
+            message: "The wait's request cannot be read.",
+            seq: step.seq,
+          });
+          return "again";
+        }
+        return this.#driveWait(run, wait, overlay, now, waits) ? "again" : result();
+      }
       case "start":
-        // Built in later changes; a run that holds one is left to its cancel.
+        // Built in a later change; a run that holds one is left to its cancel.
         return result();
       case "agent": {
         if (openAttemptWaits > 0) return result();
@@ -1147,6 +1220,110 @@ export class ScriptedWorkflowRunDriver {
         return result();
       }
     }
+  }
+
+  /**
+   * Looks at an open wait. A signal wait settles only on its deadline: the
+   * signal itself settles it at the door. A thread wait reads the thread now,
+   * every time it is looked at: when Work announced a change, at host start,
+   * and once more when its deadline passes, so a finish before the deadline
+   * wins however late the run notices it. Nothing settles while the run is
+   * Suspended or Revoked. Returns whether it settled, so the caller looks again.
+   */
+  #driveWait(
+    run: ScriptedWorkflowFoldedRun,
+    wait: ScriptedWorkflowOpenWait,
+    overlay: ScriptedWorkflowOverlay,
+    now: UtcTimestamp,
+    waits: Array<{ readonly wait: string; readonly wakeAt?: string }>,
+  ): boolean {
+    const { attempt, step, request } = wait;
+    const deadline = attempt.deadline;
+    const settle = (settled: SettleFields): true => {
+      this.#settle(run.runId, step.seq, attempt.attempt, settled);
+      return true;
+    };
+    // An answer or a signal at the deadline itself is in time, so the timer fires just after it.
+    const arm = (): void => {
+      if (deadline !== undefined) waits.push({ wait: "timer", wakeAt: addMs(deadline, 1) });
+    };
+    if ("signal" in request) {
+      if (overlay !== "none") return false;
+      if (deadline === undefined) {
+        waits.push({ wait: "signal" });
+        return false;
+      }
+      if (!hasScriptedWorkflowDeadlinePassed(now, deadline)) {
+        arm();
+        return false;
+      }
+      return settle({ outcome: "timed-out" });
+    }
+    const watched = this.#watchedThread(run, request.thread);
+    if (watched !== undefined) this.#threadWaits.set(run.runId, watched);
+    if (overlay !== "none") return false;
+    if (attempt.baseline === undefined) {
+      this.#failRun(run.runId, {
+        kind: "invalid-arguments",
+        message: "The thread wait's baseline cannot be read.",
+        seq: step.seq,
+      });
+      return true;
+    }
+    const judged = judgeScriptedWorkflowThreadWait({
+      baseline: attempt.baseline,
+      until: request.until,
+      facts: this.#threadFactsOf(run, request.thread),
+      deadline,
+      now,
+    });
+    switch (judged.status) {
+      case "settled":
+        return settle({ outcome: "done", finishedAt: judged.at });
+      case "timed-out":
+        return settle({ outcome: "timed-out" });
+      case "failed":
+        return settle({ outcome: "failed", failure: judged.outcome, reason: judged.message });
+      case "waiting":
+        waits.push({ wait: "thread" });
+        arm();
+        return false;
+    }
+  }
+
+  /** The thread a ref names, through its link; a purge erased the link with the thread. */
+  #watchedThread(
+    run: ScriptedWorkflowFoldedRun,
+    ref: Parameters<typeof readScriptedWorkflowThreadRef>[0],
+  ): string | undefined {
+    const parts = readScriptedWorkflowThreadRef(ref);
+    if (parts.runId !== run.runId) return undefined;
+    return this.#store.projection.link(
+      scriptedWorkflowThreadLinkId(parts.runId, parts.seq, parts.attempt),
+    )?.workflowLinkedThreadId;
+  }
+
+  #threadFactsOf(
+    run: ScriptedWorkflowFoldedRun,
+    ref: Parameters<typeof readScriptedWorkflowThreadRef>[0],
+  ): ScriptedWorkflowThreadWaitFacts {
+    const threadId = this.#watchedThread(run, ref);
+    if (threadId === undefined) return { kind: "purged" };
+    return this.#launch.readThreadWait({ threadId, projectId: String(run.started.projectId) });
+  }
+
+  /** What a thread wait counts finishes from: the thread's latest finished turn, and now. */
+  #waitBaseline(
+    run: ScriptedWorkflowFoldedRun,
+    ref: Parameters<typeof readScriptedWorkflowThreadRef>[0],
+    now: UtcTimestamp,
+  ): ScriptedWorkflowWaitBaseline {
+    const facts = this.#threadFactsOf(run, ref);
+    const latest = facts.kind === "present" ? facts.latestCompletedTurn : undefined;
+    return {
+      ...(latest === undefined ? {} : { latestFinishedTurnId: latest.turnId }),
+      armedAt: now,
+    };
   }
 
   /** Records a claim's evidence and its turn's end from the receiver's own records. */
@@ -2413,6 +2590,128 @@ export class ScriptedWorkflowRunDriver {
   }
 
   /**
+   * A signal for one wait. The checks run in the plan's order: the value, then
+   * the receipt for `(runId, signalId)`, then whether `waitId` names the open
+   * signal wait. A refused signal leaves no receipt, so the same id can be
+   * sent again once its wait is open; a delivered one is a receipt, appended in
+   * the settlement's own transaction. It journals while Workflows is off and
+   * while the run is Suspended or Revoked, until the wait's deadline.
+   */
+  signal(command: ScriptedWorkflowSignalCommand): ScriptedWorkflowSignalOutcome {
+    if (
+      command.signalId.length === 0 ||
+      utf8Bytes(command.signalId) > MAX_SCRIPTED_WORKFLOW_KEY_BYTES
+    ) {
+      return { status: "refused", reason: "invalid-signal-id" };
+    }
+    if (scriptedWorkflowTextHoldsSecret(command.signalId)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
+    const value = readSignalValue(command.value);
+    if (value.status === "refused") return value;
+    const scope = `signal:${command.runId}`;
+    const receiptId = scriptedWorkflowReceiptId(scope, command.signalId);
+    for (let pass = 0; pass < 4; pass += 1) {
+      const run = this.#store.readRun(command.runId);
+      if (run === undefined) return { status: "refused", reason: "not-found" };
+      if (
+        command.principal.kind !== "agent" &&
+        !this.#authorizes(command.principal, String(run.started.projectId))
+      ) {
+        return { status: "refused", reason: "unauthorized" };
+      }
+      const receipt = this.#store.projection.receipt(receiptId);
+      if (receipt !== undefined) {
+        const p = receipt.payload;
+        const same =
+          p.kind === "signal" &&
+          p.target.kind === "wait" &&
+          String(p.target.runId) === command.runId &&
+          p.target.waitId === command.waitId &&
+          isSamePrincipal(p.principal, command.principal) &&
+          p.valueDigest === value.digest;
+        return same
+          ? { status: "done", repeated: true, outcome: p.outcome }
+          : { status: "refused", reason: "signal-id-reused" };
+      }
+      const now = this.#store.now();
+      const open = openScriptedWorkflowSignalWait(run, now);
+      if (open === undefined || open.waitId !== command.waitId) {
+        return { status: "refused", reason: "wait-not-open" };
+      }
+      let outcomeVersion = 0;
+      // An agent's act never names a thread in an actor: `by` says whose it is.
+      const actor =
+        command.principal.kind === "agent"
+          ? SCRIPTED_WORKFLOW_SYSTEM_ACTOR
+          : principalActor(command.principal);
+      try {
+        this.#store.transaction(() => {
+          outcomeVersion = this.#store.appendRun(
+            run,
+            [
+              {
+                name: "step-settled",
+                payload: {
+                  seq: open.step.seq,
+                  attempt: open.attempt.attempt,
+                  outcome: "done",
+                  value: value.value,
+                  signal: {
+                    signalId: command.signalId,
+                    waitId: open.waitId,
+                    valueDigest: value.digest,
+                    receivedAt: now,
+                    ...(command.principal.kind === "agent" ? { by: { kind: "agent" } } : {}),
+                  },
+                },
+              },
+            ],
+            actor,
+          );
+          this.#store.appendReceipt(
+            receiptId,
+            {
+              scope,
+              id: command.signalId,
+              kind: "signal",
+              principal: command.principal,
+              target: { kind: "wait", runId: toRunId(command.runId), waitId: open.waitId },
+              valueDigest: value.digest,
+              projectId: run.started.projectId,
+              runId: toRunId(command.runId),
+              definitionId: run.started.definitionId,
+              outcome: {
+                aggregateType: SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+                aggregateId: command.runId,
+                aggregateVersion: outcomeVersion,
+              },
+            },
+            actor,
+          );
+        });
+      } catch (error) {
+        if (!isRace(error)) throw error;
+        // Another writer moved the run or took the receipt: decide again from what it left.
+        this.#store.reloadRun(command.runId);
+        this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+        continue;
+      }
+      this.#wake(command.runId);
+      return {
+        status: "done",
+        repeated: false,
+        outcome: {
+          aggregateType: SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+          aggregateId: command.runId,
+          aggregateVersion: outcomeVersion,
+        },
+      };
+    }
+    return { status: "refused", reason: "conflict" };
+  }
+
+  /**
    * The settlement an answer or a withdrawal journals, or why it is refused.
    * The question must be this exact one and still open: a later answer is
    * refused at the door and leaves no receipt.
@@ -2565,12 +2864,19 @@ export class ScriptedWorkflowRunDriver {
   #commandContext(run: ScriptedWorkflowFoldedRun): {
     readonly validReset: boolean;
     readonly limitAtMaximum: boolean;
+    readonly refErased: boolean;
   } {
     const limits = this.#policy.limits();
     const resetAt = run.pause?.payload.resetAt;
     const open = openScriptedWorkflowStep(run);
     const last = open === undefined ? undefined : lastScriptedWorkflowTurn(open.attempt);
+    const pausedStep =
+      run.pause?.payload.seq === undefined ? undefined : run.steps[run.pause.payload.seq - 1];
     return {
+      // A wait on a thread a purge erased can never succeed: Cancel is all that is left.
+      refErased:
+        pausedStep?.kind === "wait" &&
+        pausedStep.attempts.at(-1)?.settled?.payload.failure === "thread-purged",
       validReset:
         resetAt !== undefined &&
         last?.resetValid === true &&
@@ -2658,8 +2964,17 @@ export class ScriptedWorkflowRunDriver {
         const step = seq === undefined ? undefined : run.steps[seq - 1];
         if (pause === undefined || step === undefined) return undefined;
         const attempt = (step.attempts.at(-1)?.attempt ?? 0) + 1;
+        const waitRequest =
+          step.kind === "wait" ? readScriptedWorkflowWaitRequest(step.request) : undefined;
         const timeoutMs =
-          step.kind === "agent" ? readAgentRequest(step.request)?.timeoutMs : undefined;
+          step.kind === "agent"
+            ? readAgentRequest(step.request)?.timeoutMs
+            : waitRequest?.timeoutMs;
+        // A new attempt of a thread wait counts finishes from its own arming.
+        const baseline =
+          waitRequest !== undefined && "thread" in waitRequest
+            ? this.#waitBaseline(run, waitRequest.thread, now)
+            : undefined;
         return [
           {
             name: "attempt-authorized",
@@ -2670,6 +2985,7 @@ export class ScriptedWorkflowRunDriver {
               attempt,
               kind: command.kind,
               ...(timeoutMs === undefined ? {} : { deadline: addMs(now, timeoutMs) }),
+              ...(baseline === undefined ? {} : { baseline }),
             },
           },
         ];
@@ -2966,6 +3282,7 @@ export class ScriptedWorkflowRunDriver {
     const now = this.#store.now();
     let request: unknown = redacted.value;
     let deadline: UtcTimestamp | undefined;
+    let baseline: ScriptedWorkflowWaitBaseline | undefined;
     switch (call.kind) {
       case "ask": {
         if (call.form === "try") {
@@ -2982,7 +3299,19 @@ export class ScriptedWorkflowRunDriver {
         }
         break;
       }
-      case "wait":
+      case "wait": {
+        const normalized = normalizeScriptedWorkflowWait(redacted.value, call.form);
+        if (normalized.status !== "read") return fail("invalid-arguments", normalized.message);
+        request = normalized.request;
+        if (normalized.request.timeoutMs !== undefined) {
+          deadline = addMs(now, normalized.request.timeoutMs);
+        }
+        // Counted from here: a turn finished before the wait was armed never settles it.
+        if ("thread" in normalized.request) {
+          baseline = this.#waitBaseline(run, normalized.request.thread, now);
+        }
+        break;
+      }
       case "start":
         return fail("invalid-arguments", `This host does not run ${call.kind} steps yet.`);
       case "sleep": {
@@ -3026,6 +3355,7 @@ export class ScriptedWorkflowRunDriver {
                 argsDigest: call.argsDigest,
                 request,
                 ...(deadline === undefined ? {} : { deadline }),
+                ...(baseline === undefined ? {} : { baseline }),
               },
             },
           ],
@@ -3392,6 +3722,29 @@ function readScriptedWorkflowLabel(label: {
     read.tags = tags;
   }
   return { status: "read", label: read };
+}
+
+/**
+ * A signal's value as it is journaled: redacted in place, at most 64 KiB, and
+ * digested from its canonical form, so the receipt binds the same bytes a
+ * repeat of the signal would send.
+ */
+function readSignalValue(value: unknown):
+  | { readonly status: "read"; readonly value: unknown; readonly digest: string }
+  | {
+      readonly status: "refused";
+      readonly reason: "invalid-value" | "secret-in-key" | "value-too-large";
+    } {
+  const canonical = canonicalizeScriptedWorkflowJson(value);
+  if (canonical.status !== "canonical") return { status: "refused", reason: "invalid-value" };
+  const redacted = redactScriptedWorkflowValue(value);
+  if (redacted.status === "refused") return { status: "refused", reason: "secret-in-key" };
+  if (scriptedWorkflowJsonBytes(redacted.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+    return { status: "refused", reason: "value-too-large" };
+  }
+  const settled = canonicalizeScriptedWorkflowJson(redacted.value);
+  if (settled.status !== "canonical") return { status: "refused", reason: "invalid-value" };
+  return { status: "read", value: redacted.value, digest: scriptedWorkflowDigest(settled.text) };
 }
 
 function utf8Bytes(text: string): number {

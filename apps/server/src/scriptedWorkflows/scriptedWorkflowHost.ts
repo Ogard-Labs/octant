@@ -200,3 +200,43 @@ export function wakeScriptedWorkflowRunsOnWorkTurns(input: {
     }
   });
 }
+
+/**
+ * Wakes the runs waiting on a Work thread whenever Work commits a change to
+ * the thread or to one of its turns, which is when a finished turn or a Done
+ * can have settled a thread wait. As for turns, the wake is only a wake-up:
+ * the run reads the thread again and judges the wait on what it finds.
+ */
+export function wakeScriptedWorkflowRunsOnThreads(input: {
+  readonly journal: {
+    readonly subscribeCommitted: (
+      listener: (append: {
+        readonly events: ReadonlyArray<{
+          readonly aggregateType: string;
+          readonly aggregateId: string;
+        }>;
+      }) => void,
+    ) => () => void;
+  };
+  readonly threadOfTurn: (requestId: string) => string | undefined;
+  readonly waitingOn: (threadId: string) => ReadonlyArray<string>;
+  readonly wake: (runId: string) => void;
+}): () => void {
+  return input.journal.subscribeCommitted((append) => {
+    const woken = new Set<string>();
+    for (const event of append.events) {
+      let threadId: string | undefined;
+      if (event.aggregateType === "work-thread") {
+        threadId = event.aggregateId;
+      } else if (event.aggregateType === "work-turn") {
+        threadId = input.threadOfTurn(event.aggregateId);
+      }
+      if (threadId === undefined) continue;
+      for (const runId of input.waitingOn(threadId)) {
+        if (woken.has(runId)) continue;
+        woken.add(runId);
+        input.wake(runId);
+      }
+    }
+  });
+}
