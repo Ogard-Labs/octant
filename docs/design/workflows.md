@@ -1310,7 +1310,10 @@ no worker and journals nothing.
   follows `shell.settings-replaced` commits: when the switch's answer changes,
   one recovery of every run runs, in order with the last change. Off stops the
   worker of each run it now suspends, and On admits the queued runs and recovers
-  every run from the recovery table.
+  every run from the recovery table. A higher `workflowRunsActiveLimit` with the
+  switch on admits the queued runs that now fit, since no run starting or ending
+  would look at them; a lower one stops nothing and only holds back the next
+  admission.
 - **The policy** is the real one over the live-fact reader and Work's own turns
   for the predecessor rule. It supplies no ingestion receipt, so a claim for a run
   marked as holding outside content is fenced `ingestion-unrecorded` until that
@@ -1327,6 +1330,11 @@ no worker and journals nothing.
   `runtime-unavailable`. On Windows describe, validate and Enable answer
   `unsupported-platform` and no worker starts. The scratch folder keeps clear of
   every Project root, the home folder and Octant's data.
+- **Host stop.** Stop closes the run driver, clears the timers, and stops every
+  activation's worker; no later launch is accepted, so a recovery under way at
+  the stop starts nothing. A describe is not a run, so stop reaches it
+  separately: a describe under way stops its worker and answers
+  `runtime-unavailable`, and a describe still queued behind it starts none.
 - **A failure to build.** A throw while building the engine is logged once and
   leaves Workflows unavailable: the routes answer `workflows-unavailable`, no
   purge step runs, and host start-up goes on. A recovery that fails is logged and

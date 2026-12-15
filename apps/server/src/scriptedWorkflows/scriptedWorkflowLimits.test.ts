@@ -225,8 +225,37 @@ describe("the script-seconds limit", () => {
       outputs[index]?.write(framed.lines.join(""));
       await new Promise((resolve) => setTimeout(resolve, 20));
     };
-    return { launcher, ready };
+    return { launcher, ready, outputs };
   }
+
+  it("stops a describe under way when the host stops, and launches no describe after it", async () => {
+    const { launcher, ready, outputs } = silentWorkers();
+    const launches = vi.spyOn(launcher, "launch");
+    const host = new AbortController();
+    const options = {
+      launcher,
+      scriptSeconds: () => 600,
+      timers: new ManualTimers(),
+      signal: host.signal,
+    };
+
+    const underWay = describeScriptedWorkflow(options, "workflow({})", "d1");
+    await ready(0);
+    host.abort();
+
+    expect(await underWay).toEqual({
+      status: "refused",
+      reason: "runtime-unavailable",
+      message: "The host stopped.",
+    });
+    expect(outputs[0]?.writableEnded).toBe(true);
+    expect(await describeScriptedWorkflow(options, "workflow({})", "d2")).toEqual({
+      status: "refused",
+      reason: "runtime-unavailable",
+      message: "The host stopped.",
+    });
+    expect(launches).toHaveBeenCalledTimes(1);
+  });
 
   it("stops a describe as Invalid and a run as worker-failed", async () => {
     const stored = new StoredSettings();

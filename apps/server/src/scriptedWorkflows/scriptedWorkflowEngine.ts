@@ -119,25 +119,36 @@ export interface ScriptedWorkflowEngine {
 }
 
 /**
- * Follows the person's switch: a change from one answer to the other runs
- * `changed` once. The answer is read from the settings at the moment a
- * `shell.settings-replaced` commits, so a settings change that leaves the
- * switch alone does nothing.
+ * Follows the person's switch and active-run limit: a change of the switch
+ * from one answer to the other runs `changed` once, and a higher limit with
+ * the switch on runs `limitRaised`, because queued runs may fit now and
+ * nothing else would look at them until a run starts or ends. Both are read
+ * from the settings at the moment a `shell.settings-replaced` commits, so a
+ * settings change that moves neither does nothing.
  */
 export function followScriptedWorkflowSwitch(options: {
   readonly subscribe: (listener: () => void) => () => void;
   readonly switchedOn: () => boolean;
+  readonly activeLimit: () => number;
   readonly changed: (switchedOn: boolean) => Promise<void>;
+  readonly limitRaised: () => Promise<void>;
   readonly failed: (error: unknown) => void;
 }): () => void {
   let last = options.switchedOn();
+  let lastLimit = options.activeLimit();
   // Changes run one after another, so an off then an on never overlap.
   let queue: Promise<void> = Promise.resolve();
   return options.subscribe(() => {
     const now = options.switchedOn();
-    if (now === last) return;
-    last = now;
-    queue = queue.then(() => options.changed(now)).catch(options.failed);
+    const limit = options.activeLimit();
+    const raised = limit > lastLimit;
+    lastLimit = limit;
+    if (now !== last) {
+      last = now;
+      queue = queue.then(() => options.changed(now)).catch(options.failed);
+    } else if (now && raised) {
+      queue = queue.then(() => options.limitRaised()).catch(options.failed);
+    }
   });
 }
 
@@ -381,6 +392,8 @@ export function createScriptedWorkflowEngine(
   driver = running;
   activations.attach(running);
 
+  // Aborted at host stop: describes are not runs, so `stopAll` does not reach them.
+  const describes = new AbortController();
   const definitions = new ScriptedWorkflowDefinitions({
     store,
     ownership,
@@ -392,7 +405,11 @@ export function createScriptedWorkflowEngine(
     },
     // One instance per host, so describes are serialized host-wide.
     describe: (source, instanceId) =>
-      describeScriptedWorkflow({ launcher, scriptSeconds, timers }, source, instanceId),
+      describeScriptedWorkflow(
+        { launcher, scriptSeconds, timers, signal: describes.signal },
+        source,
+        instanceId,
+      ),
     switchedOn: () => settings().switchedOn,
     platformSupported,
     facts: sources,
@@ -424,9 +441,12 @@ export function createScriptedWorkflowEngine(
   const unsubscribeSwitch = followScriptedWorkflowSwitch({
     subscribe: subscribeToSettingsReplaced(host.journal),
     switchedOn: () => policy.switchedOn(),
+    activeLimit: () => settings().limits.activeRuns,
     // Recovery stops the worker of every run the switch now suspends, and
     // admits the queued runs once it is on again.
     changed: () => recovery.changed(),
+    // The first recovery admits what fits; until it starts there is nothing to add.
+    limitRaised: () => (recovery.started() ? running.admitQueued() : Promise.resolve()),
     failed: (error) => log("[scripted-workflows] A switch change did not finish.", error),
   });
 
@@ -437,6 +457,7 @@ export function createScriptedWorkflowEngine(
       unsubscribeWake();
       unsubscribeSwitch();
       wakes.stop();
+      describes.abort();
       void activations.stopAll();
     },
     quiesce: (scope) => running.quiesce(scope),

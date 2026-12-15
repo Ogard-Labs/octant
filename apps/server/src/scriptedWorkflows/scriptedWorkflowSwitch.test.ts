@@ -143,18 +143,28 @@ function followSwitch(h: ScriptedTestHarness) {
       return () => undefined;
     },
     switchedOn: () => h.policy.on,
+    activeLimit: () => h.policy.activeRuns,
     changed: () => h.driver.recoverAll().then(() => h.driver.idle()),
+    limitRaised: () => h.driver.admitQueued().then(() => h.driver.idle()),
     failed: (error) => failures.push(error),
   });
-  /** The person changes the switch and the host sees the committed settings. */
-  const flip = async (on: boolean) => {
-    h.policy.on = on;
+  /** The host sees the committed settings; the follower runs its changes one after another. */
+  const committed = async () => {
     settingsChanged();
-    // The follower runs its changes one after another; wait for the last.
     await new Promise((resolve) => setTimeout(resolve, 20));
     await h.driver.idle();
   };
-  return { flip, failures, stop };
+  /** The person changes the switch. */
+  const flip = async (on: boolean) => {
+    h.policy.on = on;
+    await committed();
+  };
+  /** The person changes the active-run limit and leaves the switch alone. */
+  const limit = async (activeRuns: number) => {
+    h.policy.activeRuns = activeRuns;
+    await committed();
+  };
+  return { flip, limit, failures, stop };
 }
 
 describe("switching Workflows on and off", () => {
@@ -191,6 +201,21 @@ describe("switching Workflows on and off", () => {
     expect(follower.failures).toEqual([]);
   });
 
+  it("raising the active-run limit admits a queued run without touching the switch", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    h.policy.activeRuns = 0;
+    const runId = await h.start(definitionId);
+    const follower = followSwitch(h);
+    expect(h.run(runId).admitted).toBe(false);
+
+    await follower.limit(1);
+
+    expect(h.run(runId).admitted).toBe(true);
+    expect(h.host.activations.started.map((started) => started.runId)).toEqual([runId]);
+    expect(follower.failures).toEqual([]);
+  });
+
   it("a settings change that leaves the switch alone recovers nothing", async () => {
     const h = newHarness();
     await h.start(h.enable());
@@ -202,7 +227,9 @@ describe("switching Workflows on and off", () => {
         return () => undefined;
       },
       switchedOn: () => h.policy.on,
+      activeLimit: () => h.policy.activeRuns,
       changed: () => h.driver.recoverAll(),
+      limitRaised: () => h.driver.admitQueued(),
       failed: () => undefined,
     });
 
@@ -265,7 +292,9 @@ describe("the host's first recovery", () => {
         return () => undefined;
       },
       switchedOn: () => h.policy.on,
+      activeLimit: () => h.policy.activeRuns,
       changed: () => recovery.changed().then(() => h.driver.idle()),
+      limitRaised: () => h.driver.admitQueued(),
       failed: () => undefined,
     });
 

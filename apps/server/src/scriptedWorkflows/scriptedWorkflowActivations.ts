@@ -73,26 +73,40 @@ export type ScriptedWorkflowDescription =
       readonly message: string;
     };
 
+const HOST_STOPPED: ScriptedWorkflowDescription = {
+  status: "refused",
+  reason: "runtime-unavailable",
+  message: "The host stopped.",
+};
+
 /**
  * Evaluates a file's top level in a worker and returns its declaration.
  * `run` is never called. A file that fails, or runs past its time, is
- * invalid.
+ * invalid. A describe is not a run, so the host's stop reaches it through
+ * `signal` rather than the activations: once it aborts, a describe under way
+ * stops its worker and a describe still queued starts none.
  */
 export async function describeScriptedWorkflow(
   options: {
     readonly launcher: Pick<ScriptedWorkflowWorkerLauncher, "launch">;
     readonly scriptSeconds: () => number;
     readonly timers?: ScriptedWorkflowTimers;
+    readonly signal?: AbortSignal;
   },
   source: string,
   instanceId: string,
 ): Promise<ScriptedWorkflowDescription> {
   const timers = options.timers ?? SCRIPTED_WORKFLOW_REAL_TIMERS;
   const seconds = boundedScriptSeconds(options.scriptSeconds());
+  if (options.signal?.aborted === true) return HOST_STOPPED;
   const launched = await options.launcher.launch(instanceId);
   if (launched.status === "refused") return launched;
   const worker = launched.worker;
+  let hostStopped: () => void = () => undefined;
   const outcome = await new Promise<ScriptedWorkflowDescription>((resolve) => {
+    hostStopped = () => resolve(HOST_STOPPED);
+    if (options.signal?.aborted === true) hostStopped();
+    options.signal?.addEventListener("abort", hostStopped, { once: true });
     let cancel = timers.set(SCRIPTED_WORKFLOW_START_MS, () =>
       resolve({ status: "invalid", message: "The worker did not start in time." }),
     );
@@ -125,6 +139,7 @@ export async function describeScriptedWorkflow(
       }
     });
   });
+  options.signal?.removeEventListener("abort", hostStopped);
   await worker.stop();
   return outcome;
 }
