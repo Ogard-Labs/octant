@@ -19,6 +19,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "clientPrincipal.ts": "defines the judgement",
   "codeOperationApprovalRoutes.ts":
     "prepares and mints a one-use approval held in memory; journals nothing, and the command that spends the approval names the device",
+  "continueOnDesktopRoutes.ts":
+    "holds a one-use navigation offer in memory for a local window and writes nothing to the journal",
   "credentials/credentialRequestRoutes.ts":
     "transient one-use credential consent; never writes a credential or answer to the journal",
   "principalRouteContext.ts": "defines the judgement for a bound request",
