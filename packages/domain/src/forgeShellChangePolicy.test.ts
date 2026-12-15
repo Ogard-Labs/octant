@@ -236,6 +236,7 @@ describe("forge changes a connector tool makes", () => {
       "github_merge_pull_request",
       "github-repositories/merge_pull_request",
       "merge_pull_request (github MCP Server)",
+      "merge_pull_request(github MCP Server)",
       "Tool: github/merge_pull_request",
     ]) {
       expect(forgeConnectorToolChanges(name)).toEqual([{ kind: "merge", unreadable: false }]);
@@ -251,12 +252,27 @@ describe("forge changes a connector tool makes", () => {
       "mcp__linear__merge_pull_request",
       "merge_pull_request (linear MCP Server)",
       "create_pull_request (github MCP Server)",
+      "merge_pull_request ( MCP Server)",
       "merge_pull_request",
       "Bash",
       "mcp__octant__ext_mcp_github_merge_pull_request_0123456789abcdef",
     ]) {
       expect(forgeConnectorToolChanges(name)).toEqual([]);
     }
+  });
+
+  it("reads a tool title crafted to stall a backtracking pattern in about one pass", () => {
+    // A tool's title comes from the provider or the server, and a pattern
+    // that backtracked took seconds on each of these.
+    const started = performance.now();
+    for (const name of [
+      `!(${"!(!".repeat(50_000)}!`,
+      `!(a${"\t".repeat(50_000)}!`,
+      `merge_pull_request (${"(\t".repeat(50_000)} MCP Server)`,
+    ]) {
+      expect(forgeConnectorToolChanges(name)).toEqual([]);
+    }
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it("holds a connector merge to the Agents may merge switch as a shell merge is", () => {

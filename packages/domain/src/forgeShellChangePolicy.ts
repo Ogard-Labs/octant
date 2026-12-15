@@ -408,16 +408,28 @@ export function forgeConnectorToolChanges(toolName: string): ReadonlyArray<Forge
   return [];
 }
 
+/** How an ACP agent ends its title for an MCP tool call, lower-cased. */
+const ACP_TOOL_TITLE_END = "mcp server)";
+
 /**
  * The server a lower-cased tool name says it calls `tool` on, or `undefined`.
  * Most runtimes put the server first (`mcp__github__tool`, `github/tool`); an
  * ACP agent may title the call `tool (github MCP Server)` instead. A separator
  * must part the server's name from the tool's, so a bare tool name with no
- * server to name is not read as anyone's.
+ * server to name is not read as anyone's. The title is read by plain string
+ * scans: the provider or the server writes it, and the backtracking pattern
+ * that read it before took seconds on a crafted one.
  */
 function connectorServerCalling(name: string, tool: string): string | undefined {
-  const titled = /^(\S+)\s*\((.+)\s+mcp server\)$/.exec(name);
-  if (titled !== null) return titled[1] === tool ? titled[2] : undefined;
+  if (name.endsWith(ACP_TOOL_TITLE_END)) {
+    if (!name.startsWith(tool)) return undefined;
+    const call = name.slice(tool.length).trimStart();
+    if (!call.startsWith("(")) return undefined;
+    const named = call.slice(1, call.length - ACP_TOOL_TITLE_END.length);
+    const server = named.trimEnd();
+    // Space must part the server's name from "MCP Server".
+    return server !== "" && server.length < named.length ? server : undefined;
+  }
   if (!name.endsWith(tool)) return undefined;
   const server = name.slice(0, name.length - tool.length);
   return /[_/.:\s-]$/.test(server) ? server : undefined;
