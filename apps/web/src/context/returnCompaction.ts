@@ -68,7 +68,10 @@ export function useComposerReturnCompaction(): ComposerReturnCompaction {
   const controller = compaction?.controller;
   const state = controller?.state;
   const thread = scope.subjectKey ?? "";
-  const memory = useSyncExternalStore(subscribe, () => memories.get(thread) ?? NOTHING_REMEMBERED);
+  const remembered = () => memories.get(thread) ?? NOTHING_REMEMBERED;
+  // A composer rendered to a string (the adapters' markup tests) needs the
+  // server snapshot too; without it React throws and nothing renders.
+  const memory = useSyncExternalStore(subscribe, remembered, remembered);
   const expiresAt = state?.returnOffer?.cacheExpiresAt;
   const running = state?.latestCompaction?.status === "running";
   const offerKey = expiresAt === undefined ? undefined : `${thread}:${String(expiresAt)}`;
