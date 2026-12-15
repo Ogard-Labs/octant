@@ -20,8 +20,10 @@ const PATH_SEGMENT = /^[A-Za-z0-9_.-]{1,255}$/;
 const HOSTNAME_PATTERN =
   /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 // Any `host:path` an SSH client reads, with the conventional `git` login. The
-// path keeps every segment; GitHub's rule later asks for exactly two.
-const SCP_REMOTE = /^git@([^/:@\s]+):([^:]+?)(?:\.git)?$/;
+// path keeps every segment; GitHub's rule later asks for exactly two. The last
+// segment keeps a character of its own before `.git` is dropped, so
+// `acme/.git` names a repository called `.git`, as GitHub remotes always read.
+const SCP_REMOTE = /^git@([^/:@\s]+):((?:[^:]*\/)?[^/:]+?)(?:\.git)?$/;
 const encoder = new TextEncoder();
 
 /** Whether `forge` is a well-formed forge token. */

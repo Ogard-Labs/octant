@@ -130,5 +130,15 @@ describe("forge remote identity", () => {
     expect(parseGithubRemote("git@github.com:acme/platform/app.git")).toEqual({
       status: "unconnected",
     });
+    expect(parseGithubRemote("git@github.com:acme/.git")).toEqual({
+      status: "resolved",
+      identity: { host: "github.com", owner: "acme", name: ".git" },
+    });
+    expect(
+      parseGithubRemote("git@ghe.example.com:acme/.git", new Set(["ghe.example.com"])),
+    ).toEqual({
+      status: "resolved",
+      identity: { host: "ghe.example.com", owner: "acme", name: ".git" },
+    });
   });
 });
