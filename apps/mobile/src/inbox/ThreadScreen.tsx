@@ -150,7 +150,7 @@ import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { nextThreadNeedingYou } from "./inboxFilters";
-import { NextThreadBar, useJustAnswered } from "./NextThreadBar";
+import { NEXT_THREAD_HEIGHT, NextThreadBar, useJustAnswered } from "./NextThreadBar";
 import { useOutbox } from "../outbox/OutboxContext";
 import { WaitingMessages } from "../outbox/WaitingMessages";
 import { QueuedMessages } from "./thread/QueuedMessages";
@@ -1487,12 +1487,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
       else void listRef.current?.scrollToEnd({ animated: true });
     });
   }, [hostId, openThreadId]);
-  useEffect(() => {
-    if (focusIndex < 0 || focusToken === undefined) return;
-    if (landed.current === focusToken) return;
-    landed.current = focusToken;
-    void listRef.current?.scrollToIndex({ index: focusIndex, viewOffset: 12, animated: true });
-  }, [focusIndex, focusToken]);
 
   // The screen is mounted again whenever the window changes between one and
   // two columns, so a reader who had scrolled up is put back on the row they
@@ -1627,13 +1621,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // or Command-Return there would send this one's draft.
     props.stageBar?.onCloseBeside === undefined,
   );
-  // On the workbench the bar floats over the transcript, which scrolls under
-  // it. The Next bar sits in the page's flow, so while it shows the page makes
-  // room for the floating bar and the transcript starts below the Next bar:
-  // on an iPad the floating bar covered the Next bar and took its taps.
-  const nextShown = nextThread !== undefined && !fullView;
-  const underStageBar = props.stageBar !== undefined && !nextShown;
+  // The floating title and Next share one layer. Reserve their expanded
+  // height inside the list so folding them never moves the turn being read.
+  const reading = props.stageBar !== undefined && awayFromEnd && !fullView;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
+  const transcriptTop =
+    props.stageBar === undefined
+      ? 0
+      : stageBarTopInset + STAGE_BAR_HEIGHT + (nextThread === undefined ? 0 : NEXT_THREAD_HEIGHT);
+  useEffect(() => {
+    if (focusIndex < 0 || focusToken === undefined) return;
+    if (landed.current === focusToken) return;
+    landed.current = focusToken;
+    void listRef.current?.scrollToIndex({
+      index: focusIndex,
+      viewOffset: transcriptTop + 12,
+      animated: true,
+    });
+  }, [focusIndex, focusToken, transcriptTop]);
+
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -1650,9 +1656,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           paddingLeft: mobileSpacing.md,
           paddingRight: mobileSpacing.md,
           // Under the floating bar the transcript starts below it.
-          paddingTop: !underStageBar
-            ? mobileSpacing.sm
-            : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
+          paddingTop: transcriptTop + mobileSpacing.sm,
           paddingBottom: mobileSpacing.xl,
           gap: mobileSpacing.sm,
           flexGrow: 1,
@@ -1755,9 +1759,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         listEnds: { gap: mobileSpacing.sm },
         floatingView: {
           position: "absolute",
-          top: !underStageBar
-            ? mobileSpacing.sm
-            : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
+          top: transcriptTop + mobileSpacing.sm,
           right: mobileSpacing.md,
           width: 148,
           borderRadius: radii.md,
@@ -1789,7 +1791,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           fontWeight: "500",
         },
       }),
-    [colors, stageBarTopInset, underStageBar],
+    [colors, transcriptTop],
   );
 
   const inspectorPanel =
@@ -2105,6 +2107,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
         selected.pullRequests.repositoryName !== undefined),
   );
 
+  const next =
+    nextThread === undefined || fullView ? null : (
+      <NextThreadBar
+        answered={justAnswered}
+        inline={reading}
+        next={nextThread}
+        onOpen={() => onOpenThread(nextThread)}
+      />
+    );
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
       <ScreenBody style={styles.shell} testID="mobile-thread-screen">
@@ -2113,22 +2124,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
             actions={headerActions}
             controls={props.stageBar}
             floating
+            next={next}
+            reading={reading}
             subtitle={headerSubtitle}
             title={title}
           />
         ) : (
           <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
         )}
-        {props.stageBar !== undefined && (fullView || nextShown) ? (
-          <View style={{ height: (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT }} />
+        {props.stageBar !== undefined && fullView ? (
+          <View style={{ height: stageBarTopInset + STAGE_BAR_HEIGHT }} />
         ) : null}
-        {nextThread === undefined || fullView ? null : (
-          <NextThreadBar
-            answered={justAnswered}
-            next={nextThread}
-            onOpen={() => onOpenThread(nextThread)}
-          />
-        )}
+        {props.stageBar === undefined ? next : null}
 
         {/* A view replaces the transcript, so while one is open a single chip
           leads back; the views themselves are chosen in the views and panes

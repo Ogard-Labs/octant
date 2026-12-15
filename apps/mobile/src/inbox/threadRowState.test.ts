@@ -245,6 +245,7 @@ describe("a row state's ink", () => {
     expect(THREAD_ROW_PRESENTATION["in-review"]).toMatchObject(REVIEW_PRESENTATION.pending);
     expect(THREAD_ROW_PRESENTATION.approved).toMatchObject(REVIEW_PRESENTATION.approved);
     expect(THREAD_ROW_PRESENTATION.working).toMatchObject(THREAD_STATUS_PRESENTATION.working);
+    expect(THREAD_ROW_PRESENTATION.failed).toMatchObject(THREAD_STATUS_PRESENTATION.failed);
     expect(THREAD_ROW_PRESENTATION.finished).toMatchObject(THREAD_STATUS_PRESENTATION.unread);
     expect(THREAD_ROW_PRESENTATION.limited).toMatchObject(THREAD_STATUS_PRESENTATION.limited);
     expect(THREAD_ROW_PRESENTATION.waiting).toMatchObject(THREAD_STATUS_PRESENTATION.waiting);
@@ -265,12 +266,18 @@ describe("a row state's ink", () => {
 });
 
 describe("how a row stands out", () => {
-  it("keeps a working row at full contrast, and lets only a settled one step back", () => {
+  it("keeps turn states legible on both plain and selected rows and dims only settled rows", () => {
     expect(rowStepsBack("working")).toBe(false);
     expect(rowStepsBack("settled")).toBe(true);
     for (const colors of [lightColors, darkColors])
-      for (const ground of [colors.canvas, colors.surfaceElevatedSolid])
-        expect(contrastRatio(threadRowInk("working", colors), ground)).toBeGreaterThanOrEqual(4.5);
+      for (const ground of [
+        colors.canvas,
+        colors.surfaceElevatedSolid,
+        colors.sidebar,
+        colors.selection,
+      ])
+        for (const kind of ["input", "working", "failed", "finished"] as const)
+          expect(contrastRatio(threadRowInk(kind, colors), ground)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("marks the provider only when the person's computers offer more than one", () => {

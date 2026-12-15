@@ -35,6 +35,7 @@ export const MessageBlocks = memo(function MessageBlocks(props: MessageBlocksPro
 /** A reply's markdown in theme colours; the library's own defaults are light-mode ink. */
 export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
   const body = { color: colors.textPrimary, fontSize: typography.body.fontSize };
+  const reading = { ...body, lineHeight: typography.body.lineHeight, marginBottom: 10 };
   // A heading inside a reply is a label, not a page's title.
   const label = {
     ...body,
@@ -44,7 +45,7 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
     marginBottom: 4,
   } as const;
   return {
-    paragraph: { ...body, lineHeight: typography.body.lineHeight, marginTop: 0, marginBottom: 10 },
+    paragraph: { ...reading, marginTop: 0 },
     h1: { ...label, fontSize: typography.title.fontSize },
     h2: label,
     h3: label,
@@ -52,12 +53,15 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
     h5: label,
     h6: label,
     list: {
-      ...body,
-      lineHeight: 23,
-      bulletColor: colors.textTertiary,
+      ...reading,
+      // A shared column keeps wrapped lines aligned across bullets, tasks and
+      // single-digit steps. The renderer widens it for longer numbers.
+      markerMinWidth: space.md,
+      marginLeft: space.md,
+      gapWidth: space.sm,
+      bulletColor: colors.textSecondary,
       markerColor: colors.textSecondary,
-      itemSpacing: 4,
-      marginBottom: 10,
+      itemSpacing: space.xs,
     },
     strong: { color: colors.textPrimary },
     link: { color: colors.accent, underline: false },
@@ -84,22 +88,21 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
       marginBottom: 16,
     },
     table: {
-      fontSize: typography.detail.fontSize,
-      color: colors.textPrimary,
-      headerTextColor: colors.textPrimary,
+      ...reading,
+      headerTextColor: colors.textStrong,
       headerBackgroundColor: colors.control,
       rowEvenBackgroundColor: "transparent",
       rowOddBackgroundColor: "transparent",
       borderColor: colors.hairline,
       borderWidth: StyleSheet.hairlineWidth,
       borderRadius: radii.sm,
-      cellPaddingHorizontal: 12,
-      cellPaddingVertical: 8,
-      marginBottom: 10,
+      cellPaddingHorizontal: space.sm,
+      cellPaddingVertical: space.sm,
     },
     // Unchecked items take the list's colour above. The library's own checked
     // text is black, which a dark card hid.
     taskList: {
+      checkboxSize: space.md,
       checkedColor: colors.accent,
       checkmarkColor: colors.accentForeground,
       borderColor: colors.textTertiary,

@@ -164,23 +164,27 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= LARGE_TEXT;
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));
+  const stateSize = glyph(16);
   const mark = slim || inset ? 20 : 30;
+  // Extend the selection behind the unread dot, keeping the same gutters
+  // for the Project mark and age whether or not the row is selected.
+  const gutter = inset ? 14 : space.md;
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        inset: { paddingHorizontal: space.sm, paddingVertical: 1 },
+        inset: { paddingHorizontal: space.xs, paddingVertical: 1 },
         row: {
           minHeight: slim ? 44 : 60,
           flexDirection: "row",
           alignItems: slim && !large ? "center" : "flex-start",
-          paddingLeft: inset ? 10 : space.md,
+          paddingLeft: gutter,
           borderRadius: inset ? radii.sm : 0,
         },
         selected: { backgroundColor: colors.selection },
         pressed: { backgroundColor: colors.controlHover },
         unread: {
           position: "absolute",
-          left: inset ? 1 : 5,
+          left: 5,
           top: slim ? 18 : 22,
           width: 7,
           height: 7,
@@ -201,7 +205,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         body: {
           flex: 1,
           paddingVertical: slim ? 6 : 10,
-          paddingRight: inset ? 10 : space.md,
+          paddingRight: gutter,
           gap: 3,
         },
         separator: {
@@ -221,9 +225,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
           : {
               flex: 1,
               color: colors.textPrimary,
-              fontSize: typography.body.fontSize,
-              fontWeight: "500",
+              fontSize: typography.rowLabel.fontSize,
+              fontWeight: typography.rowLabel.fontWeight,
             },
+        selectedTitle: { color: colors.textStrong, fontWeight: typography.rowLabel.fontWeight },
         // A column of its own: every row's age ends on one edge, in figures
         // of one width.
         age: {
@@ -234,7 +239,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
         },
         about: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5 },
         aboutAlone: { flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" },
-        stateWord: { flexShrink: 0, fontSize: typography.detail.fontSize, fontWeight: "600" },
+        // Keep the glyph and its label together as a large age or host wraps.
+        state: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
+        stateWord: { flexShrink: 1, fontSize: typography.detail.fontSize, fontWeight: "600" },
         placeText: {
           flexShrink: 1,
           color: colors.textTertiary,
@@ -268,7 +275,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
           fontWeight: "500",
         },
       }),
-    [colors, inset, large, mark, slim],
+    [colors, gutter, inset, large, mark, slim],
   );
   const title = formatScreenshotSafeLabel(row.title);
   const roleLabel =
@@ -316,12 +323,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
         color={ink}
         size="small"
         style={{
-          margin: (glyph(15) - SMALL_SPINNER) / 2,
-          transform: [{ scale: glyph(15) / SMALL_SPINNER }],
+          margin: (stateSize - SMALL_SPINNER) / 2,
+          transform: [{ scale: stateSize / SMALL_SPINNER }],
         }}
       />
     ) : stateGlyphName === undefined ? null : (
-      <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={glyph(15)} />
+      <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={stateSize} />
     );
   // A quiet thread's only state is its age, which has its own column.
   const named = state.kind !== "idle" && state.kind !== "settled";
@@ -431,7 +438,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 ) : null}
                 <Text
                   numberOfLines={large ? 3 : slim ? 1 : 2}
-                  style={styles.title}
+                  style={[styles.title, selected ? styles.selectedTitle : null]}
                   testID={`mobile-thread-row-title-${row.mode}-${row.threadId}`}
                 >
                   {title}
@@ -443,16 +450,16 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 <View style={large ? styles.lines : styles.line}>
                   <View style={large ? styles.aboutAlone : styles.about}>
                     {named ? (
-                      <>
+                      <View style={styles.state}>
                         {stateGlyph}
                         <Text
-                          numberOfLines={1}
+                          numberOfLines={large ? 2 : 1}
                           style={[styles.stateWord, { color: ink }]}
                           testID={`mobile-thread-row-state-${row.mode}-${row.threadId}`}
                         >
                           {state.word}
                         </Text>
-                      </>
+                      </View>
                     ) : (
                       <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
                     )}

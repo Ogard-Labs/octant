@@ -13,13 +13,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
+import { STAGE_BAR_HEIGHT, type StageBarControls } from "../navigation/StageHeaderBar";
+import { NEXT_THREAD_HEIGHT } from "./NextThreadBar";
 
 vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
+vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 
 const harness = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
     scrollToEndCalls: 0,
+    rows: [] as ReadonlyArray<MobileInboxRow>,
+    hitOffset: 0,
     scrollToIndexCalls: [] as Array<number>,
     onToggleInspector: undefined as undefined | (() => void),
     requestMove: undefined as undefined | (() => void),
@@ -60,7 +66,8 @@ vi.mock("@legendapp/list/react-native", () => ({
       scrollToEnd: () => {
         harness.scrollToEndCalls += 1;
       },
-      scrollToIndex: (opts: { readonly index: number }) => {
+      scrollToIndex: (opts: { readonly index: number; readonly viewOffset?: number }) => {
+        harness.hitOffset = opts.viewOffset ?? 0;
         harness.scrollToIndexCalls.push(opts.index);
       },
     }));
@@ -120,7 +127,7 @@ vi.mock("./MobileThreadsContext", async () => {
   const drafts = createThreadDrafts();
   return {
     useMobileThreads: () => ({
-      rows: [],
+      rows: harness.rows,
       drafts,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,
@@ -469,6 +476,8 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  harness.rows = [];
+  harness.hitOffset = 0;
   harness.scrollToEndCalls = 0;
   harness.scrollToIndexCalls = [];
   harness.onToggleInspector = undefined;
@@ -491,6 +500,8 @@ afterEach(() => {
 
 async function renderThread(props: {
   readonly mode: "chat" | "work" | "code";
+  readonly stageBar?: StageBarControls;
+  readonly onOpenThread?: (row: MobileInboxRow) => void;
   readonly focusTurnId?: string;
   readonly focusNonce?: number;
 }) {
@@ -500,7 +511,8 @@ async function renderThread(props: {
         preference: "light",
         children: createElement(ThreadScreen, {
           selected: ROWS[props.mode],
-          onOpenThread: () => undefined,
+          onOpenThread: props.onOpenThread ?? (() => undefined),
+          stageBar: props.stageBar,
           focusTurnId: props.focusTurnId,
           focusNonce: props.focusNonce,
         }),
@@ -548,6 +560,42 @@ it("offers a named icon to return to the newest reply while reading earlier turn
   expect(harness.scrollToEndCalls).toBe(1);
   expect(jump()).toBeNull();
 });
+
+it.each([true, false])(
+  "clears the floating title while reading and keeps navigation usable (another thread waiting: %s)",
+  async (waiting) => {
+    const onToggleSidebar = vi.fn();
+    const onOpenThread = vi.fn();
+    const next = { ...ROWS.work, unread: true };
+    if (waiting) harness.rows = [next];
+    const topInset = 24;
+    await renderThread({
+      mode: "chat",
+      focusTurnId: "turn-1",
+      onOpenThread,
+      stageBar: { sidebarOpen: true, topInset, onToggleSidebar, showPageActions: () => undefined },
+    });
+    expect(harness.hitOffset).toBeGreaterThanOrEqual(
+      topInset + STAGE_BAR_HEIGHT + (waiting ? NEXT_THREAD_HEIGHT : 0),
+    );
+    const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const heading = () => container.querySelector('[role="heading"]')?.textContent;
+    expect(heading()).toBe(ROWS.chat.title);
+    await act(async () => {
+      control("mock-legend-list")?.dispatchEvent(new Event("scroll"));
+    });
+    expect(heading()).toBeUndefined();
+    await act(async () => control("mobile-sidebar-toggle")?.click());
+    expect(onToggleSidebar).toHaveBeenCalledOnce();
+    if (waiting) {
+      await act(async () => control("mobile-thread-next")?.click());
+      expect(onOpenThread).toHaveBeenCalledWith(next);
+    }
+    await act(async () => control("mobile-thread-jump-to-latest")?.click());
+    expect(heading()).toBe(ROWS.chat.title);
+    expect(control("mobile-thread-next") !== null).toBe(waiting);
+  },
+);
 
 describe("iPad column search-hit invariants across Chat, Work, and Code", () => {
   for (const [mode, hitA, hitB] of [
