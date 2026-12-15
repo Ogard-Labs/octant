@@ -372,8 +372,8 @@ export function createScriptedWorkflowWorkLaunchPort(
           message: "The step's thread is gone.",
         };
       }
-      const definition = store.projection.definition(String(input.run.started.definitionId));
-      const snapshot = definition?.enabled?.snapshot;
+      // The run's own approval, not the current revision's: a newer Enable approves new starts only.
+      const snapshot = store.projection.approvedSnapshotOf(input.run);
       const model =
         (input.request.model === undefined ? undefined : snapshot?.models[input.request.model]) ??
         snapshot?.defaultModel;

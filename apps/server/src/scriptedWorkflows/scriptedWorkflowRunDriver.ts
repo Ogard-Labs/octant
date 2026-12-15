@@ -48,12 +48,14 @@ import {
   isScriptedWorkflowContinuationPause,
   isScriptedWorkflowDrainObligation,
   isScriptedWorkflowRefIssued,
+  isScriptedWorkflowRevoked,
   judgeScriptedWorkflowFinish,
   judgeScriptedWorkflowIdle,
   lastScriptedWorkflowTurn,
   openScriptedWorkflowStep,
   readScriptedWorkflowDuration,
   scriptedWorkflowCommandsAdmitted,
+  scriptedWorkflowLimitOfPause,
   scriptedWorkflowRecordedResult,
   scriptedWorkflowRefusalReason,
   scriptedWorkflowRunStatus,
@@ -304,6 +306,7 @@ export type ScriptedWorkflowStartOutcome =
         | "secret-in-key"
         | "secret-in-control-value"
         | "command-id-reused"
+        | "key-reused"
         | "unauthorized"
         | "erasing";
     };
@@ -439,16 +442,15 @@ export class ScriptedWorkflowRunDriver {
     }
   }
 
-  /** Revoked when the run's epoch is not its definition's; Suspended while Workflows is off. */
+  /**
+   * Revoked when the run's epoch is older than its definition's or the
+   * definition is gone; Suspended while Workflows is off. A disabled
+   * definition's run that was reauthorized holds the current epoch and is not
+   * Revoked.
+   */
   overlay(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowOverlay {
     const definition = this.#store.projection.definition(String(run.started.definitionId));
-    if (
-      definition === undefined ||
-      !definition.active ||
-      definition.epoch !== run.authorizationEpoch
-    ) {
-      return "revoked";
-    }
+    if (isScriptedWorkflowRevoked(run.authorizationEpoch, definition?.epoch)) return "revoked";
     return this.#policy.switchedOn() ? "none" : "suspended";
   }
 
@@ -515,7 +517,7 @@ export class ScriptedWorkflowRunDriver {
       if (input.origin === "agent") {
         return existing.started.requestDigest === requestDigest
           ? { status: "started", runId, repeated: true }
-          : { status: "refused", reason: "command-id-reused" };
+          : { status: "refused", reason: "key-reused" };
       }
       const receipt = this.#store.projection.receipt(receiptId)?.payload;
       if (
@@ -2275,7 +2277,12 @@ export class ScriptedWorkflowRunDriver {
         resetAt !== undefined &&
         last?.resetValid === true &&
         Date.parse(resetAt) > Date.parse(this.#store.now()),
-      limitAtMaximum: limits.agentTurnsPerRun >= limits.agentTurnsMaximum,
+      limitAtMaximum:
+        run.pause === undefined
+          ? false
+          : scriptedWorkflowLimitOfPause(run.pause.payload) === "steps"
+            ? limits.stepsPerRun >= limits.stepsMaximum
+            : limits.agentTurnsPerRun >= limits.agentTurnsMaximum,
     };
   }
 
@@ -2367,8 +2374,9 @@ export class ScriptedWorkflowRunDriver {
       case "reauthorize": {
         const definition = this.#store.projection.definition(String(run.started.definitionId));
         const approval = this.#approval?.(run);
-        if (definition === undefined || !definition.active || approval === undefined)
-          return undefined;
+        // A disabled definition's run can still be reauthorized, one by one:
+        // Disable keeps every revision, and the run takes the current epoch.
+        if (definition === undefined || approval === undefined) return undefined;
         const answers =
           overlay === "revoked"
             ? { definitionEpoch: definition.epoch }

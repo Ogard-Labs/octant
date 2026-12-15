@@ -6,6 +6,7 @@ import type {
 import {
   firstScriptedWorkflowFenceCause,
   hasScriptedWorkflowDeadlinePassed,
+  isScriptedWorkflowRevoked,
   openScriptedWorkflowStep,
   type ScriptedWorkflowFoldedRun,
 } from "@octant/domain/scripted-workflow-policy";
@@ -56,6 +57,8 @@ export interface ScriptedWorkflowPolicy {
   readonly limits: () => {
     readonly activeRuns: number;
     readonly stepsPerRun: number;
+    /** The highest value the step setting may take; at it, a `limit` pause on steps offers Cancel. */
+    readonly stepsMaximum: number;
     readonly agentTurnsPerRun: number;
     /** The highest value the agent-turn setting may take; at it, a `limit` pause offers Cancel. */
     readonly agentTurnsMaximum: number;
@@ -290,10 +293,7 @@ export class ScriptedWorkflowOwnership {
           }
         : {}),
       deadlinePassed: hasScriptedWorkflowDeadlinePassed(this.#store.now(), open?.attempt.deadline),
-      epochCurrent:
-        definition !== undefined &&
-        definition.active &&
-        definition.epoch === run.authorizationEpoch,
+      epochCurrent: !isScriptedWorkflowRevoked(run.authorizationEpoch, definition?.epoch),
       switchedOn: this.#policy.switchedOn(),
       erasing: this.erasingRun(run) || this.attemptThreadErasing(run, claim.seq, claim.attempt),
       ...(run.outsideContent

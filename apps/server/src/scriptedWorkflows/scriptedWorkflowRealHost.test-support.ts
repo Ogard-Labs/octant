@@ -514,9 +514,9 @@ export class RealWorkflowHost {
   /** Enables a workflow at `level` on the fixture model; returns its definition id. */
   enable(name = "triage", level: ScriptedWorkflowLevel = "auto"): string {
     const store = this.engine.store;
-    const definitionId = deterministicUuid(
-      `scripted-workflow-definition:${this.projectId}:${name}`,
-    );
+    const definitionId =
+      store.projection.definitionIdByName(this.projectId, name) ??
+      deterministicUuid(`scripted-workflow-definition:${this.projectId}:${name}`);
     const prior = store.projection.definition(definitionId);
     store.append(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definitionId, prior?.version ?? 0, [
       {
@@ -533,7 +533,8 @@ export class RealWorkflowHost {
           snapshot: snapshotFor(level, this.providerInstanceId),
           factsDigest: DIGEST,
           approvalDigest: DIGEST,
-          authorizationEpoch: (prior?.epoch ?? 0) + 1,
+          // The first Enable is epoch 1; a later one keeps the epoch Disable raised.
+          authorizationEpoch: prior?.epoch ?? 1,
           principal: { kind: "local-user" },
         },
       },

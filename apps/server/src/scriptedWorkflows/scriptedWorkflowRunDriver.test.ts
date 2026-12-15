@@ -886,7 +886,7 @@ describe("scripted workflow run driver", () => {
     expect(first.repeated).toBe(false);
     expect(h.driver.startRun({ ...agent, input: { ticket: 2 } })).toEqual({
       status: "refused",
-      reason: "command-id-reused",
+      reason: "key-reused",
     });
     expect(h.driver.startRun(agent)).toEqual({
       status: "started",

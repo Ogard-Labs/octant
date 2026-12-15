@@ -86,6 +86,7 @@ export class ScriptedTestPolicy implements ScriptedWorkflowPolicy {
   resumeAtReset = false;
   activeRuns = 8;
   stepsPerRun = 200;
+  stepsMaximum = 1_000;
   agentTurnsPerRun = 25;
   agentTurnsMaximum = 100;
   workflowConcurrency = 1;
@@ -98,6 +99,7 @@ export class ScriptedTestPolicy implements ScriptedWorkflowPolicy {
   readonly limits = () => ({
     activeRuns: this.activeRuns,
     stepsPerRun: this.stepsPerRun,
+    stepsMaximum: this.stepsMaximum,
     agentTurnsPerRun: this.agentTurnsPerRun,
     agentTurnsMaximum: this.agentTurnsMaximum,
   });
@@ -656,7 +658,9 @@ export class ScriptedTestHarness {
     level: ScriptedWorkflowLevel = "auto",
     revision?: { readonly source: string; readonly declaration?: unknown },
   ): string {
-    const definitionId = deterministicUuid(`scripted-workflow-definition:${PROJECT_ID}:${name}`);
+    const definitionId =
+      this.store.projection.definitionIdByName(PROJECT_ID, name) ??
+      deterministicUuid(`scripted-workflow-definition:${PROJECT_ID}:${name}`);
     const prior = this.store.projection.definition(definitionId);
     this.store.append(
       SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
@@ -678,7 +682,8 @@ export class ScriptedTestHarness {
             snapshot: snapshotFor(level),
             factsDigest: DIGEST,
             approvalDigest: DIGEST,
-            authorizationEpoch: (prior?.epoch ?? 0) + 1,
+            // The first Enable is epoch 1; a later one keeps the epoch Disable raised.
+            authorizationEpoch: prior?.epoch ?? 1,
             principal: { kind: "local-user" },
           },
         },

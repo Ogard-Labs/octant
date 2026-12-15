@@ -195,7 +195,7 @@ The conditions, and the cause named for the first one that fails, in this order:
 | `superseded`              | this claim is still the step's current claim                                            |
 | `continuation-superseded` | for a continuation, the predecessor rule holds (Recovery, below)                        |
 | `expired`                 | the attempt's deadline has not passed                                                   |
-| `revoked`                 | the definition is active and the run's authorization epoch current                      |
+| `revoked`                 | the definition exists and the run's authorization epoch is not older than its own       |
 | `suspended`               | Workflows is on and the platform is supported                                           |
 | `erasing`                 | no erasure barrier covers the run's Project, its tree's owner or the attempt's thread   |
 | `ingestion`               | for a run marked as holding outside content, the thread's ingestion receipt is recorded |
@@ -611,9 +611,11 @@ the state lifts.
   `continued { continuation-turn }` for a cut-off or usage-limited turn, which
   claims `continuation-<n>` on the same thread in the same attempt. Continue at
   reset is `continue-scheduled`. Reauthorize is `reauthorized`.
-- **Overlays.** A Revoked run admits Reauthorize and Cancel. A Suspended run, a
-  run that is cancelling and a run with no pause admit Cancel only. An ended run
-  admits nothing.
+- **Overlays.** A Revoked run admits Reauthorize and Cancel. A Suspended run
+  (Workflows off) admits Cancel and the commands that answer its pause:
+  Continue, Continue at reset, Retry, Run again and Reauthorize. They journal
+  and start nothing until the switch is on. A run that is cancelling and a run
+  with no pause admit Cancel only. An ended run admits nothing.
 - **Reauthorize** reviews the run's own revision against today's facts and
   journals the snapshot it approved, the principal and a new epoch for that run.
   Its level and any pause underneath stay. Binding the facts the sheet showed
@@ -676,9 +678,14 @@ are not built yet.
   accepted turns, records evidence, ends and settlements, and runs agent
   deadlines. No activation starts. Ordinary pauses keep their reason. At
   switch-on, each run continues from the recovery table.
-- **Disable revokes.** Revocation is derived from the run's epoch and the
-  definition's, and not journaled on the run. It behaves like suspension for that
-  run until Reauthorize.
+- **Disable revokes.** Revocation is derived by age from the run's epoch and the
+  definition's, and not journaled on the run: a run is Revoked when its
+  definition is gone or the run's epoch is older than the definition's. The first
+  Enable sets epoch 1, a later Enable keeps the epoch, and Disable raises it by
+  one, so a run stays Revoked across a re-Enable. Reauthorize takes the current
+  epoch and needs no active definition, so a disabled definition's run can be
+  reauthorized one by one. It behaves like suspension for that run until
+  Reauthorize.
 - **Project archive** fails the live facts, so the fence refuses and the run
   pauses as `authority-changed`. Unarchiving and Continue resumes it.
 - **Erasure** is the purge's cancel, under a barrier, so no claim lands
@@ -959,8 +966,15 @@ order is a protocol break (`worker-failed`).
   it, and child claims do not. Unsent claims and turns refused before their
   provider request give a turn back (Turn count, above).
 - The limits (active runs, steps per run, agent turns per run, and the highest
-  value the agent-turn setting may take) come from the injected policy. At the
-  maximum, a `limit` pause offers Cancel only.
+  value each of the step and agent-turn settings may take) come from the
+  injected policy. At the maximum of the limit the pause names (steps, or agent
+  turns for a pause on an agent claim), a `limit` pause offers Cancel only.
+- **Definition ids** are random, minted at a definition's first Enable and kept
+  by later ones; the projection finds a definition again by its Project and name.
+  A run's approval is its own revision's snapshot, or the one its latest
+  reauthorization recorded, never the current revision's.
+- **Agent start keys.** An agent's start with a key it already used and a
+  different input is refused as `key-reused`.
 
 ## Settings
 
