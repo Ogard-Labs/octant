@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { transcriptTarget } from "./transcriptLayout";
 
 export interface ReasoningPartProps {
   readonly text: string;
@@ -25,19 +26,23 @@ function useThinkingStyles() {
       colors,
       styles: StyleSheet.create({
         header: {
-          minHeight: 32,
+          minHeight: 24,
+          maxWidth: "100%",
           flexDirection: "row",
           alignItems: "center",
-          gap: space.sm,
+          gap: space.xs,
         },
+        toggle: { minHeight: transcriptTarget },
         markColumn: { width: 20, alignItems: "center" },
         title: {
+          flexShrink: 1,
           color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
+          fontSize: typography.caption.fontSize,
           fontWeight: "500",
         },
         preview: {
-          flexShrink: 1,
+          flex: 1,
+          minWidth: 0,
           color: colors.textTertiary,
           fontSize: typography.caption.fontSize,
         },
@@ -52,7 +57,8 @@ function useThinkingStyles() {
           fontSize: typography.detail.fontSize,
           lineHeight: 20,
         },
-        wrap: { marginBottom: space.xs },
+        compact: { maxWidth: "100%" },
+        panel: { width: "100%" },
       }),
     }),
     [colors],
@@ -84,43 +90,43 @@ export function ReasoningPart(props: ReasoningPartProps) {
   const preview = expanded ? "" : (props.preview ?? "");
 
   return (
-    <View style={styles.wrap} testID={props.testID ?? "mobile-reasoning-part"}>
-      <View>
-        <Pressable
-          accessibilityLabel={MOBILE_COPY.thinking}
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          hitSlop={6}
-          onPress={() => setExpanded((value) => !value)}
-          style={styles.header}
-          testID="mobile-reasoning-toggle"
-        >
-          <View style={styles.markColumn}>
-            <Icon color={colors.textTertiary} name="bulb-outline" size={15} />
-          </View>
-          <Text style={styles.title}>{MOBILE_COPY.thinking}</Text>
-          {preview === "" ? null : (
-            <Text
-              aria-hidden
-              numberOfLines={1}
-              style={styles.preview}
-              testID="mobile-reasoning-preview"
-            >
-              {preview}
-            </Text>
-          )}
-          <Icon
-            color={colors.textTertiary}
-            name={expanded ? "chevron-down" : "chevron-forward"}
-            size={14}
-          />
-        </Pressable>
-        {expanded ? (
-          <Text style={styles.body} testID="mobile-reasoning-body">
-            {props.text}
+    <View
+      style={expanded || preview !== "" ? styles.panel : styles.compact}
+      testID={props.testID ?? "mobile-reasoning-part"}
+    >
+      <Pressable
+        accessibilityLabel={MOBILE_COPY.thinking}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={[styles.header, styles.toggle]}
+        testID="mobile-reasoning-toggle"
+      >
+        <View style={styles.markColumn}>
+          <Icon color={colors.textTertiary} name="bulb-outline" size={15} />
+        </View>
+        <Text style={styles.title}>{MOBILE_COPY.thinking}</Text>
+        {preview === "" ? null : (
+          <Text
+            aria-hidden
+            numberOfLines={1}
+            style={styles.preview}
+            testID="mobile-reasoning-preview"
+          >
+            {preview}
           </Text>
-        ) : null}
-      </View>
+        )}
+        <Icon
+          color={colors.textTertiary}
+          name={expanded ? "chevron-down" : "chevron-forward"}
+          size={14}
+        />
+      </Pressable>
+      {expanded ? (
+        <Text style={styles.body} testID="mobile-reasoning-body">
+          {props.text}
+        </Text>
+      ) : null}
     </View>
   );
 }

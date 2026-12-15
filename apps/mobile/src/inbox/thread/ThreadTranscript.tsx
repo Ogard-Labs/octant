@@ -2,7 +2,6 @@ import { Fragment, useMemo, useRef, type ReactElement } from "react";
 import * as Clipboard from "expo-clipboard";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { Icon } from "../../ui/Icon";
 import { buildMobilePromptDeepLink } from "../../notifications/deepLinks";
 import {
   chatAttemptStatusLabel,
@@ -23,6 +22,7 @@ import type {
   WorkTurnState,
 } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
+import { useAppearance } from "../../appearance/AppearanceContext";
 import { mobileSpacing, mobileTypography } from "../../theme/tokens";
 import { radii, useTheme } from "../../../design-system";
 import { AttemptStatus } from "../../ui/AttemptStatus";
@@ -153,11 +153,16 @@ export function useThreadTranscriptRows(
   props: ThreadTranscriptProps,
 ): ReadonlyArray<TranscriptRow> {
   const { colors } = useTheme();
+  const { threadDensity } = useAppearance().preferences;
+  // The list already separates its rows. Each Chat message gets one row,
+  // whereas a Work or Code row holds the whole turn.
+  const extra = threadDensity === "compact" ? 0 : threadDensity === "spacious" ? 8 : 4;
+  const gap = mobileSpacing.xs + extra;
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        transcript: { gap: mobileSpacing.sm, paddingTop: mobileSpacing.sm },
-        chatHead: { gap: mobileSpacing.sm },
+        transcript: { gap, paddingTop: extra },
+        chatHead: { gap },
         emptyChat: {
           flexGrow: 1,
           justifyContent: "center",
@@ -180,7 +185,7 @@ export function useThreadTranscriptRows(
           textAlign: "center",
           maxWidth: 280,
         },
-        metaBlock: { gap: mobileSpacing.xs, marginBottom: mobileSpacing.sm },
+        metaBlock: { gap: gap / 2 },
         chipRow: {
           flexDirection: "row",
           flexWrap: "wrap",
@@ -199,7 +204,7 @@ export function useThreadTranscriptRows(
           borderColor: colors.glassStroke,
           backgroundColor: colors.glassFillThin,
         },
-        messageWithAttachments: { gap: mobileSpacing.xs },
+        messageWithAttachments: { gap: gap / 2, paddingBottom: extra / 2 },
         chipLabel: {
           flexShrink: 1,
           color: colors.textSecondary,
@@ -216,7 +221,7 @@ export function useThreadTranscriptRows(
           lineHeight: 16,
         },
       }),
-    [colors],
+    [colors, extra, gap],
   );
   const { chat, workTurns, codeConversation } = props;
   const modelOptions = props.modelOptions ?? EMPTY_MODEL_OPTIONS;

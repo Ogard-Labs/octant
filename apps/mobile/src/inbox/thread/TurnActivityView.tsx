@@ -11,6 +11,7 @@ import { radii, space, typography, useTheme } from "../../../design-system";
 import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
 import { Icon } from "../../ui/Icon";
 import { ThinkingLine } from "../../ui/ReasoningPart";
+import { activityLine, transcriptTarget } from "../../ui/transcriptLayout";
 import { mobileReplyDetailPresentation } from "../../ui/replyDetailPresentation";
 import type { MobileIconName } from "../../ui/symbols";
 import { ToolActivity, type ToolCall } from "../../ui/ToolActivity";
@@ -102,9 +103,8 @@ export function TurnActivityView(props: {
     () =>
       StyleSheet.create({
         stack: { gap: space.xs },
-        quiet: { color: colors.textSecondary, fontSize: typography.detail.fontSize },
+        quiet: { color: colors.textSecondary, fontSize: typography.caption.fontSize },
         plan: {
-          gap: 2,
           paddingVertical: space.sm,
           paddingHorizontal: 12,
           borderRadius: radii.md,
@@ -118,7 +118,7 @@ export function TurnActivityView(props: {
           fontWeight: "600",
           paddingBottom: 2,
         },
-        task: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, paddingVertical: 3 },
+        task: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, paddingVertical: 2 },
         taskText: {
           flex: 1,
           color: colors.textPrimary,
@@ -150,20 +150,24 @@ export function TurnActivityView(props: {
     return null;
   return (
     <View style={styles.stack} testID={props.testID}>
-      {thinking === undefined ? null : (
-        <ThinkingLine label={thinking} testID={`${props.testID}-thinking`} />
-      )}
-      {activity.calls.length === 0 ? null : (
-        <ToolActivity
-          calls={enrichedCalls}
-          defaultDetailOpen={presentation.toolDetailOpen}
-          defaultOpen={presentation.toolCallsOpen}
-          onOpenChange={setCallsOpen}
-          onRequestRecords={toolRecords === undefined ? undefined : requestRecords}
-          recordsLoading={recordsLoading}
-          testID={`${props.testID}-calls`}
-        />
-      )}
+      {thinking !== undefined || activity.calls.length > 0 ? (
+        <View style={activityLine}>
+          {thinking === undefined ? null : (
+            <ThinkingLine label={thinking} testID={`${props.testID}-thinking`} />
+          )}
+          {activity.calls.length === 0 ? null : (
+            <ToolActivity
+              calls={enrichedCalls}
+              defaultDetailOpen={presentation.toolDetailOpen}
+              defaultOpen={presentation.toolCallsOpen}
+              onOpenChange={setCallsOpen}
+              onRequestRecords={toolRecords === undefined ? undefined : requestRecords}
+              recordsLoading={recordsLoading}
+              testID={`${props.testID}-calls`}
+            />
+          )}
+        </View>
+      ) : null}
       {/* Under the calls rather than inside the rail, once the run is open. */}
       {connectorApps === undefined || !callsOpen
         ? null
@@ -225,12 +229,13 @@ export function TurnFilesView(props: {
           paddingVertical: 4,
         },
         row: {
-          minHeight: 34,
+          minHeight: 28,
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm,
           paddingHorizontal: 12,
         },
+        actionRow: { minHeight: transcriptTarget },
         title: {
           flex: 1,
           color: colors.textPrimary,
@@ -264,7 +269,7 @@ export function TurnFilesView(props: {
         accessibilityRole={props.onReview === undefined ? "text" : "button"}
         disabled={props.onReview === undefined}
         onPress={props.onReview}
-        style={styles.row}
+        style={[styles.row, props.onReview === undefined ? null : styles.actionRow]}
       >
         <Icon color={colors.textSecondary} name="document-text-outline" size={15} />
         <Text style={styles.title}>{MOBILE_COPY.filesChanged(total, truncated)}</Text>
@@ -283,7 +288,11 @@ export function TurnFilesView(props: {
         </View>
       ))}
       {all || files.length <= FILES_SHOWN ? null : (
-        <Pressable accessibilityRole="button" onPress={() => setAll(true)} style={styles.row}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setAll(true)}
+          style={[styles.row, styles.actionRow]}
+        >
           <Text style={styles.action}>{MOBILE_COPY.filesMore(files.length - FILES_SHOWN)}</Text>
         </Pressable>
       )}

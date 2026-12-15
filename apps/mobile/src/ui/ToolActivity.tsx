@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { transcriptTarget } from "./transcriptLayout";
 
 export type ToolCallStatus = "running" | "done" | "failed";
 
@@ -45,7 +46,7 @@ export interface ToolActivityProps {
  * below the calls that produced it.
  */
 const VISIBLE_ROWS = 5;
-const ROW_HEIGHT = 28;
+const ROW_HEIGHT = 24;
 const MARK_SIZE = 20;
 
 function statusLabel(status: ToolCallStatus): string {
@@ -65,8 +66,9 @@ function useActivityStyles() {
     () => ({
       colors,
       styles: StyleSheet.create({
-        wrap: { marginBottom: space.xs },
-        row: { flexDirection: "row", alignItems: "stretch", gap: space.sm },
+        folded: { maxWidth: "100%" },
+        rail: { width: "100%" },
+        row: { flexDirection: "row", alignItems: "stretch", gap: space.xs },
         railColumn: { width: MARK_SIZE, alignItems: "center" },
         railLine: {
           flex: 1,
@@ -85,21 +87,27 @@ function useActivityStyles() {
           backgroundColor: colors.glassFillThin,
         },
         body: { flex: 1, minWidth: 0 },
-        top: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: space.sm },
+        top: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: space.xs },
+        toggle: { minHeight: transcriptTarget },
         name: {
           flexShrink: 1,
-          color: colors.textPrimary,
-          fontSize: typography.detail.fontSize,
+          color: colors.textSecondary,
+          fontSize: typography.caption.fontSize,
           fontWeight: "500",
           fontFamily: typography.mono.fontFamily,
         },
         quiet: {
           flexShrink: 1,
           color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
+          fontSize: typography.caption.fontSize,
           fontWeight: "500",
         },
-        state: { marginLeft: "auto", fontSize: typography.meta.fontSize, fontWeight: "500" },
+        state: {
+          marginLeft: "auto",
+          maxWidth: "50%",
+          fontSize: typography.meta.fontSize,
+          fontWeight: "500",
+        },
         summary: {
           paddingBottom: space.xs,
           color: colors.textSecondary,
@@ -137,6 +145,7 @@ type ActivityStyles = ReturnType<typeof useActivityStyles>;
 /** One rung of the rail: the line above and below a round mark, then the row. */
 function RailRow(props: {
   readonly look: ActivityStyles;
+  readonly interactive: boolean;
   readonly first: boolean;
   readonly last: boolean;
   readonly mark: React.ReactNode;
@@ -146,7 +155,9 @@ function RailRow(props: {
   return (
     <View style={styles.row}>
       <View style={styles.railColumn}>
-        <View style={{ height: (ROW_HEIGHT - MARK_SIZE) / 2 }}>
+        <View
+          style={{ height: ((props.interactive ? transcriptTarget : ROW_HEIGHT) - MARK_SIZE) / 2 }}
+        >
           {props.first ? null : <View style={styles.railLine} />}
         </View>
         <View style={styles.mark}>{props.mark}</View>
@@ -163,6 +174,7 @@ function CallRow(props: {
   readonly first: boolean;
   readonly last: boolean;
   readonly defaultDetailOpen: boolean;
+  readonly onRevealDetail: () => void;
   readonly onRequestRecords?: (() => void) | undefined;
   readonly recordsLoading?: boolean | undefined;
 }) {
@@ -199,24 +211,29 @@ function CallRow(props: {
       />
     );
   return (
-    <RailRow first={props.first} last={props.last} look={props.look} mark={mark}>
+    <RailRow
+      first={props.first}
+      last={props.last}
+      look={props.look}
+      mark={mark}
+      interactive={collapsible}
+    >
       <Pressable
         accessibilityLabel={`${call.name}, ${statusLabel(call.status)}`}
         accessibilityRole={collapsible ? "button" : "text"}
         accessibilityState={collapsible ? { expanded: open } : {}}
         disabled={!collapsible}
-        hitSlop={8}
         onPress={() => {
-          setOpen((value) => {
-            const next = !value;
-            if (next) props.onRequestRecords?.();
-            return next;
-          });
+          if (!open) {
+            props.onRevealDetail();
+            props.onRequestRecords?.();
+          }
+          setOpen(!open);
         }}
-        style={styles.top}
+        style={[styles.top, collapsible ? styles.toggle : null]}
         testID="mobile-tool-part-toggle"
       >
-        <Text numberOfLines={1} style={styles.name}>
+        <Text numberOfLines={2} style={styles.name}>
           {call.name}
         </Text>
         {/* The check already says done; words are kept for the states that need attention. */}
@@ -272,16 +289,19 @@ function CallRow(props: {
 }
 
 /**
- * A run of tool calls drawn as one rail of 28px rows, each with a round
- * status mark. A settled run folds behind "N tool calls" unless the Reply
+ * Consecutive tool calls share a rail of round status marks.
+ * A settled run folds behind "N tool calls" unless the Reply
  * detail level opens it (docs/design/thread-view.md › Transcript).
  */
 export function ToolActivity(props: ToolActivityProps) {
   const look = useActivityStyles();
   const { colors, styles } = look;
   const settled = props.calls.every((call) => call.status !== "running");
-  const [open, setOpen] = useState(!settled || props.defaultOpen);
+  // A new call can arrive after the earlier ones have already folded. Keep
+  // it visible while it runs, and retain a run the person opened by hand.
+  const [expanded, setExpanded] = useState(false);
   const [showEarlier, setShowEarlier] = useState(false);
+  const open = !settled || props.defaultOpen || expanded || showEarlier;
   const failed = props.calls.filter((call) => call.status === "failed").length;
   const { onOpenChange } = props;
   useEffect(() => onOpenChange?.(open), [onOpenChange, open]);
@@ -291,38 +311,28 @@ export function ToolActivity(props: ToolActivityProps) {
       props.calls.length === 1
         ? MOBILE_COPY.toolCallsOne
         : MOBILE_COPY.toolCalls(props.calls.length);
+    const failures = failed > 0 ? MOBILE_COPY.toolCallsFailed(failed) : "";
     return (
-      <View style={styles.wrap} testID={props.testID ?? "mobile-tool-activity"}>
-        <RailRow
-          first
-          last
-          look={look}
-          mark={<Icon color={colors.textSecondary} name="construct-outline" size={11} />}
+      <View style={styles.folded} testID={props.testID ?? "mobile-tool-activity"}>
+        <Pressable
+          accessibilityLabel={failures === "" ? label : `${label}, ${failures}`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: false }}
+          onPress={() => setExpanded(true)}
+          style={[styles.top, styles.toggle]}
+          testID="mobile-tool-activity-toggle"
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: false }}
-            hitSlop={8}
-            onPress={() => setOpen(true)}
-            style={styles.top}
-            testID="mobile-tool-activity-toggle"
-          >
-            <Text numberOfLines={1} style={styles.quiet}>
-              {label}
-            </Text>
-            {failed > 0 ? (
-              <Text style={[styles.state, { color: colors.danger }]}>
-                {MOBILE_COPY.toolCallsFailed(failed)}
-              </Text>
+          <View style={styles.mark}>
+            <Icon color={colors.textSecondary} name="construct-outline" size={11} />
+          </View>
+          <Text style={styles.quiet}>
+            {label}
+            {failures !== "" ? (
+              <Text style={{ color: colors.danger }}>{` · ${failures}`}</Text>
             ) : null}
-            <Icon
-              color={colors.textTertiary}
-              name="chevron-forward"
-              size={14}
-              style={failed > 0 ? undefined : { marginLeft: "auto" }}
-            />
-          </Pressable>
-        </RailRow>
+          </Text>
+          <Icon color={colors.textTertiary} name="chevron-forward" size={14} />
+        </Pressable>
       </View>
     );
   }
@@ -330,19 +340,19 @@ export function ToolActivity(props: ToolActivityProps) {
   const hidden = showEarlier ? 0 : Math.max(0, props.calls.length - VISIBLE_ROWS);
   const visible = props.calls.slice(hidden);
   return (
-    <View style={styles.wrap} testID={props.testID ?? "mobile-tool-activity"}>
+    <View style={styles.rail} testID={props.testID ?? "mobile-tool-activity"}>
       {hidden > 0 ? (
         <RailRow
           first
+          interactive
           last={false}
           look={look}
           mark={<Icon color={colors.textSecondary} name="ellipsis-horizontal" size={11} />}
         >
           <Pressable
             accessibilityRole="button"
-            hitSlop={8}
             onPress={() => setShowEarlier(true)}
-            style={styles.top}
+            style={[styles.top, styles.toggle]}
             testID="mobile-tool-activity-earlier"
           >
             <Text style={styles.quiet}>{MOBILE_COPY.toolCallsEarlier(hidden)}</Text>
@@ -358,6 +368,7 @@ export function ToolActivity(props: ToolActivityProps) {
           key={hidden + index}
           last={index === visible.length - 1}
           look={look}
+          onRevealDetail={() => setExpanded(true)}
           onRequestRecords={props.onRequestRecords}
           recordsLoading={props.recordsLoading}
         />

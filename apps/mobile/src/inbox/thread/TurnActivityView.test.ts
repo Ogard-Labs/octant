@@ -83,6 +83,70 @@ const seen = (testId: string) =>
   host.querySelector<HTMLElement>(`[data-testid="${testId}"]`) ?? undefined;
 const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
 
+function renderActivity(activity: TurnActivity, live: boolean) {
+  act(() =>
+    root.render(
+      createElement(
+        ThemeProvider,
+        null,
+        createElement(TurnActivityView, {
+          activity,
+          live,
+          replyDetail: "low",
+          testID: "activity",
+        }),
+      ),
+    ),
+  );
+}
+
+it("shows a new running call immediately and folds the settled run back into its count at Low", () => {
+  renderActivity(settled, true);
+  expect(seen("mobile-tool-activity-toggle")).toBeDefined();
+  const call = { name: "Read", summary: "Reading notes" };
+  renderActivity({ ...settled, calls: [...settled.calls, { ...call, status: "running" }] }, true);
+  expect(host.textContent).toContain("Reading notes");
+  renderActivity({ ...settled, calls: [...settled.calls, { ...call, status: "done" }] }, false);
+  expect(seen("mobile-tool-activity-toggle")?.textContent).toContain("3 tool calls");
+});
+
+it("keeps details the person opened while another tool was running", async () => {
+  const call = { name: "Read", summary: "Reading notes" };
+  renderActivity({ ...settled, calls: [...settled.calls, { ...call, status: "running" }] }, true);
+  await act(async () => seen("mobile-tool-part-toggle")?.click());
+  renderActivity({ ...settled, calls: [...settled.calls, { ...call, status: "done" }] }, false);
+  expect(host.textContent).toContain("exit 0");
+});
+
+it("keeps the thinking time and failed count together when folded and exposes each call on expansion", async () => {
+  renderActivity(
+    {
+      ...settled,
+      reasoningMs: 12_400,
+      calls: [...settled.calls, { name: "Read", status: "failed", summary: "File unavailable" }],
+    },
+    false,
+  );
+  const fold = seen("mobile-tool-activity-toggle");
+  const line = seen("activity-thinking")?.parentElement;
+  if (!fold || !line) throw new Error("Missing activity");
+  expect(line.contains(fold)).toBe(true);
+  const layout = getComputedStyle(line);
+  expect(layout.flexDirection).toBe("row");
+  expect(layout.flexWrap).toBe("wrap");
+  expect(parseFloat(getComputedStyle(fold).minHeight)).toBeGreaterThanOrEqual(44);
+  expect(fold.getAttribute("aria-label")).toBe("3 tool calls, 1 failed");
+  expect(fold.textContent).toContain("1 failed");
+  expect(host.textContent).not.toContain("File unavailable");
+  await act(async () => fold.click());
+  expect(host.textContent).toContain("File unavailable");
+  const call = seen("mobile-tool-part-toggle");
+  if (!call) throw new Error("Missing tool toggle");
+  expect(parseFloat(getComputedStyle(call).minHeight)).toBeGreaterThanOrEqual(44);
+  await act(async () => call.click());
+  expect(host.textContent).toContain("exit 0");
+});
+
 it("an app in a collapsed row on the phone asks for no page and starts no WebView until it is opened", async () => {
   await act(async () =>
     root.render(

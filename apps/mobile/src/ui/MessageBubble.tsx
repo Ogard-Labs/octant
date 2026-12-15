@@ -2,7 +2,7 @@ import { memo, useContext, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
-import { radii, space, useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MessageActions, type MessageActionItem } from "./MessageActions";
 import { MessageBlocks } from "./MessageBlocks";
 import { MessageMenu } from "./MessageMenu";
@@ -15,6 +15,7 @@ import { mobileReplyDetailPresentation } from "./replyDetailPresentation";
 import { holdsControls, messageAccessibility, spokenMessage } from "./messageSpeech";
 import { useScreenReaderRunning } from "./useScreenReader";
 import { messageTime } from "./turnTime";
+import { activityLine, transcriptTarget } from "./transcriptLayout";
 
 export interface MessageBubbleProps {
   readonly role: string;
@@ -130,10 +131,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        row: {
-          width: "100%",
-          marginBottom: space.xs,
-        },
+        row: { width: "100%" },
         rowUser: { alignItems: "flex-end" },
         rowAssistant: { alignItems: "stretch" },
         // The menu lifts the bubble alone, so it holds the bubble's width.
@@ -141,18 +139,18 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
         assistantMenu: { alignSelf: "stretch" },
         bubble: {
           borderRadius: radii.bubble,
-          paddingHorizontal: 14,
-          paddingVertical: 10,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          minWidth: transcriptTarget,
+          minHeight: transcriptTarget,
+          justifyContent: "center",
         },
         // A person's message: the control fill, no accent and no outline; the
         // reply beside it is bare prose.
         bubbleUser: {
           backgroundColor: colors.userBubble,
         },
-        assistantStack: {
-          width: "100%",
-          gap: space.xs,
-        },
+        prose: { width: "100%" },
       }),
     [colors],
   );
@@ -196,7 +194,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
         style={styles.assistantMenu}
         title={menuTitle}
       >
-        <View style={styles.assistantStack}>
+        <View style={activityLine}>
           {parts.map((part, index) => {
             // The level is in the key so a change of level remounts each panel
             // at the new level, dropping a choice made by hand at the old one.
@@ -227,6 +225,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
             return (
               <View
                 key={key}
+                style={styles.prose}
                 {...heardAsOne(part.text, actions)}
                 {...(props.testID === undefined ? {} : { testID: `${props.testID}-prose` })}
               >
