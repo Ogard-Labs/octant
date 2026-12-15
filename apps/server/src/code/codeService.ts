@@ -215,6 +215,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import { snoozeActivity } from "../inactiveThreadActivity";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import { Schema } from "effect";
@@ -602,6 +603,7 @@ export interface CodePersistencePort {
   /** The thread a Code Project designated as its planner; absent where the host keeps none. */
   readonly readCodePlannerThreadId?: (projectId: ProjectId) => CodeThreadId | undefined;
   readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
+  readonly readCodeThreadActivityTime: (threadId: CodeThreadId) => UtcTimestamp | undefined;
   readonly readCodeRuntimeWorks: (
     threadId: CodeThreadId,
   ) => ReadonlyArray<ProjectedCodeRuntimeWork>;
@@ -4857,6 +4859,9 @@ export class CodeService {
                               ? command.until
                               : this.#usageResetUntil(current.id),
                           at: updatedAt,
+                          ...snoozeActivity(
+                            this.#persistence.readCodeThreadActivityTime(current.id),
+                          ),
                           // A limit-owned snooze is what lets the resume
                           // service lift it when it dispatches without
                           // touching a snooze the person set. For a person's

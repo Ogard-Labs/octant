@@ -29,6 +29,7 @@ import {
   GitBranch,
   GitFork,
   GitPullRequest,
+  type IconComponent,
   Ellipsis,
   Pin,
   PinOff,
@@ -268,9 +269,8 @@ export function ThreadRowInfoPopup(props: {
 }
 
 /**
- * The stable trailing action gutter for a thread row. Renders inline Pin/Unpin
- * and Archive buttons when the caller provides callbacks, plus an overflow menu
- * that carries the same actions for coarse pointers or narrow viewports.
+ * Keep two inline actions. Snoozed rows offer Wake first and keep Pin in
+ * the menus. Coarse pointers and narrow windows use the overflow menu.
  */
 export function ThreadRowActionsGutter(props: {
   readonly actions: ThreadRowActions;
@@ -279,6 +279,12 @@ export function ThreadRowActionsGutter(props: {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
   const pinned = props.thread.pinned === true;
   const pinLabel = pinned ? "Unpin thread" : "Pin thread";
+  const PinIcon = pinned ? PinOff : Pin;
+  // A thread that woke on its own can still carry a snooze until it is opened.
+  const wake =
+    props.thread.shelf === "snoozed" && props.thread.snooze !== undefined
+      ? props.actions.onWakeThread
+      : undefined;
   // The gutter's second button settles or un-settles the thread, the action a
   // finished row most often wants; Archive moves to the menus for such rows,
   // since the slot holds two buttons and a third would cut every title short.
@@ -319,11 +325,7 @@ export function ThreadRowActionsGutter(props: {
       ? []
       : [
           {
-            icon: pinned ? (
-              <PinOff aria-hidden="true" size={16} />
-            ) : (
-              <Pin aria-hidden="true" size={16} />
-            ),
+            icon: <PinIcon aria-hidden="true" size={16} />,
             label: pinLabel,
             value: "pin",
           } as const,
@@ -393,58 +395,33 @@ export function ThreadRowActionsGutter(props: {
               ]),
         ]),
   ];
+  function inlineAction(label: string, Icon: IconComponent, onClick: () => void) {
+    return (
+      <OctantIconButton
+        className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
+        size="icon-sm"
+        label={label}
+        onClick={onClick}
+        title={label}
+        type="button"
+        variant="bare"
+      >
+        <Icon aria-hidden="true" size={16} />
+      </OctantIconButton>
+    );
+  }
+  const { onPinThread, onReopenThread, onCompleteThread, onArchiveThread } = props.actions;
   return (
     <span className="sidebar-navigation__thread-actions">
-      {props.actions.onPinThread === undefined ? null : (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          size="icon-sm"
-          label={pinLabel}
-          onClick={() => props.actions.onPinThread?.(threadId, !pinned)}
-          title={pinLabel}
-          type="button"
-          variant="bare"
-        >
-          {pinned ? <PinOff aria-hidden="true" size={16} /> : <Pin aria-hidden="true" size={16} />}
-        </OctantIconButton>
-      )}
-      {settled && props.actions.onReopenThread !== undefined ? (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          size="icon-sm"
-          label="Un-settle thread"
-          onClick={() => props.actions.onReopenThread?.(threadId)}
-          title="Un-settle thread"
-          type="button"
-          variant="bare"
-        >
-          <Undo2 aria-hidden="true" size={16} />
-        </OctantIconButton>
-      ) : !settled && props.actions.onCompleteThread !== undefined ? (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          size="icon-sm"
-          label="Settle thread"
-          onClick={() => props.actions.onCompleteThread?.(threadId)}
-          title="Settle thread"
-          type="button"
-          variant="bare"
-        >
-          <Check aria-hidden="true" size={16} />
-        </OctantIconButton>
-      ) : props.actions.onArchiveThread === undefined ? null : (
-        <OctantIconButton
-          className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
-          size="icon-sm"
-          label="Archive thread"
-          onClick={() => props.actions.onArchiveThread?.(threadId)}
-          title="Archive thread"
-          type="button"
-          variant="bare"
-        >
-          <Archive aria-hidden="true" size={16} />
-        </OctantIconButton>
-      )}
+      {wake
+        ? inlineAction("Wake thread", BellRing, () => wake(threadId))
+        : onPinThread && inlineAction(pinLabel, PinIcon, () => onPinThread(threadId, !pinned))}
+      {settled && onReopenThread
+        ? inlineAction("Un-settle thread", Undo2, () => onReopenThread(threadId))
+        : !settled && onCompleteThread
+          ? inlineAction("Settle thread", Check, () => onCompleteThread(threadId))
+          : onArchiveThread &&
+            inlineAction("Archive thread", Archive, () => onArchiveThread(threadId))}
       {overflowItems.length === 0 && props.actions.onArchiveThread === undefined ? null : (
         <OctantMenu
           actions={
@@ -960,9 +937,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
  *
  * The row ends with the provider's mark rather than the model name. Right-click
  * opens the row's own menu when the caller passed actions for it; renaming
- * happens in place, replacing the row with its field. Pin/Unpin and Archive are
- * offered directly in the trailing gutter on hover or keyboard focus; the same
- * actions remain reachable from the right-click menu as a secondary route.
+ * happens in place, replacing the row with its field. Hover or keyboard focus
+ * reveals up to two actions, including Wake on the Snoozed shelf.
  */
 export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   const [renamingThreadId, setRenamingThreadId] = useState<string>();

@@ -3972,7 +3972,11 @@ describe("scheduling a Work thread's usage-limit resume", () => {
   });
 
   it("hides the thread until the provider's declared reset without a provider turn", async () => {
-    const turn = usageLimitTurn({ kind: "exhausted", resetsAt: "2099-01-02T09:00:00.000Z" });
+    const lastActivityAt = decodeUtcTimestamp("2026-07-26T20:50:00.000Z");
+    const turn = {
+      ...usageLimitTurn({ kind: "exhausted", resetsAt: "2099-01-02T09:00:00.000Z" }),
+      updatedAt: lastActivityAt,
+    };
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
 
     const result = await fixture.service.execute(ids.window, {
@@ -3989,6 +3993,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     expect(fixture.projection.read(ids.thread)?.snooze).toMatchObject({
       until: "2099-01-02T09:00:00.000Z",
       origin: "usage-limit",
+      lastActivityAt,
     });
   });
 

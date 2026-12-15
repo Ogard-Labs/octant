@@ -467,7 +467,7 @@ export function ThreadRowInfoCard(props: {
   const format = useTimestampFormat();
   const snoozed = props.thread.shelf === "snoozed" && !props.thread.woke;
   const issues = threadCardIssues(props.thread);
-  const age = threadRowAge(props.thread.updatedAt);
+  const age = threadRowAge(snoozed ? props.thread.snooze?.lastActivityAt : props.thread.updatedAt);
   const live = threadLiveFact(props.thread);
   const facts = threadRowFacts({
     ...(props.lineageParentTitle === undefined

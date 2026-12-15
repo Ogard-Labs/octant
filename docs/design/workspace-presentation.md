@@ -242,8 +242,12 @@ distinguishes the wake label from elapsed time. The hover card, tooltip and acce
 name give the local wake date and time or say the snooze is indefinite,
 including when a state such as **Working** is present. In the hover card,
 lead with a clock and the wake time directly below the title. Put **Last active**
-and the thread's age beneath it in quieter ink when available. Keep state
-badges separate. When desktop actions appear, the trailing wake label yields
+and the age of the conversation activity recorded at snooze time beneath it
+in quieter ink. Omit that line when the time is unknown. Keep state badges
+separate. On hover or keyboard focus, the first action on a Snoozed row
+is **Wake** with the same ringing bell used in the menus. Keep **Settle**
+beside it and leave Code's Pin or Unpin in the menus.
+When desktop actions appear, the trailing wake label yields
 its space even if a provider mark follows it. Never reflow the title or move
 the provider mark on hover. On touch and at widths up to 560px, keep the
 overflow button in its own 32px slot with 4px on each side. The wake label

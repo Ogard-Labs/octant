@@ -32,6 +32,7 @@ import {
   decodeCodeWorktreeSourcePreview,
   decodeProjectId,
   decodeUtcTimestamp,
+  type UtcTimestamp,
   decodeWindowId,
   type AgentProfile,
   type AgentProfileScope,
@@ -8195,6 +8196,7 @@ function serviceFixture(
     readCodeThreadActivity: vi.fn(
       () => options.activity ?? ([] as ReturnType<CodePersistencePort["readCodeThreadActivity"]>),
     ),
+    readCodeThreadActivityTime: vi.fn((_id: CodeThreadId): UtcTimestamp | undefined => undefined),
     readCodeRuntimeWorks: vi.fn(
       (_threadId: CodeThreadId) => [] as ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>,
     ),
@@ -9017,6 +9019,8 @@ describe("completing and snoozing a Code thread", () => {
     });
 
     const idle = serviceFixture();
+    const lastActivityAt = decodeUtcTimestamp("2026-07-20T22:30:00.000Z");
+    idle.persistence.readCodeThreadActivityTime.mockReturnValue(lastActivityAt);
     await expect(
       idle.service.execute(ids.window, {
         kind: "snooze-code-thread",
@@ -9033,6 +9037,8 @@ describe("completing and snoozing a Code thread", () => {
       }
     ).events[0]?.payload.thread.snooze;
     expect(recorded).not.toHaveProperty("duringTurn");
+    expect(recorded).toHaveProperty("lastActivityAt", lastActivityAt);
+    expect(idle.persistence.readCodeThreadActivityTime).toHaveBeenCalledWith(ids.thread);
   });
 
   it("refuses to snooze a thread that waits on the person or past a wake time already gone", async () => {

@@ -41,11 +41,13 @@ import type {
   ProviderInstanceId,
   ThreadCheckpoint,
   ThreadCheckpointId,
+  UtcTimestamp,
   WindowId,
   ZenSpace,
   ZenSpaceId,
 } from "@octant/contracts";
 import { Context, Data, Effect, Layer } from "effect";
+import { readCodeThreadActivityTime } from "../inactiveThreadActivity";
 import { classifySqliteFailure } from "./journalErrors";
 import { Journal } from "./journal";
 import {
@@ -315,6 +317,7 @@ export interface PersistenceService {
   /** The thread a Code Project designated as its planner, if any. */
   readonly readCodePlannerThreadId: (projectId: ProjectId) => CodeThreadId | undefined;
   readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
+  readonly readCodeThreadActivityTime: (threadId: CodeThreadId) => UtcTimestamp | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readCodeCheckoutAggregateVersion: (checkoutId: CodeCheckoutId) => number;
   readonly readCodeCheckouts: () => ReadonlyArray<CodeCheckoutIdentity>;
@@ -832,6 +835,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         return designation?.kind === "designated" ? designation.plannerThreadId : undefined;
       },
       readCodeThreadActivity: () => readCodeThreadActivity(connection),
+      readCodeThreadActivityTime: (threadId) => readCodeThreadActivityTime(connection, threadId),
       readCodeCheckout: (checkoutId) => readCodeCheckout(connection, checkoutId),
       readCodeCheckoutAggregateVersion: (checkoutId) =>
         readCodeCheckoutAggregateVersion(connection, checkoutId),

@@ -1,6 +1,12 @@
+import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 
 type Reader = Pick<SqliteConnection, "prepare">;
+
+/** An empty thread has no activity to record. The journal requires absent fields to be omitted. */
+export function snoozeActivity(lastActivityAt: UtcTimestamp | undefined) {
+  return lastActivityAt === undefined ? {} : { lastActivityAt };
+}
 
 function times(connection: Reader, sql: string): ReadonlyMap<string, string> {
   const latest = new Map<string, string>();
@@ -15,11 +21,11 @@ function times(connection: Reader, sql: string): ReadonlyMap<string, string> {
   return latest;
 }
 
-function time(connection: Reader, sql: string, threadId: string): string | undefined {
+function time(connection: Reader, sql: string, threadId: string): UtcTimestamp | undefined {
   const row = connection.prepare(sql).get(threadId) as
     | { readonly occurred_at?: unknown }
     | undefined;
-  return typeof row?.occurred_at === "string" ? row.occurred_at : undefined;
+  return typeof row?.occurred_at === "string" ? decodeUtcTimestamp(row.occurred_at) : undefined;
 }
 
 /**
@@ -40,7 +46,7 @@ export function readCodeThreadActivityTimes(connection: Reader): ReadonlyMap<str
 export function readCodeThreadActivityTime(
   connection: Reader,
   threadId: string,
-): string | undefined {
+): UtcTimestamp | undefined {
   return time(
     connection,
     `SELECT journal.occurred_at AS occurred_at
@@ -70,7 +76,7 @@ export function readChatThreadActivityTimes(connection: Reader): ReadonlyMap<str
 export function readChatThreadActivityTime(
   connection: Reader,
   threadId: string,
-): string | undefined {
+): UtcTimestamp | undefined {
   return time(
     connection,
     `SELECT MAX(journal.occurred_at) AS occurred_at
