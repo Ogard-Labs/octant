@@ -770,12 +770,16 @@ workflow's name is its file's name (`<name>.ts`).
   Project root plus `.octant/workflows` with no symbolic link on the way
   (`folder-link`), and each file is opened without following links, the handle
   matching its path by device and inode, at most 128 KiB, read to the size the
-  handle reported (the safe read of `.octant/tests.json`). A file is `read`
+  handle reported (the safe read of `.octant/tests.json`). A file holding a
+  control character other than tab, line feed or carriage return is
+  `invalid-text` (`file-invalid-text` in Review and Enable): JSON writes each as
+  six bytes, so 128 KiB of them could not fit the 2 MiB answer that carries the
+  source. A file is `read`
   (digest and state: needs-review, enabled, changed-since-review or disabled),
-  `link`, `too-large` or `unreadable`; a folder is `no-folder`,
+  `link`, `too-large`, `invalid-text` or `unreadable`; a folder is `no-folder`,
   `folder-link`, `folder-unreadable` or `project-unavailable`.
-- **Describe** runs only on Review, validate and Enable, on the redacted source,
-  one at a time host-wide (a queue in the service). The switch and platform are
+- **Describe** runs only on Review, validate and Enable, on a source that
+  redaction left unchanged, one at a time host-wide (a queue in the service). The switch and platform are
   read again when a queued describe's turn comes. While Workflows is off,
   describe, validate and Enable are refused as `workflows-off`, and on Windows as
   `unsupported-platform`, with no worker started; Review still reads the file, and
@@ -783,23 +787,31 @@ workflow's name is its file's name (`<name>.ts`).
   before, else `unavailable`.
 - **Review** returns the file's digest, the redacted source and whether
   redaction changed it, the call-site counts, the declaration with its digest
-  (or Invalid with the worker's message), the authority facts the person's
+  (or Invalid with the worker's message; or withheld as `source-contains-secret`,
+  with no declaration, when redaction changed the source: redaction can break
+  the code it rewrites, so the file is refused before describe and never
+  described), the authority facts the person's
   choices would approve with their `factsDigest` (the facts depend on the level
   and models, so the sheet asks again as the choices change), and the revision
   enabled now.
 - **Validate** assembles the whole `definition-enabled` payload Enable would
   journal (source, declaration, models and snapshot together), decodes it with
   the contract's strict schema and measures each part and the event (192 KiB),
-  naming the part that is too large. It appends nothing.
-- **Enable** refuses, in this order of meaning: `workflows-off`,
-  `unsupported-platform`, `erasing` (the Project's erasure barrier), a repeat of
-  the command (answered from its receipt before the file is read), the file's own
-  outcomes (`file-missing`, `file-link`, `file-too-large`, `file-unreadable`, the
-  folder's), `invalid` (the describe failed), `changed-since-review` (the source
-  or the declaration digest differs), `source-contains-secret` (the narrow rule
-  changed the source), `invalid-choices` (a choice for each declared model key and
-  no other), `provider-refuses-unattended`, and then four decided in one
-  synchronous section with the append: `facts-changed`, `unauthorized`, and
+  naming the part that is too large. It refuses the same
+  `source-contains-secret` and `provider-refuses-unattended` as Enable. It
+  appends nothing.
+- **Enable** refuses, in this order of meaning: `erasing` (the Project's erasure
+  barrier), a repeat of the command (answered from its receipt before the switch
+  and the file are read, so a lost answer is told its first outcome even when
+  Workflows is off now), `workflows-off`, `unsupported-platform`, the file's own
+  outcomes (`file-missing`, `file-link`, `file-too-large`, `file-unreadable`,
+  `file-invalid-text`, the folder's), `invalid` (the describe failed),
+  `changed-since-review` (the source digest differs), `source-contains-secret`
+  (the narrow rule changed the source; nothing is described), `changed-since-review`
+  (the declaration digest differs), `invalid-choices` (a choice for each declared model key and
+  no other), `provider-refuses-unattended`, and then decided in one
+  synchronous section with the append: `workflows-off` again (the switch can
+  move during the awaits), `facts-changed`, `unauthorized`, and
   `too-large` or `secret-in-control-value` (the assembled payload, which holds the
   facts, so it is measured last; Validate runs the same assembly ahead of time).
   In that section the erasure barrier is checked again, the authority facts are
@@ -974,7 +986,7 @@ sizes it, so the size check counts what is stored.
   a quoted value with no interpolation (`apiKey: "…"`, `token = '…'`). A
   comment is held to the full rule, because a note beside the code is where a
   pasted key lands. The source is lexed (comments, strings, templates and
-  regexes told apart), so `//` inside a string is not a comment. Every other
+  regexes told apart: a quoted string ends at an unescaped line break, a slash after `++`, `--` or a plain `)` is division, and one after the `)` of an `if`, `while`, `for` or `with` condition starts a regex), so `//` inside a string is not a comment. A finding is cut at the end of the token it began in, before a comment's end or a closing quote, so the redacted text the sheet shows keeps the file's structure. Every other
   field of every workflow event, and all run data, keep the full rule.
 - **Data values are redacted in place**: input, step values, briefs, agent
   output, replies, failure messages, label titles and tags. The worker is

@@ -106,7 +106,7 @@ export interface ScriptedWorkflowDefinitionsOptions {
 
 export type ScriptedWorkflowFileOutcome =
   | { readonly status: "read"; readonly digest: string; readonly bytes: number }
-  | { readonly status: "link" | "too-large" | "unreadable" };
+  | { readonly status: "link" | "too-large" | "unreadable" | "invalid-text" };
 
 export type ScriptedWorkflowDefinitionState =
   | "needs-review"
@@ -129,11 +129,22 @@ export type ScriptedWorkflowDiscovery =
   | { readonly status: FolderRefusal };
 
 type FolderRefusal = "project-unavailable" | "no-folder" | "folder-link" | "folder-unreadable";
-type FileRefusal = "file-missing" | "file-link" | "file-too-large" | "file-unreadable";
+type FileRefusal =
+  | "file-missing"
+  | "file-link"
+  | "file-too-large"
+  | "file-unreadable"
+  | "file-invalid-text";
 
 export type ScriptedWorkflowDeclarationRead =
   | { readonly status: "described"; readonly declaration: unknown; readonly digest: string }
   | { readonly status: "invalid"; readonly message: string }
+  /**
+   * The source holds a secret, so it was not described: redaction can break
+   * the code it rewrites, and a declaration of the broken text says nothing
+   * about the file.
+   */
+  | { readonly status: "withheld"; readonly reason: "source-contains-secret" }
   /** Never described in this process and Workflows cannot describe now: no worker was started. */
   | {
       readonly status: "unavailable";
@@ -195,6 +206,7 @@ export type ScriptedWorkflowValidation =
         | "invalid-choices"
         | "source-contains-secret"
         | "secret-in-control-value"
+        | "provider-refuses-unattended"
         | "too-large"
         | "facts-unreadable";
       readonly part?: PayloadPart;
@@ -369,7 +381,9 @@ export class ScriptedWorkflowDefinitions {
         });
       } else if (read.status === "file-link") workflows.push({ name, status: "link" });
       else if (read.status === "file-too-large") workflows.push({ name, status: "too-large" });
-      else workflows.push({ name, status: "unreadable" });
+      else if (read.status === "file-invalid-text") {
+        workflows.push({ name, status: "invalid-text" });
+      } else workflows.push({ name, status: "unreadable" });
     }
     return { status: "discovered", workflows };
   }
@@ -450,15 +464,20 @@ export class ScriptedWorkflowDefinitions {
   async validate(request: ScriptedWorkflowValidateRequest): Promise<ScriptedWorkflowValidation> {
     const prepared = await this.#prepare(request.projectId, request.name, { describe: "required" });
     if (prepared.status !== "prepared") return { status: "refused", reason: prepared.status };
+    if (prepared.declaration.status === "withheld") {
+      return { status: "refused", reason: prepared.declaration.reason };
+    }
     if (prepared.declaration.status !== "described") {
       return prepared.declaration.status === "invalid"
         ? { status: "refused", reason: "invalid", message: prepared.declaration.message }
         : { status: "refused", reason: prepared.declaration.reason };
     }
-    if (prepared.redactionChanged) return { status: "refused", reason: "source-contains-secret" };
     const choices = this.#checkChoices(prepared.declaration.declaration, request.choices);
     if (choices !== undefined) {
       return { status: "refused", reason: "invalid-choices", message: choices };
+    }
+    if (this.#refusesUnattended(request.choices)) {
+      return { status: "refused", reason: "provider-refuses-unattended" };
     }
     const read = this.#readFacts(request.projectId, request.principal, request.choices);
     if (read.status !== "read") {
@@ -494,15 +513,16 @@ export class ScriptedWorkflowDefinitions {
   async enable(request: ScriptedWorkflowEnableRequest): Promise<ScriptedWorkflowEnableOutcome> {
     const refusedId = commandIdRefusal(request.commandId);
     if (refusedId !== undefined) return refused(refusedId);
-    if (!this.#options.switchedOn()) return refused("workflows-off");
-    if (!this.#options.platformSupported()) return refused("unsupported-platform");
     if (this.#ownership.isErasing(request.projectId)) return refused("erasing");
     const receiptId = scriptedWorkflowReceiptId("command", request.commandId);
     const valueDigest = enableValueDigest(request);
-    // A retried command answers its first outcome before the file is read, so
-    // an edit made since then does not turn a lost answer into a refusal.
+    // A retried command answers its first outcome before the switch and the
+    // file are read, so neither Workflows being off nor an edit made since
+    // turns a lost answer into a refusal.
     const first = this.#answerEnableFromReceipt(request, receiptId, valueDigest);
     if (first !== undefined) return first;
+    if (!this.#options.switchedOn()) return refused("workflows-off");
+    if (!this.#options.platformSupported()) return refused("unsupported-platform");
 
     const prepared = await this.#prepare(request.projectId, request.name, { describe: "required" });
     if (prepared.status !== "prepared") return refused(prepared.status);
@@ -513,22 +533,20 @@ export class ScriptedWorkflowDefinitions {
     if (prepared.file.digest !== request.sourceDigest) {
       return refused("changed-since-review", { changed: "source" });
     }
+    if (prepared.declaration.status === "withheld") return refused(prepared.declaration.reason);
     if (prepared.declaration.digest !== request.declarationDigest) {
       return refused("changed-since-review", { changed: "declaration" });
     }
-    if (prepared.redactionChanged) return refused("source-contains-secret");
     const described = prepared.declaration;
     const choicesProblem = this.#checkChoices(described.declaration, request.choices);
     if (choicesProblem !== undefined)
       return refused("invalid-choices", { message: choicesProblem });
-    for (const choice of [request.choices.defaultModel, ...Object.values(request.choices.models)]) {
-      if (this.#options.providerRefusesUnattended(choice.providerInstanceId)) {
-        return refused("provider-refuses-unattended");
-      }
-    }
+    if (this.#refusesUnattended(request.choices)) return refused("provider-refuses-unattended");
 
     // Everything below is synchronous, from the barrier to the append.
     if (this.#ownership.isErasing(request.projectId)) return refused("erasing");
+    // Switched off during the awaits above: nothing new is enabled meanwhile.
+    if (!this.#options.switchedOn()) return refused("workflows-off");
     const read = readScriptedWorkflowAuthorityFacts(this.#options.facts, {
       projectId: request.projectId,
       principal: request.principal,
@@ -624,6 +642,13 @@ export class ScriptedWorkflowDefinitions {
       return this.#answerEnableFromReceipt(request, receiptId, valueDigest) ?? refused("conflict");
     }
     return { status: "enabled", definitionId, revisionId, version, repeated: false };
+  }
+
+  /** Whether a chosen provider's personal sign-in refuses turns nobody is present for. */
+  #refusesUnattended(choices: ScriptedWorkflowEnableChoices): boolean {
+    return [choices.defaultModel, ...Object.values(choices.models)].some((choice) =>
+      this.#options.providerRefusesUnattended(choice.providerInstanceId),
+    );
   }
 
   #answerEnableFromReceipt(
@@ -840,6 +865,9 @@ export class ScriptedWorkflowDefinitions {
       const bytes = await file.read(opened.size + 1);
       if (bytes.byteLength !== opened.size) return { status: "file-unreadable" };
       const text = utf8.decode(bytes);
+      // JSON writes each of these as six bytes, so a file made of them could
+      // not fit the answer that carries its source.
+      if (holdsControlCharacter(text)) return { status: "file-invalid-text" };
       return { status: "read", text, digest: scriptedWorkflowDigest(text), bytes: opened.size };
     } catch {
       return { status: "file-unreadable" };
@@ -873,6 +901,18 @@ export class ScriptedWorkflowDefinitions {
     const redaction = redactScriptedWorkflowSource(read.text);
     const file = { digest: read.digest, bytes: read.bytes };
     const gate = this.#describeGate();
+    // Redaction can break the code it rewrites, so a source it changed is
+    // refused as holding a secret without being described.
+    // A command that cannot describe is refused for that first.
+    if (redaction.changed && (gate === undefined || mode.describe === "when-possible")) {
+      return {
+        status: "prepared",
+        file,
+        source: redaction.source,
+        redactionChanged: true,
+        declaration: { status: "withheld", reason: "source-contains-secret" },
+      };
+    }
     if (gate !== undefined) {
       // A read may show what was described before; a command never acts on it.
       const known = mode.describe === "required" ? undefined : this.#described.get(read.digest);
@@ -1127,6 +1167,15 @@ function enableValueDigest(request: ScriptedWorkflowEnableRequest): string {
     factsDigest: request.factsDigest,
     choices: request.choices,
   });
+}
+
+/** A control character other than tab, line feed and carriage return. */
+function holdsControlCharacter(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) return true;
+  }
+  return false;
 }
 
 function digestOfJson(value: unknown): string {

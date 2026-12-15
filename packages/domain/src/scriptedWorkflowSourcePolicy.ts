@@ -47,20 +47,30 @@ const KEYWORDS_BEFORE_A_VALUE = new Set([
   "await",
 ]);
 
+/** A `(` after one of these opens a condition, so a slash after its `)` starts a regex. */
+const KEYWORDS_BEFORE_A_CONDITION = new Set(["if", "while", "for", "with"]);
+
 const WORD = /[\p{L}\p{N}_$]+/uy;
 
 /**
  * Splits workflow source into comments, strings, templates, regexes and the
  * code between them, so a rule can tell a comment from a `//` inside a string.
  * It is a lexer, not a parser: it decides only where each of those begins and
- * ends. A slash is division after a value (a word, a number, `)` or `]`) and a
- * regex otherwise. An unterminated string, template or comment runs to the end
- * of the text, so what follows a stray quote is still scanned.
+ * ends. A slash is division after a value (a word, a number, `)` or `]`, with
+ * `++` and `--` keeping the state they follow) and a regex otherwise; the `)`
+ * of an `if`, `while`, `for` or `with` condition is not a value. A quoted
+ * string ends at an unescaped line break, as in JavaScript, so a quote the
+ * lexer misread cannot turn the rest of the file into a string. An unterminated
+ * template or comment runs to the end of the text, so what follows is still
+ * scanned.
  */
 export function lexScriptedWorkflowSource(text: string): ReadonlyArray<SourceToken> {
   const tokens: SourceToken[] = [];
   // Open `{` of plain code, or of a template's `${`, so a `}` closes the right one.
   const open: Array<"brace" | "template"> = [];
+  // Whether each open `(` follows `if`, `while`, `for` or `with`.
+  const parens: boolean[] = [];
+  let lastWord: string | undefined;
   let position = 0;
   let codeStart = 0;
   let afterValue = false;
@@ -95,6 +105,8 @@ export function lexScriptedWorkflowSource(text: string): ReadonlyArray<SourceTok
   while (position < text.length) {
     const char = text[position] ?? "";
     const next = text[position + 1];
+    const previousWord = lastWord;
+    if (!/\s/.test(char)) lastWord = undefined;
     if (char === "/" && next === "/") {
       const newline = text.indexOf("\n", position);
       emit("comment", position, newline === -1 ? text.length : newline);
@@ -125,8 +137,12 @@ export function lexScriptedWorkflowSource(text: string): ReadonlyArray<SourceTok
       }
     } else if (char === '"' || char === "'") {
       let index = position + 1;
-      while (index < text.length && text[index] !== char) index += text[index] === "\\" ? 2 : 1;
-      emit("string", position, Math.min(index + 1, text.length));
+      while (index < text.length && text[index] !== char && !isLineBreak(text[index])) {
+        if (text[index] !== "\\") index += 1;
+        // A backslash continues the line: CRLF is one break.
+        else index += text[index + 1] === "\r" && text[index + 2] === "\n" ? 3 : 2;
+      }
+      emit("string", position, text[index] === char ? index + 1 : Math.min(index, text.length));
       afterValue = true;
     } else if (char === "`") {
       templateSegment(position);
@@ -142,20 +158,35 @@ export function lexScriptedWorkflowSource(text: string): ReadonlyArray<SourceTok
       }
     } else if (/\s/.test(char)) {
       position += 1;
+    } else if (char === "(") {
+      parens.push(previousWord !== undefined && KEYWORDS_BEFORE_A_CONDITION.has(previousWord));
+      position += 1;
+      afterValue = false;
+    } else if (char === ")") {
+      position += 1;
+      afterValue = parens.pop() !== true;
+    } else if ((char === "+" || char === "-") && next === char) {
+      // `i++ / 2` is division: the operator leaves the state it follows.
+      position += 2;
     } else {
       WORD.lastIndex = position;
       const word = WORD.exec(text)?.[0];
       if (word !== undefined) {
         position += word.length;
         afterValue = !KEYWORDS_BEFORE_A_VALUE.has(word);
+        lastWord = word;
       } else {
         position += 1;
-        afterValue = char === ")" || char === "]";
+        afterValue = char === "]";
       }
     }
   }
   if (text.length > codeStart) tokens.push({ kind: "code", start: codeStart, end: text.length });
   return tokens;
+}
+
+function isLineBreak(char: string | undefined): boolean {
+  return char === "\n" || char === "\r";
 }
 
 const KEY_PREFIX = new RegExp(SECRET_KEY_PREFIX_SOURCE, "gi");
@@ -200,7 +231,8 @@ export function sourceSecretFindings(
       findings.push({ kind: "host-secret", start: at, end: at + value.length });
     }
   }
-  for (const token of lexScriptedWorkflowSource(text)) {
+  const lexed = lexScriptedWorkflowSource(text);
+  for (const token of lexed) {
     const literal = text.slice(token.start, token.end);
     if (token.kind === "comment") {
       findings.push(...matchesOf(SECRET_SHAPED, literal, "comment-secret", token.start));
@@ -218,7 +250,52 @@ export function sourceSecretFindings(
       }
     }
   }
-  return findings.toSorted((a, b) => a.start - b.start || a.end - b.end);
+  return findings
+    .map((finding) => clampToToken(finding, text, lexed))
+    .toSorted((a, b) => a.start - b.start || a.end - b.end);
+}
+
+// How many characters close a token: the end of a block comment, a closing quote or backtick, or a `${`.
+function closerLength(token: SourceToken, text: string): number {
+  const literal = text.slice(token.start, token.end);
+  if (token.kind === "comment") {
+    return literal.length >= 4 && literal.startsWith("/*") && literal.endsWith("*/") ? 2 : 0;
+  }
+  if (token.kind === "template") {
+    if (literal.endsWith("${")) return 2;
+    return literal.length >= 2 && literal.endsWith("`") ? 1 : 0;
+  }
+  if (token.kind === "string") {
+    const quote = literal[0];
+    return literal.length >= 2 && literal.endsWith(quote ?? "") ? 1 : 0;
+  }
+  return 0;
+}
+
+/**
+ * Cuts a pattern's finding at the end of the token it began in, before the
+ * token's closer, so the redacted text keeps the file's structure: a rule that
+ * reads to the end of a line would otherwise take a block comment's end or the
+ * closing quote with the secret. A private key block and a host's own secret are exact and
+ * must go whole, even across tokens, and a quoted credential is the whole string.
+ */
+function clampToToken(
+  finding: SourceSecretFinding,
+  text: string,
+  tokens: ReadonlyArray<SourceToken>,
+): SourceSecretFinding {
+  if (
+    finding.kind === "private-key" ||
+    finding.kind === "host-secret" ||
+    finding.kind === "quoted-credential"
+  ) {
+    return finding;
+  }
+  const token = tokens.find((candidate) => finding.start < candidate.end);
+  if (token === undefined || finding.start < token.start) return finding;
+  const limit = token.end - closerLength(token, text);
+  const end = Math.min(finding.end, limit > finding.start ? limit : token.end);
+  return end === finding.end ? finding : { ...finding, end };
 }
 
 export interface ScriptedWorkflowCallSites {

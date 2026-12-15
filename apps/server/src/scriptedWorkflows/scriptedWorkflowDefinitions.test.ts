@@ -281,20 +281,54 @@ describe("workflow definitions", () => {
     });
   });
 
-  it("refuses a source holding a secret", async () => {
-    const f = newFixture();
-    f.write("triage", SECRET_SOURCE);
-    const service = f.service();
+  it("refuses a source holding a secret before describing it, even when redaction would break the code", async () => {
+    for (const source of [
+      SECRET_SOURCE,
+      `${SOURCE}const apiKey = "abcdef123";\n`,
+      "/* authorization: Basic xyz */\nexport default 1;\n",
+    ]) {
+      const f = newFixture();
+      f.write("triage", source);
+      // Redaction turns `"abcdef123"` into an array literal and eats a comment's end.
+      f.describeWith = (described) =>
+        described.includes("[redacted]")
+          ? { status: "invalid", message: "The redacted source does not run." }
+          : { status: "described", declaration: f.declaration };
+      const service = f.service();
 
-    const review = await reviewed(service);
-    expect(review.redactionChanged).toBe(true);
-    expect(review.source).not.toContain("sk-");
-    // The worker is given the redacted source, never the secret.
-    expect(f.describeCalls.every((source) => !source.includes("sk-"))).toBe(true);
+      const review = await service.review(PROJECT_ID, "triage", {
+        principal: PERSON,
+        choices: CHOICES,
+      });
+      if (review.status !== "reviewed") throw new Error("the review was refused");
+      expect(review.redactionChanged).toBe(true);
+      expect(review.source).not.toContain("sk-");
+      expect(review.declaration).toEqual({ status: "withheld", reason: "source-contains-secret" });
 
-    const outcome = await service.enable(requestFor(review));
-    expect(outcome).toMatchObject({ status: "refused", reason: "source-contains-secret" });
-    expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
+      expect(
+        await service.validate({
+          projectId: PROJECT_ID,
+          name: "triage",
+          principal: PERSON,
+          choices: CHOICES,
+        }),
+      ).toMatchObject({ status: "refused", reason: "source-contains-secret" });
+      const outcome = await service.enable({
+        projectId: PROJECT_ID,
+        name: "triage",
+        sourceDigest: review.file.digest,
+        declarationDigest: "unused",
+        factsDigest: "unused",
+        choices: CHOICES,
+        commandId: randomUUID(),
+        principal: PERSON,
+        admit: () => true,
+      });
+      expect(outcome).toMatchObject({ status: "refused", reason: "source-contains-secret" });
+      // The worker is never given the secret, or the broken text.
+      expect(f.describeCalls).toEqual([]);
+      expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
+    }
   });
 
   it("refuses a provider that refuses unattended turns", async () => {
@@ -308,6 +342,21 @@ describe("workflow definitions", () => {
       reason: "provider-refuses-unattended",
     });
     expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
+  });
+
+  it("validate refuses a provider that refuses unattended turns, as Enable does", async () => {
+    const f = newFixture();
+    f.unattendedRefusers.add("provider-test");
+    const service = f.service();
+
+    expect(
+      await service.validate({
+        projectId: PROJECT_ID,
+        name: "triage",
+        principal: PERSON,
+        choices: CHOICES,
+      }),
+    ).toMatchObject({ status: "refused", reason: "provider-refuses-unattended" });
   });
 
   it("refuses choices that do not match the declared models", async () => {
@@ -345,6 +394,49 @@ describe("workflow definitions", () => {
     });
     const definition = f.harness.store.projection.definition(first.definitionId);
     expect(definition?.version).toBe(1);
+  });
+
+  it("a lost Enable answer retried while Workflows is off still returns the first outcome", async () => {
+    const f = newFixture();
+    const service = f.service();
+    const request = requestFor(await reviewed(service));
+    const first = await service.enable(request);
+    if (first.status !== "enabled") throw new Error("the first Enable was refused");
+
+    f.switchedOn = false;
+    const retried = await service.enable(request);
+
+    expect(retried).toMatchObject({
+      status: "enabled",
+      revisionId: first.revisionId,
+      repeated: true,
+    });
+    // The caller's authority is still checked before the first outcome is told.
+    expect(await service.enable({ ...request, admit: () => false })).toMatchObject({
+      status: "refused",
+      reason: "unauthorized",
+    });
+    // A new command is still refused while off.
+    expect(await service.enable({ ...request, commandId: randomUUID() })).toMatchObject({
+      status: "refused",
+      reason: "workflows-off",
+    });
+  });
+
+  it("refuses an Enable when Workflows is switched off while the file is described", async () => {
+    const f = newFixture();
+    const service = f.service();
+    const request = requestFor(await reviewed(service));
+    f.describeWith = () => {
+      f.switchedOn = false;
+      return { status: "described", declaration: f.declaration };
+    };
+
+    expect(await service.enable(request)).toMatchObject({
+      status: "refused",
+      reason: "workflows-off",
+    });
+    expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
   });
 
   it("answers a repeated command id with other content as command-id-reused", async () => {
@@ -514,6 +606,25 @@ describe("workflow definitions", () => {
     });
     expect(await service.review(PROJECT_ID, "big", { principal: PERSON })).toMatchObject({
       status: "file-too-large",
+    });
+    expect(f.describeCalls).toEqual([]);
+  });
+
+  it("refuses a file holding a control character other than tab, line feed or carriage return", async () => {
+    const f = newFixture();
+    // Each one is six bytes in JSON, so 128 KiB of them could not fit the 2 MiB answer.
+    f.write("controls", "\u0001".repeat(128 * 1024));
+    f.write("nul", `${SOURCE}\u0000`);
+    f.write("tabbed", `${SOURCE}\t// tab, carriage return\r\n`);
+    const service = f.service();
+
+    const discovered = await service.discover(PROJECT_ID);
+    const workflows = discovered.status === "discovered" ? discovered.workflows : [];
+    expect(workflows).toContainEqual({ name: "controls", status: "invalid-text" });
+    expect(workflows).toContainEqual({ name: "nul", status: "invalid-text" });
+    expect(workflows.find((workflow) => workflow.name === "tabbed")?.status).toBe("read");
+    expect(await service.review(PROJECT_ID, "controls", { principal: PERSON })).toMatchObject({
+      status: "file-invalid-text",
     });
     expect(f.describeCalls).toEqual([]);
   });

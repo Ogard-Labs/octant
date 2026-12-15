@@ -345,7 +345,7 @@ export interface ScriptedWorkflowDefinitionSummary {
   readonly name: string;
   readonly file:
     | { readonly status: "present"; readonly digest: string; readonly bytes: number }
-    | { readonly status: "missing" | "link" | "too-large" | "unreadable" };
+    | { readonly status: "missing" | "link" | "too-large" | "unreadable" | "invalid-text" };
   readonly state?: string;
   readonly enabled?: {
     readonly definitionId: string;
@@ -1116,8 +1116,11 @@ export class ScriptedWorkflowService {
       return read.digest === enabled.sourceDigest ? undefined : "changed-since-review";
     }
     if (read.status === "file-missing" || read.status === "no-folder") return "file-missing";
-    // A file grown past the source bound is not the file that was reviewed.
-    return read.status === "file-too-large" ? "changed-since-review" : "file-unreadable";
+    // A file grown past the source bound, or holding a control character, is
+    // not the file that was reviewed.
+    return read.status === "file-too-large" || read.status === "file-invalid-text"
+      ? "changed-since-review"
+      : "file-unreadable";
   }
 
   /** The index after the item a cursor names, or `bad-cursor` when it names nothing here. */

@@ -4,6 +4,7 @@ import { MAX_SCRIPTED_WORKFLOW_REPLY_BYTES } from "@octant/contracts/scripted-wo
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { holdSecretValue } from "../process/secretRedaction";
+import { redactScriptedWorkflowSource } from "./scriptedWorkflowRedaction";
 import { ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import { ScriptedWorkflowActivations } from "./scriptedWorkflowActivations";
 import { RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
@@ -352,6 +353,13 @@ describe("the secret rule for a workflow's source", () => {
     } finally {
       release();
     }
+  });
+
+  it("redacts a secret in a block comment without taking the comment's end", () => {
+    const redacted = redactScriptedWorkflowSource(
+      "/* authorization: Basic xyz */\nexport default 1;",
+    );
+    expect(redacted).toEqual({ source: "/* [redacted]*/\nexport default 1;", changed: true });
   });
 
   it("keeps the full rule for a run event carrying a credential assignment", async () => {

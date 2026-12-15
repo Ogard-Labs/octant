@@ -71,7 +71,65 @@ describe("the narrow secret rule for workflow source", () => {
   });
 });
 
+describe("the spans of findings", () => {
+  it("stops a comment finding before the comment's closing marker", () => {
+    const text = "/* authorization: Basic xyz */\nexport default 1;";
+    const [finding] = sourceSecretFindings(text, []);
+    expect(text.slice(finding?.start, finding?.end)).toBe("authorization: Basic xyz ");
+  });
+
+  it("keeps a finding in a line comment to that line", () => {
+    const text = "const a = 1; // authorization: Basic xyz\nconst b = 2;";
+    const [finding] = sourceSecretFindings(text, []);
+    expect(text.slice(finding?.start, finding?.end)).toBe("authorization: Basic xyz");
+  });
+
+  it("redacts a private key block whole even when a slash pair in it reads as a comment", () => {
+    const text = "-----BEGIN PRIVATE KEY-----\nab//cd\n-----END PRIVATE KEY-----";
+    const [finding] = sourceSecretFindings(text, []);
+    expect(text.slice(finding?.start, finding?.end)).toBe(text);
+  });
+});
+
 describe("lexing workflow source", () => {
+  it("reads a slash after a postfix increment as division", () => {
+    const text = "let a = i++ / 2; // api_key=hunter2hunter2\n";
+    expect(kinds(text)).toEqual(["comment-secret"]);
+    expect(tokens("let b = i-- / 2 / 3; // end")).toEqual([["comment", "// end"]]);
+    expect(tokens("let c = ++i / 2;")).toEqual([]);
+  });
+
+  it("reads a slash after an if, while, for or with condition as a regex", () => {
+    expect(tokens("if (x) /['\"]/.test(s);")).toEqual([["regex", "/['\"]/"]]);
+    expect(tokens("while (x) /a/.test(s);")).toEqual([["regex", "/a/"]]);
+    expect(tokens("for (;;) /a/.test(s);")).toEqual([["regex", "/a/"]]);
+    expect(tokens("with (o) /a/.test(s);")).toEqual([["regex", "/a/"]]);
+    expect(tokens("f(g(1)) / 2 / 3")).toEqual([]);
+    const text = "if (x) /['\"]/.test(s);\n// api_key=hunter2hunter2\n// '\n";
+    expect(kinds(text)).toEqual(["comment-secret"]);
+  });
+
+  it("ends a quoted string at an unescaped line break", () => {
+    expect(tokens("a = 'abc\nb = 1; // end")).toEqual([
+      ["string", "'abc"],
+      ["comment", "// end"],
+    ]);
+    expect(tokens("a = 'abc\\\nstill'; // end")).toEqual([
+      ["string", "'abc\\\nstill'"],
+      ["comment", "// end"],
+    ]);
+    expect(tokens('a = "abc\\\r\nstill"; // end')).toEqual([
+      ["string", '"abc\\\r\nstill"'],
+      ["comment", "// end"],
+    ]);
+  });
+
+  it("still finds a secret in the next line's comment after a misread quote", () => {
+    // `foo()` is a call, so the slash is division and the regex's quote opens a string.
+    const text = 'x = foo() /["]/.test(s);\n// api_key=hunter2hunter2\n';
+    expect(kinds(text)).toEqual(["comment-secret"]);
+  });
+
   it("does not read a double slash inside a string as a comment", () => {
     expect(tokens('const url = "https://x.test//path"; // real')).toEqual([
       ["string", '"https://x.test//path"'],
