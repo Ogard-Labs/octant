@@ -88,6 +88,16 @@ describe("forge changes a shell command makes", () => {
     }
   });
 
+  it("does not read a GraphQL query that only reads pull requests as a change", () => {
+    for (const query of [
+      'query { repository(owner: "o", name: "r") { pullRequest(number: 7) { mergeable mergeStateStatus viewerCanUpdateBranch reviewDecision } } }',
+      'query { repository(owner: "o", name: "r") { pullRequests(first: 5) { nodes { reviewRequests(first: 5) { totalCount } reviewThreads(first: 5) { nodes { isResolved } } } } } }',
+      'query { repository(owner: "o", name: "r") { object(expression: "main") { ... on Commit { associatedPullRequests(first: 1) { nodes { autoMergeRequest { enabledAt } } } } } } }',
+    ]) {
+      expect(forgeShellChanges(`gh api graphql -f query='${query}'`), query).toEqual([]);
+    }
+  });
+
   it("finds a push hidden inside a nested shell or after a separator", () => {
     expect(forgeShellChanges(`bash -c "git push --force origin main"`)).toMatchObject([
       { kind: "push", force: "plain", branches: ["main"] },
