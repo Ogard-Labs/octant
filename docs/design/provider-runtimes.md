@@ -876,9 +876,11 @@ default (2.3.0 named it `precompute` and kept it off) and reads
 `compaction.background` from each configuration document, the last winning
 (`config/plugin/compaction.ts` at v2.3.1; the installed 2.5.1 binary reads the
 same key). With the person's Background compaction switch off, a server
-Octant starts on such a release sets it `false`: in Octant's private
-configuration, or merged into the inline `OPENCODE_CONFIG_CONTENT` of a launch
-on the person's own configuration beside their other keys, JSONC included.
+Octant starts on such a release sets it `false` in the inline
+`OPENCODE_CONFIG_CONTENT`, the document OpenCode reads last, so a Project's
+own configuration cannot turn it back on: alone beside Octant's private
+configuration, and merged beside the person's other keys on a launch on their
+own configuration, JSONC included.
 Inline text that does not parse is replaced by Octant's rules, as before. With
 the switch on OpenCode's own setting stands. A running server keeps the value
 it started with, and a parked one is reused only by a session with the same

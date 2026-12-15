@@ -1102,13 +1102,19 @@ export function createPrivateOpenCodeProfile(
       new Set(Object.keys(environment)),
     );
     if (isRecord(scrubbed)) projected = scrubbed;
+    // The inline document is the last one OpenCode reads, after this file and
+    // after a Project's own configuration when the launch loads one, so a
+    // Project's `compaction.background: true` cannot turn the preparation back
+    // on while the person's switch is off.
+    if (backgroundPreparationOff)
+      environment.OPENCODE_CONFIG_CONTENT = JSON.stringify(withBackgroundPreparationOff({}));
     // These rules are owned by Octant and override any resolver output. The
     // provider can still read its auth data through XDG_DATA_HOME, while
     // executable extensions and compatibility tools stay denied. On Windows
     // Chat outside Strict, OpenCode runs unconfined with a deny-everything
     // permission ruleset of its own rather than an Octant sandbox.
     const ownedConfig: Record<string, unknown> = {
-      ...(backgroundPreparationOff ? withBackgroundPreparationOff(projected) : projected),
+      ...projected,
       permission: chatDenyAll
         ? { "*": "deny" }
         : {

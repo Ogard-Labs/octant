@@ -1171,8 +1171,8 @@ describe("OpenCode driver", () => {
     expect(openCodeHoldsBackgroundCompactionOff(true, "opencode v2.5.1")).toBe(false);
     expect(openCodeHoldsBackgroundCompactionOff(false, "opencode v2.3.0")).toBe(false);
 
-    // Octant's private configuration carries the key, as does the inline
-    // document of a launch on the person's own configuration.
+    // The inline document, which OpenCode reads after Octant's private file
+    // and any Project file, carries the key on either kind of launch.
     const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-opencode-background-")));
     try {
       const posture = [{ action: "*", resource: "*", effect: "ask" }] as const;
@@ -1188,10 +1188,11 @@ describe("OpenCode driver", () => {
         false,
         true,
       );
-      const configPath = privateProfile.environment.OPENCODE_CONFIG ?? "";
-      expect(JSON.parse(readFileSync(configPath, "utf8"))).toMatchObject({
+      expect(JSON.parse(privateProfile.environment.OPENCODE_CONFIG_CONTENT ?? "")).toEqual({
         compaction: { background: false },
       });
+      const configPath = privateProfile.environment.OPENCODE_CONFIG ?? "";
+      expect(JSON.parse(readFileSync(configPath, "utf8"))).not.toHaveProperty("compaction");
       privateProfile.cleanup();
       const ownProfile = createOwnOpenCodeProfile(
         { HOME: root },
