@@ -51,6 +51,7 @@ import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
+import { ChangedFilePager } from "../pulls/ChangedFilePager";
 import {
   contextMeterPresentation,
   diffstatText,
@@ -791,20 +792,23 @@ function ReviewPane(props: {
     });
   };
   if (opened !== undefined) {
+    const showDiff = (path: string | undefined) => {
+      setOpen(path);
+      setPreviewError(undefined);
+    };
     return (
-      <View style={styles.fill} testID="mobile-pane-review-file">
+      <ChangedFilePager
+        backLabel="All changes"
+        backTestID="mobile-pane-review-back"
+        editing={previewBusy}
+        files={files.filter((file) => !file.binary && !file.withoutDiff)}
+        onBack={() => showDiff(undefined)}
+        onOpen={showDiff}
+        path={opened.path}
+        style={styles.fill}
+        testID="mobile-pane-review-file"
+      >
         <ListSection>
-          <ListRow
-            accessibilityLabel="Back to all changes"
-            icon="chevron-back"
-            label="All changes"
-            onPress={() => {
-              setOpen(undefined);
-              setPreviewError(undefined);
-            }}
-            testID="mobile-pane-review-back"
-            accessory="none"
-          />
           {props.onContinueOnDesktop === undefined ? null : (
             <ListRow
               label="Continue on desktop"
@@ -831,6 +835,7 @@ function ReviewPane(props: {
           )}
         </ListSection>
         <UnifiedDiff
+          key={opened.path}
           file={opened}
           truncated={changes.status === "ready" && changes.value.truncated}
         />
@@ -845,7 +850,7 @@ function ReviewPane(props: {
           uri={imageModal?.uri}
           visible={imageModal !== undefined}
         />
-      </View>
+      </ChangedFilePager>
     );
   }
   const totals = workingTreeTotals(files);

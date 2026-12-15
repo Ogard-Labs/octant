@@ -189,7 +189,7 @@ type ReviewKind = keyof typeof REVIEW_ACTIONS;
 
 interface EditingLineCommentTarget extends DiffLineCommentTarget {
   readonly id?: string;
-  readonly staleFromHeadSha?: string;
+  readonly headSha: string;
 }
 
 interface PullRequestEditSnapshot {
@@ -492,7 +492,7 @@ export function PullRequestDetailScreen(props: {
           setAutoFix(switches.autoFix);
           setMergeWhenReadyRead(switches.mergeWhenReadyOn);
         }
-        if (contextRead !== undefined) setActionContext(contextRead);
+        setActionContext(contextRead);
       } finally {
         if (loadGeneration.current === run) {
           setDetailLoading(false);
@@ -914,6 +914,8 @@ export function PullRequestDetailScreen(props: {
   const reviewedHead = observed?.headSha ?? "";
   const canReview =
     !hostStale &&
+    !refreshing &&
+    !detailLoading &&
     open &&
     reviewedHead.length > 0 &&
     actionContext?.status === "read" &&
@@ -923,20 +925,23 @@ export function PullRequestDetailScreen(props: {
   const hasStaleDraftLineComments = draftLineComments.some(isDraftStale);
   const currentHeadDraftLineComments = draftLineComments.filter((draft) => !isDraftStale(draft));
 
+  const staleFromHeadSha =
+    editingLineTarget && editingLineTarget.headSha !== reviewedHead
+      ? editingLineTarget.headSha
+      : undefined;
   const openLineComposer = (target: DiffLineCommentTarget) =>
-    setEditingLineTarget({ ...editingLineTarget, ...target });
+    setEditingLineTarget({ headSha: reviewedHead, ...editingLineTarget, ...target });
 
   const openDraftLineEditor = (draft: DraftDiffLineComment) => {
     const existing = draftLineComments.find((entry) => entry.id === draft.id);
-    const staleFromHeadSha =
-      existing !== undefined && isDraftStale(existing) ? existing.headSha : undefined;
+    if (!existing) return;
     setEditingLineTarget({
       id: draft.id,
       path: draft.path,
       side: draft.side,
       line: draft.line,
-      text: existing?.text ?? "",
-      ...(staleFromHeadSha === undefined ? {} : { staleFromHeadSha }),
+      text: existing.text,
+      headSha: existing.headSha,
     });
     setLineCommentDraft(draft.body);
   };
@@ -1438,15 +1443,13 @@ export function PullRequestDetailScreen(props: {
                   {`A review can include up to ${MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS} line comments.`}
                 </Text>
               ) : null}
-              {editingLineTarget.staleFromHeadSha !== undefined ? (
+              {staleFromHeadSha !== undefined ? (
                 <Text
                   style={[styles.meta, { color: colors.danger }]}
                   testID="mobile-pr-line-comment-reanchor-hint"
                 >
                   {selectedLine !== undefined
-                    ? MOBILE_COPY.pullRequestLineCommentReanchorHint(
-                        editingLineTarget.staleFromHeadSha.slice(0, 7),
-                      )
+                    ? MOBILE_COPY.pullRequestLineCommentReanchorHint(staleFromHeadSha.slice(0, 7))
                     : MOBILE_COPY.pullRequestLineCommentReanchorPickLine}
                 </Text>
               ) : null}
@@ -1473,7 +1476,7 @@ export function PullRequestDetailScreen(props: {
                   testID="mobile-pr-line-comment-save"
                 >
                   <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                    {editingLineTarget.staleFromHeadSha !== undefined
+                    {staleFromHeadSha !== undefined
                       ? MOBILE_COPY.pullRequestLineCommentReanchorConfirm
                       : MOBILE_COPY.pullRequestLineCommentSave}
                   </Text>
@@ -1559,11 +1562,7 @@ export function PullRequestDetailScreen(props: {
       ? ["review-comment", "approve", "request-changes"]
       : ["approve", "request-changes"];
   const reviewBlocked =
-    !canReview ||
-    actionBusy ||
-    refreshing ||
-    hasStaleDraftLineComments ||
-    pendingNewHeadSha !== undefined;
+    !canReview || actionBusy || hasStaleDraftLineComments || pendingNewHeadSha !== undefined;
   const confirmBlocked = reviewBlocked || reviewPreview?.headSha !== reviewedHead;
   const reviewNoteLabel =
     draftLineComments.length === 0

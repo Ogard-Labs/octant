@@ -6,13 +6,14 @@ import {
   loadMobilePullRequestDetail,
   type MobileInboxRow,
 } from "@octant/client-runtime";
-import { decodeCodeProjectPullRequestView } from "@octant/contracts";
+import { decodeCodeBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Alert, AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
 import { createMobileMockScenario } from "../dev/mobileMockScenario";
 import { RootNavigator } from "../navigation/RootNavigator";
+import { ThreadPanesContent } from "../panes/ThreadPanesSheet";
 import {
   pullRequestMergeWhenReadyOn,
   reconcileHostPullRequestLists,
@@ -520,6 +521,45 @@ describe("the phone's pull requests", () => {
     expect(seen("mobile-pr-files")).toBeDefined();
   });
 
+  it("offers the working-tree file currently on screen to the desktop after moving between diffs", async () => {
+    const transport = scenario.transports[0];
+    if (!transport) throw new Error("Missing sample computer");
+    const response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/code/bootstrap",
+    });
+    const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
+    if (!codeThread) throw new Error("Missing sample checkout");
+    const offer = vi.fn();
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(ThreadPanesContent, {
+            visible: true,
+            activePane: "review",
+            mode: "code",
+            codeThread,
+            threadId: codeThread.id,
+            transport,
+            views: [],
+            tools: [],
+            onOpenView: vi.fn(),
+            onOpenTool: vi.fn(),
+            onContinueOnDesktop: offer,
+          }),
+        }),
+      ),
+    );
+    await settle();
+    await press("mobile-pane-review-file-0");
+    await press("mobile-pr-file-next");
+    await press("mobile-pane-review-continue-on-desktop");
+    expect(offer).toHaveBeenCalledWith({
+      diff: { checkoutId: codeThread.checkoutId, path: "apps/mobile/src/inbox/ThreadScreen.tsx" },
+    });
+  });
+
   it("swipes between files without turning a vertical scroll or a back gesture into a file change", async () => {
     await press("mobile-pr-row-815");
     await press("mobile-pr-tab-changes");
@@ -1002,6 +1042,7 @@ describe("the phone's pull requests", () => {
     }) as typeof AppState.addEventListener);
 
     let headSha = "a".repeat(40);
+    let refreshingHead: Promise<void> | undefined;
     const postedActions: Array<Record<string, unknown>> = [];
     const baseStudio = scenario.transports[0];
     if (baseStudio === undefined) throw new Error("studio transport missing");
@@ -1030,6 +1071,7 @@ describe("the phone's pull requests", () => {
               commits: Array<{ oid: string; messageHeadline: string; author: string }>;
             };
           };
+          await refreshingHead;
           json.detail.headSha = headSha;
           json.detail.commits = [
             {
@@ -1086,7 +1128,17 @@ describe("the phone's pull requests", () => {
       expect(postedActions).toHaveLength(0);
       await press("mobile-pr-review-cancel");
       expect(seen("mobile-pr-new-commits-banner")).toBeDefined();
+      await press("mobile-pr-tab-changes");
+      await press("mobile-pr-file-0");
+      const refresh = Promise.withResolvers<void>();
+      refreshingHead = refresh.promise;
       await press("mobile-pr-load-new-commits");
+      expect(seen("mobile-diff-line-RIGHT-2")).toBeUndefined();
+      await act(async () => refresh.resolve());
+      await settle();
+      expect(seen("mobile-diff-line-RIGHT-2")).toBeDefined();
+      await press("mobile-pr-file-diff-back");
+      await press("mobile-pr-tab-conversation");
 
       // Draft text stays preserved, flagged as written on the older commit.
       expect(seen("mobile-pr-draft-comment-0")?.textContent).toContain("Check this boundary");
