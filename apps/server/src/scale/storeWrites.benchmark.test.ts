@@ -27,7 +27,9 @@ import { seedScaleStore, SCALE_FIXTURE } from "./scaleFixture";
 // per stream every 100 ms for 40 rounds, as the host commits a streamed reply,
 // and reports the time of each append and of its COMMIT: first with the store
 // worker checkpointing, then with it stopped, so SQLite checkpoints inside
-// the host's commits again. Asserts nothing about time.
+// the host's commits again. The search views' flushes run in transactions of
+// their own and are reported apart: each chunk's time and events, and the
+// chunks one flush takes to catch up. Asserts nothing about time.
 // Skipped unless OCTANT_SCALE_BENCHMARK=1. OCTANT_SCALE_BENCHMARK_OUT names the
 // folder that receives store-writes-benchmark.json.
 const enabled = process.env.OCTANT_SCALE_BENCHMARK === "1";
@@ -41,16 +43,56 @@ afterAll(() => {
 });
 
 interface TransactionTimes {
-  /** From BEGIN to the body's return, and from there to COMMIT's return. */
+  /** An append's time from BEGIN to the body's return, and from there to COMMIT's return. */
   readonly bodyMs: Array<number>;
   readonly commitMs: Array<number>;
+  /** A flush chunk's whole transaction, and the events it applied. */
+  readonly flushMs: Array<number>;
+  readonly chunkEvents: Array<number>;
+  /** Chunks each flush took until the search views reached the journal's head. */
+  readonly chunksPerFlush: Array<number>;
+  flushTotalMs: number;
+  chunksInFlush: number;
+  /** The search views' checkpoint after the last flush chunk. */
+  checkpoint: number;
 }
 
-/** Times each outermost transaction's body and its COMMIT apart. */
+function newTimes(): TransactionTimes {
+  return {
+    bodyMs: [],
+    commitMs: [],
+    flushMs: [],
+    chunkEvents: [],
+    chunksPerFlush: [],
+    flushTotalMs: 0,
+    chunksInFlush: 0,
+    checkpoint: 0,
+  };
+}
+
+function searchViewProgress(connection: SqliteConnection) {
+  return connection
+    .prepare(`
+      SELECT
+        (SELECT min(last_sequence) FROM projection_checkpoints
+         WHERE projection_name IN ('thread-search', 'code-transcript-search')) AS checkpoint,
+        (SELECT coalesce(max(global_sequence), 0) FROM event_journal) AS head
+    `)
+    .get() as { readonly checkpoint: number; readonly head: number };
+}
+
+/**
+ * Times each outermost transaction's body and its COMMIT apart. A flush
+ * chunk is told apart by the savepoint each view's apply opens in it.
+ */
 function timeTransactions(connection: SqliteConnection, times: TransactionTimes): SqliteConnection {
   let depth = 0;
+  let flushing = false;
   return {
-    exec: (sql) => connection.exec(sql),
+    exec: (sql) => {
+      if (sql.startsWith("SAVEPOINT octant_batched_view")) flushing = true;
+      connection.exec(sql);
+    },
     prepare: (sql) => connection.prepare(sql),
     pragma: (source, options) => connection.pragma(source, options),
     close: () => connection.close(),
@@ -61,15 +103,34 @@ function timeTransactions(connection: SqliteConnection, times: TransactionTimes)
           return body();
         } finally {
           bodyEnded = performance.now();
-          if (depth === 1) times.bodyMs.push(bodyEnded - started);
+          bodyMs = bodyEnded - started;
         }
       });
       let bodyEnded = 0;
+      let bodyMs = 0;
       return () => {
         depth += 1;
+        if (depth === 1) flushing = false;
         try {
           const result = run();
-          if (depth === 1) times.commitMs.push(performance.now() - bodyEnded);
+          if (depth === 1) {
+            const commitMs = performance.now() - bodyEnded;
+            if (flushing) {
+              times.flushMs.push(bodyMs + commitMs);
+              times.flushTotalMs += bodyMs + commitMs;
+              const progress = searchViewProgress(connection);
+              times.chunkEvents.push(progress.checkpoint - times.checkpoint);
+              times.checkpoint = progress.checkpoint;
+              times.chunksInFlush += 1;
+              if (progress.checkpoint >= progress.head) {
+                times.chunksPerFlush.push(times.chunksInFlush);
+                times.chunksInFlush = 0;
+              }
+            } else {
+              times.bodyMs.push(bodyMs);
+              times.commitMs.push(commitMs);
+            }
+          }
           return result;
         } finally {
           depth -= 1;
@@ -90,6 +151,12 @@ function summarize(values: ReadonlyArray<number>) {
     p99Ms: at(0.99),
     maxMs: at(1),
   };
+}
+
+/** The same figures for a count rather than a time. */
+function summarizeCounts(values: ReadonlyArray<number>) {
+  const { count, medianMs, p95Ms, p99Ms, maxMs } = summarize(values);
+  return { count, median: medianMs, p95: p95Ms, p99: p99Ms, max: maxMs };
 }
 
 async function streamTurns(persistence: PersistenceService, times: TransactionTimes) {
@@ -124,13 +191,16 @@ async function streamTurns(persistence: PersistenceService, times: TransactionTi
     });
     return { ...operation, cursor: 1 };
   });
-  times.bodyMs.length = 0;
-  times.commitMs.length = 0;
+  persistence.journal.flushDerivedViews();
+  Object.assign(times, newTimes(), {
+    checkpoint: searchViewProgress(persistence.connection).checkpoint,
+  });
   const appendMs: Array<number> = [];
   for (let round = 0; round < ROUNDS; round += 1) {
     const roundStarted = performance.now();
     for (const stream of streams) {
       const started = performance.now();
+      const flushedBefore = times.flushTotalMs;
       events.append({
         threadId: stream.threadId,
         operationId: stream.operationId,
@@ -141,16 +211,25 @@ async function streamTurns(persistence: PersistenceService, times: TransactionTi
           content: evidence.put(`${"streamed reply text ".repeat(29)}round ${round} ends. `),
         },
       });
-      appendMs.push(performance.now() - started);
+      // A flush that runs right after the append is reported with the flushes.
+      appendMs.push(performance.now() - started - (times.flushTotalMs - flushedBefore));
       stream.cursor += 1;
     }
     const left = ROUND_MS - (performance.now() - roundStarted);
     if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
   }
+  persistence.journal.flushDerivedViews();
   return {
-    append: summarize(appendMs),
-    commit: summarize(times.commitMs),
-    body: summarize(times.bodyMs),
+    appends: {
+      append: summarize(appendMs),
+      body: summarize(times.bodyMs),
+      commit: summarize(times.commitMs),
+    },
+    flushes: {
+      chunk: summarize(times.flushMs),
+      eventsPerChunk: summarizeCounts(times.chunkEvents),
+      chunksPerFlush: summarizeCounts(times.chunksPerFlush),
+    },
   };
 }
 
@@ -158,7 +237,7 @@ it.skipIf(!enabled)(
   "reports append and COMMIT times for 28 streamed Code turns with and without the store worker",
   { timeout: 1_800_000 },
   async () => {
-    const times: TransactionTimes = { bodyMs: [], commitMs: [] };
+    const times = newTimes();
     const report = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -198,6 +277,6 @@ it.skipIf(!enabled)(
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "store-writes-benchmark.json"), `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify(report, null, 2));
-    expect(report.withWorker.append.count).toBe(STREAMS * ROUNDS);
+    expect(report.withWorker.appends.append.count).toBe(STREAMS * ROUNDS);
   },
 );
