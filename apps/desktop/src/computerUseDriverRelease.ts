@@ -14,6 +14,12 @@ const exec = promisify(execFile);
 const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
 const MAX_BINARY_BYTES = 192 * 1024 * 1024;
 const VERSION = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
+// The first run of a newly written or moved copy of the driver waits on macOS
+// before any of the driver's own code runs. On a loaded Mac mini on 2026-12-15
+// that first `--version` took 12 s and, for a fresh copy, 69 s, with no CPU
+// time spent in the driver; later runs answered in 0.01 s. At 10 s, packaging
+// failed with the copy it had just placed in the app killed unanswered.
+const VERSION_ANSWER_TIMEOUT_MS = 120_000;
 export const CUA_DRIVER_PUBLISHER_REQUIREMENT =
   'anchor apple generic and identifier "cua-driver" and certificate leaf[subject.OU] = "YCK386LBJ7"';
 export const BUNDLED_CUA_DRIVER: ComputerDriverRelease = {
@@ -219,7 +225,7 @@ export async function verifyComputerDriverBinary(path: string, version: string):
   if (!architecture.stdout.split(/\s+/).includes(process.arch === "arm64" ? "arm64" : "x86_64"))
     throw new Error("Driver architecture is incompatible.");
   const observed = await exec(path, ["--version"], {
-    timeout: 10_000,
+    timeout: VERSION_ANSWER_TIMEOUT_MS,
     maxBuffer: 4096,
     env: { PATH: "/usr/bin:/bin", LANG: "en_US.UTF-8" },
   });
