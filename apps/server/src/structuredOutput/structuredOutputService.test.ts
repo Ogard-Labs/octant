@@ -341,7 +341,13 @@ async function runAgainWithClaimAwaitingEvidence(withOutput: boolean) {
     }),
   ).toMatchObject({ status: "done" });
   await vi.waitFor(
-    () => expect(host.engine.store.readRun(runId)?.steps[0]?.attempts[1]?.claims).toHaveLength(1),
+    () => {
+      expect(host.engine.store.readRun(runId)?.steps[0]?.attempts[1]?.claims).toHaveLength(1);
+      // The driver links the second attempt's thread only after preparing it,
+      // a moment after the claim. A loaded CI runner once read the link first
+      // and failed with "attempt 2 never linked a thread".
+      threadOf(host, runId, 2);
+    },
     { timeout: 20_000, interval: 50 },
   );
   return { host, runId, threadId: threadOf(host, runId, 1) };
