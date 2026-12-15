@@ -44,11 +44,14 @@ function SwipeActionStrip(props: {
     },
   );
   const animatedStyle = useAnimatedStyle(() => {
-    if (!overPicture) return {};
     const tx = translation.value;
+    // Both trays fill the row. Hide the opposite tray's extended background
+    // as well as its buttons, or Settle paints over Pin and Snooze.
+    const opacity = (side === "leading" ? tx : -tx) > 0.5 ? 1 : 0;
+    if (!overPicture) return { opacity };
     const shift = side === "leading" ? Math.min(0, tx - totalWidth) : Math.max(0, totalWidth + tx);
     return {
-      opacity: Math.abs(tx) > 0.5 ? 1 : 0,
+      opacity,
       transform: [{ translateX: shift }],
     };
   }, [overPicture, side, totalWidth, translation]);

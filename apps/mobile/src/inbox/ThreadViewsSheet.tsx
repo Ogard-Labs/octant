@@ -3,8 +3,8 @@ import { Alert, ScrollView, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { MobileThreadDetail, MobileThreadViews } from "@octant/contracts";
 import { radii, space, typography, useTheme } from "../../design-system";
-import { mobileId } from "../runtime/mobileId";
 import { useAppearance } from "../appearance/AppearanceContext";
+import { mobileId } from "../runtime/mobileId";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
@@ -208,7 +208,7 @@ export function ThreadViewsSheet(props: {
                     testID="mobile-thread-details-edit"
                     icon="options-outline"
                     label="Thread details"
-                    value={layout === "projects" ? "Projects" : "Status & Activity"}
+                    detail={layout === "projects" ? "Projects" : "Status & Activity"}
                     accessory="chevron"
                     last
                     onPress={() => {

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
+import { Schema } from "effect";
+import { keepReadCursors, loadReadCursors } from "./readCursorFile";
 import type {
   MobileHostRead,
   MobileInboxHostFailure,
@@ -33,8 +35,32 @@ interface Visit {
 type Answer = MobileHostRead | Pick<MobileInboxHostFailure, "hostId" | "category">;
 const noItems: ReadonlyArray<RecapItem> = [];
 
-// The vault unmounts the provider on lock. Only positions survive, in memory.
-let livePositions: Visit["positions"] = new Map();
+// A discarded background process and a vault lock both start a fresh visit.
+// Only positions and the IDs already needing attention survive either one.
+const decodePositions = Schema.decodeUnknownSync(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      sequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      attention: Schema.Record(Schema.String, Schema.Literals(["decision", "failed"])),
+    }),
+  ),
+);
+
+function restorePositions(): Visit["positions"] {
+  try {
+    const saved = decodePositions(JSON.parse(loadReadCursors("recap") ?? "{}"));
+    return new Map(
+      Object.entries(saved).map(([id, p]) => [
+        id,
+        { sequence: p.sequence, attention: new Map(Object.entries(p.attention)) },
+      ]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
 const start = (positions: Visit["positions"]): Visit => ({
   positions,
   items: new Map(),
@@ -47,15 +73,15 @@ const key = (host: KeptPairing, mode: MobileInboxRow["mode"]) =>
 function outcome(row: MobileInboxRow, now: Date): RecapItem["kind"] | undefined {
   if (row.completedAt || (row.snooze && mobileThreadShelf(row, now) !== "active")) return undefined;
   const state = liveStatusStateForInboxRow(row);
-  if (state === "approval-needed" || state === "needs-input") return "decision";
-  if (state === "working" || row.limited !== undefined) return undefined;
-  if (state === "failed") return "failed";
   if (
-    row.waitingSince !== undefined ||
-    lifecycleNeedsPerson(row.status) ||
+    state === "approval-needed" ||
+    state === "needs-input" ||
     row.reviewState === "changes-requested"
   )
-    return undefined;
+    return "decision";
+  if (state === "working" || row.limited !== undefined) return undefined;
+  if (state === "failed") return "failed";
+  if (row.waitingSince !== undefined || lifecycleNeedsPerson(row.status)) return undefined;
   return "finished";
 }
 
@@ -103,7 +129,7 @@ function observe(visit: Visit, host: KeptPairing, answer: Answer, now: Date): Vi
 export function useAwayRecap() {
   const { hosts, hostsLoaded, hostsError, health, transports, environment } = useMobileSession();
   const live = environment.kind === "live";
-  const [visit, setVisit] = useState(() => start(live ? livePositions : new Map()));
+  const [visit, setVisit] = useState(() => start(live ? restorePositions() : new Map()));
   const beginVisit = useCallback(() => setVisit((current) => start(current.positions)), []);
   const dismiss = useCallback(
     () =>
@@ -139,9 +165,22 @@ export function useAwayRecap() {
     },
     [hosts],
   );
+  const stored = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (live) livePositions = visit.positions;
-  }, [live, visit.positions]);
+    if (!live || !hostsLoaded || hostsError !== undefined) return;
+    const text = JSON.stringify(
+      Object.fromEntries(
+        [...visit.positions].map(([id, p]) => [
+          id,
+          { sequence: p.sequence, attention: Object.fromEntries(p.attention) },
+        ]),
+      ),
+    );
+    if (stored.current !== text) {
+      keepReadCursors(text, "recap");
+      stored.current = text;
+    }
+  }, [live, hostsLoaded, hostsError, visit.positions]);
   useEffect(() => {
     if (!hostsLoaded || hostsError !== undefined) return;
     const paired = new Set(

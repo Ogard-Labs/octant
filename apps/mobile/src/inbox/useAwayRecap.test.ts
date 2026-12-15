@@ -19,6 +19,7 @@ const paired = () => ({
 let session: ReturnType<typeof paired>;
 beforeEach(() => {
   session = paired();
+  localStorage.removeItem("octant.mobile.threads.recap.v1");
 });
 vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => session }));
 
@@ -100,6 +101,33 @@ describe("Since you were away", () => {
     act(() => phone.recap().dismiss());
     phone.read(rows);
     expect(phone.items()).toEqual([]);
+    phone.close();
+  });
+
+  it("resumes after a cold start using only this pairing's positions and clears them on removal", () => {
+    session.environment.kind = "live";
+    const key = "octant.mobile.threads.recap.v1";
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        "studio:key-a:phone:work": { sequence: 17, attention: { ask: "decision" } },
+      }),
+    );
+    const phone = visit();
+    phone.read([
+      row("ask", { waitingAsk: { label: "Private approval" } }),
+      row("done", { lastSequence: 18, title: "Private thread" }),
+      row("changes", { reviewState: "changes-requested", lastSequence: 19 }),
+    ]);
+    expect(phone.items()).toEqual([
+      ["studio", "done", "finished"],
+      ["studio", "changes", "decision"],
+    ]);
+    expect(localStorage.getItem(key)).toContain('"sequence":19');
+    expect(localStorage.getItem(key)).not.toContain("Private");
+    session.hosts = [];
+    phone.show();
+    expect(localStorage.getItem(key)).toBe("{}");
     phone.close();
   });
 

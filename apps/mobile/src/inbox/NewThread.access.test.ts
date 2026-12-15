@@ -60,6 +60,9 @@ vi.mock("@react-navigation/native", async () => {
   const { useEffect } = await import("react");
   return { useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
 });
+vi.mock("../appearance/AppearanceContext", () => ({
+  useAppearance: () => ({ preferences: { threadDensity: "comfortable" } }),
+}));
 vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: () => null }));
 vi.mock("../ui/CountTile", () => ({ CountTile: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));

@@ -69,21 +69,48 @@ These rules hold for every phase and are not reopened by any slice:
   selection means all Projects on that computer. A selected Project defaults
   to its own computer. Thread details can hide the Project mark, computer,
   mode, provider, age, branch and pull request. Projects has its own choices.
-  Status and Activity share theirs. The title and state stay visible.
+  Status and Activity share theirs. The title and state stay visible. A
+  disclosure on the row expands the visible details. The device remembers
+  Compact, Comfortable (default) or Spacious spacing independently of the
+  shared detail choices. Swipe right for eligible actions (Pin or Unpin on
+  Code, Snooze or Wake), left for Settle or Un-settle. A full swipe past the
+  open buttons invokes the outermost action on that side. Snooze opens the
+  preset picker and Settle retains Undo. The row menu also offers the actions.
 - **Sharing views.** Owner-paired mobile devices read that computer's
   `mobileThreadViews` through the existing versioned `/api/shell/settings`
-  route. It stores filter names, raw Project IDs, modes and hidden fields.
-  Read again when opening the sheet, returning to Threads, waking the app
-  and every minute while Threads is in front. Re-read before saving, preserve
+  route. It stores stable view IDs, filter names, raw Project IDs, modes and
+  hidden fields. Touch and hold a saved filter to edit or remove it. Saving
+  a filter from an older build assigns its ID. A named selection of specific
+  Projects appears in the matching [desktop sidebar](workspace-presentation.md)
+  and a shared desktop view appears here. Read again when opening the sheet,
+  waking the app and every minute while the app is in front so widgets also
+  receive edits made on another device. Re-read before saving, preserve
   unrelated settings and require the computer to confirm the change. A stale
   edit prompts a review of the current choices. Restricted sessions cannot
   share views. Desktop window preferences and widget privacy stay separate.
+- **Since you were away.** The first successful list from each computer and
+  mode establishes this device's baseline. On return, compare the first fresh
+  answer with its last journal position and the threads already waiting on a
+  decision or reporting failure. Count each newly affected active thread once
+  across connected computers, regardless of the selected Project filter. Group
+  decisions, failures and finished results and open the exact thread from its
+  group. A foreground update can remove a resolved item. Dismissal changes no
+  read marks. Only positions and attention IDs are cached, scoped to the
+  pairing. Forget revoked pairings and omit stale computers. Losing the cache
+  starts a new baseline.
 - **Agent Activity.** Both Home Screen widgets put approvals, questions and
   failures first across paired computers. Other rows follow the device's
   arrangement by status, checked Project name (computer label when hidden)
-  or latest activity. In-app filters never suppress a widget row. The phone
-  supplies at most five rows per computer. Names require that computer's
-  **Show thread names** choice, off by default. Medium and large iOS widgets
+  or latest activity. Each widget defaults to all threads independently of
+  in-app filters. On iOS 17 and later and Android each instance can follow
+  a separate saved view by computer and stable ID. Choose **View** in the
+  iOS widget editor or tap the heading on Android. A missing view stays
+  unavailable until reselected or restored. The phone applies the view before
+  counting and selecting up to five rows per computer. A notification without
+  Project membership cannot change a filtered snapshot or extend its deadline.
+  Widget data omits raw Project IDs. Filter, thread and Project names require
+  that computer's **Show thread names** choice, off by default. The picker
+  otherwise distinguishes views by computer and number. Medium and large iOS widgets
   and the resizable Android widget open each row through the session gate.
   The background opens Inbox. Small and Lock Screen widgets open the first
   thread when present. The widgets offer no mutations. Each computer's

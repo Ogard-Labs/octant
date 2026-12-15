@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { SectionList, View } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -8,7 +9,7 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { IconButton } from "../ui/IconButton";
 import { ListRow } from "../ui/NativeChrome";
 import { useMobileThreads } from "./MobileThreadsContext";
-import { threadModeLabel } from "./threadRowPresentation";
+import { threadModeLabel, threadRowInk } from "./threadRowPresentation";
 
 const title = "Since you were away";
 const groups = [
@@ -18,6 +19,7 @@ const groups = [
 ] as const;
 
 export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) => void }) {
+  const { colors } = useTheme();
   const { recap, dismissRecap, hostLabel } = useMobileThreads();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -50,6 +52,7 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
       <BottomSheet
         visible={open}
         title={title}
+        size={recap.length > 2 ? "full" : "half"}
         onClose={() => setOpen(false)}
         testID="mobile-away-recap-sheet"
       >
@@ -61,9 +64,17 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
           stickySectionHeadersEnabled={false}
           keyExtractor={({ row }) => `${row.hostId}:${row.mode}:${row.threadId}`}
           renderSectionHeader={({ section }) => <GroupHeading label={section.title} />}
-          renderItem={({ item: { row }, index, section }) => (
+          renderItem={({ item: { row, kind }, index, section }) => (
             <ListRow
               label={formatScreenshotSafeLabel(row.title)}
+              icon={
+                kind === "decision"
+                  ? "help-circle-outline"
+                  : kind === "failed"
+                    ? "close-circle-outline"
+                    : "checkmark-circle-outline"
+              }
+              iconTone={threadRowInk(kind === "decision" ? "asking" : kind, colors)}
               detail={formatScreenshotSafeLabel(
                 [hostLabel(row.hostId), threadModeLabel(row.mode), row.waitingAsk?.label]
                   .filter(Boolean)

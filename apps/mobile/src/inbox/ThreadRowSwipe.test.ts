@@ -8,6 +8,7 @@ import { ThreadRowSwipe } from "./ThreadRowSwipe.native";
 // Drive the native gesture callbacks with the row's signed travel in points.
 const drag = vi.hoisted(() => ({
   translation: { value: 0 },
+  styles: new Array<() => { readonly opacity?: number }>(),
   listeners: new Set<() => void>(),
   release: (_direction: "left" | "right"): void => undefined,
 }));
@@ -28,7 +29,10 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
 }));
 vi.mock("react-native-reanimated", async () => ({
   default: { View: (await import("react-native")).View },
-  useAnimatedStyle: () => ({}),
+  useAnimatedStyle: (read: () => { readonly opacity?: number }) => {
+    drag.styles.push(read);
+    return read();
+  },
   useAnimatedReaction: (read: () => boolean, notify: (past: boolean, was: boolean) => void) => {
     let previous = read();
     drag.listeners.add(() => {
@@ -91,6 +95,8 @@ it("reveals both buttons without firing and settles only after a full swipe on i
       ),
     );
     move(152);
+    // The trailing action stretches over the full row behind the two buttons.
+    expect(drag.styles.map((style) => style().opacity)).toEqual([1, 0]);
     drag.release("right");
     expect(pin).not.toHaveBeenCalled();
     expect(snooze).not.toHaveBeenCalled();
@@ -98,6 +104,7 @@ it("reveals both buttons without firing and settles only after a full swipe on i
     drag.release("left");
     expect(settle).not.toHaveBeenCalled();
     move(-150);
+    expect(drag.styles.map((style) => style().opacity)).toEqual([0, 1]);
     move(-76);
     drag.release("left");
     expect(settle).not.toHaveBeenCalled();
@@ -110,5 +117,6 @@ it("reveals both buttons without firing and settles only after a full swipe on i
   } finally {
     act(() => root.unmount());
     drag.listeners.clear();
+    drag.styles.length = 0;
   }
 });
