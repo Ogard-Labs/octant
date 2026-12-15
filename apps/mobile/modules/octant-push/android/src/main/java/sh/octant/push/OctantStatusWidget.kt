@@ -82,12 +82,12 @@ class OctantStatusWidget : AppWidgetProvider() {
     }
 
     @Synchronized
-    internal fun choices(context: Context, id: Int): List<WidgetFilter>? {
+    internal fun choices(context: Context, id: Int): List<WidgetChoice>? {
       if (!installed(context, id)) return null
       val json = read(cache(context)) ?: return emptyList()
       return LiveStatusNotificationParser.parseWidgetSnapshot(
         json, OctantForgottenHosts.read(context), removedThrough,
-      )?.filters.orEmpty()
+      )?.choices.orEmpty()
     }
 
     @Synchronized
@@ -245,6 +245,9 @@ class OctantStatusWidget : AppWidgetProvider() {
         "hosts" to snapshot.hosts.map(::hostFields),
         "filters" to snapshot.filters.map {
           mapOf("id" to it.id, "name" to it.name, "host" to hostFields(it.host))
+        },
+        "collections" to snapshot.collections.map {
+          mapOf("id" to it.id, "name" to it.name, "hosts" to it.hosts.map(::hostFields))
         },
       ))
       val output = try { cache.startWrite() } catch (_: IOException) { return false }

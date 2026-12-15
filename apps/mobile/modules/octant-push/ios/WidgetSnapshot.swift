@@ -93,6 +93,33 @@ public struct WidgetFilterV1: Codable, Equatable, Hashable {
   public let host: WidgetHostSnapshotV1
 }
 
+public struct WidgetCollectionV1: Codable, Equatable, Hashable {
+  public let id: String
+  public let name: String?
+  public let hosts: [WidgetHostSnapshotV1]
+
+  // Check the whole collection before caching it. Otherwise an unrelated
+  // alert could bring a missing computer back and revive its old rows.
+  fileprivate static func eligible(
+    _ collections: [Self], among computers: [WidgetHostSnapshotV1]
+  ) -> [Self] {
+    let byID = Dictionary(grouping: collections, by: \.id)
+    let paired = Dictionary(grouping: computers, by: \.hostId)
+    return collections.filter { collection in
+      guard collection.id.hasPrefix("collection:"),
+        UUID(uuidString: String(collection.id.dropFirst("collection:".count))) != nil,
+        byID[collection.id]?.count == 1, !collection.hosts.isEmpty,
+        Set(collection.hosts.map(\.hostId)).count == collection.hosts.count
+      else { return false }
+      return collection.hosts.allSatisfy { host in
+        paired[host.hostId]?.count == 1 &&
+          paired[host.hostId]?.first?.computerName == host.computerName &&
+          host.rows.allSatisfy { $0.hostId == host.hostId && $0.computerName == host.computerName }
+      }
+    }
+  }
+}
+
 public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
   public let version: Int
   public let hosts: [WidgetHostSnapshotV1]
@@ -100,6 +127,7 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
   public let staleAt: String
   public let arrangement: String?
   public let filters: [WidgetFilterV1]?
+  public let collections: [WidgetCollectionV1]?
 
   public init(
     version: Int = 1,
@@ -107,7 +135,8 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
     updatedAt: String,
     staleAt: String,
     arrangement: String? = nil,
-    filters: [WidgetFilterV1]? = nil
+    filters: [WidgetFilterV1]? = nil,
+    collections: [WidgetCollectionV1]? = nil
   ) {
     self.version = version
     self.hosts = hosts
@@ -115,6 +144,20 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
     self.staleAt = staleAt
     self.arrangement = arrangement
     self.filters = filters
+    self.collections = collections.map { WidgetCollectionV1.eligible($0, among: hosts) }
+  }
+
+  public init(from decoder: Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      version: try fields.decode(Int.self, forKey: .version),
+      hosts: try fields.decode([WidgetHostSnapshotV1].self, forKey: .hosts),
+      updatedAt: try fields.decode(String.self, forKey: .updatedAt),
+      staleAt: try fields.decode(String.self, forKey: .staleAt),
+      arrangement: try fields.decodeIfPresent(String.self, forKey: .arrangement),
+      filters: try fields.decodeIfPresent([WidgetFilterV1].self, forKey: .filters),
+      collections: try? fields.decode([WidgetCollectionV1].self, forKey: .collections)
+    )
   }
 
   var orderedRows: [(row: WidgetRowV1, staleAt: String)] {
@@ -141,7 +184,8 @@ struct WidgetActivityView {
 
   static func options(in snapshot: WidgetSnapshotV1?) -> [Self] {
     var views = [Self(id: allID, title: "All threads", subtitle: nil, snapshot: snapshot)]
-    guard let snapshot, let filters = snapshot.filters else { return views }
+    guard let snapshot else { return views }
+    let filters = snapshot.filters ?? []
     let byID = Dictionary(grouping: filters, by: \.id)
     let hosts = Set(snapshot.hosts.map(\.hostId))
     var numbers: [String: Int] = [:]
@@ -158,6 +202,20 @@ struct WidgetActivityView {
         subtitle: filter.name == nil ? nil : host.computerName,
         snapshot: WidgetSnapshotV1(
           hosts: [host], updatedAt: host.updatedAt, staleAt: host.staleAt,
+          arrangement: snapshot.arrangement
+        )
+      ))
+    }
+    for (index, collection) in (snapshot.collections ?? []).enumerated() {
+      guard let updatedAt = collection.hosts.map(\.updatedAt).min(),
+        let staleAt = collection.hosts.map(\.staleAt).min()
+      else { continue }
+      views.append(Self(
+        id: collection.id,
+        title: collection.name ?? "Collection \(index + 1)",
+        subtitle: nil,
+        snapshot: WidgetSnapshotV1(
+          hosts: collection.hosts, updatedAt: updatedAt, staleAt: staleAt,
           arrangement: snapshot.arrangement
         )
       ))
@@ -292,7 +350,8 @@ public enum WidgetSnapshotStore {
         updatedAt: isoString(now),
         staleAt: isoString(now.addingTimeInterval(staleIntervalSeconds)),
         arrangement: current.arrangement,
-        filters: current.filters?.filter { $0.host.hostId != hostId }
+        filters: current.filters?.filter { $0.host.hostId != hostId },
+        collections: current.collections
       )
     }
   }
@@ -369,7 +428,8 @@ public enum WidgetSnapshotStore {
         arrangement: current?.arrangement,
         // Alerts carry no checked Project membership or complete view counts.
         // Only a refresh from the phone can replace these rows and deadlines.
-        filters: current?.filters
+        filters: current?.filters,
+        collections: current?.collections
       )
     }
   }

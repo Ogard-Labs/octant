@@ -11,12 +11,12 @@ class OctantWidgetFilterActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-    val filters = OctantStatusWidget.choices(this, id) ?: return finish()
-    val options = listOf(null) + filters
+    val choices = OctantStatusWidget.choices(this, id) ?: return finish()
+    val options = listOf(null) + choices
     val selection = OctantStatusWidget.selected(this, id)
     val checked = options.indexOfFirst { it?.id == selection }
     val labels = options.map { it?.label ?: getString(R.string.octant_widget_all) }
-    setTitle(if (filters.isEmpty()) R.string.octant_widget_load else R.string.octant_widget_choose)
+    setTitle(if (choices.isEmpty()) R.string.octant_widget_load else R.string.octant_widget_choose)
     setFinishOnTouchOutside(true)
     setContentView(ListView(this).apply {
       choiceMode = ListView.CHOICE_MODE_SINGLE

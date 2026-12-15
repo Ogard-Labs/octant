@@ -1,11 +1,11 @@
 <resources>
   <string name="octant_widget_name">Agent Activity</string>
-  <string name="octant_widget_description">Tap the heading to choose a saved filter. Tap a thread to open it in Octant.</string>
-  <string name="octant_widget_choose">Choose filter</string>
-  <string name="octant_widget_change">Change widget filter, %1$s</string>
+  <string name="octant_widget_description">Tap the heading to choose a saved filter or collection. Tap a thread to open it in Octant.</string>
+  <string name="octant_widget_choose">Choose view</string>
+  <string name="octant_widget_change">Change widget view, %1$s</string>
   <string name="octant_widget_all">All threads</string>
-  <string name="octant_widget_load">Open Octant to load saved filters</string>
-  <string name="octant_widget_unavailable">Filter unavailable</string>
+  <string name="octant_widget_load">Open Octant to load saved views</string>
+  <string name="octant_widget_unavailable">View unavailable</string>
   <string name="octant_widget_no_matches">No matching threads</string>
   <string name="octant_widget_refresh">Open Octant to refresh</string>
   <string name="octant_widget_empty">No active threads</string>

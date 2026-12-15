@@ -136,12 +136,36 @@ enum WidgetSnapshotTestMain {
     func json(_ host: WidgetHostSnapshotV1) throws -> String {
       String(decoding: try JSONEncoder().encode(host), as: UTF8.self)
     }
+    let collectionID = "collection:11111111-1111-4111-8111-111111111111"
+    let namedID = "collection:22222222-2222-4222-8222-222222222222"
+    let earlier = now.addingTimeInterval(480)
+    let otherMember = WidgetHostSnapshotV1(
+      hostId: otherHost.hostId, computerName: otherHost.computerName,
+      counts: .init(needsYou: 1, failed: 0, working: 0, done: 1),
+      rows: [
+        WidgetRowV1(
+          hostId: otherHost.hostId, threadId: "urgent", mode: "code", status: "approval-needed",
+          title: nil, projectName: nil, computerName: otherHost.computerName,
+          updatedAt: WidgetSnapshotStore.isoString(now.addingTimeInterval(-180))
+        ),
+        WidgetRowV1(
+          hostId: otherHost.hostId, threadId: "recent", mode: "work", status: "done",
+          title: nil, projectName: nil, computerName: otherHost.computerName,
+          updatedAt: WidgetSnapshotStore.isoString(now.addingTimeInterval(30))
+        )
+      ],
+      updatedAt: WidgetSnapshotStore.isoString(now.addingTimeInterval(-120)),
+      staleAt: WidgetSnapshotStore.isoString(earlier)
+    )
+    let collection = """
+      {"id":"\(collectionID)","hosts":[\(try json(filtered)),\(try json(otherMember))]}
+      """
     let payload = """
       {"version":1,"hosts":[\(try json(firstHost)),\(try json(otherHost))],"arrangement":"activity",
        "updatedAt":"\(firstHost.updatedAt)","staleAt":"\(firstHost.staleAt)","filters":[
          {"id":"all","host":\(try json(filtered))},
          {"id":"named","name":"Release","host":\(try json(otherHost))}
-       ]}
+       ],"collections":[\(collection),{"id":"\(namedID)","name":"Launch","hosts":[\(try json(otherHost))]}]}
       """
     let snapshot = try JSONDecoder().decode(WidgetSnapshotV1.self, from: Data(payload.utf8))
     precondition(WidgetSnapshotStore.save(snapshot, toContainer: root))
@@ -154,8 +178,34 @@ enum WidgetSnapshotTestMain {
     precondition(applied && written?.filters?.count == 2 && written?.filters == snapshot.filters,
       "Alerts must preserve the saved views supplied by the phone")
     let options = WidgetActivityView.options(in: written)
-    precondition(options.map(\.title) == ["All threads", "Studio Mac · View 1", "Release"])
+    precondition(options.map(\.title) == ["All threads", "Studio Mac · View 1", "Release", "Collection 1", "Launch"])
     precondition(options[2].subtitle == "Work Mac")
+    let combined = WidgetActivityView.resolve(collectionID, in: written)
+    precondition(combined.snapshot?.hosts == [filtered, otherMember],
+      "An alert must not change collection membership, counts or freshness")
+    precondition(combined.snapshot?.updatedAt == otherMember.updatedAt)
+    precondition(combined.snapshot?.staleDeadlines(after: now) == [earlier, now.addingTimeInterval(600)])
+    let combinedRows = combined.snapshot?.orderedRows ?? []
+    precondition(combinedRows.map(\.row.threadId) == ["urgent", "recent", "one", "two"])
+    precondition(combinedRows.first?.row.deepLinkURL?.absoluteString == "octant://hosts/other/threads/code/urgent")
+    precondition(combinedRows.map(\.staleAt) == [otherMember.staleAt, otherMember.staleAt, filtered.staleAt, filtered.staleAt])
+    precondition(WidgetActivityView.resolve(collectionID, in: nil).unavailable)
+    func resolveCollection(_ members: String, paired: String) throws -> WidgetActivityView {
+      let json = """
+        {"version":1,"hosts":[\(paired)],"updatedAt":"\(firstHost.updatedAt)",
+         "staleAt":"\(firstHost.staleAt)","collections":[\(members)]}
+        """
+      return .resolve(collectionID, in: try JSONDecoder().decode(WidgetSnapshotV1.self, from: Data(json.utf8)))
+    }
+    let paired = try "\(json(firstHost)),\(json(otherHost))"
+    let noFilters = try resolveCollection(collection, paired: paired)
+    precondition(noFilters.snapshot?.hosts == [filtered, otherMember])
+    let orphan = try resolveCollection(collection, paired: json(firstHost))
+    let ambiguous = try resolveCollection("\(collection),\(collection)", paired: paired)
+    let repeated = try resolveCollection(
+      #"{"id":"\#(collectionID)","hosts":[\#(json(filtered)),\#(json(filtered))]}"#, paired: paired
+    )
+    precondition(orphan.unavailable && ambiguous.unavailable && repeated.unavailable)
     let all = WidgetActivityView.resolve(WidgetActivityView.allID, in: written)
     precondition(all.snapshot?.orderedRows.first?.row.threadId == "unrelated")
     let saved = WidgetActivityView.resolve(options[1].id, in: written)
@@ -182,6 +232,10 @@ enum WidgetSnapshotTestMain {
     precondition(WidgetSnapshotStore.removeHost(firstHost.hostId, inContainer: root, now: now))
     let remaining = WidgetSnapshotStore.load(fromContainer: root)
     precondition(remaining?.filters?.map(\.id) == ["named"])
+    precondition(WidgetActivityView.resolve(collectionID, in: remaining).unavailable)
+    precondition(WidgetActivityView.resolve(namedID, in: remaining).title == "Launch")
+    let cache = try String(contentsOf: WidgetSnapshotStore.snapshotURL(inContainer: root), encoding: .utf8)
+    precondition(!cache.contains(collectionID), "Removing a member must erase the entire collection")
     let removed = WidgetActivityView.resolve(saved.id, in: remaining)
     precondition(removed.unavailable && removed.snapshot == nil)
     precondition(WidgetActivityView.resolve(empty.id, in: remaining).snapshot == empty.snapshot)

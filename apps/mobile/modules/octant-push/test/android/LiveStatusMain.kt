@@ -99,6 +99,38 @@ private fun checkWidgetSnapshot() {
   check(parser.parseWidgetSnapshot(json, removedThrough = mapOf("Laptop" to deadline)) == removed)
   check(parser.parseWidgetSnapshot(json.replace("outside", "/bad"))?.filters?.single()?.id == "second")
   check(parser.parseWidgetSnapshot(json.replace("second", "first")) == null)
+
+  val collectionId = "collection:11111111-1111-4111-8111-111111111111"
+  val namedId = "collection:22222222-2222-4222-8222-222222222222"
+  val earlier = "2026-11-28T11:58:00.000Z"
+  val member = outside.replace(now, earlier)
+  val group = """{"id":"$collectionId","hosts":[$member,$desktop]}"""
+  val named = """{"id":"$namedId","name":"Launch","hosts":[$desktop]}"""
+  fun collections(payload: String, base: String = snapshot("activity")) =
+    base.dropLast(1) + ""","collections":[$payload]}"""
+  val combined = collections("$group,$named")
+  val collectionSnapshot = checkNotNull(parser.parseWidgetSnapshot(combined))
+  val view = checkNotNull(collectionSnapshot.view(collectionId))
+  check(view.label == "Collection 1" && view.updatedAt == earlier)
+  check(view.rows.map { it.row.threadId } == listOf("question", "failure", "recent", "outside"))
+  check(view.rows.last().deepLink == "octant://hosts/Laptop/threads/code/outside")
+  check(collectionSnapshot.nextRedrawMs(deadline - 180_000) == deadline - 120_000)
+  check(view.rows.last().text(deadline - 120_000) == ("Out of date" to "Laptop"))
+  check(view.rows.first().text(deadline - 120_000) == ("Needs input" to "Desktop"))
+  check(collectionSnapshot.view(namedId)?.label == "Launch")
+  check(collectionSnapshot.view(null)?.rows?.map { it.row.threadId } == order("activity"))
+  check(parsed.view(collectionId) == null)
+  val withBoth = checkNotNull(parser.parseWidgetSnapshot(collections(group, json)))
+  check(withBoth.view("first") == first && withBoth.view(collectionId)?.rows?.size == 4)
+  val forgotten = checkNotNull(parser.parseWidgetSnapshot(combined, setOf("Laptop")))
+  check(forgotten.view(collectionId) == null && forgotten.view(namedId)?.label == "Launch")
+  check(parser.parseWidgetSnapshot(combined, removedThrough = mapOf("Laptop" to deadline)) == forgotten)
+  for (invalid in listOf(group.replace("outside", "/bad"), group.replace(desktop, member),
+    group.replace("Desktop", "Missing"), """{"id":"$collectionId","hosts":[]}""")) {
+    val rejected = checkNotNull(parser.parseWidgetSnapshot(collections("$invalid,$named")))
+    check(rejected.view(collectionId) == null && rejected.view(namedId)?.label == "Launch")
+  }
+  check(parser.parseWidgetSnapshot(collections("$group,$group"))?.view(collectionId) == null)
   val many = withViews((1..100).joinToString { """{"id":"$it","host":$laptop}""" })
   check(many.length > 65_536 && parser.parseWidgetSnapshot(many)?.filters?.size == 100)
   val push = laptop.dropLast(1) + ""","version":1,"occurredAt":"$now"}"""

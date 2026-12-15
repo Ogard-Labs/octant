@@ -45,13 +45,29 @@ data class WidgetThread(val host: ParsedLiveStatus, val row: LiveStatusRow) {
   }
 }
 
+sealed interface WidgetChoice {
+  val id: String
+  val label: String
+  val hosts: List<ParsedLiveStatus>
+}
+
 data class WidgetFilter(
-  val id: String,
+  override val id: String,
   val name: String?,
   val host: ParsedLiveStatus,
   val number: Int,
-) {
-  val label = if (name == null) "${host.computerName} · View $number" else "$name · ${host.computerName}"
+) : WidgetChoice {
+  override val label = if (name == null) "${host.computerName} · View $number" else "$name · ${host.computerName}"
+  override val hosts = listOf(host)
+}
+
+data class WidgetCollection(
+  override val id: String,
+  val name: String?,
+  override val hosts: List<ParsedLiveStatus>,
+  val number: Int,
+) : WidgetChoice {
+  override val label = name ?: "Collection $number"
 }
 
 data class WidgetView(val label: String?, val updatedAt: String, val rows: List<WidgetThread>)
@@ -62,19 +78,21 @@ data class WidgetSnapshot(
   val arrangement: String,
   val hosts: List<ParsedLiveStatus>,
   val filters: List<WidgetFilter>,
+  val collections: List<WidgetCollection>,
 ) {
   val rows = LiveStatusNotificationParser.widgetRows(hosts, arrangement)
+  val choices: List<WidgetChoice> = filters + collections
 
   // Only an explicit choice of All threads may show rows from other filters.
-  fun view(filterId: String?): WidgetView? {
-    if (filterId == null) return WidgetView(null, updatedAt, rows)
-    val filter = filters.singleOrNull { it.id == filterId } ?: return null
-    val selected = LiveStatusNotificationParser.widgetRows(listOf(filter.host), arrangement)
-    return WidgetView(filter.label, filter.host.occurredAt, selected)
+  fun view(id: String?): WidgetView? {
+    if (id == null) return WidgetView(null, updatedAt, rows)
+    val choice = choices.singleOrNull { it.id == id } ?: return null
+    val oldest = choice.hosts.minOfOrNull { it.occurredAt } ?: return null
+    return WidgetView(choice.label, oldest, LiveStatusNotificationParser.widgetRows(choice.hosts, arrangement))
   }
 
   fun nextRedrawMs(nowMs: Long): Long? =
-    (hosts.asSequence() + filters.asSequence().map { it.host })
+    (hosts.asSequence() + choices.asSequence().flatMap { it.hosts })
       .mapNotNull { LiveStatusNotificationParser.nextStaleRedrawEpochMs(it, nowMs) }.minOrNull()
 }
 
@@ -82,6 +100,7 @@ object LiveStatusNotificationParser {
   private const val MAX_TITLE_BYTES = 80
   private const val MAX_PROJECT_BYTES = 60
   private const val MAX_ROWS = 5
+  private val collectionId = Regex("collection:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
   private val validEvents = setOf("start", "update", "end")
   private val validUrgencies = setOf("high", "normal")
@@ -142,25 +161,43 @@ object LiveStatusNotificationParser {
       if (hostId in forgottenHosts || updatedMs <= (removedThrough[hostId] ?: Long.MIN_VALUE)) continue
       hosts.add(parseHost(host, forgottenHosts, widget = true) ?: return null)
     }
-    val computers = hosts.associate { it.hostId to it.computerName }
+    // Use the surviving computers, including the cutoff for queued writes.
+    val computers = hosts.groupBy { it.hostId }
+    fun member(value: Any?): ParsedLiveStatus? {
+      val raw = value as? Map<*, *> ?: return null
+      val host = parseHost(raw, forgottenHosts, widget = true) ?: return null
+      return host.takeIf { computers[it.hostId]?.singleOrNull()?.computerName == it.computerName }
+    }
+    fun checkedName(value: Any?) = (value as? String)?.let(DirectNotificationParser::displayText)
+      ?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= MAX_TITLE_BYTES }
+
     val filters = mutableListOf<WidgetFilter>()
     val ids = mutableSetOf<String>()
     val numbers = mutableMapOf<String, Int>()
     for (item in root["filters"] as? List<*> ?: emptyList<Any>()) {
       val filter = item as? Map<*, *> ?: continue
       val id = (filter["id"] as? String)?.takeIf { it.isNotBlank() } ?: continue
-      val rawHost = filter["host"] as? Map<*, *> ?: continue
-      val host = parseHost(rawHost, forgottenHosts, widget = true) ?: continue
-      // Use the surviving computers, including the cutoff for queued writes.
-      if (computers[host.hostId] != host.computerName) continue
+      if (id.startsWith("collection:")) continue
+      val host = member(filter["host"]) ?: continue
       if (!ids.add(id)) return null
-      val name = (filter["name"] as? String)?.let(DirectNotificationParser::displayText)
-        ?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= MAX_TITLE_BYTES }
       val number = (numbers[host.hostId] ?: 0) + 1
       numbers[host.hostId] = number
-      filters.add(WidgetFilter(id, name, host, number))
+      filters.add(WidgetFilter(id, checkedName(filter["name"]), host, number))
     }
-    return WidgetSnapshot(updatedAt, staleAt, arrangement, hosts, filters)
+
+    val collections = mutableListOf<WidgetCollection>()
+    val groups = (root["collections"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+    val occurrences = groups.groupingBy { it["id"] as? String }.eachCount()
+    for (group in groups) {
+      val id = group["id"] as? String ?: continue
+      if (!collectionId.matches(id) || occurrences[id] != 1) continue
+      val rawHosts = group["hosts"] as? List<*> ?: continue
+      val members = rawHosts.mapNotNull(::member)
+      // A missing member invalidates the whole choice, including its cached name.
+      if (members.isEmpty() || members.distinctBy { it.hostId }.size != rawHosts.size) continue
+      collections.add(WidgetCollection(id, checkedName(group["name"]), members, collections.size + 1))
+    }
+    return WidgetSnapshot(updatedAt, staleAt, arrangement, hosts, filters, collections)
   }
 
   internal fun widgetRows(hosts: List<ParsedLiveStatus>, arrangement: String): List<WidgetThread> {
