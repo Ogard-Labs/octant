@@ -1480,76 +1480,91 @@ describe("GitMutationPort", () => {
     },
   );
 
-  it("each of the checkpoint's launches gets the profile today's builder makes for it", async () => {
-    const root = temporaryDirectory();
-    const repository = createRepository(root);
-    const linked = join(root, "linked");
-    git(repository, "worktree", "add", "--detach", linked);
-    writeFileSync(join(linked, "edited.txt"), "edited\n");
-    const fake = createFakeSandboxConfinement();
-    directories.push(fake.root);
-    const prepared: ProcessConfinementPrepareInput[] = [];
-    const port = new GitMutationPort(
-      { execFile: liveExecFile, pathExists: async (path) => existsSync(path) },
-      {
-        confinement: {
-          prepare: (input) => {
-            prepared.push(input);
-            return fake.confinement.prepare(input);
+  // The port picks each grant by platform, so a test pinned to the machine it
+  // runs on checks only one of them: this one passed on macOS and failed on
+  // Linux CI, where a file tool binds the scratch index's directory instead.
+  it.each(["darwin", "linux"] as const)(
+    "each of the checkpoint's launches gets the profile today's builder makes for it on %s",
+    async (platform) => {
+      const root = temporaryDirectory();
+      const repository = createRepository(root);
+      const linked = join(root, "linked");
+      git(repository, "worktree", "add", "--detach", linked);
+      const gitdir = readFileSync(join(linked, ".git"), "utf8")
+        .replace(/^gitdir:\s*/, "")
+        .trim();
+      writeFileSync(join(linked, "edited.txt"), "edited\n");
+      const fake = createFakeSandboxConfinement();
+      directories.push(fake.root);
+      const prepared: ProcessConfinementPrepareInput[] = [];
+      const port = new GitMutationPort(
+        { execFile: liveExecFile, pathExists: async (path) => existsSync(path) },
+        {
+          confinement: {
+            prepare: (input) => {
+              prepared.push(input);
+              return fake.confinement.prepare(input);
+            },
           },
+          platform,
+          temporaryDirectory: fake.temporaryDirectory,
+          gitExecutable: "/usr/bin/git",
         },
-        temporaryDirectory: fake.temporaryDirectory,
-        gitExecutable: "/usr/bin/git",
-      },
-    );
+      );
 
-    await expect(
-      port.snapshotWorkingTree({ checkoutRoot: linked, checkoutId }),
-    ).resolves.toMatchObject({ status: "captured" });
+      await expect(
+        port.snapshotWorkingTree({ checkoutRoot: linked, checkoutId }),
+      ).resolves.toMatchObject({ status: "captured" });
 
-    // What today's builders hand the sandbox for one command, built afresh.
-    const gitProfile = (args: ReadonlyArray<string>) => {
-      let built: ProcessConfinementPrepareInput | undefined;
-      prepareGitSeatbeltLaunch({
-        confinement: {
-          prepare: (input) => {
-            built = input;
-            return { command: input.executable, args: input.args };
+      // What today's builders hand the sandbox for one command, built afresh.
+      const gitProfile = (args: ReadonlyArray<string>) => {
+        let built: ProcessConfinementPrepareInput | undefined;
+        prepareGitSeatbeltLaunch({
+          confinement: {
+            prepare: (input) => {
+              built = input;
+              return { command: input.executable, args: input.args };
+            },
           },
-        },
-        platform: process.platform,
-        gitExecutable: "/usr/bin/git",
-        checkoutRoot: linked,
-        args,
-        temporaryDirectory: fake.temporaryDirectory,
-        networkEgress: "allow",
-        writable: true,
-      });
-      return built;
-    };
-    const fileToolProfile = (input: ProcessConfinementPrepareInput) => {
-      const extraRules = gitLinkedWorktreeMetadataRules(linked, { writable: true });
-      return {
-        executable: input.executable,
-        args: input.args,
-        boundRoot: linked,
-        temporaryDirectory: fake.temporaryDirectory,
-        networkEgress: "none",
-        allowFileReadStar: true,
-        allowProcessExec: false,
-        allowProcessFork: false,
-        readRoots: [linked, dirname(input.executable)],
-        ...(extraRules.length === 0 ? {} : { extraRules }),
+          platform,
+          gitExecutable: "/usr/bin/git",
+          checkoutRoot: linked,
+          args,
+          temporaryDirectory: fake.temporaryDirectory,
+          networkEgress: "allow",
+          writable: true,
+        });
+        return built;
       };
-    };
-    const isGit = (input: ProcessConfinementPrepareInput) => input.executable === "/usr/bin/git";
-    // Each launch is prepared on its own; none shares another's profile.
-    expect(
-      prepared.map((input) => (isGit(input) ? input.args[2] : basename(input.executable))),
-    ).toEqual(CHECKPOINT_LAUNCHES);
-    for (const input of prepared)
-      expect(input).toEqual(isGit(input) ? gitProfile(input.args) : fileToolProfile(input));
-  });
+      // A file tool reaches the linked worktree's scratch index through rules
+      // on macOS and through a bound directory on Linux.
+      const fileToolProfile = (input: ProcessConfinementPrepareInput) => {
+        const extraRules =
+          platform === "linux" ? [] : gitLinkedWorktreeMetadataRules(linked, { writable: true });
+        const indexRoots = platform === "linux" ? [gitdir] : [];
+        return {
+          executable: input.executable,
+          args: input.args,
+          boundRoot: linked,
+          temporaryDirectory: fake.temporaryDirectory,
+          networkEgress: "none",
+          allowFileReadStar: true,
+          allowProcessExec: false,
+          allowProcessFork: false,
+          readRoots: [linked, dirname(input.executable), ...indexRoots],
+          ...(indexRoots.length === 0 ? {} : { additionalWriteRoots: indexRoots }),
+          ...(extraRules.length === 0 ? {} : { extraRules }),
+        };
+      };
+      const isGit = (input: ProcessConfinementPrepareInput) => input.executable === "/usr/bin/git";
+      // Each launch is prepared on its own; none shares another's profile.
+      expect(
+        prepared.map((input) => (isGit(input) ? input.args[2] : basename(input.executable))),
+      ).toEqual(CHECKPOINT_LAUNCHES);
+      for (const input of prepared)
+        expect(input).toEqual(isGit(input) ? gitProfile(input.args) : fileToolProfile(input));
+    },
+  );
 
   it("a checkpoint anchors both trees in one transaction, or neither", async () => {
     const repository = createRepository(temporaryDirectory());
