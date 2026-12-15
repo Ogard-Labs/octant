@@ -10,13 +10,27 @@ data class DirectNotification(
   val title: String,
   val body: String,
   val deepLink: String,
-  /**
-   * The action offered: `review` on an approval, `reply` on a waiting or
-   * completed thread, none on the rest. Both only open the thread, so a
-   * notification stays awareness and never authority.
-   */
+  /** The phone chooses the primary action after checking the alert. */
   val category: String? = null,
-)
+) {
+  /** Each button opens a destination. Snooze opens the duration picker after unlock. */
+  val actions: List<Pair<String, String>>
+    get() {
+      val primary = when (category) {
+        "review" -> "Review" to "$deepLink?focus=card"
+        "reply" -> "Reply" to "$deepLink?focus=composer"
+        "follow-up" -> "Follow up" to "$deepLink?focus=composer"
+        "activity" -> "View activity" to "octant://activity"
+        else -> return emptyList()
+      }
+      // A thread waiting for a decision or input cannot be snoozed.
+      return if (kind == "failure" || kind == "completion") {
+        listOf(primary, "Snooze" to "$deepLink?focus=snooze")
+      } else {
+        listOf(primary)
+      }
+    }
+}
 
 object DirectNotificationParser {
   const val PLACEHOLDER_TITLE = "Octant"
@@ -81,23 +95,25 @@ object DirectNotificationParser {
     if (title.toByteArray(Charsets.UTF_8).size > TITLE_MAXIMUM_BYTES) return null
     if (body.toByteArray(Charsets.UTF_8).size > BODY_MAXIMUM_BYTES) return null
 
+    // The host's generic fallback can still carry a kind and a complete thread route.
+    val category = when {
+      title == PLACEHOLDER_TITLE && body == PLACEHOLDER_BODY -> null
+      kind == "held-summary" -> "activity"
+      threadId == null || mode == null -> null
+      kind == "approval-needed" -> "review"
+      kind == "waiting" || kind == "completion" -> "reply"
+      kind == "failure" -> "follow-up"
+      else -> null
+    }
     return DirectNotification(
       hostId = hostId,
       kind = kind,
       title = title,
       body = body,
       deepLink = deepLink,
-      category = categoryFor(kind),
+      category = category,
     )
   }
-
-  /** Set from the checked kind, never read from the payload. */
-  fun categoryFor(kind: String): String? =
-    when (kind) {
-      "approval-needed" -> "review"
-      "waiting", "completion" -> "reply"
-      else -> null
-    }
 
   /** Whether a thread link points at this host's thread. */
   fun isAbout(deepLink: String, hostId: String, threadId: String): Boolean {
