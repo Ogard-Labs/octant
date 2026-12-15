@@ -98,8 +98,9 @@
   host's own person the workflow questions waiting on them (rows with a run and
   no thread); it may come with `reads=approval-answers` and `?threadId=`, each
   word once and in any order, and an unknown or repeated word is refused. A
-  client that sends it to an older host, which answers 400, reads again without
-  it. A list read may
+  client that sends it to an older host, which answers 400 (or 404 from its
+  remote listener, which allows no query on the path), reads again without it,
+  and keeps the paired computer's client so each later poll sends one request. A list read may
   also take a query word: `reads=pages` on Chat navigation asks for `truncated`
   and a cursor, and a reader that does not ask is sent neither. An older host
   refuses the word, so a client that sends it reads again without it. A thread's service offers are the one list read in

@@ -29,7 +29,7 @@ import {
   ScriptedWorkflowName,
   ScriptedWorkflowRunId,
   ScriptedWorkflowStepName,
-} from "./scriptedWorkflows";
+} from "./scriptedWorkflowAsk";
 import { WorkThreadId } from "./workThreads";
 import { WorkTurnAuthority, WorkTurnId } from "./workTurns";
 

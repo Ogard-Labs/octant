@@ -64,6 +64,27 @@ describe("createPendingRequestClient", () => {
     ]);
   });
 
+  it.each([
+    [
+      "a well-formed failure",
+      () => Response.json({ code: "invalid", message: "No." }, { status: 404 }),
+    ],
+    ["a body that is not a failure", () => new Response("not found", { status: 404 })],
+  ])(
+    "reads again without the word when an older host's remote listener answers 404 with %s",
+    async (_body, notFound) => {
+      const fetch = vi.fn(async (input: string | URL | Request) =>
+        String(input).includes("reads=") ? notFound() : Response.json(list),
+      );
+      const client = createPendingRequestClient({ baseUrl, fetch, windowCapability: capability });
+      await expect(client.list()).resolves.toEqual(list);
+      expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+        `${baseUrl}/api/pending-requests?reads=${WORKFLOW_QUESTIONS_READ}`,
+        `${baseUrl}/api/pending-requests`,
+      ]);
+    },
+  );
+
   it("surfaces a refusal the plain read shares as the host's own failure", async () => {
     const fetch = vi.fn(async () =>
       Response.json({ code: "invalid", message: "Nope." }, { status: 400 }),

@@ -73,14 +73,14 @@ export function createPendingRequestClient(
     try {
       body = await response.json();
     } catch {
-      throw malformedResponse();
+      throw malformedResponse(response.ok ? undefined : response.status);
     }
     if (!response.ok) {
       let failure: PendingRequestFailure;
       try {
         failure = decodeHostAnswer(PendingRequestFailure)(body);
       } catch {
-        throw malformedResponse();
+        throw malformedResponse(response.status);
       }
       throw new PendingRequestClientFailure(failure, response.status);
     }
@@ -94,8 +94,10 @@ export function createPendingRequestClient(
   let hostReadsWorkflowQuestions = true;
   return {
     ...(local ? { defer } : {}),
-    // An older host answers 400 to a query word it does not know; the read is
-    // sent once more without it, and a 400 the plain read shares is a real one.
+    // An older host answers 400 to a query word it does not know, and its
+    // remote listener, which lists the path without allowing a query, answers
+    // 404 whatever the body; the read is sent once more without the word, and a
+    // refusal the plain read shares is a real one.
     async list(signal) {
       if (!hostReadsWorkflowQuestions) return read(url, signal);
       const asking = new URL(url);
@@ -103,7 +105,11 @@ export function createPendingRequestClient(
       try {
         return await read(asking.toString(), signal);
       } catch (error) {
-        if (!(error instanceof PendingRequestClientFailure) || error.status !== 400) throw error;
+        if (
+          !(error instanceof PendingRequestClientFailure) ||
+          (error.status !== 400 && error.status !== 404)
+        )
+          throw error;
       }
       const plain = await read(url, signal);
       hostReadsWorkflowQuestions = false;
@@ -135,6 +141,9 @@ function unavailable(message: string): PendingRequestClientFailure {
   return new PendingRequestClientFailure({ code: "unavailable", message });
 }
 
-function malformedResponse(): PendingRequestClientFailure {
-  return unavailable("Pending request service returned an invalid response.");
+function malformedResponse(status?: number): PendingRequestClientFailure {
+  return new PendingRequestClientFailure(
+    { code: "unavailable", message: "Pending request service returned an invalid response." },
+    status,
+  );
 }

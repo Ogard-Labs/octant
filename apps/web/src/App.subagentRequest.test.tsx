@@ -62,7 +62,9 @@ function hostListsPendingRequests(...requests: ReadonlyArray<ThreadPendingReques
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString();
-      if (!url.endsWith("/api/pending-requests")) throw new Error(`unexpected fetch ${url}`);
+      // The client sends a `reads` word, so match the path and not the whole URL.
+      if (new URL(url, "http://host.test").pathname !== "/api/pending-requests")
+        throw new Error(`unexpected fetch ${url}`);
       return new Response(JSON.stringify({ requests, truncated: false }), {
         status: 200,
         headers: { "content-type": "application/json" },

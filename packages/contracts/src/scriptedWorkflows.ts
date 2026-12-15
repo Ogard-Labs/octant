@@ -2,6 +2,41 @@ import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
+import {
+  KIB,
+  MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_DURATION_MS,
+  MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_URL_BYTES,
+  PositiveInt,
+  ScriptedWorkflowAskChoice,
+  ScriptedWorkflowAskRequest,
+  ScriptedWorkflowIdText,
+  ScriptedWorkflowName,
+  ScriptedWorkflowRunId,
+  ScriptedWorkflowStepName,
+  ScriptedWorkflowTimeoutMs,
+  boundedNonEmptyText,
+  boundedText,
+  brandedUuid,
+  scriptedWorkflowJsonBytes,
+  withinJsonBytes,
+} from "./scriptedWorkflowAsk";
+export {
+  MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_DURATION_MS,
+  MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_URL_BYTES,
+  ScriptedWorkflowAskChoice,
+  ScriptedWorkflowAskRequest,
+  ScriptedWorkflowIdText,
+  ScriptedWorkflowName,
+  ScriptedWorkflowRunId,
+  ScriptedWorkflowStepName,
+  scriptedWorkflowJsonBytes,
+};
 
 /**
  * Workflows: a host-run script of steps whose state lives in the event
@@ -13,27 +48,9 @@ import { ProjectId } from "./projects";
  * characters: a value is journaled as JSON, and the journal's limit is bytes.
  */
 
-const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
-  Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
-const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
-/** UTF-8 bytes of a value's JSON encoding, the unit of every limit in this module. */
-export function scriptedWorkflowJsonBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value) ?? "").byteLength;
-}
-
-const withinJsonBytes = (max: number, what: string) =>
-  Schema.makeFilter((value: unknown) => scriptedWorkflowJsonBytes(value) <= max, {
-    message: `${what} is at most ${max} bytes of JSON.`,
-  });
-
 const boundedJson = (max: number, what: string) => Schema.Unknown.check(withinJsonBytes(max, what));
-const boundedText = (max: number, what: string) => Schema.String.check(withinJsonBytes(max, what));
-const boundedNonEmptyText = (max: number, what: string) =>
-  Schema.String.check(Schema.isNonEmpty(), withinJsonBytes(max, what));
-
-const KIB = 1_024;
 
 /**
  * Fixed bounds. Each protects stored data or a transport, never the author's
@@ -51,44 +68,22 @@ export const MAX_SCRIPTED_WORKFLOW_BRIEF_BYTES = 32 * KIB;
 export const MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES = 128 * KIB;
 export const MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES = 32 * KIB;
 export const MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES = 8 * KIB;
-export const MAX_SCRIPTED_WORKFLOW_TITLE_BYTES = 512;
-export const MAX_SCRIPTED_WORKFLOW_URL_BYTES = 2 * KIB;
 export const MAX_SCRIPTED_WORKFLOW_TAG_BYTES = 64;
 export const MAX_SCRIPTED_WORKFLOW_TAGS = 8;
-/** A question's choice value, as `w.ask` accepts it. */
-export const MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES = 256;
-/** `signalId`, an agent's start `key` and a person's command id each land in a receipt. */
-export const MAX_SCRIPTED_WORKFLOW_KEY_BYTES = 128;
 /** `ancestors` lands in `run-started`; a deeper chain is refused as `depth`. */
 export const MAX_SCRIPTED_WORKFLOW_ANCESTORS = 16;
 /** A purge's `turn-released` lists one entry per turn (about 115 bytes each), so 1,000 stay near 112 KiB. */
 export const MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS = 1_000;
 /** The largest event above plus its envelope. */
 export const MAX_SCRIPTED_WORKFLOW_EVENT_BYTES = 192 * KIB;
-/** A hundred years: a deadline stays a valid four-digit-year timestamp. */
-export const MAX_SCRIPTED_WORKFLOW_DURATION_MS = 100 * 365 * 24 * 60 * 60 * 1_000;
 
 export const ScriptedWorkflowDefinitionId = brandedUuid("ScriptedWorkflowDefinitionId");
 export type ScriptedWorkflowDefinitionId = typeof ScriptedWorkflowDefinitionId.Type;
 /** Minted at random by each Enable. Runs keep the revision they started with. */
 export const ScriptedWorkflowRevisionId = brandedUuid("ScriptedWorkflowRevisionId");
 export type ScriptedWorkflowRevisionId = typeof ScriptedWorkflowRevisionId.Type;
-export const ScriptedWorkflowRunId = brandedUuid("ScriptedWorkflowRunId");
-export type ScriptedWorkflowRunId = typeof ScriptedWorkflowRunId.Type;
 export const ScriptedWorkflowThreadLinkId = brandedUuid("ScriptedWorkflowThreadLinkId");
 export type ScriptedWorkflowThreadLinkId = typeof ScriptedWorkflowThreadLinkId.Type;
-
-/** A workflow's name is its file name in `.octant/workflows/`. */
-export const ScriptedWorkflowName = Schema.String.check(
-  Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,62}$/),
-);
-export type ScriptedWorkflowName = typeof ScriptedWorkflowName.Type;
-
-/** Step names are unique within a run; loops use `check-${i}`. */
-export const ScriptedWorkflowStepName = Schema.String.check(
-  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
-);
-export type ScriptedWorkflowStepName = typeof ScriptedWorkflowStepName.Type;
 
 export const ScriptedWorkflowDigest = Schema.String.check(
   Schema.isPattern(/^sha256:[0-9a-f]{64}$/),
@@ -110,20 +105,6 @@ export const ScriptedWorkflowKey = Schema.String.check(
   ),
 );
 export type ScriptedWorkflowKey = typeof ScriptedWorkflowKey.Type;
-
-/**
- * An id another part of the host makes (a wait or request id, a receipt's
- * scope and kind, an event's aggregate), bounded like a key so every receipt
- * and event stays within its limit whatever the caller passed.
- */
-export const ScriptedWorkflowIdText = Schema.String.check(
-  Schema.isNonEmpty(),
-  Schema.makeFilter(
-    (value: string) =>
-      new TextEncoder().encode(value).byteLength <= MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
-    { message: `An id is at most ${MAX_SCRIPTED_WORKFLOW_KEY_BYTES} bytes.` },
-  ),
-);
 
 /** Levels in order, ask first to full access. A run's level is fixed when it starts. */
 export const SCRIPTED_WORKFLOW_LEVELS = [
@@ -514,39 +495,6 @@ export const ScriptedWorkflowAgentRequest = Schema.Struct({
   timeoutMs: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_SCRIPTED_WORKFLOW_DURATION_MS)),
 });
 export type ScriptedWorkflowAgentRequest = typeof ScriptedWorkflowAgentRequest.Type;
-
-const ScriptedWorkflowTimeoutMs = PositiveInt.check(
-  Schema.isLessThanOrEqualTo(MAX_SCRIPTED_WORKFLOW_DURATION_MS),
-);
-
-/** One choice of a question, after the script's plain-string form is expanded. */
-export const ScriptedWorkflowAskChoice = Schema.Struct({
-  value: boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES, "A choice value"),
-  label: Schema.optional(boundedText(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES, "A choice label")),
-  description: Schema.optional(boundedText(KIB, "A choice description")),
-  requireReason: Schema.optional(Schema.Boolean),
-});
-export type ScriptedWorkflowAskChoice = typeof ScriptedWorkflowAskChoice.Type;
-
-/** A question step's journaled request. Choice values are unique; the host checks that. */
-export const ScriptedWorkflowAskRequest = Schema.Struct({
-  title: boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES, "A question title"),
-  detail: Schema.optional(boundedText(8 * KIB, "A question detail")),
-  choices: Schema.Array(ScriptedWorkflowAskChoice).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(8),
-  ),
-  links: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        label: boundedText(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES, "A link label"),
-        url: boundedText(MAX_SCRIPTED_WORKFLOW_URL_BYTES, "A link"),
-      }),
-    ).check(Schema.isMaxLength(5)),
-  ),
-  timeoutMs: Schema.optional(ScriptedWorkflowTimeoutMs),
-});
-export type ScriptedWorkflowAskRequest = typeof ScriptedWorkflowAskRequest.Type;
 
 /** A signal wait's journaled request. */
 export const ScriptedWorkflowSignalWaitRequest = Schema.Struct({

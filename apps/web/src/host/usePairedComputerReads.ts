@@ -8,7 +8,10 @@ import {
 } from "@octant/client-runtime/host-federation-merged-reads";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import { pairedComputerReadItems } from "@octant/client-runtime/paired-computer-reads";
-import { createPendingRequestClient } from "@octant/client-runtime/pending-request-client";
+import {
+  createPendingRequestClient,
+  type PendingRequestClient,
+} from "@octant/client-runtime/pending-request-client";
 import { useEffect, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
@@ -46,6 +49,10 @@ export function usePairedComputerReads(input: {
     if (transports === undefined || cache === undefined) return;
     let running = false;
     let stopped = false;
+    // A client learns that an older computer refuses the workflow-questions
+    // word, so it lives as long as the computer's session and each poll after
+    // the first sends one request, not two.
+    const pendingRequestClients = new WeakMap<object, PendingRequestClient>();
     const refresh = async () => {
       onRefreshStarted.current?.();
       if (running) return;
@@ -61,11 +68,14 @@ export function usePairedComputerReads(input: {
               fetch: createRemoteProductFetch({ bridge: slot.bridge }),
               windowCapability: "",
             };
+            let pendingRequestClient = pendingRequestClients.get(slot.bridge);
+            if (pendingRequestClient === undefined) {
+              pendingRequestClient = createPendingRequestClient(port);
+              pendingRequestClients.set(slot.bridge, pendingRequestClient);
+            }
             const [navigation, pendingRequests] = await Promise.all([
               createCodeClient({ ...port, threadEvents: "poll" }).navigation(),
-              createPendingRequestClient(port)
-                .list()
-                .catch(() => undefined),
+              pendingRequestClient.list().catch(() => undefined),
             ]);
             return pairedComputerReadItems({
               hostId: String(slot.hostId),
