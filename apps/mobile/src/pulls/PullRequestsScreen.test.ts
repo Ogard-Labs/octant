@@ -433,10 +433,13 @@ describe("the phone's pull requests", () => {
     expect(seen("mobile-pr-row-44")).toBeUndefined();
   });
 
-  it("approving sends the approve action and shows the host's answer", async () => {
+  it("shows the reviewed head before approving and reports the host's answer", async () => {
     await press("mobile-pr-row-815");
     await press("mobile-pr-tab-conversation");
     await press("mobile-pr-action-approve");
+    expect(seen("mobile-pr-review-preview")?.textContent).toContain("bbbbbbb");
+    expect(seen("mobile-pr-action-notice")).toBeUndefined();
+    await press("mobile-pr-review-confirm");
     expect(seen("mobile-pr-action-notice")?.textContent).toContain("Approved the pull request.");
   });
 
@@ -502,6 +505,7 @@ describe("the phone's pull requests", () => {
 
   it("renders the description task list and opens a changed file in the native diff view", async () => {
     await press("mobile-pr-row-812");
+    expect(seen("mobile-pr-failed-checks")).toBeUndefined();
     const description = seen("mobile-pr-description")?.textContent ?? "";
     expect(description).toContain("☑");
     expect(description).toContain("☐");
@@ -511,8 +515,85 @@ describe("the phone's pull requests", () => {
     expect(seen("mobile-pr-commit-0")).toBeDefined();
     await press("mobile-pr-file-0");
     expect(seen("mobile-pr-unified-diff")).toBeDefined();
+    expect(seen("mobile-pr-file-next")).toBeUndefined();
     await press("mobile-pr-file-diff-back");
     expect(seen("mobile-pr-files")).toBeDefined();
+  });
+
+  it("swipes between files without turning a vertical scroll or a back gesture into a file change", async () => {
+    await press("mobile-pr-row-815");
+    await press("mobile-pr-tab-changes");
+    await press("mobile-pr-file-0");
+    async function drag(x: number, dx: number, dy: number) {
+      const diff = seen("mobile-pr-unified-diff");
+      if (diff === undefined) throw new Error("missing diff");
+      for (let step = 0; step <= 5; step++) {
+        const event = step === 0 ? "mousedown" : step === 5 ? "mouseup" : "mousemove";
+        await act(async () => {
+          diff.dispatchEvent(
+            new MouseEvent(event, {
+              bubbles: true,
+              buttons: step === 5 ? 0 : 1,
+              clientX: x + (step * dx) / 5,
+              clientY: 200 + (step * dy) / 5,
+            }),
+          );
+        });
+        await settle();
+      }
+    }
+    await drag(250, -40, 150);
+    expect(seen("mobile-pr-file-position")?.textContent).toContain("1 of 2");
+    await drag(250, -175, 5);
+    expect(seen("mobile-pr-file-position")?.textContent).toContain("2 of 2");
+    await drag(8, 160, 0);
+    expect(seen("mobile-pr-file-position")?.textContent).toContain("2 of 2");
+    await drag(90, 160, 0);
+    expect(seen("mobile-pr-file-position")?.textContent).toContain("1 of 2");
+  });
+
+  it("jumps to failed runs only and asks before opening their details, even with a read-only review", async () => {
+    const base = scenario.transports[0];
+    if (base === undefined) throw new Error("studio transport missing");
+    const restricted = {
+      ...base,
+      authenticatedFetch: async (request: Parameters<typeof base.authenticatedFetch>[0]) => {
+        if (request.path.endsWith("/action-context")) return new Response("", { status: 403 });
+        const response = await base.authenticatedFetch(request);
+        if (!request.path.includes("project-pull-requests/detail")) return response;
+        const page = (await response.json()) as { detail: Record<string, unknown> };
+        page.detail.checks = [
+          { name: "Unit tests", state: "success" },
+          { name: "Build", state: "failure", detailsUrl: "https://ci.example.org/runs/78" },
+          { name: "Integration", state: "failure" },
+        ];
+        return Response.json(page);
+      },
+    };
+    context.session = {
+      ...(context.session as object),
+      transportForHost: (id: string) => (id === studio ? restricted : undefined),
+    };
+    const alert = vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    try {
+      await press("mobile-pr-row-815");
+      await press("mobile-pr-tab-changes");
+      await press("mobile-pr-file-0");
+      expect(seen("mobile-diff-line-LEFT-12")).toBeUndefined();
+      await press("mobile-pr-failed-checks");
+      const sheet = seen("mobile-pr-checks-sheet")?.textContent;
+      expect(sheet).toContain("Build");
+      expect(sheet).toContain("Integration");
+      expect(sheet).not.toContain("Unit tests");
+      await press("mobile-pr-check-row-0");
+      expect(alert).toHaveBeenCalledWith(
+        "Open check details?",
+        expect.stringContaining("ci.example.org"),
+        expect.any(Array),
+      );
+    } finally {
+      alert.mockRestore();
+    }
   });
 
   it("merges a pull request stack from the bottom layer with every reviewed head", async () => {
@@ -627,6 +708,7 @@ describe("the phone's pull requests", () => {
 
     await press("mobile-pr-tab-conversation");
     await press("mobile-pr-action-approve");
+    await press("mobile-pr-review-confirm");
     expect(seen("mobile-pr-action-notice")?.textContent).toContain("Approved the pull request.");
   });
 
@@ -679,7 +761,7 @@ describe("the phone's pull requests", () => {
     expect(guidePaths.every((path) => path === "/api/code/pull-request-guides/query")).toBe(true);
   });
 
-  it("lets the person add, edit, and submit batched draft inline line comments from the diff view", async () => {
+  it("keeps comments on their files and sides and posts the reviewed batch only after confirmation", async () => {
     const sentActions: Array<Record<string, unknown>> = [];
     const baseStudio = scenario.transports[0];
     if (baseStudio === undefined) throw new Error("studio transport missing");
@@ -718,32 +800,62 @@ describe("the phone's pull requests", () => {
       await settle();
     };
 
-    await press("mobile-pr-row-812");
+    await press("mobile-pr-row-815");
     await press("mobile-pr-tab-changes");
     await press("mobile-pr-file-0");
-    // Tap an added line on the RIGHT side (line 2 in SAMPLE_DIFF).
-    await press("mobile-diff-line-RIGHT-2");
-    await setField("mobile-pr-line-comment-input", "Consider keeping status default.");
+    expect(seen("mobile-pr-file-position")?.textContent).toContain("1 of 2");
+    expect(seen("mobile-pr-file-previous")?.getAttribute("aria-disabled")).toBe("true");
+    await press("mobile-diff-line-LEFT-12");
+    await setField("mobile-pr-line-comment-input", "Keep a fallback.");
+    expect(seen("mobile-pr-line-comment-composer")?.textContent).toContain(
+      "return queue.readOne()",
+    );
+    expect(seen("mobile-pr-file-next")?.getAttribute("aria-disabled")).toBe("true");
     await press("mobile-pr-line-comment-save");
     expect(seen("mobile-pr-diff-draft-summary")?.textContent).toContain("1 draft line comment");
-
-    // Jump to Conversation and submit the comment review batch.
+    await press("mobile-pr-file-next");
+    expect(seen("mobile-pr-file-position")?.textContent).toContain("2 of 2");
+    expect(seen("mobile-pr-file-next")?.getAttribute("aria-disabled")).toBe("true");
+    expect(seen("mobile-pr-unified-diff")?.textContent).not.toContain("Keep a fallback.");
+    await press("mobile-diff-line-RIGHT-6");
+    await setField("mobile-pr-line-comment-input", "Cover an empty queue.");
+    await press("mobile-pr-line-comment-save");
+    await press("mobile-pr-file-previous");
+    expect(seen("mobile-pr-unified-diff")?.textContent).toContain("Keep a fallback.");
     await press("mobile-pr-diff-review-drafts");
-    expect(seen("mobile-pr-draft-comments")?.textContent).toContain(
-      "Consider keeping status default.",
-    );
+    expect(seen("mobile-pr-draft-comments")?.textContent).toContain("Cover an empty queue.");
+    await setField("mobile-pr-review-note-input", "Please check both cases.");
     await press("mobile-pr-action-review-comment");
+    const preview = seen("mobile-pr-review-preview")?.textContent;
+    expect(preview).toContain("bbbbbbb");
+    expect(preview).toContain("src/sync/worker.ts:12");
+    expect(preview).toContain("src/sync/worker.test.ts:6");
+    expect(preview).toContain("Cover an empty queue.");
+    expect(preview).toContain("Please check both cases.");
+    expect(sentActions).toHaveLength(0);
+    await press("mobile-pr-review-cancel");
+    expect(seen("mobile-pr-draft-comments")?.textContent).toContain("Keep a fallback.");
+    await press("mobile-pr-action-review-comment");
+    await press("mobile-pr-review-confirm");
     expect(seen("mobile-pr-action-notice")?.textContent).toContain("Submitted review comments.");
     expect(seen("mobile-pr-draft-comments")).toBeUndefined();
     expect(sentActions).toHaveLength(1);
     expect(sentActions[0]).toMatchObject({
       kind: "review-comment",
+      headSha: "b".repeat(40),
+      body: "Please check both cases.",
       comments: [
         {
-          path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+          path: "src/sync/worker.ts",
+          side: "LEFT",
+          line: 12,
+          body: "Keep a fallback.",
+        },
+        {
+          path: "src/sync/worker.test.ts",
           side: "RIGHT",
-          line: 2,
-          body: "Consider keeping status default.",
+          line: 6,
+          body: "Cover an empty queue.",
         },
       ],
     });
@@ -960,13 +1072,19 @@ describe("the phone's pull requests", () => {
       await settle();
       await press("mobile-pr-line-comment-save");
       await press("mobile-pr-diff-review-drafts");
+      await press("mobile-pr-action-request-changes");
+      expect(seen("mobile-pr-review-preview")?.textContent).toContain("Check this boundary");
 
-      // Advance head on GitHub and click "Load new commits".
+      // A new commit arriving while the confirmation sheet is open invalidates it.
       headSha = "9".repeat(40);
       await act(async () => {
         appStateListener?.("active");
       });
       await settle();
+      expect(seen("mobile-pr-review-confirm")?.getAttribute("aria-disabled")).toBe("true");
+      await press("mobile-pr-review-confirm");
+      expect(postedActions).toHaveLength(0);
+      await press("mobile-pr-review-cancel");
       expect(seen("mobile-pr-new-commits-banner")).toBeDefined();
       await press("mobile-pr-load-new-commits");
 
@@ -993,6 +1111,7 @@ describe("the phone's pull requests", () => {
 
       // Now submitting the review succeeds against the new head with the re-anchored line.
       await press("mobile-pr-action-review-comment");
+      await press("mobile-pr-review-confirm");
       expect(postedActions).toHaveLength(1);
       expect(postedActions[0]).toMatchObject({
         kind: "review-comment",
@@ -1213,6 +1332,10 @@ describe("pull requests saved on the phone", () => {
     expect(seen("mobile-pull-request-saved-page")?.textContent).toContain("Read-only until");
     expect(seen("mobile-pr-detail")?.textContent).toContain(row.title);
     expect(seen("mobile-pr-merge-open")).toBeUndefined();
+    await press("mobile-pr-tab-changes");
+    await press("mobile-pr-file-0");
+    expect(seen("mobile-pr-unified-diff")?.textContent).toContain("const groupBy");
+    expect(seen("mobile-diff-line-RIGHT-2")).toBeUndefined();
     context.kept = undefined;
   });
 });

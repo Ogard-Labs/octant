@@ -1,12 +1,14 @@
-import { useMemo } from "react";
-import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { CodeProjectPullRequestDetailObserved } from "@octant/contracts";
 import { CHECK_PRESENTATION } from "@octant/theme/status-presentation";
-import { useTheme } from "../../design-system";
+import { typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { Icon } from "../ui/Icon";
+import { Text } from "../ui/Text";
 import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
 
 type CheckItem = CodeProjectPullRequestDetailObserved["checks"][number];
@@ -42,11 +44,15 @@ export function openExternalCheckUrl(url: string, name: string) {
   } catch {
     return;
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
-  Alert.alert("Open check details?", `Open "${name}" on ${parsed.host} in your browser?`, [
-    { text: "Cancel", style: "cancel" },
-    { text: "Open", onPress: () => void Linking.openURL(parsed.toString()) },
-  ]);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) return;
+  Alert.alert(
+    "Open check details?",
+    `Open "${formatScreenshotSafeLabel(name)}" on ${parsed.host} in your browser?`,
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Open", onPress: () => void Linking.openURL(parsed.toString()) },
+    ],
+  );
 }
 
 export interface PullRequestChecksSheetProps {
@@ -54,6 +60,41 @@ export interface PullRequestChecksSheetProps {
   readonly onClose: () => void;
   readonly checks: ReadonlyArray<CheckItem>;
   readonly truncated?: boolean;
+  readonly failuresOnly?: boolean;
+}
+
+/** The checks section may be many screens below the title, or on another tab. */
+export function FailedChecksButton(props: {
+  readonly checks: ReadonlyArray<CheckItem>;
+  readonly truncated?: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  const { colors } = useTheme();
+  const failures = props.checks.filter((check) => check.state === "failure");
+  if (failures.length === 0) return null;
+  const label = failures.length === 1 ? "1 failed check" : `${failures.length} failed checks`;
+  return (
+    <>
+      <Pressable
+        accessibilityLabel={`Show ${label}`}
+        accessibilityRole="button"
+        onPress={() => setVisible(true)}
+        style={styles.jump}
+        testID="mobile-pr-failed-checks"
+      >
+        <Icon color={colors.danger} name="close-circle-outline" size={17} />
+        <Text style={[styles.jumpLabel, { color: colors.danger }]}>{label}</Text>
+        <Icon color={colors.textTertiary} name="chevron-forward" size={15} />
+      </Pressable>
+      <PullRequestChecksSheet
+        checks={failures}
+        failuresOnly
+        onClose={() => setVisible(false)}
+        truncated={props.truncated === true}
+        visible={visible}
+      />
+    </>
+  );
 }
 
 /**
@@ -70,7 +111,7 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
     <BottomSheet
       onClose={props.onClose}
       testID="mobile-pr-checks-sheet"
-      title={`Checks (${String(sorted.length)})`}
+      title={`${props.failuresOnly ? "Failed checks" : "Checks"} (${String(sorted.length)})`}
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.body}>
@@ -89,7 +130,13 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
                 return (
                   <ListRow
                     accessory={detailsUrl === undefined ? "none" : "chevron"}
-                    detail={detailsUrl === undefined ? undefined : "Tap to open details"}
+                    detail={
+                      detailsUrl !== undefined
+                        ? "Open check details"
+                        : props.failuresOnly
+                          ? "No details link reported"
+                          : undefined
+                    }
                     icon={STATUS_GLYPH_ICONS[presentation.glyph]}
                     key={`${check.name}:${String(index)}`}
                     label={formatScreenshotSafeLabel(check.name)}
@@ -121,6 +168,14 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
 }
 
 const styles = StyleSheet.create({
+  jump: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: mobileSpacing.xs,
+    minHeight: 44,
+    alignSelf: "flex-start",
+  },
+  jumpLabel: { flexShrink: 1, fontSize: typography.detail.fontSize, fontWeight: "600" },
   body: {
     paddingBottom: mobileSpacing.lg,
   },

@@ -66,6 +66,24 @@ const SAMPLE_DIFF = [
   " export function PullRequestsScreen() {}",
 ].join("\n");
 
+const WORKER_DIFF = [
+  "diff --git a/src/sync/worker.ts b/src/sync/worker.ts",
+  "--- a/src/sync/worker.ts",
+  "+++ b/src/sync/worker.ts",
+  "@@ -11,3 +11,3 @@",
+  " export async function sync(queue: Queue) {",
+  "-  return queue.readOne();",
+  "+  return queue.readBatch(20);",
+  " }",
+  "diff --git a/src/sync/worker.test.ts b/src/sync/worker.test.ts",
+  "--- a/src/sync/worker.test.ts",
+  "+++ b/src/sync/worker.test.ts",
+  "@@ -5,2 +5,3 @@",
+  "   await sync(queue);",
+  "+  expect(queue.readBatch).toHaveBeenCalledOnce();",
+  " });",
+].join("\n");
+
 interface MockPullRequestIds {
   readonly studioHostId: string;
   readonly travelHostId: string;
@@ -412,7 +430,7 @@ export function createMockPullRequests(
       updatedAt: row.updatedAt,
       pullRequestNodeId: row.pullRequestNodeId,
       reactions: row.reactions,
-      diff: SAMPLE_DIFF,
+      diff: row.number === 815 ? WORKER_DIFF : SAMPLE_DIFF,
       diffTruncated: false,
       commits: [
         {
@@ -421,13 +439,19 @@ export function createMockPullRequests(
           author: row.author,
         },
       ],
-      files: [
-        {
-          path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
-          additions: typeof row.additions === "number" ? row.additions : 2,
-          deletions: typeof row.deletions === "number" ? row.deletions : 1,
-        },
-      ],
+      files:
+        row.number === 815
+          ? [
+              { path: "src/sync/worker.ts", additions: 1, deletions: 1 },
+              { path: "src/sync/worker.test.ts", additions: 1, deletions: 0 },
+            ]
+          : [
+              {
+                path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+                additions: typeof row.additions === "number" ? row.additions : 2,
+                deletions: typeof row.deletions === "number" ? row.deletions : 1,
+              },
+            ],
       checks: Array.isArray(row.failingChecks)
         ? (row.failingChecks as ReadonlyArray<{ readonly name: string }>).map((check) => ({
             name: check.name,
