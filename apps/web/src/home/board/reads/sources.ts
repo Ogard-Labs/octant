@@ -29,7 +29,7 @@ import type {
   PersonalMoveResult,
   ReceivedMoves,
 } from "@octant/contracts/thread-move-requests";
-import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContinueCards } from "../../../code/useContinueCards";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
@@ -173,7 +173,7 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
   readonly coordinatorTitles?: ReadonlyMap<string, string>;
   /** The provider of each thread the shell knows, by thread id. */
   readonly threadProviders: ReadonlyMap<string, ThreadProviderIdentity>;
-  readonly onOpenThread: (request: PendingRequest) => void;
+  readonly onOpenThread: (request: ThreadPendingRequest) => void;
   /** Opens the thread of an ask its own card answers; absent, an ask row has nowhere to go. */
   readonly onOpenAsk?: ((ask: WaitingAsk) => void) | undefined;
   /** Opens the Inbox, which holds every row a tile cannot fit. */
@@ -190,7 +190,7 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
 export interface OtherComputerAsk {
   readonly hostId: string;
   readonly computer: string;
-  readonly request: PendingRequest | WaitingAsk;
+  readonly request: ThreadPendingRequest | WaitingAsk;
   /** True while that computer is not connected: listed, but not openable. */
   readonly readOnly: boolean;
 }

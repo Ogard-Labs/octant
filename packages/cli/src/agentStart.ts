@@ -516,6 +516,8 @@ async function readWaitingRows(session: OpenedLocalControlSession): Promise<Wait
       } catch {
         return [];
       }
+      // The command lists thread requests; a workflow question has no thread.
+      if (request.kind === "workflow-question") return [];
       return [
         {
           threadId: String(request.threadId),

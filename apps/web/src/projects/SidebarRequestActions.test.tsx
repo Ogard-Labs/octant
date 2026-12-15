@@ -1,5 +1,5 @@
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -51,7 +51,7 @@ interface HostWindow {
 }
 
 function source(
-  requests: ReadonlyArray<PendingRequest>,
+  requests: ReadonlyArray<ThreadPendingRequest>,
   clients = answerClients(),
   feedRevision = 0,
   chatRevision = 0,
@@ -286,7 +286,7 @@ describe("answering a Needs-you row from the sidebar", () => {
       minutesAgo: 2,
       approves: "level-change",
     });
-    const unnamed = { ...approval, approves: undefined } as unknown as PendingRequest;
+    const unnamed = { ...approval, approves: undefined } as unknown as ThreadPendingRequest;
     for (const request of [enterPlan, leavePlan, unnamed]) {
       const clients = answerClients();
       const { unmount } = render(<Sidebar source={source([request], clients)} />);

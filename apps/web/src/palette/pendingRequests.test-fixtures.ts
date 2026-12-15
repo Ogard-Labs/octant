@@ -1,4 +1,7 @@
-import { decodePendingRequest, type PendingRequest } from "@octant/contracts/pending-requests";
+import {
+  decodeThreadPendingRequest,
+  type ThreadPendingRequest,
+} from "@octant/contracts/pending-requests";
 import type { ApprovalPendingRequest } from "./needsYouCommands";
 
 export const pendingIds = {
@@ -14,7 +17,7 @@ export const pendingIds = {
 } as const;
 
 export function workApproval(): ApprovalPendingRequest {
-  return decodePendingRequest({
+  return decodeThreadPendingRequest({
     mode: "work",
     kind: "approval",
     projectId: pendingIds.project,
@@ -28,7 +31,7 @@ export function workApproval(): ApprovalPendingRequest {
 }
 
 export function codeApproval(): ApprovalPendingRequest {
-  return decodePendingRequest({
+  return decodeThreadPendingRequest({
     mode: "code",
     kind: "approval",
     projectId: pendingIds.project,
@@ -45,8 +48,8 @@ export function codeApproval(): ApprovalPendingRequest {
   }) as ApprovalPendingRequest;
 }
 
-export function codeQuestion(): PendingRequest {
-  return decodePendingRequest({
+export function codeQuestion(): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "code",
     kind: "question",
     projectId: pendingIds.project,
@@ -63,8 +66,8 @@ export function codeQuestion(): PendingRequest {
   });
 }
 
-export function chatQuestion(): PendingRequest {
-  return decodePendingRequest({
+export function chatQuestion(): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "chat",
     kind: "question",
     threadId: pendingIds.chatThread,
@@ -90,8 +93,8 @@ export const decisionIds = {
 } as const;
 
 /** A finished Code turn that closed by asking; its recommended option is listed second. */
-export function codeDecision(): PendingRequest {
-  return decodePendingRequest({
+export function codeDecision(): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "code",
     kind: "decision",
     projectId: pendingIds.project,
@@ -111,8 +114,8 @@ export function codeDecision(): PendingRequest {
   });
 }
 
-export function workDecision(): PendingRequest {
-  return decodePendingRequest({
+export function workDecision(): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "work",
     kind: "decision",
     projectId: pendingIds.project,
@@ -143,8 +146,8 @@ export function workDecision(): PendingRequest {
 export const childRunId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 /** A research subagent of a Work thread, waiting on an approval. */
-export function workChildApproval(): PendingRequest {
-  return decodePendingRequest({
+export function workChildApproval(): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "work",
     kind: "child-approval",
     projectId: pendingIds.project,
@@ -163,8 +166,8 @@ export function workChildApproval(): PendingRequest {
 }
 
 /** A review subagent of a Code thread, waiting on a question. */
-export function codeChildQuestion(): PendingRequest {
-  return decodePendingRequest({
+export function codeChildQuestion(): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "code",
     kind: "child-question",
     projectId: pendingIds.project,
@@ -177,8 +180,8 @@ export function codeChildQuestion(): PendingRequest {
 }
 
 /** The agent's own harness approval, found from anywhere and answered in the thread. */
-export function workLeadApproval(lostInRestart = false): PendingRequest {
-  return decodePendingRequest({
+export function workLeadApproval(lostInRestart = false): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "work",
     kind: "lead-approval",
     projectId: pendingIds.project,
@@ -191,8 +194,8 @@ export function workLeadApproval(lostInRestart = false): PendingRequest {
 }
 
 /** A Work thread's agent waiting on its own question, found from anywhere and answered in the thread. */
-export function workLeadQuestion(): PendingRequest {
-  return decodePendingRequest({
+export function workLeadQuestion(): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: "work",
     kind: "lead-question",
     projectId: pendingIds.project,

@@ -1,4 +1,4 @@
-import { APPROVAL_ANSWERS_READ } from "@octant/contracts";
+import { APPROVAL_ANSWERS_READ, WORKFLOW_QUESTIONS_READ } from "@octant/contracts";
 import { boundPrincipalIsAgent } from "./principalRouteContext";
 
 /**
@@ -18,6 +18,32 @@ export function approvalAnswersRead(
   const plain = new URL(url);
   plain.searchParams.delete("reads");
   return { url: plain, reads: !boundPrincipalIsAgent(request) };
+}
+
+/**
+ * The pending-request list's read words. Every known word may come once, in
+ * any order, and an unknown or repeated word is not a read, as an older host
+ * treats the whole query. The returned query has the words taken off, so the
+ * thread filter is checked on what is left.
+ */
+export function pendingRequestReadWords(query: URLSearchParams):
+  | {
+      readonly rest: URLSearchParams;
+      readonly approvalAnswers: boolean;
+      readonly workflowQuestions: boolean;
+    }
+  | undefined {
+  const words = query.getAll("reads");
+  const known = [APPROVAL_ANSWERS_READ, WORKFLOW_QUESTIONS_READ];
+  if (words.some((word) => !known.includes(word)) || new Set(words).size !== words.length)
+    return undefined;
+  const rest = new URLSearchParams(query);
+  rest.delete("reads");
+  return {
+    rest,
+    approvalAnswers: words.includes(APPROVAL_ANSWERS_READ),
+    workflowQuestions: words.includes(WORKFLOW_QUESTIONS_READ),
+  };
 }
 
 /**

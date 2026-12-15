@@ -2,7 +2,7 @@ import { principalActsAsHostPerson, type ClientPrincipal } from "./clientPrincip
 import { eventActorForPrincipal } from "./principalEventActor";
 import { Schema } from "effect";
 import type { PrincipalKind } from "@octant/domain/remote-access-policy";
-import { APPROVAL_ANSWERS_READ, type EventActor } from "@octant/contracts";
+import type { EventActor } from "@octant/contracts";
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
   PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
@@ -20,7 +20,8 @@ import {
 } from "@octant/contracts";
 import { createLocalWindowReadRoute } from "./localWindowReadRoute";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
-import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
+import { pendingRequestReadWords, withoutApprovalAnswers } from "./approvalAnswersRead";
+import { boundPrincipalIsAgent } from "./principalRouteContext";
 
 export const PENDING_REQUESTS_PATH = "/api/pending-requests";
 
@@ -38,6 +39,7 @@ export interface PendingRequestRouteDependencies {
       principal?: ClientPrincipal,
       imageOffersOnly?: boolean,
       threadId?: string,
+      readsWorkflowQuestions?: boolean,
     ) => Promise<PendingRequestList>;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -86,14 +88,16 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
     noun: "Pending request",
     plural: "Pending requests",
     acceptsQuery: (query) => {
-      const rest = new URLSearchParams(query);
-      if (rest.getAll("reads").join() === APPROVAL_ANSWERS_READ) rest.delete("reads");
-      return rest.size === 0 || threadFilterOf(rest) !== undefined;
+      const words = pendingRequestReadWords(query);
+      return (
+        words !== undefined && (words.rest.size === 0 || threadFilterOf(words.rest) !== undefined)
+      );
     },
     read: async (windowId, reader, request, principal) => {
       // What an approval can be answered with goes only to a reader that asks
       // for it and is not an agent's grant (Host protocol).
-      const answersRead = approvalAnswersRead(new URL(request.url), request);
+      const words = pendingRequestReadWords(new URL(request.url).searchParams);
+      const agent = boundPrincipalIsAgent(request);
       const accept = request.headers.get("accept");
       const readsFiles = accept === PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE;
       const subjects = readsFiles || accept === PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
@@ -103,7 +107,8 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
         reader,
         principal,
         !shared,
-        threadFilterOf(answersRead.url.searchParams),
+        words === undefined ? undefined : threadFilterOf(words.rest),
+        words?.workflowQuestions === true && !agent,
       );
       const listed =
         readsFiles && principalActsAsHostPerson(principal)
@@ -121,7 +126,10 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       const withSubjects = subjects
         ? listed
         : { ...listed, requests: listed.requests.map(withoutApprovalSubject) };
-      const list = answersRead.reads ? withSubjects : withoutApprovalAnswers(withSubjects);
+      const list =
+        words?.approvalAnswers === true && !agent
+          ? withSubjects
+          : withoutApprovalAnswers(withSubjects);
       if (shared) {
         return decodePendingRequestList(list);
       }

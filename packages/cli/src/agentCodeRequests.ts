@@ -59,7 +59,8 @@ export async function readCodeRequests(
       return { kind: "refused", message: "Provider requests are unavailable." };
     const requests = rows.flatMap((row: unknown) => {
       const request = decodeHostAnswer(PendingRequest)(row);
-      return request.mode === "code" &&
+      return request.kind !== "workflow-question" &&
+        request.mode === "code" &&
         String(request.threadId) === threadId &&
         (request.kind === "question" ||
           (request.kind === "approval" && request.browserOrigin === undefined))

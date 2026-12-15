@@ -11,7 +11,7 @@ import {
 } from "@octant/contracts";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { decodeProjectMemoryProposalId } from "@octant/contracts/projects";
 import { providerAnswerOutcome } from "../code/codeControllerState";
 
@@ -74,11 +74,13 @@ export interface PendingRequestAnswerClients {
  * given in the parent thread's Agents tab, so there is nothing to answer here.
  */
 export type ChildPendingRequest = Extract<
-  PendingRequest,
+  ThreadPendingRequest,
   { readonly kind: "child-approval" | "child-question" }
 >;
 
-export function isChildPendingRequest(request: PendingRequest): request is ChildPendingRequest {
+export function isChildPendingRequest(
+  request: ThreadPendingRequest,
+): request is ChildPendingRequest {
   return request.kind === "child-approval" || request.kind === "child-question";
 }
 
@@ -88,12 +90,12 @@ export function isChildPendingRequest(request: PendingRequest): request is Child
  * is nothing to answer here.
  */
 export type LeadApprovalPendingRequest = Extract<
-  PendingRequest,
+  ThreadPendingRequest,
   { readonly kind: "lead-approval" }
 >;
 
 export function isLeadApprovalPendingRequest(
-  request: PendingRequest,
+  request: ThreadPendingRequest,
 ): request is LeadApprovalPendingRequest {
   return request.kind === "lead-approval";
 }
@@ -104,12 +106,12 @@ export function isLeadApprovalPendingRequest(
  * is nothing to answer here.
  */
 export type LeadQuestionPendingRequest = Extract<
-  PendingRequest,
+  ThreadPendingRequest,
   { readonly kind: "lead-question" }
 >;
 
 export function isLeadQuestionPendingRequest(
-  request: PendingRequest,
+  request: ThreadPendingRequest,
 ): request is LeadQuestionPendingRequest {
   return request.kind === "lead-question";
 }
@@ -120,12 +122,12 @@ export function isLeadQuestionPendingRequest(
  * the command and never records it, so a list never answers it.
  */
 export type SecretQuestionPendingRequest = Extract<
-  PendingRequest,
+  ThreadPendingRequest,
   { readonly mode: "code" | "work" | "chat"; readonly kind: "question" }
 > & { readonly secret: true };
 
 export function isSecretQuestionPendingRequest(
-  request: PendingRequest,
+  request: ThreadPendingRequest,
 ): request is SecretQuestionPendingRequest {
   return request.kind === "question" && "secret" in request && request.secret === true;
 }
@@ -135,7 +137,7 @@ export function isSecretQuestionPendingRequest(
  * subagent, the agent's own approval or Work question, or a secret question.
  */
 export function isFindOnlyPendingRequest(
-  request: PendingRequest,
+  request: ThreadPendingRequest,
 ): request is
   | ChildPendingRequest
   | LeadApprovalPendingRequest
@@ -156,7 +158,7 @@ export function isFindOnlyPendingRequest(
  * accepts a plan only the thread's own card shows, so a list opens the thread
  * for it instead of offering Approve and Deny.
  */
-export function approvedOnlyInThread(request: PendingRequest): boolean {
+export function approvedOnlyInThread(request: ThreadPendingRequest): boolean {
   return request.kind === "approval" && request.approves !== "tool-call";
 }
 
@@ -179,7 +181,7 @@ export function childRequestHeadline(request: ChildPendingRequest): string {
 }
 
 /** One request's identity across reads: the same waiting question keeps its key. */
-export function pendingRequestKey(request: PendingRequest): string {
+export function pendingRequestKey(request: ThreadPendingRequest): string {
   return `${request.mode}:${String(request.threadId)}:${answerHandle(request)}`;
 }
 
@@ -188,7 +190,7 @@ export function pendingRequestKey(request: PendingRequest): string {
  * run and when it asked, the agent's own approval or question by when it
  * asked, and every other request by its own id.
  */
-function answerHandle(request: PendingRequest): string {
+function answerHandle(request: ThreadPendingRequest): string {
   if (isChildPendingRequest(request)) {
     return `${request.kind}:${String(request.child.runId)}:${request.requestedAt}:${request.text}`;
   }
@@ -291,9 +293,9 @@ export async function answerWaitingAsk(
 
 /** A start screen speaks for some modes: Work's lists Chat and Work, Code's lists Code. */
 export function pendingRequestsForModes(
-  requests: ReadonlyArray<PendingRequest>,
+  requests: ReadonlyArray<ThreadPendingRequest>,
   modes: ReadonlyArray<OctantMode>,
-): ReadonlyArray<PendingRequest> {
+): ReadonlyArray<ThreadPendingRequest> {
   return requests.filter((request) => modes.includes(request.mode));
 }
 
@@ -302,7 +304,7 @@ export function pendingRequestsForModes(
  * decision offers its recommended option first, so it takes the first number
  * and the first place in focus order, then the rest in the agent's order.
  */
-export function pendingRequestChoices(request: PendingRequest): ReadonlyArray<{
+export function pendingRequestChoices(request: ThreadPendingRequest): ReadonlyArray<{
   readonly label: string;
   readonly description?: string | undefined;
   readonly detail?: string | undefined;
@@ -327,7 +329,7 @@ export function pendingRequestChoices(request: PendingRequest): ReadonlyArray<{
  */
 export async function answerPendingRequest(
   clients: PendingRequestAnswerClients,
-  request: PendingRequest,
+  request: ThreadPendingRequest,
   response: PendingRequestResponse,
 ): Promise<PendingRequestAnswerResult> {
   try {

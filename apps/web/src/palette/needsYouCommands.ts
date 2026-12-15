@@ -1,5 +1,5 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import type { CommandThread } from "./buildOctantCommands";
 import {
   approvedOnlyInThread,
@@ -9,9 +9,9 @@ import {
 } from "../pendingRequests/pendingRequests";
 import type { OctantCommand } from "./commandModel";
 
-export type ApprovalPendingRequest = Extract<PendingRequest, { readonly kind: "approval" }>;
+export type ApprovalPendingRequest = Extract<ThreadPendingRequest, { readonly kind: "approval" }>;
 export type ApprovalDecision = "approved" | "denied";
-export type DecisionPendingRequest = Extract<PendingRequest, { readonly kind: "decision" }>;
+export type DecisionPendingRequest = Extract<ThreadPendingRequest, { readonly kind: "decision" }>;
 
 /**
  * What the palette needs to turn the host's pending-request read into rows.
@@ -19,7 +19,7 @@ export type DecisionPendingRequest = Extract<PendingRequest, { readonly kind: "d
  * thread, and answering through the mode's own answer command.
  */
 export interface NeedsYouSources {
-  readonly requests: ReadonlyArray<PendingRequest>;
+  readonly requests: ReadonlyArray<ThreadPendingRequest>;
   /** Wall clock for the wait shown beside each thread. */
   readonly nowMs: number;
   readonly onOpenThread: (thread: CommandThread) => void;
@@ -52,7 +52,7 @@ const MAX_TEXT_CHARACTERS = 64;
  * Nothing is listed when nothing waits, so the group never shows empty.
  */
 export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<OctantCommand> {
-  const threads = new Map<string, Array<PendingRequest>>();
+  const threads = new Map<string, Array<ThreadPendingRequest>>();
   for (const request of sources.requests) {
     const key = `${request.mode}:${String(request.threadId)}`;
     const existing = threads.get(key);
@@ -156,7 +156,7 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
   return commands;
 }
 
-function waitingOn(requests: ReadonlyArray<PendingRequest>): string {
+function waitingOn(requests: ReadonlyArray<ThreadPendingRequest>): string {
   const direct = requests.filter((request) => !isChildPendingRequest(request));
   const subagent = direct.length < requests.length;
   if (direct.length === 0) return "waiting on an agent";

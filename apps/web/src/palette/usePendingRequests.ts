@@ -1,8 +1,9 @@
+import { isThreadPendingRequest } from "@octant/contracts";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const NO_REQUESTS: ReadonlyArray<PendingRequest> = [];
+const NO_REQUESTS: ReadonlyArray<ThreadPendingRequest> = [];
 
 /**
  * The approvals and questions this window can answer, read on demand.
@@ -16,10 +17,10 @@ const NO_REQUESTS: ReadonlyArray<PendingRequest> = [];
  * `client` is undefined off a local host, where the list is never read.
  */
 export function usePendingRequests(client: PendingRequestClient | undefined): {
-  readonly requests: ReadonlyArray<PendingRequest>;
+  readonly requests: ReadonlyArray<ThreadPendingRequest>;
   readonly refresh: () => void;
 } {
-  const [requests, setRequests] = useState<ReadonlyArray<PendingRequest>>(NO_REQUESTS);
+  const [requests, setRequests] = useState<ReadonlyArray<ThreadPendingRequest>>(NO_REQUESTS);
   const inFlight = useRef<AbortController | undefined>(undefined);
 
   const refresh = useCallback(() => {
@@ -35,7 +36,7 @@ export function usePendingRequests(client: PendingRequestClient | undefined): {
     client
       .list(controller.signal)
       .then((list) => {
-        if (!controller.signal.aborted) setRequests(list.requests);
+        if (!controller.signal.aborted) setRequests(list.requests.filter(isThreadPendingRequest));
       })
       .catch(() => {
         if (!controller.signal.aborted) setRequests(NO_REQUESTS);

@@ -1,4 +1,4 @@
-import { decodePendingRequest, decodeUtcTimestamp } from "@octant/contracts";
+import { decodeThreadPendingRequest, decodeUtcTimestamp } from "@octant/contracts";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -81,7 +81,7 @@ describe("a decision row", () => {
 
 function richDecision(extra: object = {}) {
   const base = codeDecision();
-  return decodePendingRequest({
+  return decodeThreadPendingRequest({
     ...base,
     why: "Tests are green and the freeze starts Monday.",
     options: [
@@ -357,7 +357,7 @@ describe("a row for several questions asked at once", () => {
     const user = userEvent.setup();
     const onAnswer = vi.fn();
     const onOpenThread = vi.fn();
-    const request = decodePendingRequest({
+    const request = decodeThreadPendingRequest({
       ...codeQuestion(),
       text: "Before I start",
       options: [],
@@ -423,7 +423,7 @@ describe("a row for several questions asked at once", () => {
   ] as const)("counts %s question set too, and offers Open", async (_who, row, name) => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
-    const request = decodePendingRequest({ ...row(), questionnaire: twoQuestions });
+    const request = decodeThreadPendingRequest({ ...row(), questionnaire: twoQuestions });
     render(
       <PendingRequestRow
         now={NOW}
@@ -504,7 +504,7 @@ describe("an agent approval row", () => {
     [
       "Work",
       () =>
-        decodePendingRequest({
+        decodeThreadPendingRequest({
           mode: "work",
           kind: "question",
           projectId: "22222222-2222-4222-8222-222222222222",
@@ -522,7 +522,7 @@ describe("an agent approval row", () => {
       const user = userEvent.setup();
       const onAnswer = vi.fn();
       const onOpenThread = vi.fn();
-      const request = decodePendingRequest({ ...question(), secret: true });
+      const request = decodeThreadPendingRequest({ ...question(), secret: true });
       render(
         <PendingRequestRow
           now={NOW}
@@ -589,7 +589,7 @@ describe("an agent approval row", () => {
 
 it("brings a deferred question back without answering it and restores choices when its time passes", async () => {
   const user = userEvent.setup();
-  const request = decodePendingRequest({
+  const request = decodeThreadPendingRequest({
     mode: "chat",
     kind: "question",
     threadId: "00000000-0000-4000-8000-000000000001",
@@ -754,17 +754,17 @@ describe("a waiting request in a Home slot", () => {
   });
 
   const threeChoices = () =>
-    decodePendingRequest({
+    decodeThreadPendingRequest({
       ...codeQuestion(),
       options: [{ label: "main" }, { label: "release" }, { label: "next" }],
     });
   const longChoice = () =>
-    decodePendingRequest({
+    decodeThreadPendingRequest({
       ...codeQuestion(),
       options: [{ label: "Base it on the release branch" }, { label: "main" }],
     });
   const questionnaire = () =>
-    decodePendingRequest({
+    decodeThreadPendingRequest({
       ...codeQuestion(),
       options: [],
       questionnaire: {
@@ -779,7 +779,8 @@ describe("a waiting request in a Home slot", () => {
         ],
       },
     });
-  const levelChange = () => decodePendingRequest({ ...workApproval(), approves: "level-change" });
+  const levelChange = () =>
+    decodeThreadPendingRequest({ ...workApproval(), approves: "level-change" });
   it.each([
     ["a decision", codeDecision],
     ["a question of three choices", threeChoices],

@@ -1,5 +1,5 @@
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { vi } from "vitest";
 import type { BoardPendingRequestSource } from "./useBoardPendingRequests";
 
@@ -24,7 +24,7 @@ export function workRequest(input: {
   readonly options?: ReadonlyArray<{ readonly label: string }>;
   /** What an approval approves; one tool call unless a test says otherwise. */
   readonly approves?: "tool-call" | "level-change";
-}): PendingRequest {
+}): ThreadPendingRequest {
   return {
     mode: "work",
     kind: input.kind,
@@ -37,7 +37,7 @@ export function workRequest(input: {
       : { approves: input.approves ?? "tool-call" }),
     requestedAt: minutesAgo(input.minutesAgo),
     answer: { requestId: input.requestId ?? `request-${input.threadId}`, expectedVersion: 7 },
-  } as unknown as PendingRequest;
+  } as unknown as ThreadPendingRequest;
 }
 
 /** What the host lists for a Code thread's waiting approval or question. */
@@ -50,7 +50,7 @@ export function codeRequest(input: {
   readonly options?: ReadonlyArray<{ readonly label: string }>;
   /** What an approval approves; one tool call unless a test says otherwise. */
   readonly approves?: "tool-call" | "level-change";
-}): PendingRequest {
+}): ThreadPendingRequest {
   return {
     mode: "code",
     kind: input.kind,
@@ -74,12 +74,12 @@ export function codeRequest(input: {
             checkoutId: "checkout-1",
             requestId: `input-${input.threadId}`,
           },
-  } as unknown as PendingRequest;
+  } as unknown as ThreadPendingRequest;
 }
 
 /** A reader whose n-th read returns the n-th list; the last list repeats. */
 export function pendingReader(
-  ...reads: ReadonlyArray<ReadonlyArray<PendingRequest>>
+  ...reads: ReadonlyArray<ReadonlyArray<ThreadPendingRequest>>
 ): PendingRequestClient {
   let index = 0;
   return {
@@ -110,7 +110,7 @@ export function codeDecisionRequest(input: {
   readonly text: string;
   readonly minutesAgo: number;
   readonly options: ReadonlyArray<{ readonly label: string; readonly recommended: boolean }>;
-}): PendingRequest {
+}): ThreadPendingRequest {
   return {
     mode: "code",
     kind: "decision",
@@ -125,7 +125,7 @@ export function codeDecisionRequest(input: {
       checkoutId: "checkout-1",
       operationId: `operation-${input.threadId}`,
     },
-  } as unknown as PendingRequest;
+  } as unknown as ThreadPendingRequest;
 }
 
 export function boardPendingSource(

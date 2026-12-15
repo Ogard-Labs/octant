@@ -1,7 +1,7 @@
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
-import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { Folder, RefreshCw, Ticket } from "../ui/icons";
@@ -58,7 +58,7 @@ export interface InboxDecisionSource extends PendingRequestRowsSource {
    * Opens the thread, where Reply… lets the person type their own answer; for a
    * waiting subagent, opens the thread's Agents tool on that subagent.
    */
-  readonly onOpenThread: (request: PendingRequest) => void;
+  readonly onOpenThread: (request: ThreadPendingRequest) => void;
   /** Opens the thread of an ask a host service holds, where its own card answers it. */
   readonly onOpenAsk?: ((ask: WaitingAsk) => void) | undefined;
 }
@@ -599,7 +599,7 @@ export function inboxStateSentence(waiting: number, urgent: number, now: number)
 /** The threads whose listed request is of one find-only kind. */
 function threadsWith(
   rows: ReadonlyArray<PendingRequestRowEntry>,
-  matches: (request: PendingRequest) => boolean,
+  matches: (request: ThreadPendingRequest) => boolean,
 ): ReadonlySet<string> {
   return new Set(
     rows.filter((entry) => matches(entry.request)).map((entry) => String(entry.request.threadId)),

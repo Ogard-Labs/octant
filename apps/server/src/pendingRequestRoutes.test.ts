@@ -1,10 +1,12 @@
 import {
-  decodePendingRequest,
+  decodeThreadPendingRequest,
   decodeUtcTimestamp,
   decodeWindowId,
   MAX_PENDING_REQUESTS,
+  APPROVAL_ANSWERS_READ,
   type PendingRequest,
   type ProductSurfaceSettings,
+  isThreadPendingRequest,
 } from "@octant/contracts";
 import {
   decodeWaitingAsk,
@@ -12,6 +14,8 @@ import {
   PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
   PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
   TurnDecisionReview,
+  WORKFLOW_QUESTIONS_READ,
+  WorkflowQuestionPendingRequest,
   type WaitingAsk,
 } from "@octant/contracts/pending-requests";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
@@ -35,7 +39,7 @@ const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = "00000000-0000-4000-8000-000000000901";
 
-const workApproval = decodePendingRequest({
+const workApproval = decodeThreadPendingRequest({
   mode: "work",
   kind: "approval",
   projectId,
@@ -45,7 +49,7 @@ const workApproval = decodePendingRequest({
   requestedAt: "2026-10-06T08:02:00.000Z",
   answer: { requestId: "00000000-0000-4000-8000-000000000903", expectedVersion: 1 },
 });
-const codeApproval = decodePendingRequest({
+const codeApproval = decodeThreadPendingRequest({
   mode: "code",
   kind: "approval",
   projectId,
@@ -59,7 +63,7 @@ const codeApproval = decodePendingRequest({
     approvalId: "00000000-0000-4000-8000-000000000906",
   },
 });
-const chatQuestion = decodePendingRequest({
+const chatQuestion = decodeThreadPendingRequest({
   mode: "chat",
   kind: "question",
   threadId: "00000000-0000-4000-8000-000000000907",
@@ -97,7 +101,7 @@ const chatSignIn = decodeWaitingAsk({
   text: "Sign in at https://example.com",
 });
 
-const workChildApproval = decodePendingRequest({
+const workChildApproval = decodeThreadPendingRequest({
   mode: "work",
   kind: "child-approval",
   projectId,
@@ -111,7 +115,7 @@ const workChildApproval = decodePendingRequest({
   text: "Run `bun install`.",
   requestedAt: "2026-10-06T08:04:00.000Z",
 });
-const codeChildQuestion = decodePendingRequest({
+const codeChildQuestion = decodeThreadPendingRequest({
   mode: "code",
   kind: "child-question",
   projectId,
@@ -126,7 +130,7 @@ const codeChildQuestion = decodePendingRequest({
   requestedAt: "2026-10-06T08:00:10.000Z",
 });
 
-const codeDecision = decodePendingRequest({
+const codeDecision = decodeThreadPendingRequest({
   mode: "code",
   kind: "decision",
   projectId,
@@ -145,9 +149,121 @@ const codeDecision = decodePendingRequest({
   },
 });
 
+const workflowQuestion = Schema.decodeUnknownSync(WorkflowQuestionPendingRequest)({
+  kind: "workflow-question",
+  requestId: "q-ship",
+  runId: "00000000-0000-4000-8000-000000000c01",
+  attempt: 1,
+  workflow: "ship-release",
+  projectId,
+  mode: "code",
+  step: "confirm",
+  title: "Ship the release?",
+  choices: [{ value: "ship" }, { value: "hold", requireReason: true }],
+  requestedAt: "2026-10-06T08:06:00.000Z",
+  deadline: "2026-10-06T09:06:00.000Z",
+});
+
 describe("pending request route", () => {
+  it("one parser keeps the media type and the thread filter beside every known read word", async () => {
+    const answers = decodeThreadPendingRequest({
+      ...codeApproval,
+      answers: { reason: true, session: "offered" },
+    });
+    const { route } = fixture({
+      code: [answers],
+      work: [],
+      chat: [],
+      workflowQuestions: [workflowQuestion],
+    });
+    const both = `reads=${APPROVAL_ANSWERS_READ}&reads=${WORKFLOW_QUESTIONS_READ}`;
+    const read = async (search: string) => {
+      const sent = request(search);
+      sent.headers.set("accept", PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE);
+      const response = await route(sent);
+      return { status: response?.status, body: await response?.json() };
+    };
+    const everything = await read(`?${both}`);
+    expect(everything.status).toBe(200);
+    expect(everything.body.requests).toEqual([answers, workflowQuestion]);
+    const narrowed = await read(`?threadId=${String(answers.threadId)}&${both}`);
+    expect(narrowed.body.requests).toEqual([answers]);
+    const questionsOnly = await read(`?reads=${WORKFLOW_QUESTIONS_READ}`);
+    expect(questionsOnly.body.requests).toEqual([
+      expect.not.objectContaining({ answers: expect.anything() }),
+      workflowQuestion,
+    ]);
+    for (const refused of [
+      "?reads=unknown",
+      `?reads=${WORKFLOW_QUESTIONS_READ}&reads=${WORKFLOW_QUESTIONS_READ}`,
+      `?reads=${WORKFLOW_QUESTIONS_READ}&windowId=${String(windowId)}`,
+    ]) {
+      expect((await read(refused)).status).toBe(400);
+    }
+  });
+
+  it("a thread-filtered read drops threadless questions before its limit", async () => {
+    const many = Array.from({ length: MAX_PENDING_REQUESTS }, (_, index) =>
+      Schema.decodeUnknownSync(WorkflowQuestionPendingRequest)({
+        ...workflowQuestion,
+        requestId: `q-${index}`,
+        requestedAt: new Date(Date.UTC(2026, 9, 6, 7, 0, index)).toISOString(),
+      }),
+    );
+    const { route } = fixture({
+      work: [],
+      code: [],
+      chat: [chatQuestion],
+      workflowQuestions: many,
+    });
+    const response = await route(
+      request(`?threadId=${String(chatQuestion.threadId)}&reads=${WORKFLOW_QUESTIONS_READ}`),
+    );
+    expect(await response?.json()).toEqual({ requests: [chatQuestion], truncated: false });
+  });
+
+  it("an older reader never receives the kind, and an agent's grant is never shown it", async () => {
+    const { route, sources } = fixture({
+      work: [],
+      code: [],
+      chat: [],
+      workflowQuestions: [workflowQuestion],
+    });
+    expect(await (await route(request()))?.json()).toEqual({ requests: [], truncated: false });
+    const asAgent = request(`?reads=${WORKFLOW_QUESTIONS_READ}`);
+    bindPrincipalRouteContext(asAgent, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
+        deviceId: "22222222-2222-4222-8222-222222222222" as DeviceId,
+        credentialGeneration: 1,
+        origin: "octant-agent-access",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
+        admittedBy: "host-person",
+      }),
+      scopeId: decodeWindowId("22222222-2222-4222-8222-222222222222"),
+    });
+    expect((await (await route(asAgent))?.json()).requests).toEqual([]);
+    expect(sources.workflowQuestions).not.toHaveBeenCalled();
+    const asked = await (await route(request(`?reads=${WORKFLOW_QUESTIONS_READ}`)))?.json();
+    expect(asked.requests).toEqual([workflowQuestion]);
+  });
+
+  it("lists no workflow question whose mode is switched off", async () => {
+    const { route } = fixture({
+      work: [],
+      code: [],
+      chat: [],
+      workflowQuestions: [{ ...workflowQuestion, mode: "work" }],
+      settings: { ...defaultShellSettings(), workEnabled: false },
+    });
+    const body = await (await route(request(`?reads=${WORKFLOW_QUESTIONS_READ}`)))?.json();
+    expect(body.requests).toEqual([]);
+  });
+
   it("exposes a pending Chat question's file options only to a reader that can display them", async () => {
-    const managed = decodePendingRequest({
+    const managed = decodeThreadPendingRequest({
       ...chatQuestion,
       attachmentKinds: ["text", "image"],
       imageMediaTypes: ["image/jpeg"],
@@ -191,8 +307,8 @@ describe("pending request route", () => {
   });
 
   it("says what an approval approves only to a client that asks for it, so an older one still reads the list", async () => {
-    const levelChange = decodePendingRequest({ ...codeApproval, approves: "level-change" });
-    const toolCall = decodePendingRequest({ ...workApproval, approves: "tool-call" });
+    const levelChange = decodeThreadPendingRequest({ ...codeApproval, approves: "level-change" });
+    const toolCall = decodeThreadPendingRequest({ ...workApproval, approves: "tool-call" });
     const { route } = fixture({ code: [levelChange], work: [toolCall], chat: [] });
     const subjects = request();
     subjects.headers.set("accept", PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE);
@@ -207,8 +323,8 @@ describe("pending request route", () => {
 
   it("offers Allow for this session to every reader that asked for it, and never to an agent", async () => {
     const answers = { reason: true, session: "offered" } as const;
-    const code = decodePendingRequest({ ...codeApproval, answers });
-    const work = decodePendingRequest({ ...workApproval, answers });
+    const code = decodeThreadPendingRequest({ ...codeApproval, answers });
+    const work = decodeThreadPendingRequest({ ...workApproval, answers });
     const { route } = fixture({ code: [code], work: [work], chat: [] });
     const read = async (search: string, agent = false) => {
       const sent = request(search);
@@ -303,7 +419,7 @@ describe("pending request route", () => {
   });
 
   it("lists the agent's own approval beside the requests it works under, without a way to answer it, and not for a mode that is switched off", async () => {
-    const leadApproval = decodePendingRequest({
+    const leadApproval = decodeThreadPendingRequest({
       mode: "work",
       kind: "lead-approval",
       projectId,
@@ -525,7 +641,7 @@ describe("pending request route", () => {
 
   it("keeps the oldest requests and says so when more are waiting than one read carries", async () => {
     const many = Array.from({ length: MAX_PENDING_REQUESTS + 2 }, (_, index) =>
-      decodePendingRequest({
+      decodeThreadPendingRequest({
         ...workApproval,
         requestedAt: new Date(Date.UTC(2026, 9, 6, 8, 0, index)).toISOString(),
         answer: { requestId: "00000000-0000-4000-8000-000000000903", expectedVersion: index + 1 },
@@ -540,7 +656,7 @@ describe("pending request route", () => {
 
   it("reads one thread's requests whole, narrowed before the cap, however many wait elsewhere", async () => {
     const elsewhere = Array.from({ length: MAX_PENDING_REQUESTS + 2 }, (_, index) =>
-      decodePendingRequest({
+      decodeThreadPendingRequest({
         ...workApproval,
         requestedAt: new Date(Date.UTC(2026, 9, 6, 7, 0, index)).toISOString(),
         answer: { requestId: "00000000-0000-4000-8000-000000000903", expectedVersion: index + 1 },
@@ -657,6 +773,7 @@ function fixture(
     /** The asks each reader is listed, from the holding services; wins over `asks`. */
     readonly asksFor?: NonNullable<PendingRequestSources["asks"]>;
     readonly offerHostRun?: string;
+    readonly workflowQuestions?: ReadonlyArray<WorkflowQuestionPendingRequest>;
   } = {},
 ) {
   const store = new WindowAuthorityStore();
@@ -672,6 +789,7 @@ function fixture(
     chat: vi.fn(() => options.chat ?? [chatQuestion]),
     children: vi.fn(async () => options.children ?? []),
     asks: vi.fn(options.asksFor ?? (() => options.asks ?? [])),
+    workflowQuestions: vi.fn(async () => options.workflowQuestions ?? []),
   } satisfies PendingRequestSources;
   const route = createPendingRequestRouteHandler({
     service: new PendingRequestService(sources),
@@ -767,12 +885,12 @@ it("authenticates question deferral, refuses approval keys and never calls an an
 });
 
 it("keeps deferral bound to the current choices and access in every answerable mode", async () => {
-  const workQuestion = decodePendingRequest({
+  const workQuestion = decodeThreadPendingRequest({
     ...workApproval,
     kind: "question",
     options: [{ label: "Yes" }],
   });
-  const codeQuestion = decodePendingRequest({
+  const codeQuestion = decodeThreadPendingRequest({
     ...codeApproval,
     kind: "question",
     options: [{ label: "Yes" }],
@@ -794,10 +912,12 @@ it("keeps deferral bound to the current choices and access in every answerable m
       deferrals: { read: () => undefined, record },
     };
     const service = new PendingRequestService(source);
-    const key = (await service.list(windowId)).requests[0]?.deferralKey ?? "missing";
+    const key =
+      (await service.list(windowId)).requests.filter(isThreadPendingRequest)[0]?.deferralKey ??
+      "missing";
     const change = { key, until: decodeUtcTimestamp("2099-01-01T00:00:00.000Z") };
     expect(await service.defer(windowId, change, () => true)).toBe(true);
-    available = [decodePendingRequest({ ...question, options: [{ label: "Changed" }] })];
+    available = [decodeThreadPendingRequest({ ...question, options: [{ label: "Changed" }] })];
     expect(await service.defer(windowId, change, () => true)).toBe(false);
     available = [];
     expect(await service.defer(windowId, change, () => true)).toBe(false);
@@ -806,7 +926,7 @@ it("keeps deferral bound to the current choices and access in every answerable m
 });
 
 it("defers a decision by the turn that asked it and brings it back with its deferral", async () => {
-  const decision = decodePendingRequest({
+  const decision = decodeThreadPendingRequest({
     mode: "code",
     kind: "decision",
     projectId,
@@ -836,11 +956,13 @@ it("defers a decision by the turn that asked it and brings it back with its defe
       },
     },
   });
-  const listed = (await service.list(windowId)).requests[0];
+  const listed = (await service.list(windowId)).requests.filter(isThreadPendingRequest)[0];
   const key = listed?.deferralKey ?? "missing";
   expect(listed?.deferredUntil).toBeUndefined();
   const until = decodeUtcTimestamp("2099-01-01T00:00:00.000Z");
   expect(await service.defer(windowId, { key, until }, () => true)).toBe(true);
-  expect((await service.list(windowId)).requests[0]?.deferredUntil).toBe(until);
+  expect(
+    (await service.list(windowId)).requests.filter(isThreadPendingRequest)[0]?.deferredUntil,
+  ).toBe(until);
   expect(await service.defer(windowId, { key: "a".repeat(64), until }, () => true)).toBe(false);
 });

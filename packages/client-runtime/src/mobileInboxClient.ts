@@ -27,6 +27,7 @@ import {
   MAX_WAITING_ASK_TEXT_LENGTH,
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
   PendingRequest,
+  type ThreadPendingRequest,
   WaitingAsk,
   type WaitingAskKind,
 } from "@octant/contracts/pending-requests";
@@ -841,7 +842,7 @@ const WAITING_ASK_LABELS: Readonly<Record<WaitingAskKind, string>> = {
   "browser-sign-in": "Browser sign-in",
 };
 
-const PENDING_REQUEST_LABELS: Readonly<Record<PendingRequest["kind"], string>> = {
+const PENDING_REQUEST_LABELS: Readonly<Record<ThreadPendingRequest["kind"], string>> = {
   approval: "Approval",
   question: "Question",
   decision: "Decision",
@@ -920,6 +921,9 @@ function unknownAsk(item: unknown): MobileListedAsk | undefined {
 function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
   try {
     const request = decodePendingRequestItem(item);
+    // A workflow question has no thread to open, and the phone shows no row
+    // for it until it can answer one.
+    if (request.kind === "workflow-question") return undefined;
     const label =
       request.mode === "code" && request.kind === "approval" && request.browserOrigin !== undefined
         ? WAITING_ASK_LABELS["browser-approval"]

@@ -1,7 +1,7 @@
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { resolveSnoozePresets } from "@octant/domain";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { CircleCheck, CirclePause } from "../ui/icons";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { elapsedLabel } from "../lib/relativeTime";
@@ -33,8 +33,8 @@ import {
 import "./pendingRequestRow.css";
 
 export interface PendingRequestRowProps {
-  readonly onDefer?: (request: PendingRequest, until: string | null) => Promise<boolean>;
-  readonly request: PendingRequest;
+  readonly onDefer?: (request: ThreadPendingRequest, until: string | null) => Promise<boolean>;
+  readonly request: ThreadPendingRequest;
   /** The clock the wait is read against; the shell advances it once a minute. */
   readonly now: number;
   readonly projectName?: string | undefined;
@@ -69,7 +69,7 @@ export interface PendingRequestRowProps {
   readonly presentation?: "slot";
   /** Deliver the answer through the mode's own command; the row never knows how. */
   readonly onAnswer: (
-    request: PendingRequest,
+    request: ThreadPendingRequest,
     response: PendingRequestResponse,
   ) => Promise<PendingRequestAnswerResult>;
   /**
@@ -78,7 +78,7 @@ export interface PendingRequestRowProps {
    * only place the request is answered. For the agent's own approval or Work
    * question it opens the thread, whose approval or question card answers it.
    */
-  readonly onOpenThread: (request: PendingRequest) => void;
+  readonly onOpenThread: (request: ThreadPendingRequest) => void;
 }
 
 /**

@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
+  isThreadPendingRequest,
   AggregateVersion,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
@@ -1346,13 +1347,15 @@ export function createCodeThreadLifecyclePort(
       const caller = scoped !== undefined && scoped.ok ? scoped.caller : undefined;
       const all = await deps.pendingRequests.listForWindow(input.windowId);
       // Security hard line: agents NEVER see or approve permission/approval cards here — ONLY user questions ("question" / "decision").
-      const questions = all.filter(
-        (req) =>
-          "threadId" in req &&
-          String(req.threadId) === String(target.id) &&
-          (req.kind === "question" || req.kind === "decision") &&
-          !("questionnaire" in req && req.questionnaire?.personOnly === true),
-      );
+      const questions = all
+        .filter(isThreadPendingRequest)
+        .filter(
+          (req) =>
+            "threadId" in req &&
+            String(req.threadId) === String(target.id) &&
+            (req.kind === "question" || req.kind === "decision") &&
+            !("questionnaire" in req && req.questionnaire?.personOnly === true),
+        );
       const requestIdOf = (req: (typeof questions)[number]): string => {
         if ("answer" in req) {
           if ("requestId" in req.answer) return String(req.answer.requestId);

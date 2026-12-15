@@ -1,5 +1,10 @@
 import type { CodeNavigation } from "@octant/contracts/code";
-import type { PendingRequest, PendingRequestList, WaitingAsk } from "@octant/contracts";
+import {
+  isThreadPendingRequest,
+  type PendingRequestList,
+  type ThreadPendingRequest,
+  type WaitingAsk,
+} from "@octant/contracts";
 import { buildFederatedReadItem, type FederatedReadItem } from "./hostFederationMergedReads";
 
 /** What a paired computer's Code thread shows in this window's lists. */
@@ -18,7 +23,7 @@ export interface PairedComputerThreadPayload {
  * computer's Code start screen, which cannot show a Work or Chat thread.
  */
 export interface PairedComputerAskPayload {
-  readonly request: PendingRequest | WaitingAsk;
+  readonly request: ThreadPendingRequest | WaitingAsk;
 }
 
 export type PairedComputerReadItem = Omit<
@@ -67,6 +72,7 @@ export function pairedComputerReadItems(input: {
       );
     });
   const requests = (input.pendingRequests?.requests ?? [])
+    .filter(isThreadPendingRequest)
     .filter((request) => request.mode === "code")
     .map((request) => ({
       request,

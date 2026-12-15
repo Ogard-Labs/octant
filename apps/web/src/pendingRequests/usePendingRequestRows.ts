@@ -1,7 +1,7 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { OctantMode } from "@octant/contracts";
-import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   answerPendingRequest,
@@ -47,7 +47,7 @@ export interface PendingRequestRowsSource extends PendingRequestFreshness {
  * tick, whichever comes first; a quiet host may send no next read.
  */
 export interface PendingRequestRowEntry {
-  readonly request: PendingRequest;
+  readonly request: ThreadPendingRequest;
   readonly unlisted: boolean;
 }
 
@@ -64,7 +64,7 @@ const NO_FRESHNESS: PendingRequestFreshness = {
  * the hook reads nothing.
  */
 export function usePendingRequestRows(source: PendingRequestRowsSource | undefined): {
-  readonly defer: (request: PendingRequest, until: string | null) => Promise<boolean>;
+  readonly defer: (request: ThreadPendingRequest, until: string | null) => Promise<boolean>;
   readonly rows: ReadonlyArray<PendingRequestRowEntry> | undefined;
   /** Every other waiting ask of the surface's modes, oldest first. */
   readonly asks: ReadonlyArray<WaitingAsk>;
@@ -74,7 +74,7 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
     answer: WaitingAskAnswer,
   ) => Promise<PendingRequestAnswerResult>;
   readonly answer: (
-    request: PendingRequest,
+    request: ThreadPendingRequest,
     response: PendingRequestResponse,
   ) => Promise<PendingRequestAnswerResult>;
   /** Reads again now, or once more after the read in flight lands. */
@@ -121,7 +121,7 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
 
   const answer = useCallback(
     async (
-      request: PendingRequest,
+      request: ThreadPendingRequest,
       response: PendingRequestResponse,
     ): Promise<PendingRequestAnswerResult> => {
       if (answerClients === undefined) return NOT_DELIVERED;
@@ -150,7 +150,7 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
         .filter(([key]) => !liveKeys.has(key))
         .map(([, entry]) => ({ request: entry.request, unlisted: true })),
     ].toSorted((a, b) => {
-      const deferred = (request: PendingRequest) =>
+      const deferred = (request: ThreadPendingRequest) =>
         request.deferredUntil !== undefined && Date.parse(request.deferredUntil) > (now ?? 0)
           ? 1
           : 0;
@@ -162,7 +162,7 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
   }, [listed, read.status, refused, now]);
 
   const defer = useCallback(
-    async (request: PendingRequest, until: string | null) => {
+    async (request: ThreadPendingRequest, until: string | null) => {
       if (request.deferralKey === undefined || source?.pendingRequestClient?.defer === undefined)
         return false;
       try {

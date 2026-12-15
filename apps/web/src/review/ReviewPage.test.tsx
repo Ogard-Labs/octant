@@ -7,7 +7,7 @@ import { parseUnifiedDiff } from "../code/unifiedDiff";
 import { ReviewPage, type ReviewPageProps } from "./ReviewPage";
 import type { ReviewEntry } from "./reviewModel";
 import type { ReviewFacts, ReviewSource } from "./reviewSource";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 
 const NOW = Date.parse("2026-10-06T12:00:00Z");
 
@@ -105,7 +105,7 @@ const firstDecision = {
   ],
   requestedAt: "2026-10-06T11:00:00.000Z",
   answer: { threadId: "t1", checkoutId: "checkout-1", operationId: "operation-1" },
-} as unknown as PendingRequest;
+} as unknown as ThreadPendingRequest;
 
 function decisionClients() {
   return {

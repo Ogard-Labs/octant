@@ -2,7 +2,7 @@ import type { GithubAssignedWorkItem } from "@octant/contracts";
 import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
-import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { PendingRequestRowEntry } from "../pendingRequests/usePendingRequestRows";
 import {
   isFindOnlyPendingRequest,
@@ -339,7 +339,7 @@ function isProposalAsk(ask: WaitingAsk): boolean {
  * the badge read 0 while the Inbox listed the ask.
  */
 export function inboxWaitingThreadIds(
-  requests: ReadonlyArray<PendingRequest>,
+  requests: ReadonlyArray<ThreadPendingRequest>,
   asks: ReadonlyArray<WaitingAsk>,
 ): ReadonlyArray<string> {
   return [

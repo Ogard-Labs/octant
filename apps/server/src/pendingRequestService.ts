@@ -10,8 +10,10 @@ import {
   type ProductSurfaceSettings,
   type TurnDecisionReview,
   type WindowId,
+  type WorkflowQuestionPendingRequest,
 } from "@octant/contracts";
 import { enabledModes } from "@octant/domain";
+import { actsAsHostPerson } from "@octant/domain/remote-access-policy";
 import type { ClientPrincipal } from "./clientPrincipal";
 
 /**
@@ -69,6 +71,16 @@ export interface PendingRequestSources {
     imageOffersOnly: boolean,
   ) => ReadonlyArray<WaitingAsk> | Promise<ReadonlyArray<WaitingAsk>>;
   readonly offerHostRun?: string;
+  /**
+   * Scripted-workflow questions waiting on the host's person. They belong to a
+   * run and carry no thread, and the service asks for them only for a reader
+   * that sent the read word and is that person.
+   */
+  readonly workflowQuestions?: (
+    reader: PendingRequestReader,
+  ) =>
+    | ReadonlyArray<WorkflowQuestionPendingRequest>
+    | Promise<ReadonlyArray<WorkflowQuestionPendingRequest>>;
 }
 
 /**
@@ -119,6 +131,7 @@ export class PendingRequestService {
     principal?: ClientPrincipal,
     imageOffersOnly = false,
     threadId?: string,
+    readsWorkflowQuestions = false,
   ): Promise<PendingRequestList> {
     const modes = enabledModes(this.#sources.readSettings());
     const reader: PendingRequestReader = {
@@ -126,16 +139,22 @@ export class PendingRequestService {
       scopeId: windowId,
       ...(principal === undefined ? {} : { principal }),
     };
-    const [work, code, children, waiting] = await Promise.all([
+    const [work, code, children, waiting, workflowQuestions] = await Promise.all([
       modes.includes("work") ? this.#sources.work(windowId) : [],
       this.#sources.code(windowId),
       this.#sources.children(reader),
       this.#sources.asks?.(reader, imageOffersOnly) ?? [],
+      // A question is the person's to answer and an older reader cannot decode
+      // the kind, so neither another principal nor a reader that did not ask
+      // is ever listed one.
+      readsWorkflowQuestions && actsAsHostPerson(readerKind)
+        ? (this.#sources.workflowQuestions?.(reader) ?? [])
+        : [],
     ]);
     // One thread's read is narrowed before the cap, so a thread open on a
     // phone sees its own requests however many wait across the host.
-    const inThread = (request: { readonly threadId: unknown }) =>
-      threadId === undefined || String(request.threadId) === threadId;
+    const inThread = (request: PendingRequest | WaitingAsk) =>
+      threadId === undefined || ("threadId" in request && String(request.threadId) === threadId);
     const asks = waiting
       .filter((ask) => modes.includes(ask.mode) && inThread(ask))
       .toSorted(
@@ -149,6 +168,7 @@ export class PendingRequestService {
       ...code,
       ...chat,
       ...children.filter((request) => modes.includes(request.mode)),
+      ...workflowQuestions.filter((request) => modes.includes(request.mode)),
     ]
       .filter(inThread)
       .sort(
@@ -190,6 +210,8 @@ export class PendingRequestService {
 
 /** A stable tiebreak, so two requests asked in the same millisecond keep one order. */
 function requestKey(request: PendingRequest): string {
+  if (request.kind === "workflow-question")
+    return `${request.mode}:${request.kind}:${String(request.runId)}:${request.requestId}:${request.attempt}`;
   const handle =
     request.kind === "child-approval" || request.kind === "child-question"
       ? `${request.kind}:${String(request.child.runId)}:${request.text}`

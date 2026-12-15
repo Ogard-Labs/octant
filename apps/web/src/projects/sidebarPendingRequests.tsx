@@ -1,5 +1,5 @@
 import type { OctantMode } from "@octant/contracts";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import {
   createContext,
   useCallback,
@@ -94,7 +94,7 @@ const EVERY_MODE: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
  * agent's own approval is found, not answered, outside its thread; and a
  * Browser site ask carries a site the row has no room to show.
  */
-function answerableInPlace(request: PendingRequest): boolean {
+function answerableInPlace(request: ThreadPendingRequest): boolean {
   return (
     request.kind === "approval" &&
     !approvedOnlyInThread(request) &&

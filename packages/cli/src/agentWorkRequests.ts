@@ -57,7 +57,8 @@ export async function readWorkRequests(
       return { kind: "refused", message: "Provider requests are unavailable." };
     const pending = rows.flatMap((row: unknown) => {
       const request = decodeHostAnswer(PendingRequest)(row);
-      return request.mode === "work" &&
+      return request.kind !== "workflow-question" &&
+        request.mode === "work" &&
         String(request.threadId) === threadId &&
         (request.kind === "approval" || request.kind === "question")
         ? [request]

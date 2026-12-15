@@ -1,5 +1,8 @@
 import type { PendingRequestList } from "@octant/contracts";
-import { PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE } from "@octant/contracts/pending-requests";
+import {
+  PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  WORKFLOW_QUESTIONS_READ,
+} from "@octant/contracts/pending-requests";
 import { describe, expect, it, vi } from "vitest";
 import { PendingRequestClientFailure, createPendingRequestClient } from "./pendingRequestClient";
 
@@ -31,10 +34,43 @@ describe("createPendingRequestClient", () => {
     const fetch = vi.fn(async () => Response.json(list));
     const client = createPendingRequestClient({ baseUrl, fetch, windowCapability: capability });
     await expect(client.list()).resolves.toEqual(list);
-    expect(fetch).toHaveBeenCalledWith(`${baseUrl}/api/pending-requests`, {
-      method: "GET",
-      headers,
-    });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/pending-requests?reads=${WORKFLOW_QUESTIONS_READ}`,
+      {
+        method: "GET",
+        headers,
+      },
+    );
+  });
+
+  it("a newer client of an older host reads again without the word, and keeps doing so", async () => {
+    const fetch = vi.fn(async (input: string | URL | Request) =>
+      String(input).includes("reads=")
+        ? Response.json(
+            { code: "invalid", message: "Pending request reads take no parameters." },
+            { status: 400 },
+          )
+        : Response.json(list),
+    );
+    const client = createPendingRequestClient({ baseUrl, fetch, windowCapability: capability });
+    await expect(client.list()).resolves.toEqual(list);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `${baseUrl}/api/pending-requests?reads=${WORKFLOW_QUESTIONS_READ}`,
+      `${baseUrl}/api/pending-requests`,
+    ]);
+    await expect(client.list()).resolves.toEqual(list);
+    expect(fetch.mock.calls.map(([url]) => String(url)).slice(2)).toEqual([
+      `${baseUrl}/api/pending-requests`,
+    ]);
+  });
+
+  it("surfaces a refusal the plain read shares as the host's own failure", async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({ code: "invalid", message: "Nope." }, { status: 400 }),
+    );
+    const client = createPendingRequestClient({ baseUrl, fetch, windowCapability: capability });
+    await expect(client.list()).rejects.toMatchObject({ code: "invalid" });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("surfaces the host's refusal as a typed failure", async () => {
@@ -65,10 +101,13 @@ describe("createPendingRequestClient", () => {
       windowCapability: capability,
     });
     await expect(client.list()).resolves.toEqual(list);
-    expect(fetch).toHaveBeenCalledWith("http://[::1]:13773/api/pending-requests", {
-      method: "GET",
-      headers,
-    });
+    expect(fetch).toHaveBeenCalledWith(
+      `http://[::1]:13773/api/pending-requests?reads=${WORKFLOW_QUESTIONS_READ}`,
+      {
+        method: "GET",
+        headers,
+      },
+    );
   });
 
   it("reads a paired host's list through its own address, with its asks, and offers no deferral there", async () => {
@@ -95,10 +134,13 @@ describe("createPendingRequestClient", () => {
       windowCapability: capability,
     });
     await expect(client.list()).resolves.toEqual(withAsks);
-    expect(fetch).toHaveBeenCalledWith("https://octant.example/api/pending-requests", {
-      method: "GET",
-      headers,
-    });
+    expect(fetch).toHaveBeenCalledWith(
+      `https://octant.example/api/pending-requests?reads=${WORKFLOW_QUESTIONS_READ}`,
+      {
+        method: "GET",
+        headers,
+      },
+    );
     expect(client.defer).toBeUndefined();
   });
 

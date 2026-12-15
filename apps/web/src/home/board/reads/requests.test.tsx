@@ -1,7 +1,7 @@
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import {
   decodeWaitingAsk,
-  type PendingRequest,
+  type ThreadPendingRequest,
   type PendingRequestList,
   type WaitingAsk,
 } from "@octant/contracts/pending-requests";
@@ -35,7 +35,7 @@ const codeApproval = {
   approves: "tool-call",
   requestedAt: at(4),
   answer: { threadId: "code-thread", checkoutId: "checkout-1", approvalId: "approval-1" },
-} as unknown as PendingRequest;
+} as unknown as ThreadPendingRequest;
 
 const codeQuestion = {
   mode: "code",
@@ -51,7 +51,7 @@ const codeQuestion = {
     checkoutId: "checkout-2",
     requestId: "input-1",
   },
-} as unknown as PendingRequest;
+} as unknown as ThreadPendingRequest;
 
 const workApproval = {
   mode: "work",
@@ -63,7 +63,7 @@ const workApproval = {
   approves: "tool-call",
   requestedAt: at(2),
   answer: { requestId: "work-request-1", expectedVersion: 7 },
-} as unknown as PendingRequest;
+} as unknown as ThreadPendingRequest;
 
 const chatQuestion = {
   mode: "chat",
@@ -80,9 +80,11 @@ const chatQuestion = {
     attemptId: "attempt-1",
     requestId: "question-1",
   },
-} as unknown as PendingRequest;
+} as unknown as ThreadPendingRequest;
 
-function reader(...reads: ReadonlyArray<ReadonlyArray<PendingRequest>>): PendingRequestClient {
+function reader(
+  ...reads: ReadonlyArray<ReadonlyArray<ThreadPendingRequest>>
+): PendingRequestClient {
   let index = 0;
   return {
     list: vi.fn(async () => {
@@ -359,15 +361,21 @@ describe("Needs you on Home", () => {
     const user = userEvent.setup();
     const answerClients = clients();
     const onOpenThread = vi.fn();
-    const enterPlan = { ...codeApproval, approves: "level-change" } as unknown as PendingRequest;
-    const leavePlan = { ...workApproval, approves: "level-change" } as unknown as PendingRequest;
+    const enterPlan = {
+      ...codeApproval,
+      approves: "level-change",
+    } as unknown as ThreadPendingRequest;
+    const leavePlan = {
+      ...workApproval,
+      approves: "level-change",
+    } as unknown as ThreadPendingRequest;
     const unnamed = {
       ...codeApproval,
       threadId: "older-host-thread",
       threadTitle: "Tidy the changelog",
       approves: undefined,
       answer: { threadId: "older-host-thread", checkoutId: "checkout-3", approvalId: "approval-3" },
-    } as unknown as PendingRequest;
+    } as unknown as ThreadPendingRequest;
     renderNeedsYou(
       source({
         answerClients: answerClients as never,
@@ -602,7 +610,7 @@ describe("Needs you on Home", () => {
           threadTitle: `Task ${String(index)}`,
           requestedAt: at(20 - index),
           answer: { requestId: `request-${String(index)}`, expectedVersion: 1 },
-        }) as unknown as PendingRequest,
+        }) as unknown as ThreadPendingRequest,
     );
     renderWidget(
       "needs-you",

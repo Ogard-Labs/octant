@@ -1,4 +1,4 @@
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useContext, useEffect, useMemo, useState } from "react";
 import "../agents/agent-hierarchy.css";
 import "../followUps/follow-up-suggestions.css";
@@ -27,7 +27,7 @@ const CODE_MODE = ["code"] as const;
 const WORK_MODE = ["work"] as const;
 
 /** The requests whose card names a permission; the rest ask a question. */
-const APPROVAL_KINDS: ReadonlySet<PendingRequest["kind"]> = new Set([
+const APPROVAL_KINDS: ReadonlySet<ThreadPendingRequest["kind"]> = new Set([
   "approval",
   "lead-approval",
   "child-approval",
@@ -40,7 +40,7 @@ const APPROVAL_KINDS: ReadonlySet<PendingRequest["kind"]> = new Set([
  * worker waits on, so it stays in Needs you and the worker.
  */
 function isWorkerRequest(
-  request: PendingRequest,
+  request: ThreadPendingRequest,
   workers: ReadonlyMap<string, string>,
   mode: "code" | "work",
 ): boolean {
@@ -202,7 +202,7 @@ export function CoordinatorWorkerAskRows(props: {
   );
   // Every worker request this view has shown, in arrival order, so one that
   // leaves the list keeps its row and can read how it left.
-  const [seen, setSeen] = useState<ReadonlyMap<string, PendingRequest>>(new Map());
+  const [seen, setSeen] = useState<ReadonlyMap<string, ThreadPendingRequest>>(new Map());
   const [answers, setAnswers] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
     setSeen((current) => {
@@ -233,7 +233,7 @@ export function CoordinatorWorkerAskRows(props: {
   const shown = [...retainedWorkerAsks(seen, new Set(live.keys()))];
   if (shown.length === 0) return null;
 
-  async function answerInRow(request: PendingRequest, response: PendingRequestResponse) {
+  async function answerInRow(request: ThreadPendingRequest, response: PendingRequestResponse) {
     const result = await answer(request, response);
     if (result.status === "answered")
       setAnswers((current) =>

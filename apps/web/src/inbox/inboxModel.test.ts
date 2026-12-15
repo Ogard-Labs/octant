@@ -6,7 +6,7 @@ import {
   workChildApproval,
   workDecision,
 } from "../palette/pendingRequests.test-fixtures";
-import { decodePendingRequest, type WaitingAsk } from "@octant/contracts/pending-requests";
+import { decodeThreadPendingRequest, type WaitingAsk } from "@octant/contracts/pending-requests";
 import {
   assignedWorkMeta,
   assignedWorkSeenKey,
@@ -178,7 +178,7 @@ describe("assigned work rows", () => {
 const NOW = Date.parse("2026-10-06T08:10:00.000Z");
 
 describe("inbox filters", () => {
-  const urgentDecision = decodePendingRequest({ ...workDecision(), urgent: true });
+  const urgentDecision = decodeThreadPendingRequest({ ...workDecision(), urgent: true });
   const waiting = inboxWaitingItems(
     [
       { request: codeDecision(), unlisted: false },

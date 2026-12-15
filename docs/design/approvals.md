@@ -1856,7 +1856,16 @@ approval-gated` command that undoes it. The terminal shows no one-time
   bound Code Project, an available checkout, an active thread); Chat lists a
   question on an active, listed thread filed under no Project or an active Chat
   Project. A disabled Chat or Work mode is not asked. Each item carries the
-  handle its mode's existing answer command takes; there is no new answer route.
+  handle its mode's existing answer command takes. The one exception is a
+  workflow question: a scripted workflow waiting on the person's choice is a
+  `workflow-question` row, which belongs to a run and carries no `threadId` or
+  `threadTitle`, and is answered through `/api/workflows`, never through a
+  mode's own answer command. Only a reader that sends `reads=workflow-questions`
+  is listed one, and only the host's own person: an agent's grant never is, and
+  a reader that does not ask never receives the kind, because an older client
+  decodes the list strictly. A workflow question is filtered out of a
+  `?threadId=` read before the cap, and a client that does not render the kind
+  skips it.
   Only requests a live turn in this host can deliver are listed: a Code or Chat
   request journaled by a turn that died with the process is left out, because
   answering it settles the turn interrupted. Excluded from `requests`: Chat

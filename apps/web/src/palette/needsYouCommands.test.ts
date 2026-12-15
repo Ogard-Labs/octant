@@ -1,4 +1,4 @@
-import { decodePendingRequest } from "@octant/contracts";
+import { decodeThreadPendingRequest } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
 import { buildNeedsYouCommands, type NeedsYouSources } from "./needsYouCommands";
@@ -128,7 +128,7 @@ describe("the Needs you commands", () => {
     const commands = buildNeedsYouCommands(
       sources({
         requests: [
-          decodePendingRequest({
+          decodeThreadPendingRequest({
             ...codeDecision(),
             options: [{ label: "Open it", recommended: true, detail: "Rollback is ready" }],
           }),
