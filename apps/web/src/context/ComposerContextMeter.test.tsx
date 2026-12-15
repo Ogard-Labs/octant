@@ -250,28 +250,29 @@ describe("ComposerContextMeter", () => {
     expect(inspect).not.toHaveBeenCalled();
   });
 
-  it("opens from its chord, and stays shut while a sheet covers the workspace it is in", async () => {
-    render(
-      <Harness>
-        <ComposerContextMeterShortcut />
-      </Harness>,
-    );
-    const chord = { key: "u", code: "KeyU", ctrlKey: true, shiftKey: true };
-    // Settings floats over a workspace that stays mounted; the chord would
-    // open this popover behind the scrim and take the keyboard out of it.
-    const sheet = document.createElement("div");
-    sheet.className = "octant-sheet__popup";
-    document.body.append(sheet);
-    try {
-      fireEvent.keyDown(window, chord);
-      expect(screen.queryByRole("dialog", { name: "Context window" })).toBeNull();
-    } finally {
-      sheet.remove();
-    }
+  it.each(["octant-sheet__popup", "octant-page"])(
+    "opens from its chord only after %s uncovers the workspace",
+    async (cover) => {
+      render(
+        <Harness>
+          <ComposerContextMeterShortcut />
+        </Harness>,
+      );
+      const chord = { key: "u", code: "KeyU", ctrlKey: true, shiftKey: true };
+      const sheet = document.createElement("div");
+      sheet.className = cover;
+      document.body.append(sheet);
+      try {
+        fireEvent.keyDown(window, chord);
+        expect(screen.queryByRole("dialog", { name: "Context window" })).toBeNull();
+      } finally {
+        sheet.remove();
+      }
 
-    fireEvent.keyDown(window, chord);
-    expect(await screen.findByRole("dialog", { name: "Context window" })).toBeVisible();
-  });
+      fireEvent.keyDown(window, chord);
+      expect(await screen.findByRole("dialog", { name: "Context window" })).toBeVisible();
+    },
+  );
 
   it("says so when a category is unknown and restores focus after Escape", async () => {
     const user = userEvent.setup();

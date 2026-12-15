@@ -7,10 +7,10 @@ import {
   type FirstRunSessionWindowDays,
   type ProjectId,
 } from "@octant/contracts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { History } from "../ui/icons";
+import { CircleAlert, History } from "../ui/icons";
 import { FirstRunOption } from "./FirstRunOption";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
@@ -88,6 +88,9 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
   const [listing, setListing] = useState<Listing>({ status: "idle" });
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [importing, setImporting] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const reasonId = useId();
   const [notice, setNotice] = useState<{
     readonly summary: string;
     readonly problems: ReadonlyArray<string>;
@@ -109,6 +112,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
   useEffect(() => {
     if (!open) return;
     setNotice(undefined);
+    setRefusals(new Map());
     const scope = scopeRef.current;
     const accountIds = nonEmpty(scope.scopedAccountIds);
     if (accountIds === undefined && scope.accountsSeen.length > 0) {
@@ -168,7 +172,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         },
       );
     return () => controller.abort();
-  }, [client, open, project.id, project.name, accountScope, range]);
+  }, [client, open, project.id, project.name, accountScope, range, refresh]);
 
   useEffect(
     () => () => {
@@ -200,6 +204,8 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
     let imported = 0;
     let skipped = 0;
     let refused = 0;
+    // A retry may cover only part of the list. Preserve the other rows' guidance.
+    const reasons = new Map(refusals);
     const problems: string[] = [];
     const done = new Set<string>();
     try {
@@ -235,7 +241,8 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
             );
             if (answer.kind === "first-run-sessions-refused") {
               refused += chunk.length;
-              problems.push(answer.message);
+              for (const session of chunk)
+                reasons.set(keyOf(project.projectId, session), answer.message);
               continue;
             }
             answer.results.forEach((result, index) => {
@@ -244,7 +251,8 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
               else if (result.kind === "code-native-session-skipped") skipped += 1;
               else {
                 refused += 1;
-                problems.push(`${session?.title ?? "Untitled session"} — ${result.message}`);
+                if (session !== undefined)
+                  reasons.set(keyOf(project.projectId, session), result.message);
               }
               if (session !== undefined && result.kind !== "code-native-session-refused")
                 done.add(keyOf(project.projectId, session));
@@ -261,6 +269,8 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
       setImporting(false);
       onBusyChangeRef.current?.(false);
     }
+    for (const key of done) reasons.delete(key);
+    setRefusals(reasons);
     setSelected((previous) => new Set([...previous].filter((key) => !done.has(key))));
     setListing((previous) =>
       previous.status === "ready"
@@ -286,6 +296,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
 
   // Keep choices across a refresh, but only offer sessions confirmed by the current list.
   const selectedCount = listing.status === "ready" ? selected.size : 0;
+  const retry = selectedCount > 0 && [...selected].every((key) => refusals.has(key));
   const totalListed =
     listing.status === "ready"
       ? listing.projects.reduce((sum, project) => sum + project.sessions.length, 0)
@@ -402,7 +413,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
       {listing.status === "ready"
         ? listing.projects
             .filter((project) => project.sessions.length > 0)
-            .map((project) => {
+            .map((project, projectIndex) => {
               const checked = project.sessions.filter((session) =>
                 selected.has(keyOf(project.projectId, session)),
               ).length;
@@ -432,7 +443,9 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                         size="sm"
                         variant="ghost"
                       >
-                        Select all
+                        <span>
+                          <span className="first-run__select-prefix">Select </span>all
+                        </span>
                       </OctantButton>
                       <OctantButton
                         aria-label={`Select none in ${name}`}
@@ -442,19 +455,24 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                         size="sm"
                         variant="ghost"
                       >
-                        Select none
+                        <span>
+                          <span className="first-run__select-prefix">Select </span>none
+                        </span>
                       </OctantButton>
                     </span>
                   </div>
                   <ul aria-label={`Sessions in ${name}`} className="first-run__session-list">
-                    {project.sessions.map((session) => {
+                    {project.sessions.map((session, index) => {
                       const key = keyOf(project.projectId, session);
+                      const refusal = refusals.get(key);
+                      const description = `${reasonId}-${projectIndex}-${index}`;
                       const title = session.title ?? "Untitled session";
                       return (
                         <li key={key}>
                           <label>
                             <OctantCheckbox
                               aria-label={title}
+                              aria-describedby={refusal === undefined ? undefined : description}
                               checked={selected.has(key)}
                               disabled={importing}
                               onChange={(event) =>
@@ -480,6 +498,12 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                                   .filter((part) => part !== undefined && part !== "")
                                   .join(" · ")}
                               </span>
+                              {refusal === undefined ? null : (
+                                <span className="first-run__session-reason" id={description}>
+                                  <CircleAlert aria-hidden="true" size={16} />
+                                  {refusal}
+                                </span>
+                              )}
                             </span>
                           </label>
                         </li>
@@ -497,9 +521,22 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         : null}
 
       <div className="first-run__discovered-footer">
-        <p className="first-run__caveat" role="status">
-          {importing ? "Bringing in sessions…" : `${countLabel(selectedCount, "session")} selected`}
-        </p>
+        {!importing && refusals.size > 0 ? (
+          <OctantButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            Refresh list
+          </OctantButton>
+        ) : (
+          <p className="first-run__caveat" role="status">
+            {importing
+              ? "Bringing in sessions…"
+              : `${countLabel(selectedCount, "session")} selected`}
+          </p>
+        )}
         {importing ? (
           <OctantButton
             onClick={() => importAbortRef.current?.abort()}
@@ -517,7 +554,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           >
             {selectedCount === 0
               ? "Import selected"
-              : `Import ${countLabel(selectedCount, "session")}`}
+              : `${retry ? "Retry" : "Import"} ${countLabel(selectedCount, "session")}`}
           </OctantButton>
         )}
       </div>

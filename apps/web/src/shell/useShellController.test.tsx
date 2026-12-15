@@ -3851,9 +3851,11 @@ describe("useShellController", () => {
 
     expect(result.current.pendingSettingsDeepLink).toBeUndefined();
 
+    act(() => result.current.setSettingsSearch("other settings"));
     await act(async () =>
       result.current.openSettings({ section: "appearance", setting: "mode-switcher" }),
     );
+    expect(result.current.settingsSearch).toBe("");
     expect(result.current.settingsOpen).toBe(true);
     expect(result.current.pendingSettingsDeepLink).toEqual({
       section: "appearance",

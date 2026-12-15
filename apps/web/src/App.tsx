@@ -1295,17 +1295,6 @@ function LaunchedShell(
       shellControllerRef.current.openCodeThread(...args),
     [],
   );
-  // How Settings is presented is decided when it opens and kept until it
-  // closes. Deciding it from the live window width remounted Settings when a
-  // resize crossed the narrow breakpoint, and the page a person was on went
-  // back to the first one.
-  const [settingsSheetAtOpen, setSettingsSheetAtOpen] = useState<boolean>();
-  if (!controller.settingsOpen && settingsSheetAtOpen !== undefined) {
-    setSettingsSheetAtOpen(undefined);
-  }
-  if (controller.settingsOpen && settingsSheetAtOpen === undefined) {
-    setSettingsSheetAtOpen(!isNarrow);
-  }
   const themeController = useThemeController({
     ...(props.themeClient === undefined ? {} : { client: props.themeClient }),
     serverUrl: props.launch.serverUrl,
@@ -2033,8 +2022,13 @@ function LaunchedShell(
     () => setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
     [presentedSidebarCollapsed, setSidebarCollapsedPersistent],
   );
-  useSidebarToggleShortcut(toggleSidebarFromKeyboard);
-  useHomeShortcut(openHome);
+  // Window shortcuts and the native View menu still fire when Settings has focus.
+  // A command must not change the workspace the person will return to.
+  function workspaceShortcut<Args extends readonly unknown[]>(action: (...args: Args) => void) {
+    return controller.settingsOpen ? () => {} : action;
+  }
+  useSidebarToggleShortcut(workspaceShortcut(toggleSidebarFromKeyboard));
+  useHomeShortcut(workspaceShortcut(openHome));
   // Home asks for a list a hidden sidebar cannot show, so it expands the
   // sidebar first; an open sidebar only switches its list.
   const openSidebarList = useCallback(
@@ -2142,7 +2136,10 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const activeMode = controller.workspace?.activeMode ?? "chat";
-  useNewThreadShortcut(startNewThread, activeMode === "code" ? startNewCoordinator : undefined);
+  useNewThreadShortcut(
+    workspaceShortcut(startNewThread),
+    activeMode === "code" ? workspaceShortcut(startNewCoordinator) : undefined,
+  );
   // Opening a Chat or Work thread from anywhere also counts as using that kind.
   useEffect(() => {
     if (activeMode === "code") return;
@@ -2672,8 +2669,7 @@ function LaunchedShell(
     if (!zen.active) return;
     void zen.refreshThreads();
   }, [zen.active, zen.refreshThreads]);
-  // Opening Settings on a narrow viewport renders it inside the shell that Zen
-  // hides (`display: none`), so exit Zen first so Settings always opens visibly.
+  // The page is portalled, so Zen can remain mounted behind it on wide windows.
   const openSettingsVisible = useCallback<typeof controller.openSettings>(
     (target) => {
       if (zen.active && isNarrow) zen.exitZen();
@@ -2681,29 +2677,16 @@ function LaunchedShell(
     },
     [controller.openSettings, isNarrow, zen.active, zen.exitZen],
   );
-  // Settings floats over the workspace as a sheet in a wide window, so a
-  // change to how the app looks can be seen behind it as it is made. A narrow
-  // window has no room around a sheet, so Settings covers it there, as the
-  // Usage page does at every width.
-  const settingsAsSheet = controller.settingsOpen && (settingsSheetAtOpen ?? !isNarrow);
-  // The search key goes to the sidebar's field while the sidebar shows it, and
-  // opens the full search where it does not: a hidden sidebar, Zen, or a page
-  // standing in for the shell.
   const [threadSearchFocusRequest, setThreadSearchFocusRequest] = useState(0);
   useThreadSearchShortcut(() => {
-    const sidebarShowsSearch =
-      !presentedSidebarCollapsed &&
-      !zen.active &&
-      !(controller.settingsOpen && !settingsAsSheet) &&
-      !usageOpen;
-    if (sidebarShowsSearch) setThreadSearchFocusRequest((request) => request + 1);
+    if (controller.settingsOpen) return;
+    if (!presentedSidebarCollapsed && !zen.active && !usageOpen)
+      setThreadSearchFocusRequest((request) => request + 1);
     else openThreadSearch();
   });
   useEffect(() => {
-    if (zen.active && controller.settingsOpen && !settingsAsSheet) {
-      zen.exitZen();
-    }
-  }, [controller.settingsOpen, settingsAsSheet, zen.active, zen.exitZen]);
+    if (zen.active && controller.settingsOpen && isNarrow) zen.exitZen();
+  }, [controller.settingsOpen, isNarrow, zen.active, zen.exitZen]);
   // This window's reads go to the host that keeps them for its person, so a
   // thread read here stops reading Ready for review in their other windows and
   // on their phone. The stores below stay the cache and the whole answer for a
@@ -3865,6 +3848,8 @@ function LaunchedShell(
   // True when it moved to another thread: with nothing waiting, or only the
   // open thread, a send that goes on to the next thread stays where it is.
   const jumpToNextWaiting = (): boolean => {
+    // A send can finish while Settings covers the workspace.
+    if (controller.settingsOpen) return false;
     if (nextWaiting === undefined || nextWaiting.threadId === watchedThreadId) return false;
     openCommandThread({
       threadId: nextWaiting.threadId,
@@ -3883,6 +3868,7 @@ function LaunchedShell(
   useThreadSequenceShortcuts({
     currentThreadId: watchedThreadId,
     open: (threadId) => {
+      if (controller.settingsOpen) return;
       const thread = drawnThreadToOpen(
         {
           activeMode,
@@ -3976,6 +3962,7 @@ function LaunchedShell(
   const composersCovered = workspaceHidden || controller.settingsOpen || usageOpen || zen.active;
   useEffect(() => noteWorkspaceCovered(composersCovered), [composersCovered]);
   useReplyDetailShortcut(() => {
+    if (controller.settingsOpen) return false;
     const setThreadLevel = replyDetailSource.setThreadLevel;
     if (replyDetailThread === undefined || setThreadLevel === undefined) return false;
     const next = nextReplyDetailLevel(
@@ -5722,7 +5709,7 @@ function LaunchedShell(
     } else if (navigatorOpen) closeNavigator();
     else openNavigator();
   };
-  useNavigatorShortcut(toggleNavigatorHere, navigatorAvailable);
+  useNavigatorShortcut(toggleNavigatorHere, navigatorAvailable && !controller.settingsOpen);
   // The sidebar is memoised and a streamed reply re-renders this window, so
   // the rail's Navigator props keep their identity until what they say changes.
   const toggleNavigatorNow = useRef(toggleNavigatorHere);
@@ -7065,9 +7052,9 @@ function LaunchedShell(
     if (value === "to-bottom") openBottomTool(surface);
   }
   useViewMenuCommands(props.hostBridge, {
-    toggleSidebar: toggleSidebarFromKeyboard,
-    toggleTerminal: (opener) => toggleDockTool("terminal", opener, true),
-    toggleEnvironment: (opener) => toggleDockTool("environment", opener),
+    toggleSidebar: workspaceShortcut(toggleSidebarFromKeyboard),
+    toggleTerminal: workspaceShortcut((opener) => toggleDockTool("terminal", opener, true)),
+    toggleEnvironment: workspaceShortcut((opener) => toggleDockTool("environment", opener)),
   });
   function toggleDock(opener: HTMLElement) {
     dockOpener.current = { element: opener, logicalTarget: "dock" };
@@ -8741,6 +8728,7 @@ function LaunchedShell(
     ],
   );
   useSidePanelToggleShortcut(() => {
+    if (controller.settingsOpen) return;
     // Only where a thread has a side panel: its toggle lives on the expanded
     // side panel bar or at the end of the focused thread header.
     if (allDockToolButtons(dockToolButtons).length === 0) return;
@@ -12003,7 +11991,7 @@ function LaunchedShell(
   const loadedSettings = controller.settings;
   // Settings' own boundary lives inside the lazy chunk, so it cannot catch
   // that chunk failing to load; this one keeps the workspace mounted.
-  const settingsContainer = (surface: "settings" | "usage", presentation: "page" | "sheet") => (
+  const settingsContainer = (surface: "settings" | "usage") => (
     <DockModuleBoundary
       onClose={surface === "usage" ? () => setUsageOpen(false) : controller.closeSettings}
     >
@@ -12040,9 +12028,7 @@ function LaunchedShell(
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}
           {...(hostFederationTransports === undefined ? {} : { hostFederationTransports })}
-          hostReservesTitlebarInset={
-            (presentation === "page" || isNarrow) && hostReservesTitlebarInset
-          }
+          hostReservesTitlebarInset={hostReservesTitlebarInset}
           isNarrow={isNarrow}
           linearClient={linearClient}
           nativeBoundsAvailable={nativeHost !== undefined}
@@ -12051,7 +12037,6 @@ function LaunchedShell(
           actProjectNamesById={actProjectNamesById}
           providerController={providerController}
           settings={loadedSettings}
-          presentation={presentation}
           surface={surface}
           glassOffNote={glassOffNote(glassRefusal, props.hostBridge !== undefined)}
           sidebarVibrancySupported={sidebarVibrancySupported}
@@ -12102,24 +12087,17 @@ function LaunchedShell(
       )}
       <AddRepositoryToComputerContext.Provider value={openBootstrap}>
         <ShellFrame
-          standaloneSurface={
-            controller.settingsOpen && !settingsAsSheet
-              ? settingsContainer("settings", "page")
-              : usageOpen
-                ? settingsContainer("usage", "page")
-                : undefined
-          }
+          standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
           sheet={
-            // The sheet stays in the tree and is told when it is open, so it can
-            // leave the way it arrived. Rendered only while Settings was open, it
-            // was gone the moment Settings closed, with nothing to fade.
+            // The portal keeps the workspace, drafts and native tool hosts in place.
             <OctantSheet
-              {...(material === "translucent" ? { className: "octant-sheet--over-glass" } : {})}
+              fullPage
+              className={material === "translucent" ? "shell shell--material-translucent" : "shell"}
               label="Settings"
               onClose={controller.closeSettings}
-              open={settingsAsSheet}
+              open={controller.settingsOpen}
             >
-              {settingsContainer("settings", "sheet")}
+              {settingsContainer("settings")}
             </OctantSheet>
           }
           {...(shellBackdrop === undefined

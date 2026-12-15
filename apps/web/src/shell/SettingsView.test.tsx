@@ -431,22 +431,14 @@ describe("SettingsView", () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it("closes from its own corner when it floats over the app, and offers no way back to a place the person never left", async () => {
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    renderSettings({ onBack, presentation: "sheet" });
-
-    expect(screen.queryByRole("button", { name: "Back to app" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
-
-    expect(onBack).toHaveBeenCalledOnce();
-  });
-
-  it("keeps Back to app in a narrow sheet, where the sheet fills the window", () => {
-    renderSettings({ isNarrow: true, onBack: vi.fn(), presentation: "sheet" });
-
-    expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Close Settings" })).toBeNull();
+  it("keeps the selected section when the full page narrows and widens", async () => {
+    const { props, rerender } = renderSettings({ onBack: vi.fn() });
+    navigateTo("Appearance");
+    for (const isNarrow of [true, false]) {
+      rerender(<SettingsView {...props} isNarrow={isNarrow} />);
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
+    }
   });
 
   it("marks the active section in the navigator and switches on click", () => {
@@ -727,20 +719,20 @@ describe("SettingsView", () => {
     expect(search).toHaveFocus();
   });
 
-  it("clears the search on Escape without letting Escape close the Settings sheet", async () => {
+  it("clears the search on Escape without letting Escape leave Settings", async () => {
     const user = userEvent.setup();
     const { onSearchChange } = renderSettingsWithSearch("mode");
-    // The sheet dismisses on a document-level Escape, as Base UI's dialog does.
-    const sheetDismiss = vi.fn();
+    // The page closes on a document-level Escape, as Base UI's dialog does.
+    const pageDismiss = vi.fn();
     const onDocumentKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") sheetDismiss();
+      if (event.key === "Escape") pageDismiss();
     };
     document.addEventListener("keydown", onDocumentKeyDown);
     try {
       await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
       await user.keyboard("{Escape}");
       expect(onSearchChange).toHaveBeenLastCalledWith("");
-      expect(sheetDismiss).not.toHaveBeenCalled();
+      expect(pageDismiss).not.toHaveBeenCalled();
     } finally {
       document.removeEventListener("keydown", onDocumentKeyDown);
     }
@@ -1503,37 +1495,21 @@ describe("SettingsView", () => {
     expect(styles).toContain("@supports");
     expect(styles).toContain("not (backdrop-filter: blur(1px))");
     expect(styles).toContain("not (-webkit-backdrop-filter: blur(1px))");
-    // Settings reads the window's own surfaces, which turn opaque on the shell
-    // under reduced transparency; the narrow drawer's blur goes with them.
-    expect(styles).toMatch(
-      /\.shell--material-translucent \.settings-view__sidebar\s*\{[^}]*background:\s*var\(--octant-float-glass\);[^}]*backdrop-filter:\s*none;/s,
-    );
-    expect(styles).toMatch(
-      /@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\.shell--material-translucent \.settings-view__sidebar\s*\{\s*backdrop-filter:\s*none;/,
-    );
   });
 
-  it("wears the window's ground and sheet, under Glass too, rather than an opaque page", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\s+/g, " ");
-
+  it("keeps the page on the opaque workspace base at both widths, including under Glass", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8").replace(
+      /\s+/g,
+      " ",
+    );
     expect(styles).toContain(
-      ".settings-view:not(.settings-view--narrow), .shell--material-translucent .settings-view:not(.settings-view--narrow) { background: var(--octant-window-surface); }",
+      ".settings-view:not(.settings-view--narrow) { background: var(--octant-panel-opaque, var(--octant-workspace-base));",
     );
-    // The page is the colour of the window's own sheet, one step over the ground
-    // it shares with it; the plain workspace colour is hardly off that ground.
-    expect(styles).toMatch(
-      /\.settings-view:not\(\.settings-view--narrow\) > \.settings-view__workspace \{[^}]*background: var\(--octant-panel-opaque\);/,
-    );
-    // The narrow page and its header lie on the stage rather than painting the
-    // page colour.
     expect(styles).toContain(
-      ".shell--material-translucent :is(.settings-view__workspace, .settings-view__mobile-header) { background: transparent; }",
+      ".octant-page .settings-view--narrow :is(.settings-view__workspace, .settings-view__mobile-header) { background: var(--octant-panel-opaque);",
     );
-    // A section card is a 2% wash of ink over the sheet, not a mix into the page.
-    expect(styles).toMatch(
-      /\.shell--material-translucent \.settings-view \{ --oct-settings-card-fill: color-mix\(in srgb, var\(--octant-text-strong\) 2%, transparent\); \}/,
+    expect(styles).toContain(
+      "--oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);",
     );
   });
 
@@ -1700,6 +1676,13 @@ describe("SettingsView", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
     expect(styles).toMatch(/\.settings-view__drawer \.setnav-section\s*\{[^}]*display:\s*block/);
+  });
+
+  it("opens a section directly from filtered navigation", () => {
+    const { onSearchChange } = renderSettingsWithSearch("dark mode");
+    navigateTo("Appearance");
+    expect(onSearchChange).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
   });
 
   it("keeps search and the existing mode-switcher mutation wired", async () => {

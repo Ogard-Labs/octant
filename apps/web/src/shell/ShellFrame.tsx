@@ -58,10 +58,7 @@ export interface ShellFrameProps {
   readonly workspaceMaterial?: "opaque" | "system";
   readonly sidebarWidth: number;
   readonly standaloneSurface?: ReactNode;
-  /**
-   * A surface that floats over the shell instead of replacing it (Settings in
-   * a wide window). The shell stays mounted and drawn behind it.
-   */
+  /** A focus-contained page or sheet that keeps the underlying workspace mounted. */
   readonly sheet?: ReactNode;
   /**
    * The application ground drawn under the whole shell when its scope is

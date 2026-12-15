@@ -63,7 +63,6 @@ describe("ShellSettingsSurface", () => {
         onResetNativeBounds={vi.fn()}
         onSearchChange={vi.fn()}
         onSettingsChange={vi.fn()}
-        presentation="sheet"
         providerController={{} as never}
         search=""
         settings={{ ...defaultShellSettings(), firstRunOnboarding: "completed" }}
@@ -74,7 +73,7 @@ describe("ShellSettingsSurface", () => {
     );
 
     const status = screen.getByRole("status", { name: "Opening Settings" });
-    expect(status).toHaveAttribute("data-presentation", "sheet");
+    expect(status).toHaveAttribute("data-presentation", "page");
     // A rail and a page, drawn as bars that assistive technology skips.
     expect(container.querySelector(".settings-loading__rail")).toHaveAttribute(
       "aria-hidden",
