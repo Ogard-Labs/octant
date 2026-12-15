@@ -1281,7 +1281,7 @@ function signalProcessGroupIfPresent(
     killProcessGroup(pid, signal);
     return true;
   } catch (error) {
-    if (nothingLeftToSignal(error)) return false;
+    if (nothingLeftToSignal(error, pid)) return false;
     throw error;
   }
 }

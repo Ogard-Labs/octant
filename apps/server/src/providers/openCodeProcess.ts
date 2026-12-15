@@ -1281,7 +1281,7 @@ function processGroupExists(child: OpenCodeChild): boolean {
     process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
     return true;
   } catch (error) {
-    return !nothingLeftToSignal(error);
+    return !nothingLeftToSignal(error, child.pid);
   }
 }
 
@@ -1293,7 +1293,7 @@ function signalProcessGroup(child: OpenCodeChild, signal: NodeJS.Signals): void 
     if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if (!nothingLeftToSignal(error)) throw error;
+    if (!nothingLeftToSignal(error, child.pid)) throw error;
   }
 }
 

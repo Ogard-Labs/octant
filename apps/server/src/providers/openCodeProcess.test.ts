@@ -171,7 +171,7 @@ afterAll(() => {
         process.kill(-groupId, "SIGKILL");
       } catch (error) {
         // A server a test ended may still wait to be reaped.
-        if (!nothingLeftToSignal(error)) throw error;
+        if (!nothingLeftToSignal(error, groupId)) throw error;
       }
     }
     rmSync(directory, { recursive: true, force: true });

@@ -609,7 +609,7 @@ function signalProcessGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   try {
     process.kill(process.platform === "win32" ? pid : -pid, signal);
   } catch (error) {
-    if (!nothingLeftToSignal(error)) throw error;
+    if (!nothingLeftToSignal(error, pid)) throw error;
   }
 }
 

@@ -217,7 +217,7 @@ function signalProcess(
     else if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
     else process.kill(-child.pid, signal);
   } catch (error) {
-    if (!nothingLeftToSignal(error)) throw error;
+    if (!nothingLeftToSignal(error, child.pid)) throw error;
   }
 }
 
@@ -227,7 +227,7 @@ function defaultProcessGroupExists(pid: number): boolean {
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (nothingLeftToSignal(error)) return false;
+    if (nothingLeftToSignal(error, pid)) return false;
     if (code === "EPERM") return true;
     throw error;
   }

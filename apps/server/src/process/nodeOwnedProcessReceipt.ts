@@ -430,7 +430,7 @@ function signalProcessGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if (!nothingLeftToSignal(error)) throw error;
+    if (!nothingLeftToSignal(error, pid)) throw error;
   }
 }
 
