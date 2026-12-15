@@ -1114,10 +1114,13 @@ activation of one run, then exits.
   pauses as `worker-failed`. The `vm` context keeps a
   script replayable; it is not the security boundary, the confinement above is.
 - **Memory.** `--max-old-space-size=256` bounds each worker's heap. The active
-  run setting counts runs, not memory. Each live activation and each describe is
-  one process, and a run with an open host step has none. The worst case is the
+  run setting counts runs, not memory, and a paused run counts although it has no
+  worker (Queueing and limits). Each live activation and each describe is one
+  process, and a run with an open host step has none. The worst case is the
   active-run limit's live activations plus one describe worker, because the
-  definitions service runs describes one at a time, host-wide. Child steps are
+  definitions service runs describes one at a time, host-wide. The setting is
+  therefore an upper bound on workers, not a memory budget: the limit is the
+  most that can be live at once, and most runs hold fewer. Child steps are
   not built: a parent waiting on one holds no worker, but several children of
   one parent can run at once, so the count is checked again when they land. The replay benchmark
   records the worker's peak resident memory: a worker that replayed 1,000 steps
@@ -1242,6 +1245,11 @@ order is a protocol break (`worker-failed`).
 - Root admission is serialized host-wide, in the order runs started. A root run
   waits as Queued while its Workflow is at its concurrency or the host is at its
   active-run limit. A run that is cancelling is woken instead of waiting.
+- **What holds a slot.** A root run is active from its `run-admitted` until it
+  ends. A run that is paused, Revoked or Suspended and has not ended is still
+  active: it holds its slot, and its Workflow's concurrency slot, with no worker,
+  until it ends or is cancelled. Cancel is how a person frees the slot of a run
+  that will not be continued.
 - Child runs take no slot and no queue position: a child is admitted in its
   claim's transaction, so a parent never waits for a slot its own child needs.
   `w.start` refuses a Workflow already in its chain of ancestors as `cycle`, and a

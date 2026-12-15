@@ -611,6 +611,46 @@ describe("the workflow service's authority table", () => {
     });
   });
 
+  describe("a start when Workflows is turned off", () => {
+    it("refuses a person's start whose file read finished after Workflows was turned off, and journals nothing", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const read = fx.definitions.currentDigest.bind(fx.definitions);
+      vi.spyOn(fx.definitions, "currentDigest").mockImplementation(async (...args) => {
+        const answer = await read(...args);
+        host.policy.on = false;
+        return answer;
+      });
+
+      expect(await startAs(fx, "off-while-reading")).toEqual({
+        status: "refused",
+        reason: "workflows-off",
+      });
+      expect(host.engine.store.projection.runIds()).toEqual([]);
+      expect(receiptOf(host, "off-while-reading")).toBeUndefined();
+    });
+
+    it("answers a repeated command id with its first outcome after Disable and while Workflows is off", async () => {
+      const { host, fx } = await serviceHost();
+      const definitionId = await enabled(fx);
+      const first = await startAs(fx, "again", { n: 1 });
+      if (first.status !== "started") throw new Error("the start was refused");
+      host.disable(definitionId);
+      host.policy.on = false;
+
+      expect(await startAs(fx, "again", { n: 1 })).toEqual({
+        status: "started",
+        runId: first.runId,
+        repeated: true,
+      });
+      expect(await startAs(fx, "other-id", { n: 1 })).toEqual({
+        status: "refused",
+        reason: "workflows-off",
+      });
+      expect(host.engine.store.projection.runIds()).toEqual([first.runId]);
+    });
+  });
+
   describe("definitions whose file is gone", () => {
     it("a definition whose file was deleted stays listed as missing and can be disabled", async () => {
       const { host, fx } = await serviceHost();
@@ -858,6 +898,43 @@ describe("the workflow service's authority table", () => {
       ).toBe("started");
     });
 
+    it("answers a repeated key with its first outcome after Disable and a drop in the thread's level", async () => {
+      const { host, fx } = await serviceHost();
+      const definitionId = await enabled(fx);
+      const { caller, state } = agentCaller(host);
+      const first = await fx.service.agentStart(caller, { name: "triage", input: {}, key: "k1" });
+      if (first.status !== "started") throw new Error("the start was refused");
+      host.disable(definitionId);
+      state.level = "ask-first";
+
+      expect(await fx.service.agentStart(caller, { name: "triage", input: {}, key: "k1" })).toEqual(
+        { status: "started", runId: first.runId, repeated: true },
+      );
+      state.plan = true;
+      expect(await fx.service.agentStart(caller, { name: "triage", input: {}, key: "k1" })).toEqual(
+        { status: "refused", reason: "plan-mode" },
+      );
+    });
+
+    it("does not confirm to an agent that a run of another Project exists", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const owner = agentCaller(host);
+      const owned = await fx.service.agentStart(owner.caller, {
+        name: "triage",
+        input: {},
+        key: "own",
+      });
+      if (owned.status !== "started") throw new Error("the start was refused");
+      const outside = agentCaller(host);
+      const elsewhere = { ...outside.caller, projectId: randomUUID() };
+
+      expect(fx.service.agentCancel(elsewhere, owned.runId)).toEqual({
+        status: "refused",
+        reason: "not-found",
+      });
+    });
+
     it("reads and validates only its own Project, and starts nothing in another", async () => {
       const { host, fx } = await serviceHost();
       const { caller } = agentCaller(host);
@@ -977,6 +1054,15 @@ describe("the workflow service's authority table", () => {
         status: "refused",
         reason: "confirmation-unavailable",
       });
+      expect(host.engine.store.projection.runIds()).toEqual([]);
+    });
+
+    it("refuses as workflows-off when Workflows was turned off while the person decided", async () => {
+      const { host, outcome } = await strictStart((turnedOff) => {
+        turnedOff.policy.on = false;
+      });
+
+      expect(outcome).toEqual({ status: "refused", reason: "workflows-off" });
       expect(host.engine.store.projection.runIds()).toEqual([]);
     });
 

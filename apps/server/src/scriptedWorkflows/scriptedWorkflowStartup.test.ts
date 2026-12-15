@@ -134,6 +134,26 @@ describe("the engine a host builds for itself", () => {
     expect(launches).not.toHaveBeenCalled();
   });
 
+  it("starts no worker once the host stopped, even for a recovery that was already under way", async () => {
+    const build = engineModule.createScriptedWorkflowEngine;
+    const engines: engineModule.ScriptedWorkflowEngine[] = [];
+    vi.spyOn(engineModule, "createScriptedWorkflowEngine").mockImplementation((...args) => {
+      const engine = build(...args);
+      engines.push(engine);
+      return engine;
+    });
+    const launches = vi.spyOn(ScriptedWorkflowWorkerLauncher.prototype, "launch");
+    await boot();
+    const engine = engines[0];
+    if (engine === undefined) throw new Error("The host built no engine.");
+
+    engine.attachment.stop?.();
+    engine.activations.start(randomUUID(), randomUUID());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(launches).not.toHaveBeenCalled();
+  });
+
   it("leaves Workflows unavailable and starts the host when the engine cannot be built", async () => {
     const failure = new Error("construction failed");
     vi.spyOn(engineModule, "createScriptedWorkflowEngine").mockImplementation(() => {

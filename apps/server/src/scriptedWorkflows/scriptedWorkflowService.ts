@@ -701,7 +701,13 @@ export class ScriptedWorkflowService {
       this.#options.store.readRun(
         scriptedWorkflowAgentRunId(caller.threadId, definitionId, request.key),
       ) !== undefined;
-    if (alreadyStarted) return this.#agentStartNow(caller, definitionId, request, undefined);
+    if (alreadyStarted) {
+      // A repeat answers its first outcome: only who is asking is checked
+      // again, not the revision's enabled state or level, which may have moved on.
+      const gate = this.#agentWriteGate(caller, { plan: true });
+      if (gate !== undefined) return { status: "refused", reason: gate };
+      return this.#agentStartRun(caller, definitionId, request, undefined);
+    }
 
     if (!this.#options.switchedOn()) return { status: "refused", reason: "workflows-off" };
     const before = this.#agentStartFacts(caller, definitionId);
@@ -744,12 +750,21 @@ export class ScriptedWorkflowService {
     caller: ScriptedWorkflowAgentCaller,
     definitionId: string,
     request: { readonly input: unknown; readonly key: string },
-    expectedRevisionId: string | undefined,
+    expectedRevisionId: string,
   ): ScriptedWorkflowStartResult {
     const gate = this.#agentWriteGate(caller, { plan: true });
     if (gate !== undefined) return { status: "refused", reason: gate };
     const facts = this.#agentStartFacts(caller, definitionId);
     if ("status" in facts) return facts;
+    return this.#agentStartRun(caller, definitionId, request, expectedRevisionId);
+  }
+
+  #agentStartRun(
+    caller: ScriptedWorkflowAgentCaller,
+    definitionId: string,
+    request: { readonly input: unknown; readonly key: string },
+    expectedRevisionId: string | undefined,
+  ): ScriptedWorkflowStartResult {
     return this.#options.driver.startRun({
       definitionId,
       input: request.input,
@@ -790,11 +805,12 @@ export class ScriptedWorkflowService {
     if (gate !== undefined) return { status: "refused", reason: gate };
     const run = this.#options.store.readRun(runId);
     if (run === undefined) return { status: "refused", reason: "not-found" };
-    if (
-      String(run.started.projectId) !== caller.projectId ||
-      String(run.started.ownerThreadId ?? "") !== caller.threadId
-    ) {
-      // A run another thread owns is not found from here, not described.
+    // A run of another Project is not found from here: `not-owned` would
+    // confirm that it exists.
+    if (String(run.started.projectId) !== caller.projectId) {
+      return { status: "refused", reason: "not-found" };
+    }
+    if (String(run.started.ownerThreadId ?? "") !== caller.threadId) {
       return { status: "refused", reason: "not-owned" };
     }
     return this.#options.driver.agentCancel(runId);

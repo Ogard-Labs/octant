@@ -183,6 +183,7 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
   readonly #live = new Set<string>();
   readonly #logs = new Map<string, string[]>();
   #driver: Driver | undefined;
+  #closed = false;
 
   constructor(options: ScriptedWorkflowActivationsOptions) {
     this.#launcher = options.launcher;
@@ -198,6 +199,9 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
 
   /** A new activation starts only after the run's previous process has exited. */
   start(runId: string, activationId: string): void {
+    // A recovery that was already under way when the host stopped must not
+    // start a worker that nothing will stop.
+    if (this.#closed) return;
     const activation: Activation = { runId, id: activationId, phase: "starting" };
     this.#activations.set(activationId, activation);
     this.#live.add(activationId);
@@ -218,8 +222,9 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
     if (activation !== undefined) this.#end(activation);
   }
 
-  /** Switch-off and host stop: every process ends. */
+  /** Host stop: every process ends, and no later start is accepted. */
   async stopAll(): Promise<void> {
+    this.#closed = true;
     // Deleting the current entry while iterating a Map is safe.
     for (const activation of this.#activations.values()) this.#end(activation);
     await Promise.all(this.#exits.values());

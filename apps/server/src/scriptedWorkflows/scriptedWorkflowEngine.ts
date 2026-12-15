@@ -10,6 +10,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
+import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workflow-policy";
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
 import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
 import type { ExtensionProcessPort } from "../extensions/extensionSupervisor";
@@ -77,6 +78,8 @@ import {
 const LONGEST_TIMER_MS = 2 ** 30;
 /** A timer never fires sooner than this after it was armed, so a due deadline cannot spin. */
 const SHORTEST_TIMER_MS = 250;
+/** A timed recovery that keeps failing is tried this many times in a row, then left to the next wake. */
+const TIMED_RECOVERY_RETRIES = 5;
 
 export interface ScriptedWorkflowEngineDependencies {
   readonly persistence: Pick<
@@ -146,6 +149,94 @@ export function subscribeToSettingsReplaced(
     journal.subscribeCommitted((append) => {
       if (append.events.some((event) => event.eventName === "shell.settings-replaced")) listener();
     });
+}
+
+/**
+ * The host's own timers for the runs the driver asked to look at again. A
+ * timer that fires recovers its run; one whose recovery fails is tried again
+ * after the retry delay, a bounded number of times, because the driver tells
+ * the host about a wait only when a recovery finishes and a failed one would
+ * otherwise leave the run stalled until something else woke it.
+ */
+export function armScriptedWorkflowWakeTimers(options: {
+  readonly timers: ScriptedWorkflowTimers;
+  readonly recover: (runId: string) => Promise<unknown>;
+  readonly log: (message: string, error?: unknown) => void;
+}): {
+  readonly arm: (runId: string, recovery: ScriptedWorkflowRecovery) => void;
+  readonly stop: () => void;
+} {
+  const cancels = new Map<string, () => void>();
+  /** Consecutive failed timed recoveries per run; a recovery that finishes clears it. */
+  const failures = new Map<string, number>();
+  let stopped = false;
+  const clear = (runId: string): void => {
+    cancels.get(runId)?.();
+    cancels.delete(runId);
+  };
+  const schedule = (runId: string, wait: number): void => {
+    clear(runId);
+    if (stopped) return;
+    cancels.set(
+      runId,
+      options.timers.set(wait, () => {
+        cancels.delete(runId);
+        options.recover(runId).catch((error: unknown) => {
+          options.log("[scripted-workflows] A timed recovery did not finish.", error);
+          const failed = (failures.get(runId) ?? 0) + 1;
+          if (failed > TIMED_RECOVERY_RETRIES) {
+            failures.delete(runId);
+            return;
+          }
+          failures.set(runId, failed);
+          schedule(runId, SCRIPTED_WORKFLOW_RETRY_DELAY_MS);
+        });
+      }),
+    );
+  };
+  return {
+    arm: (runId, recovery) => {
+      failures.delete(runId);
+      clear(runId);
+      if (recovery.wakeAt === undefined) return;
+      schedule(
+        runId,
+        Math.min(
+          LONGEST_TIMER_MS,
+          Math.max(SHORTEST_TIMER_MS, Date.parse(recovery.wakeAt) - Date.now()),
+        ),
+      );
+    },
+    stop: () => {
+      stopped = true;
+      for (const cancel of cancels.values()) cancel();
+      cancels.clear();
+      failures.clear();
+    },
+  };
+}
+
+/**
+ * The host's restart paths decide every cut-off turn before they call the
+ * attachment's `recover`. A Work-turn wake or a switch change before then
+ * would continue a turn another path is about to settle, so until the first
+ * `recover` starts they do nothing: that recovery reads every run and the
+ * switch as they stand.
+ */
+export function gateScriptedWorkflowRecovery(recoverAll: () => Promise<void>): {
+  readonly started: () => boolean;
+  readonly initial: () => Promise<void>;
+  readonly changed: () => Promise<void>;
+} {
+  let started = false;
+  return {
+    started: () => started,
+    initial: () => {
+      started = true;
+      return recoverAll();
+    },
+    changed: () => (started ? recoverAll() : Promise.resolve()),
+  };
 }
 
 function platformRuns(platform: NodeJS.Platform): boolean {
@@ -266,24 +357,11 @@ export function createScriptedWorkflowEngine(
 
   // The driver keeps no timer: a sleep, a deadline or a scheduled continue
   // asks to be looked at again at `wakeAt`, and the host arms that here.
-  const wakeTimers = new Map<string, () => void>();
-  let stopped = false;
-  const arm = (runId: string, recovery: ScriptedWorkflowRecovery): void => {
-    wakeTimers.get(runId)?.();
-    wakeTimers.delete(runId);
-    if (stopped || recovery.wakeAt === undefined) return;
-    const wait = Math.min(
-      LONGEST_TIMER_MS,
-      Math.max(SHORTEST_TIMER_MS, Date.parse(recovery.wakeAt) - Date.now()),
-    );
-    const cancel = timers.set(wait, () => {
-      wakeTimers.delete(runId);
-      void driver?.recover(runId).catch((error: unknown) => {
-        log("[scripted-workflows] A timed recovery did not finish.", error);
-      });
-    });
-    wakeTimers.set(runId, cancel);
-  };
+  const wakes = armScriptedWorkflowWakeTimers({
+    timers,
+    recover: (runId) => (driver === undefined ? Promise.resolve() : driver.recover(runId)),
+    log,
+  });
 
   const running = new ScriptedWorkflowRunDriver({
     store,
@@ -298,7 +376,7 @@ export function createScriptedWorkflowEngine(
       providerRefusesUnattended,
       platformSupported,
     }),
-    recovered: arm,
+    recovered: wakes.arm,
   });
   driver = running;
   activations.attach(running);
@@ -332,31 +410,33 @@ export function createScriptedWorkflowEngine(
     logLines: (runId) => activations.log(runId),
   });
 
+  const recovery = gateScriptedWorkflowRecovery(() => running.recoverAll());
   const unsubscribeWake = wakeScriptedWorkflowRunsOnWorkTurns({
     journal: host.journal,
     projection: host.projection,
-    wake: (runId) =>
+    wake: (runId) => {
+      if (!recovery.started()) return;
       void running.recover(runId).catch((error: unknown) => {
         log("[scripted-workflows] A woken run did not recover.", error);
-      }),
+      });
+    },
   });
   const unsubscribeSwitch = followScriptedWorkflowSwitch({
     subscribe: subscribeToSettingsReplaced(host.journal),
     switchedOn: () => policy.switchedOn(),
     // Recovery stops the worker of every run the switch now suspends, and
     // admits the queued runs once it is on again.
-    changed: () => running.recoverAll(),
+    changed: () => recovery.changed(),
     failed: (error) => log("[scripted-workflows] A switch change did not finish.", error),
   });
 
   const attachment: ScriptedWorkflowAttachment = {
-    recover: () => running.recoverAll(),
+    recover: () => recovery.initial(),
     stop: () => {
-      stopped = true;
+      running.close();
       unsubscribeWake();
       unsubscribeSwitch();
-      for (const cancel of wakeTimers.values()) cancel();
-      wakeTimers.clear();
+      wakes.stop();
       void activations.stopAll();
     },
     quiesce: (scope) => running.quiesce(scope),

@@ -353,7 +353,8 @@ export type ScriptedWorkflowStartOutcome =
         | "command-id-reused"
         | "key-reused"
         | "unauthorized"
-        | "erasing";
+        | "erasing"
+        | "workflows-off";
     };
 
 /** What the host answers a worker message with; `ignored` for a stale activation or an old idle. */
@@ -475,6 +476,7 @@ export class ScriptedWorkflowRunDriver {
   readonly #quiesceTimeoutMs: number;
   readonly #recovered: ScriptedWorkflowRunDriverOptions["recovered"];
   #admission: Promise<unknown> = Promise.resolve();
+  #closed = false;
 
   constructor(options: ScriptedWorkflowRunDriverOptions) {
     this.#store = options.store;
@@ -487,6 +489,15 @@ export class ScriptedWorkflowRunDriver {
     this.#approval = options.approval;
     this.#quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_TIMEOUT_MS;
     this.#recovered = options.recovered;
+  }
+
+  /**
+   * The host is stopping: a recovery already under way, a timer or a Work-turn
+   * wake does nothing further, so no worker starts and no turn is sent that
+   * nothing would stop. The journal keeps every run's state for the next host.
+   */
+  close(): void {
+    this.#closed = true;
   }
 
   /** Resolves once no decision, send or wake-up of this driver is pending. */
@@ -526,16 +537,12 @@ export class ScriptedWorkflowRunDriver {
   #startRun(input: ScriptedWorkflowStartRequest, pass: number): ScriptedWorkflowStartOutcome {
     const definition = this.#store.projection.definition(input.definitionId);
     const enabled = definition?.enabled;
-    if (definition === undefined || enabled === undefined || !definition.active) {
+    // A disabled definition keeps its enabled record, so a repeat of a start
+    // made before the Disable can still find its run below.
+    if (definition === undefined || enabled === undefined) {
       return { status: "refused", reason: "not-enabled" };
     }
     const projectId = String(enabled.projectId);
-    if (
-      input.expectedRevisionId !== undefined &&
-      input.expectedRevisionId !== String(enabled.revisionId)
-    ) {
-      return { status: "refused", reason: "revision-changed" };
-    }
     if (input.principal !== undefined && !this.#authorizes(input.principal, projectId)) {
       return { status: "refused", reason: "unauthorized" };
     }
@@ -591,6 +598,18 @@ export class ScriptedWorkflowRunDriver {
       }
       return { status: "refused", reason: "command-id-reused" };
     }
+    // A repeat answers its first outcome above; only a new run meets the
+    // current definition, revision and switch.
+    if (!definition.active) return { status: "refused", reason: "not-enabled" };
+    if (
+      input.expectedRevisionId !== undefined &&
+      input.expectedRevisionId !== String(enabled.revisionId)
+    ) {
+      return { status: "refused", reason: "revision-changed" };
+    }
+    // The callers read the switch before they await a file read or a person's
+    // answer, so it is read again here, with nothing awaited before the append.
+    if (!this.#policy.switchedOn()) return { status: "refused", reason: "workflows-off" };
     if (input.origin === "person" && this.#store.projection.receipt(receiptId) !== undefined) {
       return { status: "refused", reason: "command-id-reused" };
     }
@@ -731,6 +750,7 @@ export class ScriptedWorkflowRunDriver {
   recover(runId: string): Promise<ScriptedWorkflowRecovery> {
     const recovery = this.#enqueue<ScriptedWorkflowRecovery>(runId, async () => {
       for (let pass = 0; pass < RECOVERY_PASSES; pass += 1) {
+        if (this.#closed) return this.#standingRecovery(runId);
         const outcome = await this.#recoverOnce(runId);
         if (outcome !== "again") return outcome;
       }
@@ -952,6 +972,13 @@ export class ScriptedWorkflowRunDriver {
         this.#store.reload(SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE, threadId);
       }
     }
+  }
+
+  /** Where a run stands, with nothing waited on: a closed driver acts on no run. */
+  #standingRecovery(runId: string): ScriptedWorkflowRecovery {
+    const run = this.#store.readRun(runId);
+    if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
+    return { status: scriptedWorkflowRunStatus(run), overlay: this.overlay(run), waiting: [] };
   }
 
   async #recoverOnce(runId: string): Promise<ScriptedWorkflowRecovery | "again"> {
@@ -1544,6 +1571,7 @@ export class ScriptedWorkflowRunDriver {
       this.#store.transaction(() => {
         const run = this.#store.readRun(runId);
         if (
+          this.#closed ||
           run === undefined ||
           scriptedWorkflowRunStatus(run) !== "running" ||
           this.overlay(run) !== "none"
@@ -1690,6 +1718,7 @@ export class ScriptedWorkflowRunDriver {
   #launchClaim(claim: ScriptedWorkflowLaunchClaim): void {
     const key = claimKey(claim);
     const send = (async () => {
+      if (this.#closed) return;
       const run = this.#store.readRun(claim.runId);
       const step = run?.steps[claim.seq - 1];
       const request = step === undefined ? undefined : readAgentRequest(step.request);
@@ -1731,6 +1760,9 @@ export class ScriptedWorkflowRunDriver {
         );
         return;
       }
+      // The host stopped while the thread was prepared: the next host finds
+      // the claim without evidence and settles it from the journal.
+      if (this.#closed) return;
       this.#recordLink(claim, threadId, String(run.started.projectId));
       if (this.#launch.hold(claim) === "busy") {
         this.#recordUnsent(claim, "answer", "output-busy");

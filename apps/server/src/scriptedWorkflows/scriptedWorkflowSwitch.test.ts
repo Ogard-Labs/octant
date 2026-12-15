@@ -8,7 +8,9 @@ import { DIGEST, PROJECT_ID, ScriptedTestHarness, T0 } from "./scriptedTestScrip
 import { describeScriptedWorkflow } from "./scriptedWorkflowActivations";
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
 import {
+  armScriptedWorkflowWakeTimers,
   followScriptedWorkflowSwitch,
+  gateScriptedWorkflowRecovery,
   subscribeToSettingsReplaced,
 } from "./scriptedWorkflowEngine";
 import type { ScriptedWorkflowWorkerLaunch } from "./scriptedWorkflowWorkerLauncher";
@@ -159,9 +161,12 @@ describe("switching Workflows on and off", () => {
   it("switching on admits a queued run and recovers", async () => {
     const h = newHarness();
     const definitionId = h.enable();
-    h.policy.on = false;
-    const follower = followSwitch(h);
+    // The run waits for a slot when it starts, and Workflows is turned off while it waits.
+    h.policy.activeRuns = 0;
     const runId = await h.start(definitionId);
+    h.policy.on = false;
+    h.policy.activeRuns = 8;
+    const follower = followSwitch(h);
 
     expect(h.run(runId).admitted).toBe(false);
     expect(h.host.activations.started).toHaveLength(0);
@@ -241,6 +246,106 @@ describe("switching Workflows on and off", () => {
     expect(h.receiver.interrupted).toHaveLength(1);
     expect(h.names(runId)).toContain("turn-ended");
     expect(h.receiver.sends).toHaveLength(1);
+  });
+});
+
+describe("the host's first recovery", () => {
+  it("is not run ahead by a switch change before it starts", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    h.policy.activeRuns = 0;
+    const runId = await h.start(definitionId);
+    h.policy.on = false;
+    h.policy.activeRuns = 8;
+    const recovery = gateScriptedWorkflowRecovery(() => h.driver.recoverAll());
+    let settingsChanged: () => void = () => undefined;
+    followScriptedWorkflowSwitch({
+      subscribe: (listener) => {
+        settingsChanged = listener;
+        return () => undefined;
+      },
+      switchedOn: () => h.policy.on,
+      changed: () => recovery.changed().then(() => h.driver.idle()),
+      failed: () => undefined,
+    });
+
+    h.policy.on = true;
+    settingsChanged();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.run(runId).admitted).toBe(false);
+    expect(h.host.activations.started).toHaveLength(0);
+
+    await recovery.initial();
+    await h.driver.idle();
+    expect(h.run(runId).admitted).toBe(true);
+    expect(h.host.activations.started.map((started) => started.runId)).toEqual([runId]);
+  });
+});
+
+describe("a run's timer when its recovery fails", () => {
+  /** Timers a test fires by hand, each recorded with its wait. */
+  function manualTimers() {
+    const pending: Array<{ readonly ms: number; readonly run: () => void }> = [];
+    return {
+      pending,
+      timers: {
+        set: (ms: number, run: () => void) => {
+          const entry = { ms, run };
+          pending.push(entry);
+          return () => {
+            const at = pending.indexOf(entry);
+            if (at >= 0) pending.splice(at, 1);
+          };
+        },
+      },
+    };
+  }
+  const due = { status: "running", overlay: "none", waiting: ["timer"], wakeAt: T0 } as const;
+
+  it("wakes the run again after the retry delay when a timed recovery fails once", async () => {
+    const clock = manualTimers();
+    const recover = vi
+      .fn<(runId: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("database is busy"))
+      .mockResolvedValue(undefined);
+    const wakes = armScriptedWorkflowWakeTimers({
+      timers: clock.timers,
+      recover,
+      log: () => undefined,
+    });
+
+    wakes.arm("run-1", due);
+    clock.pending.shift()?.run();
+    await vi.waitFor(() => expect(clock.pending).toHaveLength(1));
+    expect(clock.pending[0]?.ms).toBe(SCRIPTED_WORKFLOW_RETRY_DELAY_MS);
+    clock.pending.shift()?.run();
+    await vi.waitFor(() => expect(recover).toHaveBeenCalledTimes(2));
+
+    expect(clock.pending).toHaveLength(0);
+  });
+
+  it("stops retrying a recovery that keeps failing, and retries nothing after the host stopped", async () => {
+    const clock = manualTimers();
+    const recover = vi.fn<(runId: string) => Promise<void>>().mockRejectedValue(new Error("busy"));
+    const wakes = armScriptedWorkflowWakeTimers({
+      timers: clock.timers,
+      recover,
+      log: () => undefined,
+    });
+
+    wakes.arm("run-1", due);
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const next = clock.pending.shift();
+      if (next === undefined) break;
+      next.run();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(recover.mock.calls.length).toBeGreaterThan(1);
+    expect(recover.mock.calls.length).toBeLessThan(10);
+
+    wakes.arm("run-2", due);
+    wakes.stop();
+    expect(clock.pending).toHaveLength(0);
   });
 });
 
