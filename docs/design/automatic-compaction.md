@@ -163,8 +163,9 @@ the point first runs the in-turn summary as before. The session reports no
 background work, so the host stops it at turn end
 ([turn origins](provider-registry.md#driver-policy-catalog-and-accounts)); the turn's end therefore settles
 the summary. One that is ready and still covers the same turns is committed
-then, before the turn reports it completed, and the next turn reads it; one
-still being written is ended. Every summary request is counted in the usage
+then, before the turn reports it completed, and the next turn reads it, unless
+the person turned Background compaction off during the turn; one still being
+written is ended. Every summary request is counted in the usage
 report of the turn that sent it, and one that never reported its usage leaves
 that turn's cost unknown rather than understated.
 

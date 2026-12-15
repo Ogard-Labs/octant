@@ -1565,12 +1565,18 @@ export function createNativeHarnessConnection(
      * the turn now owes a usage report for it. Octant Harness reports no
      * background work, so the host stops its session at turn end, and a
      * summary left to the stop would be thrown away uncounted. Between turns
-     * nothing waits, so one that is ready is committed for the next turn; one
-     * still being written is ended and counted as cost unknown.
+     * nothing waits, so one that is ready is committed for the next turn, if
+     * the person's switch is still on, as at a step boundary; one still being
+     * written is ended and counted as cost unknown.
      */
     const settleBackgroundAtTurnEnd = (state: SessionState, commit: boolean): boolean => {
       if (state.background === undefined) return false;
-      if (commit && commitBackgroundSummary(state, undefined)) return true;
+      if (
+        commit &&
+        options.backgroundCompaction?.() === true &&
+        commitBackgroundSummary(state, undefined)
+      )
+        return true;
       dropBackgroundSummary(state);
       return true;
     };

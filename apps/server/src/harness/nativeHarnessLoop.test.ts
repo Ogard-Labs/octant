@@ -2808,6 +2808,66 @@ describe("compacting an Octant Harness session", () => {
     expect(fourthRequest?.history.some((message) => message.text === "first")).toBe(false);
   });
 
+  it("commits no background summary at turn end once the person turned background compaction off", async () => {
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const held = heldSummaryTransport(
+      [
+        ...answers(2),
+        {
+          text: "answer 3",
+          toolCalls: [],
+          usage: { inputTokens: 2_100, outputTokens: 10, costUsd: 0.002 },
+        },
+      ],
+      {
+        text: "Earlier: chose the queue design.",
+        toolCalls: [],
+        usage: { inputTokens: 300, outputTokens: 20, costUsd: 0.0005 },
+      },
+    );
+    held.release();
+    let switchedOn = true;
+    const transport: NativeHarnessTransport = {
+      open: async (...args: Parameters<NativeHarnessTransport["open"]>) => {
+        const opened = await held.transport.open(...args);
+        return {
+          ...opened,
+          send: async (request, stream) => {
+            // The person turns the switch off while the turn's last step runs,
+            // after the summary was asked for beside it.
+            if (request.tools.length > 0 && request.history.some((m) => m.text === medium))
+              switchedOn = false;
+            return await opened.send(request, stream);
+          },
+        };
+      },
+    };
+    const third = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(transport, transcripts, undefined, "code", {
+            backgroundCompaction: () => switchedOn,
+          });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            tools,
+            compactionPoint: point,
+          });
+          yield* sendAndCollect(connection, "first", isTerminal);
+          yield* sendAndCollect(connection, "second", isTerminal);
+          return yield* sendAndCollect(connection, medium, isTerminal);
+        }),
+      ),
+    );
+    expect(held.requests.filter((request) => request.tools.length === 0)).toHaveLength(1);
+    expect(third.some((event) => event.kind === "context-compacted")).toBe(false);
+    expect(transcripts.load(sessionId)?.compactions ?? []).toEqual([]);
+    // The summary request still went out, so the turn pays for it.
+    expect(lastUsage(third)).toMatchObject({ inputTokens: 2_400, outputTokens: 30 });
+  });
+
   it("prepares no second background summary after one went unused, until a compaction happens", async () => {
     const transcripts = new MemoryNativeHarnessTranscriptStore();
     const unused = new UnusedBackgroundSummaries();
