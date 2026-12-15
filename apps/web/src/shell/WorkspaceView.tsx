@@ -2634,6 +2634,7 @@ function renderNonCodeTab(
     };
     const restore = props.pendingSavedDraft;
     const binding: NewThreadDraftBinding = {
+      saveActive: paneIsActive(props, paneId) ? drafts?.saveActive : undefined,
       onDiscard: () => {
         discardNewThreadDraft(drafts, tab.mode);
         void props.onClosePane(paneId);

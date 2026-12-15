@@ -1,11 +1,14 @@
 import {
-  FirstRunSessionList,
+  type FirstRunSessionList,
   type ProjectId,
-  ImportFirstRunSessionsResult,
+  type ImportFirstRunSessionsResult,
   decodeHostAnswer,
   type ImportFirstRunSessions,
   type ListFirstRunSessions,
 } from "@octant/contracts";
+
+// Only a first run that opens the optional import needs the session schemas.
+const loadSessionContracts = () => import("@octant/contracts/code-sessions");
 
 /**
  * What first run asks this computer about the provider sessions a Project
@@ -54,17 +57,20 @@ export function createFirstRunSessionImportClient(options: {
   }
   return {
     bindProject: options.bindProject,
-    list: async (scope, signal) =>
-      decodeHostAnswer(FirstRunSessionList)(
+    list: async (scope, signal) => {
+      const { FirstRunSessionList } = await loadSessionContracts();
+      return decodeHostAnswer(FirstRunSessionList)(
         await post(
           "/api/code-native-sessions/first-run",
           { kind: "list-first-run-sessions", ...scope },
           // Listing reads several provider homes: allow it longer than a thread's list.
           signal ?? AbortSignal.timeout(60_000),
         ),
-      ),
-    importSessions: async (selection, signal) =>
-      decodeHostAnswer(ImportFirstRunSessionsResult)(
+      );
+    },
+    importSessions: async (selection, signal) => {
+      const { ImportFirstRunSessionsResult } = await loadSessionContracts();
+      return decodeHostAnswer(ImportFirstRunSessionsResult)(
         await post(
           "/api/code-native-sessions/first-run/import",
           { kind: "import-first-run-sessions", ...selection },
@@ -73,6 +79,7 @@ export function createFirstRunSessionImportClient(options: {
             ? AbortSignal.timeout(10 * 60_000)
             : AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]),
         ),
-      ),
+      );
+    },
   };
 }

@@ -410,8 +410,9 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
             : "No matching sessions found."}
         </p>
       ) : null}
-      {listing.status === "ready"
-        ? listing.projects
+      <div className="first-run__session-selection" role="group" aria-label="Session import">
+        {listing.status === "ready" &&
+          listing.projects
             .filter((project) => project.sessions.length > 0)
             .map((project, projectIndex) => {
               const checked = project.sessions.filter((session) =>
@@ -517,59 +518,63 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                   ) : null}
                 </section>
               );
-            })
-        : null}
+            })}
 
-      <div className="first-run__discovered-footer">
-        {!importing && refusals.size > 0 ? (
-          <OctantButton
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            Refresh list
-          </OctantButton>
-        ) : (
-          <p className="first-run__caveat" role="status">
-            {importing
-              ? "Bringing in sessions…"
-              : `${countLabel(selectedCount, "session")} selected`}
-          </p>
-        )}
-        {importing ? (
-          <OctantButton
-            onClick={() => importAbortRef.current?.abort()}
-            type="button"
-            variant="secondary"
-          >
-            Stop
-          </OctantButton>
-        ) : (
-          <OctantButton
-            disabled={selectedCount === 0}
-            onClick={() => void bringIn()}
-            type="button"
-            variant="secondary"
-          >
-            {selectedCount === 0
-              ? "Import selected"
-              : `${retry ? "Retry" : "Import"} ${countLabel(selectedCount, "session")}`}
-          </OctantButton>
-        )}
-      </div>
-      {notice === undefined ? null : (
-        <div className="first-run__session-result" role="status">
-          <p>{notice.summary}</p>
-          {notice.problems.length > 0 ? (
-            <ul className="grid gap-1 mt-2">
-              {notice.problems.map((reason, index) => (
-                <li key={index}>{reason}</li>
-              ))}
-            </ul>
+        <div className="first-run__session-actions">
+          {notice === undefined ? null : (
+            <div className="first-run__session-result" role="status">
+              <p>{notice.summary}</p>
+              {notice.problems.length > 0 ? (
+                <ul className="grid gap-1 mt-2">
+                  {notice.problems.map((reason, index) => (
+                    <li key={index}>{reason}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )}
+          {importing || refusals.size === 0 ? (
+            <p className="first-run__caveat" role="status">
+              {importing
+                ? "Bringing in sessions…"
+                : `${countLabel(selectedCount, "session")} selected`}
+            </p>
           ) : null}
+          <div className="first-run__session-buttons">
+            {importing ? (
+              <OctantButton
+                onClick={() => importAbortRef.current?.abort()}
+                type="button"
+                variant="secondary"
+              >
+                Stop
+              </OctantButton>
+            ) : (
+              <OctantButton
+                disabled={selectedCount === 0}
+                onClick={() => void bringIn()}
+                type="button"
+                variant="secondary"
+                size="sm"
+              >
+                {selectedCount === 0
+                  ? "Import selected"
+                  : `${retry ? "Retry" : "Import"} ${countLabel(selectedCount, "session")}`}
+              </OctantButton>
+            )}
+            {!importing && refusals.size > 0 ? (
+              <OctantButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setRefresh((value) => value + 1)}
+              >
+                Refresh list
+              </OctantButton>
+            ) : null}
+          </div>
         </div>
-      )}
+      </div>
     </FirstRunOption>
   );
 }

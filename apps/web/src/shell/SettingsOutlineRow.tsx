@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  OctantMenuItem,
+  OctantMenuPopup,
+  OctantMenuPortal,
+  OctantMenuPositioner,
+  OctantMenuRoot,
+  OctantMenuTrigger,
+} from "../ui/base/OctantMenu";
+import { Check, ChevronDown } from "../ui/icons";
 import { revealSettingsAncestors, type SettingsOutlineEntry } from "../settings/primitives";
 
 /**
@@ -26,19 +35,40 @@ export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
 /** A section's top edge counts as reached once it is this far below the page's top. */
 const READ_LINE_PX = 96;
 
-/**
- * One line of quiet chips, one per section, in page order. It never wraps: it
- * scrolls sideways with a fade at the edge that has more, and the section the
- * reader is in is marked as the page scrolls.
- */
+function followSection(event: MouseEvent, entry: SettingsOutlineEntry) {
+  event.preventDefault();
+  // Open a containing disclosure before scrolling or the link lands on nothing.
+  const scroll = () => entry.element.scrollIntoView?.({ block: "start" });
+  if (revealSettingsAncestors(entry.element)) requestAnimationFrame(scroll);
+  else scroll();
+}
+
+function fittingLinks(list: HTMLUListElement, links: ReadonlyArray<Element>, more: Element) {
+  const width = list.getBoundingClientRect().width;
+  if (width === 0) return links.length;
+  const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
+  const reserve = more.getBoundingClientRect().width + gap;
+  let used = 0;
+  let withMore = 0;
+  for (const link of links) {
+    used += link.getBoundingClientRect().width + (used === 0 ? 0 : gap);
+    if (used + reserve <= width) withMore++;
+  }
+  return used <= width ? links.length : withMore;
+}
+
 export function SettingsOutlineRow(props: {
   readonly entries: ReadonlyArray<SettingsOutlineEntry>;
   readonly scrollRoot: React.RefObject<HTMLElement | null>;
 }) {
   const strip = useRef<HTMLUListElement>(null);
   const [current, setCurrent] = useState<string>();
-  const [more, setMore] = useState<"none" | "start" | "end" | "both">("none");
   const { entries, scrollRoot } = props;
+  const [visible, setVisible] = useState(entries.length);
+  const overflow = entries.slice(visible);
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const focusAfterResize = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const root = scrollRoot.current;
@@ -73,77 +103,103 @@ export function SettingsOutlineRow(props: {
     };
   }, [entries, scrollRoot]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = strip.current;
-    if (list === null) return;
-    let frameId: number | undefined;
+    if (list === null || entries.length < 2) return;
+    // Hidden chips keep their natural width. Observe them too, so a font
+    // change or a late section can change what fits without a window resize.
+    const links = Array.from(list.children);
+    const more = links.pop();
+    if (!more) return;
     const measure = () => {
-      const before = list.scrollLeft > 1;
-      const after = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
-      setMore(before && after ? "both" : before ? "start" : after ? "end" : "none");
-    };
-    const scheduleMeasure = () => {
-      if (typeof requestAnimationFrame !== "function") {
-        measure();
-        return;
+      const count = fittingLinks(list, links, more);
+      if (count === visible) return;
+      const active = document.activeElement;
+      if (links.slice(count).some((link) => link.contains(active))) {
+        focusAfterResize.current = trigger.current;
+      } else if (open || active === trigger.current) {
+        // Keep a highlighted menu destination focused when it rejoins the row.
+        const href = active?.getAttribute("href");
+        const index = entries.findIndex((entry) => `#${entry.id}` === href);
+        if (index >= 0 && index < count) {
+          focusAfterResize.current = links[index]?.querySelector("a") ?? null;
+        } else if (count === entries.length) {
+          focusAfterResize.current = links[visible]?.querySelector("a") ?? null;
+        }
       }
-      if (frameId !== undefined) return;
-      frameId = requestAnimationFrame(() => {
-        frameId = undefined;
-        measure();
-      });
+      setOpen(false);
+      setVisible(count);
     };
     measure();
-    list.addEventListener("scroll", scheduleMeasure, { passive: true });
-    const observer =
-      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleMeasure);
-    observer?.observe(list);
-    return () => {
-      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(frameId);
-      }
-      list.removeEventListener("scroll", scheduleMeasure);
-      observer?.disconnect();
-    };
-  }, [entries]);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    for (const item of list.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [entries, visible, open]);
 
-  // Keep the marked chip in view when the page scrolls to a section the strip hides.
-  useEffect(() => {
-    const list = strip.current;
-    const chip = list?.querySelector<HTMLElement>('[aria-current="location"]');
-    if (list === null || chip === null || chip === undefined) return;
-    if (
-      chip.offsetLeft < list.scrollLeft ||
-      chip.offsetLeft + chip.offsetWidth > list.scrollLeft + list.clientWidth
-    ) {
-      list.scrollTo?.({ left: chip.offsetLeft - 8 });
-    }
-  }, [current]);
+  useLayoutEffect(() => {
+    focusAfterResize.current?.focus({ preventScroll: true });
+    focusAfterResize.current = null;
+  }, [visible]);
 
   return (
-    <nav aria-label="On this page" className="settings-view__outline" data-more={more}>
+    <nav aria-label="On this page" className="settings-view__outline">
       <ul ref={strip}>
-        {entries.length < 2
-          ? null
-          : entries.map((entry) => (
-              <li key={entry.id}>
+        {entries.length < 2 ? null : (
+          <>
+            {entries.map((entry, index) => (
+              <li
+                aria-hidden={index >= visible || undefined}
+                inert={index >= visible}
+                key={entry.id}
+              >
                 <a
-                  aria-current={entry.id === current ? "location" : undefined}
+                  aria-current={index < visible && entry.id === current ? "location" : undefined}
                   className="settings-view__outline-link window-no-drag"
                   href={`#${entry.id}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    // A section inside a closed disclosure opens first, or the
-                    // link would scroll to nothing.
-                    const scroll = () => entry.element.scrollIntoView?.({ block: "start" });
-                    if (revealSettingsAncestors(entry.element)) requestAnimationFrame(scroll);
-                    else scroll();
-                  }}
+                  onClick={(event) => followSection(event, entry)}
                 >
                   {entry.title}
                 </a>
               </li>
             ))}
+            <li aria-hidden={overflow.length === 0 || undefined} inert={overflow.length === 0}>
+              <OctantMenuRoot open={open} onOpenChange={setOpen}>
+                <OctantMenuTrigger
+                  aria-current={
+                    overflow.some((entry) => entry.id === current) ? "location" : undefined
+                  }
+                  aria-label="More sections"
+                  className="settings-view__outline-link window-no-drag"
+                  ref={trigger}
+                >
+                  More
+                  <ChevronDown aria-hidden="true" size={12} />
+                </OctantMenuTrigger>
+                <OctantMenuPortal>
+                  <OctantMenuPositioner align="end">
+                    <OctantMenuPopup aria-label="More sections">
+                      {overflow.map((entry) => (
+                        <OctantMenuItem
+                          aria-current={entry.id === current ? "location" : undefined}
+                          key={entry.id}
+                          onClick={(event) => followSection(event, entry)}
+                          render={<a href={`#${entry.id}`} />}
+                        >
+                          {entry.title}
+                          {entry.id === current ? (
+                            <Check aria-hidden="true" className="ms-auto" size={16} />
+                          ) : null}
+                        </OctantMenuItem>
+                      ))}
+                    </OctantMenuPopup>
+                  </OctantMenuPositioner>
+                </OctantMenuPortal>
+              </OctantMenuRoot>
+            </li>
+          </>
+        )}
       </ul>
     </nav>
   );

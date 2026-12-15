@@ -97,7 +97,8 @@ all** on a thread.
   and import is disabled. A successful refresh keeps only selections still
   listed for the same Project and account. The Project name, session count and
   bulk actions head the list. Each row pairs its title with quieter metadata
-  and the whole row toggles its checkbox. An action that would leave every
+  and the whole row toggles its checkbox. The check beside the title marks
+  selection without filling each row. An action that would leave every
   checkbox unchanged is disabled.
   A listing is capped at 200 sessions per Project and says when
   more match. An account with no Code model for its provider is named as
@@ -118,6 +119,9 @@ all** on a thread.
   stays selected. **Retry** submits only the checked sessions and preserves
   other rows’ reasons. A selection that also includes a new session uses
   **Import**. **Refresh list** checks the same range and accounts again.
+  The totals precede the actions inside the session list’s frame. **Retry**
+  and **Refresh list** sit together and wrap below the totals in a narrow
+  window. They scroll with the sessions, separate from the fixed setup footer.
   A connection failure or a stopped import is explained with the totals.
   Navigation is held while an import runs, and
   **Stop** ends it between requests and aborts the one in flight; sessions not
@@ -238,13 +242,22 @@ nothing rather than start them.
 
 **Drafts.** A draft that holds words is kept until it is sent or discarded
 (maintainer decision, 2026-12-05). The sidebar lists the mode's drafts under
-**Drafts**, above its navigation: the open draft first, then the kept ones,
-newest first, each named by its first words and its Project. A row opens its
-draft in New thread, in the Project it was kept from.
+**Drafts**, above its navigation. Its heading shows a count and collapses
+the list. The open draft comes first, marked **Editing**, followed by saved
+drafts, newest first. Each row shows the first words, Project when known,
+attachment count when present and age for a saved draft. A row reopens the
+draft in its Project. A plain message saved on Chat welcome can open here.
+A welcome draft with files or selected context stays in **Saved drafts** for
+a compatible composer.
 
-- **Save draft**, a button beside Send, and Cmd+S while focus is in the draft's
-  composer keep the draft and open a new one in the same Project. Cmd+S in any
-  other composer stashes its draft as before.
+- **Drafts** beside Send opens [Saved drafts](thread-view.md#saved-drafts).
+  Once there is content the picker stays available beside **Save draft**.
+  Save draft and Cmd+S in the draft keep it and leave the composer ready
+  for the next message in the same Project.
+- **New draft** (+ on the Drafts heading) starts another draft in the same
+  Project. An open draft is saved first. If the original composer must
+  verify attachments or linked selections, return to it before clearing
+  anything. **New thread** still resumes the open draft.
 - A draft left by any other way (a Project's New thread, a handover, a to-do
   started as a thread) is kept the same way first.
 - **Discard draft** is in a Draft row's menu and in the draft's own menu. It

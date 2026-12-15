@@ -2209,10 +2209,11 @@ function LaunchedShell(
       : activeDraftTabKey(controller.workspace.layouts[activeMode], activePaneId);
   // The welcome screen and a new task before its thread exists. Neither has
   // tools, a dock or a change count of its own.
-  const activePaneSurfaceKind =
+  const activePaneSurface =
     controller.workspace === undefined || activePaneId === undefined
       ? undefined
-      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface.kind;
+      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface;
+  const activePaneSurfaceKind = activePaneSurface?.kind;
   const startScreenActive =
     activePaneSurfaceKind === "welcome" || activePaneSurfaceKind === "draft-thread";
   // The active pane is the only source of truth for the dock's thread. A click
@@ -8061,6 +8062,7 @@ function LaunchedShell(
       openCitedFileForThread,
       openRunningService,
       openSavedNewThreadDraft,
+      startBlankDraft,
       openSelectedProject,
       openSettings: openSettingsVisible,
       openSideChat: controller.openSideChat,
@@ -8233,7 +8235,34 @@ function LaunchedShell(
 
   // The sidebar is memoized, so its Drafts keep one identity while the shell
   // renders again for a streamed event.
-  const openDraftProjectId = draftProjectSelection[activeMode];
+  // Welcome and a restored pane can already name a Project before the
+  // person has used the picker. Keep it with their words when they leave.
+  const inheritedProjectId =
+    activePaneSurface?.kind === "draft-thread"
+      ? activePaneSurface.projectId
+      : activePaneSurface?.kind === "welcome" && activeMode !== "chat"
+        ? (controller.workspace?.contextByMode[activeMode].projectId ?? undefined)
+        : undefined;
+  const inheritedProject =
+    inheritedProjectId === undefined
+      ? undefined
+      : projectController.allProjects.find((project) => project.id === inheritedProjectId);
+  const draftSelection = draftProjectSelection[activeMode];
+  const openDraftProjectId =
+    draftSelection ?? (isScratchProject(inheritedProject) ? undefined : inheritedProjectId);
+  useEffect(() => {
+    if (draftSelection !== undefined || openDraftProjectId === undefined) return;
+    const remember = () => {
+      if (!newThreadDraftHasContent(newTaskDrafts, activeMode)) return;
+      setDraftProjectSelection((current) =>
+        current[activeMode] !== undefined
+          ? current
+          : { ...current, [activeMode]: openDraftProjectId },
+      );
+    };
+    remember();
+    return newTaskDrafts.subscribe(remember);
+  }, [activeMode, draftSelection, newTaskDrafts, openDraftProjectId]);
   const hasCoordinatorDraft =
     pendingDraftCoordinator !== undefined && pendingDraftCoordinator === draftProjectSelection.code;
   const allProjects = projectController.allProjects;
@@ -8241,12 +8270,14 @@ function LaunchedShell(
     () => (
       <Suspense fallback={null}>
         <SidebarDrafts
+          key={activeMode}
           drafts={newTaskDrafts}
           host={String(LOCAL_HOST_ID)}
           mode={activeMode}
           onDiscardOpen={() => void actions.resetNewTaskDraft(activeMode, undefined, "discarded")}
           onOpenDraft={() => actions.startNewThreadDraft(activeMode, hasCoordinatorDraft)}
           onOpenSaved={actions.openSavedNewThreadDraft}
+          onNewDraft={() => actions.startBlankDraft(activeMode)}
           openProjectId={openDraftProjectId === undefined ? undefined : String(openDraftProjectId)}
           projectName={(projectId) =>
             allProjects.find((project) => String(project.id) === projectId)?.name
@@ -9806,6 +9837,45 @@ function LaunchedShell(
 
   function startNewThread() {
     startNewThreadDraft(activeMode);
+  }
+
+  // New thread resumes a draft. The explicit + in Drafts starts another
+  // in its place, without rerunning Project placement or losing the first.
+  function startBlankDraft(mode: OctantMode) {
+    const scope = newThreadDraftScope(mode);
+    if (newThreadDraftHasContent(newTaskDrafts, mode)) {
+      if (newTaskDrafts.saveActive.current) {
+        closeWorkspaceReaders();
+        newTaskDrafts.saveActive.current();
+        return;
+      }
+      // A hidden composer must verify its own attachments and provider
+      // selections before it can be saved. Bring it back intact.
+      if (
+        newTaskDrafts.readImages(scope).length > 0 ||
+        newTaskDrafts.readExtensionReceipts(scope).length > 0 ||
+        todoStartRef.current !== undefined
+      ) {
+        startNewThreadDraft(mode, hasCoordinatorDraft);
+        setWindowNotice({
+          title: "Save this draft first",
+          detail: "Choose Save draft in the composer to keep its attachments and selections.",
+        });
+        return;
+      }
+    }
+    const projectId = draftProjectSelection[mode];
+    void afterDraftKept(resetNewTaskDraft(mode), () => {
+      closeWorkspaceReaders();
+      setDraftStartFrom(undefined);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      void controller.openDraftThread(
+        mode,
+        projectId,
+        mode === "chat" && projectId === undefined ? { unfiled: true } : undefined,
+      );
+    });
   }
 
   function startNewCoordinator() {

@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef, type RefObject } from "react";
+import { MAX_TURN_ATTACHMENT_TOTAL_BYTES } from "@octant/contracts";
+import { useContext, useEffect, type RefObject } from "react";
 import type { ComposerInputElement } from "./ComposerInput";
 import type { ComposerExtensionSelection } from "./composerExtensionSelection";
 import {
@@ -66,10 +67,9 @@ export function useNewTaskComposerStash(options: {
   // New thread's own draft, as opposed to a Project page's or a welcome's
   // composer: it is the one Save draft keeps and the sidebar's Drafts list.
   const newThread = useContext(NewThreadDraftContext);
-  const save = useRef<(() => void) | undefined>(undefined);
   const newThreadDraft =
     newThread !== undefined && draftScope === newThreadDraftScope(options.mode)
-      ? { ...newThread, save }
+      ? newThread
       : undefined;
   // Loaded with the window's draft, the store lets keeping the draft run in
   // the turn of the press that asks for it (see loadNewThreadDraftStore).
@@ -77,6 +77,13 @@ export function useNewTaskComposerStash(options: {
   useEffect(() => {
     if (keepsWindowDraft) void loadNewThreadDraftStore().catch(() => undefined);
   }, [keepsWindowDraft]);
+  // A picture can already have a chip while it is being resized. Saving
+  // its original bytes could leave a draft that refuses to reopen.
+  const files = options.files;
+  const oversized =
+    files !== undefined &&
+    (files.current.some((file) => file.size > files.attachmentByteLimit) ||
+      files.current.reduce((size, file) => size + file.size, 0) > MAX_TURN_ATTACHMENT_TOTAL_BYTES);
   const parts: ComposerStashContext[] = [
     ...(options.source?.current === undefined
       ? []
@@ -119,9 +126,11 @@ export function useNewTaskComposerStash(options: {
     },
     readCaret: () => options.textarea.current?.selectionStart ?? undefined,
     ...(newThreadDraft === undefined ? {} : { newThreadDraft }),
-    unavailable: options.busy
-      ? "Wait for the current composer action before moving the draft."
-      : undefined,
+    unavailable: oversized
+      ? "Wait for the attachments to finish resizing before moving the draft."
+      : options.busy
+        ? "Wait for the current composer action before moving the draft."
+        : undefined,
     prepare: (draft) => {
       const todo = composerStashContextValues(draft, "todo")[0];
       if (todo !== undefined && options.todo?.canRestore(todo) !== true) {
