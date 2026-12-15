@@ -221,6 +221,19 @@ per claim; a second answers the first.
   `recordRefusal(claim, "spend-ceiling")`, which appends
   `launch-refused { spend-ceiling, admission }` with `by: receiver`. If that append
   fails, the refusal stands with nothing recorded.
+- Extension trust is not a workflow fact, but a workflow turn must not run on
+  stale extension material. Work resolves a turn's extensions while it prepares
+  the turn and keeps that material until admission. At its admission point for a
+  claimed turn, next to the fence and with nothing awaited between, Work confirms
+  that every extension it resolved is still installed, trusted and enabled: the
+  catalog's epoch is the same, each package has the digest, version and extension
+  it had, each selected component is still effective, and each standalone skill is
+  still at its digest and effective. If one is not, or the catalog cannot be read,
+  Work calls the engine's synchronous `recordRefusal(claim, "authority")` and
+  refuses the turn before its acceptance, with no provider request. The journal
+  holds `launch-refused { authority, admission }` with `by: receiver`, and the run
+  pauses as `authority-changed`. An ordinary Work turn, which has no claim, is
+  admitted as before. Code's turn gets the same check with Code agent steps.
 
 So every cancel, revocation or switch-off that commits before acceptance refuses
 the turn. One that commits later finds an accepted turn, which the receiver may

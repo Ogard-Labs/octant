@@ -15,6 +15,8 @@ import type {
   ScriptedWorkflowRunEvent,
 } from "@octant/contracts/scripted-workflows";
 import { Schema } from "effect";
+import { decodeWorkTurnFailure } from "@octant/contracts";
+import { WorkTurnServiceError } from "../work/workTurnService";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
@@ -297,6 +299,31 @@ describe("the live authority facts", () => {
 
       expect(host.engine.policy.liveFacts(runOf(host, runId))).toBe("hold");
       expect(reader(runOf(host, runId))).toBe("authority");
+    });
+  });
+
+  describe("an extension no longer in force at Work's admission", () => {
+    it("is journaled as an authority refusal at admission before Work answers, and pauses the run", async () => {
+      const host = await realHost();
+      const journaled: string[][] = [];
+      // Work decides this from its own catalog (workTurnService.test.ts); here it answers as it does then.
+      vi.spyOn(host.engine.host.work, "startTurn").mockImplementation(async (_command, options) => {
+        options.recordAuthorityRefusal?.();
+        journaled.push(host.names(runId));
+        throw new WorkTurnServiceError(
+          decodeWorkTurnFailure({
+            category: "unauthorized",
+            message: "A selected extension is no longer installed, trusted and enabled.",
+          }),
+        );
+      });
+      const runId = await startAgent(host);
+
+      await expectRefusedAsAuthority(host, runId);
+      expect(journaled[0]).toContain("launch-refused");
+      expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+        by: "receiver",
+      });
     });
   });
 
