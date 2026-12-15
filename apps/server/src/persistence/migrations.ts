@@ -3207,6 +3207,39 @@ CREATE INDEX validation_evidence_authority_idx
         ON thread_read_position_projection (mode);
     `,
   },
+  {
+    version: 134,
+    name: "create_work_turn_projection_snapshot",
+    // The in-memory Work turn projection as it stood at a journal sequence, so
+    // a start replays only the Work rows after it. Disposable: deleting the row
+    // only makes the next start rebuild in full. Rewriting or deleting a row
+    // the projection is built from clears it in the same transaction, whichever
+    // code path made the change.
+    sql: `
+      CREATE TABLE work_turn_projection_snapshot (
+        singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+        fingerprint TEXT NOT NULL CHECK(length(fingerprint) > 0),
+        through_sequence INTEGER NOT NULL CHECK(through_sequence >= 0),
+        schema_version INTEGER NOT NULL,
+        state_json TEXT NOT NULL CHECK(json_valid(state_json)),
+        written_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TRIGGER event_journal_update_clears_work_turn_snapshot
+        AFTER UPDATE ON event_journal
+        WHEN OLD.aggregate_type IN (
+          'work-turn', 'thread-message-steering', 'agent-result-steering', 'helper-question-steering'
+        ) OR NEW.aggregate_type IN (
+          'work-turn', 'thread-message-steering', 'agent-result-steering', 'helper-question-steering'
+        )
+        BEGIN DELETE FROM work_turn_projection_snapshot; END;
+      CREATE TRIGGER event_journal_delete_clears_work_turn_snapshot
+        AFTER DELETE ON event_journal
+        WHEN OLD.aggregate_type IN (
+          'work-turn', 'thread-message-steering', 'agent-result-steering', 'helper-question-steering'
+        )
+        BEGIN DELETE FROM work_turn_projection_snapshot; END;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

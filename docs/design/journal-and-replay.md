@@ -255,6 +255,28 @@ flowchart LR
     read. The journal is untouched; the state clears on a start that can read
     it.
   - Work requests and the uncapped stores read all of their own rows.
+- **Work turns catch up from a snapshot.** The Work turn projection lives in
+  memory, and replaying every Work turn row grew with every thread (11,362
+  rows on a 6,000-thread store). The `work_turn_projection_snapshot` row holds
+  its whole state (turns with the steered messages, results and questions
+  folded into them, each thread's turn order, rewinds, the rewound-since-latest
+  set and each thread's last journal position) as of a journal sequence, under
+  the startup watermark's fingerprint and the snapshot's own encoding version
+  (maintainer decision, 2026-12-15). It is written on a timer after the start's
+  hydration and restart settlement, after about every 500 Work rows, and at a
+  clean stop; readiness never waits on a write, and a failed write is logged
+  and skipped. A start uses it only when the fingerprint and encoding version
+  match, its sequence is at or below the journal head, and its state decodes
+  (each turn once through the turn schema, as a rebuild checks each rebuilt
+  turn): it restores the state and replays only the Work rows after that
+  sequence; anything else means a full rebuild that replaces the row. Restart
+  settlement then runs as before. The journal stays authoritative: a trigger
+  clears the row when a Work turn or steering row is rewritten or deleted,
+  `db:rebuild` and an import drop it, and a run whose memory may lack a
+  journaled row (a live apply failed, or a purge deleted rows the projection
+  still holds) writes no more snapshots. Deleting the row only costs one full
+  rebuild. Hydrating on the first Work read instead was rejected: it moves
+  restart settlement off the start.
 - **Reads while a window is open stay off the full journal.** Every service
   checks that the store is usable before each read, and that check answers
   from the latest store inspection (the integrity check plus a decode of every

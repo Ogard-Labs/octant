@@ -486,6 +486,9 @@ export function damageIsProjectionOnly(verification: DatabaseVerification): bool
  * authoritative projection depends on a derived one.
  */
 export function rebuildAll(input: RebuildInput): RebuildResult {
+  // The Work turn projection lives in memory and rebuilds at each start; a
+  // full rebuild drops its snapshot so that start replays the journal whole.
+  input.connection.prepare("DELETE FROM work_turn_projection_snapshot").run();
   const ordered = orderByDependencies(input.projections.all());
   const authoritative = ordered.filter((projection) => projection.derived !== true);
   rebuildProjections({

@@ -378,6 +378,7 @@ export function startOctantServer(
       workCoordinatorProjection,
       workThreadProjection,
       workTurnProjection,
+      workTurnSnapshots,
       workTurnsCutOffByRestart,
       threadWakeups,
       usageLimitHandoffContinuation,
@@ -4318,6 +4319,8 @@ export function startOctantServer(
           } catch (error) {
             shutdownFailure ??= error;
           }
+          // A clean stop saves the Work turns so the next start replays none.
+          workTurnSnapshots.close();
           stopArtifactSync();
           stopPublicShareSweep();
           hostKeepAwake?.dispose();
