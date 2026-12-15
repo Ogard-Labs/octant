@@ -48,6 +48,15 @@ export interface Projection {
    * derived one, since a held derived view would go stale under it.
    */
   readonly derived?: true;
+  /**
+   * Set by a derived view whose writes leave the append's transaction: the
+   * journal applies it in batches just after commits (`Journal`'s flush), and
+   * every reader of its tables flushes first. Only the two search views set
+   * it: their full-text index writes put a 4–8 ms tail on about 13% of
+   * streamed appends. It keeps no state in memory, so a crash before a flush
+   * loses nothing that catch-up at the next start does not replay.
+   */
+  readonly batched?: true;
   reset(connection: SqliteConnection): void;
   apply(connection: SqliteConnection, event: EventEnvelope): void;
 }
@@ -66,6 +75,11 @@ export class AuthoritativeProjectionDependsOnDerived extends Data.TaggedError(
 )<{
   readonly projectionName: string;
   readonly dependencyName: string;
+}> {}
+
+export class BatchedProjectionInvalid extends Data.TaggedError("BatchedProjectionInvalid")<{
+  readonly projectionName: string;
+  readonly reason: "not-derived" | "holds-state-in-memory" | "depended-on-inline";
 }> {}
 
 export class CheckpointAheadOfJournal extends Data.TaggedError("CheckpointAheadOfJournal")<{
@@ -115,6 +129,18 @@ export class ProjectionRegistry {
     if (this.#projections.has(projection.name)) {
       throw new DuplicateProjectionRegistration({ projectionName: projection.name });
     }
+    if (projection.batched === true && projection.derived !== true) {
+      throw new BatchedProjectionInvalid({
+        projectionName: projection.name,
+        reason: "not-derived",
+      });
+    }
+    if (projection.batched === true && projection.holdsStateInMemory === true) {
+      throw new BatchedProjectionInvalid({
+        projectionName: projection.name,
+        reason: "holds-state-in-memory",
+      });
+    }
     for (const dependency of projection.dependencies) {
       const registered = this.#projections.get(dependency);
       if (registered === undefined) {
@@ -127,6 +153,13 @@ export class ProjectionRegistry {
         throw new AuthoritativeProjectionDependsOnDerived({
           projectionName: projection.name,
           dependencyName: dependency,
+        });
+      }
+      // An inline view applies before the batch it would read from.
+      if (registered.batched === true && projection.batched !== true) {
+        throw new BatchedProjectionInvalid({
+          projectionName: projection.name,
+          reason: "depended-on-inline",
         });
       }
     }
