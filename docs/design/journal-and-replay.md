@@ -369,13 +369,21 @@ flowchart LR
   since, and a thread whose slice shrank (a purge) is read afresh. The kept
   histories are shared by every reader of the journal and bounded at 20,000
   frames across threads (whole histories and their summaries each), least
-  recently read dropped first. A list read asks for the heads of all its
-  threads' slices in one grouped statement on that index and reads rows only
-  for the threads whose head moved; it also answers each Project once, and
-  which mode holds each listed id, the linked-issue versions, and the touched
-  issues once for the whole list. No list read runs a statement per listed
-  thread (at 6,000 threads the Code lists ran 11,234 and 9,829 statements;
-  they now run under 60).
+  recently read dropped first. A Chat thread's events stream holds the same
+  rule: its frames journal on several aggregates — the thread's own events, its
+  work-list and follow-up entries, and the context ledger that settles a
+  compaction — all keyed by the thread id, so the stream reads each slice
+  through the (type, aggregate, sequence) index (migration 89) instead of
+  replaying the global journal, and a held stream that wakes on every machine
+  change decodes only its own thread's rows.
+  A list read asks for the heads of all its threads' slices in one grouped
+  statement on that index and reads rows only for the threads whose head moved;
+  it also answers each Project once, and which mode holds each listed id, the
+  linked-issue versions, and the touched issues once for the whole list. No
+  Code list read runs a statement per listed thread (at 6,000 threads the Code
+  lists ran 11,234 and 9,829 statements; they now run under 60). The Work reads
+  and the phone's thread list still run some per thread; their budgets are in
+  [Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets).
   Decoded thread and Project rows are kept between reads the same way: Code
   and Chat thread rows and Project rows, per store, keyed by id, and bounded
   at 4,000,000 characters of row JSON per kind, least recently read dropped
@@ -386,13 +394,7 @@ flowchart LR
   version. A committed append drops the kept rows of the aggregates it touched,
   and a purge or a projection rebuild drops every kept row of the store. Work
   threads need no such keep: their projection already holds them decoded in
-  memory. A Chat thread's
-  events stream holds the same rule: its frames journal on several aggregates —
-  the thread's own events, its work-list and follow-up entries, and the context
-  ledger that settles a compaction — all keyed by the thread id, so the stream
-  reads each slice through the (type, aggregate, sequence) index (migration 89)
-  instead of replaying the global journal, and a held stream that wakes on every
-  machine change decodes only its own thread's rows.
+  memory.
 - **Migrations.** Ordered, forward-only, checksum-verified, applied in
   transactions before the server reports ready. A changed checksum or an
   unknown newer migration fails closed; a store backup is taken before a

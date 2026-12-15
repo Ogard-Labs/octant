@@ -80,12 +80,13 @@ export class KeptRows<V> {
     this.#characters = 0;
   }
 
-  /** How many rows are kept now. */
+  // `size` and `decodes` exist for the tests: they are how a test proves that a
+  // second list read decodes only the rows that changed, and that a commit, a
+  // purge or a rebuild leaves nothing kept that could outlive its row.
   get size(): number {
     return this.#rows.size;
   }
 
-  /** How many rows this store has decoded rather than answered from what it kept. */
   get decodes(): number {
     return this.#decodes;
   }

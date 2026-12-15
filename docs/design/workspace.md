@@ -3173,9 +3173,9 @@ thread_read_position_projection WHERE mode = ?`), a search of
 `thread_read_position_projection_mode_idx` with and without planner statistics.
 
 A change that lowers a measure may lower the budget in the same change. Once
-the list reads stopped running statements per listed thread (see
-[Journal and replay](journal-and-replay.md)), their statement budgets were
-re-recorded lower, with bytes and the plans of the remaining statements
+the Code list reads stopped running statements per listed thread and the other
+list reads ran fewer (see [Journal and replay](journal-and-replay.md)), their
+statement budgets were re-recorded lower, with bytes and the plans of the remaining statements
 unchanged (2026-12-15):
 
 | Read               | Statements before | After  |

@@ -2219,6 +2219,36 @@ describe("ChatProjection", () => {
     connection.close();
   });
 
+  it("reads a thread row rewritten at an unchanged version as it now stands", () => {
+    const connection = openConnection();
+    const store = journal(connection);
+    const threadId = decodeChatThreadId(ids.thread);
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      expectedVersion: 0,
+      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+    });
+    expect(readChatThread(connection, threadId)?.title).toBe("Provider-neutral Chat");
+    expect(readChatThreads(connection).map((entry) => entry.title)).toEqual([
+      "Provider-neutral Chat",
+    ]);
+
+    // The projection upserts a Chat row on an equal aggregate version, so one
+    // version can carry new JSON. Written here without an append, nothing drops
+    // the decoded copy the reads above kept.
+    connection
+      .prepare(
+        `UPDATE chat_thread_projection
+         SET thread_json = json_set(thread_json, '$.title', 'Renamed in place')
+         WHERE thread_id = ?`,
+      )
+      .run(ids.thread);
+
+    expect(readChatThread(connection, threadId)?.title).toBe("Renamed in place");
+    expect(readChatThreads(connection).map((entry) => entry.title)).toEqual(["Renamed in place"]);
+    connection.close();
+  });
+
   describe("thread windows", () => {
     const threadId = decodeChatThreadId(ids.thread);
     const turnId = (index: number) => `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
