@@ -19,7 +19,7 @@ export function ComposerSurface(props: ComposerSurfaceProps) {
     <GlassView
       colorScheme={scheme}
       glassEffectStyle="regular"
-      isInteractive
+      isInteractive={props.interactive ?? true}
       style={[{ borderRadius: props.radius ?? radii.composer }, props.contentStyle]}
     >
       {props.children}

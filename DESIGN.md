@@ -2877,8 +2877,10 @@ pass or redesign leaves these rules intact. If the lock in
   opens a list of steps, with **Show all** alongside. The last step offers
   **Add a comment** when supported. While writing an answer, make room for
   the prompt, field and next action by folding the choices and temporarily
-  hiding the message composer. Use 44pt touch targets and wrap the answers
-  as needed. A simple permission pairs **Deny** and **Allow once** when
+  hiding the message composer. Fit the visible buttons to their labels,
+  with a minimum face height of 32pt on iOS and 36dp on Android. Keep
+  44pt and 48dp touch targets respectively and wrap as text grows.
+  A simple permission pairs **Deny** and **Allow once** when
   they fit. With more choices, keep the reading order above and give each
   its own row. See [Phone questions and approvals](docs/design/thread-view.md#plan-mode-asks).
 - **Once answered.** A sign-in leaves one quiet line at the end of the

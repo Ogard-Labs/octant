@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Platform, Pressable, StyleSheet } from "react-native";
 import { Icon } from "../ui/Icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "../../design-system";
+import { radii, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 
 // The system bar's own height above the safe area.
@@ -19,13 +19,14 @@ export function NewButton(props: { readonly disabled: boolean; readonly onPress:
           position: "absolute",
           right: 16 + insets.right,
           bottom: insets.bottom + BAR_HEIGHT + 16,
-          width: 56,
-          height: 56,
-          borderRadius: Platform.OS === "android" ? 16 : 28,
+          width: 48,
+          height: 48,
+          borderRadius: Platform.OS === "android" ? radii.md : radii.pill,
+          overflow: Platform.OS === "android" ? "hidden" : "visible",
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: colors.send,
-          elevation: 6,
+          elevation: 3,
           shadowColor: colors.shadow,
           shadowOpacity: 0.22,
           shadowRadius: 10,
@@ -37,6 +38,7 @@ export function NewButton(props: { readonly disabled: boolean; readonly onPress:
   );
   return (
     <Pressable
+      android_ripple={{ color: withAlpha(colors.sendLabel, 0.16) }}
       accessibilityLabel={MOBILE_COPY.newThread}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
@@ -45,7 +47,7 @@ export function NewButton(props: { readonly disabled: boolean; readonly onPress:
       style={[styles.button, props.disabled ? styles.disabled : null]}
       testID="mobile-new-thread"
     >
-      <Icon color={colors.sendLabel} name="create-outline" size={24} />
+      <Icon color={colors.sendLabel} name="create-outline" size={22} />
     </Pressable>
   );
 }

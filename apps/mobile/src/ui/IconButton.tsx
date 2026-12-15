@@ -1,11 +1,11 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { Icon } from "./Icon";
 import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import type { MobileIconName } from "./symbols";
 import { useTheme, withAlpha } from "../../design-system";
 
-const MIN_TAP_TARGET = 44;
+const MIN_TAP_TARGET = Platform.OS === "android" ? 48 : 44;
 
 export type { MobileIconName } from "./symbols";
 
@@ -56,7 +56,7 @@ export function IconButton(props: IconButtonProps) {
   );
 
   const size = props.size ?? 36;
-  // Smaller buttons keep their look and still reach a 44pt touch area.
+  // Smaller buttons keep their look and still reach the platform's minimum touch area.
   const slop = Math.max(0, Math.ceil((MIN_TAP_TARGET - size) / 2));
   const iconSize = props.iconSize ?? Math.round(size * 0.5);
   const variant = props.variant ?? "solid";
@@ -79,7 +79,7 @@ export function IconButton(props: IconButtonProps) {
     />
   );
 
-  const ripple = { color: colors.controlHover, borderless: true };
+  const ripple = { color: withAlpha(color, 0.16), borderless: true };
 
   if (variant === "solid") {
     return (

@@ -19,7 +19,7 @@ code are never taken, and it is not named.
 | Part           | What the phone uses                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Where                                                                                                                                                                                |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Places and bar | The system tab bar, icons only with a spoken label each: Threads, Inbox, Pull requests, Settings (Bots second stays hidden until its work lands), named in the bar on an iPad, whose floating bar speaks a tab's title; floating glass bar on iOS 26+ that shrinks to the current place while a list or a thread scrolls down, and Material 3 navigation bar with explicit light/dark glyph tints on Android                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `src/navigation/places.ts`, `PlaceTabs.native.tsx`                                                                                                                                   |
-| New            | A round button beside the bar that opens the New thread page from every place                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `src/navigation/NewButton.tsx`                                                                                                                                                       |
+| New            | The system New item on iOS 26.1+ or a compact floating action beside the bar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `src/navigation/NewButton.tsx`                                                                                                                                                       |
 | Screens        | One native stack per place, with swipe-back on iOS and predictive back (`enableOnBackInvokedCallback`) on Android; large titles on iOS and Material 3 top app bars on Android; edge-to-edge drawing. On iOS 26+, no bar has a fill, so the system's scroll edge effect fades what scrolls under it, hard under a place's name; `ScreenBody` keeps a screen's list first, where the system finds it. The actions a screen marks for the bar (a thread's Changes and Files) are bar buttons, two at most, and the rest fold into one More, the system's menu on iOS and a sheet of rows on Android; a screen that marks none keeps its first, and a place keeps every action as a button. New thread is a screen of its own, pushed like any other, whose foot is laid out above the keyboard. A title takes the width of its own stack's bar, and on an iPad stands beside Back, clear of the tab bar | `src/navigation/RootNavigator.tsx`, `ScreenHeader.tsx`, `ScreenBody.tsx`, `plugins/withOctantAndroidMaterial.ts`                                                                     |
 | Columns        | Drawn columns on every platform, with an inspector column (`>= 980pt`); preserves open thread, scroll hit, draft, and panes across resizes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `src/navigation/columns.ts`, `PlaceColumns.tsx`, `PlaceSplitHost.tsx`                                                                                                                |
 | Sheets         | The system sheet on iOS (its grabber, heights and swipe), the Material 3 bottom sheet on Android (elevated surface container); fitted, half or full height. On iOS 26+ its close button is a 44-point interactive Liquid Glass circle (`expo-glass-effect`). A sheet asked for while another leaves waits for it; a sheet over another opens from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `src/ui/BottomSheet.tsx`, `sheetsClosing.ts`                                                                                                                                         |
@@ -46,9 +46,13 @@ maintainer's device acceptance pass.
 
 ## Layering (do not invert)
 
-1. **Tokens** — shared neutral greys, control fills, palette hues and semantic
-   statuses from `@octant/theme`; the base accent is the colour style's blue on
-   every surface (the phone has no Mono choice yet). Radii are one scale, a
+1. **Tokens** — use the desktop's `workspaceSurfaces` from
+   `@octant/theme/contrast` for the page, sidebar, selection, cards,
+   decisions, popups and opaque composer. Draw navigation, selected controls
+   and primary actions in strong ink. Colour keeps the link and working
+   hues. Mono uses ink for links and secondary text for work in progress.
+   Keep text and status marks readable on a selected row.
+   Radii are one scale, a
    step of six apart, with one role each (`tokens.ts`): a mark 4, a control or
    row 10, a container 16, a person's message or anything that floats 22, a
    sheet 30, and a pill for what is round. It is larger than the desktop's
@@ -79,13 +83,26 @@ maintainer's device acceptance pass.
    a play circle, To review in the Ready state's green with its tick in a
    circle), the threads that need the person first under Recent, then
    Computers.
-4. **Surfaces** — the system page by default. A picture ground and glass or
+4. **Surfaces** — the desktop workspace by default. A picture ground and glass or
    flat panels are Appearance choices, drawn behind content only and never in
    bars, the tab bar, sheets, menus or alerts.
 5. **Conversation-first thread** — bare prose replies, a person's message in
    the control fill, reasoning and tool calls as compact rows, plain glyph
    message actions (also in the long-press menu), and a floating composer
    with arrow-up send.
+
+### Controls and materials
+
+- Keep a 44pt target on iOS and a 48dp target on Android around short
+  actions. Size the visible face to the label, starting at 32pt or 36dp
+  respectively. Wrap the label or row as text grows. Keep a dismiss action
+  at the leading edge, with step and decision actions together at the end.
+- On iOS 26+ group the status, queue and composer in a native Liquid Glass
+  container. The status is passive. Flat panels, Reduce Transparency and
+  earlier systems keep their fallbacks. Questions and decisions stay opaque.
+- Android uses Material 3 tonal surfaces for floating controls and the
+  composer, a neutral indicator for the current place and selection, and a
+  ripple on actions. Glass panels can still show a background picture.
 
 ## Thread behavior
 
@@ -137,7 +154,8 @@ src/ui/
 Settings:
 
 - **Theme:** System (default) / Light / Dark
-- **Background:** Plain, the system page (default), or a picture: Soft glow,
+- **Accent:** Colour (default) / Mono
+- **Background:** Plain, the workspace (default), or a picture: Soft glow,
   Graphite, Sunset, Atmosphere, or the person's photo, printed as it is,
   pixelated, dithered, or in ASCII
 - **Surfaces:** Glass or Flat panels over a picture
@@ -145,7 +163,7 @@ Settings:
 ## Principles
 
 1. **System first** — the platform's own bars, sheets, menus, alerts, controls
-   and type, on the system page; a picture ground is the person's choice and
+   and type, on the workspace; a picture ground is the person's choice and
    stays behind content.
 2. **Soft idle** — danger color only after a failed mutation.
 3. **One radius scale** — mark 4, control 10, container 16, message 22, sheet

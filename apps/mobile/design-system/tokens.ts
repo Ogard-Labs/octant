@@ -1,21 +1,22 @@
-import { contrastRatio, hexToOklch, oklchToHex } from "@octant/theme/color";
+import {
+  labelSurfaces,
+  mixHex,
+  readableAccent,
+  readableText,
+  workspaceSurfaces,
+} from "@octant/theme/contrast";
+import { withAlpha } from "./tone";
 import { getDefaultToken, MONO_STYLE_TOKENS } from "@octant/theme/tokens";
 import type { AccentStylePreference } from "./themeTypes";
 
-/**
- * Octant mobile tokens, aligned to the desktop/web palette.
- * Neutral greys, hairline borders, the theme's blue accent; status colours map to the
- * web palette roles so the phone reads as the same product as the desktop.
- * Owned Octant roles — not a third-party clone.
- */
-
+/** The workspace and controls share desktop paints. Native bars own their material. */
 export type ThemeScheme = "light" | "dark";
 
 export type ThemeColors = {
   /** Workspace canvas (light) / app ground (dark). */
   canvas: string;
   canvasSoft: string;
-  /** Tonal sidebar and inspector pane ground, one step off the reading stage. */
+  /** The stage and sidebars share one ground, separated by a hairline. */
   sidebar: string;
   /** Active/selected row highlight fill (DESIGN.md › Selection). */
   selection: string;
@@ -85,7 +86,9 @@ export type ThemeColors = {
   palettePurple: string;
   paletteGreen: string;
   paletteTeal: string;
-  /** Readable accent ink (`accent-text`): links, icons, active labels (>= 4.5:1 on grounds). */
+  /** In-content links retain the selected colour style. */
+  link: string;
+  /** Strong ink for navigation, checkmarks and actions. */
   accent: string;
   /** Ink drawn on top of `accent` when a small control fills with it (e.g. a task checkbox). */
   accentForeground: string;
@@ -104,6 +107,8 @@ export type ThemeColors = {
   surfaceElevated: string;
   border: string;
   separator: string;
+  composer: string;
+  decision: string;
   surfaceSolid: string;
   surfaceElevatedSolid: string;
   /** Custom wallpaper scrim + gradient stops. */
@@ -123,51 +128,70 @@ function shared(role: string, scheme: ThemeScheme): string {
   return getDefaultToken(role, scheme);
 }
 
-// The phone's text steps are the desktop's quiet ones (maintainer decision,
-// 2026-12-04): titles and headings take the strong ink (`textStrong`), text the
-// reading ink, secondary text the secondary ink and tertiary text the meta ink.
-// The meta ink keeps 4.5:1 on the desktop's sheet, but the phone sets small text
-// on cards and controls that stand further from its page, where it read 3.84:1
-// (a dark card) and 4.45:1 (a light control). There it is moved toward the
-// secondary ink only as far as 4.5:1 needs. A selected chip's fill is darker
-// still; a chip draws its count in the reading ink there.
-
-/** The meta ink, lightened (or darkened) toward the secondary ink until it reads at 4.5:1 on every fill given. */
-function metaHeldOn(scheme: ThemeScheme, fills: ReadonlyArray<string>): string {
-  const meta = hexToOklch(shared("text-muted", scheme));
-  const secondary = hexToOklch(shared("text-secondary", scheme));
-  for (let step = 0; step <= 20; step += 1) {
-    const ink = oklchToHex({ ...meta, l: meta.l + ((secondary.l - meta.l) * step) / 20 });
-    if (fills.every((fill) => contrastRatio(ink, fill) >= 4.5)) return ink;
-  }
-  return shared("text-secondary", scheme);
+// A role's raw token can differ from its final paint. Use the same opaque
+// baseline as the desktop, including its contrast budget for selected rows.
+function workspaceColors(scheme: ThemeScheme) {
+  const paint = workspaceSurfaces({}, scheme);
+  const strong = shared("text-strong", scheme);
+  const control = mixHex(paint.base, strong, 0.07);
+  const grounds = [...labelSurfaces(paint), control];
+  const secondary = readableText(shared("text-secondary", scheme), strong, grounds);
+  const muted = readableText(shared("text-muted", scheme), secondary, grounds);
+  const thin = withAlpha(paint.card, scheme === "light" ? 0.4 : 0.34);
+  const regular = withAlpha(paint.popup, scheme === "light" ? 0.52 : 0.44);
+  const thick = withAlpha(paint.composer, scheme === "light" ? 0.64 : 0.56);
+  const pressed = mixHex(paint.base, strong, 0.15);
+  return {
+    canvas: paint.base,
+    canvasSoft: paint.base,
+    background: paint.base,
+    sidebar: paint.base,
+    selection: paint.selected,
+    canvasMid: paint.card,
+    decision: paint.decision,
+    composer: paint.composer,
+    surfaceSolid: paint.card,
+    surfaceElevatedSolid: paint.popup,
+    instrumentWell:
+      scheme === "dark" ? mixHex(paint.base, "#000000", 0.34) : mixHex(paint.base, strong, 0.05),
+    control,
+    controlHover: mixHex(paint.base, strong, 0.11),
+    controlPressed: pressed,
+    primaryActive: pressed,
+    userBubble: control,
+    assistantBubble: withAlpha(paint.card, 0.7),
+    glassFillThin: thin,
+    glassFillRegular: regular,
+    glassFillThick: thick,
+    glassFillChrome: withAlpha(paint.popup, scheme === "light" ? 0.58 : 0.5),
+    surface: regular,
+    surfaceElevated: thick,
+    muted,
+    textTertiary: muted,
+    textSecondary: secondary,
+    body: secondary,
+    danger: readableAccent(shared("danger-text", scheme), scheme, grounds),
+    paletteGreen: readableAccent(shared("palette-green", scheme), scheme, grounds),
+    paletteOrange: readableAccent(shared("palette-orange", scheme), scheme, grounds),
+    link: readableAccent(shared("accent-text", scheme), scheme, grounds),
+    accent: strong,
+    accentForeground: paint.base,
+    send: strong,
+    sendLabel: paint.base,
+    proceedFill: strong,
+    proceedLabel: paint.base,
+  };
 }
 
-const lightMeta = metaHeldOn("light", [
-  shared("workspace", "light"),
-  shared("floating", "light"),
-  shared("control", "light"),
-]);
-const darkMeta = metaHeldOn("dark", [shared("floating", "dark"), shared("control", "dark")]);
-
 export const lightColors: ThemeColors = {
-  canvas: shared("workspace", "light"),
-  canvasSoft: shared("app-background", "light"),
-  sidebar: shared("sidebar", "light"),
-  selection: shared("selection", "light"),
-  instrumentWell: "#F4F4F6",
-  proceedFill: shared("text-strong", "light"),
-  proceedLabel: shared("workspace", "light"),
+  ...workspaceColors("light"),
   ink: shared("text-primary", "light"),
-  body: shared("text-secondary", "light"),
   bodyStrong: shared("text-strong", "light"),
-  muted: lightMeta,
   mutedSoft: shared("text-faint", "light"),
   hairline: shared("border", "light"),
   hairlineSoft: shared("border", "light"),
   hairlineStrong: shared("border-strong", "light"),
   primary: shared("accent", "light"),
-  primaryActive: shared("control-pressed", "light"),
   primarySoft: "rgba(27, 27, 27, 0.08)",
   stageThinking: shared("palette-blue", "light"),
   stageReading: shared("palette-green", "light"),
@@ -176,86 +200,49 @@ export const lightColors: ThemeColors = {
   stageDone: shared("success-text", "light"),
   atmospherePrimary: "rgba(27, 27, 27, 0.03)",
   atmosphereSecondary: "rgba(27, 27, 27, 0.02)",
-  /** Translucent glass keeps a quiet neutral read over the canvas. */
-  glassFillThin: "rgba(255, 255, 255, 0.40)",
-  glassFillRegular: "rgba(255, 255, 255, 0.52)",
-  glassFillThick: "rgba(253, 253, 252, 0.64)",
-  glassFillChrome: "rgba(250, 250, 249, 0.58)",
   glassStroke: shared("border", "light"),
   glassStrokeStrong: shared("border-strong", "light"),
   glassHighlight: "rgba(255, 255, 255, 0.65)",
   glassThumb: "rgba(255, 255, 255, 0.65)",
   textStrong: shared("text-strong", "light"),
   textPrimary: shared("text-primary", "light"),
-  textSecondary: shared("text-secondary", "light"),
-  textTertiary: lightMeta,
-  send: shared("accent", "light"),
-  sendLabel: shared("accent-foreground", "light"),
-  userBubble: shared("control", "light"),
   userBubbleText: shared("text-primary", "light"),
   onBubbleMuted: shared("text-secondary", "light"),
   onBubbleFill: "rgba(20, 20, 20, 0.06)",
   onBubbleStroke: "rgba(20, 20, 20, 0.10)",
-  assistantBubble: "rgba(255, 255, 255, 0.68)",
-  control: shared("control", "light"),
-  controlHover: shared("control-hover", "light"),
-  controlPressed: shared("control-pressed", "light"),
   primaryForeground: shared("primary-foreground", "light"),
   shadow: "#000000",
   paletteBlue: shared("palette-blue", "light"),
-  paletteOrange: shared("palette-orange", "light"),
   palettePurple: shared("palette-purple", "light"),
-  paletteGreen: shared("palette-green", "light"),
   paletteTeal: shared("palette-teal", "light"),
-  accent: shared("accent-text", "light"),
-  accentForeground: shared("accent-foreground", "light"),
   accentMuted: shared("text-secondary", "light"),
   statusForeground: shared("accent-foreground", "light"),
-  danger: shared("danger-text", "light"),
   success: shared("success-text", "light"),
   warning: shared("warning-text", "light"),
   merged: shared("palette-purple", "light"),
   attention: shared("palette-blue", "light"),
   backdrop: "rgba(0, 0, 0, 0.30)",
-  background: shared("workspace", "light"),
-  surface: "rgba(255, 255, 255, 0.52)",
-  surfaceElevated: "rgba(253, 253, 252, 0.64)",
   border: shared("border", "light"),
   separator: shared("border-strong", "light"),
-  surfaceSolid: shared("workspace", "light"),
-  surfaceElevatedSolid: shared("floating", "light"),
   customDim: "rgba(255, 255, 255, 0.60)",
   customScrimTop: "rgba(255,255,255,0.74)",
   customScrimMid: "rgba(255,255,255,0.36)",
   customScrimBottom: "rgba(255,255,255,0.84)",
-  canvasMid: shared("control", "light"),
   atmosphereGradientStart: "rgba(27,27,27,0.04)",
   atmosphereGradientEnd: "rgba(27,27,27,0.02)",
   atmosphereScrimStart: "rgba(255,255,255,0.30)",
   atmosphereScrimEnd: "rgba(255,255,255,0.44)",
 };
 
-/** Neutral Octant dark: the desktop's controls and inks on the system's own page. */
 export const darkColors: ThemeColors = {
-  // The phone's page is the system's dark: near black, with every control
-  // raised from it. The desktop's panes are greys because they sit on one.
-  canvas: "#0A0A0A",
-  canvasSoft: "#0A0A0A",
-  sidebar: shared("workspace", "dark"),
-  selection: shared("selection", "dark"),
-  instrumentWell: "#080808",
-  proceedFill: shared("text-strong", "dark"),
-  proceedLabel: shared("app-background", "dark"),
+  ...workspaceColors("dark"),
   ink: shared("text-primary", "dark"),
-  body: shared("text-secondary", "dark"),
   bodyStrong: shared("text-strong", "dark"),
-  muted: darkMeta,
   mutedSoft: shared("text-faint", "dark"),
   hairline: shared("border", "dark"),
   hairlineSoft: shared("border", "dark"),
   hairlineStrong: shared("border-strong", "dark"),
   primary: shared("accent", "dark"),
-  primaryActive: shared("control-pressed", "dark"),
   primarySoft: "rgba(240, 240, 240, 0.10)",
   stageThinking: shared("palette-blue", "dark"),
   stageReading: shared("palette-green", "dark"),
@@ -264,59 +251,34 @@ export const darkColors: ThemeColors = {
   stageDone: shared("success-text", "dark"),
   atmospherePrimary: "rgba(240, 240, 240, 0.03)",
   atmosphereSecondary: "rgba(240, 240, 240, 0.02)",
-  /** Neutral dark glass over the application ground. */
-  glassFillThin: "rgba(40, 40, 44, 0.34)",
-  glassFillRegular: "rgba(40, 40, 44, 0.44)",
-  glassFillThick: "rgba(46, 46, 50, 0.56)",
-  glassFillChrome: "rgba(46, 46, 50, 0.50)",
   glassStroke: shared("border", "dark"),
   glassStrokeStrong: shared("border-strong", "dark"),
   glassHighlight: "rgba(255, 255, 255, 0.07)",
   glassThumb: "rgba(255, 255, 255, 0.16)",
   textStrong: shared("text-strong", "dark"),
   textPrimary: shared("text-primary", "dark"),
-  textSecondary: shared("text-secondary", "dark"),
-  textTertiary: darkMeta,
-  send: shared("accent", "dark"),
-  sendLabel: shared("accent-foreground", "dark"),
-  userBubble: shared("control", "dark"),
   userBubbleText: shared("text-primary", "dark"),
   onBubbleMuted: shared("text-secondary", "dark"),
   onBubbleFill: "rgba(245, 245, 247, 0.07)",
   onBubbleStroke: "rgba(245, 245, 247, 0.12)",
-  assistantBubble: "rgba(27, 27, 30, 0.72)",
-  control: shared("control", "dark"),
-  controlHover: shared("control-hover", "dark"),
-  controlPressed: shared("control-pressed", "dark"),
   primaryForeground: shared("primary-foreground", "dark"),
   shadow: "#000000",
   paletteBlue: shared("palette-blue", "dark"),
-  paletteOrange: shared("palette-orange", "dark"),
   palettePurple: shared("palette-purple", "dark"),
-  paletteGreen: shared("palette-green", "dark"),
   paletteTeal: shared("palette-teal", "dark"),
-  accent: shared("accent-text", "dark"),
-  accentForeground: shared("app-background", "dark"),
   accentMuted: shared("text-secondary", "dark"),
   statusForeground: shared("app-background", "dark"),
-  danger: shared("danger-text", "dark"),
   success: shared("success-text", "dark"),
   warning: shared("warning-text", "dark"),
   merged: shared("palette-purple", "dark"),
   attention: shared("palette-blue", "dark"),
   backdrop: "rgba(0, 0, 0, 0.55)",
-  background: shared("workspace", "dark"),
-  surface: "rgba(40, 40, 44, 0.44)",
-  surfaceElevated: "rgba(46, 46, 50, 0.56)",
   border: shared("border", "dark"),
   separator: shared("border-strong", "dark"),
-  surfaceSolid: shared("floating", "dark"),
-  surfaceElevatedSolid: shared("control", "dark"),
   customDim: "rgba(26, 26, 26, 0.64)",
   customScrimTop: "rgba(26,26,26,0.80)",
   customScrimMid: "rgba(26,26,26,0.42)",
   customScrimBottom: "rgba(26,26,26,0.88)",
-  canvasMid: shared("floating", "dark"),
   atmosphereGradientStart: "rgba(240,240,240,0.04)",
   atmosphereGradientEnd: "rgba(240,240,240,0.02)",
   atmosphereScrimStart: "rgba(26,26,26,0.55)",
@@ -329,17 +291,16 @@ export const colors = lightColors;
 function withMonoAccent(base: ThemeColors, scheme: ThemeScheme): ThemeColors {
   const mono = MONO_STYLE_TOKENS[scheme];
   const accent = mono.accent ?? base.primary;
-  const accentForeground = mono["accent-foreground"] ?? base.accentForeground;
   const accentText = mono["accent-text"] ?? base.accent;
   const primaryForeground = mono["primary-foreground"] ?? base.primaryForeground;
   const warningText = mono["warning-text"] ?? base.warning;
   return {
     ...base,
     primary: accent,
-    send: accent,
-    sendLabel: accentForeground,
-    accent: accentText,
-    accentForeground,
+    link: accentText,
+    attention: base.textSecondary,
+    stageThinking: base.textSecondary,
+    paletteBlue: base.textSecondary,
     primaryForeground,
     warning: warningText,
   };

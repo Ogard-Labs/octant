@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
-import { radii, typography, useTheme, withAlpha } from "../../design-system";
+import { radii, typography, useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
 import { Icon } from "./Icon";
 
@@ -16,8 +16,9 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
+        target: { minHeight: 48, minWidth: 48, justifyContent: "center" },
         pill: {
-          minHeight: 44,
+          minHeight: 34,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
@@ -26,21 +27,18 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           borderRadius: radii.sm,
           borderWidth: 1,
           borderColor: on ? colors.accent : colors.hairlineStrong,
-          backgroundColor: on
-            ? withAlpha(colors.accent, scheme === "dark" ? 0.22 : 0.12)
-            : colors.control,
+          backgroundColor: on ? colors.selection : colors.control,
         },
         bare: {
           backgroundColor: "transparent",
           borderWidth: 0,
-          minHeight: 44,
           paddingHorizontal: 2,
           paddingVertical: 2,
         },
         label: {
           maxWidth: 180,
           color: on ? colors.accent : colors.textSecondary,
-          fontSize: typography.body.fontSize,
+          fontSize: typography.detail.fontSize,
           fontWeight: "500",
         },
         title: {
@@ -51,9 +49,8 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           textDecorationLine: "underline",
           textDecorationColor: colors.textTertiary,
         },
-        quiet: { fontSize: typography.detail.fontSize },
       }),
-    [colors, on, scheme],
+    [colors, on],
   );
 
   return (
@@ -76,18 +73,14 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         accessibilityLabel={`${props.title}, ${chosen?.label ?? ""}`}
         accessibilityRole="button"
         accessible
-        style={[styles.pill, look === "pill" ? null : styles.bare]}
+        style={styles.target}
       >
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.label,
-            look === "title" ? styles.title : look === "quiet" ? styles.quiet : null,
-          ]}
-        >
-          {chosen?.label ?? props.title}
-        </Text>
-        <Icon color={on ? colors.accent : colors.textTertiary} name="chevron-down" size={14} />
+        <View style={[styles.pill, look === "pill" ? null : styles.bare]}>
+          <Text numberOfLines={1} style={[styles.label, look === "title" ? styles.title : null]}>
+            {chosen?.label ?? props.title}
+          </Text>
+          <Icon color={on ? colors.accent : colors.textTertiary} name="chevron-down" size={14} />
+        </View>
       </View>
     </MenuView>
   );

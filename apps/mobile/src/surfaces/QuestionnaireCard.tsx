@@ -1,3 +1,4 @@
+import { ToolButton } from "../ui/ToolButton";
 import { useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Image, Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
@@ -645,7 +646,11 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
         <>
           <View style={styles.actions}>
             {editing ? (
-              <Pressable accessibilityRole="button" onPress={finishEditing} style={styles.quiet}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={finishEditing}
+                style={[styles.quiet, styles.leading]}
+              >
                 <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
                   {focused !== "comment" &&
                   focused !== undefined &&
@@ -664,7 +669,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                       const dismiss = props.onDismiss;
                       if (dismiss !== undefined) void act(dismiss, reset);
                     }}
-                    style={styles.quiet}
+                    style={[styles.quiet, styles.leading]}
                     testID="mobile-questionnaire-dismiss"
                   >
                     <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
@@ -675,24 +680,19 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
               </>
             )}
             {!editing && paged && step > 0 ? (
-              <Pressable
-                accessibilityLabel={MOBILE_COPY.questionBack}
-                accessibilityRole="button"
+              <ToolButton
+                label={MOBILE_COPY.questionBack}
                 disabled={busy}
                 onPress={() => goTo(step - 1)}
-                style={[styles.secondary, { backgroundColor: colors.control }]}
+                tonal
                 testID="mobile-questionnaire-back"
-              >
-                <Text style={[mobileTypography.rowLabel, { color: colors.textPrimary }]}>
-                  {MOBILE_COPY.questionBack}
-                </Text>
-              </Pressable>
+              />
             ) : null}
             {onLastStep ? (
-              <Pressable
+              <ToolButton
+                label={sending ? MOBILE_COPY.workQuestionSending : sendLabel}
                 accessibilityLabel={sendLabel}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !canSend, busy }}
+                busy={busy}
                 disabled={!canSend}
                 onPress={() => {
                   if (!canSend || answer === undefined) return;
@@ -702,32 +702,17 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                       : answer;
                   void act(() => props.onSend(reply), reset);
                 }}
-                style={[
-                  styles.primary,
-                  {
-                    backgroundColor: colors.proceedFill,
-                    opacity: canSend ? 1 : 0.5,
-                  },
-                ]}
+                primary
                 testID="mobile-questionnaire-submit"
-              >
-                <Text style={[mobileTypography.rowLabel, { color: colors.proceedLabel }]}>
-                  {sending ? MOBILE_COPY.workQuestionSending : sendLabel}
-                </Text>
-              </Pressable>
+              />
             ) : (
-              <Pressable
-                accessibilityLabel={MOBILE_COPY.questionNext}
-                accessibilityRole="button"
+              <ToolButton
+                label={MOBILE_COPY.questionNext}
                 disabled={busy}
                 onPress={() => goTo(step + 1)}
-                style={[styles.primary, { backgroundColor: colors.proceedFill }]}
+                primary
                 testID="mobile-questionnaire-next"
-              >
-                <Text style={[mobileTypography.rowLabel, { color: colors.proceedLabel }]}>
-                  {MOBILE_COPY.questionNext}
-                </Text>
-              </Pressable>
+              />
             )}
           </View>
           {fileProblem === undefined ? null : (
@@ -908,30 +893,14 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
   },
   actions: {
+    justifyContent: "flex-end",
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: mobileSpacing.sm,
     marginTop: mobileSpacing.xs,
   },
-  primary: {
-    flexGrow: 1,
-    minHeight: 44,
-    minWidth: "43%",
-    maxWidth: "100%",
-    paddingHorizontal: mobileSpacing.sm,
-    paddingVertical: mobileSpacing.xs,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.md,
-  },
-  secondary: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: mobileSpacing.xs,
-  },
+  leading: { marginEnd: "auto", maxWidth: "100%" },
   quiet: {
     minHeight: 44,
     minWidth: 44,

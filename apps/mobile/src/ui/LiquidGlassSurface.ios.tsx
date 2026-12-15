@@ -48,10 +48,14 @@ export function LiquidGlassSurface(props: LiquidGlassSurfaceProps) {
 export function LiquidGlassGroup(props: LiquidGlassGroupProps) {
   const { surfaceStyle } = useTheme();
   if (surfaceStyle === "flat" || !isLiquidGlassAvailable()) {
-    return <View style={props.style}>{props.children}</View>;
+    return (
+      <View style={props.style} testID={props.testID}>
+        {props.children}
+      </View>
+    );
   }
   return (
-    <GlassContainer spacing={props.spacing ?? 10} style={props.style}>
+    <GlassContainer spacing={props.spacing ?? 10} style={props.style} testID={props.testID}>
       {props.children}
     </GlassContainer>
   );

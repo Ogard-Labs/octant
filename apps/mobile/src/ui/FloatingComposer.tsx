@@ -19,6 +19,7 @@ import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
 import { classifyComposerKeyPress } from "./composerKeyInput";
+import { LiquidGlassGroup } from "./LiquidGlassSurface";
 import { ComposerSurface } from "./ComposerSurface";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { MOBILE_COPY } from "../copy";
@@ -410,7 +411,11 @@ export function FloatingComposer(props: FloatingComposerProps) {
     ) : null;
   const typing = focused && keyboard > 0;
   return (
-    <View style={styles.wrap} testID={props.testID ?? "mobile-floating-composer"}>
+    <LiquidGlassGroup
+      spacing={space.xs}
+      style={styles.wrap}
+      testID={props.testID ?? "mobile-floating-composer"}
+    >
       {typing && (props.queueSummary || props.agents) ? (
         <ScrollView
           horizontal
@@ -551,6 +556,6 @@ export function FloatingComposer(props: FloatingComposerProps) {
       {props.footerHint !== undefined ? (
         <Text style={styles.footerHint}>{props.footerHint}</Text>
       ) : null}
-    </View>
+    </LiquidGlassGroup>
   );
 }

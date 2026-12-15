@@ -64,7 +64,7 @@ export function replyMarkdownStyle(colors: ThemeColors, scale = 1): MarkdownStyl
       itemSpacing: space.xs,
     },
     strong: { color: colors.textPrimary },
-    link: { color: colors.accent, underline: false },
+    link: { color: colors.link, underline: true },
     code: {
       fontFamily: fonts.mono,
       fontSize: typography.detail.fontSize * scale,

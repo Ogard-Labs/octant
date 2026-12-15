@@ -47,7 +47,7 @@ export function AskCard(props: {
         styles.card,
         props.embedded === true ? styles.embedded : styles.elevated,
         {
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.decision,
           borderColor: colors.hairlineStrong,
           shadowColor: colors.shadow,
           shadowOpacity: scheme === "dark" ? 0.28 : 0.08,

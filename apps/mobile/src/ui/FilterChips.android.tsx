@@ -1,13 +1,12 @@
 import { FilterChip, Host, Text } from "@expo/ui/jetpack-compose";
 import { StyleSheet } from "react-native";
-import { space, useTheme, withAlpha } from "../../design-system";
+import { space, useTheme } from "../../design-system";
 import { ChipStrip } from "./ChipStrip";
 import type { FilterChipsProps } from "./FilterChips";
 
 /** Material 3 FilterChips rendered through Jetpack Compose. */
 export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
   const { colors, scheme } = useTheme();
-  const selectedBg = withAlpha(colors.accent, scheme === "dark" ? 0.24 : 0.14);
 
   return (
     <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
@@ -21,7 +20,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
               colors={{
                 containerColor: colors.control,
                 labelColor: colors.textSecondary,
-                selectedContainerColor: selectedBg,
+                selectedContainerColor: colors.selection,
                 selectedLabelColor: colors.accent,
               }}
               onClick={() => props.onSelect(option.id)}

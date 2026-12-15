@@ -1,3 +1,4 @@
+import { ToolButton } from "../ui/ToolButton";
 import { useState } from "react";
 import { hapticSuccess } from "../ui/haptics";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -29,20 +30,17 @@ export interface ApprovalDecisionButtonsProps {
 }
 
 /** A decision is felt as it is given. */
-function felt(decide: (() => void) | undefined): (() => void) | undefined {
-  return decide === undefined
-    ? undefined
-    : () => {
-        hapticSuccess();
-        decide();
-      };
+function felt(decide: () => void) {
+  return () => {
+    hapticSuccess();
+    decide();
+  };
 }
 
 export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
   const { colors } = useTheme();
   const [reasonOpen, setReasonOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const state = { disabled: props.busy, busy: props.busy };
   const allowDisabled = props.busy || props.allowDisabled === true;
   const trimmedReason = reason.trim();
   const reasonLabel = props.denyReasonLabel ?? "Decline with a reason";
@@ -59,79 +57,34 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
         ]}
         testID="mobile-approval-decisions"
       >
-        <Pressable
-          accessibilityLabel={props.denyLabel ?? MOBILE_COPY.approvalDeny}
-          accessibilityRole="button"
-          accessibilityState={state}
-          disabled={props.busy}
+        <ToolButton
+          label={props.denyLabel ?? MOBILE_COPY.approvalDeny}
+          busy={props.busy}
           onPress={felt(props.onDeny)}
-          style={[
-            styles.button,
-            { borderColor: colors.hairlineStrong, borderWidth: 1 },
-            props.busy ? styles.busy : null,
-          ]}
-        >
-          <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
-            {props.denyLabel ?? MOBILE_COPY.approvalDeny}
-          </Text>
-        </Pressable>
+        />
         {props.onAllowSession === undefined ? null : (
-          <Pressable
-            accessibilityLabel={props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
-            accessibilityRole="button"
-            accessibilityState={state}
-            disabled={props.busy}
+          <ToolButton
+            label={props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
+            busy={props.busy}
             onPress={felt(props.onAllowSession)}
-            style={[
-              styles.button,
-              { backgroundColor: colors.control },
-              props.busy ? styles.busy : null,
-            ]}
-          >
-            <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
-              {props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
-            </Text>
-          </Pressable>
+            tonal
+          />
         )}
-        <Pressable
-          accessibilityLabel={props.allowLabel ?? MOBILE_COPY.approvalAllow}
-          accessibilityRole="button"
-          accessibilityState={{ ...state, disabled: allowDisabled }}
+        <ToolButton
+          label={props.allowLabel ?? MOBILE_COPY.approvalAllow}
+          busy={props.busy}
           disabled={allowDisabled}
           onPress={felt(props.onAllow)}
-          style={[
-            styles.button,
-            { backgroundColor: props.persistentGrant ? colors.control : colors.proceedFill },
-            allowDisabled ? styles.busy : null,
-          ]}
-        >
-          <Text
-            style={[
-              mobileTypography.detail,
-              props.persistentGrant ? styles.label : styles.primaryLabel,
-              { color: props.persistentGrant ? colors.textPrimary : colors.proceedLabel },
-            ]}
-          >
-            {props.allowLabel ?? MOBILE_COPY.approvalAllow}
-          </Text>
-        </Pressable>
+          primary={!props.persistentGrant}
+          tonal={props.persistentGrant === true}
+        />
         {props.narrower === undefined ? null : (
-          <Pressable
-            accessibilityLabel={props.narrower.label}
-            accessibilityRole="button"
-            accessibilityState={state}
-            disabled={props.busy}
+          <ToolButton
+            label={props.narrower.label}
+            busy={props.busy}
             onPress={felt(props.narrower.onPress)}
-            style={[
-              styles.button,
-              { backgroundColor: colors.control },
-              props.busy ? styles.busy : null,
-            ]}
-          >
-            <Text style={[mobileTypography.detail, styles.label, { color: colors.textPrimary }]}>
-              {props.narrower.label}
-            </Text>
-          </Pressable>
+            tonal
+          />
         )}
       </View>
       {props.onDenyWithReason === undefined ? null : (
@@ -159,54 +112,28 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
                 value={reason}
               />
               <View style={styles.reasonActions}>
-                <Pressable
+                <ToolButton
                   accessibilityLabel="Cancel reason"
-                  accessibilityRole="button"
+                  label="Cancel"
                   disabled={props.busy}
+                  tonal
                   onPress={() => {
                     setReasonOpen(false);
                     setReason("");
                   }}
-                  style={[styles.reasonAction, { backgroundColor: colors.control }]}
                   testID="mobile-approval-deny-reason-cancel"
-                >
-                  <Text
-                    style={[
-                      mobileTypography.caption,
-                      styles.label,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    Cancel
-                  </Text>
-                </Pressable>
-                <Pressable
+                />
+                <ToolButton
                   accessibilityLabel={reasonLabel}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: props.busy || trimmedReason.length === 0 }}
+                  label={props.denyReasonLabel ?? "Send & decline"}
                   disabled={props.busy || trimmedReason.length === 0}
                   onPress={() => {
                     if (trimmedReason.length === 0) return;
                     hapticSuccess();
                     props.onDenyWithReason?.(trimmedReason);
                   }}
-                  style={[
-                    styles.reasonAction,
-                    { borderColor: colors.hairlineStrong, borderWidth: 1 },
-                    props.busy || trimmedReason.length === 0 ? styles.busy : null,
-                  ]}
                   testID="mobile-approval-deny-reason-submit"
-                >
-                  <Text
-                    style={[
-                      mobileTypography.caption,
-                      styles.primaryLabel,
-                      { color: colors.textPrimary },
-                    ]}
-                  >
-                    {props.denyReasonLabel ?? "Send & decline"}
-                  </Text>
-                </Pressable>
+                />
               </View>
             </>
           ) : (
@@ -231,30 +158,10 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
 
 const styles = StyleSheet.create({
   // Let native text measurement wrap a pair to two rows at larger text sizes.
-  pair: { flexDirection: "row", flexWrap: "wrap" },
+  pair: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" },
   stack: {
     gap: mobileSpacing.sm,
     marginTop: mobileSpacing.xs,
-  },
-  button: {
-    minWidth: 96,
-    flexGrow: 1,
-    maxWidth: "100%",
-    paddingVertical: mobileSpacing.xs,
-    minHeight: 44,
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: mobileSpacing.md,
-    borderRadius: radii.sm,
-  },
-  primaryLabel: {
-    textAlign: "center",
-    fontWeight: "600",
-  },
-  label: {
-    textAlign: "center",
-    fontWeight: "500",
   },
   busy: {
     opacity: 0.5,
@@ -277,15 +184,9 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   reasonActions: {
+    flexWrap: "wrap",
     flexDirection: "row",
     justifyContent: "flex-end",
     gap: mobileSpacing.xs,
-  },
-  reasonAction: {
-    minHeight: 44,
-    paddingHorizontal: mobileSpacing.md,
-    borderRadius: radii.sm,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });
