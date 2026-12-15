@@ -803,6 +803,9 @@ export function replaceShellSettings(
     ...(replacement.sidebarRowLayouts === undefined && current.sidebarRowLayouts !== undefined
       ? { sidebarRowLayouts: current.sidebarRowLayouts }
       : {}),
+    ...(replacement.mobileThreadViews === undefined && current.mobileThreadViews !== undefined
+      ? { mobileThreadViews: current.mobileThreadViews }
+      : {}),
     ...(replacement.sidebarListHeadings === undefined && current.sidebarListHeadings !== undefined
       ? { sidebarListHeadings: current.sidebarListHeadings }
       : {}),

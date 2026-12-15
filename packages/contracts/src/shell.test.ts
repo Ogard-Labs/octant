@@ -481,6 +481,43 @@ describe("shell bootstrap contracts", () => {
     ).toThrow();
   });
 
+  it("keeps mobile filters and hidden details in one computer's settings and journal", () => {
+    const filter = { name: "Team", projectIds: [ids.project], mode: "coordinators" };
+    const hidden = { projects: ["branch", "pullRequest"], activity: ["computer", "age"] };
+    const mobileThreadViews = { filters: [filter], hidden };
+    const replace = (views: unknown) =>
+      decodeShellSettingsReplacement({
+        expectedVersion: 1,
+        settings: { ...settings, mobileThreadViews: views },
+      });
+    expect(decodeShellSettings(settings).mobileThreadViews).toBeUndefined();
+    const saved = replace(mobileThreadViews);
+    expect(
+      decodeShellSettingsReplaced({ settings: saved.settings }).settings.mobileThreadViews,
+    ).toEqual(mobileThreadViews);
+
+    for (const invalid of [
+      { ...filter, name: "  " },
+      { ...filter, name: "\u200b" },
+      { ...filter, name: "Team\u2028B" },
+      { ...filter, name: "Team\nB" },
+      { ...filter, name: "x".repeat(81) },
+      { ...filter, name: "-----BEGIN PRIVATE KEY-----" },
+      { ...filter, projectIds: [""] },
+      { ...filter, projectIds: ["sk-proj-abcdefghijklmnop"] },
+      { ...filter, projectIds: [ids.project, ids.project] },
+      { ...filter, projectIds: [`computer:${ids.project}`] },
+      { ...filter, hostId: "other" },
+      { ...filter, mode: "unknown" },
+    ]) {
+      expect(() => replace({ filters: [invalid], hidden })).toThrow();
+    }
+    expect(() => replace({ filters: [filter, { ...filter, name: "team" }], hidden })).toThrow();
+    for (const activity of [["age", "age"], ["title"]]) {
+      expect(() => replace({ filters: [], hidden: { ...hidden, activity } })).toThrow();
+    }
+  });
+
   it("reads the paired device's reply detail answer and nothing beyond it", () => {
     const reading = {
       defaultLevel: "medium",
