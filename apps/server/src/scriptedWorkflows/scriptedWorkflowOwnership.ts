@@ -239,6 +239,19 @@ export class ScriptedWorkflowOwnership {
     return false;
   }
 
+  /**
+   * Revoked only because an ancestor's epoch is stale: the run's own definition
+   * is present and its own epoch current, so reauthorizing the run cannot lift it.
+   */
+  revokedThroughAncestorOnly(run: ScriptedWorkflowFoldedRun): boolean {
+    const definition = this.#store.projection.definition(String(run.started.definitionId));
+    return (
+      definition !== undefined &&
+      !isScriptedWorkflowRevoked(run.authorizationEpoch, definition.epoch) &&
+      this.revoked(run)
+    );
+  }
+
   /** The thread this attempt runs on is being erased, though its run is outside the purge. */
   attemptThreadErasing(run: ScriptedWorkflowFoldedRun, seq: number, attempt: number): boolean {
     if (this.#erasingThreads.size === 0) return false;

@@ -1271,8 +1271,10 @@ export class ScriptedWorkflowRunDriver {
    * signal itself settles it at the door. A thread wait reads the thread now,
    * every time it is looked at: when Work announced a change, at host start,
    * and once more when its deadline passes, so a finish before the deadline
-   * wins however late the run notices it. Nothing settles while the run is
-   * Suspended or Revoked. Returns whether it settled, so the caller looks again.
+   * wins however late the run notices it. While the run is Suspended or Revoked
+   * a finish in time (or the thread being gone) still settles, so a later turn
+   * cannot replace it; only the timeout waits until the run can act. Returns
+   * whether it settled, so the caller looks again.
    */
   #driveWait(
     run: ScriptedWorkflowFoldedRun,
@@ -1305,7 +1307,6 @@ export class ScriptedWorkflowRunDriver {
     }
     const watched = this.#watchedThread(run, request.thread);
     if (watched !== undefined) this.#threadWaits.set(run.runId, watched);
-    if (overlay !== "none") return false;
     if (attempt.baseline === undefined) {
       this.#failRun(run.runId, {
         kind: "invalid-arguments",
@@ -1325,12 +1326,13 @@ export class ScriptedWorkflowRunDriver {
       case "settled":
         return settle({ outcome: "done", finishedAt: judged.at });
       case "timed-out":
-        return settle({ outcome: "timed-out" });
+        // A deadline that passed while the run could not act settles when it can again.
+        return overlay === "none" ? settle({ outcome: "timed-out" }) : false;
       case "failed":
         return settle({ outcome: "failed", failure: judged.outcome, reason: judged.message });
       case "waiting":
         waits.push({ wait: "thread" });
-        arm();
+        if (overlay === "none") arm();
         return false;
     }
   }
@@ -3205,6 +3207,7 @@ export class ScriptedWorkflowRunDriver {
     readonly validReset: boolean;
     readonly limitAtMaximum: boolean;
     readonly refErased: boolean;
+    readonly revokedThroughAncestorOnly: boolean;
   } {
     const limits = this.#policy.limits();
     const resetAt = run.pause?.payload.resetAt;
@@ -3213,6 +3216,7 @@ export class ScriptedWorkflowRunDriver {
     const pausedStep =
       run.pause?.payload.seq === undefined ? undefined : run.steps[run.pause.payload.seq - 1];
     return {
+      revokedThroughAncestorOnly: this.#ownership.revokedThroughAncestorOnly(run),
       // A wait on a thread a purge erased can never succeed: Cancel is all that is left.
       refErased:
         pausedStep?.kind === "wait" &&

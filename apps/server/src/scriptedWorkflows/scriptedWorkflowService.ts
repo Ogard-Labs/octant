@@ -941,12 +941,12 @@ export class ScriptedWorkflowService {
       readonly value: unknown;
     },
   ): Promise<ScriptedWorkflowSignalResult> {
-    const refused = this.#agentSignalRefusal(caller, request.runId);
-    if (refused !== undefined) return refused;
     const repeated =
       this.#options.store.projection.receipt(
         scriptedWorkflowReceiptId(`signal:${request.runId}`, request.signalId),
       ) !== undefined;
+    const refused = this.#agentSignalRefusal(caller, request.runId, repeated);
+    if (refused !== undefined) return refused;
     if (!repeated && caller.strict() && !caller.fullAccess()) {
       const canonical = canonicalizeScriptedWorkflowJson(request.value);
       if (canonical.status !== "canonical") return { status: "refused", reason: "invalid-value" };
@@ -963,16 +963,22 @@ export class ScriptedWorkflowService {
         };
       }
       // A person can take minutes: the grant, the thread and the run may all have moved.
-      const stale = this.#agentSignalRefusal(caller, request.runId);
+      const stale = this.#agentSignalRefusal(caller, request.runId, false);
       if (stale !== undefined) return stale;
     }
     return this.#options.driver.signal({ ...request, principal: { kind: "agent" } });
   }
 
-  /** The refusals an agent's signal meets, read live and in the order they are told. */
+  /**
+   * The refusals an agent's signal meets, read live and in the order they are
+   * told. A repeat answers its first outcome, as an agent's repeated start
+   * does, so it meets only who is asking and not the run's state, which may
+   * have ended or been revoked since.
+   */
   #agentSignalRefusal(
     caller: ScriptedWorkflowAgentCaller,
     runId: string,
+    repeat: boolean,
   ): Extract<ScriptedWorkflowSignalResult, { readonly status: "refused" }> | undefined {
     const gate = this.#agentWriteGate(caller, { plan: true });
     if (gate !== undefined) return { status: "refused", reason: gate };
@@ -984,11 +990,13 @@ export class ScriptedWorkflowService {
     if (String(run.started.ownerThreadId ?? "") !== caller.threadId) {
       return { status: "refused", reason: "not-owned" };
     }
-    if (run.ended !== undefined) return { status: "refused", reason: "ended" };
-    // The run's own authorization, not its revision's: a pinned or individually
-    // reauthorized run keeps it while a newer revision is enabled.
-    if (this.#options.driver.overlay(run) === "revoked") {
-      return { status: "refused", reason: "revoked" };
+    if (!repeat) {
+      if (run.ended !== undefined) return { status: "refused", reason: "ended" };
+      // The run's own authorization, not its revision's: a pinned or individually
+      // reauthorized run keeps it while a newer revision is enabled.
+      if (this.#options.driver.overlay(run) === "revoked") {
+        return { status: "refused", reason: "revoked" };
+      }
     }
     const live = caller.liveLevel();
     if (live === undefined) return { status: "refused", reason: "thread-gone" };

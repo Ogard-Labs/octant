@@ -11,6 +11,7 @@ import {
   scriptedWorkflowFactsDigest,
 } from "./scriptedWorkflowAuthorityFacts";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
+import { scriptedWorkflowReceiptId } from "./scriptedWorkflowEventStore";
 import { RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
 
 /*
@@ -423,6 +424,36 @@ describe("a child below a disabled parent", () => {
     );
     expect(h.driver.overlay(h.run(parentId))).toBe("none");
     expect(h.driver.overlay(h.run(childId))).toBe("none");
+  });
+
+  it("a child revoked only through its parent offers Cancel and refuses Reauthorize without a receipt", async () => {
+    const h = harness();
+    const { parentDef, childId } = await parentWithChild(h);
+    h.disable(parentDef);
+    expect(h.driver.overlay(h.run(childId))).toBe("revoked");
+
+    expect(
+      h.driver.command({
+        kind: "reauthorize",
+        runId: childId,
+        commandId: "reauthorize-child",
+        principal: PERSON,
+        revisionId: String(h.run(childId).started.revisionId),
+        factsDigest: DIGEST,
+      }),
+    ).toEqual({ status: "refused", reason: "not-admitted" });
+    expect(
+      h.store.projection.receipt(scriptedWorkflowReceiptId("command", "reauthorize-child")),
+    ).toBeUndefined();
+    expect(h.driver.overlay(h.run(childId))).toBe("revoked");
+    expect(
+      h.driver.command({
+        kind: "cancel",
+        runId: childId,
+        commandId: "cancel-child",
+        principal: PERSON,
+      }),
+    ).toMatchObject({ status: "done" });
   });
 });
 

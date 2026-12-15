@@ -509,6 +509,33 @@ describe("an agent's signal", () => {
   });
 });
 
+describe("an agent's repeated signal", () => {
+  it("answers its first outcome after the run ended, and a different signal is still refused as ended", async () => {
+    const h = harness();
+    const service = serviceOver(h);
+    const { caller } = agentCaller("a1000000-0000-4000-8000-000000000009");
+    const run = await ownedWaitingRun(h, "repeat-ended", caller.threadId, "auto");
+
+    const first = await agentSignal(service, caller, run, "sig-last");
+    expect(first).toMatchObject({ status: "done", repeated: false });
+    await h.settle(run.runId);
+    const script = h.script(run.runId);
+    expect(script.wait("go", SIGNAL_WAIT)).toMatchObject({ type: "recorded" });
+    script.finish(null);
+    await h.settle(run.runId);
+    expect(h.run(run.runId).ended).toBeDefined();
+
+    expect(await agentSignal(service, caller, run, "sig-last")).toEqual({
+      ...first,
+      repeated: true,
+    });
+    expect(await agentSignal(service, caller, run, "sig-other")).toEqual({
+      status: "refused",
+      reason: "ended",
+    });
+  });
+});
+
 // ---------------------------------------------------------------------------
 // A thread wait
 
@@ -661,6 +688,27 @@ describe("a thread wait", () => {
     expect(h.receiver.threadReads.length).toBeGreaterThan(readsBefore);
     expect(settledOf(h, runId).find((event) => event.payload.seq === 2)?.payload).toMatchObject({
       outcome: "done",
+    });
+  });
+
+  it("a finish before the deadline wins when Workflows is off and a later finish is all the switch-on sees", async () => {
+    const h = harness();
+    const { runId, threadId } = await threadWaitRun(h, "off-then-on");
+    await h.driver.recover(runId);
+    h.policy.on = false;
+
+    h.clock.advance(2 * MINUTE);
+    h.receiver.threadFacts.set(threadId, finished("turn-a", h.clock.now()));
+    await h.settle(runId);
+    // A later turn replaces the thread's latest finish, and the deadline passes meanwhile.
+    h.clock.advance(20 * MINUTE);
+    h.receiver.threadFacts.set(threadId, finished("turn-b", h.clock.now()));
+    h.policy.on = true;
+    await h.settle(runId);
+
+    expect(settledOf(h, runId).find((event) => event.payload.seq === 2)?.payload).toMatchObject({
+      outcome: "done",
+      finishedAt: new Date(Date.parse("2026-12-14T10:00:00.000Z") + 2 * MINUTE).toISOString(),
     });
   });
 

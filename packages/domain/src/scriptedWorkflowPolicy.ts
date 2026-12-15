@@ -1111,6 +1111,8 @@ export function scriptedWorkflowPauseButtons(
     readonly limitAtMaximum?: boolean;
     /** The step's ref names a thread that is permanently gone, so a retry could never succeed. */
     readonly refErased?: boolean;
+    /** The run's own epoch is current; an ancestor's is not, and only the ancestor's Reauthorize lifts that. */
+    readonly revokedThroughAncestorOnly?: boolean;
   } = {},
 ): ReadonlyArray<ScriptedWorkflowButton> {
   switch (reason) {
@@ -1176,12 +1178,16 @@ export function scriptedWorkflowCommandsAdmitted(
     readonly validReset?: boolean;
     readonly limitAtMaximum?: boolean;
     readonly refErased?: boolean;
+    /** The run's own epoch is current; an ancestor's is not, and only reauthorizing the ancestor lifts that. */
+    readonly revokedThroughAncestorOnly?: boolean;
   } = {},
 ): ReadonlyArray<ScriptedWorkflowButton> {
   if (run.ended !== undefined) return [];
   // A cancel in progress or a damaged history admits nothing that could start work again.
   if (run.cancel !== undefined || run.conflict !== undefined) return ["cancel"];
-  if (overlay === "revoked") return ["reauthorize", "cancel"];
+  if (overlay === "revoked") {
+    return context.revokedThroughAncestorOnly === true ? ["cancel"] : ["reauthorize", "cancel"];
+  }
   if (run.pause === undefined) return ["cancel"];
   const buttons = scriptedWorkflowPauseButtons(run.pause.payload.reason, context);
   return buttons.includes("cancel") ? buttons : [...buttons, "cancel"];
@@ -1451,7 +1457,8 @@ export type ScriptedWorkflowThreadWaitJudgement =
  * gates: only a completed turn counts, a finish at or after the arming time
  * counts, and the baseline turn never does. A finish at or before the deadline
  * wins over a later read; a thread that is archived, moved or deleted fails the
- * wait with a retry offered, and a purged one offers Cancel alone.
+ * wait with a retry offered, and a purged one offers Cancel alone, unless the
+ * deadline has passed, which times the wait out.
  */
 export function judgeScriptedWorkflowThreadWait(input: {
   readonly baseline: ScriptedWorkflowWaitBaseline;
@@ -1461,6 +1468,11 @@ export function judgeScriptedWorkflowThreadWait(input: {
   readonly now: string;
 }): ScriptedWorkflowThreadWaitJudgement {
   const { facts, baseline } = input;
+  // No finish can be seen on a thread that is gone, so a passed deadline is the outcome there.
+  const gone = facts.kind === "purged" || facts.kind === "unavailable";
+  if (gone && hasScriptedWorkflowDeadlinePassed(input.now, input.deadline)) {
+    return { status: "timed-out" };
+  }
   if (facts.kind === "purged") {
     return {
       status: "failed",

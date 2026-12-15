@@ -933,6 +933,17 @@ describe("scripted workflow policy", () => {
         expect(judge(present(), { deadline, now: at(41) })).toEqual({ status: "timed-out" });
       });
 
+      it("times out rather than fails when the deadline passed and the thread is gone", () => {
+        const deadline = at(40);
+        expect(judge({ kind: "purged" }, { deadline, now: at(41) })).toEqual({
+          status: "timed-out",
+        });
+        expect(
+          judge({ kind: "unavailable", reason: "archived" }, { deadline, now: at(41) }),
+        ).toEqual({ status: "timed-out" });
+        expect(judge({ kind: "purged" }, { deadline, now: at(40) }).status).toBe("failed");
+      });
+
       it("fails with Retry offered when the thread was archived, moved or deleted, and with Cancel only when it was purged", () => {
         for (const reason of ["archived", "moved", "deleted"] as const) {
           expect(judge({ kind: "unavailable", reason }), reason).toMatchObject({
@@ -1001,6 +1012,10 @@ describe("revocation by epoch age", () => {
       "cancel",
     ]);
     expect(scriptedWorkflowCommandsAdmitted(run, "revoked")).toEqual(["reauthorize", "cancel"]);
+    // Only reauthorizing the parent lifts a revocation that came through an ancestor.
+    expect(
+      scriptedWorkflowCommandsAdmitted(run, "revoked", { revokedThroughAncestorOnly: true }),
+    ).toEqual(["cancel"]);
     expect(scriptedWorkflowCommandsAdmitted(fold(history(started)), "suspended")).toEqual([
       "cancel",
     ]);

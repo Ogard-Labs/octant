@@ -524,7 +524,7 @@ that goes unanswered returns `null` already, so `w.ask.try` fails the run as
 ## Waits
 
 `w.wait(name, request)` opens a wait the host settles from an outside event. The
-request is exactly one of `{ signal: <name>, timeout? }` (a signal wait) or
+request is exactly one of `{ signal: true, timeout? }` (a signal wait) or
 `{ thread: <thread ref of an agent step>, until: "turn-finished" | "done", timeout? }` (a thread wait). `timeout`
 becomes `timeoutMs`; with none, the wait has no deadline. A wait is listed
 under the wait id `<seq>:<attempt>`, which the run answer's `waits` carries for
@@ -536,7 +536,9 @@ timeout already returns `null`.
   `signalId` of at most 128 bytes and a `value`). The value is canonicalized,
   redacted and limited to 64 KiB, and the script reads it as the wait's value.
   The check order is: authority, the value, the receipt, then the wait. A repeat
-  of the same signal answers its first outcome, also once the wait has settled;
+  of the same signal answers its first outcome, also once the wait has settled
+  and once the run has ended or been revoked: an agent's repeat meets only the
+  caller's own gate (thread, Project, Plan, step thread, level), not the run's state;
   the same `signalId` with anything else is `signal-id-reused`. Any other signal
   for a wait that is not open (another attempt's, or one past its deadline,
   which a signal at the deadline itself still beats) is `wait-not-open`. A
@@ -554,13 +556,16 @@ timeout already returns `null`.
   settles on what an older attempt saw. The host reads the thread when Work
   commits a change to it, at host start, and once more just before it times out,
   so a completion at or before the deadline wins and a rewind or an undone Done
-  does not count. The script reads `{ finishedAt }`, or `null` after the
-  deadline.
+  does not count. While the run is Suspended or Revoked the wait still reads the
+  thread on a wake and settles a finish at or before its deadline, so a later turn
+  cannot replace it; only the `timed-out` settlement waits until the run can act.
+  The script reads `{ finishedAt }`, or `null` after the deadline.
 - **A thread that is gone.** A thread that is archived, moved or deleted fails
   the wait as `failed`; the run pauses as `step-failed`, and Retry
   arms a fresh baseline. A thread that is permanently erased fails it as
   `thread-purged` and offers Cancel only, since no retry could read it. `.try`
-  returns `thread-purged` to the script.
+  returns `thread-purged` to the script. Once the deadline has passed with no
+  qualifying finish, the wait times out instead, whatever happened to the thread.
 
 ## Recovery
 
@@ -784,7 +789,10 @@ the state lifts.
   `continued { continuation-turn }` for a cut-off or usage-limited turn, which
   claims `continuation-<n>` on the same thread in the same attempt. Continue at
   reset is `continue-scheduled`. Reauthorize is `reauthorized`.
-- **Overlays.** A Revoked run admits Reauthorize and Cancel. A Suspended run
+- **Overlays.** A Revoked run admits Reauthorize and Cancel; a run revoked only
+  through an ancestor admits Cancel alone, and a Reauthorize command on it is
+  refused as `not-admitted` with no receipt, because only reauthorizing the
+  ancestor lifts it. A Suspended run
   (Workflows off) admits Cancel and the commands that answer its pause:
   Continue, Continue at reset, Retry, Run again and Reauthorize. They journal
   and start nothing until the switch is on. A run that is cancelling and a run
