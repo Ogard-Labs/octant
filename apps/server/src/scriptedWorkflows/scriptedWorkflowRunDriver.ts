@@ -209,6 +209,11 @@ export interface ScriptedWorkflowRunDriverOptions {
   ) => ScriptedWorkflowApprovalAnswer | undefined;
   /** How long a purge waits for runs to go quiet before it stops; 10 seconds. */
   readonly quiesceTimeoutMs?: number;
+  /**
+   * Told after every recovery where the run now waits, so the host can arm the
+   * timer a `wakeAt` asks for. The driver keeps no timer of its own.
+   */
+  readonly recovered?: (runId: string, recovery: ScriptedWorkflowRecovery) => void;
 }
 
 /**
@@ -447,7 +452,8 @@ export function principalActor(principal: ScriptedWorkflowPrincipal): EventActor
  * that lost. Recovery folds the run's committed events and acts on that
  * state alone, so a crash at any point leads back into the same table.
  *
- * Layer A is inert: nothing outside tests constructs this driver.
+ * The host constructs one driver per host; it starts nothing while Workflows
+ * is off (the policy's switch), and `recover` stops what a switch-off left.
  */
 export class ScriptedWorkflowRunDriver {
   readonly #store: ScriptedWorkflowEventStore;
@@ -467,6 +473,7 @@ export class ScriptedWorkflowRunDriver {
   /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
   readonly #stopping = new Map<string, Set<string>>();
   readonly #quiesceTimeoutMs: number;
+  readonly #recovered: ScriptedWorkflowRunDriverOptions["recovered"];
   #admission: Promise<unknown> = Promise.resolve();
 
   constructor(options: ScriptedWorkflowRunDriverOptions) {
@@ -479,6 +486,7 @@ export class ScriptedWorkflowRunDriver {
     this.#authorizes = options.authorizes ?? (() => true);
     this.#approval = options.approval;
     this.#quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_TIMEOUT_MS;
+    this.#recovered = options.recovered;
   }
 
   /** Resolves once no decision, send or wake-up of this driver is pending. */
@@ -721,7 +729,7 @@ export class ScriptedWorkflowRunDriver {
 
   /** Acts on the run's folded state until nothing more can happen now. */
   recover(runId: string): Promise<ScriptedWorkflowRecovery> {
-    return this.#enqueue(runId, async () => {
+    const recovery = this.#enqueue<ScriptedWorkflowRecovery>(runId, async () => {
       for (let pass = 0; pass < RECOVERY_PASSES; pass += 1) {
         const outcome = await this.#recoverOnce(runId);
         if (outcome !== "again") return outcome;
@@ -735,6 +743,16 @@ export class ScriptedWorkflowRunDriver {
         waiting: ["timer"],
         wakeAt: addMs(this.#store.now(), SCRIPTED_WORKFLOW_RETRY_DELAY_MS),
       };
+    });
+    const notify = this.#recovered;
+    if (notify === undefined) return recovery;
+    return recovery.then((outcome) => {
+      try {
+        notify(runId, outcome);
+      } catch {
+        // A host's timer failing never changes what the run decided.
+      }
+      return outcome;
     });
   }
 

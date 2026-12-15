@@ -12,18 +12,18 @@ needs no agent turn between steps, because the host reads the journal and decide
 the next one. Playbooks do not change.
 
 Status: the engine's state machine, the worker that runs scripts, Work agent
-steps through the real Work runtime, redaction before append, and the purge's
-quiescence and erasure of workflow records are built and tested. A host attaches the
-engine through `StartOctantServerOptions.scriptedWorkflows`, and no production
-host passes it yet: only the real-runtime tests do. The definitions service
-(discovery, review, validate, Enable and Disable, see
-[Definitions and Enable](#definitions-and-enable)) is built and tested. The
-workflow service (`scriptedWorkflowService.ts`, see
-[Authority](#authority)) is built and tested, with the reads that back the routes,
-and the [routes](#routes) are built over it. The host attaches no engine yet, so
-every route answers `workflows-unavailable`; the page and its Settings switch are
-not built either, so no one can start a run. This document owns the engine and grows as those parts land. A rule marked
-"not built yet" is the design for that part.
+steps through the real Work runtime, redaction before append, the purge's
+quiescence and erasure of workflow records, the definitions service (discovery,
+review, validate, Enable and Disable, see
+[Definitions and Enable](#definitions-and-enable)), the workflow service (see
+[Authority](#authority)) and the [routes](#routes) over it are built and tested.
+The host constructs the engine at start-up (see
+[Production wiring](#production-wiring)), inert while the switch is off, and the
+switch itself is a field of the shell settings. Not built: the Settings page's
+Workflows section and its Experimental row, the page that lists and starts runs,
+the `octant_workflows` agent tool, and the steps and routes marked "not built
+yet" below. This document owns the engine and grows as those parts land. A rule
+marked "not built yet" is the design for that part.
 
 ## Principles
 
@@ -1259,9 +1259,12 @@ settings (`workflowsEnabled` and the four limits below, constants in
 defaults, and the store's version advances so an older build refuses it. The
 engine reads them when it decides, never from a copy.
 
-- **Off** means no workflow file is described, validated, reviewed or enabled,
-  and no worker starts. Runs already journaled take Cancel and the commands that
-  answer their pause (see Pauses, buttons and commands). Nothing else new starts.
+- **Off** means no workflow file is described, validated or enabled, and no
+  worker starts and no run is admitted. Review still reads the file and shows a
+  declaration only if this process described that file's digest before. Disable,
+  Cancel and the commands that answer a pause journal while off (see Pauses,
+  buttons and commands), reads answer, and an agent step's deadline still
+  interrupts its turn. Nothing else new starts.
 
 | Setting                         | Default | Range    | When reached                                                                               |
 | ------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------ |
@@ -1269,6 +1272,41 @@ engine reads them when it decides, never from a copy.
 | `workflowStepsPerRunLimit`      | 200     | 10-1,000 | The run pauses as `limit`; Continue after raising the setting, Cancel only at the maximum. |
 | `workflowAgentTurnsPerRunLimit` | 25      | 1-1,000  | The run pauses as `limit`; the count covers the whole run tree.                            |
 | `workflowScriptSeconds`         | 30      | 1-600    | The worker stops: Invalid while describing, `worker-failed` in a run.                      |
+
+### Production wiring
+
+`createScriptedWorkflowEngine` builds the engine once per host, from the host's
+own Project store, provider registry and catalog, device records, Work and the
+settings, when no engine was supplied to the server (a test supplies one). It
+builds the event store over the host's journal and projection, the real policy
+and live-fact reader, the Work launch port and receiver, the activations over the
+real worker launcher, the run driver, one definitions service (so describes are
+serialized host-wide) and the workflow service the routes call. Building starts
+no worker and journals nothing.
+
+- **The switch only suspends.** The policy reads `workflowsEnabled` (and the
+  platform) at each use. While it is false no run is admitted or activated and
+  no file is described; the commands in Off, above, still journal. The host
+  follows `shell.settings-replaced` commits: when the switch's answer changes,
+  one recovery of every run runs, in order with the last change. Off stops the
+  worker of each run it now suspends, and On admits the queued runs and recovers
+  every run from the recovery table.
+- **Timers.** The driver keeps none. It reports where each recovery left a run
+  and the host arms one timer per run at the `wakeAt` it asked for (a sleep, a
+  deadline, a scheduled continue or a retry), at least 250 ms away, cleared at
+  host stop. A timer fires `recover` for that run, also while off, which is how
+  an agent deadline still interrupts a turn then.
+- **The worker.** The entry is `scriptedWorkflowWorker.mjs`, beside the server
+  bundle in `dist`. A packaged server runs the worker on its own runtime; a
+  development server on Bun takes the pinned Electron binary, and with no
+  runtime, or no built worker, a describe and every launch are refused as
+  `runtime-unavailable`. On Windows describe, validate and Enable answer
+  `unsupported-platform` and no worker starts. The scratch folder keeps clear of
+  every Project root, the home folder and Octant's data.
+- **A failure to build.** A throw while building the engine is logged once and
+  leaves Workflows unavailable: the routes answer `workflows-unavailable`, no
+  purge step runs, and host start-up goes on. A recovery that fails is logged and
+  retried at the next switch change or host start.
 
 None protects a hard line: each is a setting the person can lift, and each top
 stays finite so a mistyped number cannot mean "without end". The step limit's top

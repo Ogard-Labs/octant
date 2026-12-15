@@ -107,34 +107,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "apps/server/src/persistence/sqlitePort.conformance.ts",
     "Conformance kit that sqlitePort.test.ts and sqlitePort.smoke.ts run against the SQLite port; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the port's last conformance test is retired.",
   ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowRunDriver.ts",
-    "The Workflows engine's run driver, proven against fakes before its script worker and Work receiver exist; the host has nothing to drive until then (docs/design/workflows.md). Remove once the host wiring constructs the driver.",
-  ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowAgentLaunchPort.ts",
-    "The Workflows engine's Work launch port, which only the unwired run driver above uses; the host hands Work to an attached engine, and no production host attaches one yet (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
-  ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowSettings.ts",
-    "The switch and limits reader for the Workflows engine's policy, which only the unwired run driver uses (docs/design/workflows.md, Settings). Remove once the host wiring reads the settings.",
-  ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowAuthorityFacts.ts",
-    "The Workflows engine's live authority-fact reader, which only the unwired policy below uses (docs/design/workflows.md, Authority facts). Remove once the host wiring hands it the host's own Project, provider and device readers.",
-  ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowPolicy.ts",
-    "The Workflows engine's real policy, which no production host builds yet because none attaches an engine (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
-  ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowDefinitions.ts",
-    "The Workflows definitions service (discovery, review, validate, Enable and Disable), which the workflow service and its routes will call; none is built yet (docs/design/workflows.md, Definitions and Enable). Remove once the host wiring constructs the workflow service.",
-  ],
-  [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowService.ts",
-    "The Workflows service that enforces the authority table, which the Workflows routes name only as a type and the octant_workflows tool will call; the host constructs none yet (docs/design/workflows.md, Authority). Remove once the host wiring constructs it.",
-  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",
