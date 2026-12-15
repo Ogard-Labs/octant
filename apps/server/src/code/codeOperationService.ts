@@ -1439,8 +1439,8 @@ export interface CodeOperationTurnPort {
   /** Whether a turn of this thread was noted, runs, or waits on the person. */
   readonly holdsTurn?: (threadId: string) => boolean;
   /**
-   * Whether a turn under this operation was noted, runs, or waits on the
-   * person, and has not journaled how it ended.
+   * Whether a turn under this operation was noted, or runs (an open ask
+   * included), and has not journaled how it ended.
    */
   readonly holdsOperation?: (operationId: CodeOperationId) => boolean;
   readonly reviewPreview?: (input: {

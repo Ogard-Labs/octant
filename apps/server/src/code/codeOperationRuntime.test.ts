@@ -2208,6 +2208,14 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  // A read waits at most five seconds, so a one-second bound tells an answer at
+  // once from a wait that ran to its end.
+  const settlesWithin = (read: Promise<unknown>, ms: number) =>
+    Promise.race([
+      read.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
+    ]);
+
   it("holds a read of a running turn for its next frame, and answers at once once the turn ended and for one never started", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     // The session stops after the provider's terminal event. Held open here,
@@ -2224,13 +2232,6 @@ describe("CodeOperationRuntime", () => {
       onProjectHookTurnSettled: settled,
     });
     const request = new AbortController();
-    // A read waits at most five seconds, so a one-second bound tells an
-    // answer at once from a wait that ran to its end.
-    const settlesWithin = (read: Promise<unknown>, ms: number) =>
-      Promise.race([
-        read.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
-      ]);
     try {
       const start = operationId(4_310);
       await fixture.runtime.execute(windowId, {
@@ -2277,6 +2278,57 @@ describe("CodeOperationRuntime", () => {
       expect(
         await settlesWithin(
           fixture.runtime.subscribe(windowId, threadId, operationId(4_311), 0, 100, request.signal),
+          1_000,
+        ),
+      ).toBe(true);
+    } finally {
+      stopping.resolve();
+      request.abort();
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("answers a read at once once the turn ended waiting for a reply, while its session still stops", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const stopping = Promise.withResolvers<void>();
+    const connection = {
+      ...providerConnection(queue),
+      stop: vi.fn(() => Effect.promise(() => stopping.promise)),
+    };
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const request = new AbortController();
+    try {
+      const start = operationId(4_312);
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: start,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      // The provider's waiting event ends the turn: the person's reply starts
+      // the next one under a new operation.
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "waiting", message: "Provider is waiting." })),
+      );
+      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
+      const journaled = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
+      expect(journaled.map((frame) => frame.event)).toContainEqual(
+        expect.objectContaining({ kind: "operation-state", state: "waiting" }),
+      );
+      expect(
+        await settlesWithin(
+          fixture.runtime.subscribe(
+            windowId,
+            threadId,
+            start,
+            journaled.at(-1)?.cursor ?? 0,
+            100,
+            request.signal,
+          ),
           1_000,
         ),
       ).toBe(true);

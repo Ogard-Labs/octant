@@ -4932,18 +4932,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
-   * Whether a turn under this operation was noted, runs, or waits on the
-   * person, and has not journaled how it ended. A turn that journaled its end
-   * can spend a while stopping its provider session, but no reply follows.
+   * Whether a turn under this operation was noted, or runs (an open ask
+   * included), and has not journaled how it ended. A journaled `waiting` is an
+   * end too: the provider's waiting event stops the turn's event collection,
+   * and the person's reply starts a new turn. A turn that journaled its end can
+   * spend a while stopping its provider session, but no reply follows.
    */
   holdsOperation(operationId: CodeOperationId): boolean {
     for (const active of this.#active.values())
       if (String(active.operationId) === String(operationId))
-        return (
-          active.lastPersistedState !== "completed" &&
-          active.lastPersistedState !== "failed" &&
-          active.lastPersistedState !== "interrupted"
-        );
+        return active.lastPersistedState === undefined || active.lastPersistedState === "running";
     return this.#pending.has(String(operationId));
   }
 
