@@ -1246,6 +1246,27 @@ describe("a merge through a GitHub connector tool", () => {
     expect(host.server.calls).not.toContain("merge_pull_request");
   });
 
+  it("is refused when the switch turns off while the call waits for its approval", async () => {
+    let agentsMayMerge = true;
+    const host = openHost(temporaryDirectory(), {
+      serverName: "github",
+      moreTools: ["merge_pull_request"],
+      agentsMayMerge: () => agentsMayMerge,
+    });
+    const merge = host.call({
+      threadId: threadOne,
+      projectId: projectA,
+      tool: "merge_pull_request",
+    });
+    await host.prompt();
+    agentsMayMerge = false;
+    expect(await host.answer(false)).toBe(true);
+    const result = await merge;
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result)).toContain("Agents may merge switch is off");
+    expect(host.server.calls).not.toContain("merge_pull_request");
+  });
+
   it("goes ahead while the switch is on", async () => {
     const host = github(true);
     const result = await host.unprompted({ ...atFullAccess, tool: "merge_pull_request" });

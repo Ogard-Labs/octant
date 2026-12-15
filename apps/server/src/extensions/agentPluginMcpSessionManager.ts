@@ -515,12 +515,13 @@ export class AgentPluginMcpSessionManager {
         if (!tool.validateInput(args)) {
           return { result: { error: "extension-tool-input-invalid" }, isError: true };
         }
-        // Refused before any approval is asked, so no prompt stands for a
-        // merge the switch does not allow (maintainer decision, 2026-12-15).
-        if (
+        // A connector merge is held to the Project's Agents may merge switch
+        // (maintainer decision, 2026-12-15). It is refused before any approval
+        // is asked, so no prompt stands for a merge the switch does not allow.
+        const mergeRefused = () =>
           forgeConnectorToolChanges(`${record.serverName}/${indexed.toolName}`).length > 0 &&
-          this.#agentsMayMerge?.(String(thread.id)) === false
-        ) {
+          this.#agentsMayMerge?.(String(thread.id)) === false;
+        if (mergeRefused()) {
           return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
         }
         const definitionDigest = record.toolDefinitionDigests.get(indexed.toolName);
@@ -620,6 +621,11 @@ export class AgentPluginMcpSessionManager {
               result: { error: "Connection access changed before dispatch." },
               isError: true,
             };
+          // The person can turn the switch off while the approval waits, and
+          // a tool approval is not the merge's own; the switch is read again
+          // after the last wait, so a merge goes out only while it is on.
+          if (mergeRefused())
+            return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
           let result = await record.session.callTool(indexed.toolName, args, controller.signal);
           if (isMcpInputRequired(result) && this.#currentRecord(indexed.sessionKey, record)) {
             clearTimeout(timeout);
