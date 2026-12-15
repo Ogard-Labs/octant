@@ -17,6 +17,25 @@ The restriction keeps the displayed selection and the answering model aligned;
 it does not persist user settings or change permissions, tools, or confinement.
 Other model selections and execution policies keep their existing behaviour.
 
+Before a turn on this computer starts Claude Code, the adapter needs the
+runtime's version (`claude --version`) and, for a subscription account, its
+sign-in (`claude auth status --json`). It remembers both, in memory only. The
+version is kept per runtime file: the configured path, the file it resolves to,
+and that file's device, inode, size, change and modification times; a runtime
+that starts through a `#!` script (an npm install, a version-manager shim) is
+checked every turn. A "signed in" from the standalone check outside Plan is
+kept for 5 minutes per account, runtime file and a digest of the environment
+the check receives (`HOME` and `CLAUDE_CONFIG_DIR` among it); "signed out", a
+failed check and Plan's check inside its own sandbox are never kept. Both are
+dropped when the file changes, when a turn fails as signed out, when a runtime
+exits before it initializes, when the runtime reports another version at
+initialize (the turn fails with "Claude Code changed version while this turn
+started. Send the message again."), and when the account is checked in
+Settings, including the check after a sign-in. After a sign-out outside Octant,
+a person sees one failed turn; the failure also clears the account's reading,
+so the next send checks the account first and is refused before anything
+starts.
+
 Claude Code's result `total_cost_usd` is cumulative for the session, including
 cost restored on resume (observed with 2.1.301). Before each prompt, the adapter
 asks the runtime's existing `get_usage` control for the session total and

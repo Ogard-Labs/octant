@@ -11,36 +11,61 @@ export type ServerSignIn =
   /** The command could not answer: the server was unreachable, or its output said nothing readable. */
   | { readonly status: "refused"; readonly message: string };
 
-/** How long a server's "signed in" is trusted before its status command runs again. */
-const SIGNED_IN_HOLD_MS = 5 * 60_000;
+/** How long a "signed in" is trusted before the status command runs again. */
+export const SIGNED_IN_HOLD_MS = 5 * 60_000;
 
 /**
- * One provider's sign-in answers per server. A "signed in" is held briefly so
- * the status command does not run before every turn; anything else is never
- * held, so signing in on the server takes effect at the next turn.
+ * "Signed in" answers, held briefly per key so a status command does not run
+ * before every turn. Only "signed in" is ever held: anything else drops the
+ * key, so signing in takes effect at the next turn and a sign-out is never
+ * remembered.
  */
+export class SignedInHold<K extends string> {
+  readonly #now: () => number;
+  readonly #until = new Map<K, number>();
+
+  constructor(now: () => number = Date.now) {
+    this.#now = now;
+  }
+
+  /** Whether `key` holds a "signed in" that has not yet expired. */
+  holds(key: K): boolean {
+    const until = this.#until.get(key);
+    if (until === undefined) return false;
+    if (until > this.#now()) return true;
+    this.#until.delete(key);
+    return false;
+  }
+
+  /** Records a check's answer: "signed in" is held for {@link SIGNED_IN_HOLD_MS}; anything else is dropped. */
+  record(key: K, signedIn: boolean): void {
+    if (signedIn) this.#until.set(key, this.#now() + SIGNED_IN_HOLD_MS);
+    else this.#until.delete(key);
+  }
+
+  /** Drops every held answer whose key `matches`. */
+  forget(matches: (key: K) => boolean): void {
+    for (const key of this.#until.keys()) if (matches(key)) this.#until.delete(key);
+  }
+}
+
+/** One provider's sign-in answers per server, held by {@link SignedInHold}. */
 export class ServerSignIns {
   readonly #read: (placement: ProviderServerPlacement) => Promise<ServerSignIn>;
-  readonly #now: () => number;
-  readonly #signedInUntil = new Map<string, number>();
+  readonly #hold: SignedInHold<string>;
 
   constructor(
     read: (placement: ProviderServerPlacement) => Promise<ServerSignIn>,
     now: () => number = Date.now,
   ) {
     this.#read = read;
-    this.#now = now;
+    this.#hold = new SignedInHold(now);
   }
 
   async read(placement: ProviderServerPlacement): Promise<ServerSignIn> {
-    const until = this.#signedInUntil.get(placement.serverName);
-    if (until !== undefined && until > this.#now()) return { status: "signed-in" };
+    if (this.#hold.holds(placement.serverName)) return { status: "signed-in" };
     const answer = await this.#read(placement);
-    if (answer.status === "signed-in") {
-      this.#signedInUntil.set(placement.serverName, this.#now() + SIGNED_IN_HOLD_MS);
-    } else {
-      this.#signedInUntil.delete(placement.serverName);
-    }
+    this.#hold.record(placement.serverName, answer.status === "signed-in");
     return answer;
   }
 }

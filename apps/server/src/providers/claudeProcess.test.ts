@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -370,6 +371,183 @@ describe("ClaudeProcessPort probes", () => {
         }),
       ),
     );
+  });
+});
+
+/**
+ * A runtime installed as a native executable: the configured file is no
+ * script, and the launch is redirected to the fixture so the probes it runs
+ * are recorded. The redirect sits where the sandbox profile would, so the
+ * configured file's identity is what the port reads.
+ */
+function nativeFixture(mode = "ready") {
+  const target = fixture(mode);
+  const nativePath = join(target.root, "claude-native");
+  writeFileSync(nativePath, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01]));
+  chmodSync(nativePath, 0o755);
+  const confinement: ProcessConfinementPort = {
+    prepare: (input) => ({
+      command: input.executable === nativePath ? target.binaryPath : input.executable,
+      args: input.args,
+    }),
+  };
+  const setMode = (next: string) =>
+    writeFileSync(
+      target.binaryPath,
+      `#!/bin/sh\nFAKE_CLAUDE_MODE='${next}' FAKE_CLAUDE_ROOT='${target.root}' exec '${fakeCliPath}' "$@"\n`,
+    );
+  return { ...target, nativePath, confinement, setMode };
+}
+
+function invocations(root: string): ReadonlyArray<string> {
+  return records(root)
+    .filter((record) => record.kind === "invocation")
+    .map((record) => (record.args as string[]).join(" "));
+}
+
+describe("ClaudeProcessPort remembered probe answers", () => {
+  const account = "80000000-0000-4000-8000-000000000701";
+
+  it("a second turn with the same runtime and account starts no version or sign-in probe", async () => {
+    const target = nativeFixture();
+    const port = makePort(target, { confinement: target.confinement });
+    for (let turn = 0; turn < 2; turn += 1) {
+      await expect(Effect.runPromise(port.probeVersion(target.nativePath))).resolves.toBe(
+        "2.1.210",
+      );
+      await expect(
+        Effect.runPromise(
+          port.probeSubscription(target.nativePath, target.environment, undefined, account),
+        ),
+      ).resolves.toBe("authenticated");
+    }
+    expect(invocations(target.root)).toEqual(["--version", "auth status --json"]);
+
+    // Another account, or the same account with another environment, checks its own sign-in.
+    await Effect.runPromise(
+      port.probeSubscription(target.nativePath, target.environment, undefined, "other-account"),
+    );
+    await Effect.runPromise(
+      port.probeSubscription(
+        target.nativePath,
+        { ...target.environment, CLAUDE_CONFIG_DIR: join(target.root, "other") },
+        undefined,
+        account,
+      ),
+    );
+    expect(invocations(target.root)).toHaveLength(4);
+
+    // Forgetting drops the runtime's version and every sign-in of the account.
+    port.forget(target.nativePath, account);
+    await Effect.runPromise(port.probeVersion(target.nativePath));
+    await Effect.runPromise(
+      port.probeSubscription(target.nativePath, target.environment, undefined, account),
+    );
+    expect(invocations(target.root).slice(4)).toEqual(["--version", "auth status --json"]);
+  });
+
+  it("a replaced runtime binary is probed again before its next turn", async () => {
+    const target = nativeFixture();
+    const port = makePort(target, { confinement: target.confinement });
+    const probeBoth = async () => {
+      await Effect.runPromise(port.probeVersion(target.nativePath));
+      await Effect.runPromise(
+        port.probeSubscription(target.nativePath, target.environment, undefined, account),
+      );
+    };
+    await probeBoth();
+    await probeBoth();
+    expect(invocations(target.root)).toEqual(["--version", "auth status --json"]);
+    // An update writes a new file and moves it over the old one.
+    const replacement = `${target.nativePath}.next`;
+    writeFileSync(replacement, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01, 0x02]));
+    chmodSync(replacement, 0o755);
+    renameSync(replacement, target.nativePath);
+    await probeBoth();
+    expect(invocations(target.root)).toEqual([
+      "--version",
+      "auth status --json",
+      "--version",
+      "auth status --json",
+    ]);
+  });
+
+  it("a runtime launched through a script is probed every turn", async () => {
+    const target = fixture();
+    const port = makePort(target);
+    for (let turn = 0; turn < 2; turn += 1) {
+      await Effect.runPromise(port.probeVersion(target.binaryPath));
+      await Effect.runPromise(
+        port.probeSubscription(target.binaryPath, target.environment, undefined, account),
+      );
+    }
+    expect(invocations(target.root)).toEqual([
+      "--version",
+      "auth status --json",
+      "--version",
+      "auth status --json",
+    ]);
+  });
+
+  it("a Plan turn checks its sign-in inside its own sandbox every turn", async () => {
+    const target = nativeFixture();
+    const prepared: ProcessConfinementPrepareInput[] = [];
+    const port = makePort(target, {
+      confinement: {
+        prepare: (input) => {
+          prepared.push(input);
+          return target.confinement.prepare(input);
+        },
+      },
+    });
+    const plan: ClaudeRuntimeConfinement = { projectRoot: target.root, executionPolicy: "plan" };
+    // A standalone check's "signed in" is remembered for the account.
+    for (let turn = 0; turn < 2; turn += 1) {
+      await Effect.runPromise(
+        port.probeSubscription(target.nativePath, target.environment, undefined, account),
+      );
+    }
+    expect(invocations(target.root)).toEqual(["auth status --json"]);
+    prepared.length = 0;
+    for (let turn = 0; turn < 2; turn += 1) {
+      await expect(
+        Effect.runPromise(
+          port.probeSubscription(target.nativePath, target.environment, plan, account),
+        ),
+      ).resolves.toBe("authenticated");
+    }
+    expect(invocations(target.root)).toHaveLength(3);
+    expect(prepared.map((input) => input.boundRoot)).toEqual([
+      realpathSync(target.root),
+      realpathSync(target.root),
+    ]);
+  });
+
+  it("a signed-out answer is never remembered", async () => {
+    const target = nativeFixture("auth-unauthenticated");
+    const port = makePort(target, { confinement: target.confinement });
+    const check = () =>
+      Effect.runPromise(
+        port.probeSubscription(target.nativePath, target.environment, undefined, account),
+      );
+    await expect(check()).resolves.toBe("unauthenticated");
+    await expect(check()).resolves.toBe("unauthenticated");
+    target.setMode("ready");
+    await expect(check()).resolves.toBe("authenticated");
+    // A remembered "signed in" is dropped by the next signed-out answer.
+    target.setMode("auth-unauthenticated");
+    port.forget(target.nativePath, account);
+    await expect(check()).resolves.toBe("unauthenticated");
+    await expect(check()).resolves.toBe("unauthenticated");
+    expect(invocations(target.root)).toHaveLength(5);
+  });
+
+  it("checks sign-in for the Settings check every time, without an account to remember it under", async () => {
+    const target = nativeFixture();
+    const port = makePort(target, { confinement: target.confinement });
+    await Effect.runPromise(port.probeSubscription(target.nativePath, target.environment));
+    await Effect.runPromise(port.probeSubscription(target.nativePath, target.environment));
+    expect(invocations(target.root)).toEqual(["auth status --json", "auth status --json"]);
   });
 });
 

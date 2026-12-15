@@ -2787,6 +2787,24 @@ function probeSdk(
   });
 }
 
+const CLAUDE_RUNTIME_VERSION_CHANGED_MESSAGE =
+  "Claude Code changed version while this turn started. Send the message again.";
+
+/**
+ * Why a session that ended during startup failed. A refused resume and a
+ * runtime that changed version under the launch keep their own words, since
+ * each tells the person what to do; anything else is reduced to one sentence.
+ */
+function startupFailure(state: {
+  readonly terminalFailure?: ProviderFailure | undefined;
+}): ProviderFailure {
+  const ended = state.terminalFailure;
+  return ended !== undefined &&
+    (ended.category === "stale-resume" || ended.message === CLAUDE_RUNTIME_VERSION_CHANGED_MESSAGE)
+    ? ended
+    : failure("protocol", "Claude session failed during startup.");
+}
+
 function storedKeyMissingMessage(options: ClaudeDriverOptions): string {
   return options.authentication === "gateway"
     ? "Store the gateway token for this Claude account."
@@ -2805,6 +2823,9 @@ function makeProbe(
       );
     }
     return Effect.gen(function* () {
+      // A check of the account (from Settings, after a sign-in, or before a
+      // send that found no reading) reads both answers afresh.
+      options.process.forget(options.binaryPath, String(options.instanceId));
       const version = yield* options.process.probeVersion(options.binaryPath);
       const strict = options.hostStrict?.() ?? true;
       let apiKey: string | undefined;
@@ -3545,7 +3566,17 @@ function makeConnection(
         catch: (error) => sanitizeFailure(error),
       });
 
+    /** Drops the remembered runtime version and this account's remembered "signed in". */
+    const forgetLaunchChecks = () =>
+      options.process.forget(options.binaryPath, String(options.instanceId));
     const publish = (event: ProviderRuntimeEvent) => {
+      // The runtime found the account signed out. The remembered "signed in"
+      // and the account's reading both go, so the next send checks the
+      // account before anything starts and is refused there.
+      if (event.kind === "failed" && event.failure.category === "unauthenticated") {
+        forgetLaunchChecks();
+        options.runtimeRegistry.clearObservedState(options.instanceId);
+      }
       // A turn the runtime started by itself is read from its first event
       // once the host has opened a turn for it.
       const state = sessions.get(event.sessionId);
@@ -4045,10 +4076,17 @@ function makeConnection(
             message.kind === "initialized" &&
             state.expectedClaudeSessionId !== undefined &&
             message.sessionId !== state.expectedClaudeSessionId;
+          const changedVersion =
+            message.kind === "initialized" &&
+            message.runtimeVersion !== state.expectedRuntimeVersion;
+          // The version checked before the launch is no longer the file's.
+          if (changedVersion) forgetLaunchChecks();
           const failed =
             state.pendingOrdinaryToolsResume && resumedWrongSession
               ? failure("stale-resume", CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE)
-              : failure("protocol", "Claude initialization did not match the session.");
+              : changedVersion
+                ? failure("protocol", CLAUDE_RUNTIME_VERSION_CHANGED_MESSAGE)
+                : failure("protocol", "Claude initialization did not match the session.");
           state.initialized.reject(failed);
           terminal(state, { kind: "failed", failure: failed });
           return;
@@ -4293,6 +4331,9 @@ function makeConnection(
       state.activeSession?.markProcessStopped();
       options.runtimeRegistry.clearObservedState(options.instanceId);
       if (state.context === undefined) {
+        // A runtime that exits before it initializes may have been replaced
+        // or signed out since the checks this launch relied on.
+        forgetLaunchChecks();
         const failed = failure("unavailable", "Claude session did not initialize.");
         state.initialized.reject(failed);
         terminal(state, { kind: "failed", failure: failed });
@@ -4639,10 +4680,14 @@ function makeConnection(
                     ...(ownNetwork === undefined ? {} : { network: ownNetwork }),
                   }
                 : undefined,
+              // A standalone check's "signed in" is remembered for this
+              // account; a Plan check attests its own sandbox every turn.
+              confined ? undefined : String(options.instanceId),
             ),
             signal,
           );
           if (status === "unauthenticated") {
+            if (!confined) options.runtimeRegistry.clearObservedState(options.instanceId);
             throw failure(
               "unauthenticated",
               confined
@@ -5984,9 +6029,7 @@ function makeConnection(
         throwIfSetupCancelled(signal);
         state.claudeSessionId ??= claudeSessionId;
         if (state.terminal && !state.outputAccepted) {
-          throw state.terminalFailure?.category === "stale-resume"
-            ? state.terminalFailure
-            : failure("protocol", "Claude session failed during startup.");
+          throw startupFailure(state);
         }
         // A single-use session is never resumed, and its random session id is
         // named by no thread's journal, so a recorded identity (with the
@@ -6021,9 +6064,7 @@ function makeConnection(
           throwIfSetupCancelled(signal);
         }
         if (state.terminal && !state.outputAccepted) {
-          throw state.terminalFailure?.category === "stale-resume"
-            ? state.terminalFailure
-            : failure("protocol", "Claude session failed during startup.");
+          throw startupFailure(state);
         }
         return state;
       } catch (error) {
