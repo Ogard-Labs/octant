@@ -80,3 +80,43 @@ export function NextThreadBar(props: {
     </Pressable>
   );
 }
+
+export interface DecisionReviewControl {
+  readonly label: string;
+  readonly action: string;
+  readonly onPress: () => void;
+}
+
+export function DecisionReviewBar({ label, action, onPress }: DecisionReviewControl) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID="mobile-decision-next"
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. ${action}`}
+      onPress={onPress}
+      style={{
+        minHeight: NEXT_THREAD_HEIGHT,
+        paddingHorizontal: space.md,
+        paddingVertical: space.sm,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: space.sm,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.hairline,
+      }}
+    >
+      <Text
+        accessibilityLiveRegion="polite"
+        style={{ fontSize: typography.detail.fontSize, color: colors.textSecondary }}
+      >
+        {label}
+      </Text>
+      <Text style={{ fontSize: typography.body.fontSize, fontWeight: "600", color: colors.accent }}>
+        {action}
+      </Text>
+    </Pressable>
+  );
+}

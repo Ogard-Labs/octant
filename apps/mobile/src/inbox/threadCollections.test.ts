@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import type { MobileInboxRow } from "@octant/client-runtime";
+import type { MobileThreadViews } from "@octant/contracts";
+import { buildMobileWidgetSnapshot } from "../notifications/liveStatusSync";
+import { collectionRows, restoreCollections } from "./threadCollections";
+
+const hosts = ["studio", "mini"].map((hostId) => ({
+  hostId,
+  label: hostId,
+  hostKeyFingerprint: hostId,
+  keyId: "phone",
+}));
+const views = new Map<string, MobileThreadViews>(
+  hosts.map(({ hostId }) => [
+    hostId,
+    {
+      hidden: { projects: [], activity: [] },
+      filters: [
+        {
+          id: "a",
+          name: "Website",
+          mode: hostId === "studio" ? "code" : "work",
+          projectIds: ["private"],
+        },
+        { id: "b", name: "All code", mode: "code", projectIds: [] },
+      ],
+    },
+  ]),
+);
+const collection = {
+  id: "collection:one",
+  name: "Release",
+  members: [
+    ...hosts.map(({ hostId }) => ({ hostId, filterId: "a" })),
+    { hostId: "studio", filterId: "b" },
+  ],
+};
+const rows: ReadonlyArray<MobileInboxRow> = hosts.flatMap(({ hostId }) =>
+  (["code", "work"] as const).map((mode) => ({
+    hostId,
+    mode,
+    threadId: "same",
+    title: "Pending",
+    status: "running",
+    projectId: "private",
+    freshness: "2026-12-15T10:00:00Z",
+  })),
+);
+describe("a collection of project views", () => {
+  it("unions matching threads once by computer and mode even when projects, filters and threads share IDs", () => {
+    expect(collectionRows(rows, collection, views)).toEqual([rows[0], rows[3]]);
+    expect(collectionRows(rows, collection, new Map([...views].slice(1)))).toEqual([rows[3]]);
+    expect(collectionRows(rows, undefined, views)).toEqual([]);
+  });
+  it("drops a collection when its computer is forgotten or replaced, even under the same host ID", () => {
+    const stored = JSON.stringify([
+      {
+        ...collection,
+        members: collection.members.map((m) => ({
+          ...m,
+          keyId: "phone",
+          hostKeyFingerprint: m.hostId,
+        })),
+      },
+    ]);
+    expect(restoreCollections(stored, hosts)).toHaveLength(1);
+    expect(restoreCollections(stored, hosts.slice(0, 1))).toEqual([]);
+    expect(
+      restoreCollections(
+        stored,
+        hosts.map((h) => ({ ...h, keyId: "another" })),
+      ),
+    ).toEqual([]);
+  });
+  it("keeps widget scopes private, drops an incomplete collection and never publishes raw project IDs", () => {
+    const input = {
+      hosts,
+      rows,
+      viewsByHost: views,
+      collections: [collection],
+      threadTitlesForHost: (id: string) => id === "studio",
+      projectName: () => undefined,
+      nowMs: 1,
+    };
+    const snapshots = buildMobileWidgetSnapshot(input).collections;
+    expect(snapshots?.[0]?.hosts.map((h) => h.counts.working)).toEqual([1, 1]);
+    expect(JSON.stringify(snapshots)).not.toMatch(/private|release/i);
+    expect(
+      buildMobileWidgetSnapshot({ ...input, threadTitlesForHost: () => true }).collections?.[0]
+        ?.name,
+    ).toBe("Release");
+    expect(buildMobileWidgetSnapshot({ ...input, hosts: hosts.slice(1) }).collections).toEqual([]);
+    expect(buildMobileWidgetSnapshot({ ...input, viewsByHost: new Map() }).collections).toEqual([]);
+  });
+});

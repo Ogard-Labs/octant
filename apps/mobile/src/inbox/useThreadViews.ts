@@ -9,6 +9,7 @@ import type { MobileThreadViews } from "@octant/contracts";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { useMobileThreadActions } from "./MobileThreadsContext";
+import { useThreadCollections } from "./useThreadCollections";
 
 const EMPTY: MobileThreadViews = { filters: [], hidden: { activity: [], projects: [] } };
 
@@ -111,5 +112,14 @@ export function usePairedThreadViews() {
       if (!demo) void reload();
     }
   }
-  return { sources, byHost, save, reload, demo, loading: !demo && value === undefined };
+  const collections = useThreadCollections();
+  return {
+    ...collections,
+    sources,
+    byHost,
+    save,
+    reload,
+    demo,
+    loading: !demo && value === undefined,
+  };
 }

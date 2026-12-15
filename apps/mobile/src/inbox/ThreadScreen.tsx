@@ -151,7 +151,13 @@ import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { nextThreadNeedingYou } from "./inboxFilters";
-import { NEXT_THREAD_HEIGHT, NextThreadBar, useJustAnswered } from "./NextThreadBar";
+import {
+  NEXT_THREAD_HEIGHT,
+  NextThreadBar,
+  DecisionReviewBar,
+  type DecisionReviewControl,
+  useJustAnswered,
+} from "./NextThreadBar";
 import { useOutbox } from "../outbox/OutboxContext";
 import { WaitingMessages } from "../outbox/WaitingMessages";
 import { QueuedMessages } from "./thread/QueuedMessages";
@@ -196,6 +202,7 @@ export interface ThreadInspectorHost {
 }
 
 export interface ThreadScreenProps {
+  readonly decisionReview?: DecisionReviewControl | undefined;
   readonly selected: MobileInboxRow | undefined;
   /** Opens the thread a fork made. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
@@ -1609,7 +1616,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const onOpenThread = props.onOpenThread;
   useThreadKeyboardShortcuts(
     {
-      nextWaitingThread: nextThread === undefined ? undefined : () => onOpenThread(nextThread),
+      nextWaitingThread:
+        props.decisionReview?.onPress ??
+        (nextThread === undefined ? undefined : () => onOpenThread(nextThread)),
       toggleInspector:
         offlineDemo || transport === undefined || saved.shown !== undefined
           ? undefined
@@ -2123,15 +2132,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : queue.paused || queue.holdReason !== undefined
         ? `Queue held · ${queue.items.length}`
         : `Queue · ${queue.items.length}`;
-  const next =
-    nextThread === undefined || fullView ? null : (
-      <NextThreadBar
-        answered={justAnswered}
-        inline={reading}
-        next={nextThread}
-        onOpen={() => onOpenThread(nextThread)}
-      />
-    );
+  const next = fullView ? null : props.decisionReview ? (
+    <DecisionReviewBar {...props.decisionReview} />
+  ) : nextThread === undefined ? null : (
+    <NextThreadBar
+      answered={justAnswered}
+      inline={reading}
+      next={nextThread}
+      onOpen={() => onOpenThread(nextThread)}
+    />
+  );
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
       <ScreenBody style={styles.shell} testID="mobile-thread-screen">

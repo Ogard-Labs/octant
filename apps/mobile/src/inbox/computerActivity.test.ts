@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { computerActivity } from "./computerActivity";
+import { computerActivity, startReview, reviewStep } from "./computerActivity";
 
 const now = new Date("2026-12-15T10:00:00Z");
 const row = (hostId: string, threadId: string, extra: Partial<MobileInboxRow>): MobileInboxRow => ({
@@ -49,4 +49,22 @@ describe("activity across computers", () => {
     expect(mini.byHost.get("studio")?.asking).toBe(1);
     expect(computerActivity(rows, hosts, "offline", now).groups).toEqual([]);
   });
+});
+
+it("moves past answers on another device and never offers offline, unrelated or freshly added threads in an open review", () => {
+  const asking = (hostId: string, id: string) => row(hostId, id, { live: "needs-input" });
+  const first = asking("studio", "same");
+  const other = asking("mini", "same");
+  const last = asking("studio", "end");
+  const queue = startReview([first, asking("studio", "gone"), other, last]);
+  const live = [first, other, last, asking("studio", "new")];
+  expect(reviewStep(queue, live, hosts, now)).toMatchObject({
+    state: "Waiting",
+    next: { row: other, queue: { position: 2 } },
+  });
+  expect(
+    reviewStep(queue, [{ ...first, live: "working" }, ...live.slice(1)], new Set(["studio"]), now),
+  ).toMatchObject({ state: "Resolved", next: { row: last } });
+  expect(reviewStep(queue, live, new Set(["mini"]), now).state).toBe("Unavailable");
+  expect(reviewStep({ ...queue, position: 3 }, live, hosts, now).next).toBeUndefined();
 });

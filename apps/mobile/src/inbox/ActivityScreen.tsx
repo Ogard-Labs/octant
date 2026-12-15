@@ -19,6 +19,8 @@ import {
   activityStates,
   computerActivity,
   type ActivityState,
+  startReview,
+  type DecisionReview,
 } from "./computerActivity";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadList } from "./ThreadList";
@@ -26,6 +28,11 @@ import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { threadRowInk } from "./threadRowPresentation";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { ChoicePill } from "../ui/ChoicePill";
+import { ToolButton } from "../ui/ToolButton";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { useActivityRows } from "./useActivityRows";
+import { memberView } from "./threadCollections";
 import { useThreadViews } from "./useThreadViews";
 
 const icons = {
@@ -42,11 +49,20 @@ const empty = {
   finished: MOBILE_COPY.countedNoneToReview,
 };
 
-export function ActivityScreen(props: { readonly onOpenThread: (row: MobileInboxRow) => void }) {
+export function ActivityScreen(props: {
+  readonly onOpenThread: (row: MobileInboxRow, review?: DecisionReview) => void;
+}) {
   const { colors } = useTheme();
-  const { hosts, hostsLoaded, transports, health } = useMobileSession();
-  const { rows, currentLists, loading, refresh, refreshIfStale, hostLabel } = useMobileThreads();
-  const { byHost } = useThreadViews();
+  const { hosts, hostsLoaded, health } = useMobileSession();
+  const { loading, refresh, refreshIfStale, hostLabel } = useMobileThreads();
+  const { byHost, collections } = useThreadViews();
+  const [collectionId, selectCollection] = useState<string>();
+  const { current, rows, collection } = useActivityRows(collectionId);
+  const [expanded, setExpanded] = useState<boolean>();
+  const computers =
+    collectionId === undefined
+      ? hosts
+      : hosts.filter((h) => collection?.members.some((m) => m.hostId === h.hostId));
   const [computer, selectComputer] = useState<string>();
   const [status, selectStatus] = useState<ActivityState>();
   useFollowThreadList();
@@ -58,19 +74,6 @@ export function ActivityScreen(props: { readonly onOpenThread: (row: MobileInbox
   const hidden = useMemo(
     () => new Map([...byHost].map(([id, views]) => [id, views.hidden.activity])),
     [byHost],
-  );
-  const current = useMemo(
-    () =>
-      new Set(
-        transports
-          .filter(
-            (t) =>
-              currentLists.has(t) &&
-              health.some((h) => h.hostId === t.hostId && h.kind === "ready"),
-          )
-          .map((t) => t.hostId),
-      ),
-    [transports, currentLists, health],
   );
   const activity = useMemo(
     () => computerActivity(rows, current, computer, new Date()),
@@ -84,11 +87,17 @@ export function ActivityScreen(props: { readonly onOpenThread: (row: MobileInbox
   const width = useFrameSize((frame) => frame.width, true);
   const { fontScale } = useWindowDimensions();
   const columns = width / fontScale >= 520 ? 4 : width / fontScale >= 276 ? 2 : 1;
-  const selected = hosts.find((h) => h.hostId === computer);
+  const decisions = activity.groups.find((g) => g.id === "asking")?.rows ?? [];
+  const showComputers = expanded ?? (columns === 4 || current.size === 0);
+  const unavailable =
+    collectionId !== undefined &&
+    (!collection || collection.members.some((m) => !memberView(m, byHost)));
+  const selected = computers.find((h) => h.hostId === computer);
   const available = computer === undefined ? current.size > 0 : current.has(computer);
   const clear = () => {
     selectComputer(undefined);
     selectStatus(undefined);
+    selectCollection(undefined);
   };
   return (
     <ScreenBody style={styles.fill} testID="mobile-activity">
@@ -108,19 +117,51 @@ export function ActivityScreen(props: { readonly onOpenThread: (row: MobileInbox
         contentContainerStyle={styles.content}
         hiddenDetails={hidden}
         items={items}
-        onOpen={props.onOpenThread}
+        onOpen={(row) => props.onOpenThread(row)}
         header={
           <>
-            <GroupHeading
-              label={
-                selected
-                  ? hostLabel(selected.hostId)
-                  : computer
-                    ? "Computer unavailable"
-                    : MOBILE_COPY.allHosts
-              }
-              action={computer || status ? { label: "Clear filters", onPress: clear } : undefined}
-            />
+            {collections.length || collectionId ? (
+              <View style={styles.scope}>
+                <ChoicePill
+                  title="Activity collection"
+                  neutral="all"
+                  selected={collectionId ?? "all"}
+                  testID="mobile-activity-collection"
+                  options={[
+                    { id: "all", label: "All projects" },
+                    ...collections.map((c) => ({
+                      id: c.id,
+                      label: formatScreenshotSafeLabel(c.name),
+                    })),
+                    ...(collectionId && !collection
+                      ? [{ id: collectionId, label: "Collection unavailable" }]
+                      : []),
+                  ]}
+                  onSelect={(id) => {
+                    selectCollection(id === "all" ? undefined : id);
+                    selectComputer(undefined);
+                  }}
+                />
+                {computer || status || collectionId ? (
+                  <ToolButton
+                    testID="mobile-activity-clear"
+                    label="Clear filters"
+                    onPress={clear}
+                  />
+                ) : null}
+              </View>
+            ) : (
+              <GroupHeading
+                label={
+                  selected
+                    ? hostLabel(selected.hostId)
+                    : computer
+                      ? "Computer unavailable"
+                      : MOBILE_COPY.allHosts
+                }
+                action={computer || status ? { label: "Clear filters", onPress: clear } : undefined}
+              />
+            )}
             {available ? (
               <View style={styles.tiles}>
                 {activityStates.map((state) => (
@@ -145,50 +186,81 @@ export function ActivityScreen(props: { readonly onOpenThread: (row: MobileInbox
                 ))}
               </View>
             ) : null}
-            {hosts.length > 0 ? (
-              <GroupHeading label={`Computers · ${current.size} of ${hosts.length} connected`} />
+            {computers.length > 0 ? (
+              <GroupHeading
+                label={`${selected ? hostLabel(selected.hostId) : "Computers"} · ${current.size} of ${computers.length} connected`}
+                testID="mobile-activity-computers"
+                folded={!showComputers}
+                onToggle={() => setExpanded(!showComputers)}
+              />
             ) : null}
-            {hosts.map((host, index) => {
-              const counts = activity.byHost.get(host.hostId);
-              const kind = health.find((h) => h.hostId === host.hostId)?.kind;
-              const summary =
-                counts &&
-                activityStates
-                  .filter((key) => counts[key])
-                  .map((key) => {
-                    const label =
-                      key === "asking" && counts[key] > 1
-                        ? "need you"
-                        : activityLabels[key].toLowerCase();
-                    return String(counts[key]) + " " + label;
-                  })
-                  .join(" · ");
-              const detail = counts
-                ? summary || "Up to date"
-                : kind && kind !== "ready"
-                  ? mobileHostHealthLabel(kind)
-                  : loading
-                    ? "Checking…"
-                    : "Activity unavailable";
-              const chosen = computer === host.hostId;
-              return (
-                <ListRow
-                  key={host.hostId}
-                  label={hostLabel(host.hostId)}
-                  icon="desktop-outline"
-                  detail={detail}
-                  accessory={chosen ? "check" : "none"}
-                  labelTone={chosen ? colors.accent : undefined}
-                  onPress={
-                    counts || chosen
-                      ? () => selectComputer(chosen ? undefined : host.hostId)
-                      : undefined
+            {unavailable ? (
+              <ListRow
+                label={collection ? "Some views are unavailable" : "Collection unavailable"}
+                detail="Refresh or choose another collection."
+                last
+              />
+            ) : null}
+            {showComputers
+              ? computers.map((host, index) => {
+                  const counts = activity.byHost.get(host.hostId);
+                  const kind = health.find((h) => h.hostId === host.hostId)?.kind;
+                  const summary =
+                    counts &&
+                    activityStates
+                      .filter((key) => counts[key])
+                      .map((key) => {
+                        const label =
+                          key === "asking" && counts[key] > 1
+                            ? "need you"
+                            : activityLabels[key].toLowerCase();
+                        return String(counts[key]) + " " + label;
+                      })
+                      .join(" · ");
+                  const detail = counts
+                    ? summary || "Up to date"
+                    : kind && kind !== "ready"
+                      ? mobileHostHealthLabel(kind)
+                      : loading
+                        ? "Checking…"
+                        : "Activity unavailable";
+                  const chosen = computer === host.hostId;
+                  return (
+                    <ListRow
+                      key={host.hostId}
+                      label={hostLabel(host.hostId)}
+                      icon="desktop-outline"
+                      detail={detail}
+                      accessory={chosen ? "check" : "none"}
+                      labelTone={chosen ? colors.accent : undefined}
+                      onPress={
+                        counts || chosen
+                          ? () => selectComputer(chosen ? undefined : host.hostId)
+                          : undefined
+                      }
+                      last={index === computers.length - 1}
+                      testID={"mobile-activity-host-" + host.hostId}
+                    />
+                  );
+                })
+              : null}
+            {decisions.length > 0 && (status === undefined || status === "asking") ? (
+              <View style={styles.review}>
+                <ToolButton
+                  primary
+                  testID="mobile-activity-review"
+                  label={
+                    decisions.length === 1
+                      ? "Review decision"
+                      : `Review ${decisions.length} decisions`
                   }
-                  last={index === hosts.length - 1}
-                  testID={"mobile-activity-host-" + host.hostId}
+                  onPress={() => {
+                    const first = decisions[0];
+                    if (first) props.onOpenThread(first, startReview(decisions, collectionId));
+                  }}
                 />
-              );
-            })}
+              </View>
+            ) : null}
             {!hostsLoaded || (loading && !available) ? (
               <SkeletonRows rows={3} />
             ) : items.length === 0 ? (
@@ -197,11 +269,13 @@ export function ActivityScreen(props: { readonly onOpenThread: (row: MobileInbox
                 text={
                   hosts.length === 0
                     ? MOBILE_COPY.inboxEmpty
-                    : !available
-                      ? "Connect to a computer to see its activity."
-                      : status
-                        ? empty[status]
-                        : "No active threads."
+                    : unavailable && !available
+                      ? "No activity available for this collection."
+                      : !available
+                        ? "Connect to a computer to see its activity."
+                        : status
+                          ? empty[status]
+                          : "No active threads."
                 }
               />
             ) : null}
@@ -215,6 +289,16 @@ export function ActivityScreen(props: { readonly onOpenThread: (row: MobileInbox
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  scope: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: space.sm,
+    flexWrap: "wrap",
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  review: { paddingHorizontal: space.md, paddingVertical: space.sm },
   content: { flexGrow: 1, paddingBottom: NEW_BUTTON_CLEARANCE },
   tiles: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: space.md - space.xs },
 });

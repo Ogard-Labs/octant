@@ -11,6 +11,7 @@ import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import type { HostLiveStatusPreference, LiveStatusPreferencesStore } from "./liveStatusPreferences";
+import type { ThreadCollection } from "../inbox/threadCollections";
 import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveStatusSync";
 
 /**
@@ -22,6 +23,7 @@ import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveS
  * notification, live-status token, and widget rows immediately.
  */
 export function useLiveStatusSync(input: {
+  readonly collections?: ReadonlyArray<ThreadCollection>;
   readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews>;
   readonly enabled: boolean;
   readonly arrangement?: MobileThreadArrangement;
@@ -35,6 +37,7 @@ export function useLiveStatusSync(input: {
   readonly preferences: LiveStatusPreferencesStore;
 }): void {
   const {
+    collections,
     viewsByHost,
     arrangement = "status",
     enabled,
@@ -193,6 +196,7 @@ export function useLiveStatusSync(input: {
     const snapshot = buildMobileWidgetSnapshot({
       arrangement,
       viewsByHost,
+      collections,
       hosts: activeHosts,
       rows,
       projectName,
@@ -208,6 +212,11 @@ export function useLiveStatusSync(input: {
     const comparable = JSON.stringify({
       arrangement,
       hosts: snapshot.hosts.map(contents),
+      collections: snapshot.collections.map(({ id, name, hosts }) => ({
+        id,
+        name,
+        hosts: hosts.map(contents),
+      })),
       filters: snapshot.filters.map(({ id, name, host }) => ({ id, name, host: contents(host) })),
     });
     if (comparable !== lastWidgetJson.current) {
@@ -262,6 +271,7 @@ export function useLiveStatusSync(input: {
     };
   }, [
     arrangement,
+    collections,
     viewsByHost,
     enabled,
     health,

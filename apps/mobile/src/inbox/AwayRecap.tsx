@@ -9,6 +9,7 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { IconButton } from "../ui/IconButton";
 import { ListRow } from "../ui/NativeChrome";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { threadPullRequestStatus } from "./threadRowState";
 import { threadModeLabel, threadRowInk } from "./threadRowPresentation";
 
 const title = "Since you were away";
@@ -26,7 +27,15 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
     if (recap.length === 0) setOpen(false);
   }, [recap.length]);
   if (recap.length === 0) return null;
-  const count = recap.length === 1 ? "1 thread" : `${recap.length} threads`;
+  const decisions = recap.filter((entry) => entry.kind === "decision").length;
+  const failures = recap.filter((entry) => entry.kind === "failed").length;
+  const count = [
+    recap.length === 1 ? "1 thread" : `${recap.length} threads`,
+    decisions ? `${decisions} ${decisions === 1 ? "decision" : "decisions"}` : undefined,
+    failures ? `${failures} failed` : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -76,7 +85,13 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
               }
               iconTone={threadRowInk(kind === "decision" ? "asking" : kind, colors)}
               detail={formatScreenshotSafeLabel(
-                [hostLabel(row.hostId), threadModeLabel(row.mode), row.waitingAsk?.label]
+                [
+                  hostLabel(row.hostId),
+                  threadModeLabel(row.mode),
+                  row.waitingAsk?.label ??
+                    (row.reviewState === "changes-requested" ? "Changes requested" : undefined),
+                  row.pullRequests ? threadPullRequestStatus(row.pullRequests) : undefined,
+                ]
                   .filter(Boolean)
                   .join(" · "),
               )}

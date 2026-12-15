@@ -17,6 +17,7 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { IconButton } from "../ui/IconButton";
+import { collectionRows, memberView } from "./threadCollections";
 import { ThreadViewsSheet } from "./ThreadViewsSheet";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
@@ -95,7 +96,7 @@ export function ThreadsScreen(props: {
   const shared = useThreadViews();
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
-  const [{ search: query, project, folded, saved }, keep] = usePlaceList(
+  const [{ search: query, project, folded, saved, collectionId }, keep] = usePlaceList(
     livePlaceListState.threads,
   );
   const [messageHits, setMessageHits] = useState<ReadonlyArray<MobileTranscriptHit>>([]);
@@ -143,6 +144,16 @@ export function ThreadsScreen(props: {
           .get(saved.hostId)
           ?.filters.find((f) => (saved.id ? f.id === saved.id : f.name === saved.name))
       : undefined;
+  const collection = shared.collections.find((c) => c.id === collectionId);
+  const collectionMissing =
+    collectionId !== undefined &&
+    (!collection || collection.members.some((m) => !memberView(m, shared.byHost)));
+  function applyCollection(id: string) {
+    setInboxHostFilter("all");
+    props.onSelectMode("all");
+    keep({ collectionId: id, saved: undefined, project: "all", search: "" });
+    setViewsOpen(false);
+  }
   const hiddenDetails = useMemo(
     () =>
       new Map(
@@ -154,7 +165,10 @@ export function ThreadsScreen(props: {
     [shared.byHost, props.arrangement],
   );
   const filteredRows = useMemo(() => {
-    return filterThreads(rows, {
+    if (saved && saved.hostId === inboxHostFilter && !active) return [];
+    const scoped =
+      collectionId === undefined ? rows : collectionRows(rows, collection, shared.byHost);
+    return filterThreads(scoped, {
       mode: props.mode,
       hostId: inboxHostFilter,
       project: heldProject,
@@ -163,7 +177,17 @@ export function ThreadsScreen(props: {
           ? undefined
           : { hostId: inboxHostFilter, projectIds: active.projectIds },
     });
-  }, [active, heldProject, inboxHostFilter, props.mode, rows]);
+  }, [
+    active,
+    heldProject,
+    inboxHostFilter,
+    props.mode,
+    rows,
+    collection,
+    collectionId,
+    shared.byHost,
+    saved,
+  ]);
   const shown = useMemo(
     () =>
       filteredRows.filter((row) =>
@@ -239,17 +263,18 @@ export function ThreadsScreen(props: {
     selectedProjectStanding.accessLevel !== "read-only" &&
     !selectedProjectStale;
   const threadHits = useMemo(() => {
-    if (active === undefined) return searchHitsBesideList(messageHits, shown);
+    if (saved === undefined && collectionId === undefined)
+      return searchHitsBesideList(messageHits, shown);
     const allowed = new Set(filteredRows.map((row) => `${row.hostId}:${row.mode}:${row.threadId}`));
     return searchHitsBesideList(
       messageHits.filter((hit) => allowed.has(`${hit.hostId}:${hit.mode}:${hit.threadId}`)),
       shown,
     );
-  }, [active, filteredRows, messageHits, shown]);
+  }, [saved, collectionId, filteredRows, messageHits, shown]);
   const offeredProjects = projects.filter(
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
   );
-  const filtered = inboxHostFilter !== "all" || heldProject !== "all";
+  const filtered = collectionId !== undefined || inboxHostFilter !== "all" || heldProject !== "all";
   // The workbench's More menu offers modes and arrangements beside the
   // sidebar, so there their pills show only while one narrows or reorders
   // the list, and the computer and Project pills fit the column on one line.
@@ -346,7 +371,7 @@ export function ThreadsScreen(props: {
               <ChoicePill
                 neutral="all"
                 onSelect={(hostId) => {
-                  if (saved?.hostId !== hostId) keep({ saved: undefined });
+                  if (saved?.hostId !== hostId) keep({ saved: undefined, collectionId: undefined });
                   setInboxHostFilter(hostId);
                   // A Project leaves the filter with the computer that holds it.
                   const held = livePlaceListState.threads.read().project;
@@ -364,11 +389,17 @@ export function ThreadsScreen(props: {
                 neutral="all"
                 onSelect={(id) => {
                   if (id === "saved") return;
+                  if (shared.collections.some((c) => c.id === id)) {
+                    applyCollection(id);
+                    return;
+                  }
+                  if (id === collectionId) return;
                   const chosen = offeredProjects.find(
                     (entry) => `${entry.hostId}:${entry.projectId}` === id,
                   );
                   keep({
                     saved: undefined,
+                    collectionId: undefined,
                     project:
                       chosen === undefined
                         ? "all"
@@ -377,15 +408,31 @@ export function ThreadsScreen(props: {
                 }}
                 options={[
                   { id: "all", label: MOBILE_COPY.allProjects },
-                  ...(active
-                    ? [{ id: "saved", label: formatScreenshotSafeLabel(active.name) }]
+                  ...(saved && saved.hostId === inboxHostFilter
+                    ? [
+                        {
+                          id: "saved",
+                          label: active
+                            ? formatScreenshotSafeLabel(active.name)
+                            : "Filter unavailable",
+                        },
+                      ]
+                    : []),
+                  ...shared.collections.map((c) => ({
+                    id: c.id,
+                    label: formatScreenshotSafeLabel(c.name),
+                  })),
+                  ...(collectionId && !collection
+                    ? [{ id: collectionId, label: "Collection unavailable" }]
                     : []),
                   ...offeredProjects.map((entry) => ({
                     id: `${entry.hostId}:${entry.projectId}`,
                     label: formatScreenshotSafeLabel(entry.name),
                   })),
                 ]}
-                selected={active ? "saved" : projectId}
+                selected={
+                  collectionId ?? (saved && saved.hostId === inboxHostFilter ? "saved" : projectId)
+                }
                 testID="mobile-threads-filter-project"
                 title={MOBILE_COPY.projects}
               />
@@ -409,6 +456,14 @@ export function ThreadsScreen(props: {
                 />
               ) : null}
             </ScrollView>
+            {collectionMissing ? (
+              <ListRow
+                label={collection ? "Some views are unavailable" : "Collection unavailable"}
+                detail="Choose another view or reconnect the computer."
+                onPress={() => setViewsOpen(true)}
+                last
+              />
+            ) : null}
             <AwayRecap onOpenThread={props.onOpenThread} />
             {canRunSelectedProjectActions && selectedProject !== undefined ? (
               <ListSection
@@ -510,10 +565,12 @@ export function ThreadsScreen(props: {
         projects={projects}
         hostId={inboxHostFilter}
         onClose={() => setViewsOpen(false)}
+        onApplyCollection={applyCollection}
         onApply={(hostId, filter) => {
           setInboxHostFilter(hostId);
           props.onSelectMode(filter.mode);
           keep({
+            collectionId: undefined,
             saved: { hostId, name: filter.name, ...(filter.id ? { id: filter.id } : {}) },
             project: "all",
             search: "",

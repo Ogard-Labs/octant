@@ -72,3 +72,49 @@ export function computerActivity(
   });
   return { counts, groups, byHost };
 }
+
+export interface DecisionReview {
+  readonly items: ReadonlyArray<Pick<MobileInboxRow, "hostId" | "mode" | "threadId">>;
+  readonly position: number;
+  readonly collectionId?: string | undefined;
+}
+
+export function startReview(
+  rows: ReadonlyArray<MobileInboxRow>,
+  collectionId?: string,
+): DecisionReview {
+  return {
+    position: 0,
+    collectionId,
+    items: rows.map(({ hostId, mode, threadId }) => ({ hostId, mode, threadId })),
+  };
+}
+
+/** Keep a finite review. Skip threads answered elsewhere and never substitute a
+ * newly arrived decision for the one the person chose to review. */
+export function reviewStep(
+  queue: DecisionReview,
+  rows: ReadonlyArray<MobileInboxRow>,
+  current: ReadonlySet<string>,
+  now: Date,
+) {
+  const byId = new Map(rows.map((row) => [reviewKey(row), row]));
+  const item = queue.items[queue.position];
+  const active = item && current.has(item.hostId) ? byId.get(reviewKey(item)) : undefined;
+  const waiting = (row: MobileInboxRow) =>
+    row.status !== "archived" &&
+    mobileThreadShelf(row, now) === "active" &&
+    activityState(row, now) === "asking";
+  const state = !active ? "Unavailable" : waiting(active) ? "Waiting" : "Resolved";
+  for (let position = queue.position + 1; position < queue.items.length; position++) {
+    const candidate = queue.items[position];
+    if (!candidate || !current.has(candidate.hostId)) continue;
+    const row = byId.get(reviewKey(candidate));
+    if (row && waiting(row)) return { state, next: { row, queue: { ...queue, position } } };
+  }
+  return { state, next: undefined };
+}
+
+function reviewKey(row: DecisionReview["items"][number]) {
+  return JSON.stringify([row.hostId, row.mode, row.threadId]);
+}

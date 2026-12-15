@@ -1,3 +1,4 @@
+import type { DecisionReview } from "../inbox/computerActivity";
 import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import type { SettingsPage } from "../hosts/HostsScreen";
@@ -35,7 +36,11 @@ export type MobileStackParams = {
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
   readonly pullRequest: MobilePullRequestRouteParams;
-  readonly thread: { readonly row: MobileInboxRow; readonly focusTurnId?: string | undefined };
+  readonly thread: {
+    readonly review?: DecisionReview | undefined;
+    readonly row: MobileInboxRow;
+    readonly focusTurnId?: string | undefined;
+  };
   readonly settings: {
     readonly notice?: string | undefined;
     readonly linkOpened?: number | undefined;

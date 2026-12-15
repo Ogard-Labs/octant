@@ -16,6 +16,9 @@ import type { MobileProjectRecord } from "./MobileThreadsContext";
 import { MOBILE_THREAD_ARRANGEMENTS, type MobileThreadArrangement } from "./threadArrangement";
 import type { MobileThreadFilter } from "./threadFilters";
 import type { SavedThreadFilter, useThreadViews } from "./useThreadViews";
+import { CollectionSection, ThreadCollectionEditor } from "./ThreadCollectionEditor";
+import type { CollectionMember, ThreadCollection } from "./threadCollections";
+import { NotificationProfileEditor } from "./NotificationProfileEditor";
 
 const DETAILS: ReadonlyArray<readonly [MobileThreadDetail, string]> = [
   ["project", "Project icon"],
@@ -41,6 +44,7 @@ export function ThreadViewsSheet(props: {
   readonly hostId: string;
   readonly projects: ReadonlyArray<MobileProjectRecord>;
   readonly project: MobileThreadFilter["project"];
+  readonly onApplyCollection: (id: string) => void;
   readonly onApply: (hostId: string, filter: SavedThreadFilter) => void;
 }) {
   const { colors } = useTheme();
@@ -51,6 +55,50 @@ export function ThreadViewsSheet(props: {
   const source = target === "all" ? sources[0] : sources.find((s) => s.transport.hostId === target);
   const hostId = source?.transport.hostId;
   const [pending, setPending] = useState(false);
+  const [collection, editCollection] = useState<ThreadCollection | "new">();
+  const [profile, setProfile] = useState<ReadonlyArray<CollectionMember> | "choose">();
+  const profiles = [
+    ...props.shared.collections.map((c) => ({
+      id: c.id,
+      name: c.name,
+      detail: "Collection · applies to its filters",
+      members: c.members,
+    })),
+    ...sources.flatMap(
+      (s) =>
+        s.views?.filters.flatMap((f) =>
+          f.id
+            ? [
+                {
+                  id: s.transport.hostId + ":" + f.id,
+                  name: f.name,
+                  detail: s.label,
+                  members: [{ hostId: s.transport.hostId, filterId: f.id }],
+                },
+              ]
+            : [],
+        ) ?? [],
+    ),
+  ];
+  async function changeCollection(item: ThreadCollection, remove = false) {
+    if (pending) return;
+    setPending(true);
+    try {
+      const list = props.shared.collections;
+      const next = remove
+        ? list.filter((c) => c.id !== item.id)
+        : list.some((c) => c.id === item.id)
+          ? list.map((c) => (c.id === item.id ? item : c))
+          : [...list, item];
+      await props.shared.saveCollections(next);
+      editCollection(undefined);
+      if (!remove) props.onApplyCollection(item.id);
+    } catch {
+      Alert.alert("Couldn’t save collection", "Check your paired computers and try again.");
+    } finally {
+      setPending(false);
+    }
+  }
   const [edit, setEdit] = useState<{
     readonly kind: "details" | "filter";
     readonly filter?: SavedThreadFilter;
@@ -101,34 +149,57 @@ export function ThreadViewsSheet(props: {
       setPending(false);
     }
   };
-  return (
-    <BottomSheet
-      visible={props.visible}
-      onClose={props.onClose}
-      onGone={() => {
-        setEdit(undefined);
-        setChosen(undefined);
-      }}
-      title={
-        editing?.kind === "filter"
-          ? editing.filter
-            ? "Edit project filter"
-            : "New project filter"
-          : editing
-            ? "Thread details"
-            : "Thread views"
-      }
-      size="full"
-      dismissible={!pending}
-      testID="mobile-thread-views"
-    >
+  function renderPage() {
+    if (profile && profile !== "choose")
+      return (
+        <NotificationProfileEditor
+          shared={props.shared}
+          members={profile}
+          onClose={() => setProfile(undefined)}
+        />
+      );
+    if (collection)
+      return (
+        <ThreadCollectionEditor
+          shared={props.shared}
+          initial={collection === "new" ? undefined : collection}
+          pending={pending}
+          onClose={() => editCollection(undefined)}
+          onSave={(item) => void changeCollection(item)}
+        />
+      );
+    return (
       <ScrollView
-        key={editing?.kind ?? "views"}
+        key={profile ?? editing?.kind ?? "views"}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={{ padding: space.md, gap: space.sm }}
       >
-        {editing === undefined ? (
+        {profile === "choose" ? (
+          <>
+            <ToolButton
+              label="Back to views"
+              testID="mobile-profile-back"
+              onPress={() => setProfile(undefined)}
+            />
+            <ListSection
+              title="Choose a view"
+              footer="A collection applies the same delivery choices to each of its saved filters."
+            >
+              {profiles.map((entry, i) => (
+                <ListRow
+                  key={entry.id}
+                  label={formatScreenshotSafeLabel(entry.name)}
+                  detail={entry.detail}
+                  accessory="chevron"
+                  testID={"mobile-profile-" + entry.id}
+                  last={i === profiles.length - 1}
+                  onPress={() => setProfile(entry.members)}
+                />
+              ))}
+            </ListSection>
+          </>
+        ) : editing === undefined ? (
           <>
             <SegmentedControl
               options={MOBILE_THREAD_ARRANGEMENTS}
@@ -138,7 +209,7 @@ export function ThreadViewsSheet(props: {
             />
             <ListNote
               last
-              text="Widgets use this order and put urgent threads first. Choose a saved filter when you edit a widget."
+              text="Widgets use this order and put urgent threads first. Choose a filter or collection when you edit a widget."
             />
             <ListSection>
               <View
@@ -168,6 +239,25 @@ export function ThreadViewsSheet(props: {
                 />
               </View>
             </ListSection>
+            <CollectionSection
+              shared={props.shared}
+              pending={pending}
+              onEdit={editCollection}
+              onApply={props.onApplyCollection}
+              onRemove={(item) => void changeCollection(item, true)}
+            />
+            {profiles.length > 0 ? (
+              <ListSection>
+                <ListRow
+                  testID="mobile-notification-profiles"
+                  icon="notifications-outline"
+                  label="Notification profiles"
+                  accessory="chevron"
+                  last
+                  onPress={() => setProfile("choose")}
+                />
+              </ListSection>
+            ) : null}
             {sources.length > 1 || (source === undefined && sources.length > 0) ? (
               <View style={{ alignSelf: "flex-start" }}>
                 <ChoicePill
@@ -417,6 +507,38 @@ export function ThreadViewsSheet(props: {
           </>
         )}
       </ScrollView>
+    );
+  }
+  return (
+    <BottomSheet
+      visible={props.visible}
+      onClose={props.onClose}
+      onGone={() => {
+        setEdit(undefined);
+        setChosen(undefined);
+        editCollection(undefined);
+        setProfile(undefined);
+      }}
+      title={
+        profile
+          ? "Notification profile"
+          : collection
+            ? collection === "new"
+              ? "New collection"
+              : "Edit collection"
+            : editing?.kind === "filter"
+              ? editing.filter
+                ? "Edit project filter"
+                : "New project filter"
+              : editing
+                ? "Thread details"
+                : "Thread views"
+      }
+      size="full"
+      dismissible={!pending}
+      testID="mobile-thread-views"
+    >
+      {renderPage()}
     </BottomSheet>
   );
 }

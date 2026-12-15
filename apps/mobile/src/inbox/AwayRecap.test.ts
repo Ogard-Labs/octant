@@ -78,6 +78,7 @@ it("opens an exact thread on return and lets the person dismiss the recap withou
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(button("mobile-away-recap")?.textContent).toContain("All computers · 2 threads");
+    expect(button("mobile-away-recap")?.textContent).toContain("1 decision");
     await act(async () => button("mobile-away-recap")?.click());
     expect(container.textContent).toContain("Needs a decision · 1");
     expect(container.textContent).toContain("Finished · 1");

@@ -38,6 +38,8 @@ import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
 import { ThreadViewsContext, usePairedThreadViews } from "../inbox/useThreadViews";
 import { useFollowThreadList } from "../inbox/useFollowThreadList";
+import { reviewStep } from "../inbox/computerActivity";
+import { useActivityRows } from "../inbox/useActivityRows";
 import { ActivityScreen } from "../inbox/ActivityScreen";
 import { NotificationSnooze } from "../inbox/NotificationSnooze";
 import { ArchivedThreadsScreen } from "../inbox/ArchivedThreadsScreen";
@@ -477,7 +479,9 @@ function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
 }
 
 function ActivityRoute({ navigation }: ScreenProps<"activity">) {
-  return <ActivityScreen onOpenThread={(row) => navigation.push("thread", { row })} />;
+  return (
+    <ActivityScreen onOpenThread={(row, review) => navigation.push("thread", { row, review })} />
+  );
 }
 
 function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
@@ -492,7 +496,9 @@ function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
 function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
   useFollowThreadList();
   const { reading } = useMobileThreads();
-  const { row } = route.params;
+  const { row, review } = route.params;
+  const { rows, current } = useActivityRows(review?.collectionId);
+  const step = review && reviewStep(review, rows, current, new Date());
   const onScreen = useIsFocused();
   useFocusEffect(
     useCallback(() => {
@@ -504,6 +510,25 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
     <ThreadScreen
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
       focusTurnId={route.params.focusTurnId}
+      decisionReview={
+        review && step
+          ? {
+              label: `${review.position + 1} of ${review.items.length} · ${step.state}`,
+              action: step.next
+                ? step.state === "Waiting"
+                  ? "Skip"
+                  : "Next"
+                : step.state === "Waiting"
+                  ? "Leave for later"
+                  : "Back to Activity",
+              onPress: () => {
+                if (step.next)
+                  navigation.replace("thread", { row: step.next.row, review: step.next.queue });
+                else navigation.goBack();
+              },
+            }
+          : undefined
+      }
       onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
       onOpenThread={(row) => navigation.replace("thread", { row })}
       onScreen={onScreen}
@@ -683,6 +708,7 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
   const { projectName, rows } = useMobileThreads();
   useLiveStatusSync({
     viewsByHost: views.byHost,
+    collections: views.collections,
     arrangement: useShell().arrangement,
     enabled: environment.kind === "live",
     hosts,

@@ -20,6 +20,7 @@ export interface KeptListScroll {
 export interface ThreadsListState {
   readonly search: string;
   readonly project: MobileThreadFilter["project"];
+  readonly collectionId?: string | undefined;
   readonly saved?:
     | { readonly id?: string; readonly name: string; readonly hostId: string }
     | undefined;

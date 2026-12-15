@@ -1,4 +1,5 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { collectionRows, memberView, type ThreadCollection } from "../inbox/threadCollections";
 import { filterThreads } from "../inbox/threadFilters";
 import type { MobileThreadViews, LiveStatusCountsV1, LiveStatusRowState } from "@octant/contracts";
 import { checkPushLabel } from "@octant/domain/push-label-policy";
@@ -105,6 +106,11 @@ export interface MobileWidgetSnapshotPayload {
   readonly arrangement: MobileThreadArrangement;
   readonly version: 1;
   readonly hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload>;
+  readonly collections: ReadonlyArray<{
+    readonly id: string;
+    readonly name?: string;
+    readonly hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload>;
+  }>;
   readonly filters: ReadonlyArray<{
     readonly id: string;
     readonly name?: string;
@@ -228,6 +234,7 @@ export function buildMobileLiveStatusPayload(input: {
  * `"Show thread names"` setting (off by default).
  */
 export function buildMobileWidgetSnapshot(input: {
+  readonly collections?: ReadonlyArray<ThreadCollection> | undefined;
   readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews> | undefined;
   readonly arrangement?: MobileThreadArrangement;
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
@@ -296,6 +303,29 @@ export function buildMobileWidgetSnapshot(input: {
     arrangement: input.arrangement ?? "status",
     hosts: input.hosts.map((host) => snapshotFor(host, input.rows)),
     filters,
+    collections: (input.collections ?? []).flatMap((collection) => {
+      const views = input.viewsByHost;
+      if (
+        !views ||
+        !collection.members.length ||
+        collection.members.some((m) => !memberView(m, views))
+      )
+        return [];
+      const ids = new Set(collection.members.map((m) => m.hostId));
+      const members = input.hosts.filter((h) => ids.has(h.hostId));
+      if (members.length !== ids.size) return [];
+      const name = members.every((h) => input.threadTitlesForHost(h.hostId))
+        ? checkedShortLabel(collection.name, MAX_PROJECT_BYTES)
+        : undefined;
+      const matches = collectionRows(input.rows, collection, views);
+      return [
+        {
+          id: collection.id,
+          ...(name ? { name } : {}),
+          hosts: members.map((host) => snapshotFor(host, matches)),
+        },
+      ];
+    }),
     updatedAt,
     staleAt,
   };
