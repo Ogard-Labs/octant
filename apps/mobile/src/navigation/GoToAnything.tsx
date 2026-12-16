@@ -224,7 +224,8 @@ export function GoToAnything(props: GoToAnythingProps) {
     close();
     // The re-mounted iOS modal can lose its dismissal event after a fold.
     // Only opening another sheet needs to wait for it.
-    if (Platform.OS !== "ios" || hit.kind !== "action" || hit.action.id !== "new-thread") runPending();
+    if (Platform.OS !== "ios" || hit.kind !== "action" || hit.action.id !== "new-thread")
+      runPending();
   };
   const styles = useMemo(
     () =>

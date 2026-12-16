@@ -67,6 +67,8 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
   if (thread?.params !== undefined) {
     const place = padPlaceFor(stack.place);
     const params = thread.params as MobileStackParams["thread"];
+    // Only the stacked thread owns the queue controls and Back to Activity.
+    if (params.review !== undefined) return { place, pages: stack.pages };
     return {
       place: place === "prs" ? "threads" : place,
       thread: { row: params.row, focusTurnId: params.focusTurnId, focusDiff: params.focusDiff },
