@@ -24,7 +24,7 @@ public class OctantPushModule: Module {
 
     Events("onLiveStatusPushToken", "onShortcut")
 
-    OnStartObserving("onShortcut") {
+    OnStartObserving("onShortcut") { [weak self] in
       Task { @MainActor [weak self] in
         ShortcutEntry.onChange = { [weak self] in self?.sendEvent("onShortcut") }
       }
