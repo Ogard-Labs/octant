@@ -6,10 +6,20 @@ const MAX_REDIRECTS = 3;
 
 /**
  * Headers only the host sets. A plugin that names one could replace the
- * person's login with a credential of its own choosing, or send a cookie the
- * host never granted.
+ * person's login with a credential of its own choosing, send a cookie the
+ * host never granted, or (with a routing header) steer the request to another
+ * virtual host on the forge's address: Bun sends a caller's `Host` as given.
  */
-const HOST_ONLY_HEADERS = ["authorization", "private-token", "job-token", "cookie"] as const;
+const HOST_ONLY_HEADERS = [
+  "authorization",
+  "private-token",
+  "job-token",
+  "cookie",
+  "host",
+  "forwarded",
+  "x-forwarded-host",
+  "proxy-authorization",
+] as const;
 
 function refused(reason: string): TypeError {
   return new TypeError(`Forge request refused: ${reason}`);

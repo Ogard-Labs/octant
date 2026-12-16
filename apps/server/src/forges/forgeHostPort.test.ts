@@ -176,7 +176,16 @@ describe("forge host port with a host-attached sign-in", () => {
     ]) {
       await expect(port.fetch(signedIn(port, url)), url).rejects.toThrow(/refused/);
     }
-    for (const header of ["authorization", "private-token", "job-token", "cookie"]) {
+    for (const header of [
+      "authorization",
+      "private-token",
+      "job-token",
+      "cookie",
+      "host",
+      "forwarded",
+      "x-forwarded-host",
+      "proxy-authorization",
+    ]) {
       await expect(
         port.fetch(
           new Request("https://gitlab.example/api/v4/user", { headers: { [header]: "x" } }),
@@ -206,6 +215,18 @@ describe("forge host port with a host-attached sign-in", () => {
     expect(fetch.mock.calls[0]?.[0].url).toBe(
       "https://gitlab.example/gitlab/api/v4/projects?search=a",
     );
+    // A same-origin redirect out of the subfolder is refused, even onto another API path.
+    const away = vi.fn(async (_request: Request) => redirect("/public/api/v4/user"));
+    const subfolder = createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch: away,
+      credential: credential({ prefix: "/gitlab" }),
+    });
+    await expect(
+      subfolder.port.fetch(signedIn(subfolder.port, "https://gitlab.example/api/v4/user")),
+    ).rejects.toThrow(/refused/);
+    expect(away).toHaveBeenCalledOnce();
   });
 
   it("a redirect to another host is refused without sending the credential", async () => {

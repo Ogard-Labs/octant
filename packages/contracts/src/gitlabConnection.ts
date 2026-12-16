@@ -9,7 +9,7 @@ import { ForgeHost } from "./forgeIdentity";
  */
 
 const TOKENISH =
-  /(?:\b(?:glpat|gloas|gldt|glrt|glcbt|glptt|glft|glimt|glagent|glsoat|glffct)-[A-Za-z0-9_-]{8,}|bearer\s+|token=|private-token)/i;
+  /(?:\b(?:glpat|gloas|gldt|glrtr?|glcbt|gljsrt|glptt|glft|glimt|glagent|glwt|glsoat|glffct)-[A-Za-z0-9_-]{8,}|GR1348941[A-Za-z0-9_-]{8,}|bearer\s+|token=|private-token)/i;
 const line = (limit: number) =>
   Schema.Trimmed.check(
     Schema.isNonEmpty(),

@@ -645,7 +645,9 @@ const SECRET_SHAPES: ReadonlyArray<RegExp> = [
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gu,
   // GitLab's documented token prefixes. A routable token carries a dotted
   // version and checksum after its secret, which belong to the same value.
-  /\b(?:glpat|gloas|gldt|glrt|glcbt|glptt|glft|glimt|glagent|glsoat|glffct)-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*/gu,
+  /\b(?:glpat|gloas|gldt|glrtr?|glcbt|gljsrt|glptt|glft|glimt|glagent|glwt|glsoat|glffct)-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*/gu,
+  // A runner registration token (deprecated, still issued by older instances).
+  /\bGR1348941[A-Za-z0-9_-]{20,}/gu,
   // Octant's own app sign-in token. Its secret is base64url, so it may end in
   // `-`: a closing word boundary would stop short and leave that character.
   /\boat_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}/gu,

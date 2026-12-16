@@ -305,11 +305,14 @@ describe("secret redaction", () => {
       "gloas",
       "gldt",
       "glrt",
+      "glrtr",
       "glcbt",
+      "gljsrt",
       "glptt",
       "glft",
       "glimt",
       "glagent",
+      "glwt",
       "glsoat",
       "glffct",
     ]) {
@@ -318,6 +321,9 @@ describe("secret redaction", () => {
         `token ${SECRET_REDACTION} end`,
       );
     }
+    expect(redactSecrets(`runner GR1348941${body} end`).text).toBe(
+      `runner ${SECRET_REDACTION} end`,
+    );
     const oauth = "4f".repeat(32);
     expect(redactSecrets(`PRIVATE-TOKEN: ${oauth}`).text).toBe(
       `PRIVATE-TOKEN: ${SECRET_REDACTION}`,
