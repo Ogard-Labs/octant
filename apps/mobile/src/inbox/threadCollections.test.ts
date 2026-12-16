@@ -54,7 +54,7 @@ const rows: ReadonlyArray<MobileInboxRow> = hosts.flatMap(({ hostId }) =>
 );
 describe("a collection of project views", () => {
   it("separates Projects with the same id and requires the matching computer and mode", () => {
-    const code = { hostId: "studio", projectId: "private", mode: "code" } as const;
+    const code = { hostId: "studio", projectId: "private", name: "Private", mode: "code" } as const;
     expect(projectActivityId(code.hostId, code.projectId)).not.toBe(
       projectActivityId("mini", code.projectId),
     );

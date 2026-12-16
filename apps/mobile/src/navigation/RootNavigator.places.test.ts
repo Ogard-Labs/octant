@@ -547,7 +547,14 @@ describe("the phone's navigation", () => {
     const previous = document.documentElement.clientWidth;
     const reset = livePlaceListState.threads.read();
     const chooseHost = vi.fn();
-    context.session = { ...session, setInboxHostFilter: chooseHost };
+    context.session = {
+      ...session,
+      setInboxHostFilter: chooseHost,
+      health: [
+        { hostId: studio, kind: "ready" },
+        { hostId: laptop, kind: "ready" },
+      ],
+    };
     context.projects = [{ projectId: "notes", name: "Team notes" }];
     context.rows = [
       row("first", { projectId: "notes" }),
@@ -568,6 +575,9 @@ describe("the phone's navigation", () => {
         list?.querySelector('[data-testid="mobile-home-thread-row-code-second"]'),
       ).toBeTruthy();
       expect(list?.querySelector('[data-testid="mobile-home-thread-row-code-first"]')).toBeNull();
+      await press("mobile-threads-project-overview");
+      expect(seen("mobile-project-overview")).toBeDefined();
+      expect(seen("mobile-briefing")).toBeDefined();
     } finally {
       act(() => livePlaceListState.threads.keep({ ...reset, collectionId: undefined }));
       await resize(previous);

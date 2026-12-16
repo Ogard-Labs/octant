@@ -404,7 +404,7 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
         <ThreadsScreen
           arrangement={shell.arrangement}
           mode={shell.mode}
-          onOpenActivity={() => navigation.push("activity")}
+          onOpenActivity={(viewId) => navigation.push("activity", { viewId })}
           onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
@@ -494,6 +494,9 @@ function ActivityRoute({
       key={route.params?.viewId}
       viewId={route.params?.viewId}
       onSelectView={(viewId) => navigation.setParams({ viewId })}
+      onOpenComputer={(hostId) =>
+        navigation.push("settingsTopic", { page: { kind: "computer", hostId } })
+      }
       onOpenPullRequest={(params) => navigation.push("pullRequest", params)}
       onOpenThread={(row, review) => navigation.push("thread", { row, review })}
     />
@@ -1106,7 +1109,7 @@ function PadShellInner(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
-  readonly onOpenActivity: () => void;
+  readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
   readonly onQuickOpen: (initial?: string) => void;
   readonly onNewThread: () => void;

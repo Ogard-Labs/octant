@@ -57,7 +57,7 @@ export interface PadWorkbenchProps {
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
-  readonly onOpenActivity: () => void;
+  readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenTodos: () => void;
   /** Opens the computers' archived threads on the stage, from the foot of the threads list. */
   readonly onOpenArchived: () => void;
@@ -384,6 +384,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                 <ThreadsScreen
                   arrangement={props.arrangement}
                   embeddedInSidebar
+                  onOpenActivity={props.onOpenActivity}
                   mode={props.mode}
                   onOpenArchived={props.onOpenArchived}
                   onOpenThread={props.onOpenThread}
