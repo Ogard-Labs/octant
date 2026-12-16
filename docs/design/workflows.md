@@ -243,10 +243,7 @@ id (`recoverUnboundCreation`, see
   buttons: Continue asks recovery again, which clears the folder only once the
   person has discarded it (or when it was kept only because a Git read
   failed); Retry starts a new thread, which keeps the folder; Cancel ends the
-  run. When creating the same thread again is refused as `branch-collision`
-  (a branch that gained a commit, or the branch of a folder deleted outside
-  Git, once Git forgot the folder), the person deletes that branch and
-  Continues, or uses Retry or Cancel.
+  run.
 - `read-failed`: nothing is recorded, and the driver looks again after 30
   seconds.
 
@@ -254,6 +251,23 @@ The thread's preparation can answer the last two itself, from Code's own
 creation: `checkout-pending` makes the claim unsent and pauses the run in one
 append, and `read-failed` records nothing and is looked at again after 30
 seconds.
+
+The step's branch is derived from its thread id, so creating the same thread
+again asks for the same branch. That branch can outlive the folder: a kept
+folder whose branch gained a commit and was then discarded, or a folder
+deleted outside Git once `git worktree prune` ran. Code then refuses the
+creation as `branch-collision`, and the run pauses as `turn-refused` with a
+message of its own, not Code's (Code's asks a window's person to check a
+refreshed name). The message names the branch and the way out:
+
+- Retry starts the step on a new thread, with a new branch. The old branch and
+  any commit on it are kept.
+- To use the same thread, the person deletes the branch and presses Continue.
+  `git branch -D <branch>` discards any commit only that branch holds, so
+  Retry is the way to keep such a commit.
+- Cancel ends the run.
+
+Continue without deleting the branch is refused the same way again.
 
 Recovery runs in the driver, not in the launch adapter, so every caller keeps
 the erasure rule: under an erasure barrier no recovery runs and the claim waits
@@ -453,28 +467,28 @@ to a reason, and the reason picks the action
 fence cause maps to the reason of the same name, except `erasing` to `cancelled`
 and `ingestion` to `ingestion-unrecorded`.
 
-| Receiver answer or cause                              | Reason                    | Then                                                                                                                                                                 |
-| ----------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fence `cancelled` or `erasing`                        | `cancelled`               | Finish the cancel.                                                                                                                                                   |
-| Fence `superseded`                                    | `superseded`              | Nothing for this claim.                                                                                                                                              |
-| Fence `continuation-superseded`; `predecessor-failed` | `continuation-superseded` | Pause as `continuation-superseded`; a scheduled continue is dropped.                                                                                                 |
-| Fence `expired`                                       | `expired`                 | Settle `timed-out`.                                                                                                                                                  |
-| Fence `revoked`                                       | `revoked`                 | Nothing; the run is Revoked. After Reauthorize the slot is claimed again.                                                                                            |
-| Fence `suspended`                                     | `suspended`               | Claim again at switch-on.                                                                                                                                            |
-| Fence `ingestion`; `ingestion-unrecorded`             | `ingestion-unrecorded`    | Claim again after 30 seconds. Recording the missing receipt first is not built yet.                                                                                  |
-| Fence `plan-mode`; `plan-mode`                        | `plan-mode`               | Pause as `plan-mode`.                                                                                                                                                |
-| Fence `thread-changed`; `thread-done`                 | `thread-changed`          | Pause as `thread-changed`.                                                                                                                                           |
-| Fence `authority`; `unauthorized`                     | `authority`               | Pause as `authority-changed`.                                                                                                                                        |
-| `draining`                                            | `capacity`                | Claim again after 30 seconds.                                                                                                                                        |
-| `thread-busy`                                         | `thread-busy`             | Claim again when that turn's end is recorded, re-checked every 30 seconds.                                                                                           |
-| `output-busy`                                         | `output-busy`             | As `thread-busy`. This run's own earlier claim is waited for. If the thread is idle and another writer still holds the expectation, the step fails as `output-busy`. |
-| `spend-refused`; `launch-refused { spend-ceiling }`   | `spend-ceiling`           | Pause as `spend-ceiling`.                                                                                                                                            |
-| `harness-paused`                                      | `harness-paused`          | Pause as `harness-paused`.                                                                                                                                           |
-| `unattended-refused`                                  | `unattended-refused`      | The step fails as `unattended-refused`.                                                                                                                              |
-| `stopped`                                             | `stopped`                 | The step fails as `stopped`, and nothing claims it again: the person stopped the turn before it ran, so sending it again would overrule them.                        |
-| `cannot-resume`                                       | `cannot-resume`           | Pause as `cut-off` again, with the new detail.                                                                                                                       |
-| `nothing-journaled`                                   | `unknown`                 | Claim again now; the next send records its cause.                                                                                                                    |
-| `other-refusal`                                       | `turn-refused`            | Pause as `turn-refused`, with the service's message.                                                                                                                 |
+| Receiver answer or cause                              | Reason                    | Then                                                                                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fence `cancelled` or `erasing`                        | `cancelled`               | Finish the cancel.                                                                                                                                                                                       |
+| Fence `superseded`                                    | `superseded`              | Nothing for this claim.                                                                                                                                                                                  |
+| Fence `continuation-superseded`; `predecessor-failed` | `continuation-superseded` | Pause as `continuation-superseded`; a scheduled continue is dropped.                                                                                                                                     |
+| Fence `expired`                                       | `expired`                 | Settle `timed-out`.                                                                                                                                                                                      |
+| Fence `revoked`                                       | `revoked`                 | Nothing; the run is Revoked. After Reauthorize the slot is claimed again.                                                                                                                                |
+| Fence `suspended`                                     | `suspended`               | Claim again at switch-on.                                                                                                                                                                                |
+| Fence `ingestion`; `ingestion-unrecorded`             | `ingestion-unrecorded`    | Claim again after 30 seconds. Recording the missing receipt first is not built yet.                                                                                                                      |
+| Fence `plan-mode`; `plan-mode`                        | `plan-mode`               | Pause as `plan-mode`.                                                                                                                                                                                    |
+| Fence `thread-changed`; `thread-done`                 | `thread-changed`          | Pause as `thread-changed`.                                                                                                                                                                               |
+| Fence `authority`; `unauthorized`                     | `authority`               | Pause as `authority-changed`.                                                                                                                                                                            |
+| `draining`                                            | `capacity`                | Claim again after 30 seconds.                                                                                                                                                                            |
+| `thread-busy`                                         | `thread-busy`             | Claim again when that turn's end is recorded, re-checked every 30 seconds.                                                                                                                               |
+| `output-busy`                                         | `output-busy`             | As `thread-busy`. This run's own earlier claim is waited for. If the thread is idle and another writer still holds the expectation, the step fails as `output-busy`.                                     |
+| `spend-refused`; `launch-refused { spend-ceiling }`   | `spend-ceiling`           | Pause as `spend-ceiling`.                                                                                                                                                                                |
+| `harness-paused`                                      | `harness-paused`          | Pause as `harness-paused`.                                                                                                                                                                               |
+| `unattended-refused`                                  | `unattended-refused`      | The step fails as `unattended-refused`.                                                                                                                                                                  |
+| `stopped`                                             | `stopped`                 | The step fails as `stopped`, and nothing claims it again: the person stopped the turn before it ran, so sending it again would overrule them.                                                            |
+| `cannot-resume`                                       | `cannot-resume`           | Pause as `cut-off` again, with the new detail.                                                                                                                                                           |
+| `nothing-journaled`                                   | `unknown`                 | Claim again now; the next send records its cause.                                                                                                                                                        |
+| `other-refusal`                                       | `turn-refused`            | Pause as `turn-refused`, with the service's message; a step's thread refused as `branch-collision` has its own (see [Recovering a new Code thread's creation](#recovering-a-new-code-threads-creation)). |
 
 The reason: a refusal that took effect without a recorded reason would leave a
 run that cannot say why it stopped, and recovery could not tell a fenced claim

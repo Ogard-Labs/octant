@@ -293,6 +293,52 @@ describe("a Code step's thread creation on the real host", () => {
     expect(host.provider.requests).toHaveLength(0);
   }, 120_000);
 
+  it("a step whose branch is already taken pauses naming the branch and the way out, and Continue creates once the branch is deleted", async () => {
+    const branches: string[] = [];
+    const host = await codeHost((setUp) => {
+      setUp.wrapCode = (code) => ({
+        ...code,
+        createThread: async (creation, options) => {
+          // The branch Code derives from the thread id exists already, as it
+          // does once a folder deleted outside Git is pruned and its branch stays.
+          const branch = `octant/${creation.threadId.replace(/-/g, "").slice(0, 12)}`;
+          if (branches.length === 0) await git("-C", setUp.codeRoot, "branch", branch, "main");
+          branches.push(branch);
+          return code.createThread(creation, options);
+        },
+      });
+    });
+    const { runId } = await host.startCodeStep("[fx:code-creation]");
+    await waitForEvent(host, runId, "paused");
+    await host.engine.driver.idle();
+
+    const branch = branches[0];
+    const pause = runOf(host, runId).pause?.payload;
+    expect(pause?.reason).toBe("turn-refused");
+    expect(pause?.message).toBe(
+      `The branch ${branch} for the step's thread already exists, so the thread was not created. ` +
+        "Retry starts the step on a new thread and keeps the branch and any commit on it. " +
+        `To use this thread, delete the branch, then press Continue: git branch -D ${branch} discards any commit only that branch holds. ` +
+        "Cancel ends the run.",
+    );
+
+    await git("-C", host.codeRoot, "branch", "-D", String(branch));
+    const outcome = host.engine.driver.command({
+      kind: "continue",
+      runId,
+      commandId: "continue-deleted",
+      principal: PERSON,
+      pausedAt: pauseVersion(host, runId),
+    });
+    expect(outcome.status).toBe("done");
+    await waitForEvent(host, runId, "step-settled");
+    await host.engine.driver.idle();
+
+    expect(branches).toEqual([branch, branch]);
+    expect(runOf(host, runId).steps[0]?.attempts[0]?.settled?.payload.outcome).toBe("done");
+    expect(host.provider.requests).toHaveLength(1);
+  }, 120_000);
+
   it("a damaged receipt of another thread does not hold an unlinked claim after a restart", async () => {
     const host = await codeHost();
     const { runId, folder, threadId } = await runCutAtCheckout(host);

@@ -1587,10 +1587,24 @@ export interface CodeSaveFileInput {
   readonly text: string;
 }
 
+/** Why a managed worktree creation was refused, and the branch it asked for. */
+export interface CodeManagedCreationRefusal {
+  readonly reason: string;
+  readonly branch: string;
+}
+
 export class CodeServiceError extends Error {
   override readonly name = "CodeServiceError";
 
-  constructor(readonly failure: CodeFailure) {
+  constructor(
+    readonly failure: CodeFailure,
+    /**
+     * Set when a managed worktree creation was refused. The failure's message
+     * is worded for the person who chose the branch in a window; a caller that
+     * chose it itself, such as a workflow step, words the refusal from this.
+     */
+    readonly creationRefusal?: CodeManagedCreationRefusal,
+  ) {
     super(failure.message);
   }
 }
@@ -3491,7 +3505,7 @@ export class CodeService {
         // Prepare resolves the exact source without mutating the user's checkout.
         const prepared = await this.#managedThreadCreation.prepare(creationInput, creationSignal);
         if (prepared.status !== "prepared") {
-          throw this.#managedCreationFailure(prepared);
+          throw this.#managedCreationFailure(prepared, creationInput.branchIntent);
         }
         const preparation = prepared.preparation;
         const sourceMs = Math.round(performance.now() - sourceStarted);
@@ -3501,7 +3515,10 @@ export class CodeService {
           preparation.checkoutKind === "remote-root" &&
           managedAuthority.executionPolicy === "plan"
         ) {
-          throw this.#managedCreationFailure({ status: "refused", reason: "plan-on-server" });
+          throw this.#managedCreationFailure(
+            { status: "refused", reason: "plan-on-server" },
+            creationInput.branchIntent,
+          );
         }
         const checkoutHead = decodeCodeCheckoutHead({
           kind: "branch",
@@ -3573,7 +3590,7 @@ export class CodeService {
           creationSignal,
         );
         if (committed.status !== "created") {
-          throw this.#managedCreationFailure(committed);
+          throw this.#managedCreationFailure(committed, creationInput.branchIntent);
         }
         // The created HEAD must match the approved/resolved object ID; otherwise
         // the remote moved beneath us and we compensate rather than diverge.
@@ -8051,6 +8068,7 @@ export class CodeService {
     outcome:
       | Readonly<{ status: "refused"; reason: string }>
       | Readonly<{ status: "waiting" | "interrupted" }>,
+    branch: string,
   ): CodeServiceError {
     if (outcome.status !== "refused") {
       return outcome.status === "interrupted"
@@ -8066,7 +8084,10 @@ export class CodeService {
       outcome.reason === "ref-ambiguous"
         ? "conflict"
         : "unavailable";
-    return this.#failure(category, message);
+    return new CodeServiceError(decodeCodeFailure({ category, message }), {
+      reason: outcome.reason,
+      branch,
+    });
   }
 
   /**

@@ -110,6 +110,21 @@ function codeFailureAnswer(failure: CodeFailure): ScriptedWorkflowReceiverAnswer
   }
 }
 
+/**
+ * The pause for a step's thread whose branch exists already. The branch is
+ * derived from the thread id, so Continue meets the same branch until it is
+ * gone; Code's own message for this case asks a window's person to check a
+ * refreshed name, which a step never has.
+ */
+function branchTakenMessage(branch: string): string {
+  return (
+    `The branch ${branch} for the step's thread already exists, so the thread was not created. ` +
+    "Retry starts the step on a new thread and keeps the branch and any commit on it. " +
+    `To use this thread, delete the branch, then press Continue: git branch -D ${branch} discards any commit only that branch holds. ` +
+    "Cancel ends the run."
+  );
+}
+
 function sha256(text: string): string {
   return createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 }
@@ -598,13 +613,22 @@ export function createScriptedWorkflowCodeLaunchPort(
         if (after.status !== "current") {
           return { status: "fenced", recorded: after.status === "refused" };
         }
+        const branch =
+          error instanceof CodeServiceError && error.creationRefusal?.reason === "branch-collision"
+            ? error.creationRefusal.branch
+            : undefined;
         return {
           status: "refused",
           answer:
             error instanceof CodeServiceError && error.failure.category === "unauthorized"
               ? "unauthorized"
               : "other-refusal",
-          message: error instanceof Error ? error.message : "The step's thread was not created.",
+          message:
+            branch !== undefined
+              ? branchTakenMessage(branch)
+              : error instanceof Error
+                ? error.message
+                : "The step's thread was not created.",
         };
       }
       const created = readThread(input.threadId);
