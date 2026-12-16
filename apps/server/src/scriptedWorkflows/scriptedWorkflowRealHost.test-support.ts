@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -5,8 +6,10 @@ import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
+import { promisify } from "node:util";
 import {
   decodeBindingReceiptId,
+  decodeEventActor,
   decodeProjectCommandResult,
   decodeProjectId,
   decodeProviderInstanceId,
@@ -14,6 +17,8 @@ import {
   type WorkTurnState,
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
+import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
+import type { ScriptedWorkflowFoldedRun } from "@octant/domain/scripted-workflow-policy";
 import {
   SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
@@ -21,6 +26,8 @@ import {
   type ScriptedWorkflowPrincipal,
 } from "@octant/contracts/scripted-workflows";
 import { Effect } from "effect";
+import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { deterministicUuid } from "../deterministicUuid";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -33,22 +40,36 @@ import {
 } from "../persistence/remoteAccessProjection";
 import { startOctantServer, type ServeOptions } from "../server";
 import {
+  createScriptedWorkflowLaunchPort,
+  agentRequest,
   createScriptedWorkflowWorkLaunchPort,
   scriptedWorkflowWorkPredecessorHolds,
+  stoppedClaim,
 } from "./scriptedWorkflowAgentLaunchPort";
+import {
+  createScriptedWorkflowCodeLaunchPort,
+  scriptedWorkflowCodePredecessorHolds,
+  type ScriptedWorkflowIngestionRecord,
+} from "./scriptedWorkflowCodeLaunchPort";
 import {
   createScriptedWorkflowLiveFacts,
   readScriptedWorkflowAuthorityFacts,
   scriptedWorkflowFactsDigest,
   type ScriptedWorkflowAuthorityFactSources,
 } from "./scriptedWorkflowAuthorityFacts";
-import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
+  ScriptedWorkflowEventStore,
+  scriptedWorkflowAttemptThreadId,
+} from "./scriptedWorkflowEventStore";
+import {
+  wakeScriptedWorkflowRunsOnCodeOperations,
   wakeScriptedWorkflowRunsOnWorkTurns,
+  type ScriptedWorkflowCodeReceiver,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflowHost";
 import {
   ScriptedWorkflowOwnership,
+  type ScriptedWorkflowClaimRef,
   type ScriptedWorkflowErasureScope,
   type ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
@@ -307,6 +328,30 @@ export class RealWorkflowHost {
   realPolicy = false;
   /** Owner devices the host honors as its person, as the hub and a spoke's owner lists would. */
   readonly ownerDevices = new Set<string>();
+  /**
+   * Opt in before the first `start()`: the host also has a Code Project over a
+   * fresh Git repository with one commit, whose turns run on the same fixture
+   * provider and model.
+   */
+  codeProject = false;
+  readonly codeProjectId = randomUUID();
+  /**
+   * Opt in before `start()`: a marked run's Code step records its ingestion
+   * receipt through the host's own store, and the fence reads the step
+   * thread's mark from the same records.
+   */
+  recordsIngestion = false;
+  /** What each ingestion record the Code adapter asked for answered, in order. */
+  readonly ingestionLog: Array<{
+    readonly threadId: string;
+    readonly answer: ScriptedWorkflowIngestionRecord;
+  }> = [];
+  /**
+   * Wraps the Code receiver each boot hands the engine. A test that must land
+   * a change at one of Code's barriers holds or observes it here; the host's
+   * own Code is untouched.
+   */
+  wrapCode: ((code: ScriptedWorkflowCodeReceiver) => ScriptedWorkflowCodeReceiver) | undefined;
   #sources: ScriptedWorkflowAuthorityFactSources | undefined;
   #boot: RealWorkflowBoot | undefined;
   #setUp = false;
@@ -368,8 +413,57 @@ export class RealWorkflowHost {
         projection: host.projection,
         clock: () => new Date().toISOString(),
       });
-      // The state machine's test policy, with the predecessor rule read from Work's own turns.
-      const predecessorHolds = scriptedWorkflowWorkPredecessorHolds(host.work);
+      // The state machine's test policy, with the predecessor rule read from
+      // Work's own turns or Code's operations, by the stopped claim's mode.
+      const workPredecessorHolds = scriptedWorkflowWorkPredecessorHolds(host.work);
+      const code = host.code === undefined ? undefined : (this.wrapCode?.(host.code) ?? host.code);
+      const codePredecessorHolds =
+        code === undefined
+          ? undefined
+          : scriptedWorkflowCodePredecessorHolds(code, (run, seq) => {
+              const snapshot = store.projection.approvedSnapshotOf(run);
+              const model = agentRequest(run, seq)?.model;
+              return (
+                (model === undefined ? undefined : snapshot?.models[model]) ??
+                snapshot?.defaultModel
+              );
+            });
+      const predecessorHolds: NonNullable<ScriptedWorkflowPolicy["predecessorHolds"]> = (
+        run,
+        claim,
+        phase,
+      ) =>
+        stoppedClaim(run, claim)?.identity.mode === "code"
+          ? (codePredecessorHolds?.(run, claim, phase) ?? false)
+          : workPredecessorHolds(run, claim, phase);
+      const ingestions =
+        this.recordsIngestion && persistence !== undefined
+          ? new ExternalContentIngestionStore({
+              journal: host.journal,
+              connection: persistence.connection,
+              uuid: randomUUID,
+              clock: () => new Date().toISOString(),
+              actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
+            })
+          : undefined;
+      const connection = persistence?.connection;
+      // The fence's check: the step thread carries the mark now, as the
+      // thread's own taint records read, so a person's clear unmarks it.
+      const ingestionRecorded =
+        ingestions === undefined || connection === undefined
+          ? undefined
+          : (run: ScriptedWorkflowFoldedRun, claim: ScriptedWorkflowClaimRef) => {
+              const threadId = scriptedWorkflowAttemptThreadId(
+                store.projection,
+                run.runId,
+                claim.seq,
+                claim.attempt,
+              );
+              return (
+                threadId !== undefined &&
+                readThreadExternalContentTaint(connection, threadId).externalContentIngested
+              );
+            };
       const sources = this.realPolicy ? this.#factSources(host, persistence) : undefined;
       this.#sources = sources;
       const refusesUnattended = (providerInstanceId: string) =>
@@ -382,6 +476,7 @@ export class RealWorkflowHost {
               ...base,
               predecessorHolds: (run, claim, phase) =>
                 base.predecessor && predecessorHolds(run, claim, phase),
+              ...(ingestionRecorded === undefined ? {} : { ingestionRecorded }),
             }
           : createScriptedWorkflowPolicy({
               settings: () => ({
@@ -402,18 +497,55 @@ export class RealWorkflowHost {
               providerRefusesUnattended: refusesUnattended,
               predecessorHolds: (run, claim, phase) =>
                 base.predecessor && predecessorHolds(run, claim, phase),
-              ingestionRecorded: () => base.ingestion,
+              ingestionRecorded: ingestionRecorded ?? (() => base.ingestion),
             });
       const ownership = new ScriptedWorkflowOwnership({ store, policy });
       const activations = new FakeActivations();
       let driver: ScriptedWorkflowRunDriver | undefined;
-      const launch = createScriptedWorkflowWorkLaunchPort({
-        store,
-        ownership,
-        outputs: host.structuredOutputs,
-        work: host.work,
-        admitOutput: (claim, value, outsideContent) =>
-          driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent),
+      const admitOutput = (
+        claim: ScriptedWorkflowClaimRef,
+        value: unknown,
+        outsideContent: boolean,
+      ) =>
+        driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent);
+      const recordIngestion =
+        ingestions === undefined
+          ? undefined
+          : (threadId: string, claim: ScriptedWorkflowClaimRef) => {
+              const answer = ingestions.record({
+                threadId,
+                provenance: { origin: "external-content", sourceLabel: "workflow-run" },
+                contentReference: `scripted-workflow-run:${claim.runId}`,
+                correlationId: randomUUID(),
+                authorized: true,
+              }).kind;
+              this.ingestionLog.push({ threadId, answer });
+              return answer;
+            };
+      const launch = createScriptedWorkflowLaunchPort({
+        work: createScriptedWorkflowWorkLaunchPort({
+          store,
+          ownership,
+          outputs: host.structuredOutputs,
+          work: host.work,
+          admitOutput,
+        }),
+        ...(code === undefined
+          ? {}
+          : {
+              code: createScriptedWorkflowCodeLaunchPort({
+                store,
+                ownership,
+                outputs: host.structuredOutputs,
+                code,
+                admitOutput,
+                ...(recordIngestion === undefined ? {} : { recordIngestion }),
+              }),
+            }),
+        modeOf: (projectId) => {
+          const type = persistence?.readProject(decodeProjectId(projectId))?.type;
+          return type === "work" || type === "code" ? type : undefined;
+        },
       });
       driver = new ScriptedWorkflowRunDriver({
         store,
@@ -460,11 +592,20 @@ export class RealWorkflowHost {
       });
       engine = { host, store, ownership, driver, activations, policy };
       const woken = driver;
-      const unsubscribe = wakeScriptedWorkflowRunsOnWorkTurns({
+      const unsubscribeWork = wakeScriptedWorkflowRunsOnWorkTurns({
         journal: host.journal,
         projection: host.projection,
         wake: (runId) => void woken.recover(runId).catch(() => undefined),
       });
+      const unsubscribeCode = wakeScriptedWorkflowRunsOnCodeOperations({
+        journal: host.journal,
+        projection: host.projection,
+        wake: (runId) => void woken.recover(runId).catch(() => undefined),
+      });
+      const unsubscribe = () => {
+        unsubscribeWork();
+        unsubscribeCode();
+      };
       this.startupLog.push("workflow-attached");
       const quiescing = driver;
       return {
@@ -608,6 +749,7 @@ export class RealWorkflowHost {
       }),
     );
     if (created.kind !== "work-project-created") throw new Error("Work Project creation failed.");
+    if (this.codeProject) await this.#setUpCodeProject(json);
     await json("/api/providers/commands", "POST", {
       kind: "create-ollama-provider",
       instanceId: this.providerInstanceId,
@@ -617,24 +759,69 @@ export class RealWorkflowHost {
     });
   }
 
+  /** The Code Project's repository: one commit on `main`, no remote. */
+  get codeRoot(): string {
+    return join(this.directory, "repository");
+  }
+
+  async #setUpCodeProject(
+    json: (path: string, method: "GET" | "POST", body?: unknown) => Promise<unknown>,
+  ): Promise<void> {
+    await mkdir(this.codeRoot);
+    await git("init", "-b", "main", this.codeRoot);
+    await writeFile(join(this.codeRoot, "README.md"), "Workflow test repository\n");
+    await git("-C", this.codeRoot, "add", "README.md");
+    await git(
+      "-C",
+      this.codeRoot,
+      "-c",
+      "user.name=Workflow test",
+      "-c",
+      "user.email=workflow-test@octant.invalid",
+      "commit",
+      "-m",
+      "Start",
+    );
+    const receipt = await json("/api/desktop/project-binding-receipts", "POST", {
+      windowId: this.windowId,
+      projectType: "code",
+      path: this.codeRoot,
+    });
+    if (typeof receipt !== "object" || receipt === null || !("receiptId" in receipt)) {
+      throw new Error("The Code Project binding receipt is unavailable.");
+    }
+    const created = decodeProjectCommandResult(
+      await json("/api/projects/commands", "POST", {
+        kind: "create-code-project",
+        projectId: this.codeProjectId,
+        expectedVersion: 0,
+        hostId: LOCAL_HOST_ID,
+        name: "Workflow Code test",
+        receiptId: decodeBindingReceiptId(receipt.receiptId),
+      }),
+    );
+    if (created.kind !== "code-project-created") throw new Error("Code Project creation failed.");
+  }
+
   /** Enables a workflow at `level` on the fixture model; returns its definition id. */
   enable(
     name = "triage",
     level: ScriptedWorkflowLevel = "auto",
     principal: ScriptedWorkflowPrincipal = { kind: "local-user" },
+    projectId: string = this.projectId,
   ): string {
-    const approved = this.#approvedFacts(level, principal);
+    const approved = this.#approvedFacts(level, principal, projectId);
     const store = this.engine.store;
     const definitionId =
-      store.projection.definitionIdByName(this.projectId, name) ??
-      deterministicUuid(`scripted-workflow-definition:${this.projectId}:${name}`);
+      store.projection.definitionIdByName(projectId, name) ??
+      deterministicUuid(`scripted-workflow-definition:${projectId}:${name}`);
     const prior = store.projection.definition(definitionId);
     store.append(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definitionId, prior?.version ?? 0, [
       {
         eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled,
         payload: {
           definitionId,
-          projectId: this.projectId,
+          projectId,
           name,
           revisionId: deterministicUuid(`revision:${name}:${prior?.version ?? 0}`),
           sourceDigest: DIGEST,
@@ -658,11 +845,15 @@ export class RealWorkflowHost {
    * from this host's records when the real policy is on, else the test policy's
    * stand-in.
    */
-  #approvedFacts(level: ScriptedWorkflowLevel, principal: ScriptedWorkflowPrincipal) {
+  #approvedFacts(
+    level: ScriptedWorkflowLevel,
+    principal: ScriptedWorkflowPrincipal,
+    projectId: string = this.projectId,
+  ) {
     const snapshot = snapshotFor(level, this.providerInstanceId);
     if (this.#sources === undefined) return { snapshot, factsDigest: DIGEST };
     const read = readScriptedWorkflowAuthorityFacts(this.#sources, {
-      projectId: this.projectId,
+      projectId,
       principal,
       level,
       snapshot,
@@ -713,6 +904,20 @@ export class RealWorkflowHost {
         ownerDeviceActsAsPerson: (deviceId) => this.ownerDevices.has(deviceId),
       },
       readThread: (threadId) => host.work.readThread(threadId),
+      ...(host.code === undefined
+        ? {}
+        : {
+            readCodeThread: (threadId: string) => {
+              const thread = host.code?.readThread(threadId);
+              return thread === undefined
+                ? undefined
+                : {
+                    access: workAccessOfPermissionMode(permissionModeOf(thread)),
+                    providerInstanceId: String(thread.providerInstanceId),
+                    modelId: String(thread.modelId),
+                  };
+            },
+          }),
     };
   }
 
@@ -776,6 +981,21 @@ export class RealWorkflowHost {
   names(runId: string): string[] {
     return this.engine.store.projection.runEvents(runId).map((event) => event.name);
   }
+}
+
+const execFileAsync = promisify(execFile);
+
+/** Git with no system or global configuration, as the Code tests run it. */
+export async function git(...args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync("git", args, {
+    env: {
+      ...process.env,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_TERMINAL_PROMPT: "0",
+    },
+  });
+  return stdout.trim();
 }
 
 function snapshotFor(level: ScriptedWorkflowLevel, providerInstanceId: string) {

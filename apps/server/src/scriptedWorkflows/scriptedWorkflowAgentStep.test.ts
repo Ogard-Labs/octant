@@ -915,3 +915,37 @@ describe("workflow agent steps through the real Work runtime", () => {
     expect(host.provider.errors).toEqual([]);
   }, 60_000);
 });
+
+describe("workflow agent steps through the real Code runtime", () => {
+  it("a real Code turn the host runs as itself submits output with no window open", async () => {
+    const host = await RealWorkflowHost.create();
+    hosts.push(host);
+    host.codeProject = true;
+    await host.start();
+    host.provider.respond = submitThenReply({ label: "bug" }, "Labelled it a bug.");
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    host
+      .script(runId)
+      .agent("code", { brief: "[fx:code] Label the report.", output: LABEL_SCHEMA });
+    await settled(host, runId);
+
+    expect(host.provider.errors).toEqual([]);
+    const [claim] = claimsOf(host, runId);
+    expect(claim?.identity.mode).toBe("code");
+    expect(claim?.output?.value).toEqual({ label: "bug" });
+    expect(settledPayload(host, runId)).toMatchObject({
+      outcome: "done",
+      reply: "Labelled it a bug.",
+    });
+    // The output port was bound to the claim's own operation: the tool was offered and answered.
+    const marked = host.provider.requestsMarked("[fx:code]");
+    expect(marked.map((request) => request.toolResults.length)).toEqual([0, 1]);
+    expect(marked[0]?.tools).toContain("octant_submit_output");
+    expect(JSON.parse(marked[1]?.toolResults[0] ?? "null")).toMatchObject({ status: "accepted" });
+    // The thread is a Code thread of the Code Project, and the turn ran on it.
+    const threadId = threadOf(host, runId);
+    expect(String(host.engine.host.code?.readThread(threadId)?.projectId)).toBe(host.codeProjectId);
+    const operationId = claim?.identity.mode === "code" ? claim.identity.operationId : "";
+    expect(host.engine.host.code?.providerTurnsOnThread(threadId)).toEqual([operationId]);
+  }, 60_000);
+});
