@@ -83,6 +83,24 @@ describe("SidebarProfile", () => {
     expect(container.innerHTML).not.toContain("HS");
   });
 
+  it("lets the hidden name be revealed from the account menu under a sidebar", async () => {
+    const user = userEvent.setup();
+    writeHideAccountIdentities(true);
+    render(
+      <SidebarProfile
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        profile={{ ...profile, displayName: "Henrik Studio" }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Account menu, hidden name" }));
+    const reveal = await screen.findByRole("button", { name: "Reveal name" });
+    expect(reveal).toBeVisible();
+    expect(screen.queryByText("Henrik Studio")).toBeNull();
+    await user.click(reveal);
+    expect(screen.getByText("Henrik Studio")).toBeVisible();
+  });
+
   it("aligns the account menu with the leading edge of its row", async () => {
     const user = userEvent.setup();
     render(<SidebarProfile onOpenNavigator={vi.fn()} onOpenSettings={vi.fn()} profile={profile} />);

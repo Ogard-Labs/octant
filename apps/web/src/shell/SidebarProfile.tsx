@@ -294,15 +294,18 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
       <OctantMenuPositioner align={props.side === "right" ? "end" : "start"} side={props.side}>
         <OctantMenuPopup aria-label="Octant menu" className="w-[min(248px,calc(100vw-24px))]">
           <OctantMenuGroup aria-label="Account">
-            {/* The rail's face shows no name; the row under a sidebar does. */}
+            {/*
+              The rail's face shows no name, so the menu names the person.
+              The row under a sidebar already does, except while identities
+              are hidden: that placeholder is not a control (it sits in the
+              trigger), so the menu is the place to reveal it.
+            */}
             <OctantMenuGroupLabel>
               <span className="truncate">
-                {props.side === "right" && name !== "" ? (
-                  hideIdentities ? (
-                    <MaskedIdentity kind="name" value={name} />
-                  ) : (
-                    name
-                  )
+                {hideIdentities && name !== "" ? (
+                  <MaskedIdentity kind="name" value={name} />
+                ) : props.side === "right" && name !== "" ? (
+                  name
                 ) : (
                   "Account"
                 )}
