@@ -43,7 +43,14 @@ import {
   workShellBootstrap,
   workThreadId,
 } from "./App.test-fixtures";
-import type { ComposerStashDraft, ComposerStashLocation } from "./composer/composerStashDraft";
+import {
+  composerStashRecoveryKey,
+  emptyComposerStashDraft,
+  hasComposerStashContent,
+  type ComposerStashDraft,
+  type ComposerStashLocation,
+} from "./composer/composerStashDraft";
+import * as stashStorage from "./composer/composerStashStore";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
@@ -55,18 +62,18 @@ import { writeThreadArrangement } from "./shell/activityViewModel";
  * listing the saved drafts takes them in, as the browser's released lock lets
  * the real store do.
  */
-const disk = vi.hoisted(() => ({
+const disk = {
   saved: new Map<string, SavedComposerDraft>(),
   recovered: new Map<string, ComposerDraftRecovery>(),
   openWindows: new Set<string>(),
   listeners: new Set<() => void>(),
-}));
+};
 
-vi.mock("./composer/composerStashStore", async () => {
-  const { composerStashRecoveryKey, emptyComposerStashDraft, hasComposerStashContent } =
-    await vi.importActual<typeof import("./composer/composerStashDraft")>(
-      "./composer/composerStashDraft",
-    );
+// A send clears the pane, welcome and new-thread records concurrently.
+// Parallel lazy imports could bypass a module mock and try to open IndexedDB
+// in jsdom, leaving the sent text in the test store. Spy on the exports
+// shared by the sidebar, composer and all three cleanup calls.
+beforeAll(() => {
   const changed = <Value,>(value: Value): Value => {
     for (const listener of disk.listeners) listener();
     return value;
@@ -192,31 +199,23 @@ vi.mock("./composer/composerStashStore", async () => {
     },
     removePurgedThreads: async () => undefined,
   };
-  return {
-    createComposerStashStore: () => store,
-    subscribeSavedComposerDrafts: (listener: () => void) => {
-      disk.listeners.add(listener);
-      return () => {
-        disk.listeners.delete(listener);
-      };
-    },
-    removePurgedComposerDrafts: async () => undefined,
-    reconcileComposerStashPurges: async () => undefined,
-    connectComposerStashWindow: (id: string, _client: unknown, signal: AbortSignal) => {
-      disk.openWindows.add(id);
-      signal.addEventListener("abort", () => disk.openWindows.delete(id), { once: true });
-    },
-    discardComposerNewTaskRecovery: (composerId: string, id?: string) =>
-      store.discardNewTaskRecovery(composerId, id),
-  };
-});
-
-// The sidebar's Drafts load on demand. Loaded first from inside a render, the
-// module was handed the real store rather than this file's stand-in (seen with
-// vitest 4.1), and listed nothing; loading it here, before any render, binds
-// it to the stand-in like every other reader.
-beforeAll(async () => {
-  await import("./shell/SidebarDrafts");
+  vi.spyOn(stashStorage, "createComposerStashStore").mockReturnValue(store);
+  vi.spyOn(stashStorage, "subscribeSavedComposerDrafts").mockImplementation((listener) => {
+    disk.listeners.add(listener);
+    return () => {
+      disk.listeners.delete(listener);
+    };
+  });
+  vi.spyOn(stashStorage, "removePurgedComposerDrafts").mockResolvedValue(undefined);
+  vi.spyOn(stashStorage, "reconcileComposerStashPurges").mockResolvedValue(undefined);
+  vi.spyOn(stashStorage, "connectComposerStashWindow").mockImplementation((id, _client, signal) => {
+    disk.openWindows.add(id);
+    signal.addEventListener("abort", () => disk.openWindows.delete(id), { once: true });
+  });
+  vi.spyOn(stashStorage, "discardComposerNewTaskRecovery").mockImplementation(
+    store.discardNewTaskRecovery,
+  );
+  return () => vi.restoreAllMocks();
 });
 
 beforeEach(() => {
@@ -508,6 +507,7 @@ describe("New thread's drafts", () => {
           .mock.calls.some(([command]) => command.kind === "create-chat-thread"),
       ).toBe(true),
     );
+    await waitFor(() => expect(disk.recovered.size).toBe(0));
     await waitFor(() => expect(draftsSection()).toBeNull());
     expect(disk.saved.size).toBe(0);
   });
