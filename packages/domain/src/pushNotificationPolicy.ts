@@ -17,6 +17,7 @@ import type {
   RemotePushViewProfiles,
   RemotePushUrgency,
   StableHostId,
+  TaskUpdate,
   ThreadTurnProgress,
   UtcTimestamp,
 } from "@octant/contracts";
@@ -83,6 +84,15 @@ const KIND_TITLE: Readonly<Record<RemotePushNotificationKind, string>> = {
   "approval-needed": "Approval needed",
 };
 
+// The existing delivery kind controls the phone's budget, profile and actions.
+// Only these fixed status words distinguish the event on the lock screen.
+export const TASK_UPDATE_TITLE: Readonly<Record<TaskUpdate, string>> = {
+  "tests-failed": "Tests failed",
+  "checks-failed": "Pull request checks failed",
+  "merge-ready": "Pull request ready to merge",
+  elapsed: "Thread still running",
+};
+
 const AUTOMATION_KIND_TITLE: Readonly<Record<AutomationNotificationKind, string>> = {
   completion: "Automation completed",
   waiting: "Automation waiting",
@@ -138,6 +148,7 @@ export type PushAlertBuildInput = PushAlertCommonInput &
     | {
         readonly source: "thread";
         readonly kind: RemotePushNotificationKind;
+        readonly taskUpdate?: TaskUpdate | undefined;
         readonly threadId: string;
         readonly mode: RemotePushNotificationMode;
         readonly computerLabel: string;
@@ -175,6 +186,7 @@ export type PushAlertBuildInput = PushAlertCommonInput &
         /** Completions and failures held back by the rate budget, as one count. */
         readonly source: "held-summary";
         readonly count: number;
+        readonly includesTaskUpdate?: boolean;
         readonly computerLabel: string;
       }
   );
@@ -236,7 +248,12 @@ export function buildPushAlert(input: PushAlertBuildInput): CheckedPushMessageV2
 
   switch (input.source) {
     case "thread": {
-      title = checkedTitled(KIND_TITLE[input.kind], input.threadTitle, input.threadTitles, held);
+      title = checkedTitled(
+        input.taskUpdate ? TASK_UPDATE_TITLE[input.taskUpdate] : KIND_TITLE[input.kind],
+        input.threadTitle,
+        input.threadTitles,
+        held,
+      );
       const shownProject = input.threadTitles ? checkPushLabel(input.projectName, held) : undefined;
       const computer = checkedComputerName(input.computerLabel, held);
       body =
@@ -268,7 +285,7 @@ export function buildPushAlert(input: PushAlertBuildInput): CheckedPushMessageV2
       body = checkedComputerBody(input.computerLabel, held);
       break;
     case "held-summary":
-      title = HELD_SUMMARY_TITLE;
+      title = input.includesTaskUpdate ? "More thread updates" : HELD_SUMMARY_TITLE;
       body = clampBytes(
         `${String(input.count)} more · On ${checkedComputerName(input.computerLabel, held)}`,
         MAX_BODY_BYTES,

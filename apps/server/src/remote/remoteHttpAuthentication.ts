@@ -40,6 +40,8 @@ import {
   decodeRemotePushTokenReceiptV1,
   decodeRemotePushTokenRegistrationV2,
   decodeRemotePushViewProfilesUpdate,
+  decodeRemotePushTaskFollowUpdate,
+  type OctantMode,
   type RemotePushDeliveryItemV1,
   type RemotePushTestResultV1,
   type RemotePushStatusV1,
@@ -351,6 +353,7 @@ export interface RemoteHttpAuthenticationOptions {
   readonly pushTokenStore?: PushNotificationTokenStore;
   readonly pushStatus?: () => Promise<RemotePushStatusV1>;
   readonly readPushViewIds?: () => ReadonlySet<string>;
+  readonly pushThreadMode?: (threadId: string) => OctantMode | undefined;
   readonly readRecentPushDeliveries?: (input: {
     readonly hostId: StableHostId;
     readonly deviceId: string;
@@ -1225,20 +1228,39 @@ async function handlePushTokenRoute(
       options.pushStatus === undefined
         ? ({ status: "unavailable", reason: "off" } as const)
         : await options.pushStatus();
-    if (status.status !== "available") return jsonResponse(200, decodeRemotePushStatusV1(status));
     requireActiveSession();
     // A delegated push sender can report availability only. These choices
     // belong to the local listener's device, never the forwarding hub.
-    const available = { status: status.status, platforms: status.platforms };
+    const available =
+      status.status === "available"
+        ? { status: status.status, platforms: status.platforms }
+        : { status: status.status, reason: status.reason };
     if (!principalActsAsHostPerson(handoff.principal) || !options.readPushViewIds) {
       return jsonResponse(200, decodeRemotePushStatusV1(available));
     }
     const current = store.get({ hostId, deviceId });
+    const readMode = options.pushThreadMode;
+    const follows = !readMode
+      ? {}
+      : {
+          taskFollows: current
+            ? {
+                updatedAt: current.updatedAt,
+                entries:
+                  current.taskFollows?.filter(({ threadId }) => readMode(threadId) !== undefined) ??
+                  [],
+              }
+            : null,
+        };
+    if (available.status !== "available") {
+      return jsonResponse(200, decodeRemotePushStatusV1({ ...available, ...follows }));
+    }
     const ids = current?.viewProfiles?.length ? options.readPushViewIds() : undefined;
     return jsonResponse(
       200,
       decodeRemotePushStatusV1({
         ...available,
+        ...follows,
         viewProfiles: current
           ? {
               updatedAt: current.updatedAt,
@@ -1250,6 +1272,31 @@ async function handlePushTokenRoute(
   }
   if (handoff.request.method === "PUT") {
     const raw = await readJsonObject(handoff.request);
+    if (typeof raw === "object" && raw !== null && "taskFollow" in raw) {
+      const {
+        expectedUpdatedAt,
+        taskFollow: { threadId, condition },
+      } = decodeBounded(decodeRemotePushTaskFollowUpdate, raw);
+      if (!principalActsAsHostPerson(handoff.principal) || !options.pushThreadMode) {
+        throw new RemoteHttpAuthFailure(403, "invalid");
+      }
+      const status = condition && (await options.pushStatus?.());
+      requireActiveSession();
+      const current = store.get({ hostId, deviceId });
+      const mode = options.pushThreadMode(threadId);
+      if (
+        !current ||
+        current.updatedAt !== expectedUpdatedAt ||
+        !mode ||
+        (condition?.kind === "merge-ready" && mode !== "code") ||
+        (condition &&
+          (status?.status !== "available" || status.platforms?.[current.platform] === false))
+      ) {
+        throw new RemoteHttpAuthFailure(409, "invalid");
+      }
+      const { result } = store.setTaskFollow({ hostId, deviceId }, threadId, condition, occurredAt);
+      return jsonResponse(200, decodeRemotePushTokenReceiptV1({ result, occurredAt }));
+    }
     if (typeof raw === "object" && raw !== null && "viewProfiles" in raw) {
       const change = decodeBounded(decodeRemotePushViewProfilesUpdate, raw);
       requireActiveSession();

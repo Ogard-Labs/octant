@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { DeviceId, StableHostId } from "./remoteAccess";
 import { UtcTimestamp } from "./events";
 import { ThreadTurnProgressFields } from "./threadLiveTurn";
@@ -105,6 +105,42 @@ export const decodeRemotePushViewProfilesUpdate = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+export const TaskFollowCondition = Schema.Union([
+  Schema.Struct({ kind: Schema.Literals(["completion", "failure", "input", "merge-ready"]) }),
+  Schema.Struct({ kind: Schema.Literal("elapsed"), minutes: PositiveInt }),
+]);
+export type TaskFollowCondition = typeof TaskFollowCondition.Type;
+
+export const RemotePushTaskFollows = Schema.Array(
+  Schema.Struct({ threadId: GuidString, condition: TaskFollowCondition }),
+).check(
+  Schema.makeFilter(
+    (entries) => new Set(entries.map(({ threadId }) => threadId)).size === entries.length,
+  ),
+);
+export type RemotePushTaskFollows = typeof RemotePushTaskFollows.Type;
+
+export const decodeRemotePushTaskFollowUpdate = Schema.decodeUnknownSync(
+  Schema.Struct({
+    expectedUpdatedAt: UtcTimestamp,
+    taskFollow: Schema.Struct({
+      threadId: GuidString,
+      condition: Schema.NullOr(TaskFollowCondition),
+    }),
+  }),
+  STRICT_DECODE_OPTIONS,
+);
+
+// A phone can still stop following while the computer's sender is off.
+const taskFollows = Schema.optional(
+  Schema.NullOr(
+    Schema.Struct({
+      updatedAt: UtcTimestamp,
+      entries: RemotePushTaskFollows,
+    }),
+  ),
+);
+
 /** Why a host cannot deliver push notifications right now. */
 export const RemotePushUnavailableReason = Schema.Literals(["off", "no-credentials"]);
 export type RemotePushUnavailableReason = typeof RemotePushUnavailableReason.Type;
@@ -117,6 +153,7 @@ export type RemotePushUnavailableReason = typeof RemotePushUnavailableReason.Typ
 export const RemotePushStatusV1 = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("available"),
+    taskFollows,
     // Absent on older hosts or restricted sessions. Null until this phone registers.
     viewProfiles: Schema.optional(
       Schema.NullOr(
@@ -140,6 +177,7 @@ export const RemotePushStatusV1 = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("unavailable"),
+    taskFollows,
     reason: RemotePushUnavailableReason,
   }),
 ]);
@@ -397,6 +435,9 @@ export const RemotePushDeliveryRecentOutcome = Schema.Literals([
 ]);
 export type RemotePushDeliveryRecentOutcome = typeof RemotePushDeliveryRecentOutcome.Type;
 
+const TaskUpdate = Schema.Literals(["checks-failed", "tests-failed", "merge-ready", "elapsed"]);
+export type TaskUpdate = typeof TaskUpdate.Type;
+
 /**
  * One recent notification receipt for the asking device, read by the phone's
  * Inbox (`GET /api/remote/auth/push-deliveries`). Never carries display text,
@@ -405,6 +446,7 @@ export type RemotePushDeliveryRecentOutcome = typeof RemotePushDeliveryRecentOut
 export const RemotePushDeliveryItemV1 = Schema.Struct({
   threadId: boundedNonEmptyText(64),
   kind: RemotePushNotificationKind,
+  taskUpdate: Schema.optional(TaskUpdate),
   outcome: RemotePushDeliveryRecentOutcome,
   recordedAt: UtcTimestamp,
 });
@@ -453,6 +495,7 @@ export const RemotePushDeliveryRecordedV1 = Schema.Struct({
   deviceId: DeviceId,
   threadId: boundedNonEmptyText(64),
   kind: RemotePushNotificationKind,
+  taskUpdate: Schema.optional(TaskUpdate),
   outcome: RemotePushDeliveryOutcome,
   /** A bounded slug such as `provider-unavailable`; never a provider's message. */
   failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
