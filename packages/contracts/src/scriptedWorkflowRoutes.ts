@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { ScriptedWorkflowAskRequest } from "./scriptedWorkflowAsk";
+import { WorkflowQuestionPendingRequest } from "./pendingRequests";
 import {
   MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
   SCRIPTED_WORKFLOW_BUTTONS,
@@ -485,10 +485,10 @@ export const ScriptedWorkflowRouteQuestion = Schema.Struct({
   requestId: ScriptedWorkflowIdText,
   attempt: PositiveInt,
   step: Schema.String,
-  title: ScriptedWorkflowAskRequest.fields.title,
-  detail: ScriptedWorkflowAskRequest.fields.detail,
-  choices: ScriptedWorkflowAskRequest.fields.choices,
-  links: ScriptedWorkflowAskRequest.fields.links,
+  title: WorkflowQuestionPendingRequest.fields.title,
+  detail: WorkflowQuestionPendingRequest.fields.detail,
+  choices: WorkflowQuestionPendingRequest.fields.choices,
+  links: WorkflowQuestionPendingRequest.fields.links,
   deadline: Schema.optional(Schema.String),
 });
 export type ScriptedWorkflowRouteQuestion = typeof ScriptedWorkflowRouteQuestion.Type;

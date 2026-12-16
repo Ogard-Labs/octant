@@ -189,20 +189,8 @@ export function inboxWaitingItems(
   attention: ReadonlyArray<InboxAttentionItem>,
   now: number,
   asks: ReadonlyArray<WaitingAsk> = [],
-  workflowQuestions: ReadonlyArray<WorkflowQuestionPendingRequest> = [],
 ): ReadonlyArray<InboxWaitingItem> {
   return [
-    ...workflowQuestions.map(
-      (question): InboxWaitingItem => ({
-        kind: "workflow",
-        question,
-        key: `workflow:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
-        projectKey: String(question.projectId),
-        urgent: false,
-        deferred: false,
-        since: Date.parse(question.requestedAt),
-      }),
-    ),
     ...asks.map(
       (ask): InboxWaitingItem => ({
         kind: "ask",

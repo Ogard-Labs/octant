@@ -41,6 +41,7 @@ import {
   matchesInboxFilter,
   type InboxAttentionItem,
   type InboxFilter,
+  type InboxWaitingItem,
 } from "./inboxModel";
 import { markInboxKeySeen, useSeenInboxKeys } from "./inboxSeen";
 import { ProjectIcon } from "../projects/ProjectIcon";
@@ -214,13 +215,27 @@ export function InboxView(props: InboxViewProps) {
       !(item.signal.reason === "turn-finished" && deciding.has(item.signal.threadId)),
   );
 
-  const waiting = inboxWaitingItems(
-    decisions === undefined ? [] : decisionRows,
-    attentionItems,
-    decisions?.now ?? 0,
-    decisions === undefined ? [] : asks,
-    decisions === undefined ? [] : workflowQuestions,
-  );
+  const waiting = [
+    // Built here rather than in the shared Inbox model, so the workflow rows'
+    // code loads with this view and not at start-up.
+    ...(decisions === undefined ? [] : workflowQuestions).map(
+      (question): InboxWaitingItem => ({
+        kind: "workflow",
+        question,
+        key: `workflow:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
+        projectKey: String(question.projectId),
+        urgent: false,
+        deferred: false,
+        since: Date.parse(question.requestedAt),
+      }),
+    ),
+    ...inboxWaitingItems(
+      decisions === undefined ? [] : decisionRows,
+      attentionItems,
+      decisions?.now ?? 0,
+      decisions === undefined ? [] : asks,
+    ),
+  ];
   const counts = inboxFilterCounts(waiting);
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>

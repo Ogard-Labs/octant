@@ -3,6 +3,7 @@ import { workflowQuestionFixture } from "../automation/workflows/workflowTestFix
 import { describe, expect, it, vi } from "vitest";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
 import { buildNeedsYouCommands, type NeedsYouSources } from "./needsYouCommands";
+import { workflowQuestionCommands } from "./workflowQuestionCommands";
 import {
   chatQuestion,
   codeApproval,
@@ -59,7 +60,7 @@ describe("the Needs you commands", () => {
     const question = workflowQuestionFixture();
     const commands = buildNeedsYouCommands(
       sources({
-        workflowQuestions: [question],
+        workflowQuestions: { questions: [question], commands: workflowQuestionCommands },
         nowMs: Date.parse("2026-12-14T12:00:00.000Z"),
         onOpenWorkflowRun,
         onAnswerWorkflowQuestion,

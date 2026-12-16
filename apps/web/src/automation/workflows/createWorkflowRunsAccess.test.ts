@@ -1,6 +1,7 @@
 import type { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
 import { describe, expect, it, vi } from "vitest";
 import { createWorkflowRunsAccess } from "./createWorkflowRunsAccess";
+import { createLazyWorkflowRunsAccess } from "./workflowRunsAccess";
 import { workflowQuestionFixture } from "./workflowTestFixtures";
 
 type Client = Parameters<typeof createWorkflowRunsAccess>[0];
@@ -97,5 +98,26 @@ describe("the workflow runs access", () => {
     const openRun = vi.fn();
     access({}, openRun).openRun({ runId: "run-1", projectId: "project-1" });
     expect(openRun).toHaveBeenCalledExactlyOnceWith({ runId: "run-1", projectId: "project-1" });
+  });
+
+  it("loads the workflow client on the first read, and reads a client that cannot load as unknown", async () => {
+    const turnOwner = vi.fn(async () => ({ status: "not-owned" as const }));
+    const loadClient = vi.fn(async () => ({ turnOwner, command: vi.fn() }));
+    const lazy = createLazyWorkflowRunsAccess(loadClient, vi.fn());
+    expect(loadClient).not.toHaveBeenCalled();
+    expect(await lazy.readTurnOwner(TURN)).toEqual({ status: "not-owned" });
+    expect(turnOwner).toHaveBeenCalledExactlyOnceWith(TURN, undefined);
+
+    const unloadable = createLazyWorkflowRunsAccess(
+      async () => Promise.reject(new Error("chunk failed to load")),
+      vi.fn(),
+    );
+    expect(await unloadable.readTurnOwner(TURN)).toEqual({ status: "unknown" });
+    expect(
+      await unloadable.answerQuestion(workflowQuestionFixture(), {
+        choice: "send",
+        commandId: "c-3",
+      }),
+    ).toEqual({ status: "not-delivered" });
   });
 });

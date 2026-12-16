@@ -88,10 +88,12 @@ describe("the launched window's workflow client", () => {
           headers: { "content-type": "application/json" },
         }),
     );
-    const { scriptedWorkflowClient } = launched(fetch);
+    const { loadScriptedWorkflowClient } = launched(fetch);
     expect(fetch).not.toHaveBeenCalled();
 
-    const answer = await scriptedWorkflowClient.runs({
+    const answer = await (
+      await loadScriptedWorkflowClient()
+    ).runs({
       projectId: "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f",
     });
     expect(answer).toMatchObject({ status: "page" });

@@ -38,10 +38,7 @@ import type {
   AutomationClient,
   AutomationClientOptions,
 } from "@octant/client-runtime/automation-client";
-import type {
-  ScriptedWorkflowClient,
-  ScriptedWorkflowClientOptions,
-} from "@octant/client-runtime/scripted-workflow-client";
+import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import { createAgentRunClient, type AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type {
   ProtectedFilesClient,
@@ -259,7 +256,11 @@ export interface LaunchedShellClients {
   readonly androidToolchainClient: AndroidToolchainClient;
   readonly automationClient: AutomationClient;
   readonly automationNotificationClient: AutomationNotificationClient;
-  readonly scriptedWorkflowClient: ScriptedWorkflowClient;
+  /**
+   * Loads the workflow client and its schemas on the first workflow read, so
+   * the shell's start-up chunk carries none of them.
+   */
+  readonly loadScriptedWorkflowClient: () => Promise<ScriptedWorkflowClient>;
   readonly browserAutomationClient: BrowserAutomationClient;
   readonly canvasClient: CanvasClient;
   /** Absent where the base URL is one the client refuses; the spend cap is local-window only. */
@@ -461,7 +462,11 @@ export function createLaunchedShellClients(
       options.androidToolchainClient ?? createLazyAndroidToolchainClient(port),
     automationClient: options.automationClient ?? createLazyAutomationClient(port),
     automationNotificationClient: createLazyAutomationNotificationClient(port),
-    scriptedWorkflowClient: createLazyScriptedWorkflowClient(port),
+    loadScriptedWorkflowClient: lazyClientLoader(() =>
+      import("@octant/client-runtime/scripted-workflow-client").then(
+        ({ createScriptedWorkflowClient }) => createScriptedWorkflowClient(port),
+      ),
+    ),
     browserAutomationClient: options.browserAutomationClient ?? createBrowserAutomationClient(port),
     canvasClient: options.canvasClient ?? createLazyCanvasClient(port),
     desktopPaneClient,
@@ -817,30 +822,6 @@ function createLazyDiskCleanupClient(options: DiskCleanupClientOptions): DiskCle
     xcodeBuildData: (signal) => load().then((client) => client.xcodeBuildData(signal)),
     removeXcodeBuildData: (names, signal) =>
       load().then((client) => client.removeXcodeBuildData(names, signal)),
-  };
-}
-
-/**
- * The workflow client and its schemas load on the first workflow call, so the
- * shell's start-up chunk carries none of them.
- */
-function createLazyScriptedWorkflowClient(
-  options: ScriptedWorkflowClientOptions,
-): ScriptedWorkflowClient {
-  const load = lazyClientLoader(() =>
-    import("@octant/client-runtime/scripted-workflow-client").then(
-      ({ createScriptedWorkflowClient }) => createScriptedWorkflowClient(options),
-    ),
-  );
-  return {
-    definitions: (input, signal) => load().then((client) => client.definitions(input, signal)),
-    definition: (input, signal) => load().then((client) => client.definition(input, signal)),
-    runs: (input, signal) => load().then((client) => client.runs(input, signal)),
-    run: (input, signal) => load().then((client) => client.run(input, signal)),
-    step: (input, signal) => load().then((client) => client.step(input, signal)),
-    revision: (input, signal) => load().then((client) => client.revision(input, signal)),
-    turnOwner: (input, signal) => load().then((client) => client.turnOwner(input, signal)),
-    command: (command, signal) => load().then((client) => client.command(command, signal)),
   };
 }
 

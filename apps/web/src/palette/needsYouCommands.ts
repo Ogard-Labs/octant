@@ -4,10 +4,7 @@ import type {
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
 import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
-import {
-  workflowQuestionChoices,
-  workflowQuestionHeadline,
-} from "../pendingRequests/workflowQuestionChoices";
+import type { workflowQuestionCommands } from "./workflowQuestionCommands";
 import type { CommandThread } from "./buildOctantCommands";
 import {
   approvedOnlyInThread,
@@ -43,7 +40,7 @@ export interface NeedsYouSources {
    * The scripted workflow questions waiting on the person. A host or window
    * that cannot answer them passes none, and the group shows only threads.
    */
-  readonly workflowQuestions?: ReadonlyArray<WorkflowQuestionPendingRequest> | undefined;
+  readonly workflowQuestions?: NeedsYouWorkflowQuestions | undefined;
   /** Opens the run the question belongs to. */
   readonly onOpenWorkflowRun?: ((target: WorkflowRunTarget) => void) | undefined;
   /** Answers one choice that needs no reason, through the run's own route. */
@@ -52,7 +49,16 @@ export interface NeedsYouSources {
     | undefined;
 }
 
-const MODE_LABEL: Record<OctantMode, string> = { chat: "Chat", work: "Work", code: "Code" };
+/**
+ * Workflow questions arrive with the code that words their commands, loaded
+ * only once a question waits, so no row arrives before its commands can.
+ */
+export interface NeedsYouWorkflowQuestions {
+  readonly questions: ReadonlyArray<WorkflowQuestionPendingRequest>;
+  readonly commands: typeof workflowQuestionCommands;
+}
+
+export const MODE_LABEL: Record<OctantMode, string> = { chat: "Chat", work: "Work", code: "Code" };
 
 /** A palette row is one line; the full request stays in the thread. */
 const MAX_TEXT_CHARACTERS = 64;
@@ -172,49 +178,10 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       }
     }
   }
-  for (const question of sources.workflowQuestions ?? []) {
-    commands.push(...workflowQuestionCommands(question, sources));
-  }
-  return commands;
-}
-
-/**
- * One row that opens the run, and one command per choice that needs no
- * reason. A choice that asks why is reached through the run.
- */
-function workflowQuestionCommands(
-  question: WorkflowQuestionPendingRequest,
-  sources: NeedsYouSources,
-): ReadonlyArray<OctantCommand> {
-  const headline = workflowQuestionHeadline(question);
-  const key = `${String(question.runId)}:${question.requestId}:${String(question.attempt)}`;
-  const detail = [
-    MODE_LABEL[question.mode],
-    waited(sources.nowMs - Date.parse(question.requestedAt)),
-  ].join(" · ");
-  const target = { runId: String(question.runId), projectId: String(question.projectId) };
-  const commands: Array<OctantCommand> = [
-    {
-      id: `needs-you:workflow:${key}`,
-      title: headline,
-      group: "Needs you",
-      detail,
-      keywords: ["waiting", "needs you", "workflow", "question", question.workflow, question.title],
-      action: { kind: "run", run: () => sources.onOpenWorkflowRun?.(target) },
-    },
-  ];
-  if (sources.onAnswerWorkflowQuestion === undefined) return commands;
-  const answer = sources.onAnswerWorkflowQuestion;
-  for (const choice of workflowQuestionChoices(question)) {
-    if (choice.requireReason) continue;
-    commands.push({
-      id: `needs-you:workflow-choice:${key}:${choice.value}`,
-      title: `${choice.label}: ${headline}`,
-      group: "Needs you",
-      detail,
-      keywords: [choice.label, "workflow", "answer", question.workflow, question.title],
-      action: { kind: "run", run: () => answer(question, choice.value) },
-    });
+  const workflow = sources.workflowQuestions;
+  if (workflow !== undefined) {
+    for (const question of workflow.questions)
+      commands.push(...workflow.commands(question, sources));
   }
   return commands;
 }
@@ -240,7 +207,7 @@ function waitingOn(requests: ReadonlyArray<ThreadPendingRequest>): string {
   return subagent ? `${text} and an agent` : text;
 }
 
-function waited(elapsedMs: number): string {
+export function waited(elapsedMs: number): string {
   const minutes = Math.floor(Math.max(0, elapsedMs) / 60_000);
   if (minutes < 1) return "<1m";
   if (minutes < 60) return `${String(minutes)}m`;

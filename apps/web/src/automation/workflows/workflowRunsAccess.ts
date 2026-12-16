@@ -1,3 +1,4 @@
+import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import type { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
 import { createContext, useContext } from "react";
 
@@ -50,6 +51,36 @@ export interface WorkflowRunsAccess {
     answer: WorkflowQuestionAnswer,
   ) => Promise<WorkflowQuestionAnswerResult>;
   readonly openRun: (target: WorkflowRunTarget) => void;
+}
+
+/**
+ * The access the shell holds from start-up. The adapter and the workflow
+ * client load on the first read or answer, so the start-up chunk carries
+ * neither; an adapter that
+ * cannot load reads as `unknown` and answers as `not-delivered`, the same as
+ * a silent host.
+ */
+export function createLazyWorkflowRunsAccess(
+  loadClient: () => Promise<Pick<ScriptedWorkflowClient, "turnOwner" | "command">>,
+  openRun: (target: WorkflowRunTarget) => void,
+): WorkflowRunsAccess {
+  const load = () =>
+    Promise.all([loadClient(), import("./createWorkflowRunsAccess")]).then(
+      ([client, { createWorkflowRunsAccess }]) => createWorkflowRunsAccess(client, openRun),
+    );
+  return {
+    readTurnOwner: (turn, signal) =>
+      load().then(
+        (access) => access.readTurnOwner(turn, signal),
+        () => ({ status: "unknown" }),
+      ),
+    answerQuestion: (question, answer) =>
+      load().then(
+        (access) => access.answerQuestion(question, answer),
+        () => ({ status: "not-delivered" }),
+      ),
+    openRun,
+  };
 }
 
 export const WorkflowRunsContext = createContext<WorkflowRunsAccess | undefined>(undefined);

@@ -807,8 +807,8 @@ import { answerPendingRequest, type ChildPendingRequest } from "./pendingRequest
 import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequests";
 import { usePendingRequests } from "./palette/usePendingRequests";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
-import { createWorkflowRunsAccess } from "./automation/workflows/createWorkflowRunsAccess";
 import {
+  createLazyWorkflowRunsAccess,
   WorkflowRunsContext,
   type WorkflowRunTarget,
 } from "./automation/workflows/workflowRunsAccess";
@@ -2615,7 +2615,7 @@ function LaunchedShell(
     workThreadClient,
     workTurnClient,
     finishedReceiptClient,
-    scriptedWorkflowClient,
+    loadScriptedWorkflowClient,
     threadReadPositionClient,
   } = launchedClients;
   const machineChanges = useMachineChangeFeed(machineChangeClient);
@@ -2904,39 +2904,22 @@ function LaunchedShell(
   const openWorkflowRunRef = useRef<(target: WorkflowRunTarget) => void>(() => undefined);
   const workflowRunsAccess = useMemo(
     () =>
-      createWorkflowRunsAccess(scriptedWorkflowClient, (target) =>
+      createLazyWorkflowRunsAccess(loadScriptedWorkflowClient, (target) =>
         openWorkflowRunRef.current(target),
       ),
-    [scriptedWorkflowClient],
+    [loadScriptedWorkflowClient],
   );
-  const answerNeedsYouWorkflowQuestion = (
-    question: Parameters<typeof workflowRunsAccess.answerQuestion>[0],
-    choice: string,
-  ): void => {
-    void workflowRunsAccess
-      .answerQuestion(question, { choice, commandId: crypto.randomUUID() })
-      .then((result) => {
-        if (result.status === "refused") {
-          setWindowNotice(couldNotDo(result.message ?? result.reason));
-        } else if (result.status === "not-delivered") {
-          setWindowNotice(couldNotDo("The answer did not reach this computer."));
-        }
-        pendingRequests.refresh();
-      });
-  };
   const needsYouHandlersRef = useRef({
     onOpenThread: openCommandThread,
     onAnswerApproval: answerNeedsYouApproval,
     onAnswerDecision: answerNeedsYouDecision,
     onOpenSubagentRequest: openSubagentRequest,
-    onAnswerWorkflowQuestion: answerNeedsYouWorkflowQuestion,
   });
   needsYouHandlersRef.current = {
     onOpenThread: openCommandThread,
     onAnswerApproval: answerNeedsYouApproval,
     onAnswerDecision: answerNeedsYouDecision,
     onOpenSubagentRequest: openSubagentRequest,
-    onAnswerWorkflowQuestion: answerNeedsYouWorkflowQuestion,
   };
   openWorkflowRunRef.current = openWorkflowRun;
   const needsYouSource = useMemo(
@@ -2959,11 +2942,22 @@ function LaunchedShell(
             onOpenSubagentRequest: (request: Parameters<typeof openSubagentRequest>[0]) =>
               needsYouHandlersRef.current.onOpenSubagentRequest(request),
             workflowQuestions: pendingRequests.workflowQuestions,
-            onOpenWorkflowRun: (target: WorkflowRunTarget) => workflowRunsAccess.openRun(target),
+            onOpenWorkflowRun: workflowRunsAccess.openRun,
             onAnswerWorkflowQuestion: (
-              question: Parameters<typeof answerNeedsYouWorkflowQuestion>[0],
+              question: Parameters<typeof workflowRunsAccess.answerQuestion>[0],
               choice: string,
-            ) => needsYouHandlersRef.current.onAnswerWorkflowQuestion(question, choice),
+            ) => {
+              void workflowRunsAccess
+                .answerQuestion(question, { choice, commandId: crypto.randomUUID() })
+                .then((result) => {
+                  if (result.status === "refused") {
+                    setWindowNotice(couldNotDo(result.message ?? result.reason));
+                  } else if (result.status === "not-delivered") {
+                    setWindowNotice(couldNotDo("The answer did not reach this computer."));
+                  }
+                  pendingRequests.refresh();
+                });
+            },
           },
     [
       pendingRequestClient,
@@ -4099,50 +4093,6 @@ function LaunchedShell(
   });
   threadFoldersRef.current = threadFoldersController;
   const subagentWaitRead = windowPendingRequestRead.read;
-  // Threads with a request waiting for the person, as `mode:threadId` keys, so
-  // the Workflows page can tell a step's own turn waiting for the person.
-  const workflowThreadsAwaitingPerson = useMemo(
-    () =>
-      new Set(
-        subagentWaitRead.status === "ready"
-          ? subagentWaitRead.requests.map(
-              (request) => `${request.mode}:${String(request.threadId)}`,
-            )
-          : [],
-      ),
-    [subagentWaitRead],
-  );
-  const workflowSettings = presentedShellSettings ?? controller.settings;
-  const automationWorkflows = useMemo(
-    () =>
-      workflowSettings === undefined
-        ? undefined
-        : {
-            client: scriptedWorkflowClient,
-            settings: {
-              workflowsEnabled: workflowSettings.workflowsEnabled,
-              workflowAgentTurnsPerRunLimit: workflowSettings.workflowAgentTurnsPerRunLimit,
-            },
-            platform: hostPlatform,
-            threadsAwaitingPerson: workflowThreadsAwaitingPerson,
-            ...(workflowRunFocus === undefined ? {} : { focusRun: workflowRunFocus }),
-            onOpenSettings: (target: "workflows-switch" | "workflow-limits") => {
-              void controller.openSettings(
-                target === "workflows-switch"
-                  ? { section: "host", setting: "workflows" }
-                  : { section: "limits", setting: "workflow-steps-per-run" },
-              );
-            },
-          },
-    [
-      controller.openSettings,
-      hostPlatform,
-      scriptedWorkflowClient,
-      workflowRunFocus,
-      workflowSettings,
-      workflowThreadsAwaitingPerson,
-    ],
-  );
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
   // when the re-read still does not list it.
@@ -12475,7 +12425,9 @@ function LaunchedShell(
                           {...(automationCenterFocusId === undefined
                             ? {}
                             : { automationCenterFocusId })}
-                          {...(automationWorkflows === undefined ? {} : { automationWorkflows })}
+                          {...(workflowRunFocus === undefined ? {} : { workflowRunFocus })}
+                          hostPlatform={hostPlatform}
+                          windowPendingRequestRead={subagentWaitRead}
                           {...(automationCatalogSource === undefined
                             ? {}
                             : { automationCatalogSource })}
