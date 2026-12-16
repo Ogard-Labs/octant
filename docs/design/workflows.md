@@ -1187,8 +1187,11 @@ workflow client over `/api/workflows`.
   `admits`; the page never decides one. A button that answers a pause sends the
   pause's `version` as `pausedAt`; Cancel sends none. Run again, and Retry on a
   cut-off turn, ask first, because what they start may repeat work. Reauthorize
-  opens the sheet below. An open question is answered in place with one of its
-  choices, and a choice that needs a reason asks for it. An open signal wait
+  opens the sheet below. A paused run's card fills exactly one button, the first
+  action the table above lists for its reason (Continue where it is offered), and
+  outlines the rest; Cancel is never filled, so a pause that offers Cancel alone
+  fills none. An open question is answered in place with one of its
+  choices, and the first choice is the filled one; a choice that needs a reason asks for it. An open signal wait
   takes a JSON value; a send whose answer was lost reads the run again and
   resends under the same `signalId`, and a wait past its deadline reads Expired.
   A thread step links to its thread. A `limit` pause links to the limit in

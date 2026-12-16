@@ -85,6 +85,15 @@ describe("the workflow run detail", () => {
     ).toEqual([]);
   });
 
+  it("a waiting question fills its first choice only", () => {
+    renderDetail(workflowRunFixture("needs-you"));
+    const filled = within(screen.getByRole("region", { name: "Question" }))
+      .getAllByRole("button")
+      .filter((button) => button.className.includes("octant-button-ink"))
+      .map((button) => button.textContent);
+    expect(filled).toEqual(["Send"]);
+  });
+
   it("offers Continue at reset only when the host admits it", () => {
     const { unmount } = render(
       <WorkflowRunDetail

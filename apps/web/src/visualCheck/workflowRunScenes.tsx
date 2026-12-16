@@ -61,6 +61,7 @@ const RUN_IDS = [
   "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f",
   "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d70",
   "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d71",
+  "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d72",
 ] as const;
 
 function runList(): ReactNode {
@@ -76,16 +77,16 @@ function runList(): ReactNode {
           runId: RUN_IDS[0],
           label: { title: "Triage the inbox", subject: "https://example.com/issues/4" },
         }),
-        workflowPausedRunFixture("usage-limited").run,
-        workflowRunFixture("needs-you").run,
+        { ...workflowPausedRunFixture("usage-limited").run, runId: RUN_IDS[1] },
+        { ...workflowRunFixture("needs-you").run, runId: RUN_IDS[2] },
         workflowRunSummaryFixture({
-          runId: RUN_IDS[1],
+          runId: RUN_IDS[3],
           status: "ended",
           outcome: "completed",
           origin: "agent",
           admits: [],
         }),
-        workflowRunSummaryFixture({ runId: RUN_IDS[2], overlay: "revoked" }),
+        workflowRunSummaryFixture({ runId: RUN_IDS[4], overlay: "revoked" }),
       ]}
       selectedRunId={RUN_IDS[0]}
       threadsAwaitingPerson={none}

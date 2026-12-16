@@ -402,7 +402,7 @@ function WorkflowQuestionForm(props: {
         </>
       ) : null}
       <div className="workflow-question__choices">
-        {question.choices.map((choice) => {
+        {question.choices.map((choice, index) => {
           const needsReason = choice.requireReason === true;
           return (
             <OctantButton
@@ -411,7 +411,7 @@ function WorkflowQuestionForm(props: {
               onClick={() => void answer(choice.value, needsReason ? reason.trim() : undefined)}
               title={choice.description}
               type="button"
-              variant="outline"
+              variant={index === 0 ? "default" : "outline"}
             >
               {choice.label ?? choice.value}
             </OctantButton>

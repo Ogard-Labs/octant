@@ -32,11 +32,11 @@ const STATE_WORDS: Readonly<Record<string, string>> = {
 };
 
 const INVALID_WORDS = {
-  missing: "the file is missing",
-  link: "the file is a link, which Octant does not follow",
-  "too-large": "the file is too large",
-  unreadable: "the file cannot be read",
-  "invalid-text": "the file holds characters that are not text",
+  missing: "file missing",
+  link: "file is a link",
+  "too-large": "file too large",
+  unreadable: "file unreadable",
+  "invalid-text": "file is not text",
 } as const;
 
 const FOLDER_WORDS = {

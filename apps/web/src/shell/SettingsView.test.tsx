@@ -2197,7 +2197,7 @@ describe("SettingsView", () => {
     });
     expect(await screen.findByRole("heading", { level: 1, name: "This computer" })).toBeVisible();
     const page = within(screen.getByRole("main"));
-    expect(page.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Computer resources");
+    expect(page.getByRole("heading", { level: 2, name: "Computer resources" })).toBeVisible();
     await waitFor(() =>
       expect(document.querySelector('[data-setting-id="resource-pause"]')).toHaveAttribute(
         "data-focused",
