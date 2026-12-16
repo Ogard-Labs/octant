@@ -54,9 +54,8 @@ import {
 } from "../ui/icons";
 import {
   groupProjectsForView,
-  matchingSidebarRowLayoutPreset,
+  isDefaultActivityRow,
   resolveSidebarRowLayouts,
-  setSidebarRowProviderVisibility,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
   sortProjectsForView,
@@ -77,6 +76,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToast } from "../ui/base/OctantToast";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import {
   OctantMenu,
   OctantMenuCheckboxItem,
@@ -549,38 +549,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       }),
     [props.rowLayouts, rowProperties, props.showThreadProviderIcons],
   );
-  // Activity and Status share a saved layout. Only the uncustomised feed
-  // gives the title a full line between the Project and the execution details.
   const feedLayout = useMemo(() => {
+    if (arrangement !== "activity" && arrangement !== "status") return undefined;
     const layout = resolvedRowLayouts.activity;
-    if (arrangement !== "activity") return undefined;
-    // The editor saves both views at once. A change in Projects or a
-    // hidden provider mark leaves the default Activity arrangement intact.
-    const withProvider = setSidebarRowProviderVisibility(resolvedRowLayouts, true);
-    if (matchingSidebarRowLayoutPreset(withProvider.activity, "activity") !== "default")
-      return undefined;
-    const { top, middle } = layout.lines;
-    return {
-      rowHeight: layout.rowHeight,
-      showLocalEnvironment: true,
-      lines: {
-        top: [
-          ...middle.filter(
-            (item) =>
-              item.kind === "field" &&
-              (item.field === "project-icon" || item.field === "project-name"),
-          ),
-          ...top.filter((item) => item.kind === "spacer" || item.field === "time-and-status"),
-        ],
-        middle: top.filter((item) => item.kind === "field" && item.field === "title"),
-        bottom: middle.filter(
-          (item) =>
-            item.kind === "spacer" ||
-            (item.field !== "project-icon" && item.field !== "project-name"),
-        ),
-      },
-    };
-  }, [arrangement, resolvedRowLayouts]);
+    if (props.rowLayouts !== undefined && !isDefaultActivityRow(layout)) return undefined;
+    return { ...layout, activityFeed: true };
+  }, [arrangement, resolvedRowLayouts, props.rowLayouts]);
   const handleRowLayoutsChange = (next: SidebarRowLayouts): void => {
     if (props.onRowLayoutsChange !== undefined) {
       props.onRowLayoutsChange(next);
@@ -701,7 +675,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       ? undefined
       : visibleProjects.map((project) => String(project.id)).join(",");
   const onSearchScopeChange = props.onSearchScopeChange;
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSearchScopeChange?.(
       searchScopeKey === undefined
         ? undefined
@@ -1219,7 +1193,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   ) : projectViewsAvailable && !projectsSectionVisible ? (
     <div className="project-nav__toolbar project-nav__quiet-head">
       <span className="oct-nav-group sidebar-section">
-        {arrangement === "activity" ? "Activity" : "Projects"}
+        {
+          { activity: "Activity", status: "Status", projects: "Projects", folders: "Folders" }[
+            arrangement
+          ]
+        }
       </span>
       <div className="project-section__header-actions">
         {projectViewFilterMenu}
@@ -2387,7 +2365,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    (environment.kind === "remote" || rowLayout.showLocalEnvironment === true);
+    (environment.kind === "remote" || rowLayout.activityFeed === true);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =
@@ -2454,6 +2432,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   // What is asked is read aloud with the row's name; it is drawn on the card.
   const spokenLine = ask === undefined ? workingLine : { ...workingLine, activity: ask.text };
   const time = threadRowTime(rowState.state, age, showsTimeAndStatus);
+  const state =
+    rowLayout?.activityFeed &&
+    rowState.state?.status === "attention" &&
+    props.thread.awaitingKind !== undefined
+      ? { ...rowState.state, word: rowState.state.text }
+      : rowState.state;
   const openThread = () => {
     tabs?.openAsPreview(props.thread.threadId);
     props.onSelectThread(props.thread.navigationId);
@@ -2541,7 +2525,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...rowCounts}
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
-        {...(rowState.state === undefined ? {} : { state: rowState.state })}
+        {...(state === undefined ? {} : { state })}
         {...workingLine}
         threadId={props.thread.threadId}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined
@@ -2629,17 +2613,18 @@ function CodeProjectViewSwitcher(props: {
   const active =
     options.find((option) => option.id === props.state.activeViewId) ?? allProjectsView;
   const newViewButton = (
-    <OctantButton
-      aria-label="New project view"
-      className="code-project-views__new"
-      onClick={props.onCreate}
-      size="icon"
-      title="New project view"
-      type="button"
-      variant="bare"
-    >
-      <Plus aria-hidden="true" size={16} />
-    </OctantButton>
+    <OctantTooltip label="New project view">
+      <OctantButton
+        aria-label="New project view"
+        className="code-project-views__new"
+        onClick={props.onCreate}
+        size="icon"
+        type="button"
+        variant="bare"
+      >
+        <Plus aria-hidden="true" size={16} />
+      </OctantButton>
+    </OctantTooltip>
   );
   const contextItemsFor = (
     view: Pick<CodeProjectView, "id" | "name">,
@@ -2714,7 +2699,6 @@ function CodeProjectViewSwitcher(props: {
               trigger={
                 <span className="code-project-views__trigger">
                   <CodeProjectViewGlyph color={active.color} icon={active.icon} />
-                  <span className="code-project-views__name">{active.name}</span>
                   <ChevronDown
                     aria-hidden="true"
                     className="code-project-views__chevron"
@@ -2722,7 +2706,8 @@ function CodeProjectViewSwitcher(props: {
                   />
                 </span>
               }
-              triggerLabel="Project view"
+              triggerLabel={`Project view, ${active.name}`}
+              triggerTooltip={active.name}
               triggerRef={triggerRef}
               value={props.state.activeViewId}
             />
@@ -2790,21 +2775,19 @@ function CodeProjectViewChip(props: {
         if (value === "delete") props.onDelete(props.view.id, triggerRef);
       }}
     >
-      <OctantButton
-        ref={triggerRef}
-        aria-label={props.view.name}
-        aria-pressed={props.selected}
-        className="code-project-views__inline-button"
-        onClick={() => props.onSelect(props.view.id)}
-        title={props.view.name}
-        type="button"
-        variant="bare"
-      >
-        <CodeProjectViewGlyph color={props.view.color} icon={props.view.icon} />
-        <span className="code-project-views__inline-label">
-          {props.view.id === ALL_CODE_PROJECTS_VIEW_ID ? "All" : props.view.name}
-        </span>
-      </OctantButton>
+      <OctantTooltip label={props.view.name}>
+        <OctantButton
+          ref={triggerRef}
+          aria-label={props.view.name}
+          aria-pressed={props.selected}
+          className="code-project-views__inline-button"
+          onClick={() => props.onSelect(props.view.id)}
+          type="button"
+          variant="bare"
+        >
+          <CodeProjectViewGlyph color={props.view.color} icon={props.view.icon} />
+        </OctantButton>
+      </OctantTooltip>
     </OctantContextMenu>
   );
 }

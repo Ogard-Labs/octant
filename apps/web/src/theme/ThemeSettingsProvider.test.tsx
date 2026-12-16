@@ -1,4 +1,8 @@
-import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
+import {
+  DEFAULT_THEME_SETTINGS,
+  decodeThemeSettings,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
 import { INCREASED_CONTRAST_TEXT, type EditorColorProjection } from "@octant/theme/editor-colors";
 import { MONO_STYLE_TOKENS } from "@octant/theme";
 import { act, render } from "@testing-library/react";
@@ -291,6 +295,23 @@ describe("ThemeSettingsProvider", () => {
     expect(coat("subtle")).toMatch(/ 45%, transparent\)$/);
     expect(coat("strong")).toMatch(/ 45%, transparent\)$/);
     result.unmount();
+  });
+
+  it("honors workspace depth, defaults to subtle and suppresses it under increased contrast", () => {
+    const draw = (settings: ThemeSettings) => (
+      <ThemeSettingsProvider settings={settings}>
+        <div />
+      </ThemeSettingsProvider>
+    );
+    const root = document.documentElement;
+    const result = render(draw(DEFAULT_THEME_SETTINGS));
+    expect(root.dataset.octantDepth).toBe("subtle");
+    result.rerender(draw({ ...DEFAULT_THEME_SETTINGS, depth: "raised" }));
+    expect(root.dataset.octantDepth).toBe("raised");
+    result.rerender(draw({ ...DEFAULT_THEME_SETTINGS, depth: "raised", increasedContrast: true }));
+    expect(root.dataset.octantDepth).toBe("flat");
+    result.unmount();
+    expect(root.dataset.octantDepth).toBeUndefined();
   });
 
   it("publishes density, text smoothing, timestamp format and the custom contrast step for the stylesheets", () => {

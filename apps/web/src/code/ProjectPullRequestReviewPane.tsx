@@ -33,8 +33,8 @@ import {
   freshnessCopy,
   isMergeMethod,
   mergeOutcomeCopy,
-  safeGithubUrl,
 } from "./ProjectPullRequestSupport";
+import { safeGithubUrl } from "./safeGithubUrl";
 import { ProjectPullRequestPage } from "./ProjectPullRequestPage";
 import {
   ProjectPullRequestStack,
@@ -264,7 +264,9 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
         <div>
           <h1 ref={reviewHeading} tabIndex={-1}>
             {detail.title.length === 0 ? "Pull request" : detail.title}{" "}
-            <span className="code-pr-review__number">#{detail.number}</span>
+            <span className="code-pr-review__number" data-forge-state={detail.pullRequestState}>
+              #{detail.number}
+            </span>
           </h1>
           <p className="code-pr-review__meta">
             <PullRequestStatePill state={detail.pullRequestState} />

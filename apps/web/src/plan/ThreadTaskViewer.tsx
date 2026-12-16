@@ -1,3 +1,4 @@
+import { DiffStat } from "../ui/DiffStat";
 import "../styles/thread-plan.css";
 import type { ThreadPlanStepId, ThreadPlanStepStatus } from "@octant/contracts";
 import { Check, CircleCheck, ListChecks, LoaderCircle } from "../ui/icons";
@@ -75,7 +76,7 @@ export function ThreadTaskViewer(props: ThreadTaskViewerProps) {
             <ProgressIcon aria-hidden="true" size={16} />
             {progressLabel}
             {changedFilesLabel === undefined ? null : (
-              <span className="thread-task-viewer__evidence">{changedFilesLabel}</span>
+              <span className="thread-task-viewer__evidence">{changedFilesLabel.content}</span>
             )}
           </>
         }
@@ -84,7 +85,7 @@ export function ThreadTaskViewer(props: ThreadTaskViewerProps) {
         // reader who cannot see the chip only hears that progress exists unless
         // the progress itself is spelled out here.
         triggerLabel={`${open ? "Hide" : "Show"} task progress · ${progressLabel}${
-          changedFilesLabel === undefined ? "" : ` · ${changedFilesLabel}`
+          changedFilesLabel === undefined ? "" : ` · ${changedFilesLabel.label}`
         }`}
         triggerVariant="ghost"
       >
@@ -126,7 +127,7 @@ export function ThreadTaskViewer(props: ThreadTaskViewerProps) {
           {changedFilesLabel === undefined ? null : (
             <>
               <span aria-hidden="true">·</span>
-              <span>{changedFilesLabel}</span>
+              <span>{changedFilesLabel.content}</span>
             </>
           )}
         </p>
@@ -145,16 +146,23 @@ export function ThreadTaskViewer(props: ThreadTaskViewerProps) {
   );
 }
 
-function formatChangedFilesLabel(files: ThreadTaskChangedFiles): string {
+function formatChangedFilesLabel(files: ThreadTaskChangedFiles) {
   const count = `${String(files.changedPathCount)} ${
     files.changedPathCount === 1 ? "file" : "files"
   } changed`;
-  const diffstat =
-    files.insertions === undefined || files.deletions === undefined
-      ? undefined
-      : `+${files.insertions.toLocaleString("en")} −${files.deletions.toLocaleString("en")}`;
   const stale = files.freshness === "stale" ? " · stale" : "";
-  return `${count}${diffstat === undefined ? "" : ` ${diffstat}`}${stale}`;
+  if (files.insertions === undefined || files.deletions === undefined) {
+    return { label: count + stale, content: count + stale };
+  }
+  return {
+    label: `${count} +${files.insertions.toLocaleString("en")} −${files.deletions.toLocaleString("en")}${stale}`,
+    content: (
+      <>
+        {count} <DiffStat additions={files.insertions} deletions={files.deletions} />
+        {stale}
+      </>
+    ),
+  };
 }
 
 function TaskActions(props: {

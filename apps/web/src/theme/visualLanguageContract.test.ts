@@ -348,7 +348,7 @@ describe("the public-block visual language", () => {
       "--octant-stage-gap-left: var(--octant-panel-gap);",
     );
     // The outline is one hairline all the way round at the container radius. It
-    // draws no fill and no shadow.
+    // uses the sheet's depth without painting over the workspace.
     const outline = inFrame(".shell-frame::after");
     expect(outline).toMatch(/top:\s*var\(--octant-panel-gap-top\)/);
     expect(outline).toMatch(/right:\s*var\(--octant-sheet-right\)/);
@@ -356,7 +356,8 @@ describe("the public-block visual language", () => {
     expect(outline).toMatch(/left:\s*var\(--octant-sheet-left\)/);
     expect(outline).toMatch(/border:\s*1px solid var\(--octant-pane-line\)/);
     expect(outline).toMatch(/border-radius:\s*var\(--oct-radius-md\)/);
-    expect(outline).not.toMatch(/box-shadow|background/);
+    expect(outline).toContain("box-shadow: var(--octant-depth-sheet);");
+    expect(outline).not.toMatch(/background/);
     // The stage stands on the outline's own box and clips to its inside at all
     // four corners, in both sidebar states, and no corner changes with the
     // sidebar, and nothing masks it.
@@ -383,7 +384,7 @@ describe("the public-block visual language", () => {
     expect(panel(`${overview}::before`)).toMatch(/inset:\s*0/);
     // A pane has no corner, shadow or gap of its own.
     const panes = frame.slice(0, frame.indexOf("The window's clusters float"));
-    expect(panes).not.toMatch(/box-shadow/);
+    expect(panes.replace(outline, "")).not.toMatch(/box-shadow/);
     expect(panes).not.toMatch(/row-gap|sheet-inset/);
     // A divider stands between two panes of the sheet, on the left edge of the
     // second or the top edge of the lower one, over its content. Where a pane
@@ -2554,7 +2555,7 @@ describe("shared recipes against the global stylesheets", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("draws every in-page card from the one card recipe, with no shadow, rail or corner of its own", () => {
+  it("draws every in-page card with shared depth, edge and corner settings", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));
     const recipe = /(?:^|\n)\.octant-card \{([^}]*)\}/.exec(components)?.[1] ?? "";
@@ -2563,7 +2564,8 @@ describe("shared recipes against the global stylesheets", () => {
     expect(recipe).toMatch(/outline-offset:\s*-1px;/);
     expect(recipe).toMatch(/border:\s*0;/);
     expect(recipe).toMatch(/border-radius:\s*var\(--oct-radius-lg\);/);
-    expect(recipe).toMatch(/box-shadow:\s*none;/);
+    expect(recipe).toContain("box-shadow: var(--octant-depth-shadow);");
+    expect(recipe).toContain("background-image: var(--octant-depth-sheen);");
     expect(components).toMatch(
       /html\[data-octant-increased-contrast="true"\] \.octant-card \{\s*outline-color:\s*var\(--octant-border-strong\);/,
     );

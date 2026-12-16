@@ -405,8 +405,12 @@ describe("WindowChrome", () => {
     ];
     for (const look of looks) {
       expect(look).toMatch(/(?:background|--sidebar-rail-fill): var\(--oct-wash-selected\);/);
-      expect(look).not.toContain("box-shadow");
+      expect(look).not.toMatch(/\bborder:/);
     }
+    // Only the selected thread picks up the configurable surface depth.
+    expect(looks[0]).toContain("background-image: var(--octant-depth-sheen);");
+    expect(looks[0]).toContain("box-shadow: var(--octant-depth-shadow);");
+    for (const look of looks.slice(1)) expect(look).not.toContain("box-shadow");
     // A foot row (Working, Snoozed, Settled) is a list row: no fill or rim of
     // its own at rest, which read as selected, and no second selected rule.
     expect(styles).not.toMatch(/\.sidebar-live-dock \.sidebar-navigation__thread[^{,]*\{/);

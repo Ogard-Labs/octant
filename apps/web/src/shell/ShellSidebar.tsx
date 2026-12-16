@@ -21,7 +21,7 @@ import {
 } from "react";
 import { AUTOMATION_CENTER_NAVIGATION_ENABLED } from "../automation/automationCenterGate";
 import { AGENTS_CENTER_NAVIGATION_ENABLED } from "../agents/agentsCenterGate";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import {
@@ -473,24 +473,27 @@ export function ShellSidebar(props: ShellSidebarProps) {
               selection={props.environments.selection}
             />
           )}
-          {/* The list's head: Row 1 pairs the mode switch on the left with
-                Search (and Home when no rail stands beside) on the right. Row 2
-                is the full-width borderless New thread action row. Expanding
-                Search reveals the inline search row directly underneath; the
-                scope slot holds custom Project view pills or list tools handed
-                up by the list. */}
           {(() => {
             const showModeRow = props.onSelectMode !== undefined && switchChoiceCount >= 2;
+            const create =
+              newThread === undefined || newThreadLabel === undefined ? null : (
+                <NewThreadButton
+                  label={newThreadLabel}
+                  navigationId={newThreadId}
+                  onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
+                  onNewThread={newThread}
+                  presentation={codeReady ? "toolbar" : "row"}
+                />
+              );
             const primaryActions = (
-              <span className="sidebar__primary-actions">
+              <span className="sidebar__primary-actions" data-code-toolbar={codeReady || undefined}>
                 {search === undefined ? null : (
                   <OctantTooltip label="Search threads" shortcut={searchShortcut}>
-                    <IconButton
+                    <OctantIconButton
                       aria-expanded={searchVisible}
                       aria-pressed={searchVisible}
-                      className="sidebar__search-toggle"
-                      icon={Search}
                       label="Search threads"
+                      className="sidebar__search-toggle"
                       onClick={() => {
                         if (searchVisible && search.query === "") {
                           setSearchExpanded(false);
@@ -508,7 +511,10 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         if (searchVisible && search.query === "") event.preventDefault();
                       }}
                       title=""
-                    />
+                    >
+                      <Search aria-hidden="true" size={16} />
+                      {codeReady ? <span>Search</span> : null}
+                    </OctantIconButton>
                   </OctantTooltip>
                 )}
                 {props.home === undefined || besideRail !== null ? null : (
@@ -520,6 +526,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     onClick={props.home.onOpen}
                   />
                 )}
+                {codeReady ? create : null}
               </span>
             );
             return (
@@ -536,19 +543,13 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     />
                     {primaryActions}
                   </div>
-                ) : search !== undefined || (props.home !== undefined && besideRail === null) ? (
+                ) : (codeReady && create !== null) ||
+                  search !== undefined ||
+                  (props.home !== undefined && besideRail === null) ? (
                   <div className="sidebar__head-mode">{primaryActions}</div>
                 ) : null}
-                {newThread === undefined || newThreadLabel === undefined ? null : (
-                  <div className="sidebar__head-create">
-                    <NewThreadButton
-                      label={newThreadLabel}
-                      navigationId={newThreadId}
-                      onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
-                      onNewThread={() => newThread()}
-                      presentation="row"
-                    />
-                  </div>
+                {codeReady || create === null ? null : (
+                  <div className="sidebar__head-create">{create}</div>
                 )}
                 {searchVisible && search !== undefined ? (
                   <div className="sidebar__head-row" data-search-open={String(searchOpen)}>

@@ -218,6 +218,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.scheme.contrast",
       "appearance.custom",
       "appearance.density",
+      "appearance.depth",
       "appearance.scheme.style",
       "appearance.accessibility.increased-contrast",
       "appearance.theme-import-export",

@@ -40,6 +40,17 @@ const BLOCKS_BY_PART = [
 ] as const;
 
 describe("ThemeAppearanceEditor", () => {
+  it("starts with subtle depth and saves a change without changing the theme or density", async () => {
+    const theme = controller();
+    render(<ThemeAppearanceEditor part="look" controller={theme} />);
+    const group = within(screen.getByRole("group", { name: "Depth" }));
+    expect(group.getByRole("button", { name: "Subtle" })).toHaveAttribute("aria-pressed", "true");
+    for (const label of ["Flat", "Raised"]) {
+      fireEvent.click(group.getByRole("button", { name: label }));
+      expect(theme.applyPatch).toHaveBeenLastCalledWith({ depth: label.toLowerCase() });
+    }
+  });
+
   it("saves a chosen accent colour with dark ink on it, and Theme accent restores the preset", async () => {
     const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
     const user = userEvent.setup();

@@ -37,12 +37,9 @@ same stylesheets and described in
 
 ## Principles
 
-1. **Quiet and flat.** A surface at rest is one flat fill one step from what it
-   sits on and, where it needs an edge, one 1px hairline. No bevel, inner
-   highlight, gradient, inset shadow or resting drop shadow. Pointing at a
-   surface or pressing it changes its fill and nothing else. A floating surface
-   under window Glass is the one exception: its top inside edge catches the
-   light ([Translucency](#translucency)).
+1. **Quiet depth.** Controls keep flat fills. The sheet, selected work and cards
+   take a shared highlight and shadow from [Depth](#depth). Depth changes no
+   dimensions, hit areas, base colours or pane dividers.
 2. **One ground, one sheet.** The window reads as one ground with one sheet on
    it. The rail and the thread list stand on the ground with nothing drawn round
    them; the stage is the sheet, a step off the ground in tone, whose single
@@ -59,8 +56,8 @@ same stylesheets and described in
    window is one see-through coat and every card, row and control is an ink
    wash over it. Text keeps its contrast floor on every material; when a
    material cannot hold it, the surface goes denser, never the text fainter.
-6. **Colour carries meaning.** Colour is the default style and Mono draws the
-   same app in greys. A hue names a state, a Project, a kind of Canvas or a
+6. **Colour carries meaning.** Colour is the default style. Mono quiets decorative
+   accents and retains status and diff colours. A hue names a state, a Project, a kind of Canvas or a
    provider, and always comes with a shape or a word.
 7. **Nothing moves under the pointer.** Clicking, choosing or typing never moves
    another control. A control that a choice adds or removes keeps a reserved
@@ -163,8 +160,12 @@ host's own green, purple, red, grey and blue, a dark and a light value each, so
 a state reads as it does on the host; the theme's success and danger inks are
 tuned to sit quietly in a sentence and read weak as a state. A state has no
 fill: at the head of a request it is the state's glyph and word in its ink, never
-a filled pill. Mono greys open, merged and links; closed keeps its red. Feature CSS
-names these tokens and never a hue.
+a filled pill. Mono keeps links neutral and retains state colours. A reference's
+glyph, number and state word share the same role in prose, tables, lists, menus,
+previews and details. Open is green, merged or explicitly completed purple,
+closed red, and draft, duplicate, not planned or unreported neutral grey.
+Additions use green and deletions red with their signs intact. Unknown state
+stays unknown until observed. Checks and review have independent marks.
 
 _Why the five steps._ The measured window drew its text in `#f5f5f7`, 96% white
 over the sheet, on two thirds of all characters, every sidebar title included
@@ -474,7 +475,7 @@ transparent desktop window can skip that blur.
 | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Rail, thread list                                                                      | the same base as the sheet                                                                                                                           | clear on the ground                                                                                           | the window's ground, opaque                                           |
 | The sheet: stage, tiles, bottom panel                                                  | pane; outline ink 9% (dark), 14% (light)                                                                                                             | one small step of the veil over the ground; outline ink 12%                                                   | pane (the opaque window's; strong pane line under increased contrast) |
-| In-page card (`octant-card`: `OctantCard`, Home tile, callout, pull-request page card) | the float's glass step (`--octant-float-glass`), hairline outline inset 1px, no shadow, no blur                                                      | the same                                                                                                      | the float, opaque (strong outline under increased contrast)           |
+| In-page card (`octant-card`: `OctantCard`, Home tile, callout, pull-request page card) | opaque card surface, inset hairline, shared card depth, no blur                                                                                      | the same                                                                                                      | the float, opaque (strong outline under increased contrast)           |
 | Settings group                                                                         | ink 2% + hairline                                                                                                                                    | ink 2% + hairline                                                                                             | ink 2% + hairline                                                     |
 | Dock card                                                                              | ink 4% (oklab)                                                                                                                                       | ink 4% (oklab)                                                                                                | same                                                                  |
 | Board lane (well)                                                                      | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                        | ink 3% mixed into the page colour                                     |
@@ -588,8 +589,8 @@ transparent desktop window can skip that blur.
   the frosted fills, where the blur is drawn over an opaque page.
 - **Home** keeps work lists flat. Needs you uses the theme's decision surface.
   Usage, Today and This week share one card surface with inset dividers.
-  Saved boards and Customize retain fixed in-page tiles. Neither layout uses
-  frost or shadow.
+  Saved boards and Customize retain fixed in-page tiles. Both layouts use
+  the shared depth without frost.
 - **Settings** fills the window with the workspace surface. No background
   content shows through, including under Glass. The workspace stays mounted
   behind the page. See [Full-window Settings](docs/design/settings.md#full-window-settings).
@@ -1013,11 +1014,19 @@ fetched, never emoji.
 
 ### Depth
 
+Appearance offers **Flat**, **Subtle** (default) and **Raised**. Subtle adds
+a narrow top highlight, a short contact shadow and a soft drop. Raised strengthens
+them. Flat removes those effects. Increased contrast and forced colours use
+flat depth without overwriting the preference. The sheet takes the treatment
+at its perimeter only. Selected thread and work rows, in-page cards and board
+cards take the card treatment. Menus and previews keep their own floating
+shadow even at Flat. The composer and its decision cards keep their own paint.
+
 | Level      | What                                                                   | Fill                                                       | Edge and shadow                                   |
 | ---------- | ---------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
 | 0 Ground   | The rail and the thread list                                           | the window's ground (the Glass ground under Glass)         | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page  | card or wash                                               | one hairline; no shadow                           |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel | pane (or the sheet's veil on the Glass ground)             | pane line, shared depth around the sheet          |
+| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page  | card or wash                                               | hairline, shared depth for cards                  |
 | 2 Composer | The writing surface                                                    | `--oct-composer-tint` (see [Composer row](#composer-row))  | `--oct-hairline` and `--oct-shadow-rest`          |
 | 2 Panel    | Environment                                                            | `--octant-workspace-base`                                  | a pane line between columns                       |
 | 2 Decision | A card that asks                                                       | `--octant-decision-surface`                                | `--oct-hairline` and `--octant-shadow-card-float` |
@@ -1177,6 +1186,7 @@ keeps the last valid palette and shows the failing pair in Settings.
 | --------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Mode                  | System, Light, Dark                                                          | `data-octant-theme-mode`; `color-scheme`                        |
 | Light and Dark preset | The bundled presets and Custom                                               | The `--octant-*` roles                                          |
+| Depth                 | Flat, Subtle (default), Raised                                               | `data-octant-depth`                                             |
 | Style                 | Colour (default), Mono                                                       | `data-octant-style`; Mono roles                                 |
 | Accent                | Theme accent, colour swatches and Mono                                       | `--octant-accent`, `-foreground`, `--octant-primary-foreground` |
 | Glass                 | Off, Subtle, Strong; Tint                                                    | [Translucency](#translucency)                                   |
@@ -1436,23 +1446,21 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them. The top row (`36px` high) pairs the mode switch on the left with
-compact icon actions on the right (the collapsible Search threads toggle and Home
-when no rail stands beside it): with the Dropdown style the
-mode's name reads in semibold strong ink with its chevron after it, the name on the
-rows' text edge and its menu dropping from the name's start; the icon pair
-stands in the same place, its first glyph on the same edge. Directly below sits
-a full-width, borderless **New thread** action row (`30px` high, `13px` medium
-label and `16px` compose icon aligned to the navigation inset, subtle hover wash;
-in Code mode the trailing chevron opens **New coordinator**). The label and
-chevron share a full-height wash and only the outer corners are rounded.
+the thread rows under them. The top row pairs the mode switch with Search and,
+when no rail stands beside it, Home. In Code, Search has a visible label
+when space permits. Separate **New coordinator** and **New thread** icon
+buttons end the row. In Chat and Work a full-width, borderless creation
+action sits below the switch. The mode dropdown keeps its label and chevron.
 Clicking the Search toggle or pressing `thread-search` expands the inline search
 row directly underneath ("Search threads", or "Search" off the Mac whose longer
 key hint needs the room), with its 16px glyph on the rows' text edge, a 24px Clear once
 it holds text, and the key hint while empty; leaving or pressing Escape on an
 empty field collapses the search row back into the header icon. When the person
 has saved custom Project views, the scope row surfaces the view switcher
-(borderless inline pills or dropdown) alongside the filter menu; when they have
+(icon buttons or an icon with a dropdown) alongside the filter menu. Hover
+and keyboard focus reveal the full view name. Search keeps the previous matches
+visible and unavailable while results update within the same scope. Clearing
+the search or changing scope removes them immediately. When they have
 no custom Project views, the scope row stays hidden in Project tree view and the
 quiet **Projects** header (**Activity** in the feed) carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add folder controls
@@ -1502,15 +1510,13 @@ on that right edge; groups stand 12px apart, a step more than the rows inside
 them, and the first stands 8px under the head. A thread row is up to three
 lines, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
-defines the fields and their order. The default Activity feed gives the title
-its own line. Status and Projects keep the title and time together above the
-details. Saved custom layouts keep their chosen fields and line breaks.
+defines the fields and their order. Status and Activity give the title its own line by default. Projects
+keeps the title and time together above the details. Saved custom layouts keep their chosen fields and line breaks.
 
-- **Activity header** (meta ink). The 16px Project mark and name start the
-  line. The state and time end it. The time uses regular weight and
-  tabular digits: how long a turn has run (9m), how long the thread has waited
-  on the person (5m since it last moved) or been held by a wait, how long until
-  a usage limit resets, otherwise how long ago it moved (3h, 2d). Projects names the Project in its heading.
+- **Status and Activity header** (meta ink). The 16px Project mark and name start the
+  line. The state ends it. Input, Permission and Done stand alone,
+  with the age retained in the accessible name. Working and Waiting carry
+  elapsed time in the same ink, Limited a countdown and idle threads an age. Projects names the Project in its heading.
 - **Title** (14px, 400; the selected row's title is 500 in the strong ink, and
   a thread with nothing to report, not running, waiting or ready for review,
   reads in the secondary ink, the rest in the text ink; under Glass the idle title takes the text ink too): one line with an
@@ -1532,10 +1538,10 @@ details. Saved custom layouts keep their chosen fields and line breaks.
   2026-12-07): the state's 16px mark and one word, in the state's colour and
   the medium weight, end the first line before the time, which stays in the
   muted ink at weight 400: Permission (a shield)
-  or Input (a question mark) for a thread that waits on the person, and
-  Limited and a usage limit's alert mark, in the warning tone; Working and the
-  spinner in the in-progress blue; Ready (a check mark) for a finished turn
-  nobody has looked at, in the passing colour; Waiting (a fading clock) and
+  in the warning tone, Input (a question mark) in a blue-violet mix in
+  the feed, Limited and a usage limit's alert mark in the warning tone, Working and the
+  spinner in the in-progress blue; Done (a check mark) in the feed for a finished turn
+  nobody has looked at, Ready in the Project tree, in the passing colour; Waiting (a fading clock) and
   Snooze ended (a clock) in the muted ink. A thread with no state has no word,
   and the line ends in the time alone. The row draws no second mark or word
   for the state anywhere else. In a custom layout without Time and status
@@ -1544,7 +1550,7 @@ details. Saved custom layouts keep their chosen fields and line breaks.
   row's hover card, so a row keeps its height and nothing moves when a thread
   changes state ([Workspace](docs/design/workspace-presentation.md#sidebar)).
 
-Colour is spent on the state, the pull request's state and the Project's mark
+Colour is spent on the state, linked work and the Project's mark
 only; the row's other facts keep the ink roles. A Project's mark takes a hue
 derived from the Project, the same on every row and across launches, and never
 one in the amber and yellow band, which means held: a hue that falls there
@@ -1557,7 +1563,7 @@ beside the right-edge chevron. Selected has one look across the sidebar, on a
 thread row, a destination row and the active Project's row alike (maintainer
 decision, 2026-12-07): `--oct-wash-selected` (9.5%), a faint inset rim
 (`--oct-border-faint`), the small corner (`--oct-radius-sm`) and the strong ink;
-the open thread's title is the strong ink at 500. A pointed-at row takes
+the focused thread takes the shared depth and its title is the strong ink at 500. A pointed-at row takes
 `--oct-wash-hover` (4.5%);
 on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
@@ -1704,7 +1710,7 @@ float follows [Translucency](#translucency).
 - **Tokens.** The one in-page card recipe, the `octant-card` class in
   `components.css`, which Home's tiles, callouts and the pull-request page's
   cards also wear: `--octant-card-surface`, one 1px hairline outline
-  (`outline-offset: -1px`), no border, `--oct-radius-lg`, no shadow, no
+  (`outline-offset: -1px`), no border, `--oct-radius-lg`, shared depth, no
   coloured rail, tinted ring or blur. Title 15/600, snug; description 14px
   secondary. A float (menu, popover, dialog, a tooltip) is not a card and
   keeps its float edge and shadow.
@@ -2164,8 +2170,8 @@ is costly to render mounts only while open.
 - **Anatomy.** `children`, `title`, `action`, `tone` (neutral, accent, success,
   warning, danger), `role`, `label`, `id`.
 - **Tokens.** The callout wears the one in-page card (`octant-card`, see
-  [OctantCard](#octantcard)): the float's glass step, `--oct-radius-lg`, one 1px
-  hairline outline, no shadow and no blur; 8px by 12px padding, 8px by 12px
+  [OctantCard](#octantcard)): the card surface, `--oct-radius-lg`, one 1px
+  hairline outline, shared depth and no blur; 8px by 12px padding, 8px by 12px
   gaps, primary ink, title 500. The tone is one property, `--callout-tone`: the
   16px icon in the tone's ink and nothing else, with no dot behind it, so no
   tone tints the fill or the edge. A second part of the
@@ -2996,8 +3002,8 @@ of its rows is here.
   thread) is one recipe, `InlineReferenceFace` with `.inline-reference`:
   unboxed (no border, fill or ring at rest), a 16px glyph, the label in the
   ink at weight 500, on the text's baseline so it sits in the sentence. A state
-  colours the glyph alone (`--oct-pr-*` for a pull request); a tracker tag adds
-  its state's word in the meta ink, and a listed thread its state's glyph in
+  colours the issue or pull request glyph and number together. A tracker tag adds
+  its state's word in the same ink, and a listed thread its state's glyph in
   the tone from the status table, and a pull request the person named in a
   message its state's glyph once this window holds the state. Pointed at or
   focused it takes the hover wash.
@@ -3168,7 +3174,7 @@ but never repaint a shared control.
 | `bun run ui:check` (`scripts/check-ui-stylesheets.ts`)                               | No raw colour in a rule (except `/* ui-style-exception: fixed-scheme */`); no off-scale font size, duration, spacing or radius; no weight above 600 outside the title roles; no paint on a class handed to an Octant primitive; no fixed recipe height off 20/24/28/32; no new raw `role="alert"`; ratchets against `scripts/ui-stylesheet-baseline.json` |
 | `scripts/check-ui-component-boundaries.ts`                                           | Feature code imports adapters only and renders no raw button, input, select or textarea                                                                                                                                                                                                                                                                   |
 | `bun run tokens:check`                                                               | `packages/theme/tokens/tokens.css` and `tokens.json` match the stylesheets (`bun run tokens:export` writes them)                                                                                                                                                                                                                                          |
-| `theme/visualLanguageContract.test.ts`                                               | Radii from tokens; the sheet's outline, inset, clip and pane lines; one ground with no fill round the rail and the list; flat resting surfaces; one hairline and one drop on floats; the composer's rounded box, outline and resting shadow; one focus edge                                                                                               |
+| `theme/visualLanguageContract.test.ts`                                               | Radii from tokens; the sheet's outline, inset, clip and pane lines; one ground with no fill round the rail and the list; shared workspace depth; one hairline and one drop on floats; the composer's rounded box, outline and resting shadow; one focus edge                                                                                              |
 | `theme/roundThingsContract.test.ts`                                                  | The pill token only on round things                                                                                                                                                                                                                                                                                                                       |
 | `theme/sharedControlPaintContract.test.ts`                                           | Composer-row controls quiet; the composer and a Settings group flat                                                                                                                                                                                                                                                                                       |
 | `theme/surfaceLanguageContract.test.ts`                                              | Faces; each type role defined once; one page shell; one page table                                                                                                                                                                                                                                                                                        |
@@ -3230,7 +3236,7 @@ buttons, so their room is empty in a picture. The ground scenes
 screen or the Agents page: every background, every effect, each Glass level
 with and without a Tint, both Show behind scopes, and Reduce transparency and
 Increase contrast once each, a covering set rather than every combination;
-three more draw Home's tiles under Glass, flat on the sheet: Strong over the
+three more draw Home's tiles under Glass: Strong over the
 field of characters, Subtle at the thinnest Tint over a photo, and Subtle with
 no ground. A
 Glass scene is drawn as the desktop app whose host confirmed its glass, over a
@@ -3278,7 +3284,7 @@ work, verify rendered at the relevant width and material.
 
 **Exceptions.** Feature styles position surfaces and adapters paint controls;
 when migrating an old control, delete the replaced paint. Blur is limited to the
-surfaces listed in [Translucency](#translucency). No surface draws a lit rim
-or an inset top highlight: the activity picture-in-picture and a composer
+surfaces listed in [Translucency](#translucency). Only the shared [depth recipe](#depth) and the
+existing Glass and decision treatments add highlights. Otherwise the activity picture-in-picture and a composer
 notice wear the card's hairline as the floats do, and Zen's panes wear the same
 one outline at the ink's 20%.

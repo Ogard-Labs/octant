@@ -703,8 +703,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
 - **New coordinator.** In Code, **New thread** always starts or resumes an
-  ordinary draft. Its chevron offers **New coordinator**, also available
-  from the palette or `Mod+Alt+C`. Choose or add a Code Project. Escape
+  ordinary draft. **New coordinator** has its own button beside it in the open
+  sidebar. With the sidebar hidden, use the window control’s chevron.
+  The palette and `Mod+Alt+C` also open the picker. Choose or add a Code Project. Escape
   cancels the coordinator picker. A Project’s own **New coordinator** menu
   item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
   thread a coordinator once its creation is confirmed, before the first

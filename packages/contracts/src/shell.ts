@@ -707,16 +707,20 @@ export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
   activity: {
     lines: {
       top: [
-        { kind: "field", field: "title", display: "one-line" },
+        { kind: "field", field: "project-icon" },
+        { kind: "field", field: "project-name" },
         { kind: "spacer" },
         { kind: "field", field: "time-and-status", display: "with-label" },
       ],
-      middle: [
-        { kind: "field", field: "project-icon" },
-        { kind: "field", field: "project-name" },
-        ...DEFAULT_ROW_CARRIES,
+      middle: [{ kind: "field", field: "title", display: "one-line" }],
+      bottom: [
+        { kind: "field", field: "environment", display: "icon-and-name" },
+        { kind: "spacer" },
+        { kind: "field", field: "running-subagents" },
+        { kind: "field", field: "pull-request", display: "icon-and-number" },
+        { kind: "field", field: "linked-issues" },
+        { kind: "field", field: "provider" },
       ],
-      bottom: [],
     },
     rowHeight: "fit",
   },

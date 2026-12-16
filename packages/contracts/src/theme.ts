@@ -16,6 +16,9 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 export const ThemeMode = Schema.Literals(["system", "light", "dark"]);
 export type ThemeMode = typeof ThemeMode.Type;
 
+export const ThemeDepth = Schema.Literals(["flat", "subtle", "raised"]);
+export type ThemeDepth = typeof ThemeDepth.Type;
+
 export const ThemeDensity = Schema.Literals(["compact", "comfortable", "spacious"]);
 export type ThemeDensity = typeof ThemeDensity.Type;
 
@@ -442,6 +445,8 @@ export const ThemeSettings = Schema.Struct({
    * so rows written before the control existed still decode.
    */
   density: Schema.optional(ThemeDensity),
+  /** Older themes use subtle depth without rewriting stored settings. */
+  depth: Schema.optional(ThemeDepth),
   /**
    * Seeds for the Custom preset, per mode. Optional so older rows decode; the
    * Custom preset resolves only for a mode that has them.

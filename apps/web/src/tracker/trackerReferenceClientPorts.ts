@@ -3,6 +3,7 @@ import {
   IntegrationClientFailure,
   type IntegrationClient,
 } from "@octant/client-runtime/integration-client";
+import { issueForgeState } from "../ui/forgeState";
 import type { TrackerReferenceResolvePorts } from "./trackerReferenceResolve";
 import {
   githubUnavailableReason,
@@ -74,6 +75,7 @@ export function createTrackerReferenceClientPorts(
                 title: response.issue.title,
                 url: response.issue.url,
                 state: response.issue.state,
+                issueState: issueForgeState(response.issue.state, response.issue.stateReason),
               };
             },
           },
@@ -100,6 +102,7 @@ export function createTrackerReferenceClientPorts(
                       title: detail.title,
                       url: detail.url,
                       state: linearStateToChipState(detail.state.type),
+                      issueState: issueForgeState(detail.state.type),
                     };
                   } catch (error) {
                     if (
@@ -126,6 +129,7 @@ export function createTrackerReferenceClientPorts(
                   title: row.title,
                   url: row.url,
                   state: linearStateToChipState(row.state.type),
+                  issueState: issueForgeState(row.state.type),
                 };
               } catch (error) {
                 if (error instanceof IntegrationClientFailure) {

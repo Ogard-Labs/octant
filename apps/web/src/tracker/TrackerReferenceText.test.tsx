@@ -1,4 +1,4 @@
-import { render, renderHook, screen, waitFor } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -7,6 +7,7 @@ import {
 } from "./TrackerReferenceContext";
 import { TrackerReferenceComposerHints } from "./TrackerReferenceComposerHints";
 import { TrackerReferenceText } from "./TrackerReferenceText";
+import { createTrackerReferenceClientPorts } from "./trackerReferenceClientPorts";
 import type { TrackerReferenceResolvePorts } from "./trackerReferenceResolve";
 
 function ports(
@@ -54,7 +55,61 @@ describe("TrackerReferenceText", () => {
     await user.hover(chip);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Chip resolution");
     expect(screen.getByRole("tooltip")).toHaveTextContent("Open");
+    expect(within(screen.getByRole("tooltip")).getByText("Open")).toHaveAttribute(
+      "data-forge-state",
+      "open",
+    );
   });
+
+  it.each([
+    ["completed", "completed"],
+    ["not-planned", "not-planned"],
+    ["duplicate", "not-planned"],
+    [undefined, "closed"],
+  ] as const)(
+    "shows the closure reason %s without changing the label or reading again",
+    async (stateReason, color) => {
+      const readCatalogue = vi.fn(async () => ({
+        kind: "issue" as const,
+        freshness: { status: "fresh" as const },
+        issue: {
+          number: 12,
+          title: "Catalogue read",
+          state: "closed" as const,
+          stateReason,
+          author: "octocat",
+          createdAt: "2026-08-20T08:00:00.000Z",
+          updatedAt: "2026-08-28T09:00:00.000Z",
+          url: "https://github.com/octant/octant/issues/12",
+          labels: [],
+          body: "",
+          bodyTruncated: false,
+          comments: [],
+        },
+      }));
+      const github = createTrackerReferenceClientPorts({
+        github: {
+          available: true,
+          client: {
+            authenticationSnapshot: vi.fn(),
+            executeAuthenticationCommand: vi.fn(),
+            readCatalogue,
+            recordRecentRepository: vi.fn(),
+          },
+        },
+      });
+      render(
+        <TrackerReferenceProvider ports={github}>
+          <TrackerReferenceText text="Track octant/octant#12." />
+        </TrackerReferenceProvider>,
+      );
+      const chip = await screen.findByRole("link", {
+        name: "octant/octant#12: Catalogue read (Closed)",
+      });
+      expect(within(chip).getByText("Closed")).toHaveAttribute("data-forge-state", color);
+      expect(readCatalogue).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("leaves a tracker-key tag as plain text when Linear is unavailable", async () => {
     const getIssue = vi.fn();

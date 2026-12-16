@@ -572,7 +572,11 @@ Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`
 for built-in presets that softens or sharpens borders, controls, and muted text
 while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
 cards and opaque composer. Increased contrast disables this slider. Density
-offers Compact, Comfortable or Spacious. A Custom preset per mode starts with
+offers Compact, Comfortable or Spacious. **Depth** offers Flat, Subtle (default)
+and Raised for the workspace edge, selected rows and cards. Older settings
+use Subtle. Increased contrast and forced colours temporarily use Flat.
+Changing depth leaves layout, density and transparency intact.
+A Custom preset per mode starts with
 readable Ground, Ink and Accent seeds at Soft, Standard and Firm. A refused
 edit shows the failing role, a colour sample and its contrast ratio while
 keeping the last valid palette. Appearance also offers
