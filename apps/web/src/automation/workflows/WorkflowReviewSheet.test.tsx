@@ -1,0 +1,270 @@
+import type {
+  ScriptedWorkflowRouteChoices,
+  ScriptedWorkflowRouteDefinitionAnswer,
+} from "@octant/contracts/scripted-workflow-routes";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { WorkflowReauthorizeSheet } from "./WorkflowReauthorizeSheet";
+import { WorkflowReviewSheet, type WorkflowReviewSheetProps } from "./WorkflowReviewSheet";
+import type { WorkflowCommandOutcome, WorkflowOfferedModel, WorkflowsLoad } from "./workflowLoads";
+import { workflowDefinitionFixture, workflowRevisionFixture } from "./workflowTestFixtures";
+
+const PROJECT = "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f";
+const OFFERED: ReadonlyArray<WorkflowOfferedModel> = [
+  { projectId: PROJECT, providerInstanceId: "provider-1", modelId: "model-1", label: "Model One" },
+  { projectId: PROJECT, providerInstanceId: "provider-2", modelId: "model-2", label: "Model Two" },
+];
+const CHOICES: ScriptedWorkflowRouteChoices = {
+  level: "ask-first",
+  defaultModel: { providerInstanceId: "provider-1", model: "model-1" },
+  models: {},
+};
+
+function ready(
+  value: ScriptedWorkflowRouteDefinitionAnswer,
+): WorkflowsLoad<ScriptedWorkflowRouteDefinitionAnswer> {
+  return { status: "ready", value };
+}
+
+function sheet(overrides: Partial<WorkflowReviewSheetProps> = {}) {
+  const props: WorkflowReviewSheetProps = {
+    open: true,
+    read: ready(workflowDefinitionFixture("needs-review")),
+    offered: OFFERED,
+    agentTurnLimit: 20,
+    choices: CHOICES,
+    onChoicesChange: vi.fn(),
+    onEnable: vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" })),
+    onClose: vi.fn(),
+    ...overrides,
+  };
+  return { props, ...render(<WorkflowReviewSheet {...props} />) };
+}
+
+describe("WorkflowReviewSheet", () => {
+  it("shows the file's digest, the redacted source and its diff against the enabled revision", () => {
+    sheet({ read: ready(workflowDefinitionFixture("changed-since-review")) });
+    expect(screen.getByText(`sha256:${"a".repeat(64)}`)).toBeInTheDocument();
+    expect(screen.getByText(".octant/workflows/triage.ts")).toBeInTheDocument();
+    expect(screen.getByLabelText("Source")).toHaveTextContent(
+      'export default workflow("triage", async () => {});',
+    );
+    expect(screen.getByLabelText("Removed lines")).toHaveTextContent(
+      'export default workflow("triage", async () => {});',
+    );
+    expect(screen.getByLabelText("Added lines")).toHaveTextContent(
+      'export default workflow("triage", async (ctx) => {});',
+    );
+  });
+
+  it("shows call sites as a count of places in the file, not a limit", () => {
+    const found = {
+      ...workflowDefinitionFixture("needs-review"),
+      callSites: { agent: 2, ask: 1, wait: 0, start: 0 },
+    };
+    sheet({ read: ready(found) });
+    expect(screen.getByText("2 places in the file call agent")).toBeInTheDocument();
+    expect(screen.getByText(/not a limit/i)).toBeInTheDocument();
+  });
+
+  it("does not crash on a declaration or call sites of an unexpected shape", () => {
+    const found = {
+      ...workflowDefinitionFixture("needs-review"),
+      callSites: "many",
+      declaration: {
+        status: "described" as const,
+        declaration: [1, 2],
+        digest: `sha256:${"b".repeat(64)}` as const,
+      },
+    };
+    sheet({ read: ready(found) });
+    expect(screen.getByRole("button", { name: "Enable" })).toBeInTheDocument();
+  });
+
+  it("does not offer a provider that refuses unattended turns", async () => {
+    const user = userEvent.setup();
+    const found = {
+      ...workflowDefinitionFixture("needs-review"),
+      refusesUnattended: ["provider-2"],
+    };
+    sheet({ read: ready(found) });
+    await user.click(screen.getByRole("combobox", { name: "Default model" }));
+    expect(await screen.findByRole("option", { name: "Model One" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Model Two" })).not.toBeInTheDocument();
+  });
+
+  it("says no model is available and keeps Enable off when every provider refuses", () => {
+    const found = {
+      ...workflowDefinitionFixture("needs-review"),
+      refusesUnattended: ["provider-1", "provider-2"],
+    };
+    sheet({ read: ready(found) });
+    expect(screen.getByText(/no model is available/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+  });
+
+  it("enables with exactly the digests the sheet showed", async () => {
+    const user = userEvent.setup();
+    const { props } = sheet();
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    expect(props.onEnable).toHaveBeenCalledWith({
+      sourceDigest: `sha256:${"a".repeat(64)}`,
+      declarationDigest: `sha256:${"b".repeat(64)}`,
+      factsDigest: `sha256:${"c".repeat(64)}`,
+    });
+  });
+
+  it("keeps Enable off while the read is loading and when redaction changed the source", () => {
+    const { rerender, props } = sheet({ read: { status: "loading" } });
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+    rerender(
+      <WorkflowReviewSheet
+        {...props}
+        read={ready({ ...workflowDefinitionFixture("needs-review"), redactionChanged: true })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+    expect(screen.getByText(/redaction changed/i)).toBeInTheDocument();
+  });
+
+  it("a facts-changed refusal shows the new facts and asks again with them", async () => {
+    const user = userEvent.setup();
+    const newDigest = `sha256:${"f".repeat(64)}` as const;
+    const onEnable = vi
+      .fn<WorkflowReviewSheetProps["onEnable"]>()
+      .mockResolvedValueOnce({
+        status: "refused",
+        reason: "facts-changed",
+        refusal: {
+          status: "refused",
+          reason: "facts-changed",
+          facts: { network: "on" },
+          factsDigest: newDigest,
+        },
+      })
+      .mockResolvedValue({ status: "done" });
+    sheet({ onEnable });
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    await waitFor(() => expect(screen.getByText(newDigest)).toBeInTheDocument());
+    expect(screen.getByText("on")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    expect(onEnable).toHaveBeenLastCalledWith(expect.objectContaining({ factsDigest: newDigest }));
+  });
+
+  it("names the part that changed since the review", async () => {
+    const user = userEvent.setup();
+    const onEnable = vi.fn(
+      async (): Promise<WorkflowCommandOutcome> => ({
+        status: "refused",
+        reason: "changed-since-review",
+        refusal: { status: "refused", reason: "changed-since-review", changed: "declaration" },
+      }),
+    );
+    sheet({ onEnable });
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    expect(
+      await screen.findByText(/declaration changed since you opened this/i),
+    ).toBeInTheDocument();
+  });
+
+  it("a file never described says why it has no declaration", () => {
+    sheet({ read: ready(workflowDefinitionFixture("not-described")) });
+    expect(screen.getByText(/Workflows is off/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+  });
+
+  it("asks for the models first when the facts need choices", () => {
+    const found = {
+      ...workflowDefinitionFixture("needs-review"),
+      facts: { status: "choices-needed" as const },
+    };
+    sheet({ read: ready(found) });
+    expect(screen.getByText(/pick the models first/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+  });
+
+  it("asks one picker per declared model key and sends the whole choice", async () => {
+    const user = userEvent.setup();
+    const found = {
+      ...workflowDefinitionFixture("needs-review"),
+      declaration: {
+        status: "described" as const,
+        declaration: { name: "triage", models: { fast: { effort: "low" } } },
+        digest: `sha256:${"b".repeat(64)}` as const,
+      },
+    };
+    const { props } = sheet({ read: ready(found) });
+    await user.click(screen.getByRole("combobox", { name: "Model for fast" }));
+    await user.click(await screen.findByRole("option", { name: "Model Two" }));
+    expect(props.onChoicesChange).toHaveBeenCalledWith({
+      ...CHOICES,
+      models: { fast: { providerInstanceId: "provider-2", model: "model-2", effort: "low" } },
+    });
+  });
+});
+
+describe("WorkflowReauthorizeSheet", () => {
+  it("reauthorize shows the run's own revision beside the current one and the facts now", async () => {
+    const user = userEvent.setup();
+    const revision = workflowRevisionFixture();
+    const onReauthorize = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }));
+    const { rerender } = render(
+      <WorkflowReauthorizeSheet
+        open
+        onClose={vi.fn()}
+        onReauthorize={onReauthorize}
+        read={{
+          status: "ready",
+          value: {
+            ...revision,
+            current: { status: "unreadable", source: "the Project's folder" },
+            currentRevision: {
+              revisionId: "revision-2",
+              source: "export default workflow('triage-v2');\n",
+              declaration: {},
+              snapshot: revision.approved.snapshot,
+            },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByLabelText("This run's source")).toHaveTextContent('workflow("triage"');
+    expect(screen.getByLabelText("Current source")).toHaveTextContent("triage-v2");
+    expect(screen.getByText(/the Project's folder/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reauthorize" })).toBeDisabled();
+
+    rerender(
+      <WorkflowReauthorizeSheet
+        open
+        onClose={vi.fn()}
+        onReauthorize={onReauthorize}
+        read={{ status: "ready", value: revision }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Reauthorize" }));
+    expect(onReauthorize).toHaveBeenCalledWith({
+      revisionId: revision.revisionId,
+      factsDigest: `sha256:${"d".repeat(64)}`,
+    });
+  });
+
+  it("says which hard refusal stopped a reauthorize", async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkflowReauthorizeSheet
+        open
+        onClose={vi.fn()}
+        onReauthorize={vi.fn(
+          async (): Promise<WorkflowCommandOutcome> => ({
+            status: "refused",
+            reason: "provider-refuses-unattended",
+          }),
+        )}
+        read={{ status: "ready", value: workflowRevisionFixture() }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Reauthorize" }));
+    expect(await screen.findByText(/refuses unattended turns/i)).toBeInTheDocument();
+  });
+});

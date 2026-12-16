@@ -1,0 +1,573 @@
+import {
+  SCRIPTED_WORKFLOW_LEVELS,
+  type ScriptedWorkflowLevel,
+} from "@octant/contracts/scripted-workflows";
+import type {
+  ScriptedWorkflowRouteChoices,
+  ScriptedWorkflowRouteDefinitionAnswer,
+  ScriptedWorkflowRouteRefusal,
+} from "@octant/contracts/scripted-workflow-routes";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import "../../styles/workflow-sheets.css";
+import { OctantAlert } from "../../ui/base/OctantAlert";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
+import { OctantSheet } from "../../ui/base/OctantSheet";
+import type {
+  WorkflowCommandOutcome,
+  WorkflowFoundDefinition,
+  WorkflowOfferedModel,
+  WorkflowsLoad,
+} from "./workflowLoads";
+
+/**
+ * The sheet that shows one definition file before the person enables it. It
+ * binds what it showed: Enable carries the digests of the file, the
+ * declaration and the facts on screen, never a fresh read, so the host can
+ * refuse an Enable whose file moved underneath.
+ */
+
+type ModelChoice = ScriptedWorkflowRouteChoices["defaultModel"];
+
+export interface WorkflowReviewSheetProps {
+  readonly open: boolean;
+  readonly read: WorkflowsLoad<ScriptedWorkflowRouteDefinitionAnswer>;
+  readonly offered: ReadonlyArray<WorkflowOfferedModel>;
+  /** The run-tree agent-turn limit from Settings, shown beside the level. */
+  readonly agentTurnLimit: number;
+  readonly choices: ScriptedWorkflowRouteChoices | undefined;
+  readonly onChoicesChange: (choices: ScriptedWorkflowRouteChoices) => void;
+  readonly onEnable: (reviewed: {
+    readonly sourceDigest: string;
+    readonly declarationDigest: string;
+    readonly factsDigest: string;
+  }) => Promise<WorkflowCommandOutcome>;
+  readonly onClose: () => void;
+}
+
+const LEVEL_LABELS: Readonly<Record<ScriptedWorkflowLevel, string>> = {
+  "ask-first": "Ask first",
+  "auto-accept-edits": "Auto-accept edits",
+  auto: "Auto",
+  "full-access": "Full access",
+};
+
+const NOT_DESCRIBED_WORDS = {
+  "workflows-off": "Workflows is off, so the file was not described. Turn it on in Settings first.",
+  "unsupported-platform": "Workflows does not run on this platform, so the file was not described.",
+  "runtime-unavailable":
+    "The workflow runtime is not available on this computer, so the file was not described.",
+} as const;
+
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+  "workflows-off": "Workflows is off.",
+  "unsupported-platform": "Workflows does not run on this platform.",
+  "source-contains-secret": "The file holds something that looks like a secret, so it is refused.",
+  "provider-refuses-unattended":
+    "A provider you chose refuses unattended turns, so a workflow cannot use it.",
+  "invalid-choices": "The choices do not match the models the file declares.",
+  "project-inactive": "The Project is not active.",
+  "project-unavailable": "The Project is not available.",
+  "provider-disabled": "A provider you chose is disabled.",
+  unauthorized: "These choices are not authorized.",
+  erasing: "The Project is being erased.",
+};
+
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A sentence for a refusal: the host's own words when it sent some. */
+export function workflowRefusalSentence(
+  reason: string,
+  message: string | undefined,
+  refusal: ScriptedWorkflowRouteRefusal | undefined,
+): string {
+  if (reason === "changed-since-review") {
+    const part = refusal?.changed ?? "file";
+    return `The ${part} changed since you opened this. Close the sheet and review it again.`;
+  }
+  return message ?? REFUSAL_WORDS[reason] ?? `The host refused this: ${reason}.`;
+}
+
+function displayJson(value: unknown): string {
+  try {
+    return JSON.stringify(value, null, 2) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+export function WorkflowCodeBlock(props: { readonly label: string; readonly text: string }) {
+  return (
+    <pre aria-label={props.label} className="workflow-sheet__code" tabIndex={0}>
+      {props.text}
+    </pre>
+  );
+}
+
+export function WorkflowFactsList(props: {
+  readonly facts: Readonly<Record<string, unknown>>;
+  readonly digest: string;
+}) {
+  const entries = Object.entries(props.facts);
+  return (
+    <div className="workflow-sheet__facts">
+      <dl className="workflow-sheet__pairs">
+        {entries.map(([key, value]) => (
+          <div className="workflow-sheet__pair" key={key}>
+            <dt>{key}</dt>
+            <dd>{typeof value === "string" ? value : displayJson(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="workflow-sheet__digest">
+        Facts digest <code>{props.digest}</code>
+      </p>
+    </div>
+  );
+}
+
+export function WorkflowSheetFrame(props: {
+  readonly open: boolean;
+  readonly label: string;
+  readonly title: string;
+  readonly subtitle?: ReactNode;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+  readonly foot: ReactNode;
+}) {
+  return (
+    <OctantSheet
+      className="workflow-sheet"
+      label={props.label}
+      onClose={props.onClose}
+      open={props.open}
+    >
+      <header className="workflow-sheet__head">
+        <h2 className="workflow-sheet__title">{props.title}</h2>
+        {props.subtitle === undefined ? null : (
+          <p className="workflow-sheet__subtitle">{props.subtitle}</p>
+        )}
+      </header>
+      <div className="workflow-sheet__body">{props.children}</div>
+      <footer className="workflow-sheet__foot">{props.foot}</footer>
+    </OctantSheet>
+  );
+}
+
+/** The model keys the declaration names, and the effort each one asks for. */
+function declaredModels(declaration: unknown): ReadonlyMap<string, string | undefined> {
+  const keys = new Map<string, string | undefined>();
+  if (!isRecord(declaration) || !isRecord(declaration.models)) return keys;
+  for (const [key, value] of Object.entries(declaration.models)) {
+    keys.set(key, isRecord(value) && typeof value.effort === "string" ? value.effort : undefined);
+  }
+  return keys;
+}
+
+function describedDeclaration(found: WorkflowFoundDefinition) {
+  return found.declaration.status === "described" ? found.declaration : undefined;
+}
+
+function callSiteLines(callSites: unknown): ReadonlyArray<string> {
+  if (!isRecord(callSites)) return [];
+  const lines: string[] = [];
+  for (const name of ["agent", "ask", "wait", "start"] as const) {
+    const count = callSites[name];
+    if (typeof count === "number" && Number.isFinite(count)) {
+      lines.push(`${String(count)} ${count === 1 ? "place" : "places"} in the file call ${name}`);
+    }
+  }
+  return lines;
+}
+
+const modelOptionId = (providerInstanceId: string, modelId: string): string =>
+  JSON.stringify([providerInstanceId, modelId]);
+
+function modelFromOptionId(
+  id: string,
+  offered: ReadonlyArray<WorkflowOfferedModel>,
+): WorkflowOfferedModel | undefined {
+  return offered.find((model) => modelOptionId(model.providerInstanceId, model.modelId) === id);
+}
+
+function isAvailable(choice: ModelChoice, offered: ReadonlyArray<WorkflowOfferedModel>): boolean {
+  return offered.some(
+    (model) =>
+      model.providerInstanceId === choice.providerInstanceId && model.modelId === choice.model,
+  );
+}
+
+function withEffort(model: WorkflowOfferedModel, effort: string | undefined): ModelChoice {
+  return {
+    providerInstanceId: model.providerInstanceId,
+    model: model.modelId,
+    ...(effort === undefined ? {} : { effort }),
+  };
+}
+
+/**
+ * What the pickers show: the person's choices, else the enabled revision's
+ * own, else the first model that is offered. Every declared key has a choice.
+ */
+function effectiveChoices(
+  found: WorkflowFoundDefinition | undefined,
+  available: ReadonlyArray<WorkflowOfferedModel>,
+  choices: ScriptedWorkflowRouteChoices | undefined,
+): ScriptedWorkflowRouteChoices | undefined {
+  if (found === undefined) return choices;
+  const snapshot = found.enabled?.snapshot;
+  const first = available[0];
+  const defaultModel =
+    choices?.defaultModel ??
+    snapshot?.defaultModel ??
+    (first === undefined ? undefined : withEffort(first, undefined));
+  if (defaultModel === undefined) return undefined;
+  const base = choices?.models ?? snapshot?.models ?? {};
+  const models: Record<string, ModelChoice> = {};
+  for (const [key, effort] of declaredModels(describedDeclaration(found)?.declaration)) {
+    models[key] = base[key] ?? { ...defaultModel, ...(effort === undefined ? {} : { effort }) };
+  }
+  return { level: choices?.level ?? snapshot?.level ?? "ask-first", defaultModel, models };
+}
+
+export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
+  const found =
+    props.read.status === "ready" && props.read.value.status === "found"
+      ? props.read.value
+      : undefined;
+  const refused = new Set(found?.refusesUnattended ?? []);
+  const available = props.offered.filter((model) => !refused.has(model.providerInstanceId));
+  const shown = effectiveChoices(found, available, props.choices);
+
+  // The facts a facts-changed refusal sent belong to the read they answered.
+  const [answer, setAnswer] = useState<{
+    readonly read: typeof props.read;
+    readonly facts?: { readonly facts: Readonly<Record<string, unknown>>; readonly digest: string };
+    readonly message?: string;
+  }>({ read: props.read });
+  const [busy, setBusy] = useState(false);
+  const current = answer.read === props.read ? answer : { read: props.read };
+
+  // A sheet that was handed no choices tells the host what it is showing, so
+  // the facts it reads and the command it sends are those of the pickers.
+  const announced = useRef(false);
+  useEffect(() => {
+    if (!props.open) announced.current = false;
+    if (props.choices !== undefined || shown === undefined || announced.current) return;
+    announced.current = true;
+    props.onChoicesChange(shown);
+  });
+
+  const declaration = found === undefined ? undefined : describedDeclaration(found);
+  const factsRead = found?.facts.status === "read" ? found.facts : undefined;
+  const factsNow =
+    current.facts ??
+    (factsRead === undefined
+      ? undefined
+      : { facts: factsRead.facts, digest: factsRead.factsDigest });
+  const chosenAvailable =
+    shown !== undefined &&
+    props.choices !== undefined &&
+    isAvailable(shown.defaultModel, available) &&
+    Object.values(shown.models).every((choice) => isAvailable(choice, available));
+  const canEnable =
+    found !== undefined &&
+    declaration !== undefined &&
+    !found.redactionChanged &&
+    factsNow !== undefined &&
+    chosenAvailable &&
+    !busy;
+
+  const change = (next: Partial<ScriptedWorkflowRouteChoices>) => {
+    if (shown !== undefined) props.onChoicesChange({ ...shown, ...next });
+  };
+
+  const enable = async () => {
+    if (!canEnable || found === undefined || declaration === undefined || factsNow === undefined) {
+      return;
+    }
+    setBusy(true);
+    const reviewed = {
+      sourceDigest: found.file.digest,
+      declarationDigest: declaration.digest,
+      factsDigest: factsNow.digest,
+    };
+    let outcome: WorkflowCommandOutcome;
+    try {
+      outcome = await props.onEnable(reviewed);
+    } finally {
+      setBusy(false);
+    }
+    if (outcome.status === "refused") {
+      const refusal = outcome.refusal;
+      if (
+        outcome.reason === "facts-changed" &&
+        refusal?.facts !== undefined &&
+        refusal.factsDigest !== undefined
+      ) {
+        setAnswer({
+          read: props.read,
+          facts: { facts: refusal.facts, digest: refusal.factsDigest },
+          message:
+            "The facts changed since you opened this. Review the facts below and enable again.",
+        });
+      } else {
+        setAnswer({
+          read: props.read,
+          message: workflowRefusalSentence(outcome.reason, outcome.message, refusal),
+        });
+      }
+    } else if (outcome.status === "lost") {
+      setAnswer({
+        read: props.read,
+        message: "The host did not answer. Press Enable again to retry.",
+      });
+    }
+  };
+
+  return (
+    <WorkflowSheetFrame
+      foot={
+        <>
+          <OctantButton onClick={props.onClose} type="button" variant="outline">
+            Close
+          </OctantButton>
+          <OctantButton disabled={!canEnable} onClick={() => void enable()} type="button">
+            Enable
+          </OctantButton>
+        </>
+      }
+      label="Review workflow"
+      onClose={props.onClose}
+      open={props.open}
+      subtitle={
+        found === undefined ? undefined : (
+          <>
+            <code>{`.octant/workflows/${found.name}.ts`}</code> · digest{" "}
+            <code>{found.file.digest}</code>
+          </>
+        )
+      }
+      title={found === undefined ? "Review workflow" : `Review ${found.name}`}
+    >
+      {props.read.status === "loading" ? (
+        <p className="workflow-sheet__note" role="status">
+          Reading the file.
+        </p>
+      ) : null}
+      {props.read.status === "refused" ? (
+        <OctantAlert tone="warning">
+          {workflowRefusalSentence(props.read.reason, props.read.message, undefined)}
+        </OctantAlert>
+      ) : null}
+      {props.read.status === "failed" ? (
+        <OctantAlert tone="danger">{props.read.message}</OctantAlert>
+      ) : null}
+      {props.read.status === "ready" && found === undefined ? (
+        <OctantAlert tone="warning">
+          {`The file cannot be shown (${props.read.value.status}).`}
+        </OctantAlert>
+      ) : null}
+      {found === undefined ? null : (
+        <>
+          {current.message === undefined ? null : (
+            <OctantAlert tone="warning">{current.message}</OctantAlert>
+          )}
+          {found.redactionChanged ? (
+            <OctantAlert tone="warning">
+              Redaction changed this source, so Enable will be refused. Remove the secret from the
+              file and review it again.
+            </OctantAlert>
+          ) : null}
+          <section className="workflow-sheet__section">
+            <h3>Source</h3>
+            <WorkflowCodeBlock label="Source" text={found.source} />
+          </section>
+          <DiffSection diff={found.diff} />
+          <section className="workflow-sheet__section">
+            <h3>Declaration</h3>
+            <DeclarationView declaration={found.declaration} />
+          </section>
+          <section className="workflow-sheet__section">
+            <h3>Call sites</h3>
+            <ul className="workflow-sheet__list">
+              {callSiteLines(found.callSites).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <p className="workflow-sheet__note">
+              These count places in the file, not a limit on how often each one runs.
+            </p>
+            <p className="workflow-sheet__note">
+              {`A run and everything it starts may take at most ${String(props.agentTurnLimit)} agent turns. Change it in Settings.`}
+            </p>
+          </section>
+          <section className="workflow-sheet__section">
+            <h3>Authority</h3>
+            {available.length === 0 ? (
+              <p className="workflow-sheet__note">
+                No model is available: every provider offered refuses unattended turns.
+              </p>
+            ) : null}
+            {shown === undefined ? null : (
+              <div className="workflow-sheet__pickers">
+                <label className="workflow-sheet__picker">
+                  <span>Level</span>
+                  <OctantSelectField
+                    aria-label="Level"
+                    onValueChange={(level) => {
+                      const next = SCRIPTED_WORKFLOW_LEVELS.find((value) => value === level);
+                      if (next !== undefined) change({ level: next });
+                    }}
+                    options={SCRIPTED_WORKFLOW_LEVELS.map((level) => ({
+                      id: level,
+                      label: LEVEL_LABELS[level],
+                    }))}
+                    value={shown.level}
+                  />
+                </label>
+                <ModelPicker
+                  available={available}
+                  choice={shown.defaultModel}
+                  label="Default model"
+                  onChoose={(model) =>
+                    change({ defaultModel: withEffort(model, shown.defaultModel.effort) })
+                  }
+                />
+                {[...declaredModels(declaration?.declaration)].map(([key, effort]) => (
+                  <ModelPicker
+                    available={available}
+                    choice={shown.models[key]}
+                    key={key}
+                    label={`Model for ${key}`}
+                    onChoose={(model) =>
+                      change({ models: { ...shown.models, [key]: withEffort(model, effort) } })
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="workflow-sheet__section">
+            <h3>Facts</h3>
+            {factsNow !== undefined ? (
+              <WorkflowFactsList digest={factsNow.digest} facts={factsNow.facts} />
+            ) : found.facts.status === "unreadable" ? (
+              <p className="workflow-sheet__note">
+                {`The facts could not be read from ${found.facts.source}.`}
+              </p>
+            ) : (
+              <p className="workflow-sheet__note">Pick the models first; the facts follow them.</p>
+            )}
+          </section>
+        </>
+      )}
+    </WorkflowSheetFrame>
+  );
+}
+
+function ModelPicker(props: {
+  readonly available: ReadonlyArray<WorkflowOfferedModel>;
+  readonly choice: ModelChoice | undefined;
+  readonly label: string;
+  readonly onChoose: (model: WorkflowOfferedModel) => void;
+}) {
+  const options: ReadonlyArray<OctantSelectOption> = props.available.map((model) => ({
+    id: modelOptionId(model.providerInstanceId, model.modelId),
+    label: model.label,
+  }));
+  const value =
+    props.choice === undefined
+      ? ""
+      : modelOptionId(props.choice.providerInstanceId, props.choice.model);
+  return (
+    <label className="workflow-sheet__picker">
+      <span>{props.label}</span>
+      <OctantSelectField
+        aria-label={props.label}
+        onValueChange={(id) => {
+          const model = modelFromOptionId(id, props.available);
+          if (model !== undefined) props.onChoose(model);
+        }}
+        options={options}
+        placeholder="Choose a model"
+        value={options.some((option) => option.id === value) ? value : ""}
+      />
+    </label>
+  );
+}
+
+function DiffSection(props: { readonly diff: WorkflowFoundDefinition["diff"] }) {
+  const { diff } = props;
+  return (
+    <section className="workflow-sheet__section">
+      <h3>Changes since the enabled revision</h3>
+      {diff.status === "not-enabled" ? (
+        <p className="workflow-sheet__note">Not enabled yet, so there is nothing to compare.</p>
+      ) : diff.status !== "changed" ? (
+        <p className="workflow-sheet__note">The file is the enabled revision.</p>
+      ) : (
+        <div className="workflow-sheet__diff">
+          <p className="workflow-sheet__note">{`First changed line: ${String(diff.firstLine)}`}</p>
+          <pre
+            aria-label="Removed lines"
+            className="workflow-sheet__code workflow-sheet__code--removed"
+            tabIndex={0}
+          >
+            {diff.removed.join("\n")}
+          </pre>
+          <pre
+            aria-label="Added lines"
+            className="workflow-sheet__code workflow-sheet__code--added"
+            tabIndex={0}
+          >
+            {diff.added.join("\n")}
+          </pre>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DeclarationView(props: { readonly declaration: WorkflowFoundDefinition["declaration"] }) {
+  const { declaration } = props;
+  if (declaration.status === "invalid") {
+    return <OctantAlert tone="danger">{declaration.message}</OctantAlert>;
+  }
+  if (declaration.status === "withheld") {
+    return (
+      <p className="workflow-sheet__note">
+        The file holds something that looks like a secret, so it was never described.
+      </p>
+    );
+  }
+  if (declaration.status === "not-described") {
+    return <p className="workflow-sheet__note">{NOT_DESCRIBED_WORDS[declaration.reason]}</p>;
+  }
+  const body = declaration.declaration;
+  const record = isRecord(body) ? body : undefined;
+  return (
+    <div className="workflow-sheet__declaration">
+      {typeof record?.description === "string" ? <p>{record.description}</p> : null}
+      {record !== undefined && "input" in record ? (
+        <WorkflowCodeBlock label="Input schema" text={displayJson(record.input)} />
+      ) : null}
+      {record !== undefined && "output" in record ? (
+        <WorkflowCodeBlock label="Output schema" text={displayJson(record.output)} />
+      ) : null}
+      {record !== undefined && isRecord(record.models) ? (
+        <p className="workflow-sheet__note">
+          {`Declared models: ${Object.keys(record.models).join(", ") || "none"}`}
+        </p>
+      ) : null}
+      {record === undefined ? (
+        <WorkflowCodeBlock label="Declaration" text={displayJson(body)} />
+      ) : null}
+      <p className="workflow-sheet__digest">
+        Declaration digest <code>{declaration.digest}</code>
+      </p>
+    </div>
+  );
+}
