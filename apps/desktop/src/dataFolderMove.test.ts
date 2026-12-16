@@ -25,11 +25,30 @@ import {
   runDataFolderMove,
 } from "./dataFolderMove";
 
+/**
+ * Folders under these paths act like a FAT disk on macOS: every folder reads
+ * back as owner-only and chmod changes nothing.
+ */
+const permissionless = vi.hoisted(() => ({ roots: [] as string[] }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    chmod: async (...args: Parameters<typeof actual.chmod>) => {
+      const [path] = args;
+      if (permissionless.roots.some((root) => String(path).startsWith(root))) return;
+      return actual.chmod(...args);
+    },
+  };
+});
+
 const platform: "darwin" | "linux" = process.platform === "darwin" ? "darwin" : "linux";
 const uid = process.getuid?.() ?? 0;
 const roots: string[] = [];
 
 afterEach(async () => {
+  permissionless.roots.splice(0);
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -130,6 +149,20 @@ describe("moving Octant's data folder", () => {
     });
     expect(await control.choose(disk)).toMatchObject({ kind: "refused", reason: "not-empty" });
     expect(await control.move()).toEqual({ kind: "refused", reason: "unavailable" });
+  });
+
+  it("refuses a disk that reads every folder back as owner-only but keeps no permissions, as FAT does on macOS", async () => {
+    const { home, current } = await fixture();
+    const stick = join(home, "Stick");
+    await mkdir(stick, { mode: 0o700 });
+    permissionless.roots.push(stick);
+    const { control } = controlFor(home, current);
+
+    expect(await control.choose(stick)).toMatchObject({
+      kind: "refused",
+      reason: "no-permissions",
+    });
+    expect(await readdir(stick)).toEqual([]);
   });
 
   it("copies every file with its permissions on the next launch, then opens the new folder", async () => {

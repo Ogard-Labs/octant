@@ -157,9 +157,12 @@ export async function checkDataFolderDestination(input: {
 }
 
 /**
- * Makes a private folder where the data would go and reads its permissions
- * back. A disk without Unix permissions (exFAT, FAT, many network shares)
- * reports another mode or owner, and the host would refuse to start there.
+ * Makes a folder where the data would go and checks that its disk keeps the
+ * permissions set on it. A disk without Unix permissions (exFAT, FAT, many
+ * network shares) reports another owner or mode, or reports every folder as
+ * owner-only whatever it is set to: a FAT32 disk on macOS 27 read a new folder
+ * back as 0700 and ignored chmod, so a probe that set and read only 0700
+ * accepted it. Setting a second mode and reading both back tells them apart.
  */
 async function probePrivateFolder(
   folder: string,
@@ -172,10 +175,11 @@ async function probePrivateFolder(
     return "unavailable";
   }
   try {
-    await chmod(probe, 0o700);
-    const metadata = await lstat(probe);
-    if (metadata.uid !== uid) return "not-yours";
-    if ((metadata.mode & 0o777) !== 0o700) return "no-permissions";
+    if ((await lstat(probe)).uid !== uid) return "not-yours";
+    for (const mode of [0o750, 0o700]) {
+      await chmod(probe, mode);
+      if (((await lstat(probe)).mode & 0o777) !== mode) return "no-permissions";
+    }
     return undefined;
   } catch {
     return "unavailable";

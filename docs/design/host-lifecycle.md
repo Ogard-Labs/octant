@@ -509,7 +509,9 @@ row, and Nightly's own test data is not affected.
   inside the current data folder or holding it, one that already holds files,
   one reached through a symbolic link, one owned by another account, one on a
   disk that cannot keep a folder private (owner-only 0700: exFAT, FAT and many
-  network shares cannot, and the host would refuse to start there), and one
+  network shares cannot; the desktop sets two modes on a probe folder and reads
+  both back, because macOS reports every folder on a FAT disk as 0700 whatever
+  it is set to), and one
   whose disk lacks room for the data plus 1 GB. It also refuses while a
   service set up with `octant server install` names the current folder with
   `OCTANT_DATA_DIR`: that service would go on starting a host on the old
