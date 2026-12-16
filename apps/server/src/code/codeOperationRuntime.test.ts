@@ -26484,6 +26484,46 @@ describe("continuing a Code turn a restart cut off", () => {
     }
   });
 
+  it("still reads a turn as cut off when its provider reports the shutdown's cancellation", async () => {
+    const first = provider();
+    // The turn's settlement has run to its end, the provider's event included.
+    const settled = Promise.withResolvers<void>();
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      // A real driver answers the shutdown's interrupt with its own
+      // cancellation. On the real host that event was journaled while the
+      // journal was still open, and the turn read as stopped by its person.
+      vi.mocked(first.connection.interrupt).mockImplementation(() =>
+        Queue.offer(
+          first.queue,
+          providerEvent({ kind: "interrupted", message: "The provider request was cancelled." }),
+        ),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      expect(next.cutOff).toEqual([{ threadId, operationId: String(operationId(61)) }]);
+      // A workflow, which owns its turn, settles it by its id and reads the restart as its end.
+      await expect(
+        next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
+      ).resolves.toEqual({ status: "settled" });
+      expect(journaledEvents(next.host, operationId(61)).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "interrupted",
+        failure: { cause: "restart" },
+      });
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
   it("holds a thread a person's quit cut off, with the quit as its reason, and starts nothing", async () => {
     const first = await hostRunningTurn();
     const hosts: Host[] = [first.host];

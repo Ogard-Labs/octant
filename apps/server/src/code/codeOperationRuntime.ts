@@ -10305,6 +10305,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       formattedPlan,
     );
     if (operationEvent === undefined) return;
+    // The provider's cancellation or failure that answers the shutdown's own
+    // interrupt is not how the turn ended: like the outcome, it is left out,
+    // so the turn reads as a crash leaves it. Journaled, it read as a
+    // person's Stop, and a workflow's Code step failed instead of pausing cut off.
+    if (
+      active.shutDown === true &&
+      operationEvent.kind === "operation-state" &&
+      (operationEvent.state === "interrupted" || operationEvent.state === "failed")
+    )
+      return;
     const provenance = event.synthesized === true ? "synthesized" : "live";
     if (
       operationEvent.kind === "tool-activity" &&
