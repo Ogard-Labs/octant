@@ -43,6 +43,7 @@ import type { ServerProjectCloudMachine } from "@octant/contracts/server-project
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
+import { createReviewDrafts, type ReviewDrafts } from "../pulls/reviewDrafts";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { useModelPreferences } from "./useModelPreferences";
 import { createKeptDraftsStore } from "./keptDraftsStore";
@@ -123,6 +124,7 @@ export interface MobileThreads extends MobileThreadActions {
   readonly keptPages: KeptPages | undefined;
   /** What was being written in a thread, sealed on the phone through restarts. */
   readonly drafts: ThreadDrafts;
+  readonly reviewDrafts: ReviewDrafts;
   readonly readingPositions: ReadingPositions;
   readonly modelPreferences: ReturnType<typeof useModelPreferences>;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
@@ -211,6 +213,16 @@ const liveReadingPositions = () =>
       crypto: globalThis.crypto,
       file: sealedFile("reading-positions.v1.sealed"),
       keyName: "octant.reading-positions.key.v1",
+      storage: createExpoSecureStringStorage(),
+    }),
+  ));
+let keptReviews: ReviewDrafts | undefined;
+const liveReviewDrafts = () =>
+  (keptReviews ??= createReviewDrafts(
+    createSealedText({
+      crypto: globalThis.crypto,
+      file: sealedFile("pull-request-reviews.v1.sealed"),
+      keyName: "octant.pull-request-reviews.key.v1",
       storage: createExpoSecureStringStorage(),
     }),
   ));
@@ -354,6 +366,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const { items: recap, dismiss: dismissRecap, note: noteRecap, beginVisit } = useAwayRecap();
   // Sample threads are read and forgotten with the demo.
   const keeps = environment.kind === "live";
+  const [reviewDrafts] = useState(() => (keeps ? liveReviewDrafts() : createReviewDrafts()));
   const [readingPositions] = useState(() =>
     keeps ? liveReadingPositions() : createReadingPositions(),
   );
@@ -1184,9 +1197,10 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     if (!keeps) return;
     liveKeptDrafts().setPairings(pairings);
+    void reviewDrafts.setPairings(pairings);
     liveKeptPages().setPairings(pairings);
     readingPositions.setPairings(pairings);
-  }, [keeps, pairings, readingPositions]);
+  }, [keeps, pairings, readingPositions, reviewDrafts]);
   // iOS gives an app that leaves the front a few seconds, so words typed a
   // moment ago are written at once.
   useEffect(() => {
@@ -1194,14 +1208,16 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background" || state === "inactive") {
         void liveKeptDrafts().flush();
+        void reviewDrafts.flush();
         void readingPositions.flush();
       }
     });
     return () => {
       subscription.remove();
+      void reviewDrafts.flush();
       void readingPositions.flush();
     };
-  }, [keeps, readingPositions]);
+  }, [keeps, readingPositions, reviewDrafts]);
   const pairingsNow = useRef(pairings);
   useEffect(() => {
     pairingsNow.current = pairings;
@@ -1449,6 +1465,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       loading,
       reading,
       drafts,
+      reviewDrafts,
       readingPositions,
       modelPreferences,
       keptPages: keeps ? liveKeptPages() : undefined,
@@ -1463,6 +1480,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       currentLists,
       dismissRecap,
       drafts,
+      reviewDrafts,
       readingPositions,
       modelPreferences,
       error,
