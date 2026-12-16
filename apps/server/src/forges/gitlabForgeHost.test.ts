@@ -395,6 +395,7 @@ describe("GitLab forge host", () => {
 
     await expect(router.pullRequests.listActive(project, signal)).resolves.toEqual({
       status: "unauthorized",
+      signedOut: true,
     });
     const listCalls = fetch.mock.calls
       .map(([request]) => request)

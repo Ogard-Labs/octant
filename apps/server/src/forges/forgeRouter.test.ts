@@ -663,6 +663,7 @@ describe("forge router", () => {
     });
     await expect(router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal)).resolves.toEqual({
       status: "unauthorized",
+      signedOut: true,
     });
     expect(listChangeRequests).not.toHaveBeenCalled();
   });

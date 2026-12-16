@@ -586,22 +586,30 @@ export function gitlabForgeAdapter(): ForgeAdapter {
         : { status: "unavailable", reason: "malformed" };
     },
     listChangeRequests: async (request, port, signal) => {
-      const query = new URLSearchParams({
-        state: MERGE_REQUEST_STATE[request.state],
-        order_by: "updated_at",
-        per_page: String(Math.max(1, Math.min(request.limit, MAX_PAGE))),
-      });
-      const answer = await read(port, `${projectPath(request)}/merge_requests?${query}`, signal);
-      if (answer.status !== "ok") return answer;
-      if (!Array.isArray(answer.body)) return { status: "unavailable", reason: "malformed" };
+      // A caller that asks for one more than it shows learns that its list
+      // was cut, so a limit past GitLab's page reads the next page, while
+      // GitLab names one.
       const changeRequests: ForgeChangeRequest[] = [];
-      for (const item of answer.body as ReadonlyArray<unknown>) {
-        const changeRequest = changeRequestFrom(item);
-        if (changeRequest !== undefined) changeRequests.push(changeRequest);
+      for (let page = 1; changeRequests.length < request.limit; page += 1) {
+        const query = new URLSearchParams({
+          state: MERGE_REQUEST_STATE[request.state],
+          order_by: "updated_at",
+          per_page: String(Math.max(1, Math.min(request.limit, MAX_PAGE))),
+          ...(page === 1 ? {} : { page: String(page) }),
+        });
+        const answer = await read(port, `${projectPath(request)}/merge_requests?${query}`, signal);
+        if (answer.status !== "ok") return answer;
+        if (!Array.isArray(answer.body)) return { status: "unavailable", reason: "malformed" };
+        for (const item of answer.body as ReadonlyArray<unknown>) {
+          const changeRequest = changeRequestFrom(item);
+          if (changeRequest !== undefined) changeRequests.push(changeRequest);
+        }
+        // An empty page ends the list even if GitLab names another.
+        if (!answer.nextPage || answer.body.length === 0) break;
       }
       return {
         status: "listed",
-        changeRequests: await enrich(request, changeRequests, port, signal),
+        changeRequests: await enrich(request, changeRequests.slice(0, request.limit), port, signal),
       };
     },
     readChangeRequest: async (request, port, signal) => {

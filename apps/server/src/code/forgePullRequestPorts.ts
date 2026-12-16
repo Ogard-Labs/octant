@@ -264,7 +264,15 @@ export type ForgeActivePullRequestListResult =
   | { readonly status: "timeout" }
   | { readonly status: "malformed" }
   | { readonly status: "disconnected" }
-  | { readonly status: "unauthorized" };
+  | {
+      readonly status: "unauthorized";
+      /**
+       * The host holds no login for the forge any more, as against one the
+       * forge refused for this repository. Only a plugin forge's listing
+       * sets it; GitHub's never does.
+       */
+      readonly signedOut?: true;
+    };
 
 export interface ForgePullRequestIdentityRequest extends ForgeRepository {
   readonly number: number;

@@ -2,7 +2,11 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeProjectId, decodeWindowId } from "@octant/contracts";
+import {
+  decodeProjectId,
+  decodeWindowId,
+  type CodeProjectPullRequestView,
+} from "@octant/contracts";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { ForgeAdapterRegistry } from "../forges/forgeAdapterRegistry";
@@ -135,6 +139,7 @@ function fixture(
     readonly effective?: () => boolean;
     readonly githubHosts?: ReadonlySet<string>;
     readonly links?: boolean;
+    readonly clock?: () => string;
   } = {},
 ) {
   const remotes = options.remotes ?? {
@@ -192,7 +197,7 @@ function fixture(
       listActive: gitlabList,
       observeReviewByIdentity: gitlabDetail,
     },
-    clock: () => now,
+    clock: options.clock ?? (() => now),
   });
   const service = new CodeProjectPullRequestService({
     projects: {
@@ -212,7 +217,7 @@ function fixture(
     recordMerge,
     ...(options.links === true ? { pullRequestLinks: pullRequestLinks as never } : {}),
     threads: { list: async () => [] },
-    clock: () => now,
+    clock: options.clock ?? (() => now),
     gitlab,
   });
   return {
@@ -277,7 +282,8 @@ describe("GitLab merge requests on the Pull requests views", () => {
       freshness: { status: "fresh", lastSuccessfulRefreshAt: now },
     });
     expect(gitlabList).toHaveBeenCalledWith(
-      { host: "gitlab.com", owner: "acme/platform", name: "app", limit: 100 },
+      // One more than the list shows, so a longer list says it was cut.
+      { host: "gitlab.com", owner: "acme/platform", name: "app", limit: 101 },
       signal,
     );
     expect(githubList).toHaveBeenCalledOnce();
@@ -695,6 +701,166 @@ describe("GitLab merge requests on the Pull requests views", () => {
     await expect(service.projectForge(githubProject)).resolves.toBeUndefined();
     await expect(service.projectForge(otherGitlabProject)).resolves.toBeUndefined();
     expect(remoteRepository).not.toHaveBeenCalled();
+  });
+});
+
+describe("GitLab merge requests when GitLab or the Project changes", () => {
+  const freshnessOf = (view: CodeProjectPullRequestView, projectId: typeof gitlabProject) =>
+    view.projectFreshness?.find((entry) => String(entry.projectId) === String(projectId))
+      ?.freshness;
+
+  it("a Retry-After too far off to name a time leaves the refresh standing, with the Project rate-limited", async () => {
+    for (const retryAfterSeconds of [300_000_000_000, 9_000_000_000_000]) {
+      const { service } = fixture({
+        gitlabList: async () => ({ status: "rate-limited", retryAfterSeconds }),
+      });
+
+      const view = await service.refresh(windowId, refreshAllWithGitlab, signal);
+
+      expect(freshnessOf(view, gitlabProject)).toEqual({
+        status: "stale",
+        staleReason: "rate-limited",
+      });
+      expect(view.rows.map((row) => row.number)).toEqual([7]);
+    }
+  });
+
+  it("a GitLab Project with more open merge requests than the list holds says its list was cut", async () => {
+    const rows = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        listedRow({
+          number: index + 1,
+          url: `https://gitlab.com/acme/platform/app/-/merge_requests/${index + 1}`,
+        }),
+      );
+    for (const [listed, cut] of [
+      [101, true],
+      [100, false],
+    ] as const) {
+      const { service } = fixture({
+        projects: [codeProject(gitlabProject, "App", "/repos/app")],
+        // As the router does, the list holds at most the rows asked for.
+        gitlabList: async (request) => ({
+          status: "ok",
+          rows: rows(listed).slice(0, request.limit),
+        }),
+      });
+
+      const view = await service.refresh(windowId, refreshAllWithGitlab, signal);
+
+      expect(view.rows, String(listed)).toHaveLength(100);
+      expect(view.pullRequestsTruncated, String(listed)).toBe(cut);
+      await expect(service.query(windowId, withGitlab)).resolves.toMatchObject({
+        pullRequestsTruncated: cut,
+      });
+    }
+  });
+
+  it("a gitlab.com Project with no glab login shows the sign-in line, and a forbidden read stays a refusal", async () => {
+    const signedOut = fixture({
+      gitlabList: async () => ({ status: "unauthorized", signedOut: true }),
+    });
+    const view = await signedOut.service.refresh(windowId, refreshAllWithGitlab, signal);
+    expect(view.projects).toContainEqual({
+      kind: "unconnected",
+      projectId: gitlabProject,
+      projectName: "App",
+      signedOut: { forge: "gitlab", host: "gitlab.com" },
+    });
+    expect(view.rows.filter((row) => row.forge === "gitlab")).toEqual([]);
+    await expect(signedOut.service.query(windowId, withGitlab)).resolves.toMatchObject({
+      projects: expect.arrayContaining([
+        expect.objectContaining({ signedOut: { forge: "gitlab", host: "gitlab.com" } }),
+      ]),
+    });
+
+    const forbidden = fixture({ gitlabList: async () => ({ status: "unauthorized" }) });
+    const refused = await forbidden.service.refresh(windowId, refreshAllWithGitlab, signal);
+    expect(refused.projects).toContainEqual(
+      expect.objectContaining({ kind: "connected", projectId: gitlabProject, forge: "gitlab" }),
+    );
+    expect(freshnessOf(refused, gitlabProject)).toMatchObject({
+      status: "stale",
+      staleReason: "disconnected",
+    });
+
+    // A host GitLab's name does not vouch for is never offered a sign-in line.
+    const unrecognised = fixture({
+      remotes: { "/repos/app": remote("https://code.acme.io/platform/app.git") },
+      projects: [codeProject(gitlabProject, "App", "/repos/app")],
+      remoteRepository: gitlabAnswers({
+        "https://code.acme.io/platform/app.git": resolvedAt("code.acme.io", "platform/app"),
+      }),
+      gitlabList: async () => ({ status: "unauthorized", signedOut: true }),
+    });
+    const elsewhere = await unrecognised.service.refresh(windowId, refreshAllWithGitlab, signal);
+    expect(elsewhere.projects[0]).toMatchObject({ kind: "connected", host: "code.acme.io" });
+    expect(freshnessOf(elsewhere, gitlabProject)).toMatchObject({ staleReason: "disconnected" });
+  });
+
+  it("a Project whose remotes move off GitLab is no longer refused as GitLab's", async () => {
+    let clockMs = Date.parse(now);
+    const remotes: Record<string, ReturnType<typeof remote>> = {
+      "/repos/app": remote("https://code.acme.io/platform/app.git"),
+    };
+    const { service } = fixture({
+      projects: [codeProject(gitlabProject, "App", "/repos/app")],
+      remotes,
+      remoteRepository: gitlabAnswers({
+        "https://code.acme.io/platform/app.git": resolvedAt("code.acme.io", "platform/app"),
+      }),
+      clock: () => new Date(clockMs).toISOString(),
+    });
+    await service.refresh(windowId, refreshAllWithGitlab, signal);
+    // Only the resolution vouches for code.acme.io; its name does not.
+    await expect(service.projectForge(gitlabProject)).resolves.toBe("gitlab");
+
+    for (const moved of ["https://github.com/acme/app.git", "https://bitbucket.org/acme/app.git"]) {
+      remotes["/repos/app"] = remote(moved);
+      // Past the time a Project's remotes are trusted without reading them again.
+      clockMs += 61_000;
+      await expect(service.projectForge(gitlabProject), moved).resolves.toBeUndefined();
+    }
+  });
+
+  it("a slower GitLab read that started first does not replace a later one", async () => {
+    const lists: Array<(result: ForgeActivePullRequestListResult) => void> = [];
+    const details: Array<(result: ForgePullRequestReviewResult) => void> = [];
+    const { service, gitlabList, gitlabDetail } = fixture({
+      projects: [codeProject(gitlabProject, "App", "/repos/app")],
+      gitlabList: () => new Promise((resolve) => lists.push(resolve)),
+      gitlabDetail: () => new Promise((resolve) => details.push(resolve)),
+    });
+    const refreshProject = {
+      kind: "refresh-project",
+      projectId: gitlabProject,
+      forges: ["gitlab"],
+    } as const;
+
+    const earlier = service.refresh(windowId, refreshProject, signal);
+    await vi.waitFor(() => expect(gitlabList).toHaveBeenCalledTimes(1));
+    const later = service.refresh(windowId, refreshProject, signal);
+    await vi.waitFor(() => expect(gitlabList).toHaveBeenCalledTimes(2));
+    lists[1]?.({ status: "ok", rows: [listedRow({ number: 13, title: "Newer" })] });
+    await later;
+    lists[0]?.({ status: "ok", rows: [listedRow({ number: 12, title: "Older" })] });
+    await earlier;
+    const listedView = await service.query(windowId, withGitlab);
+    expect(listedView.rows.map((row) => row.number)).toEqual([13]);
+
+    const target = { ...gitlabTarget, number: 13 };
+    const earlierDetail = service.refreshDetail(windowId, target, signal);
+    await vi.waitFor(() => expect(gitlabDetail).toHaveBeenCalledTimes(1));
+    const laterDetail = service.refreshDetail(windowId, target, signal);
+    await vi.waitFor(() => expect(gitlabDetail).toHaveBeenCalledTimes(2));
+    const newer = observedReview(13);
+    details[1]?.(newer.status === "observed" ? { ...newer, description: "Newer." } : newer);
+    await laterDetail;
+    details[0]?.(newer.status === "observed" ? { ...newer, description: "Older." } : newer);
+    await expect(earlierDetail).resolves.toMatchObject({ detail: { description: "Newer." } });
+    await expect(service.queryDetail(windowId, target)).resolves.toMatchObject({
+      detail: { description: "Newer." },
+    });
   });
 });
 

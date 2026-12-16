@@ -257,6 +257,35 @@ describe("GitLab adapter, merge request lists", () => {
     expect(rows(result).every((row) => row.checks === "passing")).toBe(true);
   });
 
+  it("a list asked for more than GitLab's page reads the next page, and only while GitLab says there is one", async () => {
+    const pageOf = (first: number, count: number, next: string) =>
+      Response.json(
+        Array.from({ length: count }, (_unused, index) => listed(first + index)),
+        { headers: { "x-next-page": next } },
+      );
+    const { fetch, port } = gitlab({
+      [`${listRoute}?state=opened&order_by=updated_at&per_page=100`]: () => pageOf(1, 100, "2"),
+      [`${listRoute}?state=opened&order_by=updated_at&per_page=100&page=2`]: () =>
+        pageOf(101, 100, "3"),
+      "POST /api/graphql": () =>
+        Response.json({ data: { project: { mergeRequests: { nodes: [] } } } }),
+    });
+    const result = await list(port(), 101);
+    expect(rows(result).map((row) => row.number)).toEqual(
+      Array.from({ length: 101 }, (_unused, index) => index + 1),
+    );
+    const listCalls = fetch.mock.calls.filter(([request]) => request.method === "GET");
+    expect(listCalls).toHaveLength(2);
+
+    const short = gitlab({
+      [`${listRoute}?state=opened&order_by=updated_at&per_page=100`]: () => pageOf(1, 40, ""),
+      "POST /api/graphql": () =>
+        Response.json({ data: { project: { mergeRequests: { nodes: [] } } } }),
+    });
+    expect(rows(await list(short.port(), 101))).toHaveLength(40);
+    expect(short.fetch.mock.calls.filter(([request]) => request.method === "GET")).toHaveLength(1);
+  });
+
   it("a rate-limited list says when to try again", async () => {
     const { port } = gitlab({
       [listRoute]: () => new Response(null, { status: 429, headers: { "retry-after": "60" } }),

@@ -685,6 +685,7 @@ function listUnavailable(answer: {
   const retry = answer.retryAfterSeconds;
   switch (answer.reason) {
     case "signed-out":
+      return { status: "unauthorized", signedOut: true };
     case "forbidden":
       return { status: "unauthorized" };
     case "rate-limited":

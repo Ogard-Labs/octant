@@ -30,6 +30,10 @@ import {
   MAX_PULL_REQUEST_CHECK_RUNS,
   UtcTimestamp as UtcTimestampSchema,
 } from "@octant/contracts";
+import {
+  decodeForgeRepositoryPath,
+  type ForgeRepositoryPath,
+} from "@octant/contracts/forge-identity";
 import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
 import {
   gitlabRemoteLocation,
@@ -60,7 +64,10 @@ const RESOLVE_CONCURRENCY = 4;
  * 20 merge requests, and up to five more reads for failing rows.
  */
 const LIST_CONCURRENCY = 2;
-/** One page of open merge requests per Project; GitLab pages at most 100. */
+/**
+ * Open merge requests listed per Project. One more is asked for, so a
+ * Project with more says its list was cut.
+ */
 const LIST_LIMIT = 100;
 
 /** What the host offers this module: the GitLab host and the forge router's reads. */
@@ -108,6 +115,8 @@ export interface GitlabOverlay {
   readonly connections: ReadonlyMap<string, CodeProjectPullRequestConnection>;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly freshness: ReadonlyMap<string, CodeProjectPullRequestFreshness>;
+  /** Whether a Project listed in `rows` had more open merge requests than it shows. */
+  readonly truncated: boolean;
 }
 
 export type GitlabObservedReview = Extract<
@@ -128,7 +137,7 @@ export type GitlabDetailRead =
     };
 
 type Resolution =
-  | { readonly kind: "resolved"; readonly host: ForgeHost; readonly path: string }
+  | { readonly kind: "resolved"; readonly host: ForgeHost; readonly path: ForgeRepositoryPath }
   | { readonly kind: "signed-out"; readonly host: ForgeHost }
   | { readonly kind: "none" };
 
@@ -142,11 +151,24 @@ interface ListedProject {
   readonly repository: string;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly freshness: CodeProjectPullRequestFreshness;
+  /** GitLab had more open merge requests than `rows` holds. */
+  readonly truncated: boolean;
+  /**
+   * The last list found glab's login gone on a host GitLab's name vouches
+   * for, so the Project shows the sign-in line rather than a refusal.
+   */
+  readonly signedOut: boolean;
 }
 
 interface HeldDetail {
   readonly observed?: GitlabObservedReview;
   readonly freshness: CodeProjectPullRequestFreshness;
+}
+
+/** A read that may land after a later one, which it then must not replace. */
+interface Started {
+  readonly key: string;
+  readonly sequence: number;
 }
 
 export class GitlabProjectMergeRequests {
@@ -155,6 +177,13 @@ export class GitlabProjectMergeRequests {
   readonly #resolutions = new Map<string, Remembered>();
   readonly #listed = new Map<string, ListedProject>();
   readonly #details = new Map<string, HeldDetail>();
+  /**
+   * The start order of the read each held list and detail came from. Reads
+   * run outside GitHub's serialised refresh, so a slower read that started
+   * first could otherwise replace a newer answer with an older one.
+   */
+  readonly #committed = new Map<string, number>();
+  #started = 0;
 
   constructor(options: { readonly reads: GitlabMergeRequestReads; readonly clock?: () => string }) {
     this.#reads = options.reads;
@@ -167,12 +196,20 @@ export class GitlabProjectMergeRequests {
   }
 
   /**
-   * Whether this Project was last resolved as GitLab's, from memory alone:
-   * the refusals of what Octant does not do on GitLab yet ask it without
-   * waiting on glab.
+   * Whether this Project was last resolved as GitLab's from the remotes it
+   * has now, from memory alone: the refusals of what Octant does not do on
+   * GitLab yet ask it without waiting on glab. A Project whose remotes have
+   * changed since is not remembered.
    */
-  remembersGitlab(projectId: ProjectId): boolean {
-    const kind = this.#resolutions.get(String(projectId))?.resolution.kind;
+  remembersGitlab(
+    projectId: ProjectId,
+    remotes: ReadonlyArray<{ readonly fetchUrl: string; readonly pushUrl: string }>,
+  ): boolean {
+    const remembered = this.#resolutions.get(String(projectId));
+    if (remembered === undefined || remembered.remotes !== uniqueUrls(remotes).join("\n")) {
+      return false;
+    }
+    const kind = remembered.resolution.kind;
     return kind === "resolved" || kind === "signed-out";
   }
 
@@ -190,13 +227,14 @@ export class GitlabProjectMergeRequests {
 
   /**
    * Lists the open merge requests of every candidate, or of `projectId`
-   * alone, resolving each first, and answers the view's additions for all.
+   * alone, resolving each first, and answers the view's additions for all,
+   * and whether `projectId` resolved as GitLab's.
    */
   async refresh(
     candidates: ReadonlyArray<GitlabProjectCandidate>,
     projectId: ProjectId | undefined,
     signal: AbortSignal,
-  ): Promise<GitlabOverlay> {
+  ): Promise<{ readonly overlay: GitlabOverlay; readonly selectedIsGitlab: boolean }> {
     const selected = new Set(
       candidates
         .filter(
@@ -212,24 +250,21 @@ export class GitlabProjectMergeRequests {
         signal,
       ).then((resolution) => ({ candidate, resolution })),
     );
-    await mapConcurrentOrdered(
-      resolved.filter(
-        ({ candidate, resolution }) =>
-          selected.has(String(candidate.projectId)) && resolution.kind === "resolved",
-      ),
-      LIST_CONCURRENCY,
-      async ({ candidate, resolution }) => {
-        if (resolution.kind !== "resolved") return;
-        await this.#list(candidate, resolution, signal);
-      },
+    const listed = resolved.flatMap(({ candidate, resolution }) =>
+      selected.has(String(candidate.projectId)) && resolution.kind === "resolved"
+        ? [{ candidate, resolution }]
+        : [],
     );
-    return this.#overlayOf(resolved, true);
-  }
-
-  /** Whether this Project resolves as GitLab's, asked of its remotes now. */
-  async isGitlabProject(candidate: GitlabProjectCandidate, signal: AbortSignal): Promise<boolean> {
-    const resolution = await this.#resolve(candidate, "fresh", signal);
-    return resolution.kind !== "none";
+    await mapConcurrentOrdered(listed, LIST_CONCURRENCY, ({ candidate, resolution }) =>
+      this.#list(candidate, resolution, signal),
+    );
+    return {
+      overlay: this.#overlayOf(resolved, true),
+      selectedIsGitlab: resolved.some(
+        ({ candidate, resolution }) =>
+          String(candidate.projectId) === String(projectId) && resolution.kind !== "none",
+      ),
+    };
   }
 
   /** The last read of one merge request's detail, never reaching GitLab for it. */
@@ -257,24 +292,24 @@ export class GitlabProjectMergeRequests {
     const repository = authorizedRepository(resolution, target);
     if (repository === undefined || resolution.kind !== "resolved") return { status: "refused" };
     const key = detailKey(candidate.projectId, repository, target.number);
+    const started = this.#start(`detail:${key}`);
     const split = splitPath(resolution.path);
-    const observed =
-      split === undefined
-        ? ({ status: "unavailable" } as const)
-        : await this.#reads
-            .observeReviewByIdentity(
-              {
-                host: String(resolution.host),
-                owner: split.owner,
-                name: split.name,
-                number: target.number,
-                maxDiffBytes: MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES,
-              },
-              signal,
-            )
-            .catch((): ForgePullRequestReviewResult => ({ status: "unavailable" }));
-    const now = decodeUtcTimestamp(this.#clock());
+    const observed = await this.#reads
+      .observeReviewByIdentity(
+        {
+          host: String(resolution.host),
+          owner: split.owner,
+          name: split.name,
+          number: target.number,
+          maxDiffBytes: MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES,
+        },
+        signal,
+      )
+      .catch((): ForgePullRequestReviewResult => ({ status: "unavailable" }));
     const previous = this.#details.get(key);
+    // A later read of the same merge request landed first: it is the newer answer.
+    if (!this.#commits(started) && previous !== undefined) return { status: "read", ...previous };
+    const now = decodeUtcTimestamp(this.#clock());
     // A read with sections GitLab did not answer still opens: the router
     // names them in `staleSections` (a cut diff leaves `files` stale), and the
     // detail says so, where GitHub's all-or-nothing read would keep the last one.
@@ -360,12 +395,31 @@ export class GitlabProjectMergeRequests {
         ? { kind: "signed-out", host: first.host }
         : { kind: "none" };
     }
-    const path = asciiLowerCase(first.path);
+    const path = repositoryPath(first.path);
+    if (path === undefined) return { kind: "none" };
     return answers.every(
-      (answer) => answer?.status === "resolved" && asciiLowerCase(answer.path) === path,
+      (answer) =>
+        answer?.status === "resolved" && asciiLowerCase(answer.path) === asciiLowerCase(path),
     )
-      ? { kind: "resolved", host: first.host, path: first.path }
+      ? { kind: "resolved", host: first.host, path }
       : { kind: "none" };
+  }
+
+  /** Marks a read's start; `#commits` later says whether its answer may be kept. */
+  #start(key: string): Started {
+    this.#started += 1;
+    return { key, sequence: this.#started };
+  }
+
+  /**
+   * Whether a finished read's answer may replace what is held: no read that
+   * started after it has landed first. A read that may records its order.
+   */
+  #commits(started: Started): boolean {
+    const latest = this.#committed.get(started.key);
+    if (latest !== undefined && latest > started.sequence) return false;
+    this.#committed.set(started.key, started.sequence);
+    return true;
   }
 
   async #list(
@@ -374,35 +428,43 @@ export class GitlabProjectMergeRequests {
     signal: AbortSignal,
   ): Promise<void> {
     const key = String(candidate.projectId);
+    const started = this.#start(`list:${key}`);
     const repository = repositoryKey(resolution);
+    const split = splitPath(resolution.path);
+    const listed: ForgeActivePullRequestListResult = await this.#reads
+      .listActive(
+        {
+          host: String(resolution.host),
+          owner: split.owner,
+          name: split.name,
+          limit: LIST_LIMIT + 1,
+        },
+        signal,
+      )
+      .catch((): ForgeActivePullRequestListResult => ({ status: "disconnected" }));
+    if (!this.#commits(started)) return;
     const previous = this.#listed.get(key);
     const kept = previous?.repository === repository ? previous : undefined;
-    const split = splitPath(resolution.path);
-    const listed: ForgeActivePullRequestListResult =
-      split === undefined
-        ? { status: "malformed" }
-        : await this.#reads
-            .listActive(
-              {
-                host: String(resolution.host),
-                owner: split.owner,
-                name: split.name,
-                limit: LIST_LIMIT,
-              },
-              signal,
-            )
-            .catch((): ForgeActivePullRequestListResult => ({ status: "disconnected" }));
-    if (listed.status !== "ok" || split === undefined) {
+    if (listed.status !== "ok") {
+      // glab's login is gone: a host GitLab's name vouches for is offered the
+      // sign-in line, as a Project resolved signed out is. A forbidden read,
+      // or any other host, stays a refusal.
+      const signedOut =
+        listed.status === "unauthorized" &&
+        listed.signedOut === true &&
+        isRecognisedGitlabHost(String(resolution.host));
       const retryAfter =
         listed.status === "rate-limited" ? retryAfterTimestamp(listed, this.#clock) : undefined;
       this.#listed.set(key, {
         repository,
-        rows: kept?.rows ?? [],
+        rows: signedOut ? [] : (kept?.rows ?? []),
         freshness: staleFreshness(staleReasonOf(listed), kept?.freshness, retryAfter),
+        truncated: !signedOut && kept?.truncated === true,
+        signedOut,
       });
       return;
     }
-    const rows = listed.rows.flatMap((row) => {
+    const rows = listed.rows.slice(0, LIST_LIMIT).flatMap((row) => {
       const built = mergeRequestRow(candidate, split, row);
       return built === undefined ? [] : [built];
     });
@@ -414,6 +476,8 @@ export class GitlabProjectMergeRequests {
         status: rows.length === 0 ? "empty" : "fresh",
         lastSuccessfulRefreshAt: now,
       },
+      truncated: listed.rows.length > LIST_LIMIT,
+      signedOut: false,
     });
   }
 
@@ -427,9 +491,16 @@ export class GitlabProjectMergeRequests {
     const connections = new Map<string, CodeProjectPullRequestConnection>();
     const freshness = new Map<string, CodeProjectPullRequestFreshness>();
     const rows: CodeProjectPullRequestRow[] = [];
+    let truncated = false;
     for (const { candidate, resolution } of resolved) {
       const key = String(candidate.projectId);
-      if (resolution.kind === "signed-out") {
+      if (resolution.kind === "none") continue;
+      const listed = this.#listed.get(key);
+      const current =
+        resolution.kind === "resolved" && listed?.repository === repositoryKey(resolution)
+          ? listed
+          : undefined;
+      if (resolution.kind === "signed-out" || current?.signedOut === true) {
         connections.set(key, {
           kind: "unconnected",
           projectId: candidate.projectId,
@@ -438,9 +509,7 @@ export class GitlabProjectMergeRequests {
         });
         continue;
       }
-      if (resolution.kind !== "resolved") continue;
       const split = splitPath(resolution.path);
-      if (split === undefined) continue;
       connections.set(key, {
         kind: "connected",
         projectId: candidate.projectId,
@@ -450,15 +519,17 @@ export class GitlabProjectMergeRequests {
         repositoryName: split.name,
         host: String(resolution.host),
       });
-      const listed = this.#listed.get(key);
-      if (listed === undefined || listed.repository !== repositoryKey(resolution)) {
+      if (current === undefined) {
         freshness.set(key, { status: "empty" });
         continue;
       }
-      freshness.set(key, listed.freshness);
-      if (includeRows) rows.push(...listed.rows);
+      freshness.set(key, current.freshness);
+      if (includeRows) {
+        rows.push(...current.rows);
+        truncated ||= current.truncated;
+      }
     }
-    return { connections, rows, freshness };
+    return { connections, rows, freshness, truncated };
   }
 }
 
@@ -484,14 +555,28 @@ function uniqueUrls(
   return [...new Set(remotes.flatMap((remote) => [remote.fetchUrl, remote.pushUrl]))].sort();
 }
 
-/** A GitLab path as the views carry it: the namespace as owner, the last segment as name. */
-function splitPath(path: string): { readonly owner: string; readonly name: string } | undefined {
+/**
+ * A GitLab path as the views carry it: the namespace as owner, the last
+ * segment as name. A repository path has at least two non-empty segments.
+ */
+function splitPath(path: ForgeRepositoryPath): { readonly owner: string; readonly name: string } {
   const slash = path.lastIndexOf("/");
-  if (slash <= 0 || slash === path.length - 1) return undefined;
   return { owner: path.slice(0, slash), name: path.slice(slash + 1) };
 }
 
-function repositoryKey(resolution: { readonly host: ForgeHost; readonly path: string }): string {
+/** A resolved path as a repository path, or undefined when it is not one. */
+function repositoryPath(path: string): ForgeRepositoryPath | undefined {
+  try {
+    return decodeForgeRepositoryPath(path);
+  } catch {
+    return undefined;
+  }
+}
+
+function repositoryKey(resolution: {
+  readonly host: ForgeHost;
+  readonly path: ForgeRepositoryPath;
+}): string {
   return `${String(resolution.host)}/${asciiLowerCase(resolution.path)}`;
 }
 
@@ -555,7 +640,13 @@ function retryAfterTimestamp(
   if (result.retryAfterSeconds === undefined) return undefined;
   const now = Date.parse(clock());
   if (!Number.isFinite(now)) return undefined;
-  return decodeUtcTimestamp(new Date(now + result.retryAfterSeconds * 1000).toISOString());
+  // A Retry-After far enough out has no ISO date, or one the timestamp schema
+  // refuses; it then names no time rather than failing the refresh.
+  try {
+    return decodeUtcTimestamp(new Date(now + result.retryAfterSeconds * 1000).toISOString());
+  } catch {
+    return undefined;
+  }
 }
 
 /**
