@@ -426,6 +426,17 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Escape}");
     await user.keyboard("sITe");
     expect(list.getAllByRole("listitem")).toHaveLength(1);
+    const filteredRemove = list.getByRole("button", { name: /^Remove saved draft .*Site/ });
+    await user.keyboard("{ArrowDown}{Tab}{Enter}");
+    expect(await screen.findByRole("dialog", { name: "Remove this saved draft?" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(filteredRemove).toHaveFocus());
+    expect(search).toHaveValue("sITe");
+    await user.keyboard("{Escape}");
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(list.getAllByRole("listitem")).toHaveLength(3);
+    await user.keyboard("sITe");
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Review launch"),

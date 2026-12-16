@@ -5,10 +5,11 @@ import type { MobileThreadViews } from "@octant/contracts/shell";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantInput } from "../ui/base/OctantInput";
-import { X } from "../ui/icons";
+import { OctantPopover } from "../ui/base/OctantPopover";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { ChevronDown, X } from "../ui/icons";
 import {
   ALL_CODE_PROJECTS_VIEW_NAME,
   CODE_PROJECT_VIEW_COLORS,
@@ -67,6 +68,8 @@ export default function CodeProjectViewEditorDialog(props: {
   const titleId = useId();
   const descriptionId = useId();
   const problemId = useId();
+  const selectionId = useId();
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -236,17 +239,91 @@ export default function CodeProjectViewEditorDialog(props: {
         {deleting ? null : (
           <div className="code-project-views__fields">
             <label htmlFor="code-project-view-name">Project view name</label>
-            <OctantInput
-              aria-describedby={problem?.field === "name" ? problemId : undefined}
-              aria-invalid={problem?.field === "name"}
-              disabled={pending}
-              id="code-project-view-name"
-              onChange={(event) => setName(event.currentTarget.value)}
-              placeholder="Main"
-              ref={nameInputRef}
-              required
-              value={name}
-            />
+            <div className="code-project-views__identity">
+              <span className="sr-only" id={selectionId}>
+                {CODE_PROJECT_VIEW_ICON_LABELS[icon]}, {CODE_PROJECT_VIEW_COLOR_LABELS[color]}
+              </span>
+              <OctantPopover
+                className="code-project-views__palette"
+                open={paletteOpen}
+                onOpenChange={setPaletteOpen}
+                title="Icon and color"
+                trigger={
+                  <>
+                    <CodeProjectViewGlyph color={color} icon={icon} />
+                    <ChevronDown aria-hidden="true" size={12} />
+                  </>
+                }
+                triggerClassName="code-project-views__appearance"
+                triggerDescribedBy={selectionId}
+                triggerDisabled={pending}
+                triggerLabel="Icon and color"
+                triggerVariant="outline"
+              >
+                <div className="code-project-views__palette-label">
+                  Icon <span>{CODE_PROJECT_VIEW_ICON_LABELS[icon]}</span>
+                </div>
+                <OctantRadioGroup<CodeProjectViewIcon>
+                  aria-label="Icon"
+                  className="code-project-views__swatches code-project-views__icons"
+                  disabled={pending}
+                  onValueChange={setIcon}
+                  value={icon}
+                >
+                  {CODE_PROJECT_VIEW_ICONS.map((candidate) => (
+                    <OctantRadioGroupItem
+                      aria-label={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
+                      className="code-project-views__swatch"
+                      key={candidate}
+                      title={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
+                      value={candidate}
+                    >
+                      <CodeProjectViewGlyph
+                        color={candidate === icon ? color : DEFAULT_CODE_PROJECT_VIEW_COLOR}
+                        icon={candidate}
+                      />
+                    </OctantRadioGroupItem>
+                  ))}
+                </OctantRadioGroup>
+                <div className="code-project-views__palette-label">
+                  Color <span>{CODE_PROJECT_VIEW_COLOR_LABELS[color]}</span>
+                </div>
+                <OctantRadioGroup<CodeProjectViewColor>
+                  aria-label="Color"
+                  className="code-project-views__swatches"
+                  disabled={pending}
+                  onValueChange={setColor}
+                  value={color}
+                >
+                  {CODE_PROJECT_VIEW_COLORS.map((candidate) => (
+                    <OctantRadioGroupItem
+                      aria-label={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
+                      className="code-project-views__swatch"
+                      key={candidate}
+                      title={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
+                      value={candidate}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="code-project-views__color-dot"
+                        data-view-color={candidate}
+                      />
+                    </OctantRadioGroupItem>
+                  ))}
+                </OctantRadioGroup>
+              </OctantPopover>
+              <OctantInput
+                aria-describedby={problem?.field === "name" ? problemId : undefined}
+                aria-invalid={problem?.field === "name"}
+                disabled={pending}
+                id="code-project-view-name"
+                onChange={(event) => setName(event.currentTarget.value)}
+                placeholder="Main"
+                ref={nameInputRef}
+                required
+                value={name}
+              />
+            </div>
             {props.sharedViews ? (
               <label className="code-project-views__choice">
                 <OctantCheckbox
@@ -274,63 +351,6 @@ export default function CodeProjectViewEditorDialog(props: {
                 </label>
               ))}
             </fieldset>
-            <OctantCollapsible
-              chevron="end"
-              summaryClassName="code-project-views__appearance"
-              summary={
-                <>
-                  <span>Appearance</span>
-                  <CodeProjectViewGlyph color={color} icon={icon} />
-                </>
-              }
-            >
-              <fieldset className="code-project-views__fieldset">
-                <legend>Icon</legend>
-                <div className="code-project-views__swatches">
-                  {CODE_PROJECT_VIEW_ICONS.map((candidate) => (
-                    <OctantButton
-                      aria-label={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                      aria-pressed={candidate === icon}
-                      className="code-project-views__swatch"
-                      disabled={pending}
-                      key={candidate}
-                      onClick={() => setIcon(candidate)}
-                      size="icon"
-                      title={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                      type="button"
-                      variant="bare"
-                    >
-                      <CodeProjectViewGlyph color={color} icon={candidate} />
-                    </OctantButton>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset className="code-project-views__fieldset">
-                <legend>Color</legend>
-                <div className="code-project-views__swatches">
-                  {CODE_PROJECT_VIEW_COLORS.map((candidate) => (
-                    <OctantButton
-                      aria-label={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                      aria-pressed={candidate === color}
-                      className="code-project-views__swatch"
-                      disabled={pending}
-                      key={candidate}
-                      onClick={() => setColor(candidate)}
-                      size="icon"
-                      title={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                      type="button"
-                      variant="bare"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="code-project-views__color-dot"
-                        data-view-color={candidate}
-                      />
-                    </OctantButton>
-                  ))}
-                </div>
-              </fieldset>
-            </OctantCollapsible>
           </div>
         )}
         {problem || saveState === "failed" ? (

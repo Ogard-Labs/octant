@@ -2907,6 +2907,11 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__menu--single:not(:has(> .composer-model-picker__benchmark-hint)) {
   max-height: 128px;
+
+  /* Four 28px targets, two insets and the gaps between rail groups. */
+  &:has(.composer-model-picker__rail-item--settings) {
+    max-height: 140px;
+  }
 }
 
 .composer-model-picker__menu--single-with-note:not(:has(> .composer-model-picker__benchmark-hint)) {

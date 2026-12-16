@@ -77,14 +77,14 @@ export function SavedDraftsDialog(props: {
     return [{ entry, label, project, reason, action: add ? "Add to draft" : "Restore" }];
   });
 
+  function clearSearch() {
+    setFilter("");
+    input.current?.focus();
+  }
+
   function onDraftKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape" && filter) {
-      event.preventDefault();
-      event.stopPropagation();
-      setFilter("");
-      input.current?.focus();
-    } else if (event.key === "Enter" && (event.currentTarget === input.current || event.repeat)) {
+    if (event.key === "Enter" && (event.currentTarget === input.current || event.repeat)) {
       event.preventDefault();
       event.stopPropagation();
       const [only] = results;
@@ -110,6 +110,7 @@ export function SavedDraftsDialog(props: {
       describedBy={hintId}
       initialFocus={input}
       onClose={props.onClose}
+      onEscape={filter && !removing ? clearSearch : undefined}
       open
     >
       <div className="saved-drafts__header">
