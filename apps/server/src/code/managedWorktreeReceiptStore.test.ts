@@ -151,6 +151,25 @@ describe("ManagedWorktreeReceiptStore", () => {
     expect(results.filter(({ status }) => status === "rejected")).toHaveLength(1);
   });
 
+  it("lets a new creation take the target of a receipt that was removed, and still refuses a live one", async () => {
+    const directory = await dataDirectory();
+    const secondId = "50000000-0000-4000-8000-000000000002";
+    const ids = [receiptId, secondId, "50000000-0000-4000-8000-000000000003"];
+    const receipts = store(directory, () => ids.shift() ?? receiptId);
+    await receipts.create(input);
+    await receipts.transition(receiptId, "cleanup-pending");
+    await receipts.transition(receiptId, "removed");
+
+    // A rolled-back creation of the thread is made again at the same folder.
+    const again = await receipts.create(input);
+    expect(again).toMatchObject({ receiptId: secondId, state: "creating" });
+    expect(
+      await receipts.findActive({ ...input, canonicalWorktreePath: input.canonicalWorktreePath }),
+    ).toMatchObject({ receiptId: secondId });
+    await expect(receipts.create(input)).rejects.toThrow("already exists");
+    expect(await receipts.load(receiptId)).toMatchObject({ state: "removed" });
+  });
+
   it("allows only forward lifecycle transitions and persists them across reload", async () => {
     const directory = await dataDirectory();
     const receipts = store(directory);

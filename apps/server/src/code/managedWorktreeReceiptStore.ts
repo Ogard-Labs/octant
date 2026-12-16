@@ -375,7 +375,7 @@ export class ManagedWorktreeReceiptStore {
     });
     const temporaryPath = await this.#writeTemporary(receipt);
     try {
-      await link(temporaryPath, this.#claimPath(receipt));
+      await this.#claimTarget(temporaryPath, receipt);
       await link(temporaryPath, this.#receiptPath(receipt.receiptId));
       await this.#syncRoot();
     } catch (error) {
@@ -387,6 +387,31 @@ export class ManagedWorktreeReceiptStore {
       await unlink(temporaryPath).catch(() => undefined);
     }
     return receipt;
+  }
+
+  /**
+   * Takes the target folder's claim for a new receipt. A claim whose receipt
+   * was removed holds nothing: a creation that was rolled back is made again
+   * at the same folder (a step's thread keeps its id when it is claimed
+   * again), so that claim gives way once. A live claim still refuses.
+   */
+  async #claimTarget(temporaryPath: string, receipt: ManagedWorktreeReceipt): Promise<void> {
+    const claimPath = this.#claimPath(receipt);
+    try {
+      await link(temporaryPath, claimPath);
+      return;
+    } catch (error) {
+      if (!hasErrorCode(error, "EEXIST")) throw error;
+    }
+    const claimed = await this.#readReceipt(claimPath);
+    const current = claimed === undefined ? undefined : await this.load(claimed.receiptId);
+    if ((current ?? claimed)?.state !== "removed") {
+      throw new Error("managed worktree receipt already exists");
+    }
+    await unlink(claimPath).catch((error: unknown) => {
+      if (!hasErrorCode(error, "ENOENT")) throw error;
+    });
+    await link(temporaryPath, claimPath);
   }
 
   async load(receiptId: string): Promise<ManagedWorktreeReceipt | undefined> {
