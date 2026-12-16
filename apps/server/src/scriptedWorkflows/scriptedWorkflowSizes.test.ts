@@ -678,6 +678,7 @@ describe("the largest route answers", () => {
           },
         }),
         validate: async () => ({ status: "refused", reason: "no-folder" }),
+        check: async () => ({ status: "refused", reason: "no-folder" }),
         enable: async () => ({ status: "refused", reason: "no-folder" }),
         disable: async () => ({ status: "refused", reason: "not-found" }),
         currentDigest: async () => ({ status: "file-missing" }),

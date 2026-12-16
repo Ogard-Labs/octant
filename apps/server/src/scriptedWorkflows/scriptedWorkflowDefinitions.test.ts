@@ -544,6 +544,47 @@ describe("workflow definitions", () => {
     });
   });
 
+  it("checking a file needs no model choices and returns its shape, never its source", async () => {
+    const f = newFixture();
+    f.declaration = { models: { fast: {}, deep: {} }, input: { type: "object" } };
+    const service = f.service();
+
+    const check = await service.check(PROJECT_ID, "triage");
+
+    expect(check).toEqual({
+      status: "valid",
+      callSites: { agent: 1, ask: 0, wait: 0, start: 0 },
+      models: ["fast", "deep"],
+      declarationBytes: expect.any(Number),
+      input: true,
+      output: false,
+    });
+    const text = JSON.stringify(check);
+    for (const line of SOURCE.split("\n").filter((line) => line.length > 4)) {
+      expect(text).not.toContain(line);
+    }
+  });
+
+  it("checking an invalid file returns its diagnostic, and checking while Workflows is off is refused without a worker", async () => {
+    const f = newFixture();
+    f.describeWith = () => ({ status: "invalid", message: "boom at the top level" });
+    const service = f.service();
+
+    expect(await service.check(PROJECT_ID, "triage")).toEqual({
+      status: "refused",
+      reason: "invalid",
+      message: "boom at the top level",
+    });
+
+    f.describeCalls.length = 0;
+    f.switchedOn = false;
+    expect(await service.check(PROJECT_ID, "triage")).toEqual({
+      status: "refused",
+      reason: "workflows-off",
+    });
+    expect(f.describeCalls).toEqual([]);
+  });
+
   it("validates the whole payload Enable would journal and names the part that is too large", async () => {
     const f = newFixture();
     const service = f.service();
