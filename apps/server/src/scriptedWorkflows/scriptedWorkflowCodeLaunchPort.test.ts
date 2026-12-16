@@ -610,4 +610,28 @@ describe("a Code continuation", () => {
     code.turns = [operationOf(stopped), other];
     expect(holds(run, continuation, "after-acceptance")).toBe(false);
   });
+
+  it("before acceptance, only the continuation's own Code turn may already follow the stopped one", async () => {
+    const { h, runId, stopped, continuation } = await continued();
+    const code = new StubCode();
+    const thread = linkedThreadOf(h, runId);
+    code.threads.set(thread, codeThread(thread));
+    code.records.set(operationOf(stopped), [started(thread)]);
+    const holds = scriptedWorkflowCodePredecessorHolds(code, () => ({
+      providerInstanceId: PROVIDER,
+      model: "model-test",
+    }));
+    const run = h.run(runId);
+    const other = "a0000000-0000-4000-8000-000000000001";
+
+    code.turns = [operationOf(stopped)];
+    expect(holds(run, continuation, "before-acceptance")).toBe(true);
+    // Code opens the continuation's turn before its final acceptance check.
+    code.turns = [operationOf(stopped), operationOf(continuation)];
+    expect(holds(run, continuation, "before-acceptance")).toBe(true);
+    code.turns = [operationOf(stopped), other];
+    expect(holds(run, continuation, "before-acceptance")).toBe(false);
+    code.turns = [operationOf(stopped), operationOf(continuation), other];
+    expect(holds(run, continuation, "before-acceptance")).toBe(false);
+  });
 });

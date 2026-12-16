@@ -1023,6 +1023,80 @@ describe("named restart cases through the real Code runtime", () => {
     expect(claimsOf(host, step.runId)).toHaveLength(1);
   }, 120_000);
 
+  it("the person's Continue after a restart cut-off sends the continuation, and Code accepts and runs it", async () => {
+    const host = await codeHost();
+    const step = await heldCodeStep(host);
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, step.runId);
+    step.held.release({ kind: "text", text: "Too late." });
+    const pause = host.engine.store.readRun(step.runId)?.pause;
+    expect(pause?.payload.reason).toBe("cut-off");
+    if (pause === undefined) throw new Error("not paused");
+
+    host.provider.respond = () => ({ kind: "text", text: "Done." });
+    const outcome = host.engine.driver.command({
+      kind: "continue",
+      runId: step.runId,
+      commandId: "continue-1",
+      principal: PERSON,
+      pausedAt: pause.version,
+    });
+    expect(outcome.status).toBe("done");
+    await vi.waitFor(
+      () =>
+        expect(firstAttempt(host, step.runId)?.settled?.payload).toMatchObject({
+          outcome: "done",
+        }),
+      { timeout: 20_000, interval: 50 },
+    );
+
+    const claims = claimsOf(host, step.runId);
+    expect(claims).toHaveLength(2);
+    expect(claims[1]?.slot).toBe("continuation-1");
+    expect(claims[1]?.refused).toBeUndefined();
+    expect(claims[1]?.accepted).toBeDefined();
+    expect(claims[1]?.ended?.payload.outcome).toBe("completed");
+    expect(host.engine.store.readRun(step.runId)?.pause).toBeUndefined();
+  }, 120_000);
+
+  it("a cut-off step that settles on its accepted output lets go of the messages the restart held on its thread", async () => {
+    const host = await codeHost();
+    const released: string[] = [];
+    host.wrapCode = (code) => ({
+      ...code,
+      releaseRestartQueue: async (threadId) => {
+        released.push(threadId);
+        await code.releaseRestartQueue(threadId);
+      },
+    });
+    // The output is submitted, then the turn's next request is held until the restart cuts it off.
+    const held = heldReply();
+    host.provider.respond = (request) =>
+      request.toolResults.length > 0 ? held.reply : submitOutput({ label: "bug" });
+    await host.restart();
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    host.script(runId).agent("code", { brief: BRIEF, output: LABEL_SCHEMA });
+    await vi.waitFor(() => expect(host.names(runId)).toContain("output-accepted"), {
+      timeout: 20_000,
+      interval: 50,
+    });
+    await untilRequests(host, 2);
+
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, runId);
+    held.release({ kind: "text", text: "Too late." });
+
+    const attempt = firstAttempt(host, runId);
+    expect(attempt?.claims[0]?.ended?.payload.outcome).toBe("cut-off");
+    expect(attempt?.settled?.payload).toMatchObject({ outcome: "done" });
+    await vi.waitFor(() => expect(released).toContain(threadOf(host, runId)), {
+      timeout: 20_000,
+      interval: 50,
+    });
+  }, 120_000);
+
   it("on a second boot the workflow's restart settlement appends nothing, and appends to no other operation on either boot", async () => {
     const host = await codeHost();
     // An earlier, finished step on the same thread is another operation the restart must leave alone.

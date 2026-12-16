@@ -124,8 +124,9 @@ function launched(record: CodeOperationObservedRecord): record is ResultRecord {
 /**
  * The predecessor rule for a Code continuation, read from Code's own
  * operations. Call the stopped operation A and the continuation's own B.
- * Before Code accepts B, A is still the thread's latest provider turn; once it
- * accepted B, the thread's turns after A are exactly B. Throughout, the thread
+ * Before Code accepts B, no provider turn but B follows A on the thread (Code
+ * opens B's turn before its final acceptance check); once it accepted B, the
+ * thread's turns after A are exactly B. Throughout, the thread
  * is active and not Done, and still runs on the provider instance and model
  * the run approved for the step, which an account move changes.
  */
@@ -189,10 +190,12 @@ export function scriptedWorkflowCodePredecessorHolds(
     const index = turns.indexOf(stopped.identity.operationId);
     if (index < 0) return false;
     const after = turns.slice(index + 1).filter((operationId) => !withdrawnTurns.has(operationId));
-    if (phase === "before-acceptance") return after.length === 0;
-    return (
-      own?.identity.mode === "code" && after.length === 1 && after[0] === own.identity.operationId
-    );
+    const onlyOwn =
+      own?.identity.mode === "code" && after.length === 1 && after[0] === own.identity.operationId;
+    // Code opens the continuation's own turn before its last acceptance
+    // check, so that turn may already follow A then; any other turn may not.
+    if (phase === "before-acceptance") return after.length === 0 || onlyOwn;
+    return onlyOwn;
   };
 }
 

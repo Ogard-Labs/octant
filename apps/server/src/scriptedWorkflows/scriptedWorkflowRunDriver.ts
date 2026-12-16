@@ -2448,7 +2448,7 @@ export class ScriptedWorkflowRunDriver {
   }
 
   #settle(runId: string, seq: number, attempt: number, settled: SettleFields): void {
-    this.#appendFresh(runId, (run) => {
+    const appended = this.#appendFresh(runId, (run) => {
       // A cancel settles the step itself, as `cancelled`, once its turns have drained.
       if (run.cancel !== undefined || run.ended !== undefined) return undefined;
       const open = openScriptedWorkflowStep(run);
@@ -2456,6 +2456,24 @@ export class ScriptedWorkflowRunDriver {
         return undefined;
       return settleDrafts(open.step, attempt, settled);
     });
+    if (appended !== undefined) this.#releaseSettled(runId, seq, attempt);
+  }
+
+  /**
+   * Once a step settles, its claims give up what they still hold. A Code
+   * turn a restart cut off keeps the person's queued messages held until its
+   * step settles, and a step that settles on output the cut-off turn already
+   * submitted ends no further claim that would let them go.
+   */
+  #releaseSettled(runId: string, seq: number, attempt: number): void {
+    const claims =
+      this.#store
+        .readRun(runId)
+        ?.steps[seq - 1]?.attempts.find((candidate) => candidate.attempt === attempt)?.claims ?? [];
+    for (const claim of claims) {
+      if (claim.identity.mode !== "child" && !isScriptedWorkflowDrainObligation(claim))
+        this.#release(launchClaim(runId, claim));
+    }
   }
 
   #pause(

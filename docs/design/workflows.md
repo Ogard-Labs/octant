@@ -892,9 +892,10 @@ its lookup as `read-failed`.
   (see [Agent tools](agent-tools.md)).
 - **The predecessor rule.** A continuation may follow only the run's own stopped
   operation. The thread must be active, not marked Done, and still on the
-  approved snapshot's provider and model. Before acceptance no provider turn may
-  follow the stopped operation on the thread; after acceptance the only one that
-  may is the continuation's own. The attempt's withdrawn claims sent nothing and
+  approved snapshot's provider and model. Before acceptance no provider turn but
+  the continuation's own may follow the stopped operation on the thread (Code
+  opens that turn before its final acceptance check); after acceptance the only
+  one that may is the continuation's own. The attempt's withdrawn claims sent nothing and
   do not count. Another turn on the thread since then, a person's or another
   run's, supersedes the workflow's continuation.
 - **Continuations.** A continuation is fenced first, so a stale or revoked one
