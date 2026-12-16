@@ -7240,7 +7240,12 @@ app.on("before-quit", (event) => {
   }
   event.preventDefault();
   if (quitAfterFailedStartup !== undefined) {
-    quitAfterFailedStartup();
+    // On the next turn: once the failed start has released, its quit calls
+    // app.quit() at once, and Electron stores this cancelled before-quit over
+    // that inner quit when the event returns. The windows then closed without
+    // quitting and the quit deadline ended the app ("Octant quit did not finish
+    // in time" after a menu Quit, packaged app, 2026-12-16).
+    setImmediate(quitAfterFailedStartup);
     return;
   }
   const action = decideBeforeQuit({
