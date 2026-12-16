@@ -227,12 +227,16 @@ function harness(options: {
   const make = (serviceOptions?: {
     readonly withLinks?: boolean;
     readonly projectForge?: PullRequestGuideServiceOptions["projectForge"];
+    /** False for a window outside the Project: every authority check refuses it. */
+    readonly canAccessProject?: boolean;
   }) =>
     new PullRequestGuideService({
       journal,
       ...(serviceOptions?.withLinks === true ? { pullRequestLinks } : {}),
       authority: {
+        canAccessProject: () => serviceOptions?.canAccessProject ?? true,
         authorizePullRequest: async (_windowId, requestedTarget) => {
+          if (serviceOptions?.canAccessProject === false) return { status: "not-authorized" };
           const link =
             serviceOptions?.withLinks === true
               ? pullRequestLinks.resolveLink({
@@ -250,7 +254,10 @@ function harness(options: {
               : { pullRequestNodeId: link.pullRequestNodeId }),
           };
         },
-        threadPullRequest: async () => ({ status: "resolved", target: TARGET }),
+        threadPullRequest: async () =>
+          serviceOptions?.canAccessProject === false
+            ? { status: "refused", reason: "not-authorized" }
+            : { status: "resolved", target: TARGET },
       },
       readThread: () => makeThread(),
       ...(serviceOptions?.projectForge === undefined
@@ -417,6 +424,26 @@ describe("review guides", () => {
     expect(append).not.toHaveBeenCalled();
     expect(turns).toEqual([]);
     expect(spend).toEqual([]);
+  });
+
+  it("a window that may not see a GitLab Project gets the ordinary refusal, which names no forge", async () => {
+    const { make } = harness({ route: ROUTE });
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const service = make({ projectForge, canAccessProject: false });
+
+    expect(await service.read(WINDOW_ID, TARGET, HEAD_1)).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+    });
+    expect(await service.writeForPerson(WINDOW_ID, TARGET)).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+    });
+    expect(await service.readForThread(WINDOW_ID, THREAD_ID, AbortSignal.timeout(1_000))).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+    });
+    expect(projectForge).not.toHaveBeenCalled();
   });
 
   it("refuses a guide run past the spend ceiling", async () => {

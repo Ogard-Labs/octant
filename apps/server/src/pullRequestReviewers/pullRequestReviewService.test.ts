@@ -32,7 +32,7 @@ import {
 import { settleSpendCeilingReservation } from "@octant/domain";
 import { Effect, Queue, Schema, Stream } from "effect";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PullRequestLinkService } from "../code/pullRequestLinkService";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { Journal } from "../persistence/journal";
@@ -334,17 +334,20 @@ function createHarness(options?: {
   const makeService = (serviceOptions?: {
     readonly withLinks?: boolean;
     readonly projectForge?: () => Promise<"gitlab" | undefined>;
+    /** False for a window outside the Project: every authority check refuses it. */
+    readonly canAccessProject?: boolean;
   }) =>
     new PullRequestReviewService({
       registry,
       journal,
       ...(serviceOptions?.withLinks === true ? { pullRequestLinks } : {}),
       authority: {
-        canAccessProject: () => true,
+        canAccessProject: () => serviceOptions?.canAccessProject ?? true,
         ...(serviceOptions?.projectForge === undefined
           ? {}
           : { projectForge: serviceOptions.projectForge }),
         authorizePullRequest: async (_windowId, requestedTarget) => {
+          if (serviceOptions?.canAccessProject === false) return { status: "not-authorized" };
           const link =
             serviceOptions?.withLinks === true
               ? pullRequestLinks.resolveLink({
@@ -520,6 +523,28 @@ describe("second-model pull request reviewer service", () => {
     ).resolves.toEqual(refusal);
     expect(h.journalAppends()).toBe(appendsBefore);
     expect(h.getTurnCalls()).toBe(0);
+  });
+
+  it("a window that may not see a GitLab Project gets the reviewer's ordinary refusal, which names no forge", async () => {
+    const h = createHarness();
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const service = h.makeService({ projectForge, canAccessProject: false });
+    const refusal = {
+      status: "refused",
+      reason: "not-authorized",
+      message: "This window cannot access that pull request.",
+    };
+
+    await expect(service.queryPullRequestSettings(WINDOW_ID, TARGET)).resolves.toEqual(refusal);
+    await expect(
+      service.updatePullRequestSettings(
+        WINDOW_ID,
+        { target: TARGET, sendBlockingFindingsToWorker: true },
+        "local-window",
+        LOCAL_ACTOR,
+      ),
+    ).resolves.toEqual(refusal);
+    expect(projectForge).not.toHaveBeenCalled();
   });
 
   it("runs at most once per head SHA even under repeated pushes and across restart, and waits until the worker turn settles", async () => {

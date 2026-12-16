@@ -5241,6 +5241,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       journal: persistence.journal,
       pullRequestLinks: pullRequestLinkService,
       authority: {
+        canAccessProject: (windowId, projectId) => canAccessCodeProject(windowId, projectId),
         authorizePullRequest: (windowId, target) =>
           projectPullRequestService.authorizePullRequest(windowId, target),
         threadPullRequest: (windowId, threadId) =>

@@ -240,6 +240,7 @@ export interface PullRequestGuideServiceOptions {
   readonly journal: Pick<Journal, "append" | "replayAggregateType">;
   readonly pullRequestLinks?: PullRequestLinkReader;
   readonly authority: {
+    canAccessProject(windowId: WindowId, projectId: ProjectId): boolean | Promise<boolean>;
     authorizePullRequest(
       windowId: WindowId,
       target: PullRequestReviewTarget,
@@ -303,8 +304,16 @@ export class PullRequestGuideService {
     this.#hydrate();
   }
 
-  async #onGitlab(projectId: ProjectId): Promise<boolean> {
-    const forge = await this.#options.projectForge?.(projectId).catch(() => undefined);
+  /**
+   * Whether the Guide refuses as not running on GitLab. The window's access
+   * to the Project is checked first, so a window that may not see the
+   * Project gets the ordinary not-authorized answer and learns nothing about
+   * where its pull requests live.
+   */
+  async #onGitlab(windowId: WindowId, projectId: ProjectId): Promise<boolean> {
+    if (this.#options.projectForge === undefined) return false;
+    if (!(await this.#options.authority.canAccessProject(windowId, projectId))) return false;
+    const forge = await this.#options.projectForge(projectId).catch(() => undefined);
     return forge === "gitlab";
   }
 
@@ -373,7 +382,7 @@ export class PullRequestGuideService {
     target: PullRequestReviewTarget,
     headSha: string | undefined,
   ): Promise<PullRequestGuideReadResult> {
-    if (await this.#onGitlab(target.projectId)) {
+    if (await this.#onGitlab(windowId, target.projectId)) {
       return { status: "refused", reason: "unavailable", message: GUIDE_NOT_ON_GITLAB };
     }
     const authority = await this.#options.authority.authorizePullRequest(windowId, target);
@@ -396,7 +405,7 @@ export class PullRequestGuideService {
     | { readonly status: "refused"; readonly reason: string }
   > {
     const thread = this.#options.readThread(threadId);
-    if (thread !== undefined && (await this.#onGitlab(thread.projectId))) {
+    if (thread !== undefined && (await this.#onGitlab(windowId, thread.projectId))) {
       return { status: "refused", reason: "gitlab" };
     }
     const own = await this.#options.authority.threadPullRequest(windowId, threadId);
@@ -414,7 +423,7 @@ export class PullRequestGuideService {
     windowId: WindowId,
     target: PullRequestReviewTarget,
   ): Promise<PullRequestGuideStartResult> {
-    if (await this.#onGitlab(target.projectId)) {
+    if (await this.#onGitlab(windowId, target.projectId)) {
       return { status: "refused", reason: "unavailable", message: GUIDE_NOT_ON_GITLAB };
     }
     const authority = await this.#options.authority.authorizePullRequest(windowId, target);
