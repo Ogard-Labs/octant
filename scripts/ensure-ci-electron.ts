@@ -8,7 +8,12 @@ import { pathToFileURL } from "node:url";
 
 type FetchPort = (url: string, init: RequestInit) => Promise<Response>;
 
-type InstallerResult = { readonly ok: boolean; readonly upstreamFailure: boolean };
+type InstallerResult = {
+  readonly ok: boolean;
+  readonly upstreamFailure: boolean;
+  /** The installer's own deadline stopped it, not the owner's cancellation. */
+  readonly timedOut: boolean;
+};
 type ArtifactRequest = {
   readonly version: string;
   readonly artifactName: string;
@@ -24,7 +29,7 @@ type ArtifactRequest = {
 };
 export interface ElectronDownloadPort {
   readonly downloadArtifact: (request: ArtifactRequest) => Promise<string>;
-  readonly ElectronDownloadCacheMode: { readonly WriteOnly: number };
+  readonly ElectronDownloadCacheMode: { readonly ReadOnly: number; readonly WriteOnly: number };
 }
 export interface InstalledElectron {
   readonly version: string;
@@ -68,10 +73,19 @@ export async function ensureCiElectron(input: {
   readonly signal: AbortSignal;
   readonly install: () => Promise<InstallerResult>;
   readonly recover: () => Promise<void>;
+  /** Whether the installer's verified archive is in the normal cache. */
+  readonly archiveCached: () => Promise<boolean>;
 }) {
   const initial = await input.install();
   if (initial.ok) return "normal";
-  if (input.signal.aborted || !initial.upstreamFailure)
+  if (input.signal.aborted)
+    throw Error("The normal Electron installer failed without an upstream download failure.");
+  // A stalled download prints nothing before the deadline stops it: Node's
+  // fetch waits 300 s for a body. An archive missing from the cache is the
+  // proof that the download, not extraction, was what stalled (a Linux runner
+  // stopped at 90 s on 2026-12-16 and the job failed without recovering).
+  const stalledDownload = initial.timedOut && !(await input.archiveCached());
+  if (!initial.upstreamFailure && !stalledDownload)
     throw Error("The normal Electron installer failed without an upstream download failure.");
   await input.recover();
   input.signal.throwIfAborted();
@@ -279,6 +293,46 @@ export async function recoverCiElectron(input: {
   }
 }
 
+/**
+ * Reads the normal cache only: a verified archive there means the installer's
+ * download finished. The downloader refuses, so a miss or an entry that fails
+ * its checksum fetches nothing.
+ */
+export async function electronArchiveCached(input: {
+  readonly target: InstalledElectron;
+  readonly get: ElectronDownloadPort;
+  readonly cacheRoot?: string;
+}): Promise<boolean> {
+  const temporary = await mkdtemp(join(tmpdir(), "octant-ci-electron-probe-"));
+  const archive = `electron-v${input.target.version}-${input.target.platform}-${input.target.arch}.zip`;
+  const url = `https://github.com/electron/electron/releases/download/v${input.target.version}/${archive}`;
+  const notCached = Error("The Electron archive is not in the normal cache.");
+  try {
+    await input.get.downloadArtifact({
+      version: input.target.version,
+      artifactName: "electron",
+      platform: input.target.platform,
+      arch: input.target.arch,
+      checksums: input.target.checksums,
+      cacheMode: input.get.ElectronDownloadCacheMode.ReadOnly,
+      tempDirectory: temporary,
+      ...(input.cacheRoot === undefined ? {} : { cacheRoot: input.cacheRoot }),
+      mirrorOptions: { resolveAssetURL: async () => url },
+      downloader: {
+        download: async () => {
+          throw notCached;
+        },
+      },
+    });
+    return true;
+  } catch (error) {
+    if (error === notCached) return false;
+    throw error;
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
 export function isUpstreamElectronDownloadFailure(message: string): boolean {
   return /Response code (?:429|5\d\d)\b|HTTPError:\s*(?:429|5\d\d)\b|ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|fetch failed|network timeout/i.test(
     message,
@@ -293,6 +347,7 @@ export function requireCiInstallerHost(platform: NodeJS.Platform): void {
 export async function runElectronInstaller(
   path: string,
   signal: AbortSignal,
+  deadlineMs = 90_000,
 ): Promise<InstallerResult> {
   requireCiInstallerHost(process.platform);
   signal.throwIfAborted();
@@ -332,7 +387,11 @@ export async function runElectronInstaller(
         }
     }, 3000);
   };
-  const timer = setTimeout(stop, 90_000);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    stop();
+  }, deadlineMs);
   signal.addEventListener("abort", stop, { once: true });
   try {
     const code = await new Promise<number | null>((resolve, reject) => {
@@ -342,6 +401,7 @@ export async function runElectronInstaller(
     return {
       ok: code === 0,
       upstreamFailure: isUpstreamElectronDownloadFailure(error),
+      timedOut,
     };
   } finally {
     clearTimeout(timer);
@@ -355,6 +415,7 @@ function isElectronDownloadApi(value: unknown): value is ElectronDownloadPort {
     record(value) &&
     typeof value.downloadArtifact === "function" &&
     record(value.ElectronDownloadCacheMode) &&
+    typeof value.ElectronDownloadCacheMode.ReadOnly === "number" &&
     typeof value.ElectronDownloadCacheMode.WriteOnly === "number"
   );
 }
@@ -392,30 +453,36 @@ async function main() {
   const timer = setTimeout(stop, 240_000);
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
+  const cacheRoot =
+    process.env.electron_config_cache === undefined
+      ? {}
+      : { cacheRoot: process.env.electron_config_cache };
+  const installed = async () => {
+    const { platform, arch } = recoveryTargetFromEnvironment(process.env);
+    const target = installedElectron(
+      JSON.parse(await readFile(packagePath, "utf8")),
+      JSON.parse(await readFile(join(dirname(packagePath), "checksums.json"), "utf8")),
+      platform,
+      arch,
+    );
+    return { target, get: await electronDownloadApi(packagePath) };
+  };
   try {
     const result = await ensureCiElectron({
       signal: owner.signal,
       install: () => runElectronInstaller(join(dirname(packagePath), "install.js"), owner.signal),
+      archiveCached: async () => electronArchiveCached({ ...(await installed()), ...cacheRoot }),
       recover: async () => {
-        const { platform, arch } = recoveryTargetFromEnvironment(process.env);
-        const target = installedElectron(
-          JSON.parse(await readFile(packagePath, "utf8")),
-          JSON.parse(await readFile(join(dirname(packagePath), "checksums.json"), "utf8")),
-          platform,
-          arch,
-        );
-        const get = await electronDownloadApi(packagePath);
+        const { target, get } = await installed();
         console.log(
-          "Normal Electron release download failed; recovering the same checksum-verified official asset.",
+          "Normal Electron release download failed or stalled; recovering the same checksum-verified official asset.",
         );
         await recoverCiElectron({
           target,
           get,
           signal: owner.signal,
           ...(process.env.GH_TOKEN === undefined ? {} : { token: process.env.GH_TOKEN }),
-          ...(process.env.electron_config_cache === undefined
-            ? {}
-            : { cacheRoot: process.env.electron_config_cache }),
+          ...cacheRoot,
         });
       },
     });
@@ -428,7 +495,13 @@ async function main() {
 }
 
 if (import.meta.main)
-  void main().catch(() => {
-    console.error("Pinned Electron CI installation failed; no unverified artifact was installed.");
+  void main().catch((error: unknown) => {
+    // The reason is this script's own wording or a file-system error; the
+    // token never reaches either. Without it a stalled download on
+    // 2026-12-16 left only this line to go on.
+    const reason = error instanceof Error ? ` ${error.message}` : "";
+    console.error(
+      `Pinned Electron CI installation failed; no unverified artifact was installed.${reason}`,
+    );
     process.exitCode = 1;
   });
