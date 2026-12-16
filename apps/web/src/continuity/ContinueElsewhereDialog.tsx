@@ -2,7 +2,8 @@ import { lazy, Suspense, useContext, useEffect, useId, useState, type RefObject 
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { ContinuityScreenContext, type ContinueElsewhereProps } from "./ContinueElsewhere";
+import type { ContinueElsewhereProps } from "./ContinueElsewhere";
+import { ContinuityScreenContext } from "./continuityScreen";
 import { continuationLink } from "./continuationLink";
 import "../styles/conversation-inputs.css";
 

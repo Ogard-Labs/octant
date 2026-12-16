@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   createDesktopContinuationClient,
   readPhoneContinuation,
+  phoneWorkspace,
   answerPhoneContinuation,
   requestDesktopContinuation,
 } from "./continueOnDesktop";
@@ -63,4 +64,35 @@ it("only sends an explicit location to a chosen device and opens through its ori
     target,
     title: "Build",
   });
+});
+
+it("sends no thread or view in a background visit before each device opts in", async () => {
+  const visit = {
+    kind: "workspace",
+    action: "visit",
+    mode: "code",
+    threadId: "30000000-0000-4000-8000-000000000003",
+    view: "review",
+  } as const;
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ enabled: false }));
+  const client = createDesktopContinuationClient({
+    baseUrl: "http://127.0.0.1",
+    windowCapability: "window",
+    fetch,
+  });
+  await client.workspace(visit);
+  expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+    { kind: "workspace-status" },
+  ]);
+  const authenticatedFetch = vi
+    .fn<MobileRemoteTransport["authenticatedFetch"]>()
+    .mockResolvedValueOnce(Response.json({ enabled: false }));
+  const phone = { hostId: "studio", authenticatedFetch };
+  await phoneWorkspace(phone, "other", visit);
+  await phoneWorkspace(phone, "studio", visit);
+  expect(
+    authenticatedFetch.mock.calls.map(([request]) => JSON.parse(String(request.body))),
+  ).toEqual([{ kind: "workspace-status" }]);
 });

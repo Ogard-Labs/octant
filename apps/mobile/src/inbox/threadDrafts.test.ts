@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createThreadDrafts } from "./threadDrafts";
+import { acceptContinuationDraft, createThreadDrafts } from "./threadDrafts";
 
 describe("what is being written in a thread", () => {
   it("is cleared by the send that took it, and not what was written since", () => {
@@ -82,4 +82,16 @@ describe("what was written before the app was closed", () => {
     drafts.keep("a", "");
     expect(changes).toBe(3);
   });
+});
+
+it("accepts the copied text only into an empty composer on the chosen pairing", () => {
+  const drafts = createThreadDrafts();
+  drafts.keep("a:1", "local");
+  expect(acceptContinuationDraft(drafts, "a:1", "copy")).toBe(false);
+  drafts.noteMayBeSent("b:1", "awaiting answer");
+  expect(acceptContinuationDraft(drafts, "b:1", "copy")).toBe(false);
+  expect(acceptContinuationDraft(drafts, "c:1", "  copy ")).toBe(true);
+  expect(drafts.read("c:1")).toBe("  copy ");
+  expect(drafts.read("a:1")).toBe("local");
+  expect(drafts.read("b:1")).toBe("");
 });

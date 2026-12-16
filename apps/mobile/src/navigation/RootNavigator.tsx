@@ -144,6 +144,7 @@ interface PadOpenThread {
   readonly row: MobileInboxRow;
   readonly focusTurnId?: string | undefined;
   readonly focusDiff?: MobileStackParams["thread"]["focusDiff"];
+  readonly focusMessage?: MobileStackParams["thread"]["focusMessage"];
   readonly focusNonce: number;
 }
 
@@ -200,6 +201,7 @@ function PadOpenThreadView(props: {
   return (
     <ThreadScreen
       focusNonce={focusNonce}
+      focusMessage={props.open.focusMessage}
       focusDiff={props.open.focusDiff}
       focusTurnId={focusTurnId}
       inspectorHost={props.inspectorHost}
@@ -528,6 +530,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
   return (
     <ThreadScreen
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
+      focusMessage={route.params.focusMessage}
       focusDiff={route.params.focusDiff}
       focusTurnId={route.params.focusTurnId}
       focusNonce={route.params.focusNonce}
@@ -1332,13 +1335,20 @@ function MobileNavigator(props: RootNavigatorProps) {
       row: MobileInboxRow,
       focusTurnId?: string,
       focusDiff?: MobileStackParams["thread"]["focusDiff"],
+      focusMessage?: MobileStackParams["thread"]["focusMessage"],
     ) => {
       padThreadNonce.current += 1;
       // The thread beside, opened again, moves over to be the main one.
       setPadBeside((beside) =>
         beside !== undefined && threadKey(beside.row) === threadKey(row) ? undefined : beside,
       );
-      setPadThread({ row, focusTurnId, focusDiff, focusNonce: padThreadNonce.current });
+      setPadThread({
+        row,
+        focusTurnId,
+        focusDiff,
+        focusMessage,
+        focusNonce: padThreadNonce.current,
+      });
       setPadPlace((current) => (current === "inbox" ? "inbox" : "threads"));
       popStageToRoot();
     },
@@ -1416,6 +1426,7 @@ function MobileNavigator(props: RootNavigatorProps) {
           row: carriedRow,
           focusTurnId: pad.thread.focusTurnId,
           focusDiff: pad.thread.focusDiff,
+          focusMessage: pad.thread.focusMessage,
           focusNonce: padThreadNonce.current,
         });
       } else {
@@ -1716,11 +1727,18 @@ function MobileNavigator(props: RootNavigatorProps) {
               key={connection.hostId}
               transport={connection}
               computer={computer.label}
+              hostKeyFingerprint={computer.hostKeyFingerprint}
               onUnavailable={() =>
                 setLinkNotice("This location is no longer available. Try again from your computer.")
               }
               onOpen={(params) => {
-                if (wide) openPadThread(params.row, params.focusTurnId, params.focusDiff);
+                if (wide)
+                  openPadThread(
+                    params.row,
+                    params.focusTurnId,
+                    params.focusDiff,
+                    params.focusMessage,
+                  );
                 else if (navigation.isReady())
                   navigation.navigate("threads", {
                     state: { routes: [{ name: "threadsRoot" }, { name: "thread", params }] },

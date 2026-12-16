@@ -41,7 +41,9 @@ function setup() {
       device_label: "Phone",
     },
   ]);
+  const leavesNoTrace = vi.fn(() => false);
   const routes = createContinueOnDesktopRoutes({
+    leavesNoTrace,
     windowAuthorityStore: store,
     resolve,
     changed,
@@ -78,6 +80,7 @@ function setup() {
   }
   return {
     post,
+    leavesNoTrace,
     session,
     resolve,
     changed,
@@ -232,5 +235,140 @@ describe("Continue on desktop", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("private continuation", () => {
+  const draftText = "  Keep this unfinished\n";
+  const visit = {
+    kind: "workspace",
+    action: "visit",
+    mode: "code",
+    threadId: target.threadId,
+    view: "conversation",
+  };
+  it("keeps the draft out of notices and ordinary opens, releasing it once on explicit acceptance", async () => {
+    const f = setup();
+    await f.phone();
+    const send = { kind: "offer", deviceId: device.deviceId, target, draftText };
+    expect((await f.window(send)).status).toBe(200);
+    const peek = await (await f.phone()).json();
+    expect(peek).toEqual({
+      title: "Build",
+      destination: "diff",
+      requestId: expect.any(String),
+      hasDraft: true,
+    });
+    expect(await (await f.phone({ kind: "open", requestId: peek.requestId })).json()).toEqual({
+      target,
+      title: "Build",
+    });
+    await f.window(send);
+    const accept = {
+      kind: "open-with-draft",
+      requestId: (await (await f.phone()).json()).requestId,
+    };
+    expect(await (await f.phone(accept)).json()).toEqual({ target, title: "Build", draftText });
+    expect((await f.phone(accept)).status).toBe(404);
+    expect((await f.window({ ...send, draftText: "   " })).status).toBe(400);
+    expect((await f.window({ ...send, draftText: "x".repeat(17000) })).status).toBe(413);
+  });
+
+  it("releases phone text once to the window that accepts the draft", async () => {
+    const f = setup();
+    const answer = f.post({ kind: "offer", target, draftText }, device);
+    await vi.waitFor(() => expect(f.changed).toHaveBeenCalledOnce());
+    const { requestId } = await (await f.take()).json();
+    expect((await answer).status).toBe(200);
+    const accept = { kind: "open-with-draft", requestId };
+    expect(await (await f.window(accept)).json()).toEqual({ title: "Build", target, draftText });
+    expect((await f.window(accept)).status).toBe(404);
+  });
+
+  it("rechecks the original full pairing even after a desktop has taken the offer", async () => {
+    const f = setup();
+    const answer = f.post({ kind: "offer", target, draftText }, device);
+    await vi.waitFor(() => expect(f.changed).toHaveBeenCalledOnce());
+    const peek = await (await f.take()).json();
+    expect(peek).toEqual({
+      title: "Build",
+      destination: "diff",
+      requestId: expect.any(String),
+      hasDraft: true,
+    });
+    expect((await answer).status).toBe(200);
+    f.phones.mockReturnValue([]);
+    expect((await f.window({ kind: "open-with-draft", requestId: peek.requestId })).status).toBe(
+      404,
+    );
+  });
+
+  it("never exposes another phone’s visits or a previous generation’s choice", async () => {
+    const f = setup();
+    const other = { ...device, deviceId: Schema.decodeUnknownSync(DeviceId)(randomUUID()) };
+    const phone = {
+      device_id: device.deviceId,
+      host_id: device.hostId,
+      credential_generation: 1,
+      device_label: "Phone",
+    };
+    f.phones.mockReturnValue([
+      phone,
+      { ...phone, device_id: other.deviceId, device_label: "Tablet" },
+    ]);
+    const enable = { ...visit, action: "enable" };
+    await f.phone(enable);
+    expect(await (await f.phone(enable, other)).json()).toEqual({ enabled: true });
+    const desktop = await (await f.window(enable)).json();
+    expect(desktop.lastDevice).toBe("Tablet");
+    expect((await f.phone({ kind: "resume", requestId: desktop.recent.requestId })).status).toBe(
+      404,
+    );
+    f.phones.mockReturnValue([{ ...phone, credential_generation: 2 }]);
+    expect(
+      await (
+        await f.phone({ kind: "workspace-status" }, { ...device, credentialGeneration: 2 })
+      ).json(),
+    ).toEqual({ enabled: false });
+    expect(await (await f.window({ ...visit, action: "read" })).json()).toEqual({ enabled: true });
+  });
+
+  it("remembers a Project view only for participating devices and drops revoked or private locations", async () => {
+    const f = setup();
+    const enable = { ...visit, action: "enable" };
+    const read = { ...visit, action: "read" };
+    expect(await (await f.phone(visit)).json()).toEqual({ enabled: false });
+    expect(await (await f.window(enable)).json()).toEqual({ enabled: true });
+    expect(await (await f.phone(read)).json()).toEqual({ enabled: false });
+    expect(await (await f.phone({ ...enable, view: "review" })).json()).toMatchObject({
+      enabled: true,
+      lastDevice: "Desktop",
+    });
+    const result = await (await f.window(read)).json();
+    expect(result).toMatchObject({
+      enabled: true,
+      lastDevice: "Phone",
+      recent: { title: "Build", device: "Phone", view: "review" },
+    });
+    const resume = { kind: "resume", requestId: result.recent.requestId };
+    expect((await f.phone(resume)).status).toBe(404);
+    expect(await (await f.window(resume)).json()).toMatchObject({
+      title: "Build",
+      target: { mode: "code", threadId: target.threadId },
+      view: "review",
+    });
+    expect((await f.phone({ ...visit, draftText })).status).toBe(400);
+    expect((await f.phone({ ...visit, device: "Desktop" })).status).toBe(400);
+    expect((await f.phone(read, { ...device, admittedBy: "hub-roster" })).status).toBe(403);
+    f.leavesNoTrace.mockReturnValue(true);
+    expect((await f.window(resume)).status).toBe(404);
+    f.leavesNoTrace.mockReturnValue(false);
+    await f.phone(visit);
+    f.phones.mockReturnValue([]);
+    expect(await (await f.window(read)).json()).toEqual({ enabled: true });
+    expect((await f.window(resume)).status).toBe(404);
+    expect(await (await f.window({ ...visit, action: "disable" })).json()).toEqual({
+      enabled: false,
+    });
   });
 });

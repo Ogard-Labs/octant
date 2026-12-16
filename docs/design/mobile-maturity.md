@@ -124,7 +124,13 @@ These rules hold for every phase and are not reopened by any slice:
   connection, the current transport's last successful list refresh, phone
   notification permission, registration, sender and last thread delivery.
   Sent means the notification service accepted the request. Test results
-  are separate. Refresh checks this computer. Offer Reconnect or Pair again
+  are separate. Refresh checks this computer. A failed network request marks
+  that computer unavailable even while its session is signed in. When a
+  restarted computer refuses the phone's session on a regular thread list,
+  pending request or device read, reconnect automatically once. Never replay
+  the refused request. A repeated refusal keeps Reconnect available until
+  one of those reads succeeds. Cancelled requests and results from old
+  sessions cannot change health. Offer Reconnect or Pair again
   as appropriate and keep the existing redacted diagnostics available.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,
@@ -257,17 +263,25 @@ These rules hold for every phase and are not reopened by any slice:
   request. Returning to Activity keeps the
   original filters. The queue cannot grant an approval.
 - **Continue on desktop.** A directly paired phone with Full access can
-  offer a live thread, turn or working-tree file to a running window on
+  offer a live thread, message, working-tree file or changed line to a window on
   the owning computer. Only explicit acceptance there opens it. Follow
   [remote client authority](remote-client-authority.md) for validation
-  and expiry. Send no draft or conversation content.
+  and expiry. A location carries identifiers only.
 - **Continue on phone.** A local desktop can offer a thread, message or
-  current working file to one directly paired Full phone that has checked
+  changed file or line to one directly paired Full phone that has checked
   in since startup. The in-app notice expires after one minute. The phone
   must be unlocked and in front to receive it. Open rechecks the exact
   target on that computer. Dismiss leaves the screen unchanged. Follow
   [remote client authority](remote-client-authority.md) for pairing,
-  delivery and validation. No push, queued action or transfer.
+  delivery and validation. No push or queued action.
+- **Drafts and history between screens.** In either direction, Include draft
+  copies only unsent text for one offer. Open with draft accepts it once
+  into an empty composer. Keep the original and never replace another draft
+  or send automatically. Remember Project and view in Thread details and
+  on desktop under Continue on phone requires both devices to opt in.
+  Show the last participating device and offer its recent conversation
+  or working Review. The owning computer forgets visits on opt-out and
+  clears choices and history on restart. Exclude Leave no trace threads.
 - **Review changes.** Swipe horizontally or use Previous and Next in a
   pull request or thread diff. Failed checks lead to the affected runs.
   Ask before opening a run's HTTPS details outside Octant. In the pull

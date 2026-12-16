@@ -32,6 +32,7 @@ export function createKeptDraftsStore(ports: {
   readonly flush: () => Promise<void>;
   /** Settles once the kept drafts are back in memory. */
   readonly restored: Promise<void>;
+  readonly ready: () => boolean;
 } {
   const { sealed, drafts } = ports;
   const now = ports.now ?? Date.now;
@@ -163,5 +164,5 @@ export function createKeptDraftsStore(ports: {
     if (!loaded && !loading) read();
     else schedule();
   };
-  return { setPairings, flush: write, restored };
+  return { setPairings, flush: write, restored, ready: () => loaded && pairings !== undefined };
 }

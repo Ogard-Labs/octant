@@ -1,3 +1,4 @@
+import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -73,7 +74,11 @@ export interface ThreadPanesContentProps {
   readonly initialPane?: MobileThreadPaneId | undefined;
   readonly onContinueOnDesktop?:
     | ((location: {
-        readonly diff: { readonly checkoutId: string; readonly path: string };
+        readonly diff: {
+          readonly checkoutId: string;
+          readonly path: string;
+          readonly line?: ContinuationLine;
+        };
       }) => void)
     | undefined;
   /** Optional controlled pane selection, preserved across sheet/inspector transitions. */
@@ -227,9 +232,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
         // virtualized list, which a vertical ScrollView around it would defeat.
         <ReviewPane
           key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}:${props.focusDiff?.requestId ?? ""}`}
-          initialPath={
-            props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff.path : undefined
-          }
+          focus={props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff : undefined}
           scope={scope}
           transport={props.transport}
           onContinueOnDesktop={props.onContinueOnDesktop}
@@ -746,7 +749,7 @@ function EnvironmentPane(props: {
 }
 
 function ReviewPane(props: {
-  readonly initialPath?: string | undefined;
+  readonly focus?: MobileDiffFocus | undefined;
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
@@ -761,7 +764,8 @@ function ReviewPane(props: {
     () => loadMobileGitHistory(props.transport, props.scope),
     `history:${key}`,
   );
-  const [open, setOpen] = useState<string | undefined>(props.initialPath);
+  const [open, setOpen] = useState<string | undefined>(props.focus?.path);
+  const [line, setLine] = useState<ContinuationLine | undefined>(props.focus?.line);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | undefined>();
   const [imageModal, setImageModal] = useState<
@@ -799,7 +803,10 @@ function ReviewPane(props: {
     });
   };
   if (opened !== undefined) {
+    const stateToken = changes.status === "ready" ? changes.value.stateToken : undefined;
+    const stale = line !== undefined && line.stateToken !== stateToken;
     const showDiff = (path: string | undefined) => {
+      setLine(undefined);
       setOpen(path);
       setPreviewError(undefined);
     };
@@ -818,17 +825,31 @@ function ReviewPane(props: {
         <ListSection>
           {props.onContinueOnDesktop === undefined ? null : (
             <ListRow
-              label="Continue on desktop"
+              label={
+                line && !stale
+                  ? "Continue on desktop · " + line.side + " line " + line.number
+                  : "Continue on desktop"
+              }
               icon="desktop-outline"
               onPress={() =>
                 props.onContinueOnDesktop?.({
-                  diff: { checkoutId: props.scope.checkoutId, path: opened.path },
+                  diff: {
+                    checkoutId: props.scope.checkoutId,
+                    path: opened.path,
+                    ...(line && !stale ? { line } : {}),
+                  },
                 })
               }
               testID="mobile-pane-review-continue-on-desktop"
               accessory="none"
             />
           )}
+          {stale ? (
+            <ListNote
+              text="The checkout changed. The selected line is no longer available."
+              tone={colors.danger}
+            />
+          ) : null}
           <ListRow
             accessibilityLabel={MOBILE_COPY.filePreviewOpen}
             icon="open-outline"
@@ -844,6 +865,18 @@ function ReviewPane(props: {
         <UnifiedDiff
           key={opened.path}
           file={opened}
+          selectedLine={stale ? undefined : line}
+          onSelectChange={
+            stateToken && props.onContinueOnDesktop
+              ? (side, number) => {
+                  setLine((previous) =>
+                    previous?.side === side && previous.number === number
+                      ? undefined
+                      : { side, number, stateToken },
+                  );
+                }
+              : undefined
+          }
           truncated={changes.status === "ready" && changes.value.truncated}
         />
         <ImagePreviewModal

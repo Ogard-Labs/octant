@@ -7,7 +7,10 @@ import {
   DesktopContinuation,
   DesktopContinuationOffer,
   DesktopContinuationReceipt,
+  decodeDesktopOffer,
   decodeDesktopContinuationTarget,
+  WorkspaceContinuity,
+  type WorkspaceCommand,
 } from "@octant/contracts/continue-on-desktop";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -20,11 +23,15 @@ export async function requestDesktopContinuation(
   transport: MobileRemoteTransport,
   hostId: string,
   target: unknown,
+  draftText?: string,
 ): Promise<DesktopContinuationResult> {
   if (transport.hostId !== hostId) return "unavailable";
   let location;
   try {
-    location = decodeDesktopContinuationTarget(target);
+    location =
+      draftText === undefined
+        ? decodeDesktopContinuationTarget(target)
+        : decodeDesktopOffer({ kind: "offer", target, draftText });
   } catch {
     return "invalid";
   }
@@ -70,17 +77,37 @@ export function createDesktopContinuationClient(port: {
   }
   return {
     phones: () => post({ kind: "phones" }, decodeHostAnswer(ContinuationPhones)),
-    async offer(deviceId: string, target: unknown) {
+    async workspace(command: WorkspaceCommand) {
+      const decode = decodeHostAnswer(WorkspaceContinuity);
+      if (
+        command.action === "visit" &&
+        !(await post({ kind: "workspace-status" }, decode))?.enabled
+      )
+        return undefined;
+      return post(command, decode);
+    },
+    resume: (requestId: string) =>
+      post({ kind: "resume", requestId }, decodeHostAnswer(DesktopContinuation)),
+    async offer(deviceId: string, target: unknown, draftText?: string) {
       try {
-        const command = decodeDesktopContinuationCommand({ kind: "offer", deviceId, target });
+        const command = decodeDesktopContinuationCommand({
+          kind: "offer",
+          deviceId,
+          target,
+          ...(draftText === undefined ? {} : { draftText }),
+        });
         return post(command, decodeHostAnswer(DesktopContinuationReceipt));
       } catch {
         return undefined;
       }
     },
     take: () => post({ kind: "take" }, decodeHostAnswer(DesktopContinuationOffer)),
-    open: (requestId: string) =>
-      post({ kind: "open", requestId }, decodeHostAnswer(DesktopContinuation)),
+    dismiss: (requestId: string) => post({ kind: "dismiss", requestId }, () => undefined),
+    open: (requestId: string, acceptDraft = false) =>
+      post(
+        { kind: acceptDraft ? "open-with-draft" : "open", requestId },
+        decodeHostAnswer(DesktopContinuation),
+      ),
   };
 }
 
@@ -96,7 +123,7 @@ export async function readPhoneContinuation(transport: MobileRemoteTransport) {
 export async function answerPhoneContinuation(
   transport: MobileRemoteTransport,
   hostId: string,
-  kind: "open" | "dismiss",
+  kind: "open" | "open-with-draft" | "dismiss" | "resume",
   requestId: string,
 ) {
   if (transport.hostId !== hostId) return undefined;
@@ -107,8 +134,32 @@ export async function answerPhoneContinuation(
       contentType: "application/json",
       body: JSON.stringify({ kind, requestId }),
     });
-    if (kind !== "open" || !response.ok) return undefined;
+    if (kind === "dismiss" || !response.ok) return undefined;
     return decodeHostAnswer(DesktopContinuation)(await response.json());
+  } catch {
+    return undefined;
+  }
+}
+
+export async function phoneWorkspace(
+  transport: MobileRemoteTransport,
+  hostId: string,
+  command: WorkspaceCommand,
+) {
+  if (transport.hostId !== hostId) return undefined;
+  async function post(input: WorkspaceCommand | { readonly kind: "workspace-status" }) {
+    const response = await transport.authenticatedFetch({
+      method: "POST",
+      path: CONTINUE_ON_PHONE_PATH,
+      contentType: "application/json",
+      body: JSON.stringify(input),
+    });
+    return response.ok ? decodeHostAnswer(WorkspaceContinuity)(await response.json()) : undefined;
+  }
+  try {
+    if (command.action === "visit" && !(await post({ kind: "workspace-status" }))?.enabled)
+      return undefined;
+    return await post(command);
   } catch {
     return undefined;
   }

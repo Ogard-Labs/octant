@@ -1530,6 +1530,9 @@ describe("RemoteShellView", () => {
     expect(await screen.findByText("Remote browser", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /revoke all/i })).not.toBeInTheDocument();
+    // Device details and the session's access level arrive independently.
+    // Disconnect only once this device can start a thread.
+    expect(await screen.findByRole("button", { name: "New thread" })).toBeEnabled();
 
     bridge.connection()?.disconnect();
     await waitFor(() => expect(bridge.getState().kind).toBe("stale"));

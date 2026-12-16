@@ -1,22 +1,11 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import type { RemoteAccessAdministrationBridge } from "../shell/hostBridge";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { PhoneContinuationContext } from "./PhoneContinuation";
 
 const ContinueElsewhereDialog = lazy(() => import("./ContinueElsewhereDialog"));
-
-export const ContinuityScreenContext = createContext<{
-  readonly hostLabel?: string;
-  readonly screenLabel?: string;
-  readonly origin?: string;
-  readonly bridge?: Pick<
-    RemoteAccessAdministrationBridge,
-    "getPrivateListenerStatus" | "getRemoteDeviceInventory"
-  >;
-}>({});
 
 export interface ContinueElsewhereProps {
   readonly mode: "chat" | "work" | "code";
