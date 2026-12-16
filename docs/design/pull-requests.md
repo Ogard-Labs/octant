@@ -415,8 +415,10 @@ hold for every action in it:
     reads as **signed out** and the view names the address (`signedOut` on the
     unconnected connection); a look-alike or unrecognised host stays
     unconnected. A `gitlab.com` Project always resolves, because Octant needs
-    no `glab` answer to name it; with no login its list read is refused and it
-    shows the refusal note below instead. An SSH remote on a host that is neither recognised nor holds a
+    no `glab` answer to name it; with no login its first list read answers
+    signed out, and the view then names `gitlab.com` in `signedOut` the same
+    way. A list read GitLab refuses with 403 keeps the Project connected and
+    shows the refusal note below. An SSH remote on a host that is neither recognised nor holds a
     `glab` login names no repository, so a `bitbucket.org` remote is never
     offered a GitLab sign-in. A resolution is remembered for 30 seconds and
     served as last known after that, at most four at once.
@@ -542,9 +544,12 @@ hold for every action in it:
       no selection and an object field needs one. The allowlist is the merge
       request's `iid`; its `headPipeline` status and jobs (`name`, `status`,
       `allowFailure`, `webPath`, `pageInfo.hasNextPage`); `approvedBy` and
-      `reviewers` usernames and review state. Nothing leaves the project: no
-      group, namespace, `projects`, fork or source or target project, no nested
-      `project`, and no user merge requests or memberships. Introspection
+      `reviewers` usernames and review state. No field names another project:
+      no group, namespace, `projects`, fork or source or target project, no
+      nested `project`, and no user merge requests or memberships. The one
+      reach past the project is a fork merge request whose pipeline runs in
+      the fork: its `headPipeline` jobs are read as GitLab shows them on the
+      merge request itself. Introspection
       (`__` names) fails because no such name is on the list.
   - **Older clients.** The views carry `forges: ["gitlab"]` (on a query and on
     both refresh commands) and `forge: "gitlab"` (on a connected connection, a
@@ -577,10 +582,11 @@ hold for every action in it:
     Project on an address GitLab's name vouches for, or one a GitLab read has
     resolved since the host started (the memory counts only while the remotes
     are unchanged); GitHub is asked first, so a Project with GitHub remotes is
-    never GitLab. Any other Project, such as a self-managed address known only
-    through a `glab` login before its first read, or any Project while the
-    plugin is off, behaves as any unconnected Project does and gets main's
-    answer.
+    never GitLab. The refusals do not ask whether the plugin is on, so they
+    also hold with it off, and nothing falls back to GitHub. Any other
+    Project, such as a self-managed address known only through a `glab`
+    login before its first read, behaves as any unconnected Project does and
+    gets main's answer.
 - **Approval shows the whole text.** Under Strict below Full access, a title
   or body change, a close or a reopen asks the person; outside Strict none
   asks, as Octant's own tools show no card outside Strict (maintainer decision, 2026-12-07). It asks the person in the thread with the exact repository, base, head, draft

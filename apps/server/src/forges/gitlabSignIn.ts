@@ -85,10 +85,12 @@ const MERGE_REQUEST_READ: Readonly<Record<string, GraphqlReadField>> = {
  * The GraphQL a GitLab read call may send with the person's login: exactly
  * the fields, arguments and types the GitLab adapter's list enrichment and
  * merge-request detail queries use, below the Project's own
- * `project(fullPath:)`. None of them leaves that project: no group,
+ * `project(fullPath:)`. None of them names another project: no group,
  * namespace, fork, source or target project, and no user's merge requests or
- * memberships. A query that needs another field is refused until it is added
- * here.
+ * memberships. One path reaches past the project: a merge request from a fork
+ * whose pipeline runs in the fork exposes that pipeline's jobs through
+ * `headPipeline`, as GitLab shows them on the merge request itself. A query
+ * that needs another field is refused until it is added here.
  */
 export const GITLAB_GRAPHQL_READS: GraphqlReadAllowlist = {
   project: {
