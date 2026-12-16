@@ -323,6 +323,32 @@ describe("the Code launch port's thread creation", () => {
   });
 });
 
+describe("the Code launch port's send of a marked run", () => {
+  it("records the run's ingestion on an existing thread before each send, and refuses the send when it is not recorded", async () => {
+    const { h, runId } = await codeRun();
+    const answers: ScriptedWorkflowIngestionRecord[] = ["recorded", "refused"];
+    const asked: string[] = [];
+    const s = setup(h, runId, () => {
+      asked.push("record");
+      return answers.shift() ?? "refused";
+    });
+    const claim = claimOf(h, runId);
+    const thread = linkedThreadOf(h, runId);
+    s.code.threads.set(thread, codeThread(thread));
+    const marked = { ...h.run(runId), outsideContent: true };
+    const send = () =>
+      s.port.send({ claim, threadId: thread, request: REQUEST, run: marked, fence: () => CURRENT });
+
+    expect(await send()).toMatchObject({ status: "accepted" });
+    expect(asked).toEqual(["record"]);
+    expect(s.code.starts).toHaveLength(1);
+    // The person cleared the mark and the record is refused: nothing starts.
+    expect(await send()).toMatchObject({ status: "refused", answer: "ingestion-unrecorded" });
+    expect(asked).toEqual(["record", "record"]);
+    expect(s.code.starts).toHaveLength(1);
+  });
+});
+
 describe("the Code launch port's lookup", () => {
   it("a start-only record proves the launch unsent", async () => {
     const { h, runId } = await codeRun();

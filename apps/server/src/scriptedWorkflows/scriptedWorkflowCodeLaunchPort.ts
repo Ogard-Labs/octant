@@ -445,6 +445,32 @@ export function createScriptedWorkflowCodeLaunchPort(
     };
   };
 
+  /**
+   * A run marked as holding outside content records its ingestion on the
+   * step's thread before the thread is used, and again before each send: the
+   * person may have cleared the thread's mark since it was created.
+   */
+  const ingestionRefusal = (
+    run: ScriptedWorkflowFoldedRun,
+    threadId: string,
+    claim: ScriptedWorkflowClaimRef,
+  ):
+    | {
+        readonly status: "refused";
+        readonly answer: "ingestion-unrecorded";
+        readonly message: string;
+      }
+    | undefined => {
+    if (!run.outsideContent) return undefined;
+    const recorded = options.recordIngestion?.(threadId, claim);
+    if (recorded === "recorded" || recorded === "already-recorded") return undefined;
+    return {
+      status: "refused",
+      answer: "ingestion-unrecorded",
+      message: "The thread's outside-content receipt is not recorded.",
+    };
+  };
+
   const acceptedAtOf = (operationId: string): UtcTimestamp => {
     const read = code.observeOperation(operationId);
     const record = read.status === "read" ? read.records.find(launched) : undefined;
@@ -528,17 +554,7 @@ export function createScriptedWorkflowCodeLaunchPort(
           message: "The step's thread was not created.",
         };
       }
-      if (input.run.outsideContent) {
-        const recorded = options.recordIngestion?.(input.threadId, input.claim);
-        if (recorded !== "recorded" && recorded !== "already-recorded") {
-          return {
-            status: "refused",
-            answer: "ingestion-unrecorded",
-            message: "The thread's outside-content receipt is not recorded.",
-          };
-        }
-      }
-      return { status: "ready" };
+      return ingestionRefusal(input.run, input.threadId, input.claim) ?? { status: "ready" };
     },
 
     recoverCreation: (threadId) => code.recoverUnboundCreation(threadId),
@@ -614,6 +630,8 @@ export function createScriptedWorkflowCodeLaunchPort(
           : undefined,
       );
       const prompt = await code.stageEvidence(input.threadId, text);
+      const unrecorded = ingestionRefusal(input.run, input.threadId, claim);
+      if (unrecorded !== undefined) return unrecorded;
       let fenced: ScriptedWorkflowFenceAnswer | undefined;
       // The receiver's own refusal (spend ceiling, or an extension no longer in force), journaled before it answered.
       let receiver: ScriptedWorkflowFenceAnswer | undefined;
