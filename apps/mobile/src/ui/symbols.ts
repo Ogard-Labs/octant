@@ -8,6 +8,7 @@ export type SystemSymbol = Extract<SymbolViewProps["name"], string>;
 export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbol | undefined>>> = {
   add: "plus",
   "add-circle-outline": "plus.circle",
+  "remove-circle-outline": "minus.circle",
   "lock-closed-outline": "lock",
   "mail-open-outline": "envelope.open",
   "mail-unread-outline": "envelope.badge",

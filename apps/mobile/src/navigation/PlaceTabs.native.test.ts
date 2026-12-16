@@ -55,7 +55,10 @@ afterEach(() => {
   native.pad = false;
 });
 
-async function render(onSelect: PlaceTabsProps["onSelect"]): Promise<void> {
+async function render(
+  onSelect: PlaceTabsProps["onSelect"],
+  options: Partial<PlaceTabsProps> = {},
+): Promise<void> {
   const { PlaceTabs } = await import("./PlaceTabs.native");
   root = createRoot(document.createElement("div"));
   await act(async () =>
@@ -69,6 +72,7 @@ async function render(onSelect: PlaceTabsProps["onSelect"]): Promise<void> {
           onNew: () => undefined,
           onSelect,
           screens: {},
+          ...options,
         }),
       }),
     ),
@@ -97,6 +101,27 @@ it("takes a tap on the bar as the person's choice", async () => {
   await render(onSelect);
   await selected({});
   expect(onSelect).toHaveBeenCalledWith("inbox");
+});
+
+it("keeps the native bar within five items and opens More for a hidden place", async () => {
+  const onMore = vi.fn();
+  const onSelect = vi.fn();
+  await render(onSelect, {
+    active: "inbox",
+    phone: ["activity", "todos", "threads", "prs"],
+    onMore,
+  });
+  expect(drawnTabs().map((tab) => tab["screenKey"])).toEqual([
+    "activity",
+    "todos",
+    "threads",
+    "prs",
+    "more",
+  ]);
+  expect(native.host).toMatchObject({ navStateRequest: { selectedScreenKey: "more" } });
+  await selected({ selectedScreenKey: "more", isRepeated: true });
+  expect(onMore).toHaveBeenCalledOnce();
+  expect(onSelect).not.toHaveBeenCalled();
 });
 
 it("does not take the bar's echo of a link it was told to open as a second tap, which would close what the link opened", async () => {

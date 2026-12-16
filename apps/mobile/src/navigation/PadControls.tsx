@@ -2,14 +2,14 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../ui/Text";
 import { radii, typography, useTheme, withAlpha } from "../../design-system";
-import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { MOBILE_COPY } from "../copy";
 import { Icon } from "../ui/Icon";
 import { LiquidGlassGroup, LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { MoreMenu, type MoreMenuSection } from "../ui/MoreMenu";
 import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
 import type { ScreenHeaderAction } from "./ScreenHeader";
-import { workbenchPlaces, type MobilePlaceId } from "./places";
+import { orderedPlaces, type Destination, type MobilePlaceId } from "./places";
 
 /** Width of the trailing column the workbench keeps for its controls. */
 export const PAD_CONTROLS_WIDTH = 72;
@@ -27,11 +27,9 @@ export interface PadControlsProps {
   readonly bottomInset: number;
   readonly rightInset?: number | undefined;
   readonly activePlace: MobilePlaceId;
-  /** Settings is on top of the stage, so its button reads as the one chosen. */
-  readonly settingsOpen: boolean;
+  readonly rail: ReadonlyArray<Destination> | undefined;
   readonly inboxCount: number;
-  readonly onSelectPlace: (place: MobilePlaceId) => void;
-  readonly onOpenSettings: () => void;
+  readonly onSelectPlace: (place: Destination) => void;
   readonly onNewThread: () => void;
   readonly newDisabled: boolean;
   readonly moreSections: ReadonlyArray<MoreMenuSection>;
@@ -47,8 +45,8 @@ export interface PadControlsProps {
 /**
  * The workbench's controls in one trailing column on the stage's own ground,
  * with no rail or border: New and More round buttons at the top (with the open
- * page's everyday action under them), and Threads, Pull requests, Inbox and
- * Settings in one vertical Liquid Glass capsule at the foot. The sidebar keeps
+ * page's everyday action under them), and the chosen destinations in one
+ * vertical Liquid Glass capsule at the foot. The sidebar keeps
  * only the list and its filters and search; with the places, the tools and
  * the search stacked above it, the list started a third of the way down an
  * iPad. Home is the stage itself while no thread is open, so it has no button.
@@ -157,7 +155,6 @@ export function PadControls(props: PadControlsProps) {
     readonly badge?: number | undefined;
     readonly dot?: string | undefined;
     readonly spokenNote?: string | undefined;
-    readonly role: "tab" | "button";
     readonly testID: string;
     readonly onPress: () => void;
   }) => (
@@ -170,7 +167,8 @@ export function PadControls(props: PadControlsProps) {
         ]
           .filter((part) => part !== undefined)
           .join(", ")}
-        accessibilityRole={input.role}
+        accessibilityRole="tab"
+        aria-selected={input.chosen}
         accessibilityState={{ selected: input.chosen }}
         hitSlop={2}
         onPress={input.onPress}
@@ -269,32 +267,21 @@ export function PadControls(props: PadControlsProps) {
 
         <LiquidGlassSurface contentStyle={styles.capsule} radius={(placeSize + gap * 2) / 2}>
           <View accessibilityRole="tablist" style={styles.places} testID="mobile-tab-bar">
-            {workbenchPlaces().map((place) =>
+            {orderedPlaces(props.rail).map((place) =>
               placeButton({
                 id: place.id,
                 label: place.label,
                 icon: place.icon,
                 chosenIcon: place.selectedIcon,
-                chosen: !props.settingsOpen && props.activePlace === place.id,
+                chosen: props.activePlace === place.id,
+                dot: place.id === "settings" ? props.settingsNotice?.tone : undefined,
+                spokenNote: place.id === "settings" ? props.settingsNotice?.label : undefined,
                 badge: place.id === "inbox" ? props.inboxCount : undefined,
-                role: "tab",
-                testID: `mobile-tab-${place.id}`,
+                testID: place.id === "settings" ? "mobile-home-settings" : `mobile-tab-${place.id}`,
                 onPress: () => props.onSelectPlace(place.id),
               }),
             )}
           </View>
-          {placeButton({
-            id: "settings",
-            label: MOBILE_SCREEN_TITLES.settings,
-            icon: "settings-outline",
-            chosenIcon: "settings",
-            chosen: props.settingsOpen,
-            dot: props.settingsNotice?.tone,
-            spokenNote: props.settingsNotice?.label,
-            role: "button",
-            testID: "mobile-home-settings",
-            onPress: props.onOpenSettings,
-          })}
         </LiquidGlassSurface>
       </ScrollView>
     </View>

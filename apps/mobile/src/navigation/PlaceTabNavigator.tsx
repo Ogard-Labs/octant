@@ -12,9 +12,11 @@ import {
   type TabNavigationState,
   type TabRouterOptions,
 } from "@react-navigation/native";
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useAppearance } from "../appearance/AppearanceContext";
+import { MoreMenuSheet } from "../ui/MoreMenuSheet";
 import { PlaceTabs } from "./PlaceTabs";
-import { placeFor, screenHidesNew, type MobilePlaceId } from "./places";
+import { hiddenPlaces, placeFor, screenHidesNew, type MobilePlaceId } from "./places";
 
 type PlaceTabEvents = {
   tabPress: { data: undefined; canPreventDefault: true };
@@ -62,6 +64,8 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
   >(placeRouter, options);
   // A place is mounted the first time it is opened, and kept after that.
   const opened = useRef(new Set<string>());
+  const phone = useAppearance().preferences.navigation?.phone;
+  const [more, setMore] = useState(false);
   const focused = state.routes[state.index];
   if (focused !== undefined) opened.current.add(focused.key);
 
@@ -72,6 +76,15 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
     }
   }
 
+  const select = (place: MobilePlaceId) => {
+    const route = state.routes.find((entry) => entry.name === place);
+    if (route === undefined) return;
+    // A second press returns the place's stack to its root.
+    const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+    if (route.key !== focused?.key && !event.defaultPrevented) {
+      navigation.dispatch({ ...TabActions.jumpTo(route.name), target: state.key });
+    }
+  };
   return (
     <NavigationContent>
       <PlaceTabs
@@ -81,22 +94,31 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
         }
         newDisabled={newDisabled}
         onNew={onNew}
-        onSelect={(place) => {
-          const route = state.routes.find((entry) => entry.name === place);
-          if (route === undefined) return;
-          // The place's own stack hears this and returns to its root when it is
-          // already the open one.
-          const event = navigation.emit({
-            type: "tabPress",
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (route.key !== focused?.key && !event.defaultPrevented) {
-            navigation.dispatch({ ...TabActions.jumpTo(route.name), target: state.key });
-          }
-        }}
+        onSelect={select}
+        phone={phone}
+        onMore={() => setMore(true)}
         screens={screens}
       />
+      {more ? (
+        <MoreMenuSheet
+          open
+          label="More"
+          testID="mobile-more"
+          onClose={() => setMore(false)}
+          sections={[
+            {
+              id: "places",
+              items: hiddenPlaces(phone).map((place) => ({
+                id: place.id,
+                label: place.label,
+                icon: place.icon,
+                checked: focused?.name === place.id,
+                onPress: () => select(place.id),
+              })),
+            },
+          ]}
+        />
+      ) : null}
     </NavigationContent>
   );
 }

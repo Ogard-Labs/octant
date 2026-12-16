@@ -4,14 +4,13 @@ import type { MobileIconName } from "../ui/IconButton";
 type SFSymbol = Extract<TabsScreenIconIOS, { type: "sfSymbol" }>["name"];
 
 /**
- * `home` is the workbench's overview, the stage with no thread open; it is no
- * place in a bar. `settings` is a place in the phone's bar only: the workbench
- * keeps Settings among its own controls.
+ * Home is the empty stage. Bots is reserved until it ships.
  */
-export type MobilePlaceId = "home" | "bots" | "threads" | "prs" | "inbox" | "settings";
+export type Destination = "threads" | "prs" | "inbox" | "settings" | "activity" | "todos";
+export type MobilePlaceId = "home" | "bots" | Destination;
 
-export interface MobilePlace {
-  readonly id: MobilePlaceId;
+export interface MobilePlace<Id extends string = MobilePlaceId> {
+  readonly id: Id;
   /** Spoken for the icon-only item. */
   readonly label: string;
   /**
@@ -24,8 +23,8 @@ export interface MobilePlace {
   readonly selectedIcon: MobileIconName;
   /** False for a place whose own work has not landed; it keeps its order. */
   readonly shipped: boolean;
-  /** In the phone's bar only. */
-  readonly phoneOnly?: true;
+  /** Opens over the workbench's list and stage. */
+  readonly page?: true;
 }
 
 /**
@@ -81,17 +80,74 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
     icon: "settings-outline",
     selectedIcon: "settings",
     shipped: true,
-    phoneOnly: true,
+    page: true,
+  },
+  {
+    id: "activity",
+    label: "Activity",
+    symbol: "waveform.path.ecg",
+    icon: "pulse-outline",
+    selectedIcon: "pulse",
+    shipped: true,
+    page: true,
+  },
+  {
+    id: "todos",
+    label: "To-dos",
+    symbol: "checkmark.square",
+    selectedSymbol: "checkmark.square.fill",
+    icon: "checkbox-outline",
+    selectedIcon: "checkbox",
+    shipped: true,
+    page: true,
   },
 ];
 
-export function shippedMobilePlaces(): ReadonlyArray<MobilePlace> {
-  return MOBILE_PLACES.filter((place) => place.shipped);
+export const DEFAULT_DESTINATIONS: ReadonlyArray<Destination> = [
+  "threads",
+  "inbox",
+  "prs",
+  "settings",
+];
+// Leave the fifth native item for New or More. Android cannot display a sixth.
+export const PHONE_LIMIT = 4;
+
+export function shippedMobilePlaces(): ReadonlyArray<MobilePlace<Destination>> {
+  return MOBILE_PLACES.filter((place): place is MobilePlace<Destination> => place.shipped);
+}
+
+export function orderedPlaces(ids: ReadonlyArray<Destination> = DEFAULT_DESTINATIONS) {
+  const places = shippedMobilePlaces();
+  return ids.flatMap((id) => places.filter((place) => place.id === id));
+}
+
+export function hiddenPlaces(ids: ReadonlyArray<Destination> = DEFAULT_DESTINATIONS) {
+  return shippedMobilePlaces().filter((place) => !ids.includes(place.id));
+}
+
+export const MORE_TAB: MobilePlace<"more"> = {
+  id: "more",
+  label: "More",
+  symbol: "ellipsis",
+  icon: "ellipsis-horizontal",
+  selectedIcon: "ellipsis-horizontal",
+  shipped: true,
+};
+
+export function hasMoreTab(ids: ReadonlyArray<Destination>) {
+  // With all four original places present, Activity and To-dos already have
+  // buttons in Threads. Keep the familiar bar in that case.
+  return DEFAULT_DESTINATIONS.some((id) => !ids.includes(id));
+}
+
+export function phoneTabs(ids: ReadonlyArray<Destination> = DEFAULT_DESTINATIONS) {
+  const places = orderedPlaces(ids);
+  return hasMoreTab(ids) ? [...places, MORE_TAB] : places;
 }
 
 /** The places the workbench lists beside its own controls. */
 export function workbenchPlaces(): ReadonlyArray<MobilePlace> {
-  return shippedMobilePlaces().filter((place) => place.phoneOnly !== true);
+  return shippedMobilePlaces().filter((place) => place.page !== true);
 }
 
 export function placeFor(id: string): MobilePlaceId {

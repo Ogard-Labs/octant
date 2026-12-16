@@ -38,6 +38,8 @@ export type MobileStackParams = {
   };
   readonly inboxRoot: undefined;
   readonly prsRoot: undefined;
+  readonly activityRoot: { readonly viewId: string | undefined } | undefined;
+  readonly todosRoot: undefined;
   readonly activity: { readonly viewId: string | undefined } | undefined;
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
@@ -55,6 +57,7 @@ export type MobileStackParams = {
     /** One page of Settings (a computer's, or a topic's); absent is its first page. */
     readonly page?: SettingsPage | undefined;
   };
+  readonly settingsTopic: MobileStackParams["settings"];
   readonly pair: { readonly entryMode: "add" | "scan" };
   /** The New thread page; its draft lives above the pages, so the route carries nothing. */
   readonly newThread: undefined;

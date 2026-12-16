@@ -1,0 +1,123 @@
+import { StyleSheet, View } from "react-native";
+import { useAppearance } from "../appearance/AppearanceContext";
+import { IconButton } from "../ui/IconButton";
+import { ListRow, ListSection } from "../ui/NativeChrome";
+import {
+  DEFAULT_DESTINATIONS,
+  hiddenPlaces,
+  orderedPlaces,
+  PHONE_LIMIT,
+  type Destination,
+} from "./places";
+
+function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
+  const { preferences, setNavigation } = useAppearance();
+  const ids = preferences.navigation?.[bar] ?? DEFAULT_DESTINATIONS;
+  const phone = bar === "phone";
+  const hidden = hiddenPlaces(ids);
+  const save = (next: ReadonlyArray<Destination>) =>
+    setNavigation({ ...preferences.navigation, [bar]: next });
+
+  return (
+    <ListSection
+      title={phone ? "Phone tabs" : "Right rail"}
+      footer={
+        phone
+          ? "Choose up to four tabs. Hide one to make room for another. More opens hidden places when a standard tab is hidden."
+          : "The right rail appears on wide screens. Open hidden places from More."
+      }
+    >
+      {orderedPlaces(ids).map((place, index) => {
+        const move = (offset: number) => {
+          const reordered = ids.filter((id) => id !== place.id);
+          reordered.splice(index + offset, 0, place.id);
+          save(reordered);
+        };
+        return (
+          <View key={place.id} style={styles.row}>
+            <View style={styles.label}>
+              <ListRow
+                accessibilityLabel={`Hide ${place.label}, ${index + 1} of ${ids.length}`}
+                accessory="none"
+                disabled={ids.length === 1}
+                icon="remove-circle-outline"
+                label={place.label}
+                last
+                onPress={() => save(ids.filter((id) => id !== place.id))}
+                testID={`mobile-${bar}-hide-${place.id}`}
+              />
+            </View>
+            <IconButton
+              accessibilityLabel={`Move ${place.label} up`}
+              name="arrow-up"
+              variant="ghost"
+              size={48}
+              disabled={index === 0}
+              onPress={() => move(-1)}
+              testID={`mobile-${bar}-up-${place.id}`}
+            />
+            <IconButton
+              accessibilityLabel={`Move ${place.label} down`}
+              name="arrow-down"
+              variant="ghost"
+              size={48}
+              disabled={index === ids.length - 1}
+              onPress={() => move(1)}
+              testID={`mobile-${bar}-down-${place.id}`}
+            />
+          </View>
+        );
+      })}
+      {hidden.map((place, index) => (
+        <ListRow
+          key={place.id}
+          accessory="none"
+          disabled={phone && ids.length >= PHONE_LIMIT}
+          icon="add-circle-outline"
+          label={`Show ${place.label}`}
+          last={index === hidden.length - 1}
+          onPress={() => save([...ids, place.id])}
+          testID={`mobile-${bar}-show-${place.id}`}
+        />
+      ))}
+    </ListSection>
+  );
+}
+
+export function NavigationSettings() {
+  const { preferences, setNavigation } = useAppearance();
+  const { sidebarWidth, ...bars } = preferences.navigation ?? {};
+  return (
+    <>
+      <DestinationList bar="phone" />
+      <DestinationList bar="rail" />
+      <ListSection
+        title="Sidebar"
+        footer="On a wide screen, drag the handle at the edge of the sidebar to change its width."
+      >
+        <ListRow
+          label="Use automatic width"
+          accessory={sidebarWidth === undefined ? "check" : "none"}
+          detail={sidebarWidth === undefined ? undefined : `Preferred width: ${sidebarWidth} pt`}
+          last
+          onPress={() => setNavigation(bars)}
+          testID="mobile-sidebar-automatic"
+        />
+      </ListSection>
+      <ListSection>
+        <ListRow
+          label="Reset tabs and rail"
+          accessory="none"
+          last
+          onPress={() => setNavigation(sidebarWidth === undefined ? {} : { sidebarWidth })}
+          testID="mobile-navigation-reset"
+        />
+      </ListSection>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center" },
+  label: { flex: 1 },
+});
