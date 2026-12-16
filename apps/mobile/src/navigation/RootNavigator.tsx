@@ -523,6 +523,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
       focusDiff={route.params.focusDiff}
       focusTurnId={route.params.focusTurnId}
+      focusNonce={route.params.focusNonce}
       decisionReview={
         review && step
           ? {
@@ -1035,6 +1036,7 @@ function PadShell(props: {
         onNewThread={newDisabled ? undefined : openNewThread}
         onOpenActivity={openActivity}
         onOpenSettings={props.onOpenSettings}
+        onOpenPullRequest={onOpenPullRequest}
         onOpenThread={onOpenThread}
         onOpenTodos={props.onOpenTodos}
         onSelectPlace={selectPlace}
@@ -1150,11 +1152,14 @@ function PlacesShell({
           navigation.navigate("threads", { screen: "activity", initial: false, params: { viewId } })
         }
         onOpenSettings={() => selectRoot("settings")}
+        onOpenPullRequest={(params) =>
+          navigation.navigate("prs", { screen: "pullRequest", initial: false, params })
+        }
         onOpenThread={(row, focusTurnId) =>
           navigation.navigate("threads", {
             screen: "thread",
             initial: false,
-            params: { row, focusTurnId },
+            params: { row, focusTurnId, focusNonce: ++searchRequests.current },
           })
         }
         onOpenTodos={() => navigation.navigate("threads", { screen: "todos", initial: false })}

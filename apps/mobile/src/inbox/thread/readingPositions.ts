@@ -93,6 +93,10 @@ export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof cr
   let prefixes = new Map<string, string>();
   let lastSaved: string | undefined | null;
   let writing: Promise<void> | undefined;
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const listener of listeners) listener();
+  };
   const restored = new Set<string>();
   let loaded = false;
   let loading = false;
@@ -142,6 +146,7 @@ export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof cr
       kept.delete(oldest);
       restored.delete(oldest);
     }
+    if (!loading) changed();
     if (!loaded) return;
     clearTimeout(timer);
     timer = setTimeout(() => void flush(), 500);
@@ -171,10 +176,18 @@ export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof cr
       loading = false;
       finish();
       pending = undefined;
+      changed();
     }
   };
   return {
     restoring: () => pending,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    maySuggest: mayKeep,
     recent: () => [...kept.keys()].reverse().filter(mayKeep),
     flush,
     read: (thread: string) => kept.get(thread)?.position,
@@ -187,6 +200,7 @@ export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof cr
       const prefix = prefixes.get(hostId);
       if (!prefix || answer.status === "unavailable") return;
       untraced.set(prefix, answer);
+      changed();
       void flush();
     },
     setPairings(hosts: ReadonlyArray<KeptPairing> | undefined) {
@@ -198,6 +212,7 @@ export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof cr
         kept.delete(key);
         restored.delete(key);
       }
+      changed();
       if (!loaded) void restore();
       else void flush();
     },

@@ -47,6 +47,47 @@ describe("Go to anything", () => {
     ]);
   });
 
+  it("resumes unfinished reviews only in the same project and permitted Focus", () => {
+    const target = {
+      projectId: "app",
+      repositoryOwner: "team",
+      repositoryName: "repo",
+      number: 12,
+    };
+    const review = {
+      id: "one",
+      pullRequest: { hostId: "studio", target },
+      updatedAt: 42,
+      reviewed: 1,
+      total: 2,
+      drafts: 1,
+    };
+    const input = {
+      query: "",
+      rows: [thread("visible", "Project")],
+      actions: [],
+      projects: [],
+      hostLabel,
+      reviews: [review],
+      restricted: true,
+    };
+    expect(goToHits(input).some((hit) => hit.kind === "review")).toBe(false);
+    const linked = {
+      ...thread("linked", "Project"),
+      projectId: "app",
+      pullRequests: { ...target, count: 1, state: "open" as const },
+    };
+    expect(goToHits({ ...input, rows: [linked] }).at(0)).toMatchObject({ kind: "review", review });
+    expect(
+      goToHits({ ...input, rows: [{ ...linked, hostId: "laptop" }] }).some(
+        (hit) => hit.kind === "review",
+      ),
+    ).toBe(false);
+    expect(
+      goToHits({ ...input, rows: [linked], query: "repo" }).some((hit) => hit.kind === "review"),
+    ).toBe(false);
+  });
+
   it("shows a saved view and keeps the matched message's computer and turn", () => {
     const hit = {
       hostId: "studio",

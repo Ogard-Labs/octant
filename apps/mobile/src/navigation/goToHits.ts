@@ -1,4 +1,5 @@
 import type { MobileInboxRow, MobileTranscriptHit } from "@octant/client-runtime";
+import type { ReviewResume } from "../pulls/useReviewResumes";
 import type { MobileProjectRecord } from "../inbox/MobileThreadsContext";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import type { MobileIconName } from "../ui/symbols";
@@ -22,6 +23,7 @@ export interface ResumeThread {
 }
 
 export type GoToHit =
+  | { readonly kind: "review"; readonly review: ReviewResume }
   | ({ readonly kind: "resume" } & ResumeThread)
   | { readonly kind: "message"; readonly hit: MobileTranscriptHit }
   | { readonly kind: "view"; readonly view: SearchView }
@@ -29,7 +31,7 @@ export type GoToHit =
   | { readonly kind: "project"; readonly project: MobileProjectRecord }
   | { readonly kind: "thread"; readonly row: MobileInboxRow };
 
-const MOST_PER_GROUP = 8;
+export const MOST_PER_GROUP = 8;
 
 export const messageId = (hit: MobileTranscriptHit) =>
   `${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`;
@@ -42,6 +44,8 @@ function matches(text: string, words: ReadonlyArray<string>): boolean {
 /** Search only the labels the person can see, never raw paths behind them. */
 export function goToHits(input: {
   readonly query: string;
+  readonly reviews?: ReadonlyArray<ReviewResume>;
+  readonly restricted?: boolean;
   readonly resume?: ReadonlyArray<ResumeThread>;
   readonly views?: ReadonlyArray<SearchView>;
   readonly messages?: ReadonlyArray<MobileTranscriptHit>;
@@ -59,7 +63,30 @@ export function goToHits(input: {
           .sort((a, b) => Number(b.draft) - Number(a.draft))
           .slice(0, 4)
       : [];
-  const hits: GoToHit[] = resume.map((entry) => ({ kind: "resume", ...entry }));
+  const hits: GoToHit[] = [];
+  if (!words.length) {
+    for (const review of input.reviews ?? []) {
+      const { hostId, target } = review.pullRequest;
+      if (
+        input.restricted &&
+        !input.rows.some((row) => {
+          const link = row.pullRequests;
+          return (
+            row.hostId === hostId &&
+            row.mode === "code" &&
+            link?.projectId === target.projectId &&
+            link.repositoryOwner === target.repositoryOwner &&
+            link.repositoryName === target.repositoryName &&
+            link.number === target.number
+          );
+        })
+      )
+        continue;
+      hits.push({ kind: "review", review });
+      if (hits.length === 2) break;
+    }
+  }
+  for (const entry of resume) hits.push({ kind: "resume", ...entry });
   const featured = new Set(resume.map((entry) => entry.row));
   for (const action of input.actions)
     if (matches(action.label, words)) hits.push({ kind: "action", action });
@@ -89,6 +116,7 @@ export function goToHits(input: {
   }
   if (words.length) {
     const seen = new Set<string>();
+    const groups = new Map<string, MobileTranscriptHit[]>();
     for (const hit of input.messages ?? []) {
       if (
         hit.field === "title" &&
@@ -104,8 +132,19 @@ export function goToHits(input: {
       const id = messageId(hit);
       if (seen.has(id)) continue;
       seen.add(id);
-      hits.push({ kind: "message", hit });
-      if (seen.size === MOST_PER_GROUP) break;
+      const group = groups.get(hit.hostId) ?? [];
+      group.push(hit);
+      groups.set(hit.hostId, group);
+    }
+    // Include the top match from each computer before showing second matches.
+    let count = 0;
+    for (let rank = 0; count < seen.size; rank++) {
+      for (const group of groups.values()) {
+        const hit = group[rank];
+        if (!hit) continue;
+        hits.push({ kind: "message", hit });
+        if (++count > MOST_PER_GROUP) return hits;
+      }
     }
   }
   return hits;

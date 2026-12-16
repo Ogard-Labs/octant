@@ -520,7 +520,9 @@ export function ThreadsScreen(props: {
             <SearchProgress
               search={search}
               label={(id) =>
-                hiddenDetails.get(id)?.includes("computer") ? "Computer" : hostLabel(id)
+                !hiddenDetails.has(id) || hiddenDetails.get(id)?.includes("computer")
+                  ? "Computer"
+                  : hostLabel(id)
               }
             />
             {!(loading && rows.length === 0) &&

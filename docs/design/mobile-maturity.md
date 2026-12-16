@@ -79,8 +79,9 @@ These rules hold for every phase and are not reopened by any slice:
   preset picker and Settle retains Undo. The row menu also offers the actions.
 - **Search and resume.** Go to anything keeps the query across layout
   changes. Before typing, show up to four visible threads from eligible
-  reading positions, with unsent drafts first. Use titles and a draft
-  indicator only. Respect the original pairing, Leave no trace and Focus.
+  reading positions and pending drafts, with drafts first. Include up
+  to two unfinished reviews with counts. Use titles and a draft indicator
+  only for threads and never search draft text. Respect the original pairing, Leave no trace and Focus.
   The local groups include actions, saved views, Projects and threads.
   A saved view opens its Activity. A Project opens its own Threads list.
   Search everywhere carries the list query into Go to anything. Filter
@@ -90,6 +91,16 @@ These rules hold for every phase and are not reopened by any slice:
   report partial coverage and allow individual retries. Drop obsolete
   results when the query, transport or eligible computers change. Remove
   out-of-scope matches before showing snippets or opening the matched turn.
+- **Resume a pull request review.** Preserve the selected file, review
+  tab, scroll position, comments, replies, inline drafts and reviewed paths
+  across navigation, resizing and restart. Use separate sealed phone storage
+  for up to 100 reviews, 32 KiB each, for seven days. Scope each to the
+  pairing and device key, Project, forge, repository and pull request.
+  Drop revoked pairings. The demo stays in memory. Mark reviewed and Hide
+  reviewed also affect file paging. Opening a review reads the host again.
+  A changed head clears progress and scroll and requires explicit review of
+  old notes and new anchors for line drafts. Never restore a submission,
+  preview or authority to post. Limit Resume to visible reviews under Focus.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,
   account and pending Chat choices. Recheck pairing, transport, session

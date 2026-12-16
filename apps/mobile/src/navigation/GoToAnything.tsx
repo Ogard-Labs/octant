@@ -3,6 +3,8 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useReducer,
   useMemo,
   useRef,
   useState,
@@ -33,9 +35,11 @@ import { KeyboardPage } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import { SearchProgress, useTranscriptSearch } from "../inbox/TranscriptSearch";
+import { useReviewResumes } from "../pulls/useReviewResumes";
+import type { MobilePullRequestRouteParams } from "./routes";
 import { readingKey } from "../inbox/thread/readingPositions";
 import { activityViews, collectionRows } from "../inbox/threadCollections";
-import { goToHits, messageId, type GoToAction, type GoToHit } from "./goToHits";
+import { goToHits, MOST_PER_GROUP, messageId, type GoToAction, type GoToHit } from "./goToHits";
 import { livePlaceListState } from "./placeListState";
 import { workbenchPlaces, type MobilePlaceId } from "./places";
 
@@ -70,6 +74,7 @@ export function useOpenGoTo() {
 }
 
 interface GoToAnythingProps {
+  readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly onClearMode: () => void;
@@ -147,6 +152,29 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string, hideMode: b
         detail: undefined,
         icon: hit.action.icon,
       };
+    case "review": {
+      const {
+        pullRequest: { hostId, target },
+        drafts,
+        reviewed,
+        total,
+      } = hit.review;
+      return {
+        key: "review-" + hit.review.id,
+        heading: "Resume",
+        label: formatScreenshotSafeLabel(
+          `${target.repositoryOwner}/${target.repositoryName} #${target.number}`,
+        ),
+        detail: [
+          drafts ? `${drafts} ${drafts === 1 ? "draft" : "drafts"}` : undefined,
+          total ? `${reviewed}/${total} reviewed` : undefined,
+          formatScreenshotSafeLabel(hostLabel(hostId)),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        icon: "git-pull-request-outline" as const,
+      };
+    }
     case "resume":
       return {
         key: `resume-${hit.row.hostId}:${hit.row.mode}:${hit.row.threadId}`,
@@ -222,6 +250,7 @@ export function GoToAnything(props: GoToAnythingProps) {
     byHost,
     collections,
   } = useThreadViews();
+  const reviews = useReviewResumes();
   const hostLabel = useCallback(
     (id: string) => (byHost.get(id)?.hidden.activity.includes("computer") ? "" : computerLabel(id)),
     [byHost, computerLabel],
@@ -259,33 +288,43 @@ export function GoToAnything(props: GoToAnythingProps) {
           }),
     [isOpen, byHost, collections, restricted, rows, hostLabel],
   );
+  const showResume = ready && query?.trim() === "";
+  const [revision, refresh] = useReducer((value: number) => value + 1, 0);
+  useEffect(() => {
+    if (!showResume) return;
+    const unsubscribe = readingPositions.subscribe(refresh);
+    const stop = drafts.onChange(refresh);
+    refresh();
+    return () => {
+      unsubscribe();
+      stop();
+    };
+  }, [showResume, readingPositions, drafts]);
   const resume = useMemo(() => {
-    if (query?.trim() !== "") return [];
+    if (!showResume) return [];
     const registered = new Map(hosts.map((host) => [host.hostId, host]));
-    const recent = readingPositions.recent();
-    if (!recent.length) return [];
-    const keys = new Set(recent);
-    const visible = new Map(
-      rows.flatMap((row) => {
-        const host = registered.get(row.hostId);
-        return host && keys.has(readingKey(host, row))
-          ? [
-              [
-                readingKey(host, row),
-                {
-                  row,
-                  draft:
-                    drafts
-                      .read(`${host.hostKeyFingerprint}:${row.hostId}:${row.mode}:${row.threadId}`)
-                      .trim().length > 0,
-                },
-              ] as const,
-            ]
-          : [];
-      }),
+    const recent = new Map(readingPositions.recent().map((key, i) => [key, i]));
+    const edits = new Map(
+      drafts
+        .entries()
+        .filter((entry) => entry.text.trim())
+        .map((entry) => [entry.thread, entry.at]),
     );
-    return recent.flatMap((key) => visible.get(key) ?? []);
-  }, [query, rows, hosts, drafts, readingPositions]);
+    return rows
+      .flatMap((row) => {
+        const host = registered.get(row.hostId);
+        if (!host) return [];
+        const key = readingKey(host, row);
+        const rank = recent.get(key);
+        const at = edits.get(
+          `${host.hostKeyFingerprint ?? ""}:${row.hostId}:${row.mode}:${row.threadId}`,
+        );
+        if (rank === undefined && (at === undefined || !readingPositions.maySuggest(key)))
+          return [];
+        return [{ row, draft: at !== undefined, at: at ?? 0, rank: rank ?? 0 }];
+      })
+      .sort((a, b) => b.at - a.at || a.rank - b.rank);
+  }, [showResume, rows, hosts, drafts, readingPositions, revision]);
   const messages = restricted
     ? search.hits.filter((hit) =>
         rows.some(
@@ -294,7 +333,7 @@ export function GoToAnything(props: GoToAnythingProps) {
         ),
       )
     : search.hits;
-  const hits =
+  const matches =
     query === undefined
       ? []
       : goToHits({
@@ -304,9 +343,19 @@ export function GoToAnything(props: GoToAnythingProps) {
           projects,
           hostLabel,
           resume,
+          restricted,
+          reviews: showResume
+            ? reviews.filter(
+                ({ pullRequest: { hostId } }) =>
+                  hosts.some((h) => h.hostId === hostId) &&
+                  !byHost.get(hostId)?.hidden.activity.includes("pullRequest"),
+              )
+            : [],
           views,
           messages,
         });
+  const overflow = matches.filter((hit) => hit.kind === "message").length > MOST_PER_GROUP;
+  const hits = overflow ? matches.slice(0, -1) : matches;
   const close = () => setQuery(undefined);
   // What was chosen runs once this window has gone: iOS drops a sheet asked
   // for while another window is still leaving.
@@ -321,6 +370,15 @@ export function GoToAnything(props: GoToAnythingProps) {
         .find((action) => action.id === hit.action.id)
         ?.onPress();
       return;
+    }
+    if (hit.kind === "review") {
+      const current = reviews.find((review) => review.id === hit.review.id);
+      if (current) props.onOpenPullRequest(current.pullRequest);
+      return;
+    }
+    if (hit.kind === "resume") {
+      const host = hosts.find((h) => h.hostId === hit.row.hostId);
+      if (!host || !readingPositions.maySuggest(readingKey(host, hit.row))) return;
     }
     if (hit.kind === "view") {
       if (views.some((view) => view.id === hit.view.id)) props.onOpenActivity(hit.view.id);
@@ -508,7 +566,10 @@ export function GoToAnything(props: GoToAnythingProps) {
             ) : null}
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
-            <SearchProgress search={search} label={(id) => hostLabel(id) || "Computer"} />
+            <SearchProgress
+              search={overflow ? { ...search, truncated: true } : search}
+              label={(id) => (byHost.has(id) && hostLabel(id)) || "Computer"}
+            />
             {query !== undefined &&
             hits.length === 0 &&
             !search.pending &&
@@ -524,7 +585,8 @@ export function GoToAnything(props: GoToAnythingProps) {
               );
               return (
                 <View key={key}>
-                  {hits[index - 1]?.kind !== hit.kind ? (
+                  {hits[index - 1]?.kind !== hit.kind &&
+                  !(hit.kind === "resume" && hits[index - 1]?.kind === "review") ? (
                     <Text accessibilityRole="header" style={styles.heading}>
                       {heading}
                     </Text>

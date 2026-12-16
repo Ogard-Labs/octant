@@ -415,6 +415,40 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-go-to-message-" + studio + ":code:code:turn")).toBeUndefined();
   });
 
+  it("keeps earlier matches when another computer reconnects and returns a full page", async () => {
+    context.session = { ...session, transports: session.transports.slice(1) };
+    transcriptSearch.mockImplementation(async ({ hostId }) => ({
+      status: "ready",
+      truncated: false,
+      hits: Array.from({ length: hostId === studio ? 8 : 1 }, (_, index) => ({
+        hostId,
+        mode: "code",
+        threadId: "code",
+        turnId: String(index),
+        title: "Result",
+        snippet: "quartz clock",
+      })),
+    }));
+    await render();
+    await press("mobile-threads-go-to");
+    await typeInSearch(seen("mobile-go-to-input"), "quartz");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    const first = "mobile-go-to-message-" + laptop + ":code:code:0";
+    expect(seen(first)).toBeDefined();
+    context.session = session;
+    await render();
+    expect(seen(first)).toBeDefined();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(transcriptSearch.mock.calls.map(([t]) => t.hostId)).toEqual([laptop, studio]);
+    expect(seen(first)).toBeDefined();
+    expect(seen("mobile-go-to-message-" + studio + ":code:code:0")).toBeDefined();
+    expect(seen("mobile-search-progress")?.textContent).toContain("Narrow your search");
+  });
+
   it("opens Go to anything by touch and shortcut without replacing the phone's thread search", async () => {
     context.accessReason = "Read-only";
     livePlaceListState.threads.keep({ search: "work" });
