@@ -141,7 +141,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
               ) : (
                 <p>
                   The run reached {LIMIT_WORDS[pause.limit]}. Raise it to let the run go on.{" "}
-                  <OctantButton onClick={props.onOpenLimits} type="button" variant="link">
+                  <OctantButton onClick={props.onOpenLimits} type="button" variant="outline">
                     Open Limits in Settings
                   </OctantButton>
                 </p>

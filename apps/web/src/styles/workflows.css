@@ -21,6 +21,15 @@
   justify-content: space-between;
 }
 
+/* Each choice is as wide as its words and at least a settings control, so the
+   selects sit side by side and wrap only when the width runs out. */
+.workflows__toolbar [data-slot="select-trigger"],
+.workflows__filters [data-slot="select-trigger"] {
+  width: auto;
+  min-width: 11.25rem;
+  max-width: 100%;
+}
+
 .workflows__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

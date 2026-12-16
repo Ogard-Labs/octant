@@ -79,6 +79,11 @@
   gap: var(--oct-space-2);
 }
 
+.workflow-detail__pause p > [data-slot="button"] {
+  display: flex;
+  margin-block-start: var(--oct-space-2);
+}
+
 .workflow-detail__status {
   display: inline-flex;
   align-items: center;
