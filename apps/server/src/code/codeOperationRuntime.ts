@@ -13,6 +13,7 @@ import type { DesignSystemTurnContext } from "../designSystems/designSystemConte
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type {
   CodeCutOffOperationSettlement,
+  CodeOperationObservation,
   CodeOperationOwnership,
 } from "./codeOperationObservation";
 import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
@@ -1661,6 +1662,16 @@ export interface CodeOperationRuntime {
   ): Promise<CodeCutOffOperationSettlement>;
   /** The operation is running or being prepared in this process. */
   operationLive?(operationId: string): boolean;
+  /** One operation's records by its id alone; see `CodeOperationService.observeOperation`. */
+  observeOperation?(operationId: string): CodeOperationObservation;
+  /**
+   * The host's own interrupt of one operation, which writes no stop marker;
+   * see `CodeOperationService.interruptOperation`. Never a command or a route.
+   */
+  interruptOperation?(input: {
+    readonly threadId: CodeThreadId;
+    readonly operationId: CodeOperationId;
+  }): Promise<"interrupted" | "not-found" | "ended">;
   /** The thread has a provider turn running or being prepared in this process. */
   turnUnderWay?(threadId: string): boolean;
   /**
@@ -3484,6 +3495,8 @@ export function createCodeOperationRuntime(
     settleCutOffOperation: async (threadId, operationId) =>
       turns.settleCutOffOperation(threadId, operationId),
     operationLive: (operationId) => turns.operationLive(operationId),
+    observeOperation: (operationId) => service.observeOperation(operationId),
+    interruptOperation: (input) => service.interruptOperation(input),
     turnUnderWay: (threadId) => startingTurns.has(threadId) || turns.holdsTurn(threadId),
     settleUnconfirmedSteps: async (
       scopeId,
