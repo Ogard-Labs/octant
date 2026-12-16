@@ -73,7 +73,7 @@ import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { reuseRows } from "./threadRowReuse";
 import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
-import { useAwayRecap, type RecapItem } from "./useAwayRecap";
+import { useAwayRecap, type RecapItem, type VisitBriefing } from "./useAwayRecap";
 
 export interface MobileProjectRecord {
   readonly hostId: string;
@@ -108,6 +108,7 @@ export interface MobileThreads extends MobileThreadActions {
   /** Last successful read time on each current pairing with a complete list. */
   readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
   readonly recap: ReadonlyArray<RecapItem>;
+  readonly briefing: VisitBriefing;
   readonly dismissRecap: () => void;
   readonly failures: ReadonlyArray<MobileInboxHostFailure>;
   readonly error: string | undefined;
@@ -363,7 +364,13 @@ export function useMobileThreads(): MobileThreads {
 
 export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const { transports, hosts, hostsLoaded, hostsError, health, environment } = useMobileSession();
-  const { items: recap, dismiss: dismissRecap, note: noteRecap, beginVisit } = useAwayRecap();
+  const {
+    items: recap,
+    briefing,
+    dismiss: dismissRecap,
+    note: noteRecap,
+    beginVisit,
+  } = useAwayRecap();
   // Sample threads are read and forgotten with the demo.
   const keeps = environment.kind === "live";
   const [reviewDrafts] = useState(() => (keeps ? liveReviewDrafts() : createReviewDrafts()));
@@ -1459,6 +1466,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       rows,
       currentLists,
       recap,
+      briefing,
       dismissRecap,
       failures,
       error,
@@ -1476,6 +1484,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     }),
     [
       actions,
+      briefing,
       clearUndo,
       currentLists,
       dismissRecap,
