@@ -698,6 +698,15 @@ describe("the workflows tool", () => {
       definitions: [{ name: "octant_terminal", inputSchema: { type: "object" } }],
       execute: async () => ({ result: { from: "terminal" }, isError: false }),
     });
+    const direct = refuseScriptedWorkflowToolInHostScope(other, true);
+    expect(await direct.execute({ name: WORKFLOWS_TOOL_NAME, inputJson: "{}" })).toMatchObject({
+      isError: true,
+      result: { error: "host-scope" },
+    });
+    expect(await direct.execute({ name: "octant_terminal", inputJson: "{}" })).toEqual({
+      result: { from: "terminal" },
+      isError: false,
+    });
     const combined = combineAppManagedToolSets(refuseScriptedWorkflowToolInHostScope(other, true));
     expect(await combined.execute({ name: WORKFLOWS_TOOL_NAME, inputJson: "{}" })).toMatchObject({
       isError: true,

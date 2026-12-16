@@ -1180,10 +1180,10 @@ offered.`), gives its own refusal instead, and that is accepted: the tool is
   | `signal`   | `{ delivered: true, repeated }`                                                                                                                                                |
   | `cancel`   | `{ cancelled: true }`                                                                                                                                                          |
 
-- **Live checks on every call, in this order.** The scope (`host-scope`), the
-  switch (`workflows-off`), the platform (`unsupported-platform`), then, inside
-  the service, Plan (`plan-mode-read-only` for `start`, `signal` and `cancel`;
-  the reads and `validate` stay open in Plan), that the thread is not a workflow
+- **Live checks on every call, in this order.** Plan first (`plan-mode-read-only`
+  for `start`, `signal` and `cancel`; the reads and `validate` stay open in
+  Plan), then the scope (`host-scope`), the switch (`workflows-off`), the
+  platform (`unsupported-platform`), then, inside the service, that the thread is not a workflow
   step's thread (`from-workflow-step`), the thread's live level, and last the
   Strict ask. The live level is the lower of the turn's requested posture and
   the thread's current grant, in Code and in Work; Plan or an unreadable level

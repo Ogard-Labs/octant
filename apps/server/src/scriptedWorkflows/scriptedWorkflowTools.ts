@@ -526,6 +526,13 @@ export function refuseScriptedWorkflowToolInHostScope(
   if (!hostRun) return tools;
   return {
     ...tools,
+    // A driver can call the set directly, with no enclosing combine reading
+    // `refuses`, so the answer is also given here.
+    execute: async (call) =>
+      call.name === WORKFLOWS_TOOL_NAME &&
+      !tools.definitions.some((definition) => definition.name === WORKFLOWS_TOOL_NAME)
+        ? { result: scriptedWorkflowToolRefusal("host-scope"), isError: true }
+        : tools.execute(call),
     refuses: (name) =>
       name === WORKFLOWS_TOOL_NAME
         ? scriptedWorkflowToolRefusal("host-scope")

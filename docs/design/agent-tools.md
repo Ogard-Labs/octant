@@ -152,7 +152,9 @@ policy and Shield review, which a child is not.
 - Bots get no tools; bots are not built.
 - Turns the host runs as itself (routine runs, a hub peer's turns, workflow step
   turns) and devices paired below Full never get `octant_workflows`, and a
-  forced call answers `host-scope`. On a Project with Strict off, another hub
+  forced call starts nothing. A driver that routes an unlisted name to the
+  app-managed tool set in a host-run turn gets `host-scope`
+  ([details](workflows.md#agent-tool)). On a Project with Strict off, another hub
   member's agent acts there with no card, and starting or signalling a workflow
   would spend this host's turns. Routines start workflows through their own
   triggers instead.
