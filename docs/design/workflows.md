@@ -1162,7 +1162,7 @@ them again.
 
 ## The Workflows page
 
-The Automation Center has a top-level switch, Routines and Workflows (see
+The Automation Center has a top-level switch, Automations and Workflows (see
 [Routines and the Automation Center](routines.md#routines-and-the-automation-center)).
 The page behind Workflows loads on first use and reads the host only through the
 workflow client over `/api/workflows`.

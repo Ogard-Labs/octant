@@ -213,7 +213,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
 
       <section aria-label="Console" className="workflow-detail__log">
         <h3 className="oct-section-label">Console</h3>
-        <p className="oct-meta">The lines this workflow printed during this host session.</p>
+        <p className="oct-meta">The lines this workflow printed since Octant last started.</p>
         {props.answer.log.length === 0 ? (
           <p className="oct-meta">Nothing printed.</p>
         ) : (

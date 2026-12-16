@@ -84,7 +84,7 @@ const RUN_PAGE_LIMIT = 50;
 const DEFAULT_POLL_MS = 5_000;
 const NO_PROJECT = { status: "refused", reason: "no-project" } as const;
 const TOO_LARGE_RUN = "This run is too large to show here.";
-const NOT_REACHED = "The workflow request did not reach the host.";
+const NOT_REACHED = "The workflow request did not reach this computer.";
 
 function isAbort(error: unknown): boolean {
   return error instanceof ScriptedWorkflowClientFailure && error.category === "aborted";

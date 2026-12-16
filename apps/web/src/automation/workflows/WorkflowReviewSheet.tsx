@@ -87,7 +87,7 @@ export function workflowRefusalSentence(
     const part = refusal?.changed ?? "file";
     return `The ${part} changed since you opened this. Close the sheet and review it again.`;
   }
-  return message ?? REFUSAL_WORDS[reason] ?? `The host refused this: ${reason}.`;
+  return message ?? REFUSAL_WORDS[reason] ?? `This computer refused this: ${reason}.`;
 }
 
 function displayJson(value: unknown): string {
@@ -322,7 +322,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
     } else if (outcome.status === "lost") {
       setAnswer({
         read: props.read,
-        message: "The host did not answer. Press Enable again to retry.",
+        message: "This computer did not answer. Press Enable again to retry.",
       });
     }
   };

@@ -409,7 +409,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     className="automation-center__section segment"
                     value="routines"
                   >
-                    Routines
+                    Automations
                   </OctantToggleGroupItem>
                   <OctantToggleGroupItem
                     className="automation-center__section segment"

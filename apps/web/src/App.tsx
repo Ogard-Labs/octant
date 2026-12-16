@@ -2919,7 +2919,7 @@ function LaunchedShell(
         if (result.status === "refused") {
           setWindowNotice(couldNotDo(result.message ?? result.reason));
         } else if (result.status === "not-delivered") {
-          setWindowNotice(couldNotDo("The answer did not reach this computer's host."));
+          setWindowNotice(couldNotDo("The answer did not reach this computer."));
         }
         pendingRequests.refresh();
       });

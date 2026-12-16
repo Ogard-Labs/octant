@@ -1033,7 +1033,7 @@ describe("AutomationCenter arranging", () => {
     expect(within(rows).getByRole("listitem", { name: "Needs confirm" })).toBeVisible();
   });
 
-  it("switches between Routines and Workflows and keeps the routines list", async () => {
+  it("switches between Automations and Workflows and keeps the routines list", async () => {
     renderCenter();
     await screen.findByRole("list", { name: "Automations" });
     expect(screen.queryByRole("button", { name: "Workflows" })).not.toBeInTheDocument();
@@ -1065,7 +1065,7 @@ describe("AutomationCenter arranging", () => {
     expect(await screen.findByText("No workflows yet")).toBeVisible();
     expect(screen.queryByRole("button", { name: "New automation" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Routines" }));
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
     const rows = await screen.findByRole("list", { name: "Automations" });
     expect(within(rows).getByRole("listitem", { name: "Weekly summary" })).toBeVisible();
     expect(screen.getAllByRole("button", { name: "New automation" })).toHaveLength(1);

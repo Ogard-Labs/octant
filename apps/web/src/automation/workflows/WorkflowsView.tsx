@@ -310,7 +310,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         />
       ) : refusedUnavailable ? (
         <OctantEmpty
-          message="The host has not started the workflow runtime. Try again in a moment."
+          message="This computer has not started the workflow runtime. Try again in a moment."
           title="Workflows is not running yet."
         />
       ) : (
@@ -420,7 +420,7 @@ function LoadNote(props: { readonly load: WorkflowsLoad<unknown>; readonly what:
   if (load.status === "refused") {
     return (
       <OctantAlert tone="warning">
-        {load.message ?? `The host refused (${load.reason}).`}
+        {load.message ?? `This computer refused (${load.reason}).`}
       </OctantAlert>
     );
   }

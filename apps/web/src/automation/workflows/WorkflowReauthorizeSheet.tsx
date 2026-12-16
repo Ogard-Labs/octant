@@ -85,7 +85,7 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
     } else if (outcome.status === "lost") {
       setAnswer({
         read: props.read,
-        message: "The host did not answer. Press Reauthorize again to retry.",
+        message: "This computer did not answer. Press Reauthorize again to retry.",
       });
     }
   };
