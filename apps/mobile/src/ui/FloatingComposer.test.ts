@@ -213,3 +213,26 @@ it("leaves ordinary typing and existing drafts alone, hides dismissed choices an
   expect(onChangeText).toHaveBeenLastCalledWith(predicted.messages[0]);
   expect(onSubmit).not.toHaveBeenCalled();
 });
+
+it("keeps a short model name and effort on one line with room to type", async () => {
+  await draw({ modelLabel: "Atlas · High", modelDriverKind: "codex" });
+  expect(all("mobile-composer-model")[0]?.textContent).toContain("Atlas · High");
+  expect(all("mobile-composer-tall")).toHaveLength(0);
+});
+
+it("opens a changeable thread's model separately from its access level", async () => {
+  const change = vi.fn();
+  const access = vi.fn();
+  await draw({
+    threadModel: { modelLabel: "Fast", fullLabel: "Account — Fast", driverKind: "codex" },
+    onPressThreadModel: change,
+    onPressModel: access,
+    modelIcon: "shield-checkmark-outline",
+  });
+  const model = host.querySelector<HTMLElement>('[data-testid="mobile-composer-thread-model"]');
+  expect(model?.getAttribute("role")).toBe("button");
+  expect(model?.textContent).toContain("Fast");
+  await act(async () => model?.click());
+  expect(change).toHaveBeenCalledOnce();
+  expect(access).not.toHaveBeenCalled();
+});

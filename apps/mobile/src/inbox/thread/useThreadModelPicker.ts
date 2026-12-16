@@ -40,7 +40,7 @@ export function useThreadModelPicker(
     readonly identity: string | undefined;
     readonly subject: Subject | undefined;
     readonly enabled: boolean;
-    readonly onServer: boolean;
+    readonly onServer: boolean | undefined;
     readonly options: ReadonlyArray<MobileModelOption>;
     readonly catalog: ProviderRegistrySnapshot | undefined;
     readonly refresh: () => Promise<LiveRefreshOutcome | undefined>;
@@ -53,7 +53,13 @@ export function useThreadModelPicker(
   const [draft, setDraft] = useState<ModelDraft>();
   const applying = useRef<string | undefined>(undefined);
   const choices = useMemo(() => {
-    if (mode === undefined || thread === undefined || catalog === undefined) return [];
+    if (
+      mode === undefined ||
+      thread === undefined ||
+      catalog === undefined ||
+      onServer === undefined
+    )
+      return [];
     const groups = buildModelPickerGroups({
       mode,
       instances: catalog.instances,
@@ -122,7 +128,8 @@ export function useThreadModelPicker(
       applying.current === identity ||
       !guard.isSelected(identity)
     )
-      return;
+      return false;
+    let confirmed = false;
     applying.current = identity;
     setDraft(undefined);
     try {
@@ -145,9 +152,11 @@ export function useThreadModelPicker(
           return result;
         },
         onDone: (result) => {
-          if (result.status !== "changed") ui.setError(result.message);
+          if (result.status === "changed") confirmed = true;
+          else ui.setError(result.message);
         },
       });
+      return confirmed;
     } finally {
       if (applying.current === identity) applying.current = undefined;
     }
@@ -169,6 +178,10 @@ export function useThreadModelPicker(
       visible,
       options: choices,
       selectedId: selected?.id,
+      handoff:
+        started &&
+        selected !== undefined &&
+        selected.providerInstanceId !== String(thread?.providerInstanceId),
       settings: selected?.settings,
       values,
       onClose: () => setDraft(undefined),
@@ -194,7 +207,7 @@ export function useThreadModelPicker(
           return { ...old, values: next };
         });
       },
-      onApply: () => void apply(),
+      onApply: apply,
       applyDisabled,
     },
   };

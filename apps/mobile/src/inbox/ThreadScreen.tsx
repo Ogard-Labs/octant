@@ -261,6 +261,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     drafts,
+    modelPreferences,
     currentLists,
     isScratchProject,
     keptPages,
@@ -717,7 +718,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // What this thread may be sent, judged against the model its next turn runs
   // on: the host's own capability record, never a guess from the file.
   const threadChoice =
-    mode === "chat" ? chat.view?.thread : mode === "work" ? work.thread : code.threadModel;
+    mode === "chat" ? chat.view?.thread : mode === "work" ? work.thread : code.thread;
   const attachmentModel =
     (mode === "chat" ? selectedModel : undefined) ??
     (threadChoice === undefined ? undefined : modelOptionForThread(models.options, threadChoice));
@@ -1655,7 +1656,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     refresh,
     catalog: models.catalog,
     options: models.options,
-    onServer: threadProject?.onServer === true,
+    onServer: threadProject === undefined ? undefined : threadProject.onServer === true,
     enabled:
       canActAsHostPerson &&
       composerAccess.editable &&
@@ -3810,6 +3811,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           visible={attachOpen}
         />
         <ModelPickerSheet
+          modelPreferences={modelPreferences?.(hostId)}
           {...(selected.mode === "chat"
             ? {
                 onClose: () => setChatModelOpen(false),

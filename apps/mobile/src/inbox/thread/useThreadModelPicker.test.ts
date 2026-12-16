@@ -105,6 +105,7 @@ function harness(modelSwitch: "supported" | "unsupported" = "supported") {
     readonly version?: number;
     readonly enabled?: boolean;
     readonly done?: boolean;
+    readonly unknownPlacement?: boolean;
   }) {
     const models = usePlacementHostModels(transport);
     picker = useThreadModelPicker({
@@ -124,7 +125,7 @@ function harness(modelSwitch: "supported" | "unsupported" = "supported") {
           completionConfirmed: props.done === true,
         },
       },
-      onServer: false,
+      onServer: props.unknownPlacement ? undefined : false,
       options: models.options,
       catalog: models.catalog,
     });
@@ -151,7 +152,7 @@ it("keeps edits in the sheet until Apply and refreshes on a stale refusal withou
   expect(picker.sheet.visible).toBe(true);
   expect(picker.sheet.applyDisabled).toBe(false);
   await act(async () => {
-    picker.sheet.onApply();
+    expect(await picker.sheet.onApply()).toBe(false);
   });
   expect(posts).toEqual([
     expect.objectContaining({
@@ -180,6 +181,8 @@ it("keeps effort editable on a bound session but drops its draft on a newer read
   await render({ version: 8, enabled: false });
   expect(picker.open).toBeUndefined();
   expect(picker.sheet.visible).toBe(false);
+  await render({ version: 8, unknownPlacement: true });
+  expect(picker.open).toBeUndefined();
   await render({ version: 8, done: true });
   expect(picker.open).toBeUndefined();
   expect(posts).toHaveLength(0);

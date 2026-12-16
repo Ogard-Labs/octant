@@ -1643,7 +1643,12 @@ load, opening the thumbnail shows a message with how to try again.
 
 ## Model picker
 
-The compact model picker is one float with 12px corners. A provider rail runs
+On the [phone](mobile-maturity.md), the account rail and model list share a
+native sheet. Search stays at the bottom above the keyboard, and settings
+follow the checked row. Work and Code use an explicit Apply for a supported
+change inside a thread. Access remains a separate control.
+
+On desktop, the compact model picker is one float with 12px corners. A provider rail runs
 down its leading edge, its hairline the frame's full height; beside it, from
 the top: a borderless search header (`Search models…`), the model rows, and a
 recessed settings footer. The rail groups Favorites (star) and Recent (clock) above the

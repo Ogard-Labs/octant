@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { Platform, Pressable, StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -14,7 +14,7 @@ export interface ChoicePillProps<Id extends string> {
   readonly neutral?: Id | undefined;
   readonly onSelect: (id: Id) => void;
   /** A filter's pill; or a choice inside a sentence, or under one. */
-  readonly look?: "pill" | "title" | "quiet";
+  readonly look?: "pill" | "title" | "quiet" | "setting";
   readonly testID: string;
 }
 
@@ -47,6 +47,17 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           height: "auto",
           paddingHorizontal: 0,
         },
+        setting: {
+          minHeight: Platform.OS === "android" ? 48 : 44,
+          paddingHorizontal: space.sm,
+          borderRadius: radii.sm,
+        },
+        settingName: {
+          ...typography.detail,
+          color: colors.textPrimary,
+          flexGrow: 1,
+          flexShrink: 1,
+        },
         title: {
           maxWidth: 300,
           color: colors.textStrong,
@@ -72,16 +83,23 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         style={({ pressed }) => [
           styles.pill,
           look === "pill" ? null : styles.bare,
+          look === "setting" ? styles.setting : null,
           on ? styles.on : null,
           pressed ? styles.pressed : null,
         ]}
         testID={props.testID}
       >
+        {look === "setting" ? <Text style={styles.settingName}>{props.title}</Text> : null}
         <Text
-          numberOfLines={1}
+          numberOfLines={look === "setting" ? undefined : 1}
           style={[
             styles.label,
-            look === "title" ? styles.title : look === "quiet" ? styles.quiet : null,
+            look === "title"
+              ? styles.title
+              : look === "quiet" || look === "setting"
+                ? styles.quiet
+                : null,
+            look === "setting" ? { flexShrink: 1 } : null,
             on ? styles.labelOn : null,
           ]}
         >
