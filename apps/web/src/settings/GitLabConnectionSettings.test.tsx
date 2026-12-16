@@ -167,7 +167,7 @@ describe("GitLabConnectionSettings", () => {
     expect(
       await screen.findByText("glab 1.120.0 is too old. Install glab 1.130 or later."),
     ).toBeInTheDocument();
-    expect(screen.getByText("No Project's remote names a GitLab host.")).toBeInTheDocument();
+    expect(screen.getByText("No Project's remote names a GitLab address.")).toBeInTheDocument();
   });
 
   it("reads again from the host when Check again is pressed", async () => {

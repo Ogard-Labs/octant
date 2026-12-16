@@ -17,7 +17,7 @@ export default function GitLabSettingsSectionModule(props: GitLabSettingsSection
       <section aria-label="GitLab" id="settings-gitlab">
         <p>
           GitLab sign-in is read on the computer that runs Octant. Open Settings there to see which
-          hosts are signed in.
+          GitLab addresses are signed in.
         </p>
       </section>
     );

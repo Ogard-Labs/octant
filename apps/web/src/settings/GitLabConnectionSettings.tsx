@@ -185,11 +185,11 @@ export function GitLabConnectionSettings({
       </SettingsSection>
 
       <SettingsSection
-        description="One row for each GitLab host a Project's remote names."
-        title="GitLab hosts"
+        description="One row for each GitLab address a Project's remote names."
+        title="GitLab addresses"
       >
         {snapshot.hosts.length === 0 ? (
-          <SettingsState kind="empty">No Project's remote names a GitLab host.</SettingsState>
+          <SettingsState kind="empty">No Project's remote names a GitLab address.</SettingsState>
         ) : (
           <ul className="setgroup gitlab-settings__hosts">
             {snapshot.hosts.map((host, index) => (

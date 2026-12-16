@@ -122,7 +122,7 @@ GitLab, then Linear. Every heading on it names its integration (Web search
 backends, GitHub connection, GitLab connection, Linear connection), and a
 plugin switched off takes its section with it.
 **GitLab connection** shows the `glab` version (or "Install glab 1.130 or
-later"); **GitLab hosts** below it has one row per GitLab host a Project's
+later"); **GitLab addresses** below it has one row per GitLab address a Project's
 remote names (a recognised GitLab name, or a host where `glab` holds a login;
 any other host, and every host GitHub claims, gets no row) with its state
 (signed in as @login, signed out, unconnected, too old), the GitLab version and
