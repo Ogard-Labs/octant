@@ -235,7 +235,8 @@ id (`recoverUnboundCreation`, see
 
 - `bound` (the thread exists) or `clear` (nothing is left): the claim is made.
   A `bound` thread is adopted by the claim.
-- `pending`: the run pauses as `checkout-pending`, naming the folders.
+- `pending`: the run pauses as `checkout-pending`, naming the folders. A folder
+  changed since creation is kept, never removed, until the person removes it.
 - `read-failed`: nothing is recorded, and the driver looks again after 30
   seconds.
 
@@ -925,23 +926,23 @@ button. Revoked and Suspended are states over a run, not pauses: a pause the run
 had stays underneath with its reason and frozen time, and its buttons return when
 the state lifts.
 
-| Pause reason              | Cause                                                                                  | Buttons                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `step-failed`             | A failed step without `.try`; a wait on a permanently erased thread offers Cancel only | Retry, Cancel                                                  |
-| `unknown-outcome`         | An uncertain launch                                                                    | Run again (the earlier launch may have run), Cancel            |
-| `cut-off`                 | A restart cut off the step's turn, with no accepted output                             | Continue, Retry, Cancel                                        |
-| `usage-limited`           | The turn stopped at a usage limit, with no accepted output                             | Continue, Continue at reset (valid reset only), Retry, Cancel  |
-| `diverged`                | Replay differs                                                                         | Cancel                                                         |
-| `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived                | Continue, Reauthorize, Cancel                                  |
-| `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done           | Continue, Cancel                                               |
-| `plan-mode`               | A continued thread is in Plan                                                          | Continue, Cancel                                               |
-| `spend-ceiling`           | The spend ceiling refused a turn                                                       | Continue, Cancel                                               |
-| `limit`                   | A step or agent-turn limit                                                             | Continue after raising the setting; Cancel only at the maximum |
-| `harness-paused`          | A harness session for the thread is paused                                             | Continue, Cancel                                               |
-| `turn-refused`            | Any other refusal, with the service's message                                          | Continue, Retry, Cancel                                        |
-| `checkout-pending`        | A Code creation left a folder it could not remove; the pause names it                  | Continue (recovers, then creates), Retry, Cancel               |
-| `continuation-superseded` | The predecessor rule failed                                                            | Retry, Cancel                                                  |
-| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time           | Continue, Cancel                                               |
+| Pause reason              | Cause                                                                                                | Buttons                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `step-failed`             | A failed step without `.try`; a wait on a permanently erased thread offers Cancel only               | Retry, Cancel                                                  |
+| `unknown-outcome`         | An uncertain launch                                                                                  | Run again (the earlier launch may have run), Cancel            |
+| `cut-off`                 | A restart cut off the step's turn, with no accepted output                                           | Continue, Retry, Cancel                                        |
+| `usage-limited`           | The turn stopped at a usage limit, with no accepted output                                           | Continue, Continue at reset (valid reset only), Retry, Cancel  |
+| `diverged`                | Replay differs                                                                                       | Cancel                                                         |
+| `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived                              | Continue, Reauthorize, Cancel                                  |
+| `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done                         | Continue, Cancel                                               |
+| `plan-mode`               | A continued thread is in Plan                                                                        | Continue, Cancel                                               |
+| `spend-ceiling`           | The spend ceiling refused a turn                                                                     | Continue, Cancel                                               |
+| `limit`                   | A step or agent-turn limit                                                                           | Continue after raising the setting; Cancel only at the maximum |
+| `harness-paused`          | A harness session for the thread is paused                                                           | Continue, Cancel                                               |
+| `turn-refused`            | Any other refusal, with the service's message                                                        | Continue, Retry, Cancel                                        |
+| `checkout-pending`        | A Code creation left a folder it could not remove, or one changed since creation; the pause names it | Continue (recovers, then creates), Retry, Cancel               |
+| `continuation-superseded` | The predecessor rule failed                                                                          | Retry, Cancel                                                  |
+| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time                         | Continue, Cancel                                               |
 
 - **Journaled effects.** Retry is `attempt-authorized { retry }`: a new attempt
   with new ids and, for a new-thread step, a new thread. Run again is

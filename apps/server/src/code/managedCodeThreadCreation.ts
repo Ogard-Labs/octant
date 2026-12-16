@@ -560,9 +560,13 @@ const UNFINISHED_CREATION_STATES: ReadonlySet<string> = new Set([
  * Only the thread's own receipts are read, through the per-thread index, so
  * another thread's damaged receipt never holds this one. Any failed read
  * answers `read-failed` before anything is changed, and no mutation is retried
- * after one. A receipt left `cleanup-pending` by an earlier failed removal is
- * rolled back again; the worktree service resumes it only while no thread or
- * purge record exists and the folder is unchanged since creation.
+ * after one. A folder is removed only while it is unchanged since creation:
+ * the thread's record may be gone (a database reset or an older restore), so
+ * only the folder shows whether someone worked in it. A changed folder is
+ * answered `pending` and left as it is, with its receipt unchanged; once the
+ * person removes it, a later call answers `clear`. A receipt left
+ * `cleanup-pending` by an earlier failed removal is rolled back again under
+ * the same rule.
  */
 export async function recoverUnboundCreation(
   deps: CodeUnboundCreationRecoveryDeps,
@@ -594,7 +598,7 @@ export async function recoverUnboundCreation(
   const folders: string[] = [];
   for (const receipt of unfinished) {
     const outcome = await deps.service
-      .rollbackCreation(receipt.receiptId, signal)
+      .rollbackCreation(receipt.receiptId, signal, { onlyUntouched: true })
       .catch(() => ({ status: "interrupted" as const }));
     if (outcome.status !== "removed") folders.push(receipt.canonicalWorktreePath);
   }
@@ -603,7 +607,7 @@ export async function recoverUnboundCreation(
       deps.setService === undefined
         ? { status: "refused" as const }
         : await deps.setService
-            .rollbackCreation(set.setId, signal)
+            .rollbackCreation(set.setId, signal, { onlyUntouched: true })
             .catch(() => ({ status: "interrupted" as const }));
     if (outcome.status === "removed") continue;
     const left = members

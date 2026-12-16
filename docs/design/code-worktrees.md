@@ -287,9 +287,14 @@ Recovery answers one of four ways:
 - `bound`: a thread or purge record exists under the id, and nothing changes.
 - `clear`: no `creating`, `ready` or `cleanup-pending` receipt or set of the
   thread is left, either before or after its rollback.
-- `pending`, with the folders a rollback could not remove. Their receipts stay
-  `cleanup-pending`, and the next call rolls them back again under the rule
-  above: no thread or purge record, and a folder unchanged since creation.
+- `pending`, with the folders a rollback did not remove. A folder that could
+  not be removed has its receipt left `cleanup-pending`, and the next call rolls
+  it back again. A folder changed since creation is not removed at all, because
+  the thread's record may be gone (a database reset or an older restore) and
+  only the folder shows that someone worked in it; its receipt stays as it was,
+  and a later call answers `clear` once the person has removed the folder. Both
+  follow the rule above: no thread or purge record, and a folder unchanged since
+  creation.
 - `read-failed`, with the file when one is known: the thread record, the index
   or a receipt could not be read. Nothing is changed, and no mutation is
   retried after a failed read.

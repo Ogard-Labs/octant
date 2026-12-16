@@ -3,7 +3,15 @@ import { createHash } from "node:crypto";
 import { managedMoveCommand } from "../environment/personalCodeMoves";
 import { personalMoveHistory } from "../environment/personalMoveHistory";
 import { writeChatContent } from "../persistence/chatProjection";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -2440,6 +2448,92 @@ describe("recovering a creation that never bound its thread", () => {
     await expect(made.recover()).resolves.toEqual({ status: "read-failed", file });
 
     expect(existsSync(made.worktree)).toBe(true);
+  });
+
+  it("recovering a creation whose folder gained an edit keeps the folder and answers pending", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+    await made.receipts.transition(receipt.receiptId, "ready");
+    writeFileSync(join(made.worktree, "a.txt"), "edited\n");
+    writeFileSync(join(made.worktree, "notes.txt"), "mine\n");
+
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [made.worktree],
+    });
+
+    expect(readFileSync(join(made.worktree, "a.txt"), "utf8")).toBe("edited\n");
+    expect(readFileSync(join(made.worktree, "notes.txt"), "utf8")).toBe("mine\n");
+    expect(made.removeWorktree).not.toHaveBeenCalled();
+    expect((await made.receipts.load(receipt.receiptId))?.state).toBe("ready");
+
+    run(made.repository, ["worktree", "remove", "--force", made.worktree]);
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+    expect((await made.receipts.load(receipt.receiptId))?.state).toBe("removed");
+  });
+
+  it("recovering a creating checkout with an untracked file keeps it and answers pending", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+    writeFileSync(join(made.worktree, "scratch.txt"), "keep\n");
+
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [made.worktree],
+    });
+
+    expect(existsSync(join(made.worktree, "scratch.txt"))).toBe(true);
+    expect((await made.receipts.load(receipt.receiptId))?.state).toBe("creating");
+  });
+
+  it("recovering a set with an edited member removes nothing and answers pending", async () => {
+    const made = await fixture();
+    const second = join(directory, "second");
+    const secondBranch = `${branch}-second`;
+    run(made.repository, [
+      "worktree",
+      "add",
+      "-b",
+      secondBranch,
+      second,
+      made.receiptInput.expectedHead,
+    ]);
+    const setId = made.setReceipts.allocateId();
+    const firstId = made.setReceipts.allocateId();
+    const secondId = made.setReceipts.allocateId();
+    await made.setReceipts.createSet({
+      setId,
+      threadId: recoveredThreadId,
+      projectId: String(projectId),
+      projectMainRoot: made.repository,
+      layoutRoot: directory,
+      memberReceiptIds: [firstId, secondId],
+    });
+    await made.setReceipts.createMember({
+      ...made.receiptInput,
+      setId,
+      receiptId: firstId,
+      relativePath: "worktree",
+      label: "first",
+    });
+    await made.setReceipts.createMember({
+      ...made.receiptInput,
+      setId,
+      receiptId: secondId,
+      relativePath: "second",
+      label: "second",
+      canonicalWorktreePath: second,
+      branchIntent: secondBranch,
+      refIntent: `refs/heads/${secondBranch}`,
+    });
+    writeFileSync(join(second, "a.txt"), "edited\n");
+
+    const outcome = await made.recover();
+
+    expect(outcome.status).toBe("pending");
+    expect(existsSync(made.worktree)).toBe(true);
+    expect(readFileSync(join(second, "a.txt"), "utf8")).toBe("edited\n");
+    expect((await made.setReceipts.loadSet(setId))?.state).toBe("creating");
   });
 
   it("a removal that fails leaves the receipt and answers pending naming the folder, and a later call answers clear", async () => {
