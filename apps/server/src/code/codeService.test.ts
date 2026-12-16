@@ -5433,6 +5433,48 @@ describe("CodeService managed thread creation", () => {
     expect(appended).toEqual(["code.checkout-observed@1", "code.thread-created@1"]);
   });
 
+  it("keeps the checkout a creation is still binding when another window opens Code meanwhile", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({
+      threads: [],
+      workingFolderAllowed: true,
+      managedThreadCreation: port as never,
+    });
+    const checkouts = new Map<string, CodeCheckoutIdentity>();
+    fixture.persistence.journal.append.mockImplementation((batch: never) => {
+      for (const { payload } of (batch as { events: ReadonlyArray<{ payload: unknown }> }).events) {
+        const event = payload as
+          | { kind: "checkout-observed"; checkout: CodeCheckoutIdentity }
+          | { kind: "checkout-removed"; checkoutId: string }
+          | { kind: "thread-created" };
+        if (event.kind === "checkout-observed") {
+          checkouts.set(String(event.checkout.id), event.checkout);
+        }
+        if (event.kind === "checkout-removed") checkouts.delete(String(event.checkoutId));
+      }
+    });
+    fixture.persistence.readCodeCheckouts.mockImplementation(() => [...checkouts.values()]);
+    const resolving = Promise.withResolvers<void>();
+    const resolved = Promise.withResolvers<string>();
+    fixture.workingDirectories.resolve.mockImplementation(() => {
+      resolving.resolve();
+      return resolved.promise;
+    });
+
+    const creating = fixture.service.execute(ids.window, {
+      ...managedCommand,
+      workingFolderId: decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`),
+    });
+    await resolving.promise;
+    await fixture.service.bootstrap(ids.window);
+    resolved.resolve("/private/authorized-root/packages/app");
+
+    await expect(creating).resolves.toMatchObject({
+      thread: { checkoutId: managedCheckoutId },
+    });
+    expect(checkouts.has(managedCheckoutId)).toBe(true);
+  });
+
   it("starts a Project thread on a new worktree from the base the launch names, from origin as that Project's own setting says", async () => {
     const port = mockCreationPort();
     const fixture = serviceFixture({

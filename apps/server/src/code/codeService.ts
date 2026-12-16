@@ -1635,6 +1635,12 @@ export class CodeService {
   readonly #suggestingWindows = new Set<string>();
   readonly #worktreeCleanup: CodeServiceOptions["worktreeCleanup"];
   readonly #managedThreadCreation: ManagedCodeThreadCreationPort | undefined;
+  /**
+   * Checkouts journaled by a creation that has not yet bound its thread.
+   * `bootstrap` is not serialised against commands, and without this another
+   * window opening Code would remove the row as an orphan.
+   */
+  readonly #bindingCheckoutIds = new Set<string>();
   readonly #externalLinkedWorktrees: CodeServiceOptions["externalLinkedWorktrees"];
   readonly #discoverExternalLinkedWorktrees: CodeServiceOptions["discoverExternalLinkedWorktrees"];
   readonly #importedWorktrees: ImportedCodeWorktreePort | undefined;
@@ -2175,6 +2181,7 @@ export class CodeService {
       if (checkout.availability !== "available") continue;
       if (checkout.kind !== "managed-worktree") continue;
       if (allThreadCheckoutIds.has(String(checkout.id))) continue;
+      if (this.#bindingCheckoutIds.has(String(checkout.id))) continue;
       // This is a managed-worktree checkout that is available in the projection
       // but has no corresponding thread across ALL persisted threads — it is an
       // orphan from a failed managed thread binding whose compensation append
@@ -3620,8 +3627,10 @@ export class CodeService {
         // knows recovery is pending. A ready worktree is never orphaned silently.
         const journaledCheckouts: CodeCheckoutIdentity[] = [];
         let compensationFailed = false;
+        const bindingCheckouts = [checkout, ...linkedMemberCheckouts];
+        for (const binding of bindingCheckouts) this.#bindingCheckoutIds.add(String(binding.id));
         try {
-          for (const observedCheckout of [checkout, ...linkedMemberCheckouts]) {
+          for (const observedCheckout of bindingCheckouts) {
             this.#append(
               "code-checkout",
               observedCheckout.id,
@@ -3713,6 +3722,10 @@ export class CodeService {
             "interrupted",
             "Managed Code worktree creation was rolled back after a binding failure.",
           );
+        } finally {
+          for (const binding of bindingCheckouts) {
+            this.#bindingCheckoutIds.delete(String(binding.id));
+          }
         }
         this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
         progress?.({ phase: "ready", checkoutMs: Math.round(performance.now() - checkoutStarted) });

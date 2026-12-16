@@ -30,6 +30,8 @@ import {
   type ManagedWorktreeGitPort,
   type ManagedWorktreeRefusalReason,
   type ManagedWorktreeRepositoryPort,
+  touchedSinceCreation,
+  type ManagedWorktreeRollbackOptions,
   type ManagedWorktreeRollbackResult,
   type PullRequestMergedPredicate,
 } from "./managedWorktreeService";
@@ -430,6 +432,7 @@ export class ManagedWorktreeSetService {
   async rollbackCreation(
     setId: string,
     signal: AbortSignal,
+    options: ManagedWorktreeRollbackOptions = {},
   ): Promise<ManagedWorktreeRollbackResult> {
     let loaded;
     try {
@@ -442,6 +445,30 @@ export class ManagedWorktreeSetService {
     if (set.state === "removed") return { status: "removed" };
     if (set.state !== "creating" && set.state !== "ready" && set.state !== "cleanup-pending") {
       return { status: "refused" };
+    }
+    // Every member is checked before any is removed.
+    if (options.onlyUntouched) {
+      for (const member of members) {
+        if (member.state === "removed") continue;
+        let observation: RepositoryIdentityObservation;
+        try {
+          observation = await this.#repository.observe(member.canonicalRepositoryPath, signal);
+        } catch {
+          return { status: "interrupted" };
+        }
+        if (observation.status !== "available") return { status: "waiting" };
+        const target = observation.worktrees.find(
+          (worktree) =>
+            worktree.status === "present" &&
+            worktree.canonicalPath === member.canonicalWorktreePath,
+        );
+        if (
+          target !== undefined &&
+          (await touchedSinceCreation(this.#git, target, member, signal))
+        ) {
+          return { status: "refused" };
+        }
+      }
     }
     try {
       await this.#setReceipts.transitionSet(setId, "cleanup-pending");
@@ -804,15 +831,25 @@ export class ManagedWorktreeSetService {
     ) {
       return "waiting";
     }
+    const present = observation.worktrees.some(
+      (worktree) =>
+        worktree.status === "present" && worktree.canonicalPath === member.canonicalWorktreePath,
+    );
+    // As for one worktree: unlisted but still on disk was not removed.
+    if (!present && member.state === "cleanup-pending") {
+      try {
+        if (await this.#filesystem.pathExists(member.canonicalWorktreePath, signal)) {
+          return "waiting";
+        }
+      } catch {
+        return "interrupted";
+      }
+    }
     try {
       await this.#setReceipts.transitionMember(member.receiptId, "cleanup-pending");
     } catch {
       return "interrupted";
     }
-    const present = observation.worktrees.some(
-      (worktree) =>
-        worktree.status === "present" && worktree.canonicalPath === member.canonicalWorktreePath,
-    );
     if (present) {
       try {
         const removed = await forReceipt(member.receiptId, () =>
