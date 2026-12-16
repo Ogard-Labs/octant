@@ -2563,7 +2563,8 @@ browser's own command).
   Dock's Quit, which on macOS with a window open would wait on this check and
   the session confirmation with nobody to answer. A signal that arrives while a
   quit is already under way leaves it to its own course, so a quit that is
-  asking the person still waits for the answer. A second signal ends the
+  asking the person, about unsaved edits or running work, still waits for the
+  answer. A second signal ends the
   process at once, as Electron's own handling does. A window whose page stops
   responding while it asks about unsaved edits is asked about natively
   instead, as the session confirmation is, because the person's answer has no

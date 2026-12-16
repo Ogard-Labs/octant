@@ -5615,13 +5615,16 @@ export function decideBeforeQuit(state: {
  * way keeps its own course, and one that is asking the person still waits for
  * the answer: a signal that marked it anyway left the mark behind when the
  * person cancelled, and every later Dock quit then skipped the unsaved-edits
- * check (found in review, 2026-12-16).
+ * check (found in review, 2026-12-16). The unsaved-edits question counts as
+ * under way too: it runs before the quit itself starts, and a signal there
+ * quit without the person's answer (found in review, 2026-12-16).
  */
 export function signalStartsForcedQuit(state: {
   readonly preparingQuit: boolean;
   readonly quitPrepared: boolean;
+  readonly askingAboutUnsavedEdits: boolean;
 }): boolean {
-  return !state.preparingQuit && !state.quitPrepared;
+  return !state.preparingQuit && !state.quitPrepared && !state.askingAboutUnsavedEdits;
 }
 
 export function planHostQuitAfterLastClient(state: {
@@ -7066,7 +7069,12 @@ function startDesktopInstance(): void {
       });
       // A signal Electron already took before ready started a quit and left
       // the default action behind, which a handler added now would replace.
-      if (process.platform !== "win32" && signalStartsForcedQuit({ preparingQuit, quitPrepared })) {
+      const quitState = () => ({
+        preparingQuit,
+        quitPrepared,
+        askingAboutUnsavedEdits: filesClose.preflighting(),
+      });
+      if (process.platform !== "win32" && signalStartsForcedQuit(quitState())) {
         // Electron turns these signals into the same quit the Dock's Quit
         // sends, so on macOS with a window open a SIGTERM met the unsaved-edits
         // check and the session confirmation, which nobody can answer (found
@@ -7076,7 +7084,7 @@ function startDesktopInstance(): void {
         // signal ends the process.
         for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
           process.once(signal, () => {
-            if (!signalStartsForcedQuit({ preparingQuit, quitPrepared })) {
+            if (!signalStartsForcedQuit(quitState())) {
               writeDiagnostic(`Octant got ${signal} during a quit already under way.`);
               return;
             }

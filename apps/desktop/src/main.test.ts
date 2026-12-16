@@ -277,11 +277,14 @@ describe("native update quit precedence", () => {
   });
 
   it("leaves a quit that is already under way to its own course when a signal arrives", () => {
-    expect(signalStartsForcedQuit({ preparingQuit: false, quitPrepared: false })).toBe(true);
+    const idle = { preparingQuit: false, quitPrepared: false, askingAboutUnsavedEdits: false };
+    expect(signalStartsForcedQuit(idle)).toBe(true);
     // The person may still cancel a quit that is asking; a signal must not
     // mark it as forced and leave that mark for the next quit.
-    expect(signalStartsForcedQuit({ preparingQuit: true, quitPrepared: false })).toBe(false);
-    expect(signalStartsForcedQuit({ preparingQuit: false, quitPrepared: true })).toBe(false);
+    expect(signalStartsForcedQuit({ ...idle, preparingQuit: true })).toBe(false);
+    expect(signalStartsForcedQuit({ ...idle, quitPrepared: true })).toBe(false);
+    // Nor may it skip the person's answer about unsaved edits.
+    expect(signalStartsForcedQuit({ ...idle, askingAboutUnsavedEdits: true })).toBe(false);
   });
 
   it("keeps last-client host quit noninteractive and uncancelled when a native update quit races in", () => {
