@@ -260,6 +260,21 @@ describe("taintAppManagedToolResults", () => {
     });
   });
 
+  it("keeps a set's withheld-tool reasons through the outside-content wrapper", () => {
+    const refusal = { error: "host-scope", message: "Not offered here." };
+    const wrapped = taintAppManagedToolResults({
+      tools: {
+        ...tools(async () => ({ result: {}, isError: false })),
+        refuses: (name) => (name === "x" ? refusal : undefined),
+      },
+      threadId,
+      recordExternalContentIngestion: vi.fn(),
+      uuid: () => correlationId,
+    });
+    expect(wrapped.refuses?.("x")).toEqual(refusal);
+    expect(wrapped.refuses?.("y")).toBeUndefined();
+  });
+
   it("does not taint host-side tool failures", async () => {
     const record = vi.fn();
     const wrapped = taintAppManagedToolResults({
