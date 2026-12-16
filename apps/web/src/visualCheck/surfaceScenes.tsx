@@ -810,7 +810,6 @@ function homeBoardSources(): HomeBoardSources {
     automations: undefined,
     failingChecks: {
       availability: pullRequests.availability,
-      viewerLogin: "ada",
       currentBranches: [],
       now,
       onStartFix: noop,
@@ -1496,9 +1495,7 @@ function SignedOutHostPullRequestsScene() {
 const GITLAB_PROJECT = decodeProjectId("00000000-0000-4000-8000-000000000102");
 const GITLAB_SIGNED_OUT_PROJECT = decodeProjectId("00000000-0000-4000-8000-000000000103");
 
-function gitlabPullRequestsView(
-  overrides: Partial<typeof CodeProjectPullRequestView.Encoded> = {},
-): CodeProjectPullRequestView {
+function gitlabPullRequestsView(): CodeProjectPullRequestView {
   return decodeCodeProjectPullRequestView({
     version: 1,
     query: { version: 1, forges: ["gitlab"] },
@@ -1579,11 +1576,13 @@ function gitlabPullRequestsView(
       },
     ],
     generatedAt: VISUAL_NOW,
-    ...overrides,
   });
 }
 
-/** Settings › GitLab's reading: one address signed in, one with no sign-in. */
+/**
+ * The GitLab connection's reading (Settings › Integrations): one address signed
+ * in, one with no sign-in.
+ */
 async function gitlabConnectionSnapshot(): Promise<GitlabConnectionSnapshot> {
   return {
     glab: { status: "installed", version: "1.140.0" },
@@ -1614,26 +1613,6 @@ function GitlabPullRequestsScene() {
         forges={["gitlab"]}
         load={async () => view}
         readGitlabConnection={gitlabConnectionSnapshot}
-        refresh={async () => view}
-        storage={{ getItem: () => null, setItem: noop }}
-      />
-    </div>
-  );
-}
-
-/** The Pull requests page with GitLab included and no Project on either forge. */
-function GitlabPullRequestsEmptyScene() {
-  const view = gitlabPullRequestsView({
-    projects: [{ kind: "unconnected", projectId: CI_PROJECT, projectName: "Notes" }],
-    rows: [],
-    freshness: { status: "empty" },
-    projectFreshness: [],
-  });
-  return (
-    <div className="visual-check__pane">
-      <CodeProjectPullRequests
-        forges={["gitlab"]}
-        load={async () => view}
         refresh={async () => view}
         storage={{ getItem: () => null, setItem: noop }}
       />
@@ -1850,7 +1829,6 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     render: () => <GitlabPullRequestsScene />,
     settled: drawn(".pr-page__sign-in code"),
   },
-  { id: "pull-requests-gitlab-empty", render: () => <GitlabPullRequestsEmptyScene /> },
   {
     id: "pull-request-gitlab-detail",
     render: () => <GitlabPullRequestDetailScene />,

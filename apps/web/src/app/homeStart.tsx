@@ -689,7 +689,6 @@ function buildHomeBoardSources(
     },
     failingChecks: {
       availability: pullRequests,
-      viewerLogin,
       currentBranches: currentCodeProjectBranches({
         threads: codeThreads,
         checkouts: codeCheckouts,

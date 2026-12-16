@@ -3,6 +3,7 @@ import {
   PULL_REQUEST_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
 } from "@octant/theme/status-presentation";
+import { pullRequestReference } from "../code/pullRequestListView";
 import type { HomeListRow } from "./homeListModel";
 import { pullRequestCardStatus, type PullRequestCardRow } from "./pullRequests";
 import type { WorkingNowRow } from "./workingNow";
@@ -50,7 +51,7 @@ export function pullRequestListRow(
     title: row.title,
     meta: [
       row.repositoryName,
-      `${row.forge === undefined ? "#" : "!"}${String(row.number)}`,
+      pullRequestReference(row),
       ...(row.group === "waiting" ? [row.author] : []),
       compactRelativeTimeLabel(row.updatedAt, now),
     ],

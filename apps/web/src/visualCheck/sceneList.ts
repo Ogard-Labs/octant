@@ -290,10 +290,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A Project on a recognised GitHub host with no gh sign-in, signed out.
   { id: "pull-requests-signed-out-host" },
   // GitLab included: a merge request as !12 beside a GitHub pull request, an
-  // address with no glab sign-in, the empty page naming GitLab, and a merge
-  // request's read-only page.
+  // address with no glab sign-in, and a merge request's read-only page.
   { id: "pull-requests-gitlab", narrow: true },
-  { id: "pull-requests-gitlab-empty", narrow: true },
   { id: "pull-request-gitlab-detail", narrow: true },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },

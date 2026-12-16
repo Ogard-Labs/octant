@@ -290,7 +290,6 @@ export interface ComputersReadSource {
 
 export interface FailingChecksReadSource {
   readonly availability: HomeReadAvailability;
-  readonly viewerLogin: string;
   /** Branches the window already holds. The read does not look them up. */
   readonly currentBranches: ReadonlyArray<CodeProjectCurrentBranch>;
   /** The clock the age labels read, advanced once a minute by the shell. */

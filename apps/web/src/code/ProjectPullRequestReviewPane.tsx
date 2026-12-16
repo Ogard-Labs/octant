@@ -20,6 +20,7 @@ import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
+import { pullRequestReference } from "./pullRequestListView";
 import type { CodeThreadRestOutcome } from "./useCodeController";
 import { PullRequestMarkdown } from "./pullRequestMarkdown";
 import { CodeBlock } from "../transcript/CodeBlock";
@@ -275,8 +276,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
                 : "Merge request"
               : detail.title}{" "}
             <span className="code-pr-review__number">
-              {props.forge === undefined ? "#" : "!"}
-              {detail.number}
+              {pullRequestReference({ forge: props.forge, number: detail.number })}
             </span>
           </h1>
           <p className="code-pr-review__meta">

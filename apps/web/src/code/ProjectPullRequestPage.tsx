@@ -43,6 +43,7 @@ import {
   type PullRequestImageRef,
 } from "./pullRequestMarkdown";
 import { PullRequestStatePill } from "./PullRequestStatePill";
+import { pullRequestReference } from "./pullRequestListView";
 import { PullRequestCheckDetailsLink, PullRequestChecksPopover } from "./PullRequestChecksPopover";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
@@ -203,7 +204,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const sidePanel = props.layout === "side-panel";
   const githubUrl = safeGithubUrl(detail.url);
   const gitlab = props.forge === "gitlab";
-  const reference = gitlab ? `!${String(detail.number)}` : `#${String(detail.number)}`;
+  const reference = pullRequestReference({ forge: props.forge, number: detail.number });
   const openLabel = gitlab ? "Open on GitLab" : "Open on GitHub";
   const stale = (section: CodeProjectPullRequestDetailObserved["staleSections"][number]) =>
     detail.staleSections.includes(section);

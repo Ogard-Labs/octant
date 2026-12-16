@@ -1,5 +1,6 @@
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
+import { pullRequestReference } from "../code/pullRequestListView";
 import {
   PULL_REQUEST_CARD_ROW_LIMIT,
   pullRequestCiState,
@@ -35,7 +36,7 @@ function cardRow(row: CodeProjectPullRequestRow, group: PullRequestCardGroup): P
     repositoryName: row.repositoryName,
     number: row.number,
     title: row.title,
-    reference: `${row.repositoryName}${row.forge ? "!" : "#"}${String(row.number)}`,
+    reference: `${row.repositoryName}${pullRequestReference(row)}`,
     ci: pullRequestCiState(row.checks),
     review: pullRequestReviewState(row),
     author: row.author,
@@ -56,11 +57,10 @@ function byRecent(left: CodeProjectPullRequestRow, right: CodeProjectPullRequest
  */
 export function buildPullRequestCard(input: {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
-  /** GitHub's login alone, or the login each row counts as the person's by. */
-  readonly viewerLogin: string | ((row: CodeProjectPullRequestRow) => string | undefined);
+  /** The login each row counts as the person's by: GitHub's, or glab's on its address. */
+  readonly viewerLogin: (row: CodeProjectPullRequestRow) => string | undefined;
 }): PullRequestCardModel {
-  const { viewerLogin } = input;
-  const loginOf = typeof viewerLogin === "string" ? () => viewerLogin : viewerLogin;
+  const loginOf = input.viewerLogin;
   const open = input.rows.filter((row) => row.state === "open");
   const waiting = open
     .filter((row) => askedToReview(row, loginOf(row)))
