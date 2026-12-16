@@ -27,6 +27,10 @@ import userEvent from "@testing-library/user-event";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
+import {
+  WorkflowRunsContext,
+  type WorkflowRunsAccess,
+} from "../automation/workflows/workflowRunsAccess";
 import { WorkThreadWorkspace } from "./WorkThreadWorkspace";
 import { CompactingThread } from "../context/compactionTestSupport";
 import {
@@ -4314,6 +4318,122 @@ describe("WorkThreadWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Stop turn" })).not.toBeInTheDocument();
     // Recovery would resend the stopped prompt on the account it moved to.
     expect(screen.queryByRole("button", { name: "Resume now" })).not.toBeInTheDocument();
+  });
+
+  describe("a turn a workflow run may own", () => {
+    const usageLimited = () =>
+      workTurn({
+        status: "waiting",
+        failure: {
+          category: "rate-limited",
+          message: "Usage limit reached.",
+          usageLimit: {
+            kind: "exhausted",
+            resetsAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+          },
+        },
+        transcript: [
+          { role: "user", text: "Summarize the brief" },
+          { role: "assistant", text: "", status: "waiting" },
+        ],
+      });
+    const cutOff = () =>
+      workTurn({
+        status: "failed",
+        transcript: [
+          { role: "user", text: "Summarize the brief" },
+          { role: "assistant", text: "Half a sent", status: "interrupted" },
+        ],
+        failure: {
+          category: "interrupted",
+          message: "Octant restarted while this turn was running, so it did not finish.",
+        },
+      });
+    function renderOwned(
+      turn: ReturnType<typeof workTurn>,
+      access: WorkflowRunsAccess | undefined,
+    ) {
+      const thread = (
+        <WorkThreadWorkspace
+          hostId={"local" as never}
+          threadClient={
+            {
+              bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+              execute: vi.fn(),
+            } as unknown as WorkThreadClient
+          }
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={
+            {
+              transcript: vi.fn(async () => ({ threadId, turns: [turn] })),
+              startFirstTurn: vi.fn(),
+              putAttachment: vi.fn(),
+              discardAttachment: vi.fn(async () => undefined),
+            } as never
+          }
+        />
+      );
+      render(
+        access === undefined ? (
+          thread
+        ) : (
+          <WorkflowRunsContext.Provider value={access}>{thread}</WorkflowRunsContext.Provider>
+        ),
+      );
+    }
+    const access = (read: Awaited<ReturnType<WorkflowRunsAccess["readTurnOwner"]>>) => ({
+      readTurnOwner: vi.fn(async () => read),
+      answerQuestion: vi.fn(),
+      openRun: vi.fn(),
+    });
+    const owned = {
+      status: "owned" as const,
+      runId: "run-1",
+      workflow: "triage",
+      projectId: "project-1",
+    };
+
+    it("a usage-limited workflow turn offers open run instead of resume now and resume at reset", async () => {
+      const user = userEvent.setup();
+      const runs = access(owned);
+      renderOwned(usageLimited(), runs);
+      await user.click(await screen.findByRole("button", { name: "Open run" }));
+      expect(runs.openRun).toHaveBeenCalledExactlyOnceWith({
+        runId: "run-1",
+        projectId: "project-1",
+      });
+      expect(screen.queryByRole("button", { name: "Resume now" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Resume at reset" })).not.toBeInTheDocument();
+      expect(runs.readTurnOwner).toHaveBeenCalledWith(
+        { mode: "work", threadId: String(threadId), turnId: expect.any(String) },
+        expect.any(AbortSignal),
+      );
+    });
+
+    it("a cut-off workflow turn offers open run", async () => {
+      const user = userEvent.setup();
+      const runs = access(owned);
+      renderOwned(cutOff(), runs);
+      expect(
+        await screen.findByText(
+          "This turn belongs to the workflow run triage. Continue it from the run.",
+        ),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Open run" }));
+      expect(runs.openRun).toHaveBeenCalledOnce();
+    });
+
+    it("a stopped turn no run owns keeps resume now", async () => {
+      renderOwned(usageLimited(), access({ status: "not-owned" }));
+      expect(await screen.findByRole("button", { name: "Resume now" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Open run" })).not.toBeInTheDocument();
+    });
+
+    it("keeps resume now when no workflow access is provided", async () => {
+      renderOwned(usageLimited(), undefined);
+      expect(await screen.findByRole("button", { name: "Resume now" })).toBeVisible();
+    });
   });
 
   it("keeps Cancel for a resume still scheduled on a stop a model change released", async () => {

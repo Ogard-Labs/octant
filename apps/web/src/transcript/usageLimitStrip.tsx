@@ -28,6 +28,19 @@ export interface UsageLimitStripInput {
   /** Withheld by the caller once the thread carries a snooze of its own. */
   readonly onSnoozeAtReset?: (() => void) | undefined;
   readonly now?: number;
+  /**
+   * A scripted workflow run owns the stopped turn, so the person continues it
+   * from the run: Open run takes the place of Resume now and Resume at reset.
+   */
+  readonly onOpenRun?: (() => void) | undefined;
+  /** The owning run's workflow, named in the line beside Open run. */
+  readonly workflow?: string | undefined;
+  /**
+   * Whether a run owns the turn is still being read. A Resume now clicked
+   * meanwhile would be an ordinary turn that supersedes the run's own
+   * continuation, so the strip shows only its line until the read lands.
+   */
+  readonly ownerPending?: boolean | undefined;
 }
 
 const UsageLimitStripLine = lazy(() =>
@@ -42,13 +55,16 @@ const UsageLimitStripActions = lazy(() =>
 );
 
 export function usageLimitStripNotice(input: UsageLimitStripInput): ComposerNoticeItem {
-  // A billing stop offers nothing at all, so its card carries no action area.
+  // A billing stop offers nothing at all, so its card carries no action area:
+  // except Open run on a turn a workflow run owns, which no billing stop changes.
   const offersAnything =
-    input.limit.kind !== "billing" &&
-    (input.onResumeNow !== undefined ||
-      input.onScheduleResume !== undefined ||
-      input.onCancelResume !== undefined ||
-      input.onSnoozeAtReset !== undefined);
+    input.ownerPending !== true &&
+    (input.onOpenRun !== undefined ||
+      (input.limit.kind !== "billing" &&
+        (input.onResumeNow !== undefined ||
+          input.onScheduleResume !== undefined ||
+          input.onCancelResume !== undefined ||
+          input.onSnoozeAtReset !== undefined)));
   return {
     key: "usage-limit",
     tone: "warning",
@@ -59,6 +75,7 @@ export function usageLimitStripNotice(input: UsageLimitStripInput): ComposerNoti
           limit={input.limit}
           provider={input.provider}
           usageResume={input.usageResume}
+          workflow={input.onOpenRun === undefined ? undefined : input.workflow}
           now={input.now}
         />
       </Suspense>

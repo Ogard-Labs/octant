@@ -320,6 +320,9 @@ import {
 } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
+import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
+import { useWorkflowTurnOwner } from "../automation/workflows/useWorkflowTurnOwner";
+import { workflowRunNotice } from "../automation/workflows/workflowRunNotice";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { providerFamilyForThread } from "../providers/providerFamily";
 import { useExtensionDraftSelections } from "../chat/useExtensionDraftSelections";
@@ -3693,6 +3696,22 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           turnId: String(stoppedTurn.turnId),
         },
   );
+  // A scripted workflow run may own a turn that stopped on a usage limit or
+  // was cut off by a restart; the person continues it from the run, never with
+  // a resume of their own. One read per stopped latest turn. Code's workspace
+  // adds the same call with { mode: "code", operationId }.
+  const workflowRuns = useWorkflowRunsAccess();
+  const cutOff = stoppedTurn !== undefined && turnHeaderOutcome(stoppedTurn) === "interrupted";
+  const turnOwner = useWorkflowTurnOwner(
+    stoppedTurn !== undefined && (currentStop !== undefined || cutOff)
+      ? { mode: "work", threadId: String(props.threadId), turnId: String(stoppedTurn.turnId) }
+      : undefined,
+  );
+  const openOwnedRun =
+    turnOwner.status === "owned" && workflowRuns !== undefined
+      ? () => workflowRuns.openRun({ runId: turnOwner.runId, projectId: turnOwner.projectId })
+      : undefined;
+  const ownedWorkflow = turnOwner.status === "owned" ? turnOwner.workflow : undefined;
   const usageLimitNotice =
     stoppedTurn === undefined || currentStop === undefined
       ? undefined
@@ -3703,19 +3722,34 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             stoppedTurn.authority.providerInstanceId,
           ),
           usageResume: currentStop.resume,
-          ...(readOnly
-            ? {}
-            : currentStop.released
-              ? { onCancelResume: cancelUsageResume }
-              : {
-                  ...(props.turnClient === undefined
-                    ? {}
-                    : { onResumeNow: () => void resumeWorkTurnNow(stoppedTurn) }),
-                  onScheduleResume: () => scheduleUsageResume(stoppedTurn.turnId),
-                  onCancelResume: cancelUsageResume,
-                  ...(thread?.snooze === undefined ? { onSnoozeAtReset: snoozeAtUsageReset } : {}),
-                }),
+          ...(turnOwner.status === "loading" ? { ownerPending: true } : {}),
+          ...(openOwnedRun !== undefined
+            ? {
+                onOpenRun: openOwnedRun,
+                ...(ownedWorkflow === undefined ? {} : { workflow: ownedWorkflow }),
+                ...(readOnly || currentStop.released || thread?.snooze !== undefined
+                  ? {}
+                  : { onSnoozeAtReset: snoozeAtUsageReset }),
+              }
+            : readOnly
+              ? {}
+              : currentStop.released
+                ? { onCancelResume: cancelUsageResume }
+                : {
+                    ...(props.turnClient === undefined
+                      ? {}
+                      : { onResumeNow: () => void resumeWorkTurnNow(stoppedTurn) }),
+                    onScheduleResume: () => scheduleUsageResume(stoppedTurn.turnId),
+                    onCancelResume: cancelUsageResume,
+                    ...(thread?.snooze === undefined
+                      ? { onSnoozeAtReset: snoozeAtUsageReset }
+                      : {}),
+                  }),
         });
+  const workflowCutOffNotice =
+    cutOff && openOwnedRun !== undefined && ownedWorkflow !== undefined
+      ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
+      : undefined;
 
   const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
   const anotherComputer = onAnotherComputer(props.hostId);
@@ -4998,6 +5032,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   ]
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
+              ...(workflowCutOffNotice === undefined ? [] : [workflowCutOffNotice]),
               // A settled thread says when, with the way back; a task marked
               // Done says so below instead, and its Reopen also un-settles it.
               ...(completionLocked

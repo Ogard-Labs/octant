@@ -2118,7 +2118,23 @@ limit for 3d 2h"), and a Code turn's waiting row adds no line of its own. The tr
 stop in Chat and Work, the provider's sentence and its reset as a clock time,
 and no actions. Code keeps that line for its latest provider turn only, once,
 not again beside its waiting row: an earlier stop's line goes when a later
-turn starts. The rules are in
+turn starts.
+
+When a [workflow run](workflows.md#work-agent-steps) owns the stopped Work turn,
+the thread reads that from the host (one read per stopped latest turn) and the
+strip changes. Its line adds "This turn belongs to the workflow run <name>", and
+its actions are **Open run**, with **Snooze until reset** where it applies, in
+place of Resume now and Resume at reset. Open run is also offered on a billing
+stop, which otherwise offers nothing, and on a read-only thread. While the read
+is out the strip shows only its line and offers no Resume: a Resume now clicked
+meanwhile would be an ordinary turn that supersedes the run's own continuation.
+A read that is refused or fails changes nothing, and neither does a turn no run
+owns. A turn a restart cut off and a run owns adds a neutral composer notice,
+"This turn belongs to the workflow run <name>. Continue it from the run.", with
+**Open run**; it asks nothing, and the person can still send an ordinary
+message. Neither is a card in the locked stack above the composer. Code's
+workspace takes the same call later.
+The rules are in
 [Architecture: usage limits](provider-sessions.md#interrupted-and-usage-limited-turns).
 
 ## Background work
