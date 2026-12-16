@@ -142,6 +142,7 @@ export * from "./threadRoutineReceipts";
 export * from "./mobileThreadRoutinesClient";
 export * from "./mobileThreadRewind";
 export * from "./mobileThreadLevel";
+export * from "./mobileThreadModel";
 export * from "./mobileCodeCreateClient";
 export * from "./mobilePushTokenClient";
 export * from "./pushFailureAdvice";

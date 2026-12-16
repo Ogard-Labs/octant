@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ProviderRegistrySnapshot } from "@octant/contracts";
 import {
   fetchMobileProviderCatalog,
   normalizeMobileModelOptions,
@@ -7,8 +8,10 @@ import {
   type MobileProviderDirectoryEntry,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import { createRequestGuard } from "../inbox/requestGuard";
 
 export function usePlacementHostModels(transport: MobileRemoteTransport | undefined): {
+  readonly catalog: ProviderRegistrySnapshot | undefined;
   readonly options: ReadonlyArray<MobileModelOption>;
   readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly loading: boolean;
@@ -16,42 +19,60 @@ export function usePlacementHostModels(transport: MobileRemoteTransport | undefi
   readonly error: string | undefined;
   readonly refresh: () => Promise<void>;
 } {
-  const [options, setOptions] = useState<ReadonlyArray<MobileModelOption>>([]);
-  const [providerDirectory, setProviderDirectory] = useState<
-    ReadonlyArray<MobileProviderDirectoryEntry>
-  >([]);
+  const [read, setRead] = useState<{
+    readonly transport: MobileRemoteTransport | undefined;
+    readonly catalog?: ProviderRegistrySnapshot;
+    readonly error?: string;
+  }>();
+  const requests = useRef(createRequestGuard()).current;
   const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | undefined>();
 
   const refresh = useCallback(async () => {
+    const request = requests.begin();
     if (transport === undefined) {
-      setOptions([]);
-      setProviderDirectory([]);
-      setError(undefined);
-      setLoaded(true);
+      setRead({ transport });
+      setLoading(false);
       return;
     }
     setLoading(true);
-    setError(undefined);
     try {
       const catalog = await fetchMobileProviderCatalog(transport);
-      setOptions(normalizeMobileModelOptions(catalog));
-      setProviderDirectory(normalizeMobileProviderDirectory(catalog));
+      if (requests.isCurrent(request)) setRead({ transport, catalog });
     } catch (cause) {
-      setOptions([]);
-      setProviderDirectory([]);
-      setError(cause instanceof Error ? cause.message : "Could not load host models.");
+      if (requests.isCurrent(request)) {
+        setRead({
+          transport,
+          error: cause instanceof Error ? cause.message : "Could not load host models.",
+        });
+      }
     } finally {
-      setLoading(false);
-      setLoaded(true);
+      if (requests.isCurrent(request)) setLoading(false);
     }
-  }, [transport]);
+  }, [requests, transport]);
 
   useEffect(() => {
-    setLoaded(false);
     void refresh();
-  }, [refresh]);
+    return requests.invalidate;
+  }, [refresh, requests]);
 
-  return { options, providerDirectory, loading, loaded, error, refresh };
+  // A pairing change must hide the previous computer's models even before the new read starts.
+  const current = read?.transport === transport ? read : undefined;
+  const catalog = current?.catalog;
+  const options = useMemo(
+    () => (catalog === undefined ? [] : normalizeMobileModelOptions(catalog)),
+    [catalog],
+  );
+  const providerDirectory = useMemo(
+    () => (catalog === undefined ? [] : normalizeMobileProviderDirectory(catalog)),
+    [catalog],
+  );
+  return {
+    catalog,
+    options,
+    providerDirectory,
+    loading,
+    loaded: current !== undefined,
+    error: loading ? undefined : current?.error,
+    refresh,
+  };
 }

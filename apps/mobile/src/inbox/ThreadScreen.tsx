@@ -173,6 +173,7 @@ import { useTurnControl } from "./thread/useTurnControl";
 import { declineThreadApprovalsForMessage } from "../approvals/declineForMessage";
 import { useChatThread } from "./thread/useChatThread";
 import { useCodeThread } from "./thread/useCodeThread";
+import { useThreadModelPicker } from "./thread/useThreadModelPicker";
 import { useThreadTurnActions } from "./thread/useThreadTurnActions";
 import { useWorkThread } from "./thread/useWorkThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
@@ -351,7 +352,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [modelOpen, setModelOpen] = useState(false);
+  const [chatModelOpen, setChatModelOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
   // A beside thread shares the stage side-by-side with the main thread, so it
@@ -571,6 +572,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useEffect(() => {
     setError(undefined);
     setBusy(false);
+    setChatModelOpen(false);
     setPanesOpen(false);
     setOpenTool(undefined);
     setCanvasesOpen(false);
@@ -1392,7 +1394,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           : mode === "code" && code.conversation?.hasEarlier === true
             ? { state: code.earlier, onLoad: code.loadEarlier }
             : undefined;
-  const canContinue =
+  const canActAsHostPerson =
     !offlineDemo &&
     !watchingOnly &&
     !unreachable &&
@@ -1402,7 +1404,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     staleGate.allowProductMutations;
   const continueOnDesktop = useMemo(() => {
     if (
-      !canContinue ||
+      !canActAsHostPerson ||
       transport === undefined ||
       hostId === undefined ||
       threadId === undefined ||
@@ -1433,7 +1435,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         );
       }
     };
-  }, [canContinue, guard, hostId, hostLabel, identity, mode, threadId, transport]);
+  }, [canActAsHostPerson, guard, hostId, hostLabel, identity, mode, threadId, transport]);
   const continueTurn = useMemo(
     () =>
       continueOnDesktop === undefined
@@ -1644,6 +1646,44 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const justAnswered = useJustAnswered(currentRow);
   const checkedRow =
     transport !== undefined && currentLists?.has(transport) ? currentRow : undefined;
+  const threadModelPicker = useThreadModelPicker({
+    transport,
+    identity,
+    guard,
+    ui,
+    gate: staleGate,
+    refresh,
+    catalog: models.catalog,
+    options: models.options,
+    onServer: threadProject?.onServer === true,
+    enabled:
+      canActAsHostPerson &&
+      composerAccess.editable &&
+      !busy &&
+      !turnLive &&
+      !turnControl.pending &&
+      !checkedRow?.live &&
+      !checkedRow?.waitingAsk &&
+      props.onScreen !== false,
+    // A Code page can end at a search hit, or be streaming a reply without
+    // polling. Only a settled page at the newest turn can change the model.
+    subject:
+      mode === "work" &&
+      work.thread !== undefined &&
+      String(work.thread.id) === threadId &&
+      work.turns !== undefined
+        ? { mode, thread: work.thread, started: work.turns.length > 0 }
+        : mode === "code" &&
+            code.thread !== undefined &&
+            String(code.thread.id) === threadId &&
+            code.looksForNewTurn
+          ? {
+              mode,
+              thread: code.thread,
+              started: code.turns?.some((turn) => turn.status === "completed") === true,
+            }
+          : undefined,
+  });
   const linkedPull =
     checkedRow === undefined || saved.shown !== undefined
       ? selected?.pullRequests
@@ -1675,7 +1715,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
           ? undefined
           : () => setPanesOpen(!panesOpen),
       stopTurn: triggerStop,
-      send: answerFocus === undefined ? triggerSubmit : undefined,
+      send:
+        answerFocus === undefined &&
+        (mode === "chat" || (!busy && !threadModelPicker.sheet.visible))
+          ? triggerSubmit
+          : undefined,
     },
     // A thread opened beside the main one leaves the keys to the main thread,
     // or Command-Return there would send this one's draft.
@@ -2017,6 +2061,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
     threadChoice === undefined
       ? undefined
       : providerMeta(models.options, models.providerDirectory, threadChoice);
+  const threadEffort = chosenReasoningLabel(
+    attachmentModel?.settings,
+    (mode === "work" ? work.thread : code.thread)?.modelOptionValues ?? {},
+  );
+  const threadModel =
+    currentModel === undefined || threadEffort === undefined
+      ? currentModel
+      : {
+          ...currentModel,
+          modelLabel: `${currentModel.modelLabel} · ${threadEffort}`,
+          fullLabel: `${currentModel.fullLabel} · ${threadEffort}`,
+        };
   const modelLabel =
     selectedModel === undefined
       ? (currentModel?.modelLabel ?? MOBILE_COPY.modelHostOnly)
@@ -3097,7 +3153,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   }
                   modelLabel={modelLabel}
                   onChangeText={setPrompt}
-                  onPressModel={() => setModelOpen(true)}
+                  onPressModel={() => setChatModelOpen(true)}
                   slashCommands={attachmentModel?.commands}
                   slashProviderLabel={attachmentModel?.detail}
                   onSubmit={() =>
@@ -3155,7 +3211,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 prediction={prediction}
                 onKeyboardChange={setTyping}
                 footerHint={unreached ? undefined : composerAccess.reason}
-                threadModel={currentModel}
+                threadModel={threadModel}
+                onPressThreadModel={threadModelPicker.open}
                 {...(levelLabel === undefined
                   ? {}
                   : {
@@ -3753,30 +3810,28 @@ export function ThreadScreen(props: ThreadScreenProps) {
           visible={attachOpen}
         />
         <ModelPickerSheet
-          onClose={() => setModelOpen(false)}
-          onChangeValue={chat.setModelOptionValue}
-          onSelect={(id) => {
-            chat.setModelOptionId(id);
-            // A model with settings keeps the sheet open so they can be set.
-            if (
-              selectableModelSettings(models.options.find((option) => option.id === id)?.settings)
-                .length === 0
-            ) {
-              setModelOpen(false);
-            }
-          }}
-          options={models.options.map((option) => ({
-            id: option.id,
-            label: option.label,
-            detail: option.detail,
-            providerInstanceId: option.providerInstanceId,
-            providerLabel: option.detail,
-            ...(option.driverKind === undefined ? {} : { driverKind: option.driverKind }),
-          }))}
-          selectedId={chat.modelOptionId}
-          settings={models.options.find((option) => option.id === chat.modelOptionId)?.settings}
-          values={chat.modelOptionValues}
-          visible={modelOpen}
+          {...(selected.mode === "chat"
+            ? {
+                onClose: () => setChatModelOpen(false),
+                onChangeValue: chat.setModelOptionValue,
+                onSelect: (id: string) => {
+                  chat.setModelOptionId(id);
+                  // A model with settings keeps the sheet open so they can be set.
+                  if (
+                    selectableModelSettings(
+                      models.options.find((option) => option.id === id)?.settings,
+                    ).length === 0
+                  ) {
+                    setChatModelOpen(false);
+                  }
+                },
+                options: models.options,
+                selectedId: chat.modelOptionId,
+                settings: selectedModel?.settings,
+                values: chat.modelOptionValues,
+                visible: chatModelOpen,
+              }
+            : threadModelPicker.sheet)}
         />
       </ScreenBody>
       {standaloneInspector ? (
