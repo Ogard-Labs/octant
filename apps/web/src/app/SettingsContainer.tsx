@@ -5,6 +5,7 @@ import type { ProjectTerminalClient } from "@octant/client-runtime/project-termi
 import type { ServerProject } from "@octant/contracts/server-projects";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
 import { memo, Suspense, useMemo } from "react";
+import { createGitlabClient } from "@octant/client-runtime/gitlab-client";
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
@@ -159,6 +160,15 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     benchmarksClient,
     chatClient,
   } = props.clients;
+  // The GitLab routes serve the local window only; a base URL the client
+  // refuses leaves Settings with its "read on the owning computer" note.
+  const gitlabClient = useMemo(() => {
+    try {
+      return createGitlabClient(props.clients.gitlabPort);
+    } catch {
+      return undefined;
+    }
+  }, [props.clients.gitlabPort]);
   const archivedWorktreesClient = useMemo(
     () => createArchivedWorktreesClient(archivedWorktreesPort),
     [archivedWorktreesPort],
@@ -402,6 +412,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}
       {...(hostFederationTransports === undefined ? {} : { hostFederationTransports })}
       githubClient={githubClient}
+      {...(gitlabClient === undefined ? {} : { gitlabClient })}
       integrationClient={linearClient}
       linearProjects={allProjects}
       onProjectLinearTargetChange={actions.setProjectLinearTarget}

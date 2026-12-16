@@ -245,10 +245,12 @@ export function resolveServerStartCommand(): ServerStartCommand {
   // Run the server entry file, not the package's `start` script: a script is
   // launched through a shell that looks `bun` up on PATH, and a per-user
   // service has no PATH entry for a runtime installed under the home directory
-  // (the child exited 127, "bun: command not found").
+  // (the child exited 127, "bun: command not found"). The script's
+  // `--use-system-ca` is passed here for the same reason.
   return {
     command: process.execPath,
     args: [
+      "--use-system-ca",
       "run",
       "--cwd",
       fileURLToPath(new URL("../../../apps/server", import.meta.url)),

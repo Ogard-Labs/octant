@@ -18,6 +18,7 @@ export type FirstPartyPluginComponentId =
   | "bundled-boat-cloud-machine"
   | "git-branch-ship-target"
   | "github-integration"
+  | "gitlab-integration"
   | "linear-integration"
   | "azure-arm-integration"
   | "appearance-pack"
@@ -150,6 +151,56 @@ function githubPlugin(): ExtensionPackageManifest {
           "github account gh cli authentication connection setup sign in refresh scopes repositories issues pull requests",
         entryPoint: "builtin:github/settings",
         description: "Connect the GitHub CLI and manage authentication scopes.",
+      },
+    ],
+  });
+}
+
+/**
+ * Bundled GitLab. Its forge adapter reaches GitLab only through each call's
+ * host port, signed in with the person's own `glab` login, which the host
+ * attaches; the plugin never sees a token. Switching it off removes the
+ * adapter before any `glab` run or request and deletes nothing.
+ */
+function gitlabPlugin(): ExtensionPackageManifest {
+  return firstPartyManifest({
+    manifestVersion: 1,
+    extensionId: "10000000-0000-4000-8000-000000000071",
+    packageId: "20000000-0000-4000-8000-000000000071",
+    slug: "gitlab",
+    displayName: "GitLab",
+    version: "1.0.0",
+    digest: digest("3"),
+    source: { kind: "bundled", sourceRef: "app:gitlab" },
+    provenance: { publisher: "Octant", reviewed: true },
+    license: { kind: "spdx", identifier: "MIT" },
+    compatibility: {
+      platforms: ["macos"],
+      modes: ["code"],
+      providerFamilies: [],
+    },
+    declaredCapabilities: ["network", "credentials"],
+    primaryComponentId: "gitlab-integration",
+    components: [
+      {
+        id: "gitlab-integration",
+        kind: "integration",
+        displayName: "GitLab",
+        declaredCapabilities: ["network", "credentials"],
+        entryPoint: "builtin:gitlab",
+      },
+    ],
+    contributions: [
+      {
+        point: "settings.section",
+        componentId: "gitlab-integration",
+        sectionId: "gitlab",
+        label: "GitLab",
+        scope: "host",
+        keywords:
+          "gitlab glab cli authentication connection sign in self-managed merge requests version certificate",
+        entryPoint: "builtin:gitlab/settings",
+        description: "See the glab login Octant uses for each GitLab host.",
       },
     ],
   });
@@ -631,6 +682,7 @@ function firstPartyPlugins(): ReadonlyArray<FirstPartyPlugin> {
     { manifest: bundledBoatCloudMachinePlugin(), switchable: true },
     { manifest: gitBranchShipTargetPlugin(), switchable: true },
     { manifest: githubPlugin(), switchable: true },
+    { manifest: gitlabPlugin(), switchable: true },
     { manifest: linearPlugin(), switchable: false },
     { manifest: azurePlugin(), switchable: false },
     { manifest: appearancePlugin(), switchable: false },

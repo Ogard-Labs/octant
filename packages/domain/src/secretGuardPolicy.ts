@@ -643,7 +643,11 @@ const SECRET_SHAPES: ReadonlyArray<RegExp> = [
   /\bsk-ant-[A-Za-z0-9_-]{16,}/gu,
   /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9][A-Za-z0-9_-]{14,}[A-Za-z0-9]\b/gu,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gu,
-  /\bglpat-[A-Za-z0-9_-]{20,}\b/gu,
+  // GitLab's documented token prefixes. A routable token carries a dotted
+  // version and checksum after its secret, which belong to the same value.
+  /\b(?:glpat|gloas|gldt|glrtr?|glcbt|gljsrt|glptt|glft|glimt|glagent|glwt|glsoat|glffct)-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*/gu,
+  // A runner registration token (deprecated, still issued by older instances).
+  /\bGR1348941[A-Za-z0-9_-]{20,}/gu,
   // Octant's own app sign-in token. Its secret is base64url, so it may end in
   // `-`: a closing word boundary would stop short and leave that character.
   /\boat_[0-9a-f]{32}_[A-Za-z0-9_-]{16,}/gu,
@@ -660,6 +664,8 @@ const SECRET_SHAPES: ReadonlyArray<RegExp> = [
   /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/gu,
   /(?<=\b(?:aws_secret_access_key|AWS_SECRET_ACCESS_KEY)\s*[=:]\s*["']?)[A-Za-z0-9/+=]{40}\b/gu,
   /(?<=\bAuthorization:\s*(?:Bearer|Basic|token)\s+)[A-Za-z0-9._~+/=-]{8,}/giu,
+  // GitLab's own token headers, whatever the token's form (an OAuth token has no prefix).
+  /(?<=\b(?:PRIVATE|JOB)-TOKEN:\s*)[A-Za-z0-9._~+/=-]{8,}/giu,
   /(?<=\/\/[^/\s:@]{1,256}:)[^/\s@]{1,256}(?=@)/gu,
   /(?<=_authToken\s*=\s*)[^\s"']{8,}/gu,
 ];

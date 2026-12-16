@@ -117,10 +117,23 @@ it. The rules are in
 rows' places on General and Providers & Models open them here.
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
 **Integrations** opens on web search (the data policy, then the backends) and
-then draws the Settings section each enabled plugin contributes, GitHub then
-Linear. Every heading on it names its integration (Web search backends, GitHub
-connection, Linear connection), and a plugin switched off takes its section
-with it. **Limits** holds Tool
+then draws the Settings section each enabled plugin contributes, GitHub, then
+GitLab, then Linear. Every heading on it names its integration (Web search
+backends, GitHub connection, GitLab connection, Linear connection), and a
+plugin switched off takes its section with it.
+**GitLab connection** shows the `glab` version (or "Install glab 1.130 or
+later"); **GitLab addresses** below it has one row per GitLab address a Project's
+remote names (a recognised GitLab name, or a host where `glab` holds a login;
+any other host, and every host GitHub claims, gets no row) with its state
+(signed in as @login, signed out, unconnected, too old), the GitLab version and
+the token kind, the reason line of a state (for a login GitLab refuses for
+its scope, the token it needs), a copyable `glab auth login --hostname HOST` beside a signed-out line,
+and **Check again**, which clears the caches. A paired device shows a note that
+the GitLab sign-in is read on the computer that runs Octant: the routes serve
+that computer's own windows only. It has no sign-in or log-out button and never runs `glab auth
+login`: the login belongs to `glab`, whose flows prompt in a terminal. The
+states and their rules are in
+[Pull requests](pull-requests.md#local-actions). **Limits** holds Tool
 steps and Octant's own limits (see below). **Data & storage** opens on
 **Data folder** in Octant's desktop app on macOS and Linux: where this
 computer's Octant keeps its data, with **Move…**, a line while a move waits

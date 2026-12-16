@@ -253,8 +253,9 @@ hold for every action in it:
   `gitlab`); `host` is lowercase with one trailing dot dropped, an HTTPS
   non-default port kept and an `ssh://` port dropped; `path` is 2 to 22
   segments of `[A-Za-z0-9_.-]` (never `.` or `..`, at most 1,024 bytes),
-  stored as observed and compared ignoring ASCII case; `forgeId` is always the
-  base (target) repository's id. Two repositories are the same only when
+  stored as observed (a GitLab path relative to its instance, below) and
+  compared ignoring ASCII case; `forgeId` is always the base (target)
+  repository's id. Two repositories are the same only when
   forge, host and path all match, so the same path on gitlab.com and on a
   self-managed host is two repositories. GitHub keeps exactly two segments,
   its owner and name. A change request is `{ number, forgeId? }`: GitHub's
@@ -267,6 +268,18 @@ hold for every action in it:
   claiming it, leaves it unconnected, and a look-alike of a declared host
   (`gitlab.com.evil.com`, `gitlab.com-work`, `gitlab.com:8443`) is another
   host.
+
+  A GitLab path is the project's path relative to its instance, as GitLab's
+  API names it, and the host resolves it from the remote. An SSH remote never
+  carries the subfolder an instance is served from, so its path is used as
+  given, and a top-level group named like that subfolder stays that group. An
+  HTTPS remote's URL carries the subfolder, which only `glab`'s login names
+  (its `instance_url`): the host drops it once, matched exactly, so an HTTPS
+  and an SSH remote of one project name the same repository. gitlab.com is
+  never served from a subfolder, so an HTTPS gitlab.com remote names its path
+  as given without asking `glab`. Any other HTTPS remote outside that
+  subfolder, or on a host where `glab` holds no login whose instance URL is on
+  that host, names no repository.
 
   The journal keeps `@1` wherever the identity fits it and adds `@2` where a
   nested path cannot: `code.pull-request-link-created@2`,
@@ -293,6 +306,101 @@ hold for every action in it:
   ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 - **Credential.** Octant stores no forge token, as under the merge rules
   below.
+- **GitLab host.** The bundled GitLab plugin (`gitlab`) answers for a host the
+  adapter claims: `gitlab.com` (an `altssh.gitlab.com` remote counts as
+  `gitlab.com`), a host with a DNS label exactly `gitlab` whose last label is a
+  top-level domain, or a host where `glab` held a login within 30 seconds. A
+  host GitHub claims is never GitLab's: one GitHub's name rule recognises, and
+  one `gh` signs in to, such as a GitHub Enterprise host named
+  `code.gitlab.acme.com`. The router sets GitLab's claim aside on such a host
+  and reads `gh`'s hosts before it routes a GitLab claim, so no GitHub call
+  changes. `gitlab.com.evil.com` or an SSH alias is never offered a sign-in
+  line. For a host nobody claims the
+  router asks `glab` once for that host and path and checks the claim again.
+  Every call names the Project's resolved host and repository, so the same path
+  on two hosts is two repositories. The router routes, signs in, scopes the
+  host port and checks the forge's links on the canonical host, so a call for
+  an `altssh.gitlab.com` remote goes to and is checked against `gitlab.com`.
+  A listed merge request is kept only when its link is on the sign-in's origin
+  (plain `http` only where `glab`'s login names it), beneath the instance's
+  subfolder and inside the repository; any other row is dropped.
+- **GitLab credential.** The login is read from the person's own `glab` for
+  each call with `glab auth credential-helper --repo https://HOST/PATH` (never
+  `glab config get token`). The run uses an allowlisted environment, so an
+  exported `GITLAB_TOKEN`, a CI or debug variable hides no stored login:
+  `PATH`, `HOME`, the temporary-folder and locale variables, `XDG_CONFIG_HOME`,
+  `XDG_CONFIG_DIRS` and `GLAB_CONFIG_DIR` pass through (plus
+  `DBUS_SESSION_BUS_ADDRESS` on Linux and `APPDATA`, `LOCALAPPDATA`,
+  `USERPROFILE` and `SystemRoot` on Windows), and `GLAB_NO_PROMPT=1`,
+  `GLAB_SEND_TELEMETRY=0`, `GLAB_CHECK_UPDATE=false` and `NO_COLOR=1` are set.
+  The process runs without a shell, with no stdin, in an empty Octant-owned
+  folder, as its own process group; it is killed at a 5-second deadline, its
+  output is capped at 64 KiB and never logged, at most four run at once, one
+  per host at a time, and a host that timed out is not asked again for 10
+  seconds; reads already queued for that host start no run. The JSON answer is
+  parsed, and `not_authenticated`, `refresh_failed`, `keyring_unavailable`,
+  `unsupported_auth_source` and `unknown` all read as signed out. On macOS a
+  locked keychain answers `not_authenticated` at once, with no prompt
+  (`glab` 1.140.0, checked 2026-12-16). Both a
+  success and an error answer exit 0; any other exit is a broken run, which
+  reads as signed out on a recognised host and unconnected elsewhere. A CI job token is
+  unconnected. `glab` creates or rewrites `config.yml`, `aliases.yml` and
+  `config.lock` in its own config folder even for this command. `glab` older
+  than 1.130.0 counts as missing. Octant stores, journals, logs and returns no
+  GitLab token and a plugin never sees one: the token is held only in memory
+  (registered for redaction) until the call settles, and the plugin gets an
+  opaque single-call reference. The host's scoped fetch sends it as
+  `Authorization: Bearer` (for both personal access tokens and OAuth logins)
+  only to the Project's own origin and `/api/v4/*` or `/api/graphql` beneath
+  the instance's subfolder; it refuses another origin, a caller-set
+  `Authorization`, `PRIVATE-TOKEN`, `JOB-TOKEN`, `Cookie`, `Host`,
+  `Forwarded`, `X-Forwarded-Host` or `Proxy-Authorization` header and any
+  other reference, follows at most three same-origin redirects and sends the
+  credential to none other. On a 401 the login is read again once and the
+  request repeated once (safe for writes, as a 401 means GitLab did nothing); a
+  second 401, or `refresh_failed`, shows the host signed out. The login is
+  attached only to calls of the bundled plugin, never to another plugin that
+  names the forge. Octant reads the login only through `glab`'s own commands
+  and opens no `glab` file: `config.yml` can hold the token in plain text when
+  the keyring is unavailable. A host with `client_cert` set is unconnected, as
+  Octant sends no client certificate; `glab config get client_cert --host HOST`
+  answers it (the path, or nothing when unset), and only whether the answer is
+  empty is kept. `glab`'s `custom_headers` are not applied: requests go
+  without them, and a host that needs them shows the could-not-reach line.
+  `glab config get` prints nothing for that list, so detecting it would mean
+  opening `config.yml`. `glab`'s `ca_cert`, `client_key` and
+  `skip_tls_verify` are not followed: the host trusts the operating system's
+  certificate store ([Desktop and host lifecycle](host-lifecycle.md#development-loop)).
+  Only in-memory caches exist: the login state per host and the login name for
+  30 seconds, `glab`'s path and version for 5 minutes, and the GitLab version
+  for 1 hour (5 minutes when below the floor, unreachable, or on an untrusted
+  or client-certificate host; a 401 or 403 is not cached). **Check again**
+  clears them.
+- **GitLab states and floor.** The first request per cache window calls
+  `GET /api/v4/version` with the login; its `major.minor` is compared with a
+  dated constant, 19.4 (fixed on 2026-12-16, before GitLab 19.7 shipped),
+  on `gitlab.com` too. **Signed in** reads "Signed in to HOST as @login".
+  **Signed out** covers a recognised host with no login, `refresh_failed`, a
+  locked or unavailable keychain, a missing or too old `glab`, and a login the
+  host refused, and shows `glab auth login --hostname HOST` (or "Install glab
+  1.130 or later"); the line gives the reason and the command is shown beside
+  it, not repeated in it. **Unconnected** covers a host nobody claims, a CI job
+  token, a client certificate, a login whose API host differs from the
+  Project's, a host Octant could not reach, and an untrusted certificate, which names the TLS error
+  code and the fix: add the certificate authority to the system store. **Too
+  old** reads "HOST runs GitLab 18.11. Octant needs 19.4 or later." A 403 on
+  the version or user read whose body is GitLab's JSON error with `error`
+  `insufficient_scope` or `insufficient_granular_scope` shows the host signed
+  out with one reason: the `glab` login on HOST cannot read the GitLab API; it
+  needs a token with `read_api`, or a fine-grained token with User, Metadata
+  and Project read. The body is read up to
+  16 KiB and never logged. Any other 403, such as a proxy's or a firewall's
+  page, is not the login's fault and shows "Octant could not reach GitLab on
+  HOST." The plugin declares no capability, so
+  every write is refused before any call; it reads the repository, the viewer
+  and the merge-request list, and reading one merge request answers
+  `unavailable`. Switching the plugin off runs no `glab`, sends no request and
+  deletes nothing.
 - **Approval shows the whole text.** Under Strict below Full access, a title
   or body change, a close or a reopen asks the person; outside Strict none
   asks, as Octant's own tools show no card outside Strict (maintainer decision, 2026-12-07). It asks the person in the thread with the exact repository, base, head, draft

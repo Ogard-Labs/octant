@@ -248,7 +248,12 @@ cards; general Azure CLI credentials remain unavailable by design.
   operating system's `Operation not permitted`; Octant does not rewrite
   command output.
 - **Secret redaction everywhere.** Known key formats (private key blocks,
-  provider, forge, registry, cloud, and chat-service tokens, JSON web
+  provider, forge (GitHub's, and GitLab's `glpat`, `gloas`, `gldt`, `glrt`,
+  `glrtr`, `glcbt`, `gljsrt`, `glptt`, `glft`, `glimt`, `glagent`, `glwt`,
+  `glsoat` and `glffct` prefixes followed by `-` and 20 or more characters,
+  with an optional dotted routable suffix, the `GR1348941` runner registration
+  token, and the value of a `PRIVATE-TOKEN:` or `JOB-TOKEN:` header), registry,
+  cloud, and chat-service tokens, JSON web
   tokens, a URL's password, an `_authToken` value, Octant's own direct agent
   keys, `oak_…`, and its app sign-in tokens, `oat_<32 hex>_<base64url>`, each
   matched to its last character since base64url may end in `-`) and every value the
