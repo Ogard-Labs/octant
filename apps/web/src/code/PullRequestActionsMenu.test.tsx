@@ -1,5 +1,6 @@
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
+  decodeCodeProjectPullRequestRow,
   decodeCodeThreadId,
   decodeProjectId,
   type ThreadBoardPullRequestIdentity,
@@ -12,7 +13,9 @@ import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
   type PullRequestActions,
+  type PullRequestIdentity,
 } from "./PullRequestActionsMenu";
+import { buildPullRequestCatalog } from "./PullRequestReferenceCatalog";
 
 const identity: ThreadBoardPullRequestIdentity = {
   projectId: decodeProjectId("00000000-0000-4000-8000-000000000901"),
@@ -165,5 +168,61 @@ describe("PullRequestActionsMenu", () => {
     expect(items[2]).toHaveAttribute("aria-disabled", "true");
     // Open as a tab stays enabled even in Chat (standalone tab).
     expect(items[1]).not.toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("a GitLab merge request's menu", () => {
+  const gitlab: PullRequestIdentity = {
+    projectId: decodeProjectId("00000000-0000-4000-8000-000000000902"),
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    number: 12,
+  };
+
+  it("a GitLab merge request offers no Open as tab or browser link on Home or the reference catalog", async () => {
+    const actions = createActions();
+    render(
+      <PullRequestActionsContext value={actions}>
+        <PullRequestContextMenu linkedToThread pullRequest={gitlab} threadId={threadId}>
+          <button type="button">!12</button>
+        </PullRequestContextMenu>
+        <PullRequestMoreMenu pullRequest={gitlab} triggerLabel="More for merge request !12" />
+      </PullRequestActionsContext>,
+    );
+
+    fireEvent.contextMenu(screen.getByRole("button", { name: "!12" }));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["Open in side panel"]);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    await userEvent.click(screen.getByRole("button", { name: "More for merge request !12" }));
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent?.trim()),
+    ).toEqual(["Open in side panel"]);
+
+    // Thread text cannot name it yet, so the reference catalog never holds it.
+    const row = decodeCodeProjectPullRequestRow({
+      projectId: gitlab.projectId,
+      projectName: "App",
+      forge: "gitlab",
+      repositoryOwner: "acme/platform",
+      repositoryName: "app",
+      number: 12,
+      title: "Read merge requests",
+      draft: false,
+      state: "open",
+      mergeability: "mergeable",
+      author: "grace",
+      baseBranch: "main",
+      headBranch: "feature/read",
+      updatedAt: "2026-08-22T07:00:00.000Z",
+      checks: "passing",
+      review: "approved",
+      linkedThreads: [],
+    });
+    const catalog = buildPullRequestCatalog({ projects: [], rows: [row] });
+    expect(catalog.entriesByKey.size).toBe(0);
+    expect(catalog.entriesByProjectNumber.size).toBe(0);
   });
 });

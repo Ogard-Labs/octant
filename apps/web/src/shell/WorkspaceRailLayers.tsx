@@ -1,4 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -130,6 +131,8 @@ export interface WorkspaceRailLayersProps {
   /** Reads a pull request beside the list; without it a row opens in the dock. */
   readonly renderProjectPullRequestDetail?: (row: CodeProjectPullRequestRow) => ReactNode;
   readonly githubViewerLogin?: string;
+  /** Present on a window on this computer: the Pull requests page shows GitLab too. */
+  readonly gitlabPullRequests?: GitlabPullRequestReads;
   readonly pullRequestBackgroundRefresh?: {
     readonly enabledFor: (projectId: ProjectId) => boolean;
     readonly setEnabled: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
@@ -341,6 +344,12 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               {...(props.githubViewerLogin === undefined
                 ? {}
                 : { viewerLogin: props.githubViewerLogin })}
+              {...(props.gitlabPullRequests === undefined
+                ? {}
+                : {
+                    forges: props.gitlabPullRequests.forges,
+                    readGitlabConnection: props.gitlabPullRequests.readConnection,
+                  })}
               {...(props.selectedProjectPullRequestKey === undefined
                 ? {}
                 : { selectedRowKey: props.selectedProjectPullRequestKey })}

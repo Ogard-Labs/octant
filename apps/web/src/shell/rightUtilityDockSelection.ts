@@ -5,6 +5,7 @@ import {
   decodeWorkspaceTabId,
   type ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
+import type { PullRequestIdentity } from "../code/PullRequestActionsMenu";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
   type RightUtilityDockSurfaceId,
@@ -21,7 +22,7 @@ export interface ThreadUtilityDockTab {
   readonly id: string;
   readonly surface: RightUtilityDockSurfaceId;
   readonly browserContextId?: string;
-  readonly pullRequest?: ThreadBoardPullRequestIdentity;
+  readonly pullRequest?: PullRequestIdentity;
   readonly pullRequestTitle?: string;
 }
 
@@ -90,7 +91,7 @@ export function pullRequestUtilityTabId(identity: ThreadBoardPullRequestIdentity
 
 export function openPullRequestUtilityTabState(
   state: ThreadUtilityDockState,
-  pullRequest: ThreadBoardPullRequestIdentity,
+  pullRequest: PullRequestIdentity,
   title?: string,
 ): ThreadUtilityDockState {
   const id = pullRequestUtilityTabId(pullRequest);
@@ -116,7 +117,7 @@ export function openPullRequestUtilityTabState(
 export function openThreadPullRequestUtilityTab(
   states: ThreadUtilityDockStates,
   key: ThreadUtilityDockKey,
-  pullRequest: ThreadBoardPullRequestIdentity,
+  pullRequest: PullRequestIdentity,
   title?: string,
 ): ThreadUtilityDockStates {
   const current = threadUtilityDockState(states, key);
@@ -953,9 +954,9 @@ function decodeDockTab(value: unknown): ThreadUtilityDockTab | undefined {
     }
   }
   if (surface === "pull-request") {
-    let pullRequest: ThreadBoardPullRequestIdentity;
+    let pullRequest: PullRequestIdentity;
     try {
-      pullRequest = decodeThreadBoardPullRequestIdentity(value.pullRequest);
+      pullRequest = decodeDockPullRequest(value.pullRequest);
     } catch {
       return undefined;
     }
@@ -976,6 +977,28 @@ function decodeDockTab(value: unknown): ThreadUtilityDockTab | undefined {
     surface,
     ...(browserContextId === undefined ? {} : { browserContextId }),
   };
+}
+
+/**
+ * A GitLab merge request's owner is its namespace, which GitHub's identity
+ * refuses, so only its Project and number are checked here; the detail read
+ * checks the whole path again before anything is fetched.
+ */
+function decodeDockPullRequest(value: unknown): PullRequestIdentity {
+  if (!isRecord(value) || value.forge !== "gitlab") {
+    return decodeThreadBoardPullRequestIdentity(value);
+  }
+  const { forge, repositoryOwner, repositoryName, ...rest } = value;
+  if (typeof repositoryOwner !== "string" || typeof repositoryName !== "string") {
+    throw new TypeError();
+  }
+  // "gitlab" stands in for the namespace, which GitHub's owner rule refuses.
+  const checked = decodeThreadBoardPullRequestIdentity({
+    ...rest,
+    repositoryOwner: forge,
+    repositoryName: forge,
+  });
+  return { ...checked, repositoryOwner, repositoryName, forge };
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

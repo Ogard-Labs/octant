@@ -900,4 +900,27 @@ describe("pull request side-panel tabs", () => {
       active: pullRequestUtilityTabId(pr1),
     });
   });
+
+  it("restores a GitLab merge request's tab with its forge and nested namespace", () => {
+    const mergeRequest = {
+      ...pr1,
+      forge: "gitlab" as const,
+      repositoryOwner: "acme/platform",
+      repositoryName: "app",
+      number: 12,
+    };
+    const localStorage = memoryStorage();
+    const key = threadUtilityDockKey("code", "thread-mr");
+    const states = openThreadPullRequestUtilityTab(new Map(), key, mergeRequest, "Read MRs");
+    writeUtilityDockPresentation({ localStorage }, "window-mr", { open: true, threads: states });
+    const restored = readUtilityDockPresentation({ localStorage }, "window-mr");
+    expect(threadUtilityDockState(restored.threads, key).tabs).toEqual([
+      {
+        id: pullRequestUtilityTabId(mergeRequest),
+        surface: "pull-request",
+        pullRequest: mergeRequest,
+        pullRequestTitle: "Read MRs",
+      },
+    ]);
+  });
 });

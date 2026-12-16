@@ -296,7 +296,37 @@ function outsideChildrenOf(
 }
 
 export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
+  return props.query.forge === undefined ? (
+    <PullRequestReviewTool {...props} />
+  ) : (
+    <PullRequestReviewTool {...gitlabReadOnly(props)} />
+  );
+}
+
+/**
+ * A GitLab merge request is read, never written: no merge, switch, comment,
+ * line note, unlink, chat, Guide or reviewer is bound for it, whatever the
+ * caller passed. Its detail is read on its own Project's address and path.
+ */
+function gitlabReadOnly(
+  props: DockProjectPullRequestReviewToolProps,
+): DockProjectPullRequestReviewToolProps {
+  return {
+    query: props.query,
+    load: props.load,
+    refresh: props.refresh,
+    ...(props.layout === undefined ? {} : { layout: props.layout }),
+    ...(props.updatedAt === undefined ? {} : { updatedAt: props.updatedAt }),
+  };
+}
+
+function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
   const repositoryHost = props.repositoryHost;
+  const forge = props.query.forge;
+  const gitlab = forge !== undefined;
+  const refreshFailure = gitlab
+    ? "Could not refresh this merge request from GitLab."
+    : "Could not refresh this pull request from GitHub.";
   const catalog = usePullRequestCatalog();
   const heldFact = catalog?.entriesByKey.get(
     pullRequestCatalogKey(
@@ -340,6 +370,8 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
     loadActionContextRef.current = props.loadActionContext;
   });
   const { projectId, repositoryOwner, repositoryName, number } = props.query;
+  // A GitLab merge request is read on GitLab: the detail query names its forge.
+  const forgeField = forge === undefined ? {} : { forge };
   const readActionContext = useCallback(() => {
     const load = loadActionContextRef.current;
     return load === undefined
@@ -454,6 +486,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
       repositoryOwner,
       repositoryName,
       number,
+      ...(forge === undefined ? {} : { forge }),
     };
     const initialFact = heldFactRef.current;
     setWorkspace(
@@ -505,7 +538,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
           const kept = detailStateProvisional(previous) ? undefined : detailStateView(previous);
           return {
             status: "error",
-            message: "Could not refresh this pull request from GitHub.",
+            message: refreshFailure,
             ...(kept === undefined ? {} : { view: kept }),
           };
         });
@@ -514,7 +547,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
     return () => {
       active = false;
     };
-  }, [number, projectId, repositoryName, repositoryOwner]);
+  }, [forge, number, projectId, refreshFailure, repositoryName, repositoryOwner]);
 
   async function runRefresh(): Promise<void> {
     setWorkspace((previous) => {
@@ -532,12 +565,13 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
         repositoryOwner: props.query.repositoryOwner,
         repositoryName: props.query.repositoryName,
         number: props.query.number,
+        ...forgeField,
       });
       setWorkspace({ status: "ready", view });
     } catch {
       setWorkspace((previous) => ({
         status: "error",
-        message: "Could not refresh this pull request from GitHub.",
+        message: refreshFailure,
         ...(previous.status === "ready" || previous.status === "refreshing"
           ? { view: previous.view }
           : previous.status === "error" && previous.view !== undefined
@@ -557,7 +591,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
 
   if (workspace.status === "loading") {
     return page ? (
-      quiet("Loading pull request")
+      quiet(gitlab ? "Loading merge request" : "Loading pull request")
     ) : (
       <OctantEmpty state="loading" title="Loading review" />
     );
@@ -584,25 +618,19 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
   }
 
   if (view.detail.state === "empty") {
-    if (page) return quiet("No authorized detail is cached for this pull request yet.");
-    return (
-      <OctantEmpty
-        message="No authorized detail is cached for this pull request yet."
-        state="neutral"
-        title="Review"
-      />
-    );
+    const nothingCached = gitlab
+      ? "No detail is read for this merge request yet."
+      : "No authorized detail is cached for this pull request yet.";
+    if (page) return quiet(nothingCached);
+    return <OctantEmpty message={nothingCached} state="neutral" title="Review" />;
   }
 
   if (view.detail.state === "unavailable") {
-    if (page) return quiet("GitHub could not return detail for this pull request.");
-    return (
-      <OctantEmpty
-        message="GitHub could not return detail for this pull request."
-        state="neutral"
-        title="Review is unavailable"
-      />
-    );
+    const unavailable = gitlab
+      ? "GitLab could not return detail for this merge request."
+      : "GitHub could not return detail for this pull request.";
+    if (page) return quiet(unavailable);
+    return <OctantEmpty message={unavailable} state="neutral" title="Review is unavailable" />;
   }
 
   const layers = stackOf(snapshot?.rows ?? [], props.query, view.detail);
@@ -622,12 +650,17 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
       <ProjectPullRequestReviewPane
         detail={view.detail}
         loadingDetails={loadingDetails}
-        pullRequestTarget={{
-          projectId: props.query.projectId,
-          repositoryOwner: props.query.repositoryOwner,
-          repositoryName: props.query.repositoryName,
-          number: props.query.number,
-        }}
+        {...(forge === undefined
+          ? {
+              // The Guide, Viewed files and the reviewer name a GitHub pull request.
+              pullRequestTarget: {
+                projectId: props.query.projectId,
+                repositoryOwner: props.query.repositoryOwner,
+                repositoryName: props.query.repositoryName,
+                number: props.query.number,
+              },
+            }
+          : { forge })}
         {...(props.pullRequestReviewClient === undefined
           ? {}
           : { pullRequestReviewClient: props.pullRequestReviewClient })}

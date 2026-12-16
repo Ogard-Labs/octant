@@ -11,6 +11,7 @@ import {
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestDetailRefreshCommand,
 } from "@octant/contracts";
+import type { PullRequestReviewClient } from "@octant/client-runtime";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -728,5 +729,101 @@ describe("DockProjectPullRequestReviewTool", () => {
 
     resolveSecond(detailView("Updated description."));
     expect(await screen.findByText("Updated description.")).toBeVisible();
+  });
+});
+
+describe("a GitLab merge request in the review", () => {
+  const gitlabQuery: CodeProjectPullRequestDetailQuery = {
+    projectId,
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    number: 12,
+  };
+
+  function gitlabDetail() {
+    return decodeCodeProjectPullRequestDetailView({
+      version: 1,
+      query: gitlabQuery,
+      detail: {
+        state: "observed",
+        freshness: "fresh",
+        ambiguous: false,
+        staleSections: [],
+        number: 12,
+        url: "https://code.acme.io/acme/platform/app/-/merge_requests/12",
+        title: "Read merge requests",
+        pullRequestState: "open",
+        baseRepository: "acme/platform/app",
+        baseBranch: "main",
+        headRepository: "acme/platform/app",
+        headBranch: "feature/read",
+        headSha: "9".repeat(40),
+        author: "grace",
+        mergeability: "mergeable",
+        matchesDeliveryBranch: false,
+        description: "Reads merge requests.",
+        diff: "",
+        diffTruncated: false,
+        commits: [],
+        files: [],
+        checks: [{ name: "test", state: "failure" }],
+        reviews: [],
+        comments: [],
+        reviewDecision: "changes-requested",
+      },
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
+      linkedThreads: [],
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+  }
+
+  it("opens a nested-group merge request on its own forge and path, read only", async () => {
+    // The Guide and the reviewer would read through this; neither may be asked.
+    const pullRequestReviewClient = new Proxy({} as PullRequestReviewClient, {
+      get: () => vi.fn(() => Promise.reject(new Error("The review client was asked."))),
+    });
+    const load = vi.fn(async (_query: CodeProjectPullRequestDetailQuery) => gitlabDetail());
+    const refresh = vi.fn(async (_command: CodeProjectPullRequestDetailRefreshCommand) =>
+      gitlabDetail(),
+    );
+    const onMerge = vi.fn();
+    const onOpenChat = vi.fn();
+    const loadSwitches = vi.fn();
+    render(
+      <DockProjectPullRequestReviewTool
+        act={vi.fn()}
+        layout="page"
+        load={load}
+        loadActionContext={vi.fn()}
+        loadSwitches={loadSwitches}
+        onMerge={onMerge}
+        onOpenChat={onOpenChat}
+        onSendLineNotes={vi.fn()}
+        onUnlinkFromThread={vi.fn()}
+        pullRequestReviewClient={pullRequestReviewClient}
+        query={gitlabQuery}
+        refresh={refresh}
+      />,
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(load).toHaveBeenCalledWith(gitlabQuery);
+    expect(refresh).toHaveBeenCalledWith(gitlabQuery);
+    expect(await screen.findByText("acme/platform/app !12")).toBeVisible();
+    expect(screen.getByText("Changes requested")).toBeVisible();
+    expect(
+      screen.getByText(/Merging, commenting and reviewing GitLab merge requests are not available/),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open on GitLab" })).toHaveAttribute(
+      "href",
+      "https://code.acme.io/acme/platform/app/-/merge_requests/12",
+    );
+    // Nothing that writes, and neither the Guide nor the chat, is offered.
+    expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Guide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Open chat/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More pull request actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    expect(loadSwitches).not.toHaveBeenCalled();
   });
 });

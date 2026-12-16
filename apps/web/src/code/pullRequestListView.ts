@@ -455,11 +455,24 @@ export function mergeabilityCopy(value: CodeProjectPullRequestRow["mergeability"
   return "Mergeability unknown";
 }
 
+/** How a row's number is written: `!12` for a GitLab merge request, `#12` otherwise. */
+export function pullRequestReference(
+  row: Pick<CodeProjectPullRequestRow, "forge" | "number">,
+): string {
+  return `${row.forge === "gitlab" ? "!" : "#"}${String(row.number)}`;
+}
+
+/** A row as labels name it: "merge request !12" on GitLab, "pull request #12" otherwise. */
+export function pullRequestLabel(row: Pick<CodeProjectPullRequestRow, "forge" | "number">): string {
+  return `${row.forge === "gitlab" ? "merge request" : "pull request"} ${pullRequestReference(row)}`;
+}
+
 /** Every fact the one-word summary leaves out, for a tooltip and for a screen reader. */
 export function pullRequestStatusSentence(row: CodeProjectPullRequestRow): string {
   const parts = [
     ...(row.draft ? ["Draft"] : []),
-    `Checks ${row.checks}`,
+    // GitLab runs one pipeline per merge request, and calls it that.
+    `${row.forge === "gitlab" ? "Pipeline" : "Checks"} ${row.checks}`,
     `Review ${reviewCopy(row.review)}`,
     mergeabilityCopy(row.mergeability),
   ];

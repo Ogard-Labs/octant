@@ -339,7 +339,11 @@ import {
   TerminalOpenerInputsContext,
   type TerminalOpenerInputs,
 } from "./code/terminalOpenerInputs";
-import { PullRequestActionsContext, type PullRequestActions } from "./code/PullRequestActionsMenu";
+import {
+  PullRequestActionsContext,
+  type PullRequestActions,
+  type PullRequestIdentity,
+} from "./code/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
   buildPullRequestCatalog,
@@ -7156,16 +7160,14 @@ function LaunchedShell(
     if (isNarrow) setPreviewSidebarWidth(undefined);
   }, [isNarrow]);
 
-  function selectProjectPullRequestIdentity(
-    identity: ThreadBoardPullRequestIdentity,
-    title?: string,
-  ): void {
+  function selectProjectPullRequestIdentity(identity: PullRequestIdentity, title?: string): void {
     closeWorkspaceReaders();
     setSelectedProjectPullRequest({
       projectId: identity.projectId,
       repositoryOwner: identity.repositoryOwner,
       repositoryName: identity.repositoryName,
       number: identity.number,
+      ...(identity.forge && { forge: identity.forge }),
     });
     markInteraction("renderer", "dock-open-requested");
     markInteractionAfterPaint("dock-open");
@@ -7186,6 +7188,7 @@ function LaunchedShell(
         repositoryOwner: row.repositoryOwner,
         repositoryName: row.repositoryName,
         number: row.number,
+        ...(row.forge && { forge: row.forge }),
       },
       row.title,
     );
@@ -7329,7 +7332,11 @@ function LaunchedShell(
       activeMode,
       openInSidePanel: (identity) =>
         pullRequestActionsLatestRef.current.selectProjectPullRequestIdentity(identity),
-      openAsTab: (identity) => pullRequestActionsLatestRef.current.openPullRequestAsTab(identity),
+      // A GitLab merge request has no tab; its address is never built either,
+      // because the GitHub address refuses an identity that names a forge.
+      openAsTab: (identity) => {
+        if (!identity.forge) pullRequestActionsLatestRef.current.openPullRequestAsTab(identity);
+      },
       ...(activeMode === "chat"
         ? {}
         : {

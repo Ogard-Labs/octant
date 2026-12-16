@@ -3,6 +3,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   CodeProjectPullRequestBackgroundRefreshState,
   CodeProjectPullRequestConnection,
+  CodeProjectPullRequestForge,
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestQuery,
   CodeProjectPullRequestRefreshCommand,
@@ -11,6 +12,7 @@ import type {
   ProjectId,
   PullRequestStackPlace,
 } from "@octant/contracts";
+import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
 import {
   derivePullRequestStacks,
   keepStacksTogether,
@@ -109,6 +111,8 @@ import {
   groupPullRequestsByRepository,
   mergeabilityCopy,
   pullRequestAttention,
+  pullRequestLabel,
+  pullRequestReference,
   pullRequestStatusSentence,
   repositoryOptions,
   reviewCopy,
@@ -233,6 +237,18 @@ export interface CodeProjectPullRequestsProps {
   readonly viewerLogin?: string;
   /** Injectable for tests; defaults to one for the whole window session. */
   readonly firstVisitFetch?: FirstVisitFetch;
+  /**
+   * Forges besides GitHub this window can show, sent with every read and
+   * refresh. Only a window on this computer passes it: its host is the same
+   * build, and an older host refuses a read that names a field it lacks. The
+   * page shows GitLab only when the view says the host included it.
+   */
+  readonly forges?: ReadonlyArray<CodeProjectPullRequestForge>;
+  /**
+   * Settings › GitLab's reading, for the sign-in line of a GitLab address
+   * that holds no sign-in. Read once per visit, never on the list's poll.
+   */
+  readonly readGitlabConnection?: () => Promise<GitlabConnectionSnapshot>;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
 }
@@ -296,8 +312,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   }, [externalKey]);
   const searchInput = useRef<HTMLInputElement>(null);
   const loadRef = useRef(props.load);
+  const forgesRef = useRef(props.forges);
   useEffect(() => {
     loadRef.current = props.load;
+    forgesRef.current = props.forges;
   });
 
   const listRevision = useRef(0);
@@ -306,7 +324,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     if (refreshing.current) return;
     const revision = ++listRevision.current;
     try {
-      const view = await loadRef.current({ version: 1 });
+      const forges = forgesRef.current;
+      const view = await loadRef.current(
+        forges === undefined ? { version: 1 } : { version: 1, forges },
+      );
       if (listRevision.current === revision) setWorkspace({ status: "ready", view });
     } catch (error) {
       if (listRevision.current === revision)
@@ -347,7 +368,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       return view === undefined ? { status: "loading" } : { status: "refreshing", view };
     });
     try {
-      const view = await props.refresh(command);
+      const view = await props.refresh(
+        props.forges === undefined ? command : { ...command, forges: props.forges },
+      );
       if (listRevision.current !== revision) return;
       setWorkspace({ status: "ready", view });
     } catch (error) {
@@ -477,22 +500,27 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       ? undefined
       : scopedRows.find((row) => projectPullRequestKey(row) === watchKey);
   const babysitClient = props.babysitClient;
+  // Babysitting writes to GitHub, so a GitLab merge request offers none.
   const watchAction =
     babysitClient?.queryProjectPullRequestSwitches && babysitClient.setProjectPullRequestAutoFix
-      ? (row: CodeProjectPullRequestRow) => (
-          <div>
-            <RowWatchHandoff row={row} client={babysitClient} onUpdated={reloadCached} />
-            <OctantIconButton
-              type="button"
-              size="icon-sm"
-              label={`Babysit ${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
-              onClick={() => setWatchKey(projectPullRequestKey(row))}
-            >
-              <Eye aria-hidden="true" size={16} />
-            </OctantIconButton>
-          </div>
-        )
+      ? (row: CodeProjectPullRequestRow) =>
+          row.forge !== undefined ? null : (
+            <div>
+              <RowWatchHandoff row={row} client={babysitClient} onUpdated={reloadCached} />
+              <OctantIconButton
+                type="button"
+                size="icon-sm"
+                label={`Babysit ${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
+                onClick={() => setWatchKey(projectPullRequestKey(row))}
+              >
+                <Eye aria-hidden="true" size={16} />
+              </OctantIconButton>
+            </div>
+          )
       : undefined;
+  const babysitRows = visibleRows.filter(
+    (row) => row.forge === undefined && row.state !== "closed" && row.state !== "merged",
+  );
   const selectedKey = props.renderDetail === undefined ? props.selectedRowKey : pickedKey;
   const selectedRow =
     selectedKey === undefined
@@ -512,13 +540,38 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     (project): project is Extract<CodeProjectPullRequestConnection, { kind: "connected" }> =>
       project.kind === "connected",
   );
-  const unconnectedProjects = scopedProjects.filter((project) => project.kind === "unconnected");
+  // The host names GitLab in the view only when it read GitLab for this window.
+  const gitlabShown = view?.query.forges?.includes("gitlab") === true;
+  const githubConnected = connectedProjects.filter((project) => project.forge === undefined);
+  // A GitLab address that holds no sign-in gets its own sign-in group, not
+  // the "not on GitHub" note.
+  const signedOutGitlab = new Map<string, Array<CodeProjectPullRequestConnection>>();
+  for (const project of scopedProjects) {
+    if (project.kind !== "unconnected" || project.signedOut === undefined) continue;
+    const host = String(project.signedOut.host);
+    signedOutGitlab.set(host, [...(signedOutGitlab.get(host) ?? []), project]);
+  }
+  const unconnectedProjects = scopedProjects.filter(
+    (project) => project.kind === "unconnected" && project.signedOut === undefined,
+  );
+  const [gitlabConnection, setGitlabConnection] = useState<GitlabConnectionSnapshot>();
+  const gitlabConnectionRead = useRef(false);
+  const readGitlabConnection = props.readGitlabConnection;
+  const needsGitlabLine = signedOutGitlab.size > 0;
+  useEffect(() => {
+    if (!needsGitlabLine || readGitlabConnection === undefined || gitlabConnectionRead.current) {
+      return;
+    }
+    gitlabConnectionRead.current = true;
+    readGitlabConnection().then(setGitlabConnection, () => undefined);
+  }, [needsGitlabLine, readGitlabConnection]);
   // The page's first visit asks GitHub itself, as Refresh does (maintainer
   // decision, 2026-11-29). A cached check of any listed Project, a failed one
   // included, leaves the list to Refresh and the Project's own cadence.
+  // A GitLab-only list needs no GitHub login to ask GitLab.
   const firstVisitDue =
     !dock &&
-    props.viewerLogin !== undefined &&
+    (props.viewerLogin !== undefined || (gitlabShown && githubConnected.length === 0)) &&
     workspace.status === "ready" &&
     connectedProjects.length > 0 &&
     connectedProjects.every((project) => {
@@ -532,11 +585,16 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // A successful refresh elsewhere can leave one host signed out. With
   // more than one host, only a Project's own result can name its host.
   const disconnected = new Map<string, CodeProjectPullRequestFreshness>();
+  // GitLab answers for each Project alone, so a refusal is that Project's note
+  // and never GitHub's sign-in block for its address.
+  const gitlabRefused: Array<CodeProjectPullRequestConnection> = [];
   let staleProjects = 0;
   if (view !== undefined) {
     const hosts = new Set(
       view.projects.flatMap((project) =>
-        project.kind === "connected" ? [project.host ?? "github.com"] : [],
+        project.kind === "connected" && project.forge === undefined
+          ? [project.host ?? "github.com"]
+          : [],
       ),
     );
     for (const project of connectedProjects) {
@@ -545,6 +603,11 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       );
       const freshness = result?.freshness ?? view.freshness;
       if (freshness.status !== "stale") continue;
+      if (project.forge !== undefined) {
+        if (freshness.staleReason === "disconnected") gitlabRefused.push(project);
+        else staleProjects++;
+        continue;
+      }
       if (freshness.staleReason !== "disconnected" || (hosts.size > 1 && result === undefined)) {
         staleProjects++;
         continue;
@@ -560,6 +623,14 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     }
   }
   const recovering = disconnected.size > 0;
+  // The snapshot's own freshness is GitHub's. A page whose Projects are all on
+  // GitLab speaks from their own refreshes instead.
+  const listFreshness =
+    view === undefined || projectId !== undefined || githubConnected.length > 0
+      ? scopedFreshness
+      : (newestFreshness(
+          connectedProjects.map((project) => projectFreshnessFor(view, project.projectId)),
+        ) ?? scopedFreshness);
   function refreshList() {
     void runRefresh(
       projectId === undefined ? { kind: "refresh-all" } : { kind: "refresh-project", projectId },
@@ -571,7 +642,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   const countCopy =
     view === undefined || !onGitHub || (recovering && visibleRows.length === 0)
       ? undefined
-      : pullRequestCountCopy(scopedFreshness ?? view.freshness, visibleRows.length);
+      : pullRequestCountCopy(listFreshness ?? view.freshness, visibleRows.length);
 
   // The count is status, so a bar hosts it beside the tool's name; the search
   // field is content and keeps the one 32px row under it. Shown alone there is
@@ -711,12 +782,37 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         });
 
   const otherFailure =
-    scopedFreshness?.status === "stale" && scopedFreshness.staleReason !== "disconnected";
+    listFreshness?.status === "stale" && listFreshness.staleReason !== "disconnected";
   const freshnessMessage =
-    scopedFreshness !== undefined && (!recovering || otherFailure)
-      ? freshnessCopy(scopedFreshness)
+    listFreshness !== undefined &&
+    (!recovering || otherFailure) &&
+    // A refusal on a GitLab-only page is said once per Project below.
+    !(githubConnected.length === 0 && gitlabRefused.length > 0)
+      ? freshnessCopy(listFreshness)
       : "";
   const truncation = view === undefined ? "" : truncationCopy(view, dock);
+  const gitlabSignIns = Array.from(signedOutGitlab, ([host, projects]) => {
+    const known = gitlabConnection?.hosts.find(
+      (entry) => entry.state === "signed-out" && String(entry.host) === host,
+    );
+    const signedOut = known?.state === "signed-out" ? known : undefined;
+    return (
+      <PullRequestSignIn
+        busy={busy}
+        // Settings › GitLab's own command; glab's usual one until it is read.
+        command={
+          signedOut === undefined ? `glab auth login --hostname ${host}` : signedOut.signInCommand
+        }
+        host={host}
+        key={`gitlab:${host}`}
+        label={`GitLab access on ${host}`}
+        line={`${signedOut?.line ?? `Sign in to GitLab at ${host} in a terminal, then retry.`} ${
+          projects.length === 1 ? "Project" : "Projects"
+        }: ${projects.map((project) => project.projectName).join(", ")}.`}
+        onRetry={refreshList}
+      />
+    );
+  });
   const body = (
     <div
       className="code-project-pull-requests"
@@ -740,24 +836,16 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       ) : (
         <div className="surface-toolbar">
           {searchField}
-          {watchAction &&
-            visibleRows.filter(
-              (row) =>
-                row.state !== "closed" && row.state !== "merged" && row.linkedThreads.length > 0,
-            ).length > 1 && (
-              <OctantButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setBulkRows(
-                    visibleRows.filter((row) => row.state !== "closed" && row.state !== "merged"),
-                  )
-                }
-              >
-                Babysit multiple…
-              </OctantButton>
-            )}
+          {watchAction && babysitRows.filter((row) => row.linkedThreads.length > 0).length > 1 && (
+            <OctantButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setBulkRows(babysitRows)}
+            >
+              Babysit multiple…
+            </OctantButton>
+          )}
         </div>
       )}
       {ready && !dock && scopedRows.length > 0 ? (
@@ -850,7 +938,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             title="No Code Projects yet"
           />
         )
-      ) : !onGitHub ? (
+      ) : !onGitHub && signedOutGitlab.size > 0 ? null : !onGitHub ? (
         <OctantEmpty
           layout="line"
           action={
@@ -864,11 +952,24 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               Check again
             </OctantButton>
           }
-          detail="Pull requests show up here once a Project's Git remote points at GitHub. Add one, then check again."
+          detail={
+            gitlabShown
+              ? "Pull requests show up here once a Project's Git remote points at GitHub or GitLab. Add one, then check again."
+              : "Pull requests show up here once a Project's Git remote points at GitHub. Add one, then check again."
+          }
           icon={<GitPullRequest size={dock ? 16 : 20} />}
-          title={dock ? "This Project isn't on GitHub" : "None of your Code Projects is on GitHub"}
+          title={
+            gitlabShown
+              ? dock
+                ? "This Project isn't on GitHub or GitLab"
+                : "None of your Code Projects is on GitHub or GitLab"
+              : dock
+                ? "This Project isn't on GitHub"
+                : "None of your Code Projects is on GitHub"
+          }
         />
       ) : null}
+      {view !== undefined && hasProjects && !onGitHub ? gitlabSignIns : null}
       {view !== undefined && hasProjects && !onGitHub && workspace.status === "error" ? (
         // A check that failed must not read as "still not on GitHub".
         <OctantAlert className="code-project-pull-requests__status" tone="warning">
@@ -876,26 +977,29 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         </OctantAlert>
       ) : null}
       {view === undefined || !ready ? null : firstLoad ? (
-        <OctantEmpty
-          layout="line"
-          action={
-            <OctantButton
-              disabled={busy}
-              onClick={refreshList}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
-            </OctantButton>
-          }
-          icon={<GitPullRequest size={20} />}
-          title={
-            workspace.status === "refreshing"
-              ? "Loading pull requests"
-              : "Pull requests have not been checked yet"
-          }
-        />
+        <>
+          {gitlabSignIns}
+          <OctantEmpty
+            layout="line"
+            action={
+              <OctantButton
+                disabled={busy}
+                onClick={refreshList}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
+              </OctantButton>
+            }
+            icon={<GitPullRequest size={20} />}
+            title={
+              workspace.status === "refreshing"
+                ? "Loading pull requests"
+                : "Pull requests have not been checked yet"
+            }
+          />
+        </>
       ) : (
         <>
           {Array.from(disconnected, ([host, freshness]) => (
@@ -907,6 +1011,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               onRetry={refreshList}
             />
           ))}
+          {gitlabSignIns}
           {freshnessMessage !== "" || truncation !== "" ? (
             <p
               className="code-project-pull-requests__status"
@@ -978,9 +1083,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           filterCount === 0 &&
           !showGroups &&
           !recovering &&
-          (scopedFreshness ?? view.freshness).status !== "stale" ? (
+          (listFreshness ?? view.freshness).status !== "stale" ? (
             <p className="code-project-pull-requests__empty">
-              {listEmptyCopy(scopedFreshness ?? view.freshness)}
+              {listEmptyCopy(listFreshness ?? view.freshness)}
             </p>
           ) : null}
           {showGroups ? (
@@ -1114,6 +1219,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               )}
             </>
           )}
+          {gitlabRefused.map((project) => (
+            <p className="pr-page__soft-note" key={String(project.projectId)} role="note">
+              {project.projectName}: GitLab did not let Octant read this Project's merge requests.
+              Check Settings › GitLab.
+            </p>
+          ))}
           {dock || staleProjects === 0 ? null : (
             <p className="pr-page__soft-note" role="note">
               {staleProjects === 1
@@ -1131,9 +1242,13 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               className="code-project-pull-requests__notice"
               role="note"
               summary={
-                unconnectedProjects.length === 1
-                  ? "1 Project is not on GitHub"
-                  : `${String(unconnectedProjects.length)} Projects are not on GitHub`
+                gitlabShown
+                  ? unconnectedProjects.length === 1
+                    ? "1 Project is not on GitHub or GitLab"
+                    : `${String(unconnectedProjects.length)} Projects are not on GitHub or GitLab`
+                  : unconnectedProjects.length === 1
+                    ? "1 Project is not on GitHub"
+                    : `${String(unconnectedProjects.length)} Projects are not on GitHub`
               }
             >
               <span>{unconnectedProjects.map((project) => project.projectName).join(", ")}</span>
@@ -1421,9 +1536,12 @@ function ProjectSettingsItems(props: {
   readonly agentForgeChoices?: AgentForgeChoices;
 }) {
   const { project } = props;
+  // Auto-refresh and the agent permissions act on GitHub; a GitLab Project is
+  // refreshed by hand.
+  const github = project.forge === undefined;
   return (
     <>
-      {props.backgroundRefresh === undefined ? null : (
+      {props.backgroundRefresh === undefined || !github ? null : (
         <OctantMenuCheckboxItem
           aria-label={`Auto-refresh ${project.projectName} pull requests`}
           checked={props.backgroundRefresh.enabledFor(project.projectId)}
@@ -1437,7 +1555,7 @@ function ProjectSettingsItems(props: {
           Auto-refresh
         </OctantMenuCheckboxItem>
       )}
-      {props.agentMerge === undefined ? null : (
+      {props.agentMerge === undefined || !github ? null : (
         <OctantMenuCheckboxItem
           aria-label={`Let agents merge ${project.projectName} pull requests`}
           checked={props.agentMerge.enabledFor(project.projectId)}
@@ -1454,7 +1572,7 @@ function ProjectSettingsItems(props: {
           Agents may merge
         </OctantMenuCheckboxItem>
       )}
-      {props.agentForgeChoices === undefined ? null : (
+      {props.agentForgeChoices === undefined || !github ? null : (
         <OctantMenuCheckboxItem
           aria-label={`Let agents push to the ${project.projectName} default branch`}
           checked={props.agentForgeChoices.defaultBranchPush.enabledFor(project.projectId)}
@@ -1469,7 +1587,7 @@ function ProjectSettingsItems(props: {
           Agents may push to the default branch
         </OctantMenuCheckboxItem>
       )}
-      {props.agentForgeChoices === undefined ? null : (
+      {props.agentForgeChoices === undefined || !github ? null : (
         <OctantMenuCheckboxItem
           aria-label={`Let agents comment on ${project.projectName} pull requests`}
           checked={props.agentForgeChoices.comments.enabledFor(project.projectId)}
@@ -1484,7 +1602,7 @@ function ProjectSettingsItems(props: {
           Agents may comment on pull requests
         </OctantMenuCheckboxItem>
       )}
-      {props.agentForgeChoices?.keepLinkedIssuesCurrent === undefined ? null : (
+      {props.agentForgeChoices?.keepLinkedIssuesCurrent === undefined || !github ? null : (
         <OctantMenuCheckboxItem
           aria-label={`Keep ${project.projectName} linked issues up to date`}
           checked={props.agentForgeChoices.keepLinkedIssuesCurrent.enabledFor(project.projectId)}
@@ -1502,7 +1620,7 @@ function ProjectSettingsItems(props: {
           Keep linked issues up to date
         </OctantMenuCheckboxItem>
       )}
-      {props.agentForgeChoices?.agentsMayUpdateIssues === undefined ? null : (
+      {props.agentForgeChoices?.agentsMayUpdateIssues === undefined || !github ? null : (
         <OctantMenuCheckboxItem
           aria-label={`Let agents update ${project.projectName} linked issues`}
           checked={props.agentForgeChoices.agentsMayUpdateIssues.enabledFor(project.projectId)}
@@ -1717,7 +1835,9 @@ function PullRequestRows(props: {
           repositoryOwner: row.repositoryOwner,
           repositoryName: row.repositoryName,
           number: row.number,
+          ...(row.forge === undefined ? {} : { forge: row.forge }),
         };
+        const label = pullRequestLabel(row);
         const checkRuns =
           row.state === "open" && row.checkRuns !== undefined && row.checkRuns.length > 0
             ? row.checkRuns
@@ -1759,11 +1879,7 @@ function PullRequestRows(props: {
                     aria-pressed={pinned}
                     className="pr-page__row-pin"
                     data-pinned={pinned ? "true" : undefined}
-                    label={
-                      pinned
-                        ? `Unpin pull request #${String(row.number)}`
-                        : `Pin pull request #${String(row.number)}`
-                    }
+                    label={pinned ? `Unpin ${label}` : `Pin ${label}`}
                     onClick={() => props.onTogglePin?.(rowKey)}
                     size="icon-sm"
                     variant="ghost"
@@ -1780,7 +1896,7 @@ function PullRequestRows(props: {
                     pullRequest={identity}
                     title={row.title}
                     triggerClassName="pr-page__row-more"
-                    triggerLabel={`More for pull request #${String(row.number)}`}
+                    triggerLabel={`More for ${label}`}
                   />
                 )}
               </div>
@@ -1806,7 +1922,7 @@ function PullRequestRows(props: {
                       ? { "data-tone": checkInfo.tone, "data-status": checksAttention.tone }
                       : { "data-tone": checkInfo.tone }
                   }
-                  triggerLabel={`Checks for pull request #${String(row.number)}: ${checkInfo.summary}`}
+                  triggerLabel={`Checks for ${label}: ${checkInfo.summary}`}
                 />
               </div>
             ) : null}
@@ -1889,6 +2005,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
       }
       id={props.rowKey}
       number={row.number}
+      {...(row.forge === undefined ? {} : { reference: pullRequestReference(row) })}
       onSelect={props.onSelect}
       repository={
         props.qualifyRepository
@@ -2033,13 +2150,19 @@ export function truncationCopy(view: CodeProjectPullRequestView, dock: boolean):
 
 function PullRequestSignIn(props: {
   readonly host: string;
-  readonly freshness: CodeProjectPullRequestFreshness;
+  readonly freshness?: CodeProjectPullRequestFreshness;
   readonly busy: boolean;
   readonly onRetry: () => void;
+  /** Another forge's sign-in: its section name, sentence and command. */
+  readonly label?: string;
+  readonly line?: string;
+  readonly command?: string | undefined;
 }) {
-  const command = `gh auth login --hostname ${props.host}`;
+  const command =
+    props.line === undefined ? `gh auth login --hostname ${props.host}` : props.command;
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   async function copyCommand() {
+    if (command === undefined) return;
     try {
       await navigator.clipboard.writeText(command);
       setCopy("copied");
@@ -2048,23 +2171,34 @@ function PullRequestSignIn(props: {
     }
   }
   return (
-    <section className="pr-page__sign-in" aria-label={`GitHub access on ${props.host}`}>
+    <section
+      className="pr-page__sign-in"
+      aria-label={props.label ?? `GitHub access on ${props.host}`}
+    >
       <div role="status">
-        {props.host === "github.com"
-          ? "Check the GitHub CLI connection to github.com. Sign in if needed, then retry."
-          : `Sign in to ${props.host} in a terminal, then retry.`}
-        {props.freshness.lastSuccessfulRefreshAt === undefined
+        {props.line ??
+          (props.host === "github.com"
+            ? "Check the GitHub CLI connection to github.com. Sign in if needed, then retry."
+            : `Sign in to ${props.host} in a terminal, then retry.`)}
+        {props.freshness?.lastSuccessfulRefreshAt === undefined
           ? null
           : ` Last successful refresh ${formatUpdatedAt(props.freshness.lastSuccessfulRefreshAt)}.`}
-        {props.freshness.retryAfter === undefined
+        {props.freshness?.retryAfter === undefined
           ? null
           : ` Retry after ${formatUpdatedAt(props.freshness.retryAfter)}.`}
       </div>
-      <code>{command}</code>
+      {command === undefined ? null : <code>{command}</code>}
       <div className="pr-page__sign-in-actions">
-        <OctantButton onClick={() => void copyCommand()} size="sm" type="button" variant="outline">
-          {copy === "copied" ? "Copied" : "Copy command"}
-        </OctantButton>
+        {command === undefined ? null : (
+          <OctantButton
+            onClick={() => void copyCommand()}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {copy === "copied" ? "Copied" : "Copy command"}
+          </OctantButton>
+        )}
         <OctantButton
           disabled={props.busy}
           onClick={props.onRetry}
@@ -2082,6 +2216,22 @@ function PullRequestSignIn(props: {
       ) : null}
     </section>
   );
+}
+
+/**
+ * The newest of several Projects' refreshes: fresh when any is, otherwise
+ * stale when any failed, otherwise not yet checked.
+ */
+function newestFreshness(
+  freshnesses: ReadonlyArray<CodeProjectPullRequestFreshness>,
+): CodeProjectPullRequestFreshness | undefined {
+  const newest = (status: CodeProjectPullRequestFreshness["status"]) =>
+    freshnesses
+      .filter((freshness) => freshness.status === status)
+      .toSorted((a, b) =>
+        (b.lastSuccessfulRefreshAt ?? "").localeCompare(a.lastSuccessfulRefreshAt ?? ""),
+      )[0];
+  return newest("fresh") ?? newest("stale") ?? newest("empty");
 }
 
 export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): string {
