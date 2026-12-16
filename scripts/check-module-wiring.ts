@@ -96,14 +96,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   ],
   // ── Remaining ──
   [
-    "packages/contracts/src/gitlabConnection.ts",
-    "The Settings › GitLab wire contract; its only runtime reader is the renderer transport in packages/client-runtime/src/gitlabClient.ts, which waits for the Settings section. Remove once that client is wired.",
-  ],
-  [
-    "packages/client-runtime/src/gitlabClient.ts",
-    "The renderer's transport for Settings › GitLab, landed with the host routes it calls ahead of the Settings section that reads it. Remove once apps/web's GitLab settings section imports it.",
-  ],
-  [
     "apps/server/src/remote/remoteExitEvidenceADriver.ts",
     "Browser-realm bundle entry built by remoteExitEvidenceA.smoke.test.ts via `bun build`; excluded from the server tsconfig on purpose. Remove once that evidence is served by a product caller or the smoke is retired.",
   ],

@@ -15,6 +15,7 @@ import type { AutomationNotificationClient } from "@octant/client-runtime/automa
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
+import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
@@ -138,6 +139,7 @@ export interface ShellSettingsSurfaceProps {
   readonly hostFederationTransports?: HostFederationTransports;
   readonly hostBridge?: OctantHostBridge;
   readonly githubClient: GithubClient;
+  readonly gitlabClient?: GitlabClient;
   readonly integrationClient?: IntegrationClient;
   readonly linearProjects?: ReadonlyArray<ProjectSummary>;
   readonly onProjectLinearTargetChange?: (
@@ -308,6 +310,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
               ? {}
               : { hostFederationTransports: props.hostFederationTransports })}
             githubClient={props.githubClient}
+            {...(props.gitlabClient === undefined ? {} : { gitlabClient: props.gitlabClient })}
             {...(props.integrationClient === undefined
               ? {}
               : { integrationClient: props.integrationClient })}

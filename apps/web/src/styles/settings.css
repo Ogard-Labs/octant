@@ -2732,6 +2732,7 @@ html[data-octant-increased-contrast="true"]
 /* Settings > Integrations, GitHub: open sections for account, capabilities, and
    connection; no animation is used, so Reduced Motion needs no override. */
 .github-settings,
+.gitlab-settings,
 .linear-settings {
   display: flex;
   flex-direction: column;
@@ -2741,6 +2742,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .github-settings__controls,
+.gitlab-settings__controls,
 .linear-settings__controls {
   display: flex;
   flex-wrap: wrap;
@@ -2749,6 +2751,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .github-settings__note,
+.gitlab-settings__note,
 .linear-settings__note {
   margin: 0;
   max-width: 560px;
@@ -2811,6 +2814,50 @@ html[data-octant-increased-contrast="true"]
     grid-column: 1;
     grid-row: auto;
   }
+}
+
+/* One GitLab host per row: host and state, then the server's sentence and the
+   command to copy, each on its own line. */
+.gitlab-settings__hosts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gitlab-settings__host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--oct-space-1) var(--oct-space-6);
+  align-items: baseline;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
+  overflow-wrap: anywhere;
+}
+
+.gitlab-settings__host:first-child {
+  border-top: 0;
+}
+
+.gitlab-settings__state,
+.gitlab-settings__line {
+  color: var(--oct-muted);
+}
+
+.gitlab-settings__line,
+.gitlab-settings__note,
+.gitlab-settings__command {
+  grid-column: 1 / -1;
+}
+
+.gitlab-settings__command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gitlab-settings__flag {
+  color: var(--oct-fg);
 }
 
 .github-settings__device-flow {
