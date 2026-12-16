@@ -1,4 +1,5 @@
 import type { CredentialOperation } from "./credentialRequest";
+import type { ForgeAdapter } from "./forge";
 import type {
   IntegrationCommand,
   IntegrationCredentialRequestResult,
@@ -245,6 +246,14 @@ export interface IntegrationHostPort {
   readonly registerPullRequestMergeSource?: (
     source: IntegrationPullRequestMergeSource,
   ) => IntegrationSourceRegistration;
+  /**
+   * Register the integration's forge adapter. Refused when it declares a
+   * capability without its method, names a malformed forge, or holds paths
+   * outside 2 to 22 segments. Registering grants no authority: the host still
+   * withholds the adapter while the plugin is not installed, trusted and
+   * enabled, and when another adapter names the same forge.
+   */
+  readonly registerForgeAdapter?: (adapter: ForgeAdapter) => IntegrationSourceRegistration;
   readonly fetch: (input: Request) => Promise<Response>;
   readonly requestCredential: (scope: string) => Promise<IntegrationCredentialRequestResult>;
   readonly beginPkceAuthorization: (

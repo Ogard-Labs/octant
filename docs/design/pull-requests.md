@@ -283,6 +283,14 @@ hold for every action in it:
   ids, so a journal written before the change replays to the same links,
   lookup keys and switch states.
 
+- **Forge router.** Every forge call goes through one router, which answers
+  it with the single forge that claims the call's host, by the same rule as
+  the remote; a host no forge claims, or two claim, gets the call's
+  `unavailable` answer with no forge call, the same answer as having no `gh`.
+  GitHub answers through a host bridge over `gh` that is present whenever
+  `gh` validates and is unaffected by the GitHub plugin switch, so the
+  pull-request plumbing stays on when that plugin is off
+  ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 - **Credential.** Octant stores no forge token, as under the merge rules
   below.
 - **Approval shows the whole text.** Under Strict below Full access, a title

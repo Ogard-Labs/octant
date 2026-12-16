@@ -8,6 +8,7 @@
     "./manifest": "./src/manifest.ts",
     "./contributions": "./src/contributions.ts",
     "./integration": "./src/integration.ts",
+    "./forge": "./src/forge.ts",
     "./computer-use": "./src/computerUse.ts",
     "./canvas-export": "./src/canvasExport.ts",
     "./replica-store": "./src/replicaStore.ts",

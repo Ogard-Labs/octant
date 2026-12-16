@@ -35,16 +35,13 @@ import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Schema } from "effect";
 import { deriveCodeFileId } from "../code/codeFileIdentity";
 import type { CodeOperationService } from "../code/codeOperationService";
-import { GhPullRequestActionPort } from "../code/ghPullRequestActionPort";
 import type {
   ForgePullRequestActionPort,
   ForgePullRequestPort,
 } from "../code/forgePullRequestPorts";
-import {
-  GhPullRequestPort,
-  createGhCommandPort,
-  type GhCommandPort,
-} from "../code/ghPullRequestPort";
+import type { GhCommandPort } from "../code/ghPullRequestPort";
+import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
+import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import type { PullRequestLinkReader } from "../code/pullRequestLinkService";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -132,6 +129,8 @@ function unifiedDiffToFiles(
 export interface CreatePullRequestReviewHostRuntimeOptions {
   readonly ghExecutable?: string | undefined;
   readonly ghCommand?: GhCommandPort | undefined;
+  /** Answers the reviewer's forge reads and comments; built over `gh` when absent. */
+  readonly forgeRouter?: ForgeRouter;
   /** The GitHub host a Project's repository lives on; github.com when absent. */
   /**
    * The Project's repository host; undefined when it does not resolve, and
@@ -188,23 +187,21 @@ export function createPullRequestReviewHostRuntime(
   mkdirSync(scratchRoot, { recursive: true });
   const clock = options.clock ?? (() => new Date().toISOString());
 
-  const ghCommand =
-    options.ghCommand ??
-    (options.ghExecutable === undefined
-      ? undefined
-      : (() => {
-          try {
-            return createGhCommandPort({ ghPath: options.ghExecutable });
-          } catch {
-            return undefined;
-          }
-        })());
-  const ghActions: ForgePullRequestActionPort | undefined =
-    ghCommand === undefined ? undefined : new GhPullRequestActionPort({ command: ghCommand });
-  const ghPullRequest: ForgePullRequestPort | undefined =
-    ghCommand === undefined
-      ? undefined
-      : new GhPullRequestPort({ command: ghCommand, resolveTarget: async () => undefined });
+  const router =
+    options.forgeRouter ??
+    createForgeRouter({
+      github: createGithubForgeBridge({
+        ...(options.ghCommand === undefined ? {} : { command: options.ghCommand }),
+        ...(options.ghExecutable === undefined ? {} : { ghExecutable: options.ghExecutable }),
+        admittedHosts: () => new Set(),
+      }),
+    });
+  const ghActions: ForgePullRequestActionPort | undefined = router.githubAvailable
+    ? router.actions
+    : undefined;
+  const ghPullRequest: ForgePullRequestPort | undefined = router.githubAvailable
+    ? router.pullRequests
+    : undefined;
 
   const hostOf = async (projectId: ProjectId): Promise<string | undefined> =>
     options.repositoryHost === undefined ? "github.com" : await options.repositoryHost(projectId);

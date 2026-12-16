@@ -521,6 +521,13 @@ that is not yet effective for the thread is refused and never reaches the model.
   install and the trust, or all three (built: **Install and trust** and
   **Install, trust and turn on** beside **Confirm install**), and the journal
   still holds each step as its own event.
+  A forge adapter an integration registers through its host port
+  (`registerForgeAdapter`) follows the same ladder: it is refused at
+  registration when it declares a capability without its method, and offered
+  only while its plugin is installed, trusted and enabled, re-read on every
+  lookup. Two adapters that name one forge are both withheld, and a plugin
+  never takes a forge the host answers for itself (`github`)
+  ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
   Skills are discovered only from valid `.agents/skills/` and
   `.claude/skills/` packages in the permitted repository ancestry (the closed
   `PROJECT_SKILL_ROOTS` allow-list), from the user-global `~/.agents/skills/`

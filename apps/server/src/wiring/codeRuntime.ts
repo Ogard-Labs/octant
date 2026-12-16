@@ -106,7 +106,6 @@ import {
   pullRequestViewedViewOf,
 } from "../pullRequestGuides/pullRequestGuideRoutes";
 import { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
-import { GhPullRequestViewedPort } from "../code/ghPullRequestViewedPort";
 import type {
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
@@ -126,9 +125,7 @@ import { createPullRequestExtendedPort } from "../code/pullRequestExtendedServic
 import type { CodePullRequestExtendedPort } from "../code/pullRequestExtendedPort";
 import type { PullRequestCiPort } from "../code/pullRequestCiPort";
 import { CODE_THREAD_MOVED_TO_WORKTREE, decodeCodeThreadMovedToWorktree } from "@octant/contracts";
-import { createGhCommandPort } from "../code/ghPullRequestPort";
 import { createThreadPullRequestMergeObserver } from "../wakeups/threadPullRequestMerge";
-import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
@@ -589,6 +586,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     IntegrationsWiring,
     | "agentMessageService"
     | "consumeCreateFromIssueFramed"
+    | "forgeRouter"
     | "githubAdmittedHosts"
     | "githubExtensionSnapshot"
     | "githubReadToolService"
@@ -794,6 +792,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     githubExtensionSnapshot,
     githubReadToolService,
     githubAdmittedHosts,
+    forgeRouter,
     linearReadToolService,
     linkedIssues,
     isCodeProviderModelAllowed,
@@ -3530,6 +3529,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         approvalStore: codeApprovalStore,
         sessionAuthority: codeSessionAuthority,
         ...(options.ghExecutable === undefined ? {} : { ghExecutable: options.ghExecutable }),
+        forgeRouter,
       });
     }
     // The switch service is built later from what the Code service exposes, so
@@ -3840,16 +3840,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // Merge when ready, Auto-fix, and coordinator done-when checks. The forge
     // calls run through the host's own `gh`; with none installed every check
     // answers unavailable.
-    const pullRequestSwitchForge = ((): ForgePullRequestSwitchPort | undefined => {
-      if (options.ghExecutable === undefined) return undefined;
-      try {
-        return new GhPullRequestSwitchPort({
-          command: createGhCommandPort({ ghPath: options.ghExecutable }),
-        });
-      } catch {
-        return undefined;
-      }
-    })();
+    const pullRequestSwitchForge: ForgePullRequestSwitchPort | undefined =
+      forgeRouter.githubAvailable ? forgeRouter.switches : undefined;
     const coordinatorDoneWhenAbort = new AbortController();
     const doneWhenSignal = () =>
       AbortSignal.any([coordinatorDoneWhenAbort.signal, AbortSignal.timeout(15_000)]);
@@ -5082,6 +5074,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     const pullRequestReviewHost = createPullRequestReviewHostRuntime({
       ghExecutable: options.ghExecutable,
+      forgeRouter,
       repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
       providerDataDirectory,
       connection: persistence.connection,
@@ -5259,16 +5252,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     pullRequestGuideService = guideService;
     yield* Effect.addFinalizer(() => Effect.sync(() => guideService.dispose()));
-    const viewedForge = ((): ForgePullRequestViewedPort | undefined => {
-      if (options.ghExecutable === undefined) return undefined;
-      try {
-        return new GhPullRequestViewedPort({
-          command: createGhCommandPort({ ghPath: options.ghExecutable }),
-        });
-      } catch {
-        return undefined;
-      }
-    })();
+    const viewedForge: ForgePullRequestViewedPort | undefined = forgeRouter.githubAvailable
+      ? forgeRouter.viewed
+      : undefined;
     const guideRoutes = createPullRequestGuideRouteHandler({
       service: guideService,
       viewed: {

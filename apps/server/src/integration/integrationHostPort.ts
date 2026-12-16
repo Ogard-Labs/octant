@@ -12,6 +12,7 @@ export interface IntegrationHostPortDependencies {
   readonly registerCredentialOperation?: IntegrationHostPort["registerCredentialOperation"];
   readonly registerActivitySource?: IntegrationHostPort["registerActivitySource"];
   readonly registerPullRequestMergeSource?: IntegrationHostPort["registerPullRequestMergeSource"];
+  readonly registerForgeAdapter?: IntegrationHostPort["registerForgeAdapter"];
   readonly fetch?: (input: Request) => Promise<Response>;
   readonly requestCredential?: (scope: string) => Promise<IntegrationCredentialRequestResult>;
   readonly beginPkceAuthorization?: IntegrationHostPort["beginPkceAuthorization"];
@@ -54,6 +55,9 @@ export function createIntegrationHostPort(
     ...(dependencies.registerPullRequestMergeSource === undefined
       ? {}
       : { registerPullRequestMergeSource: dependencies.registerPullRequestMergeSource }),
+    ...(dependencies.registerForgeAdapter === undefined
+      ? {}
+      : { registerForgeAdapter: dependencies.registerForgeAdapter }),
     fetch: dependencies.fetch ?? globalThis.fetch.bind(globalThis),
     requestCredential: dependencies.requestCredential ?? (async () => unavailableCredential),
     beginPkceAuthorization: dependencies.beginPkceAuthorization ?? (async () => refusedPkce),
