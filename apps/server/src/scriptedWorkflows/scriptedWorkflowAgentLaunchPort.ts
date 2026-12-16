@@ -113,10 +113,10 @@ export interface ScriptedWorkflowWorkLaunchOptions {
   ) => OwnedOutputAdmission;
 }
 
-const claimKey = (claim: ScriptedWorkflowClaimRef) =>
+export const claimKey = (claim: ScriptedWorkflowClaimRef) =>
   `${claim.runId}:${claim.seq}:${claim.attempt}:${claim.slot}:${claim.claim}`;
 
-function agentRequest(run: ScriptedWorkflowFoldedRun, seq: number) {
+export function agentRequest(run: ScriptedWorkflowFoldedRun, seq: number) {
   try {
     return decodeScriptedWorkflowAgentRequest(run.steps[seq - 1]?.request);
   } catch {
@@ -125,7 +125,7 @@ function agentRequest(run: ScriptedWorkflowFoldedRun, seq: number) {
 }
 
 /** The schema text a turn is asked to submit to; the store validates against the schema itself. */
-function outputInstruction(schema: unknown): string {
+export function outputInstruction(schema: unknown): string {
   return `Submit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(schema)}`;
 }
 
@@ -136,7 +136,7 @@ function outputInstruction(schema: unknown): string {
  * continuation sends the restart prompt after a cut-off, and the stopped
  * turn's own prompt after a usage limit, as Resume now does.
  */
-function promptFor(
+export function promptFor(
   run: ScriptedWorkflowFoldedRun,
   claim: ScriptedWorkflowLaunchClaim,
   request: ScriptedWorkflowAgentRequest,
@@ -188,12 +188,12 @@ function claimsBefore(
  * request. It reads like an unsent claim, so it is never the turn a later
  * claim corrects or continues, nor a turn that supersedes a continuation.
  */
-function withdrawn(claim: ScriptedWorkflowFoldedClaim): boolean {
+export function withdrawn(claim: ScriptedWorkflowFoldedClaim): boolean {
   return claim.ended?.payload.outcome === "refused";
 }
 
 /** The stopped turn a continuation slot continues: the attempt's last accepted claim before it. */
-function stoppedClaim(
+export function stoppedClaim(
   run: ScriptedWorkflowFoldedRun,
   claim: ScriptedWorkflowClaimRef,
 ): ScriptedWorkflowFoldedClaim | undefined {
@@ -254,7 +254,10 @@ export function scriptedWorkflowWorkPredecessorHolds(
   };
 }
 
-function truncateReply(text: string): { readonly text: string; readonly truncated: boolean } {
+export function truncateReply(text: string): {
+  readonly text: string;
+  readonly truncated: boolean;
+} {
   const redacted = redactScriptedWorkflowText(text);
   if (Buffer.byteLength(JSON.stringify(redacted), "utf8") <= MAX_SCRIPTED_WORKFLOW_REPLY_BYTES) {
     return { text: redacted, truncated: false };
@@ -672,5 +675,59 @@ function readThreadWaitFacts(
     done: thread.completionConfirmed === true || thread.completedAt !== undefined,
     ...(doneAt === undefined ? {} : { doneAt }),
     ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
+  };
+}
+
+/**
+ * The launch port the driver takes: Work's and Code's adapters behind one
+ * port. A claim goes to the adapter of its identity's mode, which the claim
+ * journaled from the Project's mode. A thread is Code's when Code's adapter
+ * knows it, otherwise Work's. Thread waits read Work threads only.
+ */
+export function createScriptedWorkflowLaunchPort(input: {
+  readonly work: ScriptedWorkflowAgentLaunchPort;
+  readonly code?: ScriptedWorkflowAgentLaunchPort;
+  readonly modeOf: (projectId: string) => "work" | "code" | undefined;
+}): ScriptedWorkflowAgentLaunchPort {
+  const { work, code } = input;
+  const unavailable = "Code steps are unavailable on this host.";
+  const of = (claim: ScriptedWorkflowLaunchClaim): ScriptedWorkflowAgentLaunchPort | undefined =>
+    claim.identity.mode === "code" ? code : work;
+  const threadPort = (threadId: string): ScriptedWorkflowAgentLaunchPort =>
+    code?.threadExists?.(threadId) === true ? code : work;
+  return {
+    prepareThread: async (prepare) =>
+      (await of(prepare.claim)?.prepareThread(prepare)) ?? {
+        status: "refused",
+        answer: "other-refusal",
+        message: unavailable,
+      },
+    hold: (claim) => of(claim)?.hold(claim) ?? "held",
+    release: (claim) => of(claim)?.release(claim),
+    send: async (send) =>
+      (await of(send.claim)?.send(send)) ?? {
+        status: "refused",
+        answer: "other-refusal",
+        message: unavailable,
+      },
+    lookup: async (claim) => (await of(claim)?.lookup(claim)) ?? { status: "read-failed" },
+    interrupt: async (claim) => {
+      const port = of(claim);
+      if (port === undefined) throw new Error(unavailable);
+      await port.interrupt(claim);
+    },
+    threadIdle: (threadId) => threadPort(threadId).threadIdle(threadId),
+    threadExists: (threadId) =>
+      work.threadExists?.(threadId) === true || code?.threadExists?.(threadId) === true,
+    // A purged thread is gone from both, so each answers for its own records.
+    threadPurged: (threadId) =>
+      work.threadPurged?.(threadId) === true || code?.threadPurged?.(threadId) === true,
+    // A host with no Code adapter runs a Code Project's step as Work, which refuses it.
+    modeOf: (projectId) => {
+      const mode = input.modeOf(projectId);
+      return mode === "code" && code === undefined ? "work" : mode;
+    },
+    ...(code?.recoverCreation === undefined ? {} : { recoverCreation: code.recoverCreation }),
+    readThreadWait: (wait) => work.readThreadWait(wait),
   };
 }
