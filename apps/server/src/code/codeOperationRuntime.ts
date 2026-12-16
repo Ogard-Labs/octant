@@ -10099,7 +10099,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             diagnostics: { ...endedTurn.diagnostics, hostRequestedInput },
           };
         }
-        this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
+        try {
+          this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
+        } catch {
+          // The harness's own record of the turn's end is its bookkeeping. A
+          // turn still running when the host stops ends after the journal
+          // closed, and that refused append surfaced as an unhandled
+          // rejection while the rest of this settlement was left undone.
+        }
         if (this.#active.get(String(active.thread.id)) === active)
           this.#active.delete(String(active.thread.id));
         if (this.#options.onProjectHookTurnSettled !== undefined && active.state !== "waiting") {
