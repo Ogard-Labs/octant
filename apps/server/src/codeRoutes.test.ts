@@ -4296,6 +4296,52 @@ describe("Code project pull-request routes", () => {
     expect(queryProjectPullRequests).not.toHaveBeenCalled();
   });
 
+  it("passes a client's request for GitLab on to the list and both refreshes", async () => {
+    const queryProjectPullRequests = vi.fn(() => view);
+    const refreshProjectPullRequests = vi.fn(() => view);
+    const route = routeFixture({ queryProjectPullRequests, refreshProjectPullRequests });
+    const projectId = "10000000-0000-4000-8000-000000000001";
+    const post = (path: string, body: unknown) =>
+      route(
+        request(path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const responses = [
+      await post("/api/code/project-pull-requests", { version: 1, forges: ["gitlab"] }),
+      await post("/api/code/project-pull-requests/refresh", {
+        kind: "refresh-all",
+        forges: ["gitlab"],
+      }),
+      await post("/api/code/project-pull-requests/refresh", {
+        kind: "refresh-project",
+        projectId,
+        forges: ["gitlab"],
+      }),
+    ];
+
+    expect(responses.map((response) => response?.status)).toEqual([200, 200, 200]);
+    expect(queryProjectPullRequests).toHaveBeenCalledWith(windowId, {
+      version: 1,
+      forges: ["gitlab"],
+    });
+    expect(refreshProjectPullRequests).toHaveBeenNthCalledWith(
+      1,
+      windowId,
+      { kind: "refresh-all", forges: ["gitlab"] },
+      expect.any(AbortSignal),
+    );
+    expect(refreshProjectPullRequests).toHaveBeenNthCalledWith(
+      2,
+      windowId,
+      { kind: "refresh-project", projectId, forges: ["gitlab"] },
+      expect.any(AbortSignal),
+    );
+  });
+
   it("refuses renderer-authored window, owner, repository, root, or credentials", async () => {
     const queryProjectPullRequests = vi.fn(() => view);
     const refreshProjectPullRequests = vi.fn(() => view);

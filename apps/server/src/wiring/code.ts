@@ -118,6 +118,7 @@ import {
   journalPullRequestMerge,
 } from "../code/codeProjectPullRequestService";
 import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
+import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
 import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
 import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
 import {
@@ -842,6 +843,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     IntegrationsWiring,
     | "cacheStats"
     | "forgeRouter"
+    | "gitlabMergeRequestReads"
     | "githubAdmittedHosts"
     | "githubIssueContextService"
     | "linearConnected"
@@ -930,6 +932,7 @@ export function wireCode(deps: CodeDependencies) {
     onGithubPullRequestsUnreadable,
     githubAdmittedHosts,
     forgeRouter,
+    gitlabMergeRequestReads,
     onCheckoutRemoved,
     isPairedDeviceScope,
     onWindowRevoked,
@@ -2100,6 +2103,7 @@ export function wireCode(deps: CodeDependencies) {
       threads: {
         list: () => listProjectPullRequestThreadFacts(),
       },
+      gitlab: new GitlabProjectMergeRequests({ reads: gitlabMergeRequestReads }),
     });
     projectRepositoryHost = (projectId) => projectPullRequestService.knownRepositoryHost(projectId);
     const projectPullRequestActionService = new CodeProjectPullRequestActionService({

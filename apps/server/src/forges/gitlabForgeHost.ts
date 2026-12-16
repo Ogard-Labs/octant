@@ -16,7 +16,11 @@ import { contributeGitlabForge } from "../plugins/gitlab/gitlabForgeAdapter";
 import { resolveCliExecutableFromPath } from "../serverConfig";
 import type { ForgeAdapterRegistry } from "./forgeAdapterRegistry";
 import type { ForgeCallSignIn } from "./forgeRouter";
-import { GitlabSignIn, GITLAB_VERSION_FLOOR_TEXT } from "./gitlabSignIn";
+import {
+  GitlabSignIn,
+  GITLAB_VERSION_FLOOR_TEXT,
+  type GitlabRemoteRepository,
+} from "./gitlabSignIn";
 import { GlabLogin, GLAB_MIN_VERSION_TEXT } from "./glabLogin";
 
 /** The bundled GitLab plugin's slot in the forge adapter registry. */
@@ -33,6 +37,14 @@ export interface GitlabForgeHost {
     remote: string,
     signal: AbortSignal,
   ) => Promise<{ readonly host: ForgeHost; readonly path: string } | undefined>;
+  /**
+   * As `repositoryOf`, and also says when an HTTPS remote names a GitLab
+   * address (one GitLab's name vouches for) where glab holds no login.
+   */
+  readonly remoteRepository: (
+    remote: string,
+    signal: AbortSignal,
+  ) => Promise<GitlabRemoteRepository | undefined>;
   /** What the forge router asks the host about GitLab. */
   readonly router: {
     readonly signedIn: (forge: string) => ReadonlySet<ForgeHost>;
@@ -128,17 +140,26 @@ export function createGitlabForgeHost(options: {
     return signIn.snapshot(remotes, signal);
   };
 
+  const remoteRepository = async (
+    remote: string,
+    signal: AbortSignal,
+  ): Promise<GitlabRemoteRepository | undefined> => {
+    if (!options.isEffective()) return undefined;
+    const location = gitlabRemoteLocation(remote);
+    if (location === undefined) return undefined;
+    // A GitHub Enterprise host gh signs in to is GitHub's, so it must be
+    // known before glab is asked about the host.
+    await options.otherForgeHostsSettled?.().catch(() => undefined);
+    if (options.otherForgeClaims(location.host)) return undefined;
+    return signIn.repositoryOf(location, signal);
+  };
+
   return {
     repositoryOf: async (remote, signal) => {
-      if (!options.isEffective()) return undefined;
-      const location = gitlabRemoteLocation(remote);
-      if (location === undefined) return undefined;
-      // A GitHub Enterprise host gh signs in to is GitHub's, so it must be
-      // known before glab is asked about the host.
-      await options.otherForgeHostsSettled?.().catch(() => undefined);
-      if (options.otherForgeClaims(location.host)) return undefined;
-      return signIn.repositoryOf(location, signal);
+      const answer = await remoteRepository(remote, signal);
+      return answer?.status === "resolved" ? { host: answer.host, path: answer.path } : undefined;
     },
+    remoteRepository,
     router: {
       signedIn: (forge) =>
         forge === "gitlab" && options.isEffective() ? signIn.signedInHosts() : new Set(),

@@ -28,6 +28,15 @@ import type { ForgeRequestCredential } from "./forgeHostPort";
 import { GLAB_MIN_VERSION_TEXT, type GlabCredentialRead, type GlabLogin } from "./glabLogin";
 
 /**
+ * The GitLab project a remote names, or that it names a GitLab address where
+ * glab holds no login, so its merge requests cannot be read until the person
+ * signs in.
+ */
+export type GitlabRemoteRepository =
+  | { readonly status: "resolved"; readonly host: ForgeHost; readonly path: string }
+  | { readonly status: "signed-out"; readonly host: ForgeHost };
+
+/**
  * The oldest GitLab Octant connects to: the oldest release still receiving
  * security fixes when GitLab support was built (2026-12-16, before 19.7
  * shipped). A dated constant, so no call to gitlab.com is needed to work it
@@ -144,20 +153,35 @@ export class GitlabSignIn {
   async repositoryOf(
     location: GitlabRemoteLocation,
     signal: AbortSignal,
-  ): Promise<{ readonly host: ForgeHost; readonly path: string } | undefined> {
+  ): Promise<GitlabRemoteRepository | undefined> {
     const host = canonicalGitlabHost(location.host);
     const decoded = forgeHost(host);
     if (decoded === undefined || this.#otherForgeClaims(host)) return undefined;
+    const recognised = isRecognisedGitlabHost(host);
     let prefix = "";
     if (location.transport === "https" && host !== GITLAB_COM) {
       const login = await this.#login.loginOn(host, location.path, signal);
-      if (login.status !== "signed-in") return undefined;
+      if (login.status !== "signed-in") {
+        // Only a host GitLab's name vouches for is told to sign in: any other
+        // host with no glab login may be some other forge's, and a look-alike
+        // must never be offered a sign-in line.
+        const noLogin = login.status === "signed-out" || login.status === "glab-missing";
+        return noLogin && recognised ? { status: "signed-out", host: decoded } : undefined;
+      }
       const origin = instanceOrigin(login.instanceUrl);
       if (origin === undefined || origin.host !== host) return undefined;
       prefix = origin.prefix;
+    } else if (location.transport === "ssh" && !recognised) {
+      // An SSH remote carries no instance address glab could vouch for, so a
+      // host GitLab's name does not claim is GitLab's only while glab holds a
+      // login on it: `git@bitbucket.org:team/app.git` is never a GitLab project.
+      const login = await this.#login.loginOn(host, location.path, signal);
+      if (login.status !== "signed-in") return undefined;
     }
     const path = gitlabInstanceRepositoryPath(location, prefix);
-    return path === undefined || !isForgeRepositoryPath(path) ? undefined : { host: decoded, path };
+    return path === undefined || !isForgeRepositoryPath(path)
+      ? undefined
+      : { status: "resolved", host: decoded, path };
   }
 
   /** The sign-in for one adapter call on `host`, for the repository at `path`. */
