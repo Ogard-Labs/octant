@@ -167,10 +167,10 @@ describe("assigned work rows", () => {
     });
   });
 
-  it("reads number, repository and age on the meta line, saying a review request", () => {
-    expect(assignedWorkMeta(item, now)).toBe("#2531 · Ogard-Labs/octant · 3h");
+  it("names the repository and age after the number, saying a review request", () => {
+    expect(assignedWorkMeta(item, now)).toBe("Ogard-Labs/octant · 3h");
     expect(assignedWorkMeta({ ...item, category: "review-request" }, now)).toBe(
-      "#2531 · Ogard-Labs/octant · Review requested · 3h",
+      "Ogard-Labs/octant · Review requested · 3h",
     );
   });
 });

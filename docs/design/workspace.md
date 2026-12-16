@@ -2013,7 +2013,7 @@ and reads are specified in [Start screen](start-screen.md).
   [Needs you across surfaces](start-screen.md#needs-you-across-surfaces).
 
 **Inbox GitHub rows.** An assigned pull request or issue wears the state glyph
-and colour the pull request and issue lists use (open green), named for
+and number in the state colour the pull request and issue lists use (open green), named for
 assistive technology ("Open pull request", "Open issue"). The meta line reads
 `#number · owner/repository`, then "Review requested" for a review request,
 then the age. The unseen dot sits in a fixed slot at the row's trailing edge, so
@@ -2104,41 +2104,36 @@ each page (maintainer request, 2026-11-29).
 
 ### Inbox page
 
-The Inbox opens as a few flat cards in one readable column, not as sections
-under rules.
+The Inbox opens on **Needs you** in one reading column up to 790px wide.
+The title retains today's date and the waiting and urgent counts when
+anything waits. Refresh sits at the trailing edge when there are connected
+sources. Each connected source (**GitHub**, **Linear**) has a separate tab.
+Its dot and accessible name indicate unseen work. Opening an item marks that
+item seen. A source that is loading, empty or unavailable reports its own
+state inside its tab. Refresh keeps the last rows in place.
+Linear issue icons and identifiers use the workflow type for colour, with
+completed and cancelled issues distinct and unknown types neutral. The
+workspace's own state name stays visible.
 
-- **Title line.** "Inbox" in the page title role (`--oct-text-2xl` at the strong weight, shared by every destination), and on
-  its baseline, in the secondary ink, one sentence of state in the person's locale:
-  today's date and what waits ("1 thread is waiting on you.", "3 threads are
-  waiting on you."), with the urgent count when there is one. An empty page has
-  no such sentence: its Needs you card already says nothing is there (maintainer
-  request, 2026-11-16). There is no greeting by time of day and no separate
-  count line.
-  Refresh is a quiet icon button with a tooltip at the trailing edge.
-- **Columns.** The content keeps a measure of 980px, left-aligned under the
-  title's inset, and opens to 1240px in a window 1200px wide or more; a wide
-  window leaves ground, it does not stretch the cards. The To-dos page keeps the
-  same measure, so both pages end on one right edge; it has no card, so its
-  field, toolbar and list sit on the page itself.
-- **Cards.** **Needs you** is the left card and **GitHub** and **Linear**
-  stack to its right: Needs you takes a 560px column when the page's own width
-  (a container query, not the window's) is 900px or more, and every card is one
-  column below that. Each
-  card's label sits inside it at the top in the meta ink. The Needs you filters
-  (All, Urgent, Decide, Stuck, Finished, with counts) are quiet chips at the
-  trailing edge of that label row and filter only that card. An empty Needs you
-  says what will show up there in one sentence, with Start a thread as its one
-  quiet text button. A GitHub or Linear source still loading is one quiet
-  skeleton row, never a sentence that reads as an error; empty and failed are
-  one sentence in their card.
-- The Inbox shows no plan usage: that reading lives in the usage ring round the
-  rail's account face and the account menu's Plan usage group, the start screen's composer line and Settings › Usage (maintainer
-  request, 2026-11-18).
-- **Inset.** A card's label, its rows' glyphs and text and its notes stand on one
-  16px inset, and a row's trailing items end 16px in, on the filters' right edge.
-- **Rows** in every card carry no rule between them; the row under the pointer
-  takes the quiet hover fill with the row radius. Screen readers meet the title,
-  the state sentence, Needs you, GitHub, then Linear.
+**Needs you** carries the waiting count. Its filter control reveals All,
+Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you.
+The [triage order](start-screen.md#needs-you-across-surfaces) determines the
+first open question or decision with choices. Other such requests show their
+thread and question. Opening one folds the previous one. A single open
+decision shows its Project beside the thread title in place of a repeated
+group heading. The title opens the thread.
+
+- A click or a number key while the request has focus selects an option.
+  **Reply** becomes available with a selection and sends it through the
+  request's existing command. The recommendation, reasons, second opinion
+  and optional decision note stay with that request. Switching source tabs
+  or opening another decision keeps the pending selection and note separate.
+- **Open thread** lets the person supply a different answer. Deferral and
+  Bring back now use the same request identity. Questions that require
+  their own card, agent requests, approvals and host asks keep their existing
+  answer and review rules.
+- An empty Needs you offers Start a thread. An empty filter offers Show all.
+  Plan usage stays on its existing surfaces outside the Inbox.
 
 ## Tool lifecycles
 
@@ -2402,12 +2397,15 @@ by); grouping is remembered in the window's local storage. An issue's list read
 carries no labels, so the row shows none. The reader places them beside the author
 and update age.
 
-**Answering from a Board card.** A Work or Code card whose thread waits on the
-person shows what it asks and the answers, so a column of waiting cards is
-cleared without opening threads. The card carries the Needs you row
-(`PendingRequestRow`, embedded: the card already names the thread, so the row
-keeps the wait, the text clamped to two lines, and the answers): **Approve** and
-**Deny**, one numbered button per choice, or **Reply…**, which opens the thread.
+**Answering from a Board card.** Work and Code embed the Needs you row
+(`PendingRequestRow`) beneath the thread title. For a question or decision
+with choices, the card shows a two-line summary. **Answer** expands the
+numbered choices in place. Number keys apply only while choices are visible.
+**Reply…** opens the thread for a typed answer. Tool-call approvals retain
+**Deny** and **Approve**. Requests that need the thread or an agent's own
+card still open there. A listed question replaces the generic wait reason
+while recovery and failing checks remain visible.
+
 The board reads the same host list as the Needs you card (the
 [pending-requests read](host-reads-and-commands.md#pending-requests)) once for the whole board, only while the board is mounted, on the same
 change-feed, settings, and workspace signals, and never on a timer. A card is
@@ -2443,8 +2441,8 @@ content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
 An empty board says so once, above its columns ("No Code threads yet"); the
-columns stay, but an empty column says "No threads" only while another column
-holds a card.
+columns stay. An empty lane beside a filled one has a quiet minus and names
+the empty state for assistive technology. See [Board presentation](workspace-presentation.md#board).
 
 **GitHub issue browser.** The first-party GitHub plugin contributes a second
 `sidebar.destination` (`github-issues`) that opens a host-scoped, read-only

@@ -12,25 +12,31 @@ import type { CodeRuntimeWorkId, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { THREAD_BOARD_STATUS_COLUMN_ORDER } from "@octant/domain/thread-board-policy";
 import {
-  ChevronDown,
+  SlidersHorizontal,
   Filter,
   GitBranch,
   GitPullRequest,
   Network,
-  RefreshCw,
   Search,
   ShieldAlert,
 } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ThreadBoardCardEyebrow,
   ThreadBoardCardFinishedMark,
   ThreadBoardCardLive,
   ThreadBoardCardMeta,
+  ThreadBoardDiff,
   type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
 import { waitingColumnOldestFirst } from "../threadBoard/threadBoardGrouping";
-import { cardViewExtras, ThreadBoardBody } from "../threadBoard/ThreadBoardView";
+import {
+  BoardColumnToggle,
+  BoardRefresh,
+  cardViewExtras,
+  ThreadBoardBody,
+} from "../threadBoard/ThreadBoardView";
 import {
   useBoardPendingRequests,
   type BoardCardRequest,
@@ -50,7 +56,6 @@ import {
   writeStoredBoolean,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
-import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -184,6 +189,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
+  const [allColumns, setAllColumns] = useState(false);
   // The four status lanes are the workflow, so they all show by default:
   // a board that hid its empty lanes read as one column of cards. View can
   // still collapse the empty ones.
@@ -261,6 +267,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   }, [props.projects]);
 
   const coordinatorTitles = props.coordinators?.titleByCoordinator ?? EMPTY_COORDINATOR_TITLES;
+  const canSizeColumns = grouping === "status" && !props.isNarrow && layout === "board";
   const activeFilters = activeFilterLabels(filters, projectNames, coordinatorTitles);
   const activeAdvancedFilterCount = activeFilters.filter(
     (filter) => filter.kind !== "search",
@@ -274,6 +281,14 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       header={
         <SurfaceHeader
           title="Board"
+          actions={
+            canSizeColumns ? (
+              <BoardColumnToggle
+                allColumns={allColumns}
+                onToggle={() => setAllColumns(!allColumns)}
+              />
+            ) : null
+          }
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
@@ -454,33 +469,17 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           </OctantPopover>
         </div>
 
-        <OctantButton
-          aria-label={board.status === "refreshing" ? "Refreshing board" : "Refresh board"}
-          disabled={board.status === "loading" || board.status === "refreshing"}
-          onClick={() => setRefreshNonce((nonce) => nonce + 1)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <RefreshCw aria-hidden="true" size={16} />
-          <span>{board.status === "refreshing" ? "Refreshing" : "Refresh"}</span>
-        </OctantButton>
-
         <div className="code-board__view-options">
           <OctantPopover
             className="code-board__view-popover"
             onOpenChange={setViewOpen}
             open={viewOpen}
             title="View"
-            trigger={
-              <>
-                <span>View</span>
-                <ChevronDown aria-hidden="true" size={16} />
-              </>
-            }
+            trigger={<SlidersHorizontal aria-hidden="true" size={16} />}
             triggerClassName="code-board__view-toggle"
             triggerLabel="View"
-            triggerVariant="ghost"
+            triggerTooltip="View"
+            triggerVariant="ghost-icon"
           >
             <div className="code-board__view-row">
               <span className="code-board__view-label">Layout</span>
@@ -516,8 +515,9 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             </div>
             <label>
               <OctantCheckbox
-                checked={showEmptyGroups}
+                checked={showEmptyGroups || (canSizeColumns && allColumns)}
                 onChange={(event) => {
+                  setAllColumns(false);
                   setShowEmptyGroups(event.target.checked);
                   writeStoredBoolean(storage, SHOW_EMPTY_GROUPS_STORAGE_KEY, event.target.checked);
                 }}
@@ -526,6 +526,10 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             </label>
           </OctantPopover>
         </div>
+        <BoardRefresh
+          status={board.status}
+          onRefresh={() => setRefreshNonce((nonce) => nonce + 1)}
+        />
       </div>
 
       {activeFilters.length === 0 ? null : (
@@ -612,7 +616,8 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             })}
           />
         )}
-        showEmptyGroups={showEmptyGroups}
+        allColumns={allColumns}
+        showEmptyGroups={showEmptyGroups || (canSizeColumns && allColumns)}
         emptyGroupsInNarrowList="hidden"
       />
     </Surface>
@@ -742,7 +747,12 @@ function CodeBoardCardView(props: {
   const { card } = props;
   const resolveStep = props.onResolveStep;
   const statusLabel = codeBoardStatusLabel(card.status);
-  const waitingReason = waitingReasonText(card);
+  const waitingReason =
+    props.request !== undefined &&
+    card.recovery.kind !== "recovering" &&
+    (card.statusReason === "awaiting-input" || card.statusReason === "decision-pending")
+      ? undefined
+      : waitingReasonText(card);
   const className = props.layout === "list" ? "issuerow" : "board-card";
   const onOpenThread = () => props.onOpen?.({ threadId: card.threadId, projectId: card.projectId });
   return (
@@ -751,8 +761,12 @@ function CodeBoardCardView(props: {
       data-follow-up={card.followUp ? "true" : "false"}
       data-status={card.status}
     >
-      {props.layout === "card" && props.projectName !== undefined ? (
-        <span className="board-card-eyebrow">{props.projectName}</span>
+      {props.layout === "card" ? (
+        <ThreadBoardCardEyebrow
+          activity={card.lastMeaningfulActivityAt}
+          projectId={String(card.projectId)}
+          projectName={props.projectName}
+        />
       ) : null}
       <span className={props.layout === "list" ? "issuerow-main" : "board-card-top"}>
         {props.unread ? <span className="sr-only">Unread</span> : null}
@@ -799,8 +813,8 @@ function CodeBoardCardView(props: {
       {props.layout === "card" && card.executing && props.request === undefined ? (
         <ThreadBoardCardLive summary={card.childAgents.latestSummary} />
       ) : null}
-      {/* A card says what the thread is waiting on or doing now; the footer
-          names who runs it, its branch and diff, and when it last moved. The
+      {/* A card says what the thread is waiting on or doing now. The footer
+          names who runs it, its branch and diff. The
           checkout, plan, and review facts live in the list view and on the
           thread. Stacked on the card they made every thread a wall of
           metadata with the same weight as its title. */}
@@ -814,7 +828,7 @@ function CodeBoardCardView(props: {
             {/* The fact is a flex row, and an ellipsis never applies to a flex
                 container's bare text: the reason was cut mid-letter instead
                 ("…stale or ambiguou"). The text truncates in a box of its own. */}
-            <span className="fact__text">{fact.text}</span>
+            <span className="fact__text">{fact.content ?? fact.text}</span>
           </span>
         ))}
       </span>
@@ -914,7 +928,7 @@ function cardSummary(
   return facts;
 }
 
-/** The card footer: provider, worktree branch, diff size, and age. */
+/** The card footer: provider, worktree branch and diff size. */
 function cardMeta(
   card: CodeBoardCard,
   providerLabel: string | undefined,
@@ -933,14 +947,6 @@ function cardMeta(
     (changedFiles.insertions > 0 || changedFiles.deletions > 0)
       ? { diff: { insertions: changedFiles.insertions, deletions: changedFiles.deletions } }
       : {}),
-    ...(card.lastMeaningfulActivityAt === null
-      ? {}
-      : {
-          age: {
-            label: relativeTimeLabel(card.lastMeaningfulActivityAt),
-            title: absoluteTimeFormatter.format(new Date(card.lastMeaningfulActivityAt)),
-          },
-        }),
   };
 }
 
@@ -979,10 +985,16 @@ function cardFacts(
     });
   }
   if (card.changedFiles.kind === "observed" && card.changedFiles.changedPathCount > 0) {
-    const count = card.changedFiles.changedPathCount;
+    const { changedPathCount, insertions, deletions } = card.changedFiles;
+    const files = `${changedPathCount} ${changedPathCount === 1 ? "file" : "files"}`;
     facts.push({
       key: "files",
-      text: `${count} ${count === 1 ? "file" : "files"} +${card.changedFiles.insertions.toLocaleString("en")} −${card.changedFiles.deletions.toLocaleString("en")}`,
+      text: `${files} +${insertions.toLocaleString("en")} −${deletions.toLocaleString("en")}`,
+      content: (
+        <>
+          {files} <ThreadBoardDiff insertions={insertions} deletions={deletions} />
+        </>
+      ),
     });
   }
   facts.push({
@@ -1012,12 +1024,20 @@ function cardFacts(
     });
   }
   if (!hasPullRequestSummaries && card.linkedPullRequest.kind === "linked") {
+    const { number, freshness, state } = card.linkedPullRequest;
+    const stale = freshness === "stale" ? " · stale" : "";
     facts.push({
       key: "pr",
-      text: `#${card.linkedPullRequest.number}${
-        card.linkedPullRequest.freshness === "stale" ? " · stale" : ""
-      }`,
-      icon: <GitPullRequest aria-hidden="true" className="icon" size={16} />,
+      text: `#${number}${stale}`,
+      content: (
+        <>
+          <span data-forge-state={state}>#{number}</span>
+          {stale}
+        </>
+      ),
+      icon: (
+        <GitPullRequest aria-hidden="true" className="icon" data-forge-state={state} size={16} />
+      ),
     });
   }
   if (!hasPullRequestSummaries && card.checks.state !== "unknown") {
@@ -1071,8 +1091,8 @@ function cardDetailRows(
   card: CodeBoardCard,
   projectName: string | undefined,
   providerLabel: string | undefined,
-): ReadonlyArray<{ readonly label: string; readonly value: string }> {
-  const rows: Array<{ readonly label: string; readonly value: string }> = [];
+): ReadonlyArray<{ readonly label: string; readonly value: ReactNode }> {
+  const rows: Array<{ readonly label: string; readonly value: ReactNode }> = [];
   if (projectName !== undefined) rows.push({ label: "Project", value: projectName });
   if (card.worktree.kind === "available") {
     rows.push({
@@ -1101,9 +1121,15 @@ function cardDetailRows(
   if (card.linkedPullRequest.kind === "linked") {
     rows.push({
       label: "Pull request",
-      value: `#${card.linkedPullRequest.number} · ${card.linkedPullRequest.state}${
-        card.linkedPullRequest.freshness === "stale" ? " · stale" : ""
-      }`,
+      value: (
+        <span>
+          <span data-forge-state={card.linkedPullRequest.state}>
+            #{card.linkedPullRequest.number}
+          </span>{" "}
+          · {card.linkedPullRequest.state}
+          {card.linkedPullRequest.freshness === "stale" ? " · stale" : ""}
+        </span>
+      ),
     });
   }
   if (card.checks.state !== "unknown") {

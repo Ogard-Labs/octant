@@ -320,11 +320,11 @@ describe("WorkThreadBoard", () => {
     expect(facts).toHaveTextContent("Follow-up");
     expect(facts).toHaveTextContent("Recovering");
     expect(facts).toHaveTextContent("Goal · active");
-    // Who runs the task and when it moved sit in the footer, not the facts.
+    // Age sits with the Project and the provider closes the card.
     const meta = article.querySelector(".board-card-meta");
     if (meta === null) throw new Error("Expected the card footer");
     expect(meta).toHaveTextContent("Studio");
-    expect(meta.querySelector(".board-card-meta__age")).toHaveTextContent(/\d+d ago/);
+    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/\d+d/);
     expect(meta.querySelector(".board-card-meta__branch")).toBeNull();
     expect(meta.querySelector(".board-card-meta__diff")).toBeNull();
     // Folder, model, artifacts, citations, and delivery wait for the list view.
@@ -587,6 +587,7 @@ describe("WorkThreadBoard waiting cards", () => {
     );
 
     const format = screen.getByRole("group", { name: "Pick a format is waiting for you" });
+    fireEvent.click(within(format).getByRole("button", { name: "Answer" }));
     fireEvent.click(within(format).getByRole("button", { name: /Markdown/ }));
     await waitFor(() =>
       expect(clients.workRequestClient.execute).toHaveBeenCalledWith({
@@ -616,6 +617,7 @@ describe("WorkThreadBoard waiting cards", () => {
     expect(within(format).getByText("Which format should the report use?")).toBeVisible();
     expect(within(format).queryByText("And which paper size?")).toBeNull();
 
+    fireEvent.click(within(format).getByRole("button", { name: "Answer" }));
     fireEvent.click(within(format).getByRole("button", { name: "Reply…" }));
     expect(onOpenThread).toHaveBeenLastCalledWith({
       threadId: threadTwo,

@@ -310,7 +310,14 @@ export function pendingRequestChoices(request: ThreadPendingRequest): ReadonlyAr
   readonly detail?: string | undefined;
   readonly recommended?: boolean;
 }> {
-  if (request.kind === "question") return request.options;
+  if (request.kind === "question") {
+    if (
+      isSecretQuestionPendingRequest(request) ||
+      ("questionnaire" in request && request.questionnaire !== undefined)
+    )
+      return [];
+    return request.options;
+  }
   if (request.kind === "decision") {
     return [
       ...request.options.filter((option) => option.recommended),

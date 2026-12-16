@@ -843,10 +843,8 @@ function homeBoardSources(): HomeBoardSources {
 }
 
 /**
- * Home's own page: the header with the date, the timeframe and Refresh; the
- * status line; the default board of a browser window with every tile
- * answered, Usage from the rail's plan reading, Today's bars and This week's
- * counts among the lists.
+ * The default Home overview with work lists, plan usage and activity for
+ * the selected period.
  */
 function HomePageScene() {
   return (
@@ -917,8 +915,7 @@ function homeEmptySources(): HomeBoardSources {
 }
 
 /**
- * Home where every read answered with nothing. Each section shows one
- * sentence and collapses its unused slots.
+ * Home after every read returned an empty result. Working now collapses.
  */
 function HomeEmptyScene() {
   return (

@@ -324,8 +324,7 @@ export const SHELL_LONG_INBOX_ITEMS = buildInboxAttentionItems(
 );
 
 /**
- * What the connected accounts have assigned. The app shows the two beside
- * Needs you from 900px, so an Inbox drawn without them was half an empty page.
+ * Assigned work gives the Inbox source tabs an unseen marker on first open.
  */
 const SHELL_ASSIGNED_GITHUB: GithubCatalogueReadResponse = {
   kind: "assigned-work",

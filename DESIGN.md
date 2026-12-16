@@ -478,7 +478,7 @@ transparent desktop window can skip that blur.
 | In-page card (`octant-card`: `OctantCard`, Home tile, callout, pull-request page card) | opaque card surface, inset hairline, shared card depth, no blur                                                                                      | the same                                                                                                      | the float, opaque (strong outline under increased contrast)           |
 | Settings group                                                                         | ink 2% + hairline                                                                                                                                    | ink 2% + hairline                                                                                             | ink 2% + hairline                                                     |
 | Dock card                                                                              | ink 4% (oklab)                                                                                                                                       | ink 4% (oklab)                                                                                                | same                                                                  |
-| Board lane (well)                                                                      | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                        | ink 3% mixed into the page colour                                     |
+| Grouped Board lane (status lanes rest on the page)                                     | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                        | ink 3% mixed into the page colour                                     |
 | Control fill, chip, segmented track                                                    | control roles                                                                                                                                        | ink 7%, 11% hover, 15% pressed; chosen ink 12%                                                                | control roles                                                         |
 | Outline button                                                                         | rests on the page colour                                                                                                                             | rests on the card step                                                                                        | page colour                                                           |
 | Composer box                                                                           | neutral tint over blur (42% at 9px in a thread, 64% at 18px on start), inset hairline and resting shadow                                             | same tint and fallback fade                                                                                   | opaque tint, stronger edge under increased contrast                   |
@@ -840,7 +840,7 @@ token.
 | `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, a card that asks on a Canvas page, an empty state, a well, a person's message, the window's sheet, Navigator's panel                                                                                                                                                                                                                                |
 | `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card (and a tooltip that wraps to several lines), palette, toast, the guided tour's card, composer popups; the Environment card; a card that asks above the composer; and the in-page card (`octant-card`: `OctantCard`, a Home tile, a callout and composer notice, a pull-request page card) |
 | `--oct-radius-xl`    | 20px   | The composer, a dialog, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                                                                                               |
-| `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                                                                                                                |
+| `--oct-radius-inset` | 8px    | An object resting inside a container. Thread Board cards use the medium radius on the page.                                                                                                                                                                                                                                                                                                     |
 | `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                                                                                                               |
 
 - A part inside a control takes the control radius less the padding between
@@ -3233,7 +3233,7 @@ the pointer on the rail's Home face past the tooltip's delay. The shell scenes
 the window takes: the sidebar open with a thread, Environment and a tool; the
 sidebar hidden beside the rail, on a Mac window with its window buttons' room and
 on a host without them; hidden with no rail; open with no rail; a destination
-page (the Inbox, with what its accounts have assigned beside what needs the person), and
+page (Inbox, with assigned work in separate tabs), and
 that page again scrolled under Glass with the sidebar hidden, where a pinned header's
 fill was a bar; Navigator's panel open beside the stage; and the sidebar's thread
 search holding text, its results in the list's place with the open thread's row
@@ -3257,14 +3257,14 @@ numbers for the character field, bundled fonts and no motion, with no host
 behind them. A picture fails when more than 50 of
 its pixels differ by more than 24 in any channel (6 for the ground scenes,
 whose faint ASCII field would vanish inside 24), or its size changes. The run
-then uploads `visual-check-1` and `visual-check-2` artifacts (the pictures are
-drawn in two halves at once, reported as one `Visual check`) with the actual, baseline and diff
+then uploads `visual-check-1` through `visual-check-6` artifacts (six
+parallel shards, reported as one `Visual check`) with the actual, baseline and diff
 pictures (differences in red). It does not cover the packaged app, the native
 material itself, other screens, or anything that moves.
 
 An intended change never blocks a pull request: add the `design change` label.
 The run then draws the new pictures in update mode, uploads them as the
-`visual-check-<half>` artifacts, lists the changed ones in its job summary and passes. It
+`visual-check-<shard>` artifacts, lists the changed ones in its job summary and passes. It
 pushes nothing: a person (or the agent running the pull request) runs
 `bun scripts/visual-baselines-from-ci.ts <run id>` with that run's id, which
 downloads the artifact and copies each new picture over its baseline, reviews

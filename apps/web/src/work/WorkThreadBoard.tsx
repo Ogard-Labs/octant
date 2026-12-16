@@ -10,17 +10,22 @@ import type {
 import type { ProjectId } from "@octant/contracts/projects";
 import type { WorkThreadId } from "@octant/contracts/work-threads";
 import { THREAD_BOARD_STATUS_COLUMN_ORDER } from "@octant/domain/thread-board-policy";
-import { ChevronDown, Filter, Folder, RefreshCw, Search } from "../ui/icons";
+import { Filter, Folder, Search, SlidersHorizontal } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ThreadBoardCardEyebrow,
   ThreadBoardCardFinishedMark,
   ThreadBoardCardLive,
   ThreadBoardCardMeta,
-  type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
 import { waitingColumnOldestFirst } from "../threadBoard/threadBoardGrouping";
-import { cardViewExtras, ThreadBoardBody } from "../threadBoard/ThreadBoardView";
+import {
+  BoardColumnToggle,
+  BoardRefresh,
+  cardViewExtras,
+  ThreadBoardBody,
+} from "../threadBoard/ThreadBoardView";
 import {
   useBoardPendingRequests,
   type BoardCardRequest,
@@ -42,7 +47,6 @@ import {
 } from "../threadBoard/threadBoardState";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
-import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -113,6 +117,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
+  const [allColumns, setAllColumns] = useState(false);
   const [showEmptyGroups, setShowEmptyGroups] = useState(
     () => readStoredBoolean(storage, SHOW_EMPTY_GROUPS_STORAGE_KEY) ?? true,
   );
@@ -167,6 +172,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
     return map;
   }, [props.projects]);
 
+  const canSizeColumns = grouping === "status" && !props.isNarrow;
   const activeFilters = activeFilterLabels(filters, projectNames);
   const activeAdvancedFilterCount = activeFilters.filter(
     (filter) => filter.kind !== "search",
@@ -180,6 +186,14 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
       header={
         <SurfaceHeader
           title="Board"
+          actions={
+            canSizeColumns ? (
+              <BoardColumnToggle
+                allColumns={allColumns}
+                onToggle={() => setAllColumns(!allColumns)}
+              />
+            ) : null
+          }
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
@@ -317,33 +331,17 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           </OctantPopover>
         </div>
 
-        <OctantButton
-          aria-label={board.status === "refreshing" ? "Refreshing board" : "Refresh board"}
-          disabled={board.status === "loading" || board.status === "refreshing"}
-          onClick={() => setRefreshNonce((nonce) => nonce + 1)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <RefreshCw aria-hidden="true" size={16} />
-          <span>{board.status === "refreshing" ? "Refreshing" : "Refresh"}</span>
-        </OctantButton>
-
         <div className="code-board__view-options">
           <OctantPopover
             className="code-board__view-popover"
             onOpenChange={setViewOpen}
             open={viewOpen}
             title="View"
-            trigger={
-              <>
-                <span>View</span>
-                <ChevronDown aria-hidden="true" size={16} />
-              </>
-            }
+            trigger={<SlidersHorizontal aria-hidden="true" size={16} />}
             triggerClassName="code-board__view-toggle"
             triggerLabel="View"
-            triggerVariant="ghost"
+            triggerTooltip="View"
+            triggerVariant="ghost-icon"
           >
             <div className="code-board__view-row">
               <span className="code-board__view-label">Group by</span>
@@ -362,8 +360,9 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             </div>
             <label>
               <OctantCheckbox
-                checked={showEmptyGroups}
+                checked={showEmptyGroups || (canSizeColumns && allColumns)}
                 onChange={(event) => {
+                  setAllColumns(false);
                   setShowEmptyGroups(event.target.checked);
                   writeStoredBoolean(storage, SHOW_EMPTY_GROUPS_STORAGE_KEY, event.target.checked);
                 }}
@@ -372,6 +371,10 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             </label>
           </OctantPopover>
         </div>
+        <BoardRefresh
+          status={board.status}
+          onRefresh={() => setRefreshNonce((nonce) => nonce + 1)}
+        />
       </div>
 
       {activeFilters.length === 0 ? null : (
@@ -431,7 +434,8 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             })}
           />
         )}
-        showEmptyGroups={showEmptyGroups}
+        allColumns={allColumns}
+        showEmptyGroups={showEmptyGroups || (canSizeColumns && allColumns)}
         emptyGroupsInNarrowList="kept"
       />
     </Surface>
@@ -453,7 +457,12 @@ function WorkBoardCardView(props: {
 }) {
   const { card } = props;
   const statusLabel = workBoardStatusLabel(card.status);
-  const waitingReason = waitingReasonText(card);
+  const waitingReason =
+    props.request !== undefined &&
+    card.recovery.kind !== "recovering" &&
+    (card.statusReason === "awaiting-input" || card.statusReason === "decision-pending")
+      ? undefined
+      : waitingReasonText(card);
   const className = props.layout === "list" ? "issuerow" : "board-card";
   const onOpenThread = () => props.onOpen?.({ threadId: card.threadId, projectId: card.projectId });
   return (
@@ -462,8 +471,12 @@ function WorkBoardCardView(props: {
       data-follow-up={card.followUp ? "true" : "false"}
       data-status={card.status}
     >
-      {props.layout === "card" && props.projectName !== undefined ? (
-        <span className="board-card-eyebrow">{props.projectName}</span>
+      {props.layout === "card" ? (
+        <ThreadBoardCardEyebrow
+          activity={card.lastMeaningfulActivityAt}
+          projectId={String(card.projectId)}
+          projectName={props.projectName}
+        />
       ) : null}
       <span className={props.layout === "list" ? "issuerow-main" : "board-card-top"}>
         {props.unread ? <span className="sr-only">Unread</span> : null}
@@ -496,8 +509,8 @@ function WorkBoardCardView(props: {
       ) : props.layout === "card" && card.childRuns.latestSummary !== undefined ? (
         <span className="board-card-activity">{card.childRuns.latestSummary}</span>
       ) : null}
-      {/* A card says what needs the person; the footer names who runs the task
-          and when it last moved. The folder, model, delivery, and artifact
+      {/* A card says what needs the person. The footer names who runs the task.
+          The folder, model, delivery, and artifact
           facts live in the list view and on the task. Stacked on the card they
           made every task a wall of metadata with the same weight as its title. */}
       <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
@@ -524,8 +537,13 @@ function WorkBoardCardView(props: {
           : { onSelect: props.onSelectPullRequest })}
         summaries={card.pullRequestSummaries}
       />
-      {props.layout === "card" ? (
-        <ThreadBoardCardMeta {...cardMeta(card, props.providerLabel, props.providerKind)} />
+      {props.layout === "card" && props.providerLabel !== undefined ? (
+        <ThreadBoardCardMeta
+          provider={{
+            label: props.providerLabel,
+            driverKind: props.providerKind ?? props.providerLabel,
+          }}
+        />
       ) : null}
       {props.layout === "list" && waitingReason !== undefined ? (
         <span className="board-card-blocked" title={waitingReason}>
@@ -654,8 +672,7 @@ function requestFact(
 }
 
 /**
- * The card face: what needs the person. Who runs the task and when it last
- * moved sit in the footer; everything else waits in the list view's facts.
+ * The card face: what needs the person. The footer names the provider, and everything else waits in the list view's facts.
  */
 function cardSummary(
   card: WorkBoardCard,
@@ -671,27 +688,6 @@ function cardSummary(
   if (card.recovery.kind === "recovering") facts.push({ key: "recovery", text: "Recovering" });
   if (card.goal.kind === "present") facts.push({ key: "goal", text: `Goal · ${card.goal.status}` });
   return facts;
-}
-
-/** The card footer: provider and age. A Work task has no branch or diff of its own. */
-function cardMeta(
-  card: WorkBoardCard,
-  providerLabel: string | undefined,
-  providerKind: string | undefined,
-): ThreadBoardCardMetaProps {
-  return {
-    ...(providerLabel === undefined
-      ? {}
-      : { provider: { label: providerLabel, driverKind: providerKind ?? providerLabel } }),
-    ...(card.lastMeaningfulActivityAt === null
-      ? {}
-      : {
-          age: {
-            label: relativeTimeLabel(card.lastMeaningfulActivityAt),
-            title: absoluteTimeFormatter.format(new Date(card.lastMeaningfulActivityAt)),
-          },
-        }),
-  };
 }
 
 function cardDetailRows(
