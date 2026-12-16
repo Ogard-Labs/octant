@@ -40,6 +40,7 @@ function fakeWindow() {
       for (const listener of navigation) listener({}, "https://example", isInPlace, isMainFrame);
     },
     emitRendererGone: () => onceHandlers.get("render-process-gone")?.(),
+    emitUnresponsive: () => onceHandlers.get("unresponsive")?.(),
     emitClosed: () => {
       destroyed = true;
       onceHandlers.get("closed")?.();
@@ -47,6 +48,7 @@ function fakeWindow() {
   } as unknown as BrowserWindow & {
     emitNavigation: (isInPlace?: boolean, isMainFrame?: boolean) => void;
     emitRendererGone: () => void;
+    emitUnresponsive: () => void;
     emitClosed: () => void;
   };
   return window;
@@ -555,6 +557,24 @@ describe("the unavailable-renderer fallback", () => {
       DESKTOP_IPC_CHANNELS.filesCloseRequest,
       { requestId: firstId, kind: "release" },
     );
+  });
+
+  it("asks natively when the page stops responding while it asks about unsaved edits", async () => {
+    const pending = pendingConfirmation();
+    const filesClose = createDesktopFilesClose({ confirmUnavailable: pending.confirm });
+    const window = fakeWindow();
+    filesClose.install(window);
+    const outcome = filesClose.prepare(window);
+    const id = sentChecks(window)[0]?.requestId;
+    filesClose.reply(window, { requestId: id, answer: "checking" });
+    filesClose.reply(window, { requestId: id, answer: "prompting" });
+    window.emitUnresponsive();
+    await vi.waitFor(() => expect(pending.signal()).toBeDefined());
+    // A page that recovers later cannot answer for the native question.
+    filesClose.reply(window, { requestId: id, answer: "allow" });
+    pending.respond(false);
+    expect(await outcome).toBe(false);
+    expect(filesClose.holds(window)).toBe(false);
   });
 
   it("treats a renderer dying with an unanswered check as unavailable", async () => {

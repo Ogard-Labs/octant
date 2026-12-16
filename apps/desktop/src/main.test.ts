@@ -56,6 +56,7 @@ import {
   decideBeforeQuit,
   decideInteractiveQuit,
   planHostQuitAfterLastClient,
+  signalStartsForcedQuit,
   resolveDesktopDataDirectory,
   resolveDesktopHostCapabilities,
   resolveConfiguredServerPort,
@@ -245,6 +246,7 @@ describe("native update quit precedence", () => {
         platform: "linux",
         hasWindows: true,
         systemShuttingDown: false,
+        quitFromSignal: false,
       }),
     ).toBe("prepare-noninteractive-quit");
 
@@ -256,6 +258,7 @@ describe("native update quit precedence", () => {
         platform: "linux",
         hasWindows: true,
         systemShuttingDown: false,
+        quitFromSignal: false,
       }),
     ).toBe("interactive-local-quit");
 
@@ -267,8 +270,46 @@ describe("native update quit precedence", () => {
         platform: "darwin",
         hasWindows: true,
         systemShuttingDown: false,
+        quitFromSignal: false,
       }),
     ).toBe("prepare-noninteractive-quit");
+  });
+
+  it("quits without asking anything when SIGTERM, SIGINT or SIGHUP asks it to, even with windows open on macOS", () => {
+    const signalled = {
+      preparingQuit: false,
+      quittingForNativeUpdate: false,
+      platform: "darwin",
+      hasWindows: true,
+      systemShuttingDown: false,
+      quitFromSignal: true,
+    };
+    // Without the signal, the same quit is the Dock's Quit and asks first.
+    expect(decideBeforeQuit({ ...signalled, quitCanPrompt: false, quitFromSignal: false })).toBe(
+      "preflight-native-quit",
+    );
+    expect(decideBeforeQuit({ ...signalled, quitCanPrompt: false })).toBe(
+      "prepare-noninteractive-quit",
+    );
+    // A person's quit that the Files check already let through does not ask
+    // about running work once a signal arrives either.
+    expect(decideBeforeQuit({ ...signalled, quitCanPrompt: true })).toBe(
+      "prepare-noninteractive-quit",
+    );
+    expect(decideBeforeQuit({ ...signalled, quitCanPrompt: false, preparingQuit: true })).toBe(
+      "ignore",
+    );
+  });
+
+  it("leaves a quit that is already under way to its own course when a signal arrives", () => {
+    const idle = { preparingQuit: false, quitPrepared: false, askingAboutUnsavedEdits: false };
+    expect(signalStartsForcedQuit(idle)).toBe(true);
+    // The person may still cancel a quit that is asking; a signal must not
+    // mark it as forced and leave that mark for the next quit.
+    expect(signalStartsForcedQuit({ ...idle, preparingQuit: true })).toBe(false);
+    expect(signalStartsForcedQuit({ ...idle, quitPrepared: true })).toBe(false);
+    // Nor may it skip the person's answer about unsaved edits.
+    expect(signalStartsForcedQuit({ ...idle, askingAboutUnsavedEdits: true })).toBe(false);
   });
 
   it("keeps last-client host quit noninteractive and uncancelled when a native update quit races in", () => {

@@ -10,9 +10,9 @@ import {
  *
  * One request per window is in flight at a time: `sent` waits for the
  * renderer's `checking` acknowledgement, `acknowledged` waits for the
- * person's `allow` or `cancel` with no deadline, `confirming-unavailable`
- * is a native dialog asking the person directly because the renderer could
- * not answer, and `held` is an `allow` still locking the window until the
+ * person's `allow` or `cancel` with no deadline unless the page stops
+ * responding, `confirming-unavailable` is a native dialog asking the person
+ * directly because the renderer could not answer, and `held` is an `allow` still locking the window until the
  * close consumes it or `release` frees it — a renderer `allow` leaves its
  * document inert, while a native `Close anyway` disables the window
  * itself. A reply only ever affects the
@@ -222,7 +222,8 @@ export function createDesktopFilesClose(options?: {
    * every other outcome keeps the close refused.
    */
   function askUnavailable(window: BrowserWindow, request: CloseRequest): void {
-    if (requests.get(window) !== request || request.phase !== "sent") return;
+    if (requests.get(window) !== request) return;
+    if (request.phase !== "sent" && request.phase !== "acknowledged") return;
     if (confirmUnavailable === undefined || window.isDestroyed()) {
       release(window);
       return;
@@ -395,6 +396,14 @@ export function createDesktopFilesClose(options?: {
         } else if (request === undefined || request.phase !== "confirming-unavailable") {
           invalidate(window);
         }
+      });
+      // The person's answer has no deadline, so a page that hung while it
+      // asked held a quit for ever with nothing on screen to answer (found by
+      // reading the quit path, 2026-12-16). Ask natively instead, as the quit
+      // question does when its window stops responding.
+      contents.on("unresponsive", () => {
+        const request = requests.get(window);
+        if (request !== undefined) askUnavailable(window, request);
       });
       window.once("closed", () => invalidate(window));
     },
