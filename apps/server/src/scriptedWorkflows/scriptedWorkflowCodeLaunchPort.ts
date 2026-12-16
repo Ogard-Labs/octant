@@ -380,6 +380,22 @@ export function createScriptedWorkflowCodeLaunchPort(
       }
     }
     const runningAt = read.records.findIndex(launched);
+    if (
+      runningAt < 0 &&
+      started?.kind === "started" &&
+      settleCutOff &&
+      !read.records.some((record) => record.kind === "result" || record.kind === "state") &&
+      !code.operationLive(operationId)
+    ) {
+      // A start no process runs any more, with no end. Code refuses every
+      // other turn on the thread until it reads this one settled (a restart
+      // run showed the next claim's send refused as "stopped before the
+      // provider started"), so its restart settlement is recorded first.
+      const settled = await code.settleCutOffOperation(started.threadId, operationId);
+      if (settled.status === "read-failed" || settled.status === "append-failed")
+        return { status: "read-failed" };
+      if (settled.status !== "live") return lookupRead(claim, operationId, false);
+    }
     if (runningAt < 0) {
       // Never launched. A person's Stop reads from any of its records; a
       // refusal names its cause; a start with nothing else, or only a

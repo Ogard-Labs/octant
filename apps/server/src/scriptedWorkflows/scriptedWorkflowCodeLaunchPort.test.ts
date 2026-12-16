@@ -370,6 +370,39 @@ describe("the Code launch port's lookup", () => {
     }
   });
 
+  it("a start no process runs any more is settled before the lookup reads it unsent, so the thread takes the next claim's turn", async () => {
+    const { h, runId } = await codeRun();
+    const s = setup(h, runId);
+    const claim = claimOf(h, runId);
+    const operationId = operationOf(claim);
+    const thread = linkedThreadOf(h, runId);
+    s.code.records.set(operationId, [started(thread)]);
+    s.code.settle = () => {
+      s.code.records.set(operationId, [
+        started(thread),
+        { kind: "result", at: AT, threadId: thread, state: "failed", failure: restart },
+      ]);
+      return { status: "unlaunched" };
+    };
+    expect(await s.port.lookup(claim)).toEqual({
+      status: "absent",
+      refusal: { answer: "nothing-journaled" },
+    });
+    expect(s.code.calls.filter((call) => call.startsWith("settle:"))).toEqual([
+      `settle:${operationId}`,
+    ]);
+
+    // A settlement that cannot be recorded leaves the claim unread, never unsent.
+    s.code.records.set(operationId, [started(thread)]);
+    s.code.settle = () => ({ status: "append-failed" });
+    expect(await s.port.lookup(claim)).toEqual({ status: "read-failed" });
+
+    // A start this process still prepares is not settled under it.
+    s.code.live.add(operationId);
+    await s.port.lookup(claim);
+    expect(s.code.calls.filter((call) => call.startsWith("settle:"))).toHaveLength(2);
+  });
+
   it("a Stop before running reads stopped from each of its records", async () => {
     const { h, runId } = await codeRun();
     const s = setup(h, runId);
