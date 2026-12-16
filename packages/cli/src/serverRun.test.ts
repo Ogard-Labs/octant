@@ -11,7 +11,7 @@ import {
 } from "./serverRun";
 
 describe("runServerRunCommand", () => {
-  it("starts the checkout server with the absolute runtime and no PATH lookup of the runtime", async () => {
+  it("starts the checkout server with the absolute runtime, no PATH lookup of the runtime, and the system certificate store trusted", async () => {
     let captured: { readonly command: string; readonly args: readonly string[] } | undefined;
     await runServerRunCommand({
       env: {},
@@ -29,6 +29,7 @@ describe("runServerRunCommand", () => {
     expect(isAbsolute(captured!.command)).toBe(true);
     expect(captured!.command).toBe(process.execPath);
     expect(captured!.args).toEqual([
+      "--use-system-ca",
       "run",
       "--cwd",
       expect.stringMatching(/\/apps\/server$/),

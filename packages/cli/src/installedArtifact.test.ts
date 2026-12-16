@@ -20,12 +20,12 @@ describe("installed artifact layout", () => {
     expect(resolveInstalledArtifactRoot(moduleUrl, () => false)).toBeUndefined();
   });
 
-  it("starts the artifact's own server and points it at the artifact to verify and serve", () => {
+  it("starts the artifact's own server trusting the system certificate store, and points it at the artifact to verify and serve", () => {
     expect(
       installedArtifactServerStartCommand("/opt/octant/versions/1.0.0", "/usr/local/bin/bun"),
     ).toEqual({
       command: "/usr/local/bin/bun",
-      args: ["/opt/octant/versions/1.0.0/lib/server/main.mjs"],
+      args: ["--use-system-ca", "/opt/octant/versions/1.0.0/lib/server/main.mjs"],
       env: {
         OCTANT_ARTIFACT_ROOT: "/opt/octant/versions/1.0.0",
         OCTANT_ARTIFACT_VERSION: "",

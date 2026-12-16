@@ -92,10 +92,13 @@ Electron's own Node (`ELECTRON_RUN_AS_NODE=1`, `dist/main.mjs`) with
 `bun:sqlite`. Beside its event loop the host runs one store worker thread
 with a second connection to the same store, which keeps WAL checkpoints off
 the host thread (see [Persistence](journal-and-replay.md#persistence)).
-Windows runs no store worker. The host runs with Node's `--use-system-ca`
-runtime flag (the packaged app starts Electron's Node with
-`--use-system-ca dist/main.mjs`; development runs `bun --use-system-ca
-src/main.ts`), so a self-managed GitLab behind a private certificate authority
+Windows runs no store worker. Every launcher starts the host with the
+`--use-system-ca` runtime flag: the packaged app starts Electron's Node with
+`--use-system-ca dist/main.mjs`, development runs `bun --use-system-ca
+src/main.ts`, and the `octant` CLI (`octant server run`, the per-user service
+and the Windows logon entry that call it) passes it before the installed
+artifact's `lib/server/main.mjs` or a checkout's `run --cwd apps/server
+src/main.ts`. So a self-managed GitLab behind a private certificate authority
 works when that authority is in the operating system's store. It is a runtime
 flag and not `NODE_USE_SYSTEM_CA`, which the `gh` and `glab` child processes
 would inherit.
