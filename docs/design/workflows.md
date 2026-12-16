@@ -1150,9 +1150,18 @@ its rules.
   person's own; under the routine host scope it does not.
 - **The host's own scope.** The tool is never offered in a turn the host runs as
   itself: a routine run, a hub peer's turn, or a workflow step's turn. A forced
-  call there answers `host-scope`. The tool set answers it through its `refuses`
-  seam, because every enclosing tool set otherwise answers `tool-unavailable`
-  for a name it does not list before an inner wrapper sees the call. The reason
+  call there starts nothing and changes no run. A driver that routes a name the
+  turn did not list to the app-managed tool set gets `host-scope`: the set
+  answers it through its `refuses` seam, because every enclosing tool set
+  otherwise answers `tool-unavailable` for a name it does not list before an
+  inner wrapper sees the call. A driver that refuses an unlisted name before the
+  set sees it, as the Octant Harness does (`No tool named "octant_workflows" was
+offered.`), gives its own refusal instead, and that is accepted: the tool is
+  never listed in a host-run turn, so the safety rule holds either way. A host-run
+  turn with no other app-managed tool has no set at all, so there is nothing a
+  forced call could reach. A forced call in a Code turn the host runs as itself,
+  and in one from a device paired at Full, is covered at unit level (the offer
+  rule and the host-scope list), not yet end to end. The reason
   is the hard line that authority is checked on the host before side effects:
   with Strict off, another member's agent acts on this host with no card, and a
   start or a signal would spend this host's turns.
