@@ -359,6 +359,61 @@ afterEach(() => {
 
 // Each run waits for the app's own writes and reads, which are slow on a busy machine.
 describe("the thread list after a restart", { timeout: 60_000 }, () => {
+  it("seals edited snippets for one pairing and erases them when the computer rejects the phone", async () => {
+    pairedWith("key-1", true);
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    const owner = { actsAsHostPerson: true };
+    const library = () => first.threads().composerInserts(transport, owner);
+    const file = "snippets.v1.sealed";
+    await settled(() => expect(library()?.snippets).toEqual([]));
+    expect(first.threads().composerInserts(transport, { actsAsHostPerson: false })).toBeUndefined();
+    await act(async () => {
+      library()?.changeSnippet(undefined, "Check this");
+      library()?.changeSnippet("Check this", "Check this carefully");
+      library()?.changeSnippet(undefined, "Delete this");
+      library()?.changeSnippet("Delete this", undefined);
+      library()?.changeSnippet(
+        undefined,
+        "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD",
+      );
+    });
+    expect(library()?.snippets).toEqual(["Check this carefully"]);
+    expect(
+      first.threads().composerInserts({ ...transport, hostId: laptop }, owner)?.snippets,
+    ).toEqual([]);
+    await settled(() => expect(phone.files.has(file)).toBe(true));
+    expect(phone.files.get(file)).not.toContain("Check this");
+    await first.quit();
+
+    const second = await launch();
+    await settled(() =>
+      expect(second.threads().composerInserts(transport, owner)?.snippets).toEqual([
+        "Check this carefully",
+      ]),
+    );
+    phone.session = {
+      ...(phone.session as object),
+      hosts: [{ hostId: studio, hostKeyFingerprint: "key-1", keyId: "another-device-key" }],
+    };
+    await second.again();
+    const replaced = () => second.threads().composerInserts(transport, owner);
+    expect(replaced()?.snippets).toEqual([]);
+    await settled(() => expect(phone.files.has(file)).toBe(false));
+    await act(async () => replaced()?.changeSnippet(undefined, "New pairing"));
+    await settled(() => expect(phone.files.has(file)).toBe(true));
+    phone.session = {
+      ...(phone.session as object),
+      health: [{ hostId: studio, kind: "unauthorized" }],
+      transports: [],
+    };
+    await second.again();
+    expect(second.threads().composerInserts(transport, owner)).toBeUndefined();
+    await settled(() => expect(phone.files.has(file)).toBe(false));
+    expect(phone.secure.has("octant.snippets.key.v1")).toBe(false);
+    await second.quit();
+  });
+
   it("restores a sealed reading position on restart and erases it when the host rejects the phone", async () => {
     pairedWith("key-1");
     phone.inbox = { rows: [row], reachable: true, offline: [] };
@@ -1329,10 +1384,14 @@ describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
     again.quit();
   });
 
-  it("keeps no drafts or pages for the demo", async () => {
+  it("keeps no drafts, snippets or pages for the demo", async () => {
     pairedWith("key-1");
     phone.session = { ...(phone.session as object), environment: { kind: "mock" } };
     const demo = await launch();
+    const library = () => demo.threads().composerInserts(transport, { actsAsHostPerson: true });
+    await act(async () => library()?.changeSnippet(undefined, "Demo text"));
+    expect(library()?.snippets).toEqual(["Demo text"]);
+    expect(phone.files.has("snippets.v1.sealed")).toBe(false);
     await act(async () => demo.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS));
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 1_600)));
     expect(phone.files.has("drafts.v1.sealed")).toBe(false);

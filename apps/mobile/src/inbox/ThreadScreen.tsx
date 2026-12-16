@@ -274,6 +274,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     drafts,
+    composerInserts,
     readingPositions,
     modelPreferences,
     currentLists,
@@ -1820,6 +1821,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const onOpenThread = props.onOpenThread;
   const [answerFocus, setAnswerFocus] = useState<AnswerFocus>();
   const answering = answerFocus === "keyboard";
+  const [inserting, setInserting] = useState(false);
+  const inserts =
+    editableSheet && !unreached && !saved.shown && selected
+      ? composerInserts?.(transport, standing, {
+          id: `${selected.mode}:${selected.threadId}`,
+          page: livePage,
+        })
+      : undefined;
   useThreadKeyboardShortcuts(
     {
       nextWaitingThread:
@@ -1831,6 +1840,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           : () => setPanesOpen(!panesOpen),
       stopTurn: triggerStop,
       send:
+        !inserting &&
         answerFocus === undefined &&
         (mode === "chat" || (!busy && !threadModelPicker.sheet.visible))
           ? triggerSubmit
@@ -3282,6 +3292,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   onFocusChange={setComposerFocused}
                   prediction={prediction}
                   onKeyboardChange={setTyping}
+                  inserts={inserts}
+                  onInsertsChange={setInserting}
                   footerHint={unreached ? undefined : composerAccess.reason}
                   modelDriverKind={
                     selectedModel === undefined
@@ -3347,6 +3359,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 onFocusChange={setComposerFocused}
                 prediction={prediction}
                 onKeyboardChange={setTyping}
+                inserts={inserts}
+                onInsertsChange={setInserting}
                 footerHint={unreached ? undefined : composerAccess.reason}
                 threadModel={threadModel}
                 onPressThreadModel={threadModelPicker.open}

@@ -58,6 +58,7 @@ import { CodeDeliveryTargetSheet } from "./CodeDeliveryTargetSheet";
 import { validateCodeDeliveryTargetFields } from "./codeDeliveryTargetValidation";
 import type { MobileCreateMode } from "./createModePresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
+import type { ComposerInserts } from "../ui/composerInserts";
 import { createRequestGuard } from "./requestGuard";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
 import { usePlacement } from "./usePlacement";
@@ -154,6 +155,7 @@ interface PendingPromptHints {
 }
 
 export interface NewThreadPage {
+  readonly inserts: ComposerInserts | undefined;
   readonly mode: MobileCreateMode;
   readonly prompt: string;
   /** The draft the page holds, which says whose typing a send may claim. */
@@ -295,7 +297,7 @@ export function NewThreadProvider(props: {
   } = props;
   const { environment, transport, hosts, hostsLoaded, placementHostId, setPlacementHostId } =
     useMobileSession();
-  const { refresh, drafts, modelPreferences } = useMobileThreads();
+  const { refresh, drafts, modelPreferences, composerInserts } = useMobileThreads();
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [composerError, setComposerError] = useState<string | undefined>();
@@ -1272,6 +1274,7 @@ export function NewThreadProvider(props: {
   );
 
   const page: NewThreadPage = {
+    inserts: composerInserts?.(placementTransport, standing),
     typedScope: HOME_TYPED_SCOPE,
     mode: composerMode,
     prompt,

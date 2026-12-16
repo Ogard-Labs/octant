@@ -577,6 +577,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             busy={page.creating}
             busyLabel={MOBILE_COPY.newThreadCreating}
             editable={page.editable}
+            inserts={page.inserts}
             modelDriverKind={page.modelDriverKind}
             modelLabel={page.modelLabel}
             onChangeText={page.onChangePrompt}

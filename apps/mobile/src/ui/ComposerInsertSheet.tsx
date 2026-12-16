@@ -1,0 +1,389 @@
+import {
+  listMobilePullRequests,
+  listMobileThreadMentionFiles,
+  readMobileUntracedThreads,
+  type MobileMentionFileScope,
+  type MobileUntracedThreadsRead,
+} from "@octant/client-runtime";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { BottomSheet } from "./BottomSheet";
+import {
+  recentPrompts,
+  reusableText,
+  threadReferences,
+  type ComposerInserts,
+} from "./composerInserts";
+import { Icon } from "./Icon";
+import { IconButton, type MobileIconName } from "./IconButton";
+import { Text, TextInput } from "./Text";
+import { ToolButton } from "./ToolButton";
+
+type Page = "Insert" | "File" | "Thread" | "Pull request" | "Snippet";
+interface Reference {
+  readonly label: string;
+  readonly text: string;
+  readonly path?: string;
+}
+
+interface InsertProps {
+  readonly source: ComposerInserts;
+  readonly fileScope: MobileMentionFileScope | undefined;
+  readonly onChoose: (text: string, path?: string) => void;
+}
+
+function useReferences(
+  page: Page,
+  query: string,
+  { source, fileScope }: InsertProps,
+  untraced: ReadonlySet<string> | undefined,
+) {
+  const { transport, thread, rows } = source;
+  const [files, setFiles] = useState<ReadonlyArray<Reference>>();
+  const [pulls, setPulls] = useState<ReadonlyArray<Reference>>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    setFiles(undefined);
+    if (page !== "File" || !fileScope || !untraced) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setError(undefined);
+    const timer = setTimeout(() => {
+      void listMobileThreadMentionFiles({ transport, scope: fileScope, query, signal }).then(
+        (result) => {
+          if (signal.aborted) return;
+          if (result.status !== "ready") return setError(result.message);
+          setFiles(
+            result.files.map(({ path }) => ({
+              label: formatScreenshotSafeLabel(path),
+              text: `@${path}`,
+              path,
+            })),
+          );
+        },
+      );
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [page, transport, fileScope, query, untraced]);
+  useEffect(() => {
+    setPulls(undefined);
+    if (page !== "Pull request" || !untraced) return;
+    const controller = new AbortController();
+    setError(undefined);
+    void listMobilePullRequests(transport, { signal: controller.signal }).then((list) => {
+      if (controller.signal.aborted) return;
+      if (list.status !== "ready") return setError(list.message);
+      const hosts = new Map(
+        list.projects.flatMap((project) =>
+          project.kind === "connected" && project.host
+            ? [[project.projectId, project.host] as const]
+            : [],
+        ),
+      );
+      const choices = new Map<string, Reference>();
+      for (const row of list.rows) {
+        const repo = `${row.repositoryOwner}/${row.repositoryName}`;
+        const host = hosts.get(row.projectId) ?? "github.com";
+        const text = `https://${host}/${repo}/pull/${row.number}`;
+        const name = host === "github.com" ? repo : `${host}/${repo}`;
+        choices.set(text, {
+          label: `${name}#${row.number} · ${formatScreenshotSafeLabel(row.title)}`,
+          text,
+        });
+      }
+      setPulls([...choices.values()]);
+    });
+    return () => controller.abort();
+  }, [page, transport, untraced]);
+  const threads = useMemo(
+    () =>
+      page === "Thread" && untraced
+        ? threadReferences(rows, transport.hostId, thread?.id, untraced)
+        : [],
+    [page, rows, transport.hostId, thread?.id, untraced],
+  );
+  if (page === "File") return { items: files, error };
+  if (page !== "Thread" && page !== "Pull request") return { items: undefined };
+  const needle = query.trim().toLowerCase();
+  const choices = page === "Thread" ? threads : pulls;
+  return {
+    items: choices?.filter((item) => item.label.toLowerCase().includes(needle)),
+    error: page === "Thread" ? undefined : error,
+  };
+}
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: space.md, paddingBottom: space.xl, gap: space.xs },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
+  fill: { flex: 1 },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },
+  field: { ...typography.body, borderRadius: radii.sm, minHeight: 44, padding: space.sm },
+  editor: { minHeight: 108, maxHeight: 210, textAlignVertical: "top" },
+  heading: { ...typography.caption, fontWeight: "600", paddingTop: space.sm },
+});
+
+export function ComposerInsertSheet(
+  props: InsertProps & {
+    readonly visible: boolean;
+    readonly onClose: () => void;
+    readonly onGone: () => void;
+  },
+) {
+  const { colors } = useTheme();
+  const { source, visible, onChoose } = props;
+  const { demo, transport, thread, snippets } = source;
+  const [page, setPage] = useState<Page>("Insert");
+  const [query, setQuery] = useState("");
+  const [original, setOriginal] = useState<string>();
+  const [privacy, setPrivacy] = useState<MobileUntracedThreadsRead>();
+  const [saving, setSaving] = useState(false);
+  const active = useRef<AbortController | undefined>(undefined);
+  const readPrivacy = useCallback(
+    () =>
+      demo
+        ? Promise.resolve<MobileUntracedThreadsRead>({ status: "read", threads: new Set() })
+        : readMobileUntracedThreads(transport),
+    [demo, transport],
+  );
+  useEffect(() => {
+    if (!visible) {
+      setPrivacy(undefined);
+      setPage("Insert");
+      setQuery("");
+      setOriginal(undefined);
+      setSaving(false);
+      return;
+    }
+    const request = new AbortController();
+    active.current = request;
+    void readPrivacy().then((answer) => {
+      if (!request.signal.aborted) setPrivacy(answer);
+    });
+    return () => request.abort();
+  }, [visible, readPrivacy]);
+  const privateThread = privacy?.status === "read" && thread && privacy.threads.has(thread.id);
+  const untraced =
+    visible && privacy?.status === "read" && !privateThread ? privacy.threads : undefined;
+  const prompts = useMemo(
+    () => (untraced ? recentPrompts(thread?.page) : []),
+    [thread?.page, untraced],
+  );
+  const references = useReferences(page, query, props, untraced);
+  const show = (next: Page, text?: string) => {
+    setPage(next);
+    setOriginal(text);
+    setQuery(text ?? "");
+  };
+  const change = async (next: string | undefined) => {
+    const request = active.current;
+    if (!request || saving) return;
+    setSaving(true);
+    const answer = await readPrivacy();
+    if (request.signal.aborted) return;
+    setSaving(false);
+    setPrivacy(answer);
+    if (answer.status !== "read" || (thread && answer.threads.has(thread.id))) return;
+    source.changeSnippet(original, next);
+    show("Insert");
+  };
+  const label = { ...typography.detail, color: colors.textPrimary };
+  const hint = { ...typography.caption, color: colors.textSecondary };
+  const button = (
+    title: string,
+    icon: MobileIconName,
+    action: () => void,
+    testID: string,
+    disabled = false,
+  ) => (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={action}
+      style={styles.row}
+      testID={testID}
+    >
+      <Icon name={icon} size={17} color={disabled ? colors.textTertiary : colors.textSecondary} />
+      <Text style={disabled ? hint : label}>{title}</Text>
+    </Pressable>
+  );
+  const choice = (title: string, action: () => void, testID: string) => (
+    <Pressable
+      accessibilityRole="button"
+      onPress={action}
+      style={[styles.row, styles.fill]}
+      testID={testID}
+    >
+      <Text numberOfLines={2} style={[label, styles.fill]}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+  const editing = page === "Snippet";
+  const valid = editing && reusableText(query);
+  const searching = page !== "Insert" && !editing;
+  const input = (
+    <TextInput
+      autoCapitalize="none"
+      autoCorrect={false}
+      accessibilityLabel={editing ? "Snippet text" : `Search ${page.toLowerCase()}`}
+      placeholder={editing ? "Snippet text" : "Search"}
+      placeholderTextColor={colors.textTertiary}
+      multiline={editing}
+      editable={!saving}
+      value={query}
+      onChangeText={setQuery}
+      style={[
+        styles.field,
+        { backgroundColor: colors.control, color: colors.textPrimary },
+        editing && styles.editor,
+      ]}
+      testID="mobile-insert-text"
+    />
+  );
+  const back = button("Back", "chevron-back", () => show("Insert"), "mobile-insert-back", saving);
+  return (
+    <BottomSheet
+      visible={visible}
+      title={page}
+      onClose={props.onClose}
+      onGone={props.onGone}
+      testID="mobile-insert-sheet"
+    >
+      {searching && untraced ? (
+        <View style={[styles.content, styles.fill]}>
+          {back}
+          {input}
+          <FlatList<Reference>
+            keyboardShouldPersistTaps="handled"
+            data={references.items}
+            keyExtractor={(item) => item.text}
+            renderItem={({ item, index }) => (
+              <View style={styles.row}>
+                {choice(
+                  item.label,
+                  () => onChoose(item.text, item.path),
+                  `mobile-insert-result-${index}`,
+                )}
+              </View>
+            )}
+            ListEmptyComponent={
+              <Text style={hint}>
+                {references.error ?? (references.items ? "No matches" : "Loading…")}
+              </Text>
+            }
+          />
+        </View>
+      ) : (
+        <ScrollView
+          key={page}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}
+        >
+          {!untraced ? (
+            <Text style={hint}>
+              {!privacy
+                ? "Checking privacy…"
+                : privateThread
+                  ? "Insert is unavailable in a Leave no trace thread."
+                  : "Couldn’t check Leave no trace on this computer."}
+            </Text>
+          ) : page === "Insert" ? (
+            <>
+              <View style={styles.actions}>
+                {props.fileScope &&
+                  button("File", "document-outline", () => show("File"), "mobile-insert-file")}
+                {button(
+                  "Thread",
+                  "chatbubble-outline",
+                  () => show("Thread"),
+                  "mobile-insert-thread",
+                )}
+                {button(
+                  "Pull request",
+                  "git-pull-request-outline",
+                  () => show("Pull request"),
+                  "mobile-insert-pr",
+                )}
+              </View>
+              <View style={styles.row}>
+                <Text accessibilityRole="header" style={[hint, styles.fill, styles.heading]}>
+                  Snippets
+                </Text>
+                {snippets && button("Add", "add", () => show("Snippet"), "mobile-insert-add")}
+              </View>
+              {!snippets ? (
+                <Text style={hint}>Snippet storage is unavailable.</Text>
+              ) : (
+                snippets.map((text, index) => (
+                  <View key={index} style={styles.row}>
+                    {choice(
+                      formatScreenshotSafeLabel(text),
+                      () => onChoose(text),
+                      `mobile-insert-snippet-${index}`,
+                    )}
+                    <IconButton
+                      accessibilityLabel={`Edit snippet ${formatScreenshotSafeLabel(text)}`}
+                      name="create-outline"
+                      size={34}
+                      variant="ghost"
+                      onPress={() => show("Snippet", text)}
+                      testID={`mobile-insert-edit-${index}`}
+                    />
+                  </View>
+                ))
+              )}
+              {prompts.length > 0 && (
+                <Text accessibilityRole="header" style={[styles.heading, hint]}>
+                  Recent prompts
+                </Text>
+              )}
+              {prompts.map((text, index) => (
+                <View style={styles.row} key={index}>
+                  {choice(
+                    formatScreenshotSafeLabel(text),
+                    () => onChoose(text),
+                    `mobile-insert-recent-${index}`,
+                  )}
+                </View>
+              ))}
+            </>
+          ) : (
+            <>
+              <View style={styles.actions}>
+                {back}
+                <ToolButton
+                  label="Save"
+                  primary
+                  onPress={() => void change(query.trim())}
+                  testID="mobile-snippet-save"
+                  disabled={!valid || saving}
+                />
+                {original &&
+                  button(
+                    "Remove",
+                    "remove",
+                    () => void change(undefined),
+                    "mobile-snippet-remove",
+                    saving,
+                  )}
+              </View>
+              {input}
+              <Text style={hint}>
+                {!valid && query.trim()
+                  ? "Remove sensitive text before saving."
+                  : demo
+                    ? "Demo snippets last only for this session."
+                    : "Saved on this phone for this computer."}
+              </Text>
+            </>
+          )}
+        </ScrollView>
+      )}
+    </BottomSheet>
+  );
+}

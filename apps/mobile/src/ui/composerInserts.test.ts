@@ -1,0 +1,58 @@
+import { expect, it } from "vitest";
+import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import { insertAtSelection, recentPrompts, threadReferences } from "./composerInserts";
+
+const secret = "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+
+it("keeps the most recent visible prompts once, without replies, empty words or secrets", () => {
+  const turns = ["First", "Second", secret, " ", "First"].map(
+    (prompt, index): MobileCodeConversationTurn => ({
+      operationId: String(index),
+      status: "completed",
+      prompt,
+      assistant: ["Answer"],
+      steps: [],
+      stepsTruncated: false,
+      routines: [],
+      startedAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-01T10:05:00.000Z",
+    }),
+  );
+  expect(
+    recentPrompts({
+      mode: "code",
+      conversation: { turns, hasEarlier: true, hasLater: false, text: new Map() },
+    }),
+  ).toEqual(["First", "Second"]);
+});
+
+it("keeps thread links on this computer and excludes Leave no trace and the open thread", () => {
+  const row = {
+    hostId: "a",
+    mode: "work" as const,
+    threadId: "other",
+    title: "Other",
+    status: "active",
+    freshness: "",
+  };
+  const rows = [
+    row,
+    { ...row, hostId: "b" },
+    { ...row, threadId: "here" },
+    { ...row, threadId: "private" },
+  ];
+  expect(threadReferences(rows, "a", "work:here", new Set(["work:private"]))).toEqual([
+    { label: "Other", text: "octant://hosts/a/threads/work/other" },
+  ]);
+});
+
+it("keeps both sides of a caret, including Unicode, and separates references from surrounding words", () => {
+  expect(insertAtSelection("🛠now", { start: 2, end: 2 }, "@readme.md")).toEqual({
+    value: "🛠 @readme.md now",
+    caret: 14,
+  });
+  expect(insertAtSelection("Check ", undefined, "again")).toEqual({
+    value: "Check again",
+    caret: 11,
+  });
+});

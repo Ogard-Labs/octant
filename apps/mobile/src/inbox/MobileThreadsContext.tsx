@@ -46,6 +46,7 @@ import { createSealedText } from "../outbox/sealedText";
 import { createReviewDrafts, type ReviewDrafts } from "../pulls/reviewDrafts";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { useModelPreferences } from "./useModelPreferences";
+import { useComposerInserts } from "./useComposerInserts";
 import { createKeptDraftsStore } from "./keptDraftsStore";
 import { KeptPagesStore } from "./keptPagesStore";
 import type { KeptPages } from "./keptPages";
@@ -128,6 +129,7 @@ export interface MobileThreads extends MobileThreadActions {
   readonly reviewDrafts: ReviewDrafts;
   readonly readingPositions: ReadingPositions;
   readonly modelPreferences: ReturnType<typeof useModelPreferences>;
+  readonly composerInserts: ReturnType<typeof useComposerInserts>;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
   /** Settled threads the computers hold back and `loadOlderSettled` has not brought in. */
@@ -1365,6 +1367,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     return shown.current.rows;
   }, [cursors, listed, outboxes, readAnswered]);
   const [drafts] = useState(() => (keeps ? liveThreadDrafts : createThreadDrafts()));
+  const composerInserts = useComposerInserts(keeps ? pairings : hosts, keeps, rows, currentLists);
   const [undoable, offerUndo] = useState<UndoableChange | undefined>();
   const clearUndo = useCallback(() => offerUndo(undefined), []);
   // Steady, so the thread that notes what was said is not asked again for it.
@@ -1476,6 +1479,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       reviewDrafts,
       readingPositions,
       modelPreferences,
+      composerInserts,
       keptPages: keeps ? liveKeptPages() : undefined,
       undoable,
       clearUndo,
@@ -1492,6 +1496,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       reviewDrafts,
       readingPositions,
       modelPreferences,
+      composerInserts,
       error,
       failures,
       keeps,
