@@ -7,6 +7,8 @@ import {
 } from "../../../pendingRequests/pendingRequests";
 import { usePendingRequestRows } from "../../../pendingRequests/usePendingRequestRows";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../../../pendingRequests/WaitingAskRow";
+import { WorkflowQuestionRow } from "../../../pendingRequests/WorkflowQuestionRow";
+import { workflowQuestionHeadline } from "../../../pendingRequests/workflowQuestionChoices";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
@@ -25,7 +27,7 @@ export function useWaitingRequestsReading(
 ): HomeWidgetReading {
   const source = sources.needsYou;
   const now = useMinuteNow(sources.now);
-  const { rows, answer, defer, asks, answerAsk, offerLostInRestart, refresh } =
+  const { rows, answer, defer, asks, workflowQuestions, answerAsk, offerLostInRestart, refresh } =
     usePendingRequestRows(source);
   // A Refresh asks the host again; the rows drawn stay until it answers.
   const refreshRef = useRef(refresh);
@@ -65,6 +67,25 @@ export function useWaitingRequestsReading(
           provider={source.threadProviders.get(String(request.threadId))}
           request={request}
           settled={unlisted || held}
+        />
+      ),
+    }),
+  );
+  const workflowRows = workflowQuestions.map(
+    (question): HomeBoardRow => ({
+      id: `workflow-question:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
+      glyph: "ask",
+      tone: "held",
+      label: "Waiting for you",
+      title: workflowQuestionHeadline(question),
+      meta: [],
+      custom: () => (
+        <WorkflowQuestionRow
+          now={now}
+          onAnswered={refresh}
+          presentation="slot"
+          projectName={source.projectNames.get(String(question.projectId))}
+          question={question}
         />
       ),
     }),
@@ -128,6 +149,7 @@ export function useWaitingRequestsReading(
   });
   return readyReading([
     ...requestRows,
+    ...workflowRows,
     ...askRows,
     ...(offerLostInRestart
       ? [

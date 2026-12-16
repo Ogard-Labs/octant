@@ -1,7 +1,11 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { OctantMode } from "@octant/contracts";
-import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type {
+  ThreadPendingRequest,
+  WaitingAsk,
+  WorkflowQuestionPendingRequest,
+} from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   answerPendingRequest,
@@ -68,6 +72,8 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
   readonly rows: ReadonlyArray<PendingRequestRowEntry> | undefined;
   /** Every other waiting ask of the surface's modes, oldest first. */
   readonly asks: ReadonlyArray<WaitingAsk>;
+  /** The workflow questions of the surface's modes, oldest first; answered through the run's access. */
+  readonly workflowQuestions: ReadonlyArray<WorkflowQuestionPendingRequest>;
   readonly offerLostInRestart: boolean;
   readonly answerAsk: (
     ask: WaitingAsk,
@@ -181,6 +187,15 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
       read.status === "ready" && modes !== undefined ? waitingAsksForModes(read.asks, modes) : [],
     [modes, read],
   );
+  const workflowQuestions = useMemo(
+    () =>
+      read.status === "ready" && modes !== undefined
+        ? read.workflowQuestions
+            .filter((question) => modes.includes(question.mode))
+            .toSorted((a, b) => a.requestedAt.localeCompare(b.requestedAt))
+        : [],
+    [modes, read],
+  );
   const askClients = source?.askClients;
   const answerAsk = useCallback(
     async (ask: WaitingAsk, choice: WaitingAskAnswer): Promise<PendingRequestAnswerResult> => {
@@ -197,6 +212,7 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
     refresh,
     defer,
     asks,
+    workflowQuestions,
     answerAsk,
     offerLostInRestart:
       read.status === "ready" && (modes?.some((mode) => read.lostOfferModes.has(mode)) ?? false),

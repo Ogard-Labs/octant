@@ -110,6 +110,9 @@ export function CommandPalette() {
             onAnswerApproval: needsYou.onAnswerApproval,
             onAnswerDecision: needsYou.onAnswerDecision,
             onOpenSubagentRequest: needsYou.onOpenSubagentRequest,
+            workflowQuestions: needsYou.workflowQuestions,
+            onOpenWorkflowRun: needsYou.onOpenWorkflowRun,
+            onAnswerWorkflowQuestion: needsYou.onAnswerWorkflowQuestion,
           }),
     [needsYou, open],
   );

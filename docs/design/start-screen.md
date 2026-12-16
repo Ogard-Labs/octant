@@ -531,6 +531,13 @@ agent's own harness approval, a Work agent's own question and a question that
 asks for a secret offer **Review request**, which opens the thread where it is
 answered.
 
+A scripted workflow's question takes one slot of its own, titled "<workflow>
+asks: <title>", with the Project and what it asks on the line. It offers at
+most two choices, each short enough to read whole, and none that asks for a
+reason; anything else offers **Answer…**, which opens the run. The slot reuses
+the pending-request row's styles and adds no stylesheet to Home. The head counts
+it with the other requests.
+
 The whole row (`PendingRequestRow`, which the Inbox draws) shows the provider
 mark when the shell knows the thread's provider and its mode's glyph when it
 does not, the thread title (which opens the thread), the Project, how long it
@@ -1021,7 +1028,13 @@ changes the level the thread's later turns run at and, leaving Plan, accepts a
 plan only the thread's approval card shows, so its row offers **Review
 request**, which opens the thread, and so does an approval from a host that
 does not say. An answered or ended request is gone
-from the host's next list. The Inbox lists each decision, each waiting subagent, and each agent's own
+from the host's next list. A scripted workflow's question is listed on each of these surfaces as a row
+of its own ("<workflow> asks: <title>"), because it belongs to a run and has no
+thread. The Inbox draws the whole row, with a button for each choice that needs
+no reason and **Open run**; a choice that asks for a reason is reached through
+Open run. A row, a slot and a palette command answer through the shell's
+workflow access and never name a thread.
+The Inbox lists each decision, each waiting subagent, and each agent's own
 harness approval as the same row (a decision answered in place, a subagent
 request reviewed in its Agents tab, an approval reviewed in its thread, where
 the approval card decides it), above its other waiting threads, and a thread

@@ -20,6 +20,8 @@ import {
 } from "../palette/pendingRequests.test-fixtures";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { decodeThreadPendingRequest } from "@octant/contracts/pending-requests";
+import { WorkflowRunsContext } from "../automation/workflows/workflowRunsAccess";
+import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { ProjectIconContext } from "../projects/ProjectIcon";
 import { iconSourceFor } from "../projects/projectIcon.test-support";
 import { InboxView, type InboxDecisionSource } from "./InboxView";
@@ -132,6 +134,47 @@ describe("InboxView decisions", () => {
     expect(
       screen.queryByText("Threads that need an answer, an approval or a look show up here."),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("InboxView workflow questions", () => {
+  it("lists workflow questions in Needs you beside thread requests", async () => {
+    const user = userEvent.setup();
+    const question = workflowQuestionFixture();
+    const openRun = vi.fn();
+    const source: InboxDecisionSource = {
+      ...decisionSource(decisionClients(), [codeDecision()]),
+      pendingRequestClient: {
+        list: vi.fn(async () => ({ requests: [codeDecision(), question], truncated: false })),
+      },
+      projectNames: new Map([
+        [pendingIds.project, "octant"],
+        [String(question.projectId), "mail"],
+      ]),
+      now: Date.parse("2026-12-14T12:00:00.000Z"),
+    };
+    render(
+      <WorkflowRunsContext.Provider
+        value={{ readTurnOwner: vi.fn(), answerQuestion: vi.fn(), openRun }}
+      >
+        <InboxView
+          attentionItems={[]}
+          decisions={source}
+          onClose={vi.fn()}
+          onOpenThread={vi.fn()}
+        />
+      </WorkflowRunsContext.Provider>,
+    );
+
+    const row = await screen.findByRole("group", { name: "triage asks: Send the reply?" });
+    expect(screen.getByRole("group", { name: "Fix the parser asks you to decide" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("2");
+    expect(screen.getByRole("button", { name: /Decide/ })).toHaveTextContent("2");
+    await user.click(within(row).getByRole("button", { name: "Open run" }));
+    expect(openRun).toHaveBeenCalledExactlyOnceWith({
+      runId: String(question.runId),
+      projectId: String(question.projectId),
+    });
   });
 });
 

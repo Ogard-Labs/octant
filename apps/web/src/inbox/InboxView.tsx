@@ -10,6 +10,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
+import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
 import {
   canAnswerWaitingAsk,
   isFindOnlyPendingRequest,
@@ -183,8 +184,10 @@ export function InboxView(props: InboxViewProps) {
     answer,
     defer,
     asks,
+    workflowQuestions,
     answerAsk,
     offerLostInRestart,
+    refresh,
   } = usePendingRequestRows(decisions);
   // Questions use their exact pending request so attention deferral does not
   // hide an execution approval or create a duplicate thread attention row.
@@ -216,6 +219,7 @@ export function InboxView(props: InboxViewProps) {
     attentionItems,
     decisions?.now ?? 0,
     decisions === undefined ? [] : asks,
+    decisions === undefined ? [] : workflowQuestions,
   );
   const counts = inboxFilterCounts(waiting);
   const projectNames = new Map([
@@ -358,6 +362,15 @@ export function InboxView(props: InboxViewProps) {
                           )}
                           request={item.entry.request}
                           settled={item.entry.unlisted}
+                        />
+                      </li>
+                    ) : item.kind === "workflow" ? (
+                      <li className="surface-row inbox-row" key={item.key}>
+                        <WorkflowQuestionRow
+                          now={decisions?.now ?? 0}
+                          onAnswered={refresh}
+                          projectName={decisions?.projectNames.get(String(item.question.projectId))}
+                          question={item.question}
                         />
                       </li>
                     ) : item.kind === "ask" ? (

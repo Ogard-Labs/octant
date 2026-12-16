@@ -1869,7 +1869,11 @@ approval-gated` command that undoes it. The terminal shows no one-time
   a reader that does not ask never receives the kind, because an older client
   decodes the list strictly. A workflow question is filtered out of a
   `?threadId=` read before the cap, and a client that does not render the kind
-  skips it.
+  skips it. A client that renders workflow questions lists them in Needs you
+  (Home, the Inbox and the command palette) and answers one through
+  `/api/workflows` with a command id it keeps across a retry, so an answer the
+  host took but whose reply was lost is answered once. A choice that asks for a
+  reason is answered only from the run.
   Only requests a live turn in this host can deliver are listed: a Code or Chat
   request journaled by a turn that died with the process is left out, because
   answering it settles the turn interrupted. Excluded from `requests`: Chat

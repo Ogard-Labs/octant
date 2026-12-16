@@ -2,7 +2,11 @@ import type { GithubAssignedWorkItem } from "@octant/contracts";
 import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
-import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type {
+  ThreadPendingRequest,
+  WaitingAsk,
+  WorkflowQuestionPendingRequest,
+} from "@octant/contracts/pending-requests";
 import type { PendingRequestRowEntry } from "../pendingRequests/usePendingRequestRows";
 import {
   isFindOnlyPendingRequest,
@@ -175,6 +179,8 @@ export type InboxWaitingItem = {
   | { readonly kind: "request"; readonly entry: PendingRequestRowEntry }
   /** An ask a host service holds: a tool approval, a proposal, an offer, a Browser ask. */
   | { readonly kind: "ask"; readonly ask: WaitingAsk }
+  /** A scripted workflow waiting on the person's choice; it belongs to a run, not a thread. */
+  | { readonly kind: "workflow"; readonly question: WorkflowQuestionPendingRequest }
   | { readonly kind: "attention"; readonly item: InboxAttentionItem }
 );
 
@@ -183,8 +189,20 @@ export function inboxWaitingItems(
   attention: ReadonlyArray<InboxAttentionItem>,
   now: number,
   asks: ReadonlyArray<WaitingAsk> = [],
+  workflowQuestions: ReadonlyArray<WorkflowQuestionPendingRequest> = [],
 ): ReadonlyArray<InboxWaitingItem> {
   return [
+    ...workflowQuestions.map(
+      (question): InboxWaitingItem => ({
+        kind: "workflow",
+        question,
+        key: `workflow:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
+        projectKey: String(question.projectId),
+        urgent: false,
+        deferred: false,
+        since: Date.parse(question.requestedAt),
+      }),
+    ),
     ...asks.map(
       (ask): InboxWaitingItem => ({
         kind: "ask",
@@ -238,9 +256,11 @@ export function matchesInboxFilter(item: InboxWaitingItem, filter: InboxFilter):
       return item.urgent;
     case "decide":
       if (item.kind === "ask") return isProposalAsk(item.ask);
+      if (item.kind === "workflow") return true;
       return item.kind === "request" && item.entry.request.kind === "decision";
     case "stuck":
       if (item.kind === "ask") return !isProposalAsk(item.ask);
+      if (item.kind === "workflow") return false;
       return item.kind === "request"
         ? item.entry.request.kind !== "decision"
         : item.item.signal.reason === "approval-required" ||

@@ -1,11 +1,12 @@
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import {
   decodeWaitingAsk,
+  type PendingRequest,
   type ThreadPendingRequest,
   type PendingRequestList,
   type WaitingAsk,
 } from "@octant/contracts/pending-requests";
-import { renderHook, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -15,6 +16,11 @@ import {
   workDecision,
   workLeadQuestion,
 } from "../../../palette/pendingRequests.test-fixtures";
+import {
+  WorkflowRunsContext,
+  type WorkflowRunsAccess,
+} from "../../../automation/workflows/workflowRunsAccess";
+import { workflowQuestionFixture } from "../../../automation/workflows/workflowTestFixtures";
 import { boardSources, findWidget, renderWidget } from "../HomeBoard.test-fixtures";
 import { useWaitingRequestsReading } from "./requests";
 import type { HomeSharedReads, WaitingRequestsReadSource } from "./sources";
@@ -82,9 +88,7 @@ const chatQuestion = {
   },
 } as unknown as ThreadPendingRequest;
 
-function reader(
-  ...reads: ReadonlyArray<ReadonlyArray<ThreadPendingRequest>>
-): PendingRequestClient {
+function reader(...reads: ReadonlyArray<ReadonlyArray<PendingRequest>>): PendingRequestClient {
   let index = 0;
   return {
     list: vi.fn(async () => {
@@ -148,6 +152,55 @@ async function leave(tile: HTMLElement) {
 }
 
 describe("Needs you on Home", () => {
+  it("a workflow question takes a slot and counts in the head", async () => {
+    const user = userEvent.setup();
+    const openRun = vi.fn();
+    const access: WorkflowRunsAccess = {
+      readTurnOwner: vi.fn(),
+      answerQuestion: vi.fn(async () => ({ status: "answered" as const })),
+      openRun,
+    };
+    const question = workflowQuestionFixture({
+      choices: [
+        { value: "send", label: "Send" },
+        { value: "hold", label: "Hold" },
+      ],
+    });
+    const needsYou = source({
+      pendingRequestClient: reader([codeQuestion, question]),
+      now: Date.parse("2026-12-14T12:00:00.000Z"),
+    });
+    // renderWidget builds its own tree, so the access reaches it through a wrapper.
+    const rendered = renderHook(() =>
+      useWaitingRequestsReading(boardSources({ needsYou }), {
+        generation: 0,
+        pullRequests: undefined,
+        automations: undefined,
+        issues: undefined,
+        turns: undefined,
+        repositories: undefined,
+        branchesToPush: undefined,
+      }),
+    );
+    await waitFor(() => expect(rendered.result.current.status).toBe("ready"));
+    const reading = rendered.result.current;
+    const rows = reading.status === "ready" ? reading.rows : [];
+    expect(rows.map((row) => row.title)).toEqual([
+      "Pick a database",
+      "triage asks: Send the reply?",
+    ]);
+    const custom = rows[1]?.custom?.(false);
+    render(<WorkflowRunsContext.Provider value={access}>{custom}</WorkflowRunsContext.Provider>);
+    const slot = screen.getByRole("group", { name: "triage asks: Send the reply?" });
+    expect(
+      within(slot)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["triage asks: Send the reply?", "Send", "Hold"]);
+    await user.click(within(slot).getByRole("button", { name: "Send" }));
+    expect(access.answerQuestion).toHaveBeenCalledOnce();
+  });
+
   it("finds an offer in its thread, then removes the row with a note after a restart", async () => {
     const ask = decodeWaitingAsk({
       kind: "service-offer",

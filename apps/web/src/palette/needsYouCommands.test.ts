@@ -1,4 +1,5 @@
 import { decodeThreadPendingRequest } from "@octant/contracts";
+import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { describe, expect, it, vi } from "vitest";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
 import { buildNeedsYouCommands, type NeedsYouSources } from "./needsYouCommands";
@@ -50,6 +51,34 @@ describe("the Needs you commands", () => {
       ["Trip plan", "Chat · waiting on your answer · 1m"],
     ]);
     expect(commands.every((command) => command.group === "Needs you")).toBe(true);
+  });
+
+  it("lists a workflow question as '<workflow> asks: <title>' with its choices and Open run", () => {
+    const onOpenWorkflowRun = vi.fn();
+    const onAnswerWorkflowQuestion = vi.fn();
+    const question = workflowQuestionFixture();
+    const commands = buildNeedsYouCommands(
+      sources({
+        workflowQuestions: [question],
+        nowMs: Date.parse("2026-12-14T12:00:00.000Z"),
+        onOpenWorkflowRun,
+        onAnswerWorkflowQuestion,
+      }),
+    );
+
+    // "Hold" asks why, so only the run answers it.
+    expect(commands.map((command) => command.title)).toEqual([
+      "triage asks: Send the reply?",
+      "Send: triage asks: Send the reply?",
+    ]);
+    expect(commands[0]?.detail).toBe("Work · 30m");
+    run(commands[0]);
+    expect(onOpenWorkflowRun).toHaveBeenCalledExactlyOnceWith({
+      runId: String(question.runId),
+      projectId: String(question.projectId),
+    });
+    run(commands[1]);
+    expect(onAnswerWorkflowQuestion).toHaveBeenCalledExactlyOnceWith(question, "send");
   });
 
   it("opens the waiting thread with its own Project", () => {

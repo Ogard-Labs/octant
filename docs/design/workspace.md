@@ -2124,6 +2124,12 @@ under rules.
 - The Inbox shows no plan usage: that reading lives in the usage ring round the
   rail's account face and the account menu's Plan usage group, the start screen's composer line and Settings › Usage (maintainer
   request, 2026-11-18).
+- **Workflow questions.** A scripted workflow waiting on the person's choice is
+  a row in Needs you beside the thread requests, under its Project: "<workflow>
+  asks: <title>", the wait, one button per choice that needs no reason, and
+  **Open run**. It counts in the page's sentence and under All and Decide, and
+  never under Urgent or Stuck. Answering reads the list again, and the row
+  leaves once the run takes the answer.
 - **Inset.** A card's label, its rows' glyphs and text and its notes stand on one
   16px inset, and a row's trailing items end 16px in, on the filters' right edge.
 - **Rows** in every card carry no rule between them; the row under the pointer

@@ -7,6 +7,7 @@ import type {
   ApprovalDecision,
   ApprovalPendingRequest,
   DecisionPendingRequest,
+  NeedsYouSources,
 } from "./needsYouCommands";
 
 const NO_COMMANDS: ReadonlyArray<OctantCommand> = [];
@@ -127,6 +128,9 @@ export interface NeedsYouSource {
   readonly onAnswerApproval: (request: ApprovalPendingRequest, decision: ApprovalDecision) => void;
   readonly onAnswerDecision: (request: DecisionPendingRequest, option: string) => void;
   readonly onOpenSubagentRequest: (request: ChildPendingRequest) => void;
+  readonly workflowQuestions?: NeedsYouSources["workflowQuestions"];
+  readonly onOpenWorkflowRun?: NeedsYouSources["onOpenWorkflowRun"];
+  readonly onAnswerWorkflowQuestion?: NeedsYouSources["onAnswerWorkflowQuestion"];
 }
 
 const NeedsYouContext = createContext<NeedsYouSource | undefined>(undefined);
