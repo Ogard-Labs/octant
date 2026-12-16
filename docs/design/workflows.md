@@ -845,9 +845,10 @@ its lookup as `read-failed`.
   [Recovering a new Code thread's creation](#recovering-a-new-code-threads-creation)).
   A later claim adopts the thread, and a continued thread that is gone refuses.
 - **Outside content.** A run marked as holding outside content records the
-  ingestion before the thread is used. Only `recorded` or `already-recorded` lets
-  the send go on; any other answer, or no recorder, refuses as
-  `ingestion-unrecorded` and starts nothing.
+  ingestion before the thread is used, and again before each send, because the
+  person may have cleared the thread's mark since it was created. Only `recorded`
+  or `already-recorded` lets the send go on; any other answer, or no recorder,
+  refuses as `ingestion-unrecorded` and starts nothing.
 - **Acceptance is the result append.** Code asks the claim's fence
   (`admission`) at its admission check and again when it appends the turn's first
   result. A refusal at either answers `fenced`, as a spend refusal Code recorded
