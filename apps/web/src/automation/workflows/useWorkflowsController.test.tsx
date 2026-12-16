@@ -202,6 +202,42 @@ describe("useWorkflowsController", () => {
     });
   });
 
+  it("a start whose answer was lost keeps its command id when the open run changes", async () => {
+    const paused = workflowPausedRunFixture("step-failed");
+    const command = vi
+      .fn()
+      .mockRejectedValueOnce(new ScriptedWorkflowClientFailure("network", "lost"))
+      .mockResolvedValue({
+        status: "done",
+        repeated: true,
+        outcome: { aggregateType: "run", aggregateId: "a", aggregateVersion: 2 },
+      });
+    const ids = ["id-1", "id-2"];
+    const client = fakeClient({
+      runs: vi.fn(async () => page([paused.run])),
+      run: vi.fn(async () => paused),
+      command,
+    });
+    const { result } = renderHook(() =>
+      useWorkflowsController({ client, projectId: PROJECT, generateId: () => ids.shift() ?? "x" }),
+    );
+    await waitFor(() => expect(result.current.runs.status).toBe("ready"));
+    act(() => result.current.selectRun(paused.run.runId));
+    await waitFor(() => expect(result.current.run?.status).toBe("ready"));
+
+    const draft = draftOf({ kind: "start", projectId: PROJECT, name: "triage", input: {} });
+    await act(async () => {
+      await result.current.command(draft);
+    });
+    act(() => result.current.selectRun(undefined));
+    await act(async () => {
+      await result.current.command({ ...draft });
+    });
+    const sent = command.mock.calls.map((call) => call[0] as ScriptedWorkflowRouteCommand);
+    expect(sent[0]).toMatchObject({ commandId: "id-1" });
+    expect(sent[1]).toMatchObject({ commandId: "id-1" });
+  });
+
   it("a signal whose answer was lost reloads the run and keeps its signal id for the resend", async () => {
     const open = workflowRunFixture("signal-open");
     const run = vi.fn(async () => open);

@@ -34,6 +34,9 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [answered, setAnswered] = useState<string | undefined>(undefined);
+  // The choice whose reply was lost: the host may already hold it, so only a
+  // resend of that same choice is offered until the list reads again.
+  const [lostChoice, setLostChoice] = useState<string | undefined>(undefined);
   // One command id per question attempt, kept across a retry so the host
   // answers a delivered-but-unconfirmed answer once.
   const commandIds = useRef(new Map<string, string>());
@@ -48,6 +51,9 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   const headline = workflowQuestionHeadline(question);
   const choices = workflowQuestionChoices(question);
   const rowChoices = choices.filter((choice) => !choice.requireReason);
+  const offeredChoices =
+    lostChoice === undefined ? choices : choices.filter((choice) => choice.value === lostChoice);
+  const offeredRowChoices = offeredChoices.filter((choice) => !choice.requireReason);
   const ModeIcon = modeIcons[question.mode];
   const target = { runId: String(question.runId), projectId: String(question.projectId) };
 
@@ -67,6 +73,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
       return;
     }
     setBusy(false);
+    if (result.status === "not-delivered") setLostChoice(choice);
     setNotice(
       result.status === "refused"
         ? (result.message ?? "The run did not take that answer.")
@@ -85,7 +92,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
       access === undefined || answered !== undefined
         ? []
         : fits
-          ? choices.map((choice) => ({
+          ? offeredChoices.map((choice) => ({
               words: choice.label,
               tone: "way-out",
               select: () => void answer(choice.value, choice.label),
@@ -148,7 +155,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
         <div className="pending-request__actions">
           {answered !== undefined
             ? null
-            : rowChoices.map((choice) => (
+            : offeredRowChoices.map((choice) => (
                 <OctantButton
                   disabled={busy}
                   key={choice.value}

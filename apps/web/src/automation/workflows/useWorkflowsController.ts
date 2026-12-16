@@ -498,8 +498,15 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     async (draft: WorkflowsCommandDraft): Promise<WorkflowCommandOutcome> => {
       const key = stableKey(draft);
       const current = runRef.current;
+      // Only a command that answers one pause depends on that pause's version;
+      // a start, enable or disable keeps its id whatever run is open.
       const pauseVersion =
-        current?.status === "ready" ? current.value.run.pause?.version : undefined;
+        "pausedAt" in draft &&
+        "runId" in draft &&
+        current?.status === "ready" &&
+        String(current.value.run.runId) === String(draft.runId)
+          ? current.value.run.pause?.version
+          : undefined;
       const lost = lostCommands.current.get(key);
       const reuse = lost !== undefined && lost.pauseVersion === pauseVersion;
       const commandId = reuse ? lost.commandId : newId();

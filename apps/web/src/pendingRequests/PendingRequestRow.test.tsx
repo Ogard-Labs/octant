@@ -932,6 +932,33 @@ describe("a workflow question row", () => {
     expect(second?.[1].commandId).toBe(first?.[1].commandId);
   });
 
+  it("offers only the choice whose reply was lost until it is resent", async () => {
+    const user = userEvent.setup();
+    const answerQuestion = vi
+      .fn<WorkflowRunsAccess["answerQuestion"]>()
+      .mockResolvedValueOnce({ status: "not-delivered" })
+      .mockResolvedValueOnce({ status: "answered" });
+    const twoChoices = workflowQuestionFixture({
+      choices: [
+        { value: "open", label: "Open" },
+        { value: "hold", label: "Hold" },
+      ],
+    });
+    render(
+      <WorkflowRunsContext.Provider
+        value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
+      >
+        <WorkflowQuestionRow now={NOW_WORKFLOW} question={twoChoices} />
+      </WorkflowRunsContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/could not send/i);
+    expect(screen.queryByRole("button", { name: "Hold" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(answerQuestion).toHaveBeenCalledTimes(2));
+    expect(answerQuestion.mock.calls[1]?.[1].choice).toBe("open");
+  });
+
   it("says why the host refused an answer", async () => {
     const user = userEvent.setup();
     renderRow({
