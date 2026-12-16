@@ -1,3 +1,4 @@
+import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import {
   decodeCodeProjectPullRequestView,
   decodeUtcTimestamp,
@@ -2520,7 +2521,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
       hosts: [
         {
           state: "signed-out" as const,
-          host: "code.acme.io" as never,
+          host: decodeForgeHost("code.acme.io"),
           reason: "no-login" as const,
           line: "glab holds no sign-in for code.acme.io.",
           signInCommand: "glab auth login --hostname code.acme.io",
