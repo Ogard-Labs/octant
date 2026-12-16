@@ -15,6 +15,11 @@ import {
   type BackgroundHostState,
 } from "./backgroundHost";
 import { decodeKeepAwakeStatus, type KeepAwakeStatus } from "./keepAwakeStatus";
+import {
+  decodeDataFolderChoice,
+  decodeDataFolderMoveStart,
+  decodeDataFolderState,
+} from "./dataFolderBridge";
 import { decodePrivateListenerAddresses } from "./privateListenerAddresses";
 import {
   validateExtensionPopupRequest,
@@ -109,6 +114,9 @@ import type {
   SettlePairedComputerOutcome,
   SidebarMaterialPreference,
   SidebarVibrancyMode,
+  DataFolderChoice,
+  DataFolderMoveStart,
+  DataFolderState,
 } from "@octant/contracts/desktop-bridge";
 import type {
   AppUpdateArchitecture,
@@ -389,6 +397,20 @@ export interface OctantHostBridge {
    */
   readonly readBackgroundHost?: () => Promise<BackgroundHostState>;
   readonly changeBackgroundHost?: (change: BackgroundHostChange) => Promise<BackgroundHostState>;
+  /**
+   * Where this computer's Octant keeps its data, and moving it to another
+   * folder or disk. Absent in Nightly and on a remote client: only Octant's
+   * own windows change where its host keeps data. No request names a folder;
+   * the desktop main process runs the picker and remembers what it accepted.
+   */
+  readonly readDataFolder?: () => Promise<DataFolderState>;
+  /** Opens the folder picker and checks the folder; a move then goes there. */
+  readonly chooseDataFolder?: () => Promise<DataFolderChoice>;
+  /** Records the move and relaunches; the copy runs before Octant opens again. */
+  readonly moveDataFolder?: () => Promise<DataFolderMoveStart>;
+  readonly cancelDataFolderMove?: () => Promise<DataFolderState>;
+  /** Moves the folder the last move copied from to the Trash. */
+  readonly trashPreviousDataFolder?: () => Promise<DataFolderState>;
   /** Local application display only; never a host or capability identity. */
   readonly applicationIdentity?: Readonly<{
     readonly flavor: "nightly";
@@ -1359,6 +1381,22 @@ export function createHostBridge(
             decodeNightlyInstallState(await ipc.invoke(IPC_CHANNELS.nightlyInstallOpen)),
           removeNightly: async () =>
             decodeNightlyInstallState(await ipc.invoke(IPC_CHANNELS.nightlyInstallRemove)),
+        }),
+    // Where Octant's host keeps its data belongs to Octant itself, never to a
+    // Nightly client of it or a window paired to another computer.
+    ...(localUpdatePreferences || nightlyClient || applicationIdentity !== undefined
+      ? {}
+      : {
+          readDataFolder: async () =>
+            decodeDataFolderState(await ipc.invoke(IPC_CHANNELS.dataFolderState)),
+          chooseDataFolder: async () =>
+            decodeDataFolderChoice(await ipc.invoke(IPC_CHANNELS.dataFolderChoose)),
+          moveDataFolder: async () =>
+            decodeDataFolderMoveStart(await ipc.invoke(IPC_CHANNELS.dataFolderMove)),
+          cancelDataFolderMove: async () =>
+            decodeDataFolderState(await ipc.invoke(IPC_CHANNELS.dataFolderCancelMove)),
+          trashPreviousDataFolder: async () =>
+            decodeDataFolderState(await ipc.invoke(IPC_CHANNELS.dataFolderTrashPrevious)),
         }),
     // The background service and login item belong to Octant itself, never to
     // a Nightly client of it.

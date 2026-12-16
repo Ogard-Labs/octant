@@ -5,6 +5,7 @@ import {
   DESKTOP_HOST_ONLY_SWITCH,
   launchDesktopApplication,
   resolvePackagedDesktopLaunch,
+  windowedRelaunch,
 } from "./desktopLaunch";
 
 describe("packaged desktop launch", () => {
@@ -318,5 +319,29 @@ describe("Linux display flags", () => {
     expect(
       resolvePackagedDesktopLaunch(octant, ["--ozone-platform=wayland"], undefined, "darwin").kind,
     ).toBe("refused");
+  });
+});
+
+describe("relaunching from Settings or after a data folder move", () => {
+  it("relaunches a background-service owner with a window, keeping the other arguments", () => {
+    expect(
+      windowedRelaunch(
+        [
+          "/Applications/Octant.app/Contents/MacOS/Octant",
+          DESKTOP_HOST_ONLY_SWITCH,
+          DESKTOP_BACKGROUND_SERVICE_SWITCH,
+          "-psn_0_1234",
+        ],
+        {},
+      ),
+    ).toEqual({ args: ["-psn_0_1234"] });
+  });
+
+  it("starts the AppImage file itself, whose mounted executable is gone after exit", () => {
+    expect(
+      windowedRelaunch(["/tmp/.mount_OctantX/octant", DESKTOP_HOST_ONLY_SWITCH], {
+        APPIMAGE: "/home/ann/Applications/Octant.AppImage",
+      }),
+    ).toEqual({ args: [], execPath: "/home/ann/Applications/Octant.AppImage" });
   });
 });

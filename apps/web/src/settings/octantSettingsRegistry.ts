@@ -2116,8 +2116,21 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.data,
       keywords:
-        "data privacy backup snapshot restore recovery stored data map location journal projections artifacts credentials keychain caches what leaves this machine retention purge export erase delete history to-dos todo list keep host hub paired computer where sync",
+        "data privacy backup snapshot restore recovery stored data map location journal projections artifacts credentials keychain caches what leaves this machine retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external",
       settings: [
+        {
+          id: settingId("data-folder"),
+          label: "Data folder",
+          scope: "app",
+          keywords:
+            "data folder location move another disk external drive ssd storage space where octant keeps data path",
+        },
+        {
+          id: settingId("data-folder-previous"),
+          label: "Previous data folder",
+          scope: "app",
+          keywords: "previous old data folder trash free space after move",
+        },
         {
           id: settingId("data-map"),
           label: "Data map",

@@ -3,6 +3,7 @@ import { constants, lstatSync, mkdirSync, realpathSync, type Stats } from "node:
 import { lstat, mkdir, open, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
+import { dataLocationFilePath, readStoredDataLocation } from "./dataLocation";
 
 const MAX_SOCKET_PATH_BYTES = 103;
 
@@ -12,7 +13,11 @@ export type HostRuntimePathErrorCode =
   | "unsafe-symlink"
   | "unsafe-owner"
   | "unsafe-mode"
-  | "socket-path-too-long";
+  | "socket-path-too-long"
+  /** The data folder chosen in Settings is not there, as when its disk is not connected. */
+  | "data-folder-unavailable"
+  /** `~/.octant/data-location.json` exists but no Octant could have written it. */
+  | "data-location-unreadable";
 
 export class HostRuntimePathError extends Error {
   readonly code: HostRuntimePathErrorCode;
@@ -91,10 +96,18 @@ export function resolveHostRuntimePaths(
     input.env.OCTANT_DATA_DIR,
     input.platform,
   );
+  const storedData =
+    explicitData === undefined ? storedDataDirectory(home, input.platform) : undefined;
+  // A chosen folder is laid out as an explicit one, which is also how the
+  // desktop's own host sees every folder: it always passes OCTANT_DATA_DIR.
+  const namedData = explicitData ?? storedData;
   const requestedDataDirectory =
-    explicitData ?? platformDataDirectory(home, input.platform, input.env);
+    namedData ?? platformDataDirectory(home, input.platform, input.env);
+  // A chosen folder is never made here: it was made when the data moved, and
+  // making it again would start an empty host on the disk underneath.
   const createCanonicalDataDirectory =
-    options.createDataDirectory !== false && (explicitData !== undefined || isCurrentMacHome(home));
+    options.createDataDirectory !== false &&
+    (explicitData !== undefined || (storedData === undefined && isCurrentMacHome(home)));
   const dataDirectory = canonicalDataDirectory(
     requestedDataDirectory,
     input.platform,
@@ -102,7 +115,7 @@ export function resolveHostRuntimePaths(
   );
 
   const configDirectory =
-    explicitData !== undefined
+    namedData !== undefined
       ? join(dataDirectory, "config")
       : input.platform === "darwin"
         ? join(dataDirectory, "config")
@@ -112,7 +125,7 @@ export function resolveHostRuntimePaths(
             "octant",
           );
   const stateDirectory =
-    explicitData !== undefined
+    namedData !== undefined
       ? join(dataDirectory, "state")
       : input.platform === "darwin"
         ? dataDirectory
@@ -180,8 +193,68 @@ export function resolveHostRuntimePaths(
   });
 }
 
+/**
+ * The data folder chosen in Settings (`~/.octant/data-location.json`), or
+ * undefined when none is chosen. It must already be a real directory: a disk
+ * that is not connected refuses the start instead of opening an empty folder
+ * in its place, and a file no Octant wrote refuses instead of being guessed
+ * past.
+ */
+function storedDataDirectory(home: string, platform: "darwin" | "linux"): string | undefined {
+  const stored = readStoredDataLocation(home);
+  if (stored.status === "absent") return undefined;
+  if (stored.status === "unreadable") {
+    throw new HostRuntimePathError(
+      "data-location-unreadable",
+      "Octant could not read where its data folder is.",
+      dataLocationFilePath(home),
+    );
+  }
+  const chosen = stored.location.dataDirectory;
+  if (chosen === undefined) return undefined;
+  const path = requiredAbsolutePath("The chosen data folder", chosen, platform);
+  let metadata: Stats;
+  try {
+    metadata = lstatSync(path);
+  } catch (error) {
+    throw new HostRuntimePathError(
+      "data-folder-unavailable",
+      `Octant's data folder is not available: ${safeError(error)}`,
+      path,
+    );
+  }
+  if (metadata.isSymbolicLink()) {
+    throw new HostRuntimePathError("unsafe-symlink", "Octant refuses symlinked paths.", path);
+  }
+  if (!metadata.isDirectory()) {
+    throw new HostRuntimePathError(
+      "data-folder-unavailable",
+      "Octant's data folder is not a folder.",
+      path,
+    );
+  }
+  return path;
+}
+
+/**
+ * The folder Octant's own host opens when no process named another: the one
+ * chosen in Settings, or the platform's usual folder. It reads the choice but
+ * never creates or checks a folder, so it answers for a host that is not
+ * running; an unreadable choice names the usual folder.
+ */
+export function octantDataDirectory(
+  home: string,
+  platform: "darwin" | "linux",
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  const stored = readStoredDataLocation(home);
+  return stored.status === "stored" && stored.location.dataDirectory !== undefined
+    ? stored.location.dataDirectory
+    : platformDataDirectory(home, platform, env);
+}
+
 /** The data directory a host uses when nobody named another one. */
-function platformDataDirectory(
+export function platformDataDirectory(
   home: string,
   platform: "darwin" | "linux",
   env: Readonly<Record<string, string | undefined>>,

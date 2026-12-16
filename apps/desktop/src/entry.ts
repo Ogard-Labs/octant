@@ -39,10 +39,13 @@ import {
   WINDOWS_HOST_OWNER_FILENAME,
 } from "./runtimePaths";
 import {
+  desktopHomeDirectory,
   resolveHostOwningStartup,
   resolveStartupHostRole,
   storeDesktopDataChoice,
 } from "./nightlyTestData";
+import { pendingDataFolderMove } from "./dataFolderMove";
+import { runDataFolderMoveWindow } from "./dataFolderMoveWindow";
 import { createNightlyLaunchLinks } from "./nightlyLaunchLinks";
 import {
   defaultProcessIsAlive,
@@ -72,6 +75,10 @@ const identity = app.isPackaged
       JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")),
     )
   : desktopIdentity("stable");
+// A data folder move chosen in Settings runs before anything opens the
+// folder, so it is read first; an unreadable choice is reported later by the
+// path check, which refuses it.
+const pendingDataFolderDestination = readPendingDataFolderMove();
 // The large desktop module is compiled by V8 on every launch. A cache beside
 // the app's own data (never inside the signed bundle) reuses that work. It
 // never creates the data folder, and any failure starts the app as it would
@@ -88,12 +95,17 @@ try {
           env: process.env,
         })
       : desktopWindowStorageDirectory(identity, "", app.getPath("appData"));
-  if (cacheParent !== undefined) enableCompileCacheBeneath(cacheParent, enableCompileCache);
+  // The cache writes into the data folder while the app runs; a move copies it.
+  if (cacheParent !== undefined && pendingDataFolderDestination === undefined)
+    enableCompileCacheBeneath(cacheParent, enableCompileCache);
 } catch {
   // Missing or refused: start without the cache.
 }
 const launchLinks = createNightlyLaunchLinks(identity.scheme);
 let windowsHostOnlyLaunch = false;
+// A host the background service starts has no window, so it never makes a
+// pending data folder move; the next launch with a window does.
+let hostOnlyLaunch = false;
 
 if (
   identity.flavor === "nightly" ||
@@ -117,6 +129,7 @@ if (
         })
       : undefined,
   );
+  if (role.kind === "host-only") hostOnlyLaunch = true;
   if (role.kind === "host-only" && process.platform === "win32") {
     windowsHostOnlyLaunch = true;
     process.stderr.write('{"windowsHostOnlyPhase":"entry-admitted"}\n');
@@ -247,6 +260,7 @@ async function launchDesktop(): Promise<void> {
           ...(windows === undefined ? {} : { windows: windows.endpoint }),
         })
       : undefined;
+  if (identity.mayStartHost && !hostOnlyLaunch && startPendingDataFolderMove()) return;
   // Octant always owns its host; a Nightly that reaches here is only a client.
   if (identity.mayStartHost && showRefusedHostPaths()) return;
   const outcome = await launchDesktopApplication(
@@ -302,6 +316,65 @@ async function launchDesktop(): Promise<void> {
       ...(ownData === undefined ? {} : { alternative: ownData }),
     });
   }
+}
+
+/** Octant's own pending data folder move; Nightly and Windows have none. */
+function readPendingDataFolderMove(): string | undefined {
+  if (identity.flavor !== "stable") return undefined;
+  if (process.platform !== "darwin" && process.platform !== "linux") return undefined;
+  try {
+    return pendingDataFolderMove(
+      desktopHomeDirectory(app.getPath("appData"), process.platform),
+      process.env,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Makes a pending data folder move instead of starting Octant, and says
+ * whether it did; `main.mjs` must then stay unloaded, since its window
+ * storage and host both live in the folder being copied. The move's own
+ * window keeps its browser files apart for the same reason. It is not
+ * awaited: Electron becomes ready only after this module is evaluated.
+ */
+function startPendingDataFolderMove(): boolean {
+  const destination = pendingDataFolderDestination;
+  if (destination === undefined) return false;
+  if (process.platform !== "darwin" && process.platform !== "linux") return false;
+  // Octant's single-instance lock lives in the window storage of the folder
+  // being copied. Holding it keeps an Octant that is still open, or a second
+  // launch, from running beside the move; the Octant that holds it opens its
+  // window instead, and the move waits for the next launch.
+  let current: string | undefined;
+  try {
+    current = desktopUserDataDirectory({
+      identity,
+      appDataDirectory: app.getPath("appData"),
+      platform: process.platform,
+      env: process.env,
+    });
+  } catch {
+    current = undefined;
+  }
+  // A folder that cannot be resolved is refused by the path check next.
+  if (current === undefined) return false;
+  app.setPath("userData", current);
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+    return true;
+  }
+  useTemporaryWindowStorage();
+  void runDataFolderMoveWindow({
+    home: desktopHomeDirectory(app.getPath("appData"), process.platform),
+    platform: process.platform,
+    destination,
+  }).catch(() => {
+    writeDiagnostic(`${identity.productName}: the data folder move stopped unexpectedly.`);
+    app.exit(1);
+  });
+  return true;
 }
 
 /**

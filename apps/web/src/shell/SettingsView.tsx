@@ -254,6 +254,7 @@ import {
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import { ThemeAppearanceEditor } from "../theme/ThemeAppearanceEditor";
 import { AppUpdateSettings } from "../settings/AppUpdateSettings";
+import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
 import {
   MarketplaceFetchDisclosure,
@@ -1966,6 +1967,7 @@ function ActiveSectionContent({
     case "todos":
       return (
         <div className="settings-section-stack" id="settings-data">
+          <DataFolderSettings bridge={props.hostBridge} focusedSetting={focusedSetting} />
           {props.hostControlClient !== undefined ? (
             <HostDataSettingsSection
               client={props.hostControlClient}

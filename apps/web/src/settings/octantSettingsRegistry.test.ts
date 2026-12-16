@@ -408,6 +408,8 @@ describe("octantSettingsRegistry", () => {
     expect(section("data")?.label).toBe("Data & storage");
     expect(section("data")?.scope).toBe("host");
     expect(ids("data")).toEqual([
+      "data-folder",
+      "data-folder-previous",
       "data-map",
       "host-backup",
       "browser-accounts",

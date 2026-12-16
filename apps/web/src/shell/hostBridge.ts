@@ -29,6 +29,9 @@ import type {
   BackgroundHostChange,
   BackgroundHostState,
   BoundProjectType,
+  DataFolderChoice,
+  DataFolderMoveStart,
+  DataFolderState,
   BrowserSurfaceFindEvent,
   BrowserSurfaceFindRequest,
   BrowserSurfaceRequest,
@@ -90,6 +93,10 @@ export type {
   AttentionNotificationRequest,
   BackgroundHostChange,
   BackgroundHostState,
+  DataFolderChoice,
+  DataFolderMoveStart,
+  DataFolderRefusal,
+  DataFolderState,
   AttentionReason,
   BoundProjectType,
   BrowserSurfaceFindEvent,
@@ -719,6 +726,20 @@ export interface OctantHostBridge
    */
   readonly readBackgroundHost?: () => Promise<BackgroundHostState>;
   readonly changeBackgroundHost?: (change: BackgroundHostChange) => Promise<BackgroundHostState>;
+  /**
+   * Where this computer's Octant keeps its data, and moving it to another
+   * folder or disk. Absent in Nightly and on a remote client: only Octant's
+   * own windows change where its host keeps data. No request names a folder;
+   * the desktop main process runs the picker and remembers what it accepted.
+   */
+  readonly readDataFolder?: () => Promise<DataFolderState>;
+  /** Opens the folder picker and checks the folder; a move then goes there. */
+  readonly chooseDataFolder?: () => Promise<DataFolderChoice>;
+  /** Records the move and relaunches; the copy runs before Octant opens again. */
+  readonly moveDataFolder?: () => Promise<DataFolderMoveStart>;
+  readonly cancelDataFolderMove?: () => Promise<DataFolderState>;
+  /** Moves the folder the last move copied from to the Trash. */
+  readonly trashPreviousDataFolder?: () => Promise<DataFolderState>;
   /**
    * Live sleep-prevention status held by the desktop main process (built from
    * counts only, never thread titles). Absent in Nightly and on remote clients.

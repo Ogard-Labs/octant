@@ -62,6 +62,12 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   // The background service and login item belong to the app that owns the host.
   backgroundHostState: "octant-only",
   backgroundHostChange: "octant-only",
+  // Where Octant's host keeps its data is Octant's to change, never a client's.
+  dataFolderState: "octant-only",
+  dataFolderChoose: "octant-only",
+  dataFolderMove: "octant-only",
+  dataFolderCancelMove: "octant-only",
+  dataFolderTrashPrevious: "octant-only",
   // Sleep prevention belongs to the app that owns the host.
   keepAwakeStatus: "octant-only",
   keepAwakeRefresh: "octant-only",
