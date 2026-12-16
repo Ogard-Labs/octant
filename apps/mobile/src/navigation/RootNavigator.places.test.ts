@@ -198,6 +198,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
     await vi.importActual<typeof import("./StageHeaderBar")>("./StageHeaderBar");
   return {
     ThreadScreen: (props: {
+      readonly inspectorHost?: import("../inbox/ThreadScreen").ThreadInspectorHost | undefined;
       readonly focusTurnId?: string;
       readonly selected?: MobileInboxRow;
       readonly decisionReview?: import("../inbox/NextThreadBar").DecisionReviewControl | undefined;
@@ -231,6 +232,11 @@ vi.mock("../inbox/ThreadScreen", async () => {
           },
           props.selected?.threadId,
         ),
+        props.inspectorHost &&
+          createElement("button", {
+            "data-testid": "request-review",
+            onClick: () => props.inspectorHost?.setOpen(true),
+          }),
         props.decisionReview && createElement(DecisionReviewBar, props.decisionReview),
       ),
   };
@@ -660,6 +666,23 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-pad-controls")).toBeDefined();
       expect(seen("mobile-sidebar-resize")).toBeDefined();
       expect(seen("thread")).toBe(thread);
+    } finally {
+      await resize(original);
+    }
+  });
+
+  it("leaves Conversation only to show a requested review on a tablet", async () => {
+    const original = document.documentElement.clientWidth;
+    await resize(1200);
+    try {
+      await render();
+      await press("mobile-home-thread-row-code-code");
+      await press("mobile-stage-more");
+      await press("mobile-stage-more-app-conversation");
+      expect(seen("mobile-conversation-exit")).toBeDefined();
+      await press("request-review");
+      expect(seen("mobile-conversation-exit")).toBeUndefined();
+      expect(seen("mobile-pad-controls")).toBeDefined();
     } finally {
       await resize(original);
     }

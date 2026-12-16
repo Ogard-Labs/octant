@@ -880,7 +880,10 @@ function PadShell(props: {
         ? undefined
         : {
             open: inspectorOpen,
-            setOpen: setInspectorOpen,
+            setOpen: (open) => {
+              if (open) setSoloThread(undefined);
+              setInspectorOpen(open);
+            },
             setContent: setInspectorNode,
           },
     [inspectorFits, inspectorOpen],
