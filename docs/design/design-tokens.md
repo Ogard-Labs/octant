@@ -221,11 +221,11 @@ is the box of a checkbox and the marks the ask cards draw in CSS.
 
 ## The app feel
 
-The system is meant to read as an app's controls: dense, soft and flat. Each rule names the section that owns it. Where a rule is
+Controls stay compact and flat. The workspace and its cards use subtle depth by default. Each rule names the section that owns it. Where a rule is
 in the stylesheets and not in DESIGN.md, it is marked **implemented, not
 specified** with its `file:line` at the time this page was written.
 
-### The interface is soft and flat
+### Workspace and card depth
 
 Source: [Depth](../../DESIGN.md#depth).
 
