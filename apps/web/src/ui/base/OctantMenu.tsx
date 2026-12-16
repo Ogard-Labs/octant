@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useId, useRef } from "react";
+import { useId } from "react";
 import {
   DropdownMenu,
   DropdownMenuChoiceItem,
@@ -208,7 +208,6 @@ export interface OctantMenuProps {
 
 /** Octant menu adapter over the owned shadcn/Base UI DropdownMenu recipe. */
 export function OctantMenu(props: OctantMenuProps) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
   // An item's accessible name is its label alone; the description is exposed
   // as a description. Naming from content ran the two together ("Work Work
   // with local files and documents") and left the mode menu unnamed in the
@@ -247,14 +246,13 @@ export function OctantMenu(props: OctantMenuProps) {
         aria-label={props.triggerLabel}
         className={cn(props.triggerClassName ?? "octant-menu__trigger", "window-no-drag")}
         disabled={props.triggerDisabled === true}
-        ref={triggerRef}
         {...(props.triggerTitle === undefined ? {} : { title: props.triggerTitle })}
       >
         {props.trigger}
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuPositioner align={props.align ?? "start"}>
-          <DropdownMenuPopup className="window-no-drag" finalFocus={triggerRef}>
+          <DropdownMenuPopup className="window-no-drag">
             {props.selectionMode === "action" ? (
               props.items.map((item, index) => (
                 <DropdownMenuItem

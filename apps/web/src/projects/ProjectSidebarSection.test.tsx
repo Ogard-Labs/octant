@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SharedProjectViews } from "../code/codeProjectViewModel";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { readSidebarThreadOrder } from "../shell/sidebarThreadOrder";
 import {
@@ -2217,20 +2218,15 @@ describe("ProjectSidebarSection code project views", () => {
     });
   });
 
-  it("keeps a refused deletion open for retry and starts confirmation on Cancel", async () => {
-    const user = userEvent.setup();
-    window.localStorage.clear();
-    chooseProjectTree();
-    const first = Promise.withResolvers<boolean>();
-    const save = vi.fn(async () => true).mockReturnValueOnce(first.promise);
+  function sharedViewSection(name: string, save: SharedProjectViews["save"]) {
     const hidden = { projects: [], activity: [] };
     const view = {
       id: "7b15e44c-8111-4311-8811-111111111111",
-      name: "Focus",
+      name,
       mode: "code" as const,
       projectIds: [String(codeProjectA.id)],
     };
-    render(
+    return (
       <ProjectSidebarSection
         archivedProjects={[]}
         availabilityByProject={new Map()}
@@ -2243,8 +2239,43 @@ describe("ProjectSidebarSection code project views", () => {
         projectViewSwitcherPresentation="inline"
         projects={[codeProjectA]}
         sharedViews={{ views: { filters: [view], hidden }, save }}
-      />,
+      />
     );
+  }
+
+  it.each(["Delete shared view", "Close project view"])(
+    "keeps focus in the confirmation when another device changes a view with %s focused",
+    async (focused) => {
+      const user = userEvent.setup();
+      window.localStorage.clear();
+      chooseProjectTree();
+      const save = vi.fn(async () => true);
+      const { rerender } = render(sharedViewSection("Focus", save));
+      fireEvent.contextMenu(screen.getByRole("button", { name: "Focus" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Delete view" }));
+      const cancel = await screen.findByRole("button", { name: "Cancel" });
+      await waitFor(() => expect(cancel).toHaveFocus());
+      const close = screen.getByRole("button", { name: "Close project view" });
+      const remove = screen.getByRole("button", { name: "Delete shared view" });
+      await user.tab({ shift: focused === "Close project view" });
+      expect(screen.getByRole("button", { name: focused })).toHaveFocus();
+
+      rerender(sharedViewSection("Changed on phone", save));
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Another device");
+      expect(remove).toBeDisabled();
+      expect(focused === "Delete shared view" ? cancel : close).toHaveFocus();
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a refused deletion open for retry and starts confirmation on Cancel", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    chooseProjectTree();
+    const first = Promise.withResolvers<boolean>();
+    const save = vi.fn(async () => true).mockReturnValueOnce(first.promise);
+    render(sharedViewSection("Focus", save));
     fireEvent.contextMenu(screen.getByRole("button", { name: "Focus" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete view" }));
     const cancel = await screen.findByRole("button", { name: "Cancel" });
@@ -2260,7 +2291,10 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.getByRole("dialog", { name: "Delete shared view?" })).toHaveAccessibleDescription(
       "“Focus” will be removed from this computer and its paired devices. Your projects and threads stay in place.",
     );
-    expect(save).toHaveBeenCalledExactlyOnceWith({ filters: [], hidden });
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      filters: [],
+      hidden: { projects: [], activity: [] },
+    });
     await user.click(remove);
     expect(save).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(cancel).not.toBeInTheDocument());
