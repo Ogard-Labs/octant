@@ -122,7 +122,7 @@ export function SavedDraftsDialog(props: {
       describedBy={hintId}
       initialFocus={input}
       onClose={props.onClose}
-      onEscape={filter && !removing ? clearSearch : undefined}
+      onEscape={props.entries.length > 0 && filter && !removing ? clearSearch : undefined}
       open
     >
       <div className="saved-drafts__header">
