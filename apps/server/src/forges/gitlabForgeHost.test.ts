@@ -116,6 +116,7 @@ function setup(
     isEffective: options.effective ?? (() => true),
     otherForgeClaims: githubClaims,
     projectRemotes: async () => options.remotes ?? ["git@gitlab.acme.example:platform/tools.git"],
+    ...(options.hostsSettled === undefined ? {} : { otherForgeHostsSettled: options.hostsSettled }),
     dataDirectory: folder,
     environment: {},
     platform: "darwin",
@@ -304,6 +305,24 @@ describe("GitLab forge host", () => {
     expect(listActive).toHaveBeenCalledTimes(2);
     await expect(host.settings.snapshot(signal)).resolves.toMatchObject({ hosts: [] });
     expect(glabRuns().filter((run) => run.startsWith("auth"))).toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("Settings read before gh's hosts are known runs no glab for a GitHub Enterprise host with a gitlab label", async () => {
+    const enterprise = "code.gitlab.acme.com";
+    const admitted = new Set<string>();
+    const fetch = gitlab();
+    const { host } = setup({
+      fetch,
+      githubClaims: (name) => isRecognisedGithubHost(name) || admitted.has(name),
+      hostsSettled: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        admitted.add(enterprise);
+      },
+      remotes: [`git@${enterprise}:platform/tools.git`],
+    });
+    await expect(host.settings.snapshot(signal)).resolves.toMatchObject({ hosts: [] });
+    expect(glabRuns().filter((run) => run.includes(enterprise))).toEqual([]);
     expect(fetch).not.toHaveBeenCalled();
   });
 });

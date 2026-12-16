@@ -471,6 +471,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       registry: forgeAdapters,
       isEffective: gitlabIntegrationIsEffective,
       otherForgeClaims: (host) => githubForgeBridge.claims(host),
+      otherForgeHostsSettled: () => githubAdmittedHosts.firstRead(),
       projectRemotes: async (signal) => {
         const urls: string[] = [];
         for (const project of persistence.readProjects({ type: "code", lifecycle: "active" })) {

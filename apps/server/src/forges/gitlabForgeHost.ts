@@ -47,6 +47,11 @@ export function createGitlabForgeHost(options: {
   readonly isEffective: () => boolean;
   /** Whether another forge (GitHub, through `gh`) claims a host. */
   readonly otherForgeClaims: (host: string) => boolean;
+  /**
+   * Settles once the other forge's hosts were read at least once, so a host
+   * it signs in to is known before glab is asked about it.
+   */
+  readonly otherForgeHostsSettled?: () => Promise<void>;
   /** Every Code Project's observed remote URLs. */
   readonly projectRemotes: (signal: AbortSignal) => Promise<ReadonlyArray<string>>;
   readonly dataDirectory: string;
@@ -98,6 +103,9 @@ export function createGitlabForgeHost(options: {
         hosts: [],
       };
     }
+    // As the router does before routing a GitLab claim: a GitHub Enterprise
+    // host gh signs in to must be known as GitHub's before glab is asked.
+    await options.otherForgeHostsSettled?.().catch(() => undefined);
     const remotes: Array<{ readonly host: string; readonly path: string }> = [];
     for (const remote of await options.projectRemotes(signal)) {
       const location = gitlabRemoteLocation(remote);
