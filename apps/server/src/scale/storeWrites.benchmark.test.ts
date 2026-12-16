@@ -53,6 +53,8 @@ interface TransactionTimes {
   readonly chunksPerFlush: Array<number>;
   flushTotalMs: number;
   chunksInFlush: number;
+  /** Set just before an append: its first outermost transaction is the append, any later one a flush. */
+  appendStarting: boolean;
   /** The search views' checkpoint after the last flush chunk. */
   checkpoint: number;
 }
@@ -66,6 +68,7 @@ function newTimes(): TransactionTimes {
     chunksPerFlush: [],
     flushTotalMs: 0,
     chunksInFlush: 0,
+    appendStarting: false,
     checkpoint: 0,
   };
 }
@@ -82,17 +85,15 @@ function searchViewProgress(connection: SqliteConnection) {
 }
 
 /**
- * Times each outermost transaction's body and its COMMIT apart. A flush
- * chunk is told apart by the savepoint each view's apply opens in it.
+ * Times each outermost transaction's body and its COMMIT apart. A
+ * transaction is an append's only when an append started it; every other one
+ * is a flush chunk, including one that applies nothing.
  */
 function timeTransactions(connection: SqliteConnection, times: TransactionTimes): SqliteConnection {
   let depth = 0;
   let flushing = false;
   return {
-    exec: (sql) => {
-      if (sql.startsWith("SAVEPOINT octant_batched_view")) flushing = true;
-      connection.exec(sql);
-    },
+    exec: (sql) => connection.exec(sql),
     prepare: (sql) => connection.prepare(sql),
     pragma: (source, options) => connection.pragma(source, options),
     close: () => connection.close(),
@@ -110,7 +111,10 @@ function timeTransactions(connection: SqliteConnection, times: TransactionTimes)
       let bodyMs = 0;
       return () => {
         depth += 1;
-        if (depth === 1) flushing = false;
+        if (depth === 1) {
+          flushing = !times.appendStarting;
+          times.appendStarting = false;
+        }
         try {
           const result = run();
           if (depth === 1) {
@@ -201,6 +205,7 @@ async function streamTurns(persistence: PersistenceService, times: TransactionTi
     for (const stream of streams) {
       const started = performance.now();
       const flushedBefore = times.flushTotalMs;
+      times.appendStarting = true;
       events.append({
         threadId: stream.threadId,
         operationId: stream.operationId,
