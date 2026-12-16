@@ -30,6 +30,7 @@ export interface OctantPushNativeModule {
   readonly endLiveStatus?: (hostId: string) => Promise<unknown>;
   readonly writeWidgetSnapshot?: (snapshotJson: string) => Promise<unknown>;
   readonly removeWidgetHost?: (hostId: string) => Promise<unknown>;
+  readonly takeShortcut?: () => Promise<unknown>;
   readonly addListener?: (
     eventName: string,
     listener: (payload: unknown) => void,

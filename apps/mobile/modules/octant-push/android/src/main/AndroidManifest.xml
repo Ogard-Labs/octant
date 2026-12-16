@@ -30,5 +30,35 @@
         android:name="android.appwidget.provider"
         android:resource="@xml/octant_status_widget" />
     </receiver>
+    <service
+      android:name="sh.octant.push.OctantProjectsTile"
+      android:icon="@drawable/octant_tile_projects"
+      android:label="@string/octant_tile_projects"
+      android:exported="true"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+    <service
+      android:name="sh.octant.push.OctantDraftTile"
+      android:icon="@drawable/octant_tile_draft"
+      android:label="@string/octant_tile_draft"
+      android:exported="true"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+    <service
+      android:name="sh.octant.push.OctantDecisionsTile"
+      android:icon="@drawable/octant_tile_decisions"
+      android:label="@string/octant_tile_decisions"
+      android:exported="true"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
   </application>
 </manifest>

@@ -14,7 +14,10 @@ import withOctantPush, {
 } from "./withOctantPush";
 import withOctantShare from "./withOctantShare";
 import withOctantAndroidMaterial, { MATERIAL3_APP_THEME_PARENT } from "./withOctantAndroidMaterial";
-import { androidShortcutStringsXml, androidShortcutsXml } from "./withOctantQuickActions";
+import withOctantQuickActions, {
+  androidShortcutStringsXml,
+  androidShortcutsXml,
+} from "./withOctantQuickActions";
 
 const MINIMAL_PBXPROJ = `// !$*UTF8*$!
 {
@@ -76,6 +79,7 @@ const MINIMAL_PBXPROJ = `// !$*UTF8*$!
 			isa = PBXNativeTarget;
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "Octant" */;
 			buildPhases = (
+				13B07F871A680F5B00A75B9A /* Sources */,
 				13B07F8C1A680F5B00A75B9A /* Frameworks */,
 			);
 			buildRules = (
@@ -111,6 +115,16 @@ const MINIMAL_PBXPROJ = `// !$*UTF8*$!
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		13B07F871A680F5B00A75B9A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
@@ -202,6 +216,9 @@ async function prebuildIosProject(tempProject: string): Promise<string> {
   // Copy only the module sources the plugins read into the temporary project.
   for (const file of [
     "modules/octant-push/ios/DirectNotification.swift",
+    "modules/octant-push/ios/ShortcutEntry.swift",
+    "modules/octant-push/shortcuts/OctantOpenIntent.swift",
+    "modules/octant-push/shortcuts/OctantShortcuts.swift",
     "modules/octant-push/ios/WidgetSnapshot.swift",
     "modules/octant-push/ios/UsageWidgetSnapshot.swift",
     "modules/octant-push/ios/AgentActivityAttributes.swift",
@@ -218,7 +235,9 @@ async function prebuildIosProject(tempProject: string): Promise<string> {
   }
 
   const configured = withOctantAndroidMaterial(
-    withOctantShare(withOctantPush({ ...appConfig } as ExpoConfig, { enabled: true })),
+    withOctantShare(
+      withOctantQuickActions(withOctantPush({ ...appConfig } as ExpoConfig, { enabled: true })),
+    ),
   );
   expect(configured.android?.predictiveBackGestureEnabled).toBe(true);
   expect(MATERIAL3_APP_THEME_PARENT).toBe("Theme.Material3.DayNight.NoActionBar");
@@ -430,6 +449,24 @@ describe("mobile native extension targets and quick actions", () => {
       expect(manifest("OctantNotificationService")).toContain("<string>1C8F.1</string>");
       const resources = pbxprojSection(pbxproj, "PBXResourcesBuildPhase");
       expect(resources.match(/PrivacyInfo\.xcprivacy in Resources/g)).toHaveLength(2);
+    } finally {
+      rmSync(tempProject, { recursive: true, force: true });
+    }
+  });
+
+  it("compiles the control's opening intent into the app and widget, with Siri shortcuts in the app only", async () => {
+    const tempProject = mkdtempSync(join(tmpdir(), "octant-intents-test-"));
+    try {
+      const project = await prebuildIosProject(tempProject);
+      const sources = pbxprojSection(project, "PBXSourcesBuildPhase");
+      const phases = sources.split("isa = PBXSourcesBuildPhase;").slice(1);
+      expect(phases.filter((p) => p.includes("OctantOpenIntent.swift in Sources"))).toHaveLength(2);
+      expect(phases.filter((p) => p.includes("OctantShortcuts.swift in Sources"))).toHaveLength(1);
+      const widget = phases.find((p) => p.includes("OctantStatusWidget.swift in Sources"));
+      expect(widget).toContain("OctantOpenIntent.swift in Sources");
+      expect(widget).not.toContain("OctantShortcuts.swift in Sources");
+      expect(phases[0]).toContain("OctantOpenIntent.swift in Sources");
+      expect(phases[0]).toContain("OctantShortcuts.swift in Sources");
     } finally {
       rmSync(tempProject, { recursive: true, force: true });
     }

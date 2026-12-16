@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Linking } from "react-native";
+import { observeAppShortcuts } from "../notifications/mobileNotificationPort";
 import type {
   MobileComputersDeepLinkTarget,
   MobilePromptLinkTarget,
@@ -31,9 +32,21 @@ export function MobileDeepLinkCapture(props: {
   }, []);
 
   useEffect(() => {
-    const subscription = Linking.addEventListener("url", (event) => openUrl(event.url));
-    void Linking.getInitialURL().then(openUrl);
-    return () => subscription.remove();
+    let waitingForLaunch = true;
+    const receive = (url: string) => {
+      waitingForLaunch = false;
+      openUrl(url);
+    };
+    const subscription = Linking.addEventListener("url", (event) => receive(event.url));
+    const shortcuts = observeAppShortcuts(receive);
+    void Linking.getInitialURL().then((url) => {
+      if (waitingForLaunch) openUrl(url);
+    });
+    return () => {
+      waitingForLaunch = false;
+      shortcuts?.remove();
+      subscription.remove();
+    };
   }, [openUrl]);
 
   const onDeepLinkConsumed = useCallback(() => setState(consumeMobileDeepLink), []);

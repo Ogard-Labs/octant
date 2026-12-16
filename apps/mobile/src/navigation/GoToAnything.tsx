@@ -43,10 +43,14 @@ import { goToHits, MOST_PER_GROUP, messageId, type GoToAction, type GoToHit } fr
 import { livePlaceListState } from "./placeListState";
 import { workbenchPlaces, type MobilePlaceId } from "./places";
 
-// The navigator is replaced when the phone unfolds. Keep just the query above
-// it, so an open search carries over and uses the new layout's destinations.
-const GoToQuery = createContext<string | undefined>(undefined);
-const ChangeGoToQuery = createContext<Dispatch<SetStateAction<string | undefined>> | undefined>(
+// Keep the query and scope when the phone unfolds. The new layout supplies
+// its own destinations, and a Project picker stays limited to Projects.
+interface Search {
+  readonly query: string;
+  readonly scope: "all" | "projects";
+}
+const GoToQuery = createContext<Search | undefined>(undefined);
+const ChangeGoToQuery = createContext<Dispatch<SetStateAction<Search | undefined>> | undefined>(
   undefined,
 );
 
@@ -57,7 +61,7 @@ function useChangeGoToQuery() {
 }
 
 export function GoToAnythingProvider({ children }: { readonly children: ReactNode }) {
-  const [query, setQuery] = useState<string>();
+  const [query, setQuery] = useState<Search>();
   return (
     <ChangeGoToQuery.Provider value={setQuery}>
       <GoToQuery.Provider value={query}>{children}</GoToQuery.Provider>
@@ -65,11 +69,16 @@ export function GoToAnythingProvider({ children }: { readonly children: ReactNod
   );
 }
 
-export function useOpenGoTo() {
+export function useOpenGoTo(scope: Search["scope"] = "all") {
   const change = useChangeGoToQuery();
   return useCallback(
-    (initial?: string) => change((query) => query ?? (typeof initial === "string" ? initial : "")),
-    [change],
+    (initial?: string) =>
+      change((search) =>
+        search?.scope === scope
+          ? search
+          : { query: typeof initial === "string" ? initial : "", scope },
+      ),
+    [change, scope],
   );
 }
 
@@ -261,13 +270,15 @@ export function GoToAnything(props: GoToAnythingProps) {
     return allProjects.filter((p) => allowed.has(JSON.stringify([p.hostId, p.projectId])));
   }, [restricted, rows, allProjects]);
   const { setInboxHostFilter, hosts } = useMobileSession();
-  const query = useContext(GoToQuery);
+  const palette = useContext(GoToQuery);
+  const query = palette?.query;
+  const projectsOnly = palette?.scope === "projects";
   const setQuery = useChangeGoToQuery();
   const search = useTranscriptSearch(
-    ready ? (query ?? "") : "",
+    ready && !projectsOnly ? (query ?? "") : "",
     restricted ? new Set(rows.map((row) => row.hostId)) : undefined,
   );
-  const isOpen = query !== undefined;
+  const isOpen = query !== undefined && !projectsOnly;
   const views = useMemo(
     () =>
       !isOpen
@@ -291,7 +302,7 @@ export function GoToAnything(props: GoToAnythingProps) {
           }),
     [isOpen, byHost, collections, restricted, rows, hostLabel],
   );
-  const showResume = ready && query?.trim() === "";
+  const showResume = ready && !projectsOnly && query?.trim() === "";
   const [revision, refresh] = useReducer((value: number) => value + 1, 0);
   useEffect(() => {
     if (!showResume) return;
@@ -341,8 +352,8 @@ export function GoToAnything(props: GoToAnythingProps) {
       ? []
       : goToHits({
           query,
-          actions: goToActions(props),
-          rows,
+          actions: projectsOnly ? [] : goToActions(props),
+          rows: projectsOnly ? [] : rows,
           projects,
           hostLabel,
           resume,
@@ -536,16 +547,18 @@ export function GoToAnything(props: GoToAnythingProps) {
           <View style={styles.field}>
             <Icon color={colors.textSecondary} name="search" size={20} />
             <TextInput
-              accessibilityLabel={MOBILE_COPY.goToAnything}
+              accessibilityLabel={projectsOnly ? MOBILE_COPY.projects : MOBILE_COPY.goToAnything}
               autoCapitalize="none"
               autoCorrect={false}
               autoFocus
-              onChangeText={setQuery}
+              onChangeText={(text) => setQuery((current) => current && { ...current, query: text })}
               onSubmitEditing={() => {
                 const first = hits[0];
                 if (first !== undefined) choose(first);
               }}
-              placeholder={MOBILE_COPY.goToAnythingPlaceholder}
+              placeholder={
+                projectsOnly ? MOBILE_COPY.projects : MOBILE_COPY.goToAnythingPlaceholder
+              }
               placeholderTextColor={colors.textTertiary}
               returnKeyType="go"
               style={styles.input}
@@ -562,7 +575,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                   justifyContent: "center",
                   alignItems: "center",
                 }}
-                onPress={() => setQuery("")}
+                onPress={() => setQuery((current) => current && { ...current, query: "" })}
               >
                 <Icon name="close-circle" size={18} color={colors.textSecondary} />
               </Pressable>
@@ -626,7 +639,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                 </View>
               );
             })}
-            {query?.trim() ? (
+            {!projectsOnly && query?.trim() ? (
               <Pressable
                 accessibilityRole="button"
                 style={styles.hit}
