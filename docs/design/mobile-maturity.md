@@ -124,7 +124,10 @@ These rules hold for every phase and are not reopened by any slice:
   connection, the current transport's last successful list refresh, phone
   notification permission, registration, sender and last thread delivery.
   Sent means the notification service accepted the request. Test results
-  are separate. Refresh checks this computer. Offer Reconnect or Pair again
+  are separate. Refresh checks this computer. A failed network request marks
+  that computer unavailable even while its session is signed in. A newer
+  response restores reachability. Cancelled requests and results from old
+  sessions cannot change it. Offer Reconnect or Pair again
   as appropriate and keep the existing redacted diagnostics available.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,

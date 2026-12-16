@@ -87,6 +87,69 @@ describe("MobileHostSessionHub", () => {
     expect(hub.health().every((entry) => entry.kind === "ready")).toBe(true);
   });
 
+  it("reports a lost connection until the same computer answers again without a new sign-in", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const hub = createMobileHostSessionHub({
+      deviceKeyStore: {} as RemoteDeviceKeyStore,
+      webBuildVersion: "Octant-mobile/0.1.0",
+      fetch,
+    });
+    hub.syncRegistrations([studio, laptop]);
+    const request = vi.mocked(createRemoteSessionBridge).mock.calls[0]?.[0]?.fetch;
+    if (!request) throw new Error("Missing host transport");
+    const url = studio.origin + "/api/thread-list";
+    const changed = vi.fn();
+    hub.subscribe(changed);
+    const delayed = Promise.withResolvers<Response>();
+    fetch.mockReturnValueOnce(delayed.promise).mockRejectedValueOnce(new TypeError("Offline"));
+    const earlier = request(url);
+    await expect(request(url)).rejects.toThrow("Offline");
+    delayed.resolve(Response.json({}));
+    await earlier;
+    expect(hub.health().map((host) => host.kind)).toEqual(["unavailable", "ready"]);
+    expect(changed).toHaveBeenCalledOnce();
+
+    fetch.mockResolvedValueOnce(Response.json({}));
+    await request(url);
+    expect(hub.health().map((host) => host.kind)).toEqual(["ready", "ready"]);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(hub.bridgeForOrigin(studio.origin)?.resume).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a ready connection through cancelled reads, HTTP refusals and an old pairing's failure", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const hub = createMobileHostSessionHub({
+      deviceKeyStore: {} as RemoteDeviceKeyStore,
+      webBuildVersion: "Octant-mobile/0.1.0",
+      fetch,
+    });
+    hub.syncRegistrations([studio]);
+    const request = vi.mocked(createRemoteSessionBridge).mock.calls[0]?.[0]?.fetch;
+    if (!request) throw new Error("Missing host transport");
+    const url = studio.origin + "/api/thread-list";
+    const controller = new AbortController();
+    fetch
+      .mockRejectedValueOnce(new Error("Cancelled"))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    const cancelled = request(url, { signal: controller.signal });
+    controller.abort();
+    await expect(cancelled).rejects.toThrow("Cancelled");
+    expect(hub.health()[0]?.kind).toBe("ready");
+    expect((await request(url)).status).toBe(403);
+    expect(hub.health()[0]?.kind).toBe("ready");
+
+    const delayed = Promise.withResolvers<Response>();
+    fetch.mockReturnValueOnce(delayed.promise);
+    const earlier = request(url);
+    hub.syncRegistrations([{ ...studio, credentialGeneration: 2 }]);
+    const changed = vi.fn();
+    hub.subscribe(changed);
+    delayed.reject(new Error("Offline"));
+    await expect(earlier).rejects.toThrow("Offline");
+    expect(hub.health()[0]?.kind).toBe("ready");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("disconnects only the removed host when the registry shrinks", () => {
     const hub = createMobileHostSessionHub({
       deviceKeyStore: {} as RemoteDeviceKeyStore,

@@ -95,6 +95,7 @@ export function createMobileHostSessionHub(input: {
   const supervisors = new Map<string, ConnectionSupervisor>();
   const registrations = new Map<string, MobileHostRegistration>();
   const listeners = new Set<() => void>();
+  const unreachable = new WeakSet<RemoteSessionBridgeState>();
 
   const emit = () => {
     for (const listener of listeners) listener();
@@ -112,8 +113,39 @@ export function createMobileHostSessionHub(input: {
   const ensureBridge = (registration: MobileHostRegistration): RemoteSessionBridge => {
     const existing = bridges.get(registration.origin);
     if (existing !== undefined) return existing;
-    const bridge = createRemoteSessionBridge({
-      fetch: input.fetch ?? mobileRemoteFetch,
+    // A signed-in session can outlive its network route. Observe the final
+    // transport outcome after direct/relay fallback, keeping the session and
+    // its ordinary recovery reads alive. An HTTP refusal is still an answer.
+    const send = input.fetch ?? mobileRemoteFetch;
+    let started = 0;
+    let settled = 0;
+    const bridge: RemoteSessionBridge = createRemoteSessionBridge({
+      fetch: async (request, init) => {
+        const state = bridge.getState();
+        if (state.kind !== "ready") return send(request, init);
+        const order = ++started;
+        let answered = false;
+        try {
+          const response = await send(request, init);
+          answered = true;
+          return response;
+        } finally {
+          if (
+            order > settled &&
+            !init?.signal?.aborted &&
+            bridges.get(registration.origin) === bridge &&
+            bridge.getState() === state
+          ) {
+            settled = order;
+            if (answered) {
+              if (unreachable.delete(state)) emit();
+            } else if (!unreachable.has(state)) {
+              unreachable.add(state);
+              emit();
+            }
+          }
+        }
+      },
       webBuildVersion: input.webBuildVersion,
       deviceKeyStore: input.deviceKeyStore,
     });
@@ -172,7 +204,7 @@ export function createMobileHostSessionHub(input: {
     },
     health() {
       return this.slots().map((slot) => {
-        const kind = healthKind(slot.state);
+        const kind = unreachable.has(slot.state) ? "unavailable" : healthKind(slot.state);
         const detail =
           "reason" in slot.state && typeof slot.state.reason === "string"
             ? slot.state.reason
