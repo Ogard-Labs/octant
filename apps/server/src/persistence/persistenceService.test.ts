@@ -315,6 +315,74 @@ describe("PersistenceLive", () => {
     expect(outcome.backup.journalHead).toBeGreaterThan(0);
   });
 
+  it("a fresh status and a verified backup apply a long search backlog a chunk at a time, letting the event loop turn between chunks", async () => {
+    const directory = temporaryDirectory();
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          const queueBacklog = () => {
+            for (let index = 0; index < 200; index += 1) {
+              persistence.journal.append({
+                aggregate: { aggregateType: "thread-message-steering", aggregateId: randomUUID() },
+                expectedVersion: 0,
+                events: [
+                  {
+                    eventId: randomUUID(),
+                    eventName: "thread.message-steered@1",
+                    eventVersion: 1,
+                    correlationId: randomUUID(),
+                    actor: { kind: "system", actorId: randomUUID() },
+                    occurredAt: now,
+                    payload: {
+                      kind: "thread-message-steered",
+                      mode: "code",
+                      threadId: randomUUID(),
+                      turnKey: randomUUID(),
+                      messageId: randomUUID(),
+                      body: `steered ${index}`,
+                      steeredAt: now,
+                    },
+                  },
+                ],
+              });
+            }
+          };
+          // Records, on every turn of the event loop, how many events the
+          // search views still wait for while the status or backup runs.
+          const pendingOnEachTurn = async (body: () => Promise<unknown>) => {
+            const seen: Array<number> = [];
+            let watching = true;
+            const look = () => {
+              seen.push(persistence.journal.derivedViewLag().pendingEvents);
+              if (watching) setImmediate(look);
+            };
+            setImmediate(look);
+            await body();
+            watching = false;
+            return { seen, after: persistence.journal.derivedViewLag().pendingEvents };
+          };
+          queueBacklog();
+          const status = yield* Effect.promise(() =>
+            pendingOnEachTurn(() => persistence.inspectStatus()),
+          );
+          queueBacklog();
+          const backup = yield* Effect.promise(() =>
+            pendingOnEachTurn(() => persistence.createVerifiedBackup("manual")),
+          );
+          return { status, backup };
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+    // The loop turned while events still waited, and each finished with none.
+    expect(outcome.status.seen.some((pending) => pending > 0)).toBe(true);
+    expect(outcome.status.after).toBe(0);
+    expect(outcome.backup.seen.some((pending) => pending > 0)).toBe(true);
+    expect(outcome.backup.after).toBe(0);
+  });
+
   it("migrates and catches up projections before reporting ready", async () => {
     const directory = temporaryDirectory();
     const seeded = openSqlite(join(directory, "octant.sqlite3"));

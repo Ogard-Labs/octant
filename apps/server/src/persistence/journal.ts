@@ -1150,6 +1150,34 @@ export class Journal {
     this.#flushOneChunk();
   }
 
+  /**
+   * Applies every committed event the batched views wait for as the timer
+   * does, a bounded chunk per transaction with a turn of the event loop
+   * between them, and resolves once nothing waits. For a fresh status and a
+   * backup, which read no batched table: applied back to back, the backlog
+   * of a store seeded with 6,000 threads held the event loop for 5.1 s on
+   * Node and 9.1 s on Bun before a fresh status, and after a long failure a
+   * backlog can be the whole gap. A failure rejects once its retry is
+   * scheduled, as `flushDerivedViews` throws.
+   */
+  async flushDerivedViewsYielding(): Promise<void> {
+    if (!this.#derivedViewsWait()) return;
+    if (this.#insideTransaction()) {
+      this.flushDerivedViews();
+      return;
+    }
+    // The timer's chunks would run beside these, two to a turn.
+    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
+    this.#flushTimer = undefined;
+    if (this.#nextChunk !== undefined) clearImmediate(this.#nextChunk);
+    this.#nextChunk = undefined;
+    while (!this.#settled && this.#flushChunk() === "more") {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      // A reader may have applied the rest while the loop turned.
+      if (!this.#derivedViewsWait()) return;
+    }
+  }
+
   /** Flushes once more before the store closes, and schedules nothing after it. */
   settleDerivedViews(): void {
     try {

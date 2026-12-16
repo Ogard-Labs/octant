@@ -828,6 +828,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         // The lag shows in the status this flush was for.
       }
     };
+    // A fresh inspection and a backup are awaited and read no batched table,
+    // so they let the event loop turn between chunks of a long backlog.
+    const flushDerivedViewsYieldingForDiagnostics = () =>
+      journal.flushDerivedViewsYielding().catch(() => {
+        // The lag shows in the status this flush was for.
+      });
     const createVerifiedBackupNow = async (label: string) => {
       if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
         throw new StoreBackupFailed({ operation: "create" });
@@ -859,10 +865,10 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       connection,
       storeWorker,
       createVerifiedBackup: (label) => {
-        const backup = earlierBackups.then(() => {
+        const backup = earlierBackups.then(async () => {
           // The copy then holds no derived view behind its own journal; when
           // the flush fails, the next start's catch-up applies the copy's lag.
-          flushDerivedViewsForDiagnostics();
+          await flushDerivedViewsYieldingForDiagnostics();
           return createVerifiedBackupNow(label);
         });
         earlierBackups = backup.catch(() => undefined);
@@ -975,7 +981,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         return inspectedStatus;
       },
       inspectStatus: async () => {
-        flushDerivedViewsForDiagnostics();
+        await flushDerivedViewsYieldingForDiagnostics();
         const [check, compatibility] = await Promise.all([
           storeWorker.run({ kind: "integrity-check", check: "full" }),
           journal.inspectCompatibilityYielding(),
