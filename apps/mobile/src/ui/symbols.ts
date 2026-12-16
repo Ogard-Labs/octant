@@ -113,6 +113,8 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   remove: "minus",
   "return-up-back-outline": "arrow.uturn.left",
   search: "magnifyingglass",
+  star: "star.fill",
+  "star-outline": "star",
   "server-outline": "server.rack",
   settings: "gearshape.fill",
   "settings-outline": "gearshape",

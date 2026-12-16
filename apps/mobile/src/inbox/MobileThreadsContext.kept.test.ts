@@ -359,6 +359,32 @@ afterEach(() => {
 
 // Each run waits for the app's own writes and reads, which are slow on a busy machine.
 describe("the thread list after a restart", { timeout: 60_000 }, () => {
+  it("keeps favorite and recent model ids sealed through restart and forgets them on re-pair", async () => {
+    pairedWith("key-1", true);
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    await settled(() => expect(first.threads().modelPreferences(studio)).toBeDefined());
+    const prefs = first.threads().modelPreferences(studio);
+    await act(async () => {
+      prefs?.toggle("a::private-id");
+      for (const id of ["a", "b", "c", "d", "e", "f", "b"]) prefs?.record(id);
+    });
+    await settled(() => expect(phone.files.has("models.v1.sealed")).toBe(true));
+    expect(phone.files.get("models.v1.sealed")).not.toContain("private-id");
+    expect(first.threads().modelPreferences(laptop)?.favorites).toEqual([]);
+    await first.quit();
+    const second = await launch();
+    await settled(() =>
+      expect(second.threads().modelPreferences(studio)?.favorites).toEqual(["a::private-id"]),
+    );
+    expect(second.threads().modelPreferences(studio)?.recent).toEqual(["b", "f", "e", "d", "c"]);
+    pairedWith("key-2");
+    await second.again();
+    expect(second.threads().modelPreferences(studio)?.favorites).toEqual([]);
+    await settled(() => expect(phone.files.has("models.v1.sealed")).toBe(false));
+    await second.quit();
+  });
+
   it("is there while the computer cannot be reached, with its Project, and nothing readable on disk", async () => {
     pairedWith("key-1");
     phone.inbox = { rows: [row], reachable: true, offline: [] };

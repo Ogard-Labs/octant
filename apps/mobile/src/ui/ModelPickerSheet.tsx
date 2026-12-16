@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "./Text";
 import type { ProviderModelOption, ProviderModelOptionValues } from "@octant/contracts";
 import { Icon } from "./Icon";
 import { ChoicePill } from "./ChoicePill";
-import { ProviderMark } from "./ProviderMark";
+import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { modelSettingValueLabel, selectableModelSettings } from "../inbox/modelSettings";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { radii, useTheme } from "../../design-system";
+import type { ModelPreferences } from "../inbox/useModelPreferences";
+import { ToolButton } from "./ToolButton";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
 
 export interface ModelOption {
@@ -24,6 +25,11 @@ export interface ModelPickerSheetProps {
   readonly onClose: () => void;
   readonly options: ReadonlyArray<ModelOption>;
   readonly selectedId?: string | undefined;
+  readonly modelPreferences?: ModelPreferences | undefined;
+  /** Only a confirmed change belongs in Recent. */
+  readonly onApply?: (() => Promise<boolean>) | undefined;
+  readonly applyDisabled?: boolean | undefined;
+  readonly handoff?: boolean | undefined;
   readonly onSelect: (id: string) => void;
   /** What the selected model declares, such as reasoning effort. */
   readonly settings?: ReadonlyArray<ProviderModelOption> | undefined;
@@ -41,7 +47,7 @@ interface ProviderGroup {
 }
 
 const DEFAULT_CHOICE = "default";
-const ALL_PROVIDERS = "__all__";
+type Shelf = "all" | "favorites" | "recent" | `account:${string}`;
 const SEARCH_THRESHOLD = 6;
 const valueChoice = (value: string) => `value:${value}`;
 
@@ -66,334 +72,456 @@ function groupModelOptions(options: ReadonlyArray<ModelOption>): ReadonlyArray<P
       });
     }
   }
-  return [...byKey.entries()].map(([key, group]) => ({
-    key,
-    label: group.label,
-    ...(group.driverKind === undefined ? {} : { driverKind: group.driverKind }),
-    options: group.options,
-  }));
+  const groups = [...byKey.entries()];
+  return groups.map(([key, group], index) => {
+    const sameName = groups.filter(([, entry]) => entry.label === group.label);
+    const ordinal = sameName.findIndex(([id]) => id === key) + 1;
+    return {
+      ...group,
+      key,
+      label: !group.label
+        ? `Account ${index + 1}`
+        : sameName.length > 1
+          ? `${group.label} ${ordinal}`
+          : group.label,
+    };
+  });
 }
 
 export function ModelPickerSheet(props: ModelPickerSheetProps) {
   const { colors } = useTheme();
+  const { modelPreferences: preferences, onApply, onChangeValue } = props;
   const [query, setQuery] = useState("");
-  const [providerFilter, setProviderFilter] = useState<string>(ALL_PROVIDERS);
-
-  useEffect(() => {
-    if (!props.visible) {
-      setQuery("");
-      setProviderFilter(ALL_PROVIDERS);
-    }
-  }, [props.visible]);
-
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        searchRow: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: mobileSpacing.xs,
-          marginHorizontal: mobileSpacing.md,
-          marginBottom: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.sm,
-          minHeight: 38,
-          borderRadius: radii.sm,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
-          backgroundColor: colors.control,
-        },
-        searchInput: {
-          flex: 1,
-          color: colors.textPrimary,
-          fontSize: mobileTypography.detail.fontSize,
-          paddingVertical: 6,
-        },
-        providerRail: {
-          paddingHorizontal: mobileSpacing.md,
-          paddingBottom: mobileSpacing.sm,
-          gap: mobileSpacing.xs,
-        },
-        providerPill: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-          paddingHorizontal: mobileSpacing.sm,
-          minHeight: 32,
-          borderRadius: radii.pill,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
-          backgroundColor: colors.control,
-        },
-        providerPillActive: {
-          backgroundColor: colors.selection,
-          borderColor: colors.hairlineStrong,
-        },
-        providerPillText: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.caption.fontSize,
-          fontWeight: "500",
-        },
-        providerPillTextActive: {
-          color: colors.textStrong,
-          fontWeight: "600",
-        },
-        sectionRow: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-          paddingHorizontal: mobileSpacing.md,
-          paddingTop: mobileSpacing.sm,
-          paddingBottom: mobileSpacing.xs,
-        },
-        section: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.caption.fontSize,
-          fontWeight: "600",
-        },
-        empty: {
-          color: colors.textSecondary,
-          paddingHorizontal: mobileSpacing.md,
-          paddingBottom: mobileSpacing.lg,
-          fontSize: mobileTypography.detail.fontSize,
-          lineHeight: 20,
-        },
-        row: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: mobileSpacing.sm,
-          marginHorizontal: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.md,
-          paddingVertical: 11,
-          borderRadius: radii.sm,
-        },
-        rowSelected: {
-          backgroundColor: colors.selection,
-        },
-        rowText: { flex: 1, gap: 2 },
-        label: {
-          color: colors.textPrimary,
-          fontSize: mobileTypography.body.fontSize,
-          fontWeight: "500",
-        },
-        labelSelected: {
-          color: colors.textStrong,
-          fontWeight: "600",
-        },
-        detail: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.caption.fontSize,
-        },
-        settingRow: {
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: mobileSpacing.md,
-          marginHorizontal: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.md,
-          paddingVertical: mobileSpacing.sm,
-        },
-        settingLabel: {
-          flexShrink: 1,
-          color: colors.textPrimary,
-          fontSize: mobileTypography.body.fontSize,
-        },
-      }),
-    [colors],
+  const [filter, setFilter] = useState<Shelf>();
+  const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const groups = useMemo(() => groupModelOptions(props.options), [props.options]);
+  const multiple = groups.length > 1;
+  const showSearch = multiple || props.options.length > (preferences ? 1 : SEARCH_THRESHOLD);
+  const term = query.trim().toLowerCase();
+  const chosenGroup = groups.find((group) =>
+    group.options.some((model) => model.id === props.selectedId),
   );
-
-  const allGroups = useMemo(() => groupModelOptions(props.options), [props.options]);
-  const hasMultipleProviders =
-    allGroups.length >= 2 && allGroups.every((group) => group.label.length > 0);
-  const trimmedQuery = query.trim().toLowerCase();
-
-  const visibleGroups = useMemo(() => {
-    return allGroups
-      .filter((group) => providerFilter === ALL_PROVIDERS || group.key === providerFilter)
-      .map((group) => {
-        if (trimmedQuery.length === 0) return group;
-        return {
-          ...group,
-          options: group.options.filter((option) =>
-            `${option.label} ${option.providerLabel ?? ""} ${option.detail ?? ""} ${option.id}`
-              .toLowerCase()
-              .includes(trimmedQuery),
-          ),
-        };
-      })
-      .filter((group) => group.options.length > 0);
-  }, [allGroups, providerFilter, trimmedQuery]);
-
-  const selected = props.options.find((option) => option.id === props.selectedId);
+  const shelf: Shelf = filter ?? (multiple && chosenGroup ? `account:${chosenGroup.key}` : "all");
+  const mixed = term !== "" || shelf === "recent" || shelf === "favorites";
   const settings = selectableModelSettings(props.settings);
-  const showSearch = props.options.length > SEARCH_THRESHOLD;
+  const selected = chosenGroup?.options.find((model) => model.id === props.selectedId);
+  const hasRail = multiple || preferences !== undefined;
+  const showApply = onApply !== undefined;
+  const account = groups.find((g) => shelf === "account:" + g.key);
+  useEffect(() => {
+    if (!props.visible || (shelf.startsWith("account:") && !account)) {
+      setFilter(undefined);
+      setQuery("");
+    }
+  }, [props.visible, shelf, account]);
+  useEffect(() => {
+    list.current?.scrollTo({ y: 0, animated: false });
+  }, [shelf, term]);
 
-  return (
-    <BottomSheet onClose={props.onClose} title="Model" visible={props.visible}>
-      {showSearch ? (
-        <View style={styles.searchRow}>
-          <Icon color={colors.textTertiary} name="search" size={16} />
-          <TextInput
-            accessibilityLabel="Search models"
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-            onChangeText={setQuery}
-            placeholder="Search models…"
-            placeholderTextColor={colors.textTertiary}
-            style={styles.searchInput}
-            testID="mobile-model-search"
-            value={query}
-          />
-          {query.length > 0 ? (
-            <Pressable
-              accessibilityLabel="Clear search"
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => setQuery("")}
-            >
-              <Icon color={colors.textTertiary} name="close" size={16} />
-            </Pressable>
-          ) : null}
+  // Search always covers every account. Resolve stored ids against this computer's
+  // current catalog, so a missing model cannot be chosen from an old shortcut.
+  const catalog = groups.flatMap((g) => g.options.map((model) => ({ model, group: g })));
+  const shortcuts =
+    shelf === "favorites"
+      ? preferences?.favorites
+      : shelf === "recent"
+        ? preferences?.recent
+        : undefined;
+  const visible =
+    term !== ""
+      ? catalog.filter(({ model, group }) =>
+          [model.label, group.label, model.detail, model.id].some((t) =>
+            t?.toLowerCase().includes(term),
+          ),
+        )
+      : shortcuts
+        ? shortcuts.flatMap((id) => catalog.find((entry) => entry.model.id === id) ?? [])
+        : account
+          ? catalog.filter((entry) => entry.group === account)
+          : catalog;
+  const quiet = { color: colors.textSecondary };
+  const heading = (text: string, driver?: string) => (
+    <View style={styles.heading}>
+      {driver ? <ProviderMark driverKind={driver} size={15} /> : null}
+      <Text
+        accessibilityRole="header"
+        style={[styles.caption, quiet, { fontWeight: "600", flexShrink: 1 }]}
+      >
+        {text}
+      </Text>
+    </View>
+  );
+  function tab(target: Shelf, label: string, icon: React.ReactNode, testID: string) {
+    const active = term === "" && shelf === target;
+    return (
+      <Pressable
+        key={target}
+        accessibilityRole="tab"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: active }}
+        testID={testID}
+        onPress={() => {
+          Keyboard.dismiss();
+          setQuery("");
+          setFilter(target);
+        }}
+        style={styles.tab}
+      >
+        <View style={[styles.face, active ? { backgroundColor: colors.selection } : null]}>
+          {icon}
         </View>
-      ) : null}
-      {hasMultipleProviders ? (
-        <ScrollView
-          contentContainerStyle={styles.providerRail}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          testID="mobile-model-provider-rail"
-        >
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: providerFilter === ALL_PROVIDERS }}
-            onPress={() => setProviderFilter(ALL_PROVIDERS)}
-            style={[
-              styles.providerPill,
-              providerFilter === ALL_PROVIDERS ? styles.providerPillActive : null,
-            ]}
-            testID="mobile-model-provider-all"
-          >
-            <Text
-              style={[
-                styles.providerPillText,
-                providerFilter === ALL_PROVIDERS ? styles.providerPillTextActive : null,
-              ]}
-            >
-              All
-            </Text>
-          </Pressable>
-          {allGroups.map((group) => {
-            const active = providerFilter === group.key;
-            return (
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                key={group.key}
-                onPress={() => setProviderFilter(group.key)}
-                style={[styles.providerPill, active ? styles.providerPillActive : null]}
-                testID={`mobile-model-provider-${group.key}`}
-              >
-                {group.driverKind !== undefined ? (
-                  <ProviderMark driverKind={group.driverKind} size={14} />
-                ) : null}
-                <Text
-                  style={[styles.providerPillText, active ? styles.providerPillTextActive : null]}
-                >
-                  {group.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
+      </Pressable>
+    );
+  }
+  return (
+    <BottomSheet
+      onClose={props.onClose}
+      title="Model"
+      visible={props.visible}
+      size={
+        multiple || showApply || props.options.length > 3 || settings.length > 0 ? "full" : "half"
+      }
+    >
       {props.options.length === 0 ? (
-        <Text style={styles.empty} testID="mobile-model-empty">
+        <Text style={[styles.empty, quiet]} testID="mobile-model-empty">
           Connect a computer to see its models. The phone never stores provider secrets.
         </Text>
-      ) : visibleGroups.length === 0 ? (
-        <Text style={styles.empty} testID="mobile-model-no-matches">
-          No models match.
-        </Text>
       ) : (
-        visibleGroups.map((group) => (
-          <View key={group.key || "__single__"}>
-            {hasMultipleProviders && group.label.length > 0 ? (
-              <View style={styles.sectionRow}>
-                {group.driverKind !== undefined ? (
-                  <ProviderMark driverKind={group.driverKind} size={14} />
-                ) : null}
-                <Text style={styles.section}>{group.label}</Text>
+        <>
+          <View style={styles.body}>
+            {hasRail ? (
+              <View style={[styles.rail, { borderRightColor: colors.hairline }]}>
+                <ScrollView
+                  testID="mobile-model-provider-rail"
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                >
+                  {preferences ? (
+                    <>
+                      {tab(
+                        "favorites",
+                        "Favorites",
+                        <Icon name="star" size={18} color={colors.textSecondary} />,
+                        "mobile-model-favorites",
+                      )}
+                      {tab(
+                        "recent",
+                        "Recent",
+                        <Icon name="time-outline" size={20} color={colors.textSecondary} />,
+                        "mobile-model-recent",
+                      )}
+                    </>
+                  ) : null}
+                  {multiple
+                    ? tab(
+                        "all",
+                        "All models",
+                        <Icon name="layers-outline" size={19} color={colors.textSecondary} />,
+                        "mobile-model-provider-all",
+                      )
+                    : null}
+                  {groups.map((g) => {
+                    const same = groups.filter((a) => a.driverKind === g.driverKind);
+                    const marked = g.driverKind && hasProviderMark(g.driverKind);
+                    const target: Shelf = multiple ? `account:${g.key}` : "all";
+                    return tab(
+                      target,
+                      g.label,
+                      <>
+                        {g.driverKind && marked ? (
+                          <ProviderMark driverKind={g.driverKind} size={21} />
+                        ) : (
+                          <Text style={[styles.caption, quiet]}>
+                            {g.label.slice(0, 2).toUpperCase()}
+                          </Text>
+                        )}
+                        {same.length > 1 ? (
+                          <Text
+                            style={[
+                              styles.badge,
+                              {
+                                backgroundColor: colors.surfaceElevatedSolid,
+                                color: colors.textPrimary,
+                              },
+                            ]}
+                          >
+                            {same.indexOf(g) + 1}
+                          </Text>
+                        ) : null}
+                      </>,
+                      `mobile-model-provider-${g.key}`,
+                    );
+                  })}
+                </ScrollView>
               </View>
             ) : null}
-            {group.options.map((option) => {
-              const isSelected = option.id === props.selectedId;
-              const showSubtitle =
-                option.detail !== undefined &&
-                (!hasMultipleProviders || option.detail !== group.label);
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  key={option.id}
-                  onPress={() => props.onSelect(option.id)}
-                  style={[styles.row, isSelected ? styles.rowSelected : null]}
-                  testID={`mobile-model-option-${option.id}`}
-                >
-                  {!hasMultipleProviders && option.driverKind !== undefined ? (
-                    <ProviderMark driverKind={option.driverKind} size={16} />
-                  ) : null}
-                  <View style={styles.rowText}>
-                    <Text style={[styles.label, isSelected ? styles.labelSelected : null]}>
-                      {option.label}
-                    </Text>
-                    {showSubtitle ? <Text style={styles.detail}>{option.detail}</Text> : null}
+            <ScrollView
+              ref={list}
+              style={styles.list}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              testID="mobile-model-list"
+            >
+              {mixed
+                ? heading(term ? "Search results" : shelf === "favorites" ? "Favorites" : "Recent")
+                : null}
+              {visible.length === 0 ? (
+                <Text style={[styles.empty, quiet]} testID="mobile-model-no-matches">
+                  {term
+                    ? "No models match."
+                    : shelf === "favorites"
+                      ? "Tap the star beside a model to save it here."
+                      : "Models you choose will appear here."}
+                </Text>
+              ) : null}
+              {visible.map(({ model, group }, index) => {
+                const chosen = model.id === props.selectedId;
+                const favorite = preferences?.favorites.includes(model.id) === true;
+                const subtitle = mixed
+                  ? group.label
+                  : model.providerLabel && model.detail !== model.providerLabel
+                    ? model.detail
+                    : undefined;
+                const name = `${model.label}, ${group.label}`;
+                return (
+                  <View
+                    key={model.id}
+                    onLayout={
+                      chosen && !mixed && index > 3
+                        ? (event) =>
+                            list.current?.scrollTo({
+                              y: event.nativeEvent.layout.y,
+                              animated: false,
+                            })
+                        : undefined
+                    }
+                  >
+                    {!mixed && visible[index - 1]?.group !== group
+                      ? heading(group.label, group.driverKind)
+                      : null}
+                    <View
+                      style={[styles.row, chosen ? { backgroundColor: colors.selection } : null]}
+                    >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={name}
+                        accessibilityState={{ selected: chosen }}
+                        onPress={() => {
+                          Keyboard.dismiss();
+                          if (!onApply) preferences?.record(model.id);
+                          props.onSelect(model.id);
+                        }}
+                        style={styles.choice}
+                        testID={`mobile-model-option-${model.id}`}
+                      >
+                        {mixed && group.driverKind ? (
+                          <ProviderMark driverKind={group.driverKind} size={17} />
+                        ) : null}
+                        <View style={styles.words}>
+                          <Text
+                            style={[
+                              styles.label,
+                              {
+                                color: chosen ? colors.textStrong : colors.textPrimary,
+                                fontWeight: chosen ? "600" : "500",
+                              },
+                            ]}
+                          >
+                            {model.label}
+                          </Text>
+                          {subtitle ? (
+                            <Text style={[styles.caption, quiet]}>{subtitle}</Text>
+                          ) : null}
+                        </View>
+                        {chosen ? <Icon color={colors.accent} name="checkmark" size={18} /> : null}
+                      </Pressable>
+                      {preferences ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`
+                          }
+                          accessibilityState={{ selected: favorite }}
+                          onPress={() => preferences.toggle(model.id)}
+                          testID={`mobile-model-star-${model.id}`}
+                          style={styles.tab}
+                        >
+                          <Icon
+                            name={favorite ? "star" : "star-outline"}
+                            size={17}
+                            color={favorite ? colors.textStrong : colors.textSecondary}
+                          />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    {chosen && settings.length > 0 && onChangeValue ? (
+                      <View style={[styles.options, { backgroundColor: colors.control }]}>
+                        {settings.map((option) => {
+                          const current = props.values?.[option.id];
+                          return (
+                            <ChoicePill
+                              key={option.id}
+                              look="setting"
+                              onSelect={(id) =>
+                                onChangeValue(
+                                  option.id,
+                                  id === DEFAULT_CHOICE ? undefined : id.slice("value:".length),
+                                )
+                              }
+                              options={[
+                                { id: DEFAULT_CHOICE, label: "Default" },
+                                ...option.values.map((value) => ({
+                                  id: valueChoice(value),
+                                  label: modelSettingValueLabel(value),
+                                })),
+                              ]}
+                              selected={
+                                current !== undefined && option.values.includes(current)
+                                  ? valueChoice(current)
+                                  : DEFAULT_CHOICE
+                              }
+                              testID={`mobile-model-setting-${option.id}`}
+                              title={option.displayName}
+                            />
+                          );
+                        })}
+                      </View>
+                    ) : null}
                   </View>
-                  {isSelected ? <Icon color={colors.accent} name="checkmark" size={18} /> : null}
-                </Pressable>
-              );
-            })}
+                );
+              })}
+            </ScrollView>
           </View>
-        ))
-      )}
-      {selected !== undefined && settings.length > 0 && props.onChangeValue !== undefined ? (
-        <View>
-          <View style={styles.sectionRow}>
-            <Text style={styles.section}>{selected.label}</Text>
-          </View>
-          {settings.map((option) => {
-            const current = props.values?.[option.id];
-            const onChangeValue = props.onChangeValue;
-            return (
-              <View key={option.id} style={styles.settingRow}>
-                <Text style={styles.settingLabel}>{option.displayName}</Text>
-                <ChoicePill
-                  look="quiet"
-                  onSelect={(id) =>
-                    onChangeValue?.(
-                      option.id,
-                      id === DEFAULT_CHOICE ? undefined : id.slice(valueChoice("").length),
-                    )
-                  }
-                  options={[
-                    { id: DEFAULT_CHOICE, label: "Default" },
-                    ...option.values.map((value) => ({
-                      id: valueChoice(value),
-                      label: modelSettingValueLabel(value),
-                    })),
+          {props.handoff && chosenGroup ? (
+            <Text
+              style={[styles.notice, quiet]}
+              testID="mobile-model-handoff"
+            >{`Your next message shares conversation context with ${chosenGroup.label}.`}</Text>
+          ) : null}
+          {preferences?.temporary ? (
+            <Text style={[styles.notice, quiet]}>
+              Favorites and recent models are available for this session only.
+            </Text>
+          ) : null}
+          {showSearch || showApply ? (
+            <View style={styles.footer}>
+              {showSearch ? (
+                <View
+                  style={[
+                    styles.search,
+                    { borderColor: colors.border, backgroundColor: colors.control },
                   ]}
-                  selected={
-                    current !== undefined && option.values.includes(current)
-                      ? valueChoice(current)
-                      : DEFAULT_CHOICE
-                  }
-                  testID={`mobile-model-setting-${option.id}`}
-                  title={option.displayName}
+                >
+                  <Icon color={colors.textSecondary} name="search" size={18} />
+                  <TextInput
+                    accessibilityLabel="Search models"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onChangeText={setQuery}
+                    placeholder="Search models…"
+                    placeholderTextColor={colors.textSecondary}
+                    style={[styles.input, { color: colors.textPrimary }]}
+                    testID="mobile-model-search"
+                    value={query}
+                  />
+                  {query ? (
+                    <Pressable
+                      accessibilityLabel="Clear search"
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      onPress={() => setQuery("")}
+                    >
+                      <Icon color={colors.textSecondary} name="close-circle" size={18} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : (
+                <View style={styles.words} />
+              )}
+              {onApply ? (
+                <ToolButton
+                  label="Apply"
+                  primary
+                  disabled={!!props.applyDisabled || !selected}
+                  onPress={async () => {
+                    if (selected && (await onApply())) preferences?.record(selected.id);
+                  }}
+                  testID="mobile-model-apply"
                 />
-              </View>
-            );
-          })}
-        </View>
-      ) : null}
+              ) : null}
+            </View>
+          ) : null}
+        </>
+      )}
     </BottomSheet>
   );
 }
+
+const target = Platform.OS === "android" ? 48 : 44;
+const styles = StyleSheet.create({
+  body: { flex: 1, flexDirection: "row", minHeight: 0 },
+  rail: { borderRightWidth: StyleSheet.hairlineWidth, paddingHorizontal: 2 },
+  tab: { minHeight: target, minWidth: target, alignItems: "center", justifyContent: "center" },
+  face: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    ...typography.micro,
+    fontWeight: "600",
+    minWidth: 15,
+    textAlign: "center",
+    borderRadius: radii.pill,
+  },
+  list: { flex: 1 },
+  content: { paddingHorizontal: space.sm, paddingBottom: space.lg },
+  heading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: space.sm,
+    paddingTop: space.sm,
+    paddingBottom: space.xs,
+  },
+  caption: { ...typography.caption },
+  empty: { ...typography.detail, padding: space.md },
+  row: { flexDirection: "row", alignItems: "center", borderRadius: radii.sm },
+  choice: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: space.sm,
+    paddingVertical: space.sm,
+    minHeight: target,
+    gap: space.sm,
+  },
+  words: { flex: 1 },
+  label: { ...typography.body },
+  options: { borderRadius: radii.md, marginTop: space.xs, marginBottom: space.sm },
+  notice: { ...typography.caption, paddingHorizontal: space.md },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  search: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    paddingHorizontal: 12,
+    minHeight: target,
+    borderRadius: radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  input: { flex: 1, fontSize: typography.detail.fontSize, paddingVertical: space.sm },
+});

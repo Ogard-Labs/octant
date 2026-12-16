@@ -13,6 +13,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   const look = props.look ?? "pill";
 
+  const setting = look === "setting";
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -40,6 +41,13 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           color: on ? colors.accent : colors.textSecondary,
           fontSize: typography.detail.fontSize,
           fontWeight: "500",
+        },
+        setting: { minHeight: 48, paddingHorizontal: 10 },
+        settingName: {
+          ...typography.detail,
+          color: colors.textPrimary,
+          flexGrow: 1,
+          flexShrink: 1,
         },
         title: {
           maxWidth: 300,
@@ -75,8 +83,22 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         accessible
         style={styles.target}
       >
-        <View style={[styles.pill, look === "pill" ? null : styles.bare]}>
-          <Text numberOfLines={1} style={[styles.label, look === "title" ? styles.title : null]}>
+        <View
+          style={[
+            styles.pill,
+            look === "pill" ? null : styles.bare,
+            setting ? styles.setting : null,
+          ]}
+        >
+          {setting ? <Text style={styles.settingName}>{props.title}</Text> : null}
+          <Text
+            numberOfLines={setting ? undefined : 1}
+            style={[
+              styles.label,
+              setting ? { flexShrink: 1 } : null,
+              look === "title" ? styles.title : null,
+            ]}
+          >
             {chosen?.label ?? props.title}
           </Text>
           <Icon color={on ? colors.accent : colors.textTertiary} name="chevron-down" size={14} />

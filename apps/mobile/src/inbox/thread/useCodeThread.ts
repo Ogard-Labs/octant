@@ -97,9 +97,6 @@ export function useCodeThread(
   // Whether the newest turn's operation frames are arriving, which stands in
   // for the window reads that otherwise follow a running turn.
   const [following, setFollowing] = useState(false);
-  const [threadModel, setThreadModel] = useState<
-    { readonly providerInstanceId: string; readonly modelId: string } | undefined
-  >();
   const attachments = useThreadAttachments("code", input);
   // What the last reads of this thread showed, so a live tick reads the
   // conversation alone and the record only when it can have changed.
@@ -133,7 +130,6 @@ export function useCodeThread(
     setEarlier("idle");
     setFollowing(false);
     setToolsChanged(false);
-    setThreadModel(undefined);
     codeThreadRef.current = undefined;
     lastRecordReadAt.current = 0;
     lastStateSignature.current = undefined;
@@ -194,10 +190,6 @@ export function useCodeThread(
             lastRecordReadAt.current = Date.now();
             setPolicy(thread.executionPolicy);
             setCodeThread(thread);
-            setThreadModel({
-              providerInstanceId: String(thread.providerInstanceId),
-              modelId: String(thread.modelId),
-            });
           }
           if (generation !== pageGeneration.current) return;
           pendingFocus.current = undefined;
@@ -445,7 +437,6 @@ export function useCodeThread(
     refresh,
     jumpToLatest,
     sendFollowUp,
-    threadModel,
     pendingAttachments: attachments.pending,
     attach: attachments.attach,
     pasteImage: attachments.pasteImage,

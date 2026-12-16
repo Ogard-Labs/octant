@@ -295,7 +295,7 @@ export function NewThreadProvider(props: {
   } = props;
   const { environment, transport, hosts, hostsLoaded, placementHostId, setPlacementHostId } =
     useMobileSession();
-  const { refresh, drafts } = useMobileThreads();
+  const { refresh, drafts, modelPreferences } = useMobileThreads();
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [composerError, setComposerError] = useState<string | undefined>();
@@ -1440,6 +1440,7 @@ export function NewThreadProvider(props: {
         visible={attachOpen}
       />
       <ModelPickerSheet
+        modelPreferences={modelPreferences?.(placementTransport?.hostId)}
         onClose={() => setModelOpen(false)}
         onChangeValue={setEffectiveModelOptionValue}
         onSelect={(id) => {
