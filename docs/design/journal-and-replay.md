@@ -378,8 +378,8 @@ flowchart LR
   with few search events never makes one chunk read it all (one chunk read
   200,000 rows that held none in 11 ms). A flush inside an open transaction applies what that
   transaction sees, its own appends included, and keeps the queue until a
-  flush outside it commits, so an outer rollback loses nothing; the timer and
-  an overdue flush wait for such a transaction to end. Within one chunk,
+  flush outside it commits, so an outer rollback loses nothing; the timer, an
+  overdue flush and a turn end wait for such a transaction to end. Within one chunk,
   consecutive Code reply bursts are written with one statement per table
   instead of one per burst (maintainer decision, 2026-12-16): the Code
   transcript's part rows and its turn row, and the search index's reply
