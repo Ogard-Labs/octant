@@ -59,6 +59,7 @@ vi.mock("../appearance/AppearanceContext", () => ({
 vi.mock("../../design-system/ScreenCanvas", () => ({
   ScreenCanvas: (props: { readonly children: unknown }) => props.children,
 }));
+vi.mock("../pulls/useReviewResumes", () => ({ useReviewResumes: () => [] }));
 vi.mock("../inbox/MobileThreadsContext", () => ({
   MobileThreadsProvider: (props: { readonly children: unknown }) => props.children,
   useMobileThreadActions: () => ({ lastStanding: () => undefined }),
