@@ -703,6 +703,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ),
     [allProjects, availabilityByProject],
   );
+  // A window on this computer shows GitLab merge requests beside GitHub's.
+  const gitlabPullRequests = useMemo(
+    () => gitlabPullRequestReads(props.clients.gitlabPort),
+    [props.clients.gitlabPort],
+  );
+
   const homePage = useMemo((): HomePageContainerProps | undefined => {
     if (!homeOpen) return undefined;
     // A row hands its work to a clean New thread draft, as Start a fix does:
@@ -765,12 +771,14 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               }
             : undefined,
       },
+      ...(gitlabPullRequests === undefined ? {} : { gitlab: gitlabPullRequests }),
       onStartThread: startThread,
       onClose: actions.closeHome,
     };
   }, [
     actions,
     codeThreads,
+    gitlabPullRequests,
     githubClient,
     githubPluginEffective,
     homeCodeProjects,
@@ -781,12 +789,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     loadOpenLinearIssues,
     workerCoordinatorTitles,
   ]);
-
-  // A window on this computer shows GitLab merge requests beside GitHub's.
-  const gitlabPullRequests = useMemo(
-    () => gitlabPullRequestReads(props.clients.gitlabPort),
-    [props.clients.gitlabPort],
-  );
 
   const renderProjectPullRequestDetail = (row: CodeProjectPullRequestRow) => {
     const query = {

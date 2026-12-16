@@ -1,6 +1,11 @@
 import type { AutomationClient } from "@octant/client-runtime";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import { decodeUtcTimestamp, type CodeProjectPullRequestView } from "@octant/contracts";
+import {
+  decodeCodeProjectPullRequestView,
+  decodeProjectId,
+  decodeUtcTimestamp,
+  type CodeProjectPullRequestView,
+} from "@octant/contracts";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
@@ -1307,5 +1312,140 @@ describe("Home board's stylesheet", () => {
     expect(rule(".home-board__grid", containerRule("67.5rem"))).toMatch(
       /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/,
     );
+  });
+});
+
+describe("GitLab merge requests on Home", () => {
+  const acmeProject = decodeProjectId("10000000-0000-4000-8000-000000000002");
+  const mirrorProject = decodeProjectId("10000000-0000-4000-8000-000000000003");
+  const mergeRequest = (
+    projectId: typeof acmeProject,
+    title: string,
+  ): (typeof CodeProjectPullRequestView.Encoded)["rows"][number] => ({
+    ...pullRequest(12, { projectId }),
+    forge: "gitlab",
+    projectName: "Platform app",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    title,
+    author: "grace",
+    checks: "failing",
+    failingChecks: [{ name: "pipeline: test" }],
+  });
+  const gitlabView = (): CodeProjectPullRequestView => {
+    const github = pullRequestView([pullRequest(3, { author: "grace" })]);
+    return decodeCodeProjectPullRequestView({
+      version: 1,
+      query: { version: 1, forges: ["gitlab"] },
+      projects: [
+        {
+          kind: "connected",
+          projectId: String(github.projects[0]?.projectId),
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+        },
+        {
+          kind: "connected",
+          projectId: acmeProject,
+          projectName: "Platform app",
+          forge: "gitlab",
+          repositoryOwner: "acme/platform",
+          repositoryName: "app",
+          host: "code.acme.io",
+        },
+        // The same path on another address is another repository, where the
+        // person signs in as someone else.
+        {
+          kind: "connected",
+          projectId: mirrorProject,
+          projectName: "Mirror",
+          forge: "gitlab",
+          repositoryOwner: "acme/platform",
+          repositoryName: "app",
+          host: "gitlab.com",
+        },
+      ],
+      rows: [
+        pullRequest(3, { author: "grace" }),
+        mergeRequest(acmeProject, "Read merge requests"),
+        mergeRequest(mirrorProject, "Someone else's mirror"),
+      ],
+      repositoriesTruncated: false,
+      pullRequestsTruncated: false,
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: new Date(NOW).toISOString() },
+      generatedAt: new Date(NOW).toISOString(),
+    });
+  };
+
+  it("a nested-group merge request opens from Your pull requests and from CI failures on its own host", async () => {
+    const onOpenRow = vi.fn();
+    const onStartFix = vi.fn();
+    const load = vi.fn(async () => gitlabView());
+    const logins = vi.fn(
+      async () =>
+        new Map([
+          ["code.acme.io", "grace"],
+          ["gitlab.com", "ada"],
+        ]),
+    );
+    renderBoard(
+      [
+        { id: "pull-requests", size: "wide" },
+        { id: "ci-failures", size: "wide" },
+      ],
+      boardSources({
+        pullRequests: {
+          ...boardSources().pullRequests,
+          load,
+          onOpenRow,
+          gitlab: { forges: ["gitlab"], logins },
+        },
+        failingChecks: { ...boardSources().failingChecks, onStartFix },
+      }),
+    );
+
+    const yours = tile("pull-requests");
+    await userEvent.click(await within(yours).findByText("Read merge requests"));
+    expect(onOpenRow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: acmeProject,
+        forge: "gitlab",
+        repositoryOwner: "acme/platform",
+        repositoryName: "app",
+        number: 12,
+      }),
+    );
+    expect(within(yours).getByText(/^app · !12 · /)).toBeVisible();
+    // Grace's GitHub pull request is not Ada's, and the mirror's is not Grace's there.
+    expect(within(yours).queryByText("Pull request 3")).toBeNull();
+    expect(within(yours).queryByText("Someone else's mirror")).toBeNull();
+
+    const failures = tile("ci-failures");
+    expect(await within(failures).findByText("app!12")).toBeVisible();
+    await userEvent.click(within(failures).getByRole("button", { name: /Start a fix/ }));
+    expect(onStartFix).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: acmeProject, branch: "feature/12" }),
+    );
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith({ version: 1, forges: ["gitlab"] });
+    expect(logins).toHaveBeenCalled();
+  });
+
+  it("lists GitLab's merge requests while GitHub is off", async () => {
+    const off = { status: "unavailable", sentence: "GitHub is off." } as const;
+    renderBoard(
+      [{ id: "pull-requests", size: "wide" }],
+      boardSources({
+        pullRequests: {
+          ...boardSources().pullRequests,
+          availability: off,
+          load: async () => gitlabView(),
+          gitlab: { forges: ["gitlab"], logins: async () => new Map([["code.acme.io", "grace"]]) },
+        },
+      }),
+    );
+    expect(await within(tile("pull-requests")).findByText("Read merge requests")).toBeVisible();
+    expect(within(tile("pull-requests")).queryByText("GitHub is off.")).toBeNull();
   });
 });

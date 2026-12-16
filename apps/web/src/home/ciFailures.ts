@@ -6,6 +6,7 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { buildCiFailureFollowUpDraft } from "@octant/domain/code-follow-up-policy";
+import { pullRequestCardReference, viewerLoginOf, type ViewerLogins } from "./pullRequests";
 
 /** Rows the card lists. Further failures stay off the start screen. */
 export const CI_FAILURES_CARD_ROW_LIMIT = 5;
@@ -60,8 +61,8 @@ export function currentCodeProjectBranches(input: {
   return branches;
 }
 
-function sameLogin(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
+function sameLogin(left: string, right: string | undefined): boolean {
+  return right !== undefined && left.toLowerCase() === right.toLowerCase();
 }
 
 function onCurrentBranch(
@@ -97,21 +98,24 @@ function byRecentFailure(left: CiFailureCardRow, right: CiFailureCardRow): numbe
  */
 export function buildCiFailureCard(input: {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
-  readonly viewerLogin: string;
+  /** GitHub's login alone, or each forge's. */
+  readonly viewerLogin: string | ViewerLogins;
   readonly currentBranches: ReadonlyArray<CodeProjectCurrentBranch>;
 }): { readonly rows: ReadonlyArray<CiFailureCardRow> } {
+  const logins: ViewerLogins =
+    typeof input.viewerLogin === "string" ? { github: input.viewerLogin } : input.viewerLogin;
   const listed: CiFailureCardRow[] = [];
   for (const row of input.rows) {
     if (row.state !== "open") continue;
     const checks = row.failingChecks;
     if (checks === undefined || checks.length === 0) continue;
-    const yours = sameLogin(row.author, input.viewerLogin);
+    const yours = sameLogin(row.author, viewerLoginOf(row, logins));
     const current = onCurrentBranch(row, input.currentBranches);
     if (!yours && !current) continue;
-    const place = yours ? `${row.repositoryName}#${String(row.number)}` : row.headBranch;
+    const place = yours ? pullRequestCardReference(row) : row.headBranch;
     checks.forEach((check, index) => {
       listed.push({
-        key: `${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${String(row.number)}:${check.name}:${String(index)}`,
+        key: `${row.forge ?? ""}${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${String(row.number)}:${check.name}:${String(index)}`,
         checkName: check.name,
         place,
         ...(check.completedAt === undefined ? {} : { failedAt: check.completedAt }),

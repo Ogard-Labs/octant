@@ -38,7 +38,11 @@ export function pullRequestListRow(
   // Home lists open pull requests only, so a row's own state is open or draft.
   const state = row.review === "draft" ? "draft" : "open";
   return {
-    id: pullRequestListId(row.repositoryOwner, row.repositoryName, row.number),
+    // A GitLab namespace can repeat on another address, so its Project is part of the id.
+    id:
+      row.forge === undefined
+        ? pullRequestListId(row.repositoryOwner, row.repositoryName, row.number)
+        : `merge-request:${String(row.projectId)}:${row.repositoryOwner.toLowerCase()}/${row.repositoryName.toLowerCase()}!${String(row.number)}`,
     glyph: PULL_REQUEST_PRESENTATION[state].glyph,
     tone: status.tone,
     pullRequestState: state,
@@ -46,7 +50,7 @@ export function pullRequestListRow(
     title: row.title,
     meta: [
       row.repositoryName,
-      `#${String(row.number)}`,
+      `${row.forge === undefined ? "#" : "!"}${String(row.number)}`,
       ...(row.group === "waiting" ? [row.author] : []),
       compactRelativeTimeLabel(row.updatedAt, now),
     ],

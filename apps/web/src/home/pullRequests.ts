@@ -1,5 +1,6 @@
 import type {
   CodeProjectPullRequestChecksSummary,
+  CodeProjectPullRequestForge,
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestQuery,
   CodeProjectPullRequestRow,
@@ -38,11 +39,13 @@ export interface PullRequestCardRow {
   readonly key: string;
   readonly group: PullRequestCardGroup;
   readonly projectId: ProjectId;
+  /** Present for a GitLab merge request, whose owner is its namespace. */
+  readonly forge?: CodeProjectPullRequestForge;
   readonly repositoryOwner: GithubRepositoryOwner;
   readonly repositoryName: GithubRepositoryName;
   readonly number: number;
   readonly title: string;
-  /** Short repository and number, such as `octant#12`. */
+  /** Short repository and number, such as `octant#12`, or `app!12` for a merge request. */
   readonly reference: string;
   readonly ci: PullRequestCiState;
   readonly review: PullRequestReviewState;
@@ -165,20 +168,69 @@ function sameLogin(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
 
-function askedToReview(row: CodeProjectPullRequestRow, viewerLogin: string): boolean {
+/**
+ * Who the person is on each forge: GitHub's login for GitHub rows, and for a
+ * merge request the login glab holds on that Project's GitLab address.
+ */
+export interface ViewerLogins {
+  /** Absent while GitHub's pull requests cannot be read here. */
+  readonly github: string | undefined;
+  /** Login by GitLab address, from Settings › GitLab's reading. */
+  readonly gitlabByHost?: ReadonlyMap<string, string>;
+  /** Each GitLab Project's address, from the snapshot's connections. */
+  readonly gitlabHostByProject?: ReadonlyMap<string, string>;
+}
+
+/** Each connected GitLab Project's address, which its merge requests are read on. */
+export function gitlabHostsByProject(
+  view: Pick<CodeProjectPullRequestView, "projects">,
+): ReadonlyMap<string, string> {
+  const hosts = new Map<string, string>();
+  for (const project of view.projects) {
+    if (project.kind === "connected" && project.forge !== undefined && project.host) {
+      hosts.set(String(project.projectId), project.host);
+    }
+  }
+  return hosts;
+}
+
+/** The login a row counts as "yours" by, or undefined when none is known. */
+export function viewerLoginOf(
+  row: Pick<CodeProjectPullRequestRow, "projectId" | "forge">,
+  logins: ViewerLogins,
+): string | undefined {
+  if (row.forge === undefined) return logins.github;
+  const host = logins.gitlabHostByProject?.get(String(row.projectId));
+  return host === undefined ? undefined : logins.gitlabByHost?.get(host);
+}
+
+function askedToReview(row: CodeProjectPullRequestRow, viewerLogin: string | undefined): boolean {
+  if (viewerLogin === undefined) return false;
   return (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewerLogin));
+}
+
+function authoredBy(row: CodeProjectPullRequestRow, viewerLogin: string | undefined): boolean {
+  return viewerLogin !== undefined && sameLogin(row.author, viewerLogin);
+}
+
+/** `octant#12`, or `app!12` for a GitLab merge request. */
+export function pullRequestCardReference(
+  row: Pick<CodeProjectPullRequestRow, "forge" | "repositoryName" | "number">,
+): string {
+  return `${row.repositoryName}${row.forge === undefined ? "#" : "!"}${String(row.number)}`;
 }
 
 function cardRow(row: CodeProjectPullRequestRow, group: PullRequestCardGroup): PullRequestCardRow {
   return {
-    key: projectPullRequestKey(row),
+    key: `${row.forge ?? ""}${projectPullRequestKey(row)}`,
     group,
     projectId: row.projectId,
+    ...(row.forge === undefined ? {} : { forge: row.forge }),
     repositoryOwner: row.repositoryOwner,
     repositoryName: row.repositoryName,
     number: row.number,
     title: row.title,
-    reference: `${row.repositoryName}#${String(row.number)}`,
+    reference: pullRequestCardReference(row),
     ci: pullRequestCiState(row.checks),
     review: pullRequestReviewState(row),
     author: row.author,
@@ -199,17 +251,21 @@ function byRecent(left: CodeProjectPullRequestRow, right: CodeProjectPullRequest
  */
 export function buildPullRequestCard(input: {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
-  readonly viewerLogin: string;
+  /** GitHub's login alone, or each forge's. */
+  readonly viewerLogin: string | ViewerLogins;
 }): PullRequestCardModel {
+  const logins: ViewerLogins =
+    typeof input.viewerLogin === "string" ? { github: input.viewerLogin } : input.viewerLogin;
   const open = input.rows.filter((row) => row.state === "open");
   const waiting = open
-    .filter((row) => askedToReview(row, input.viewerLogin))
+    .filter((row) => askedToReview(row, viewerLoginOf(row, logins)))
     .toSorted(byRecent)
     .map((row) => cardRow(row, "waiting"));
   const yours = open
-    .filter(
-      (row) => sameLogin(row.author, input.viewerLogin) && !askedToReview(row, input.viewerLogin),
-    )
+    .filter((row) => {
+      const login = viewerLoginOf(row, logins);
+      return authoredBy(row, login) && !askedToReview(row, login);
+    })
     .toSorted(byRecent)
     .map((row) => cardRow(row, "yours"));
   const ordered = [...waiting, ...yours];
