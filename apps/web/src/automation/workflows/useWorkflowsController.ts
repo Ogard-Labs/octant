@@ -49,14 +49,18 @@ export interface WorkflowsController {
   };
   readonly setRunFilter: (filter: WorkflowsController["runFilter"]) => void;
   readonly loadMoreRuns: () => void;
+  /** True from a Load more until the read it started settles. */
+  readonly loadingMoreRuns: boolean;
   readonly selectedRunId: string | undefined;
   readonly selectRun: (runId: string | undefined) => void;
   readonly run: WorkflowsLoad<WorkflowFoundRun> | undefined;
   readonly steps: ReadonlyMap<number, WorkflowStepLoad>;
   readonly expandStep: (seq: number) => void;
   readonly loadMoreSteps: () => void;
+  readonly loadingMoreSteps: boolean;
   readonly definitions: WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer>;
   readonly loadMoreDefinitions: () => void;
+  readonly loadingMoreDefinitions: boolean;
   readonly readDefinition: (
     name: string,
     choices?: ScriptedWorkflowRouteChoices,
@@ -117,38 +121,175 @@ function refusedLoad(refusal: ScriptedWorkflowRouteRefusal): WorkflowsLoad<never
   };
 }
 
+interface ListPage<T> {
+  readonly items: ReadonlyArray<T>;
+  readonly next?: string | undefined;
+}
+
+/** A list's first answer: a page to follow, or a whole answer with nothing to page. */
+type FirstListRead<V, T> =
+  | {
+      readonly status: "page";
+      readonly page: ListPage<T>;
+      readonly value: (page: ListPage<T>) => V;
+    }
+  | { readonly status: "whole"; readonly load: WorkflowsLoad<V> };
+
+/** How one paged list is read from the host. Undefined from `more` means the page was not a page. */
+interface ListSource<V, T> {
+  readonly first: (signal: AbortSignal) => Promise<FirstListRead<V, T>>;
+  readonly more: (cursor: string, signal: AbortSignal) => Promise<ListPage<T> | undefined>;
+  readonly itemKey: (item: T) => string;
+  readonly pageOf: (value: V) => ListPage<T> | undefined;
+}
+
 /**
- * A refresh is authoritative for everything the person has loaded: it reads the
- * first page, follows cursors until it has read at least as many items as were
- * loaded before (or the list ends), and the result replaces the list. Nothing
- * old is merged in, so an item that left the list does not come back, and an
- * item pushed past the first page by a new one is read again on a later page.
- * Pages read at different moments can overlap, so an item seen twice counts once.
- * A cursor that comes back round ends the read rather than looping. Returns
- * undefined when a later page is not a page: the list on screen stays.
+ * One read of a list: the first page, then cursors until at least `wanted`
+ * items are held or the list ends. What it read replaces the list, so an item
+ * that left it does not come back, and one pushed past the first page by a new
+ * one is read again on a later page. Pages read at different moments can
+ * overlap, so an item seen twice counts once; a cursor that comes back round
+ * ends the list rather than looping. Undefined when a later page is not a page:
+ * the list on screen stays.
  */
-async function readLoadedPages<T>(
-  first: { readonly items: ReadonlyArray<T>; readonly next?: string | undefined },
-  loaded: number,
-  key: (item: T) => string,
-  more: (
-    cursor: string,
-  ) => Promise<
-    { readonly items: ReadonlyArray<T>; readonly next?: string | undefined } | undefined
-  >,
-): Promise<{ readonly items: ReadonlyArray<T>; readonly next?: string | undefined } | undefined> {
-  let items = first.items;
-  let next = first.next;
+async function readList<V, T>(
+  source: ListSource<V, T>,
+  wanted: number,
+  signal: AbortSignal,
+): Promise<WorkflowsLoad<V> | undefined> {
+  const first = await source.first(signal);
+  if (first.status === "whole") return first.load;
+  let items = first.page.items;
+  let next = first.page.next;
   const followed = new Set<string>();
-  while (next !== undefined && items.length < loaded && !followed.has(next)) {
+  while (next !== undefined && items.length < wanted) {
+    if (followed.has(next)) {
+      next = undefined;
+      break;
+    }
     followed.add(next);
-    const page = await more(next);
+    const page = await source.more(next, signal);
     if (page === undefined) return undefined;
-    const seen = new Set(items.map(key));
-    items = [...items, ...page.items.filter((item) => !seen.has(key(item)))];
+    const seen = new Set(items.map(source.itemKey));
+    items = [...items, ...page.items.filter((item) => !seen.has(source.itemKey(item)))];
     next = page.next;
   }
-  return next === undefined ? { items } : { items, next };
+  return { status: "ready", value: first.value(next === undefined ? { items } : { items, next }) };
+}
+
+interface ListReader<V> {
+  /** Undefined while the list has no key: nothing to read. */
+  readonly load: WorkflowsLoad<V> | undefined;
+  /** True while a read of this list is in flight. */
+  readonly reading: boolean;
+  readonly loadingMore: boolean;
+  readonly loadMore: () => void;
+  readonly reread: () => void;
+}
+
+const LOADING = { status: "loading" } as const;
+
+/**
+ * The one reader of a paged list. A new key starts over at the first page;
+ * Load more widens how many items every later read follows; a refresh or a
+ * poll reads the list again to that width. Each of these aborts the read in
+ * flight, and only the newest read's answer is applied, so a Load more, a
+ * refresh and a poll cannot race each other. A failed read keeps the last
+ * good list of the same key.
+ */
+function useListReader<V, T>(input: {
+  readonly key: string | undefined;
+  readonly refresh: number;
+  readonly source: ListSource<V, T>;
+}): ListReader<V> {
+  const { key, refresh } = input;
+  const sourceRef = useRef(input.source);
+  sourceRef.current = input.source;
+  const [shown, setShown] = useState<
+    { readonly key: string; readonly load: WorkflowsLoad<V> } | undefined
+  >(undefined);
+  const [wanted, setWanted] = useState<{ readonly key: string; readonly count: number }>();
+  const [moreFor, setMoreFor] = useState<string | undefined>(undefined);
+  const [reads, setReads] = useState(0);
+  const [reading, setReading] = useState(true);
+
+  const load: WorkflowsLoad<V> | undefined =
+    key === undefined ? undefined : shown?.key === key ? shown.load : LOADING;
+  const wantedCount = wanted !== undefined && wanted.key === key ? wanted.count : 0;
+
+  useEffect(() => {
+    if (key === undefined) {
+      setReading(false);
+      return undefined;
+    }
+    const abort = new AbortController();
+    setReading(true);
+    void readList(sourceRef.current, wantedCount, abort.signal)
+      .catch((error: unknown): WorkflowsLoad<V> | undefined =>
+        isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
+      )
+      .then((next) => {
+        if (abort.signal.aborted) return;
+        if (next !== undefined) {
+          setShown((previous) => ({
+            key,
+            load: keepOr(previous?.key === key ? previous.load : undefined, next),
+          }));
+        }
+        setMoreFor(undefined);
+        setReading(false);
+      });
+    return () => abort.abort();
+  }, [key, wantedCount, refresh, reads]);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const loadingMore = key !== undefined && moreFor === key;
+  const loadingMoreRef = useRef(loadingMore);
+  loadingMoreRef.current = loadingMore;
+
+  const loadMore = useCallback(() => {
+    const current = loadRef.current;
+    if (key === undefined || loadingMoreRef.current || current?.status !== "ready") return;
+    const page = sourceRef.current.pageOf(current.value);
+    if (page?.next === undefined) return;
+    setWanted({ key, count: page.items.length + 1 });
+    setMoreFor(key);
+    setReads((value) => value + 1);
+  }, [key]);
+
+  const reread = useCallback(() => setReads((value) => value + 1), []);
+
+  return { load, reading, loadingMore, loadMore, reread };
+}
+
+/** After each read settles, the next poll waits `ms`, and only while the page is visible. */
+function usePollAfterRead(active: boolean, ms: number, reread: () => void): void {
+  useEffect(() => {
+    if (!active) return undefined;
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const wait = () => {
+      id = setTimeout(() => {
+        if (document.visibilityState === "visible") reread();
+        else wait();
+      }, ms);
+    };
+    wait();
+    return () => clearTimeout(id);
+  }, [active, ms, reread]);
+}
+
+const clientIds = new WeakMap<object, number>();
+let lastClientId = 0;
+/** A key part that changes when the page is handed a different client. */
+function clientKey(client: object): number {
+  let id = clientIds.get(client);
+  if (id === undefined) {
+    lastClientId += 1;
+    id = lastClientId;
+    clientIds.set(client, id);
+  }
+  return id;
 }
 
 function stableKey(value: unknown): string {
@@ -171,33 +312,12 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   generateIdRef.current = options.generateId;
 
   const [runFilter, setRunFilterState] = useState<WorkflowsController["runFilter"]>({});
-  const [runs, setRuns] = useState<WorkflowsLoad<WorkflowsRunPage>>({ status: "loading" });
   const [selectedRunId, setSelectedRunId] = useState<string | undefined>(undefined);
-  const [run, setRun] = useState<WorkflowsLoad<WorkflowFoundRun> | undefined>(undefined);
   const [steps, setSteps] = useState<ReadonlyMap<number, WorkflowStepLoad>>(new Map());
-  const [definitions, setDefinitions] = useState<
-    WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer>
-  >({ status: "loading" });
   const [generation, setGeneration] = useState(0);
-  const [tick, setTick] = useState(0);
 
-  const runsRef = useRef(runs);
-  runsRef.current = runs;
-  const runRef = useRef(run);
-  runRef.current = run;
-  const definitionsRef = useRef(definitions);
-  definitionsRef.current = definitions;
-  const runsKey = useRef<string | undefined>(undefined);
   const runKey = useRef<string | undefined>(undefined);
-  const definitionsKey = useRef<string | undefined>(undefined);
   const stepAborts = useRef(new Set<AbortController>());
-  const moreRunsAbort = useRef<AbortController | undefined>(undefined);
-  const moreStepsAbort = useRef<AbortController | undefined>(undefined);
-  // Counts the Load more pages that landed; a refresh that began before one did
-  // not read it, so its answer would drop that page and is left for the next poll.
-  const moreRunsEpoch = useRef(0);
-  const moreStepsEpoch = useRef(0);
-  const moreDefinitionsEpoch = useRef(0);
   const definitionAbort = useRef<AbortController | undefined>(undefined);
   const lostCommands = useRef(new Map<string, LostCommand>());
   const signalIds = useRef(new Map<string, string>());
@@ -206,152 +326,83 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
 
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
 
-  // The runs' first page: on a new Project or filter it starts over; on a
-  // poll or a refresh it replaces what is shown only when it was read.
   const filterWorkflow = runFilter.workflow;
   const filterStatus = runFilter.status;
-  useEffect(() => {
-    if (projectId === undefined) {
-      setRuns(NO_PROJECT);
-      return undefined;
-    }
-    const key = stableKey([projectId, filterWorkflow, filterStatus]);
-    const startedOver = runsKey.current !== key;
-    if (startedOver) {
-      runsKey.current = key;
-      // A Load more for the filter left behind must not land in this one.
-      moreRunsAbort.current?.abort();
-      setRuns({ status: "loading" });
-    }
-    const previous = runsRef.current;
-    const loaded = !startedOver && previous.status === "ready" ? previous.value.items.length : 0;
-    const epoch = moreRunsEpoch.current;
-    const abort = new AbortController();
-    const filter = {
-      projectId,
-      limit: RUN_PAGE_LIMIT,
-      ...(filterWorkflow === undefined ? {} : { workflow: filterWorkflow }),
-      ...(filterStatus === undefined ? {} : { status: filterStatus }),
-    };
-    void client
-      .runs(filter, abort.signal)
-      .then(async (answer): Promise<WorkflowsLoad<WorkflowsRunPage> | undefined> => {
-        if (answer.status === "refused") return refusedLoad(answer);
-        if (answer.status === "item-too-large") {
-          return { status: "failed", message: TOO_LARGE_RUN };
-        }
-        const read = await readLoadedPages(
-          answer,
-          loaded,
-          (item) => item.runId,
-          async (cursor) => {
-            const more = await client.runs({ ...filter, cursor }, abort.signal);
-            return more.status === "page" ? more : undefined;
-          },
-        );
-        return read === undefined ? undefined : { status: "ready", value: read };
-      })
-      .catch((error: unknown): WorkflowsLoad<WorkflowsRunPage> | undefined =>
-        isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
-      )
-      .then((next) => {
-        if (next !== undefined && !abort.signal.aborted && epoch === moreRunsEpoch.current) {
-          setRuns((current) => keepOr(current, next));
-        }
-      });
-    return () => abort.abort();
-  }, [client, projectId, filterWorkflow, filterStatus, generation, tick]);
-
-  const loadMoreRuns = useCallback(() => {
-    const current = runsRef.current;
-    if (projectId === undefined || current.status !== "ready" || current.value.next === undefined) {
-      return;
-    }
-    moreRunsAbort.current?.abort();
-    const abort = new AbortController();
-    moreRunsAbort.current = abort;
-    const cursor = current.value.next;
-    const asked = runsKey.current;
-    void client
-      .runs(
-        {
+  const runsFilter =
+    projectId === undefined
+      ? undefined
+      : {
           projectId,
           limit: RUN_PAGE_LIMIT,
-          cursor,
           ...(filterWorkflow === undefined ? {} : { workflow: filterWorkflow }),
           ...(filterStatus === undefined ? {} : { status: filterStatus }),
-        },
-        abort.signal,
-      )
-      .then((answer) => {
-        if (abort.signal.aborted || runsKey.current !== asked || answer.status !== "page") return;
-        moreRunsEpoch.current += 1;
-        setRuns((previous) => {
-          if (previous.status !== "ready") return previous;
-          const seen = new Set(previous.value.items.map((item) => item.runId));
-          return {
-            status: "ready",
-            value: {
-              items: [...previous.value.items, ...answer.items.filter((i) => !seen.has(i.runId))],
-              ...(answer.next === undefined ? {} : { next: answer.next }),
-            },
-          };
-        });
-      })
-      .catch(() => undefined);
-  }, [client, projectId, filterWorkflow, filterStatus]);
-
-  // The opened run: its first page of steps, read again on a poll.
-  useEffect(() => {
-    if (selectedRunId === undefined) {
-      runKey.current = undefined;
-      for (const stepAbort of stepAborts.current) stepAbort.abort();
-      moreStepsAbort.current?.abort();
-      setRun(undefined);
-      return undefined;
-    }
-    const startedOver = runKey.current !== selectedRunId;
-    if (startedOver) {
-      runKey.current = selectedRunId;
-      // A step read of the run left behind must not land in this run's steps.
-      for (const stepAbort of stepAborts.current) stepAbort.abort();
-      moreStepsAbort.current?.abort();
-      setRun({ status: "loading" });
-      setSteps(new Map());
-    }
-    const previous = runRef.current;
-    const loaded =
-      !startedOver && previous?.status === "ready" ? previous.value.steps.items.length : 0;
-    const epoch = moreStepsEpoch.current;
-    const abort = new AbortController();
-    void client
-      .run({ runId: selectedRunId }, abort.signal)
-      .then(async (answer): Promise<WorkflowsLoad<WorkflowFoundRun> | undefined> => {
-        if (answer.status === "refused") return refusedLoad(answer);
+        };
+  const runsReader = useListReader<WorkflowsRunPage, ScriptedWorkflowRouteRunSummary>({
+    key:
+      runsFilter === undefined
+        ? undefined
+        : stableKey([clientKey(client), projectId, filterWorkflow, filterStatus]),
+    refresh: generation,
+    source: {
+      first: async (signal) => {
+        if (runsFilter === undefined) return { status: "whole", load: NO_PROJECT };
+        const answer = await client.runs(runsFilter, signal);
+        if (answer.status === "refused") return { status: "whole", load: refusedLoad(answer) };
         if (answer.status === "item-too-large") {
-          return { status: "failed", message: TOO_LARGE_RUN };
+          return { status: "whole", load: { status: "failed", message: TOO_LARGE_RUN } };
         }
-        const steps = await readLoadedPages(
-          answer.steps,
-          loaded,
-          (step) => String(step.seq),
-          async (cursor) => {
-            const more = await client.run({ runId: selectedRunId, cursor }, abort.signal);
-            return more.status === "found" ? more.steps : undefined;
-          },
-        );
-        return steps === undefined ? undefined : { status: "ready", value: { ...answer, steps } };
-      })
-      .catch((error: unknown): WorkflowsLoad<WorkflowFoundRun> | undefined =>
-        isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
-      )
-      .then((next) => {
-        if (next !== undefined && !abort.signal.aborted && epoch === moreStepsEpoch.current) {
-          setRun((current) => keepOr(current, next));
+        return { status: "page", page: answer, value: (read) => read };
+      },
+      more: async (cursor, signal) => {
+        if (runsFilter === undefined) return undefined;
+        const more = await client.runs({ ...runsFilter, cursor }, signal);
+        return more.status === "page" ? more : undefined;
+      },
+      itemKey: (item) => item.runId,
+      pageOf: (value) => value,
+    },
+  });
+  const runs = runsReader.load ?? NO_PROJECT;
+  const rereadRuns = runsReader.reread;
+
+  // A step read of the run left behind must not land in the next run's steps.
+  useEffect(() => {
+    runKey.current = selectedRunId;
+    for (const stepAbort of stepAborts.current) stepAbort.abort();
+    setSteps(new Map());
+  }, [selectedRunId]);
+
+  type FoundStep = WorkflowFoundRun["steps"]["items"][number];
+  const runReader = useListReader<WorkflowFoundRun, FoundStep>({
+    key: selectedRunId === undefined ? undefined : stableKey([clientKey(client), selectedRunId]),
+    refresh: generation,
+    source: {
+      first: async (signal) => {
+        if (selectedRunId === undefined) return { status: "whole", load: LOADING };
+        const answer = await client.run({ runId: selectedRunId }, signal);
+        if (answer.status === "refused") return { status: "whole", load: refusedLoad(answer) };
+        if (answer.status === "item-too-large") {
+          return { status: "whole", load: { status: "failed", message: TOO_LARGE_RUN } };
         }
-      });
-    return () => abort.abort();
-  }, [client, selectedRunId, generation, tick]);
+        return {
+          status: "page",
+          page: answer.steps,
+          value: (read) => ({ ...answer, steps: read }),
+        };
+      },
+      more: async (cursor, signal) => {
+        if (selectedRunId === undefined) return undefined;
+        const more = await client.run({ runId: selectedRunId, cursor }, signal);
+        return more.status === "found" ? more.steps : undefined;
+      },
+      itemKey: (step) => String(step.seq),
+      pageOf: (value) => value.steps,
+    },
+  });
+  const run = runReader.load;
+  const rereadRun = runReader.reread;
+  const runRef = useRef(run);
+  runRef.current = run;
 
   // A signal id lasts while its wait is on the run.
   useEffect(() => {
@@ -361,45 +412,6 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       if (!open.has(key)) signalIds.current.delete(key);
     }
   }, [run]);
-
-  const loadMoreSteps = useCallback(() => {
-    const current = runRef.current;
-    if (current?.status !== "ready" || current.value.steps.next === undefined) return;
-    const runId = current.value.run.runId;
-    moreStepsAbort.current?.abort();
-    const abort = new AbortController();
-    moreStepsAbort.current = abort;
-    void client
-      .run({ runId, cursor: current.value.steps.next }, abort.signal)
-      .then((answer) => {
-        if (
-          abort.signal.aborted ||
-          String(runKey.current) !== String(runId) ||
-          answer.status !== "found"
-        ) {
-          return;
-        }
-        moreStepsEpoch.current += 1;
-        setRun((previous) => {
-          if (previous?.status !== "ready" || previous.value.run.runId !== runId) return previous;
-          const seen = new Set(previous.value.steps.items.map((step) => step.seq));
-          return {
-            status: "ready",
-            value: {
-              ...previous.value,
-              steps: {
-                items: [
-                  ...previous.value.steps.items,
-                  ...answer.steps.items.filter((step) => !seen.has(step.seq)),
-                ],
-                ...(answer.steps.next === undefined ? {} : { next: answer.steps.next }),
-              },
-            },
-          };
-        });
-      })
-      .catch(() => undefined);
-  }, [client]);
 
   const expandStep = useCallback(
     (seq: number) => {
@@ -429,88 +441,33 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     [client],
   );
 
-  // The definition files; a new Project starts over.
-  useEffect(() => {
-    if (projectId === undefined) {
-      setDefinitions(NO_PROJECT);
-      return undefined;
-    }
-    const startedOver = definitionsKey.current !== projectId;
-    if (startedOver) {
-      definitionsKey.current = projectId;
-      setDefinitions({ status: "loading" });
-    }
-    const previous = definitionsRef.current;
-    const loaded =
-      !startedOver && previous.status === "ready" && previous.value.status === "page"
-        ? previous.value.items.length
-        : 0;
-    const epoch = moreDefinitionsEpoch.current;
-    const abort = new AbortController();
-    void client
-      .definitions({ projectId }, abort.signal)
-      .then(
-        async (
-          answer,
-        ): Promise<WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer> | undefined> => {
-          if (answer.status === "refused") return refusedLoad(answer);
-          if (answer.status !== "page") return { status: "ready", value: answer };
-          const read = await readLoadedPages(
-            answer,
-            loaded,
-            (definition) => definition.name,
-            async (cursor) => {
-              const more = await client.definitions({ projectId, cursor }, abort.signal);
-              return more.status === "page" ? more : undefined;
-            },
-          );
-          return read === undefined
-            ? undefined
-            : { status: "ready", value: { status: "page", ...read } };
-        },
-      )
-      .catch((error: unknown): WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer> | undefined =>
-        isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
-      )
-      .then((next) => {
-        if (next !== undefined && !abort.signal.aborted && epoch === moreDefinitionsEpoch.current) {
-          setDefinitions((previous) => keepOr(previous, next));
+  type DefinitionItem = Extract<
+    ScriptedWorkflowRouteDefinitionsAnswer,
+    { status: "page" }
+  >["items"][number];
+  const definitionsReader = useListReader<ScriptedWorkflowRouteDefinitionsAnswer, DefinitionItem>({
+    key: projectId === undefined ? undefined : stableKey([clientKey(client), projectId]),
+    refresh: generation,
+    source: {
+      first: async (signal) => {
+        if (projectId === undefined) return { status: "whole", load: NO_PROJECT };
+        const answer = await client.definitions({ projectId }, signal);
+        if (answer.status === "refused") return { status: "whole", load: refusedLoad(answer) };
+        if (answer.status !== "page") {
+          return { status: "whole", load: { status: "ready", value: answer } };
         }
-      });
-    return () => abort.abort();
-  }, [client, projectId, generation]);
-
-  const loadMoreDefinitions = useCallback(() => {
-    const current = definitionsRef.current;
-    if (
-      projectId === undefined ||
-      current.status !== "ready" ||
-      current.value.status !== "page" ||
-      current.value.next === undefined
-    ) {
-      return;
-    }
-    const cursor = current.value.next;
-    void client
-      .definitions({ projectId, cursor })
-      .then((answer) => {
-        if (answer.status !== "page") return;
-        moreDefinitionsEpoch.current += 1;
-        setDefinitions((previous) => {
-          if (previous.status !== "ready" || previous.value.status !== "page") return previous;
-          const seen = new Set(previous.value.items.map((item) => item.name));
-          return {
-            status: "ready",
-            value: {
-              status: "page",
-              items: [...previous.value.items, ...answer.items.filter((i) => !seen.has(i.name))],
-              ...(answer.next === undefined ? {} : { next: answer.next }),
-            },
-          };
-        });
-      })
-      .catch(() => undefined);
-  }, [client, projectId]);
+        return { status: "page", page: answer, value: (read) => ({ status: "page", ...read }) };
+      },
+      more: async (cursor, signal) => {
+        if (projectId === undefined) return undefined;
+        const more = await client.definitions({ projectId, cursor }, signal);
+        return more.status === "page" ? more : undefined;
+      },
+      itemKey: (definition) => definition.name,
+      pageOf: (value) => (value.status === "page" ? value : undefined),
+    },
+  });
+  const definitions = definitionsReader.load ?? NO_PROJECT;
 
   const readDefinition = useCallback(
     async (
@@ -634,13 +591,13 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       } catch (error) {
         if (isLost(error)) {
           // The wait may have taken the signal; the run says whether it is still open.
-          setTick((value) => value + 1);
+          rereadRun();
           return { status: "lost" };
         }
         return { status: "refused", reason: "unavailable", message: failureMessage(error) };
       }
     },
-    [client, newId, refresh],
+    [client, newId, refresh, rereadRun],
   );
 
   const selectRun = useCallback((runId: string | undefined) => setSelectedRunId(runId), []);
@@ -652,38 +609,40 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   const active =
     (runs.status === "ready" && runs.value.items.some((item) => item.status !== "ended")) ||
     (run?.status === "ready" && run.value.run.status !== "ended");
-  useEffect(() => {
-    if (!active) return undefined;
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible") setTick((value) => value + 1);
-    }, pollMs);
-    return () => clearInterval(id);
-  }, [active, pollMs]);
+  usePollAfterRead(active && projectId !== undefined && !runsReader.reading, pollMs, rereadRuns);
+  usePollAfterRead(active && selectedRunId !== undefined && !runReader.reading, pollMs, rereadRun);
 
   useEffect(() => {
     const stepControllers = stepAborts.current;
     return () => {
       for (const abort of stepControllers) abort.abort();
-      moreRunsAbort.current?.abort();
-      moreStepsAbort.current?.abort();
       definitionAbort.current?.abort();
     };
   }, []);
 
+  const loadMoreRuns = runsReader.loadMore;
+  const loadingMoreRuns = runsReader.loadingMore;
+  const loadMoreSteps = runReader.loadMore;
+  const loadingMoreSteps = runReader.loadingMore;
+  const loadMoreDefinitions = definitionsReader.loadMore;
+  const loadingMoreDefinitions = definitionsReader.loadingMore;
   return useMemo(
     () => ({
       runs,
       runFilter,
       setRunFilter,
       loadMoreRuns,
+      loadingMoreRuns,
       selectedRunId,
       selectRun,
       run,
       steps,
       expandStep,
       loadMoreSteps,
+      loadingMoreSteps,
       definitions,
       loadMoreDefinitions,
+      loadingMoreDefinitions,
       readDefinition,
       readRevision,
       command,
@@ -695,14 +654,17 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       runFilter,
       setRunFilter,
       loadMoreRuns,
+      loadingMoreRuns,
       selectedRunId,
       selectRun,
       run,
       steps,
       expandStep,
       loadMoreSteps,
+      loadingMoreSteps,
       definitions,
       loadMoreDefinitions,
+      loadingMoreDefinitions,
       readDefinition,
       readRevision,
       command,

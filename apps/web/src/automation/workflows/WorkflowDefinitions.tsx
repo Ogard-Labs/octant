@@ -14,6 +14,8 @@ export interface WorkflowDefinitionsProps {
   readonly answer: ScriptedWorkflowRouteDefinitionsAnswer;
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
+  /** True from a Show more until the read it started settles. */
+  readonly loadingMore?: boolean;
   readonly onReview: (name: string) => void;
   readonly onStart: (name: string) => void;
   readonly onDisable: (name: string) => Promise<WorkflowCommandOutcome>;
@@ -138,8 +140,13 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
       </ul>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
       {props.hasMore ? (
-        <OctantButton onClick={props.onLoadMore} type="button" variant="outline">
-          Show more
+        <OctantButton
+          disabled={props.loadingMore === true}
+          onClick={props.onLoadMore}
+          type="button"
+          variant="outline"
+        >
+          {props.loadingMore === true ? "Loading more…" : "Show more"}
         </OctantButton>
       ) : null}
       {disabling === undefined ? null : (

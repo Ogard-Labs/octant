@@ -16,6 +16,8 @@ export interface WorkflowRunListProps {
   readonly threadsAwaitingPerson: ReadonlySet<string>;
   readonly onSelect: (runId: string) => void;
   readonly onLoadMore: () => void;
+  /** True from a Show more until the read it started settles. */
+  readonly loadingMore?: boolean;
 }
 
 const ORIGIN_WORDS: Readonly<Record<string, string>> = {
@@ -94,8 +96,13 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
         })}
       </ul>
       {props.hasMore ? (
-        <OctantButton onClick={props.onLoadMore} type="button" variant="outline">
-          Show more
+        <OctantButton
+          disabled={props.loadingMore === true}
+          onClick={props.onLoadMore}
+          type="button"
+          variant="outline"
+        >
+          {props.loadingMore === true ? "Loading more…" : "Show more"}
         </OctantButton>
       ) : null}
     </div>

@@ -34,6 +34,8 @@ export interface WorkflowRunDetailProps {
   readonly hasMoreSteps: boolean;
   readonly onExpandStep: (seq: number) => void;
   readonly onLoadMoreSteps: () => void;
+  /** True from a Show more steps until the read it started settles. */
+  readonly loadingMoreSteps?: boolean;
   readonly onButton: (button: ScriptedWorkflowRouteButton) => Promise<WorkflowCommandOutcome>;
   readonly onAnswer: (
     question: ScriptedWorkflowRouteQuestion,
@@ -306,8 +308,13 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
         })}
       </ol>
       {props.hasMoreSteps ? (
-        <OctantButton onClick={props.onLoadMoreSteps} type="button" variant="outline">
-          Show more steps
+        <OctantButton
+          disabled={props.loadingMoreSteps === true}
+          onClick={props.onLoadMoreSteps}
+          type="button"
+          variant="outline"
+        >
+          {props.loadingMoreSteps === true ? "Loading more…" : "Show more steps"}
         </OctantButton>
       ) : null}
     </section>

@@ -71,17 +71,17 @@ describe("useWorkflowsController", () => {
   it("lists the chosen Project's runs and pages by 50", async () => {
     const first = workflowRunSummaryFixture({ runId: "run-a" });
     const second = workflowRunSummaryFixture({ runId: "run-b", status: "ended" });
-    const runs = vi
-      .fn()
-      .mockResolvedValueOnce(page([first], "cursor-1"))
-      .mockResolvedValue(page([second]));
-    const client = fakeClient({ runs });
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor === undefined ? page([first], "cursor-1") : page([second]),
+    );
+    const client = fakeClient({ runs: runs as never });
     const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
 
     await waitFor(() => expect(result.current.runs.status).toBe("ready"));
     expect(runs).toHaveBeenCalledWith({ projectId: PROJECT, limit: 50 }, expect.anything());
 
     act(() => result.current.loadMoreRuns());
+    expect(result.current.loadingMoreRuns).toBe(true);
     await waitFor(() =>
       expect(runs).toHaveBeenLastCalledWith(
         { projectId: PROJECT, limit: 50, cursor: "cursor-1" },
@@ -95,6 +95,7 @@ describe("useWorkflowsController", () => {
         "run-b",
       ]);
     });
+    expect(result.current.loadingMoreRuns).toBe(false);
   });
 
   it("drops a run that left the filter when the list refreshes", async () => {
@@ -121,14 +122,10 @@ describe("useWorkflowsController", () => {
     const ids = Array.from({ length: 2 }, (_, index) => `run-${index}`);
     const first = ids.map((runId) => workflowRunSummaryFixture({ runId }));
     const later = workflowRunSummaryFixture({ runId: "run-later" });
-    const runs = vi
-      .fn()
-      .mockResolvedValueOnce(page(first, "cursor-1"))
-      .mockResolvedValueOnce(page([later]))
-      .mockImplementation(async (input: { cursor?: string }) =>
-        input.cursor === undefined ? page(first, "cursor-1") : page([later]),
-      );
-    const client = fakeClient({ runs });
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor === undefined ? page(first, "cursor-1") : page([later]),
+    );
+    const client = fakeClient({ runs: runs as never });
     const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
     await waitFor(() => expect(result.current.runs.status).toBe("ready"));
     act(() => result.current.loadMoreRuns());
@@ -137,8 +134,9 @@ describe("useWorkflowsController", () => {
       expect(state.status === "ready" && state.value.items.length).toBe(3);
     });
 
+    const before = runs.mock.calls.length;
     act(() => result.current.refresh());
-    await waitFor(() => expect(runs).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(runs.mock.calls.length).toBeGreaterThanOrEqual(before + 2));
     await act(async () => undefined);
     const state = result.current.runs;
     expect(state.status === "ready" && state.value.items.map((item) => item.runId)).toEqual([
@@ -255,6 +253,165 @@ describe("useWorkflowsController", () => {
       await Promise.resolve();
     });
     expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]);
+  });
+
+  /** Definition names as the page shows them, or the load's status while there are none. */
+  function definitionNames(state: ReturnType<typeof useWorkflowsController>["definitions"]) {
+    return state.status === "ready" && state.value.status === "page"
+      ? state.value.items.map((item) => item.name)
+      : state.status;
+  }
+
+  /** A definitions read that cuts a Project's sorted files into pages of one, with position cursors. */
+  function pagedDefinitions(files: Record<string, string[]>) {
+    return (input: { projectId: string; cursor?: string }) => {
+      const names = files[input.projectId] ?? [];
+      const from = input.cursor === undefined ? 0 : Number(input.cursor);
+      return {
+        status: "page" as const,
+        items: names.slice(from, from + 1).map((name) => ({ name })),
+        ...(from + 1 < names.length ? { next: String(from + 1) } : {}),
+      } as never;
+    };
+  }
+
+  it("shows the new Project's definitions, never the old one's, when the Project changes while Load more is in flight", async () => {
+    const OTHER = "2d8b5c74-7f2a-4e0a-9f7a-3b4c5d6e7f80";
+    const answer = pagedDefinitions({ [PROJECT]: ["alpha", "beta"], [OTHER]: ["other"] });
+    const held: Array<() => void> = [];
+    let holding = false;
+    const definitions = vi.fn((input: { projectId: string; cursor?: string }) => {
+      if (!holding) return Promise.resolve(answer(input));
+      return new Promise((resolve) => held.push(() => resolve(answer(input))));
+    });
+    const client = fakeClient({ definitions: definitions as never });
+    const { result, rerender } = renderHook(
+      ({ projectId }) => useWorkflowsController({ client, projectId }),
+      { initialProps: { projectId: PROJECT } },
+    );
+    await waitFor(() => expect(definitionNames(result.current.definitions)).toEqual(["alpha"]));
+
+    holding = true;
+    act(() => result.current.loadMoreDefinitions());
+    await waitFor(() => expect(held).toHaveLength(1));
+    rerender({ projectId: OTHER });
+    await waitFor(() => expect(held).toHaveLength(2));
+    holding = false;
+    await act(async () => {
+      held[0]?.();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      held[1]?.();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(definitionNames(result.current.definitions)).toEqual(["other"]));
+    await act(async () => undefined);
+    expect(definitionNames(result.current.definitions)).toEqual(["other"]);
+  });
+
+  it("shows a command's result when the command lands while a definitions Load more is in flight", async () => {
+    const files: Record<string, string[]> = { [PROJECT]: ["alpha", "beta"] };
+    const answer = pagedDefinitions(files);
+    const held: Array<() => void> = [];
+    let holding = false;
+    const definitions = vi.fn((input: { projectId: string; cursor?: string }) => {
+      if (!holding) return Promise.resolve(answer(input));
+      return new Promise((resolve) => held.push(() => resolve(answer(input))));
+    });
+    const client = fakeClient({ definitions: definitions as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(definitionNames(result.current.definitions)).toEqual(["alpha"]));
+
+    holding = true;
+    act(() => result.current.loadMoreDefinitions());
+    await waitFor(() => expect(held).toHaveLength(1));
+    files[PROJECT] = ["added", "alpha", "beta"];
+    await act(async () => {
+      await result.current.command(draftOf({ kind: "disable", projectId: PROJECT, name: "alpha" }));
+    });
+    await waitFor(() => expect(held).toHaveLength(2));
+    holding = false;
+    await act(async () => {
+      held[0]?.();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      held[1]?.();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(definitionNames(result.current.definitions)).toEqual(["added", "alpha"]),
+    );
+  });
+
+  it("refreshes a list of several loaded pages even when reading it takes longer than the poll interval", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4", "run-5", "run-6"] };
+    const instant = pagedRuns(list);
+    let delayMs = 0;
+    const runs = vi.fn((input: { cursor?: string }, signal?: AbortSignal) =>
+      delayMs === 0
+        ? instant(input)
+        : new Promise((resolve, reject) => {
+            const id = setTimeout(() => resolve(instant(input)), delayMs);
+            signal?.addEventListener("abort", () => {
+              clearTimeout(id);
+              reject(new ScriptedWorkflowClientFailure("aborted", "aborted"));
+            });
+          }),
+    );
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    const settle = async () => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    };
+    await settle();
+    expect(runIds(result.current.runs)).toHaveLength(2);
+    act(() => result.current.loadMoreRuns());
+    await settle();
+    expect(runIds(result.current.runs)).toHaveLength(4);
+    act(() => result.current.loadMoreRuns());
+    await settle();
+    expect(runIds(result.current.runs)).toHaveLength(6);
+
+    delayMs = 3_000;
+    list.ids = ["run-0", ...list.ids];
+    for (let second = 0; second < 60; second += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+    }
+    expect(runIds(result.current.runs)?.[0]).toBe("run-0");
+  });
+
+  it("reads only the new filter when Load more follows a filter change", async () => {
+    const runs = vi.fn(async (input: { status?: string; cursor?: string }) => {
+      if (input.status !== "paused") {
+        return page([workflowRunSummaryFixture({ runId: "any-1" })], "any-cursor");
+      }
+      return input.cursor === undefined
+        ? page(
+            [workflowRunSummaryFixture({ runId: "paused-1", status: "paused" })],
+            "paused-cursor",
+          )
+        : page([workflowRunSummaryFixture({ runId: "paused-2", status: "paused" })]);
+    });
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["any-1"]));
+
+    act(() => result.current.setRunFilter({ status: "paused" }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["paused-1"]));
+    const before = runs.mock.calls.length;
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["paused-1", "paused-2"]));
+    const after = runs.mock.calls.slice(before).map(([input]) => input);
+    expect(after.length).toBeGreaterThan(0);
+    for (const input of after) expect(input.status).toBe("paused");
+    expect(after.some((input) => input.cursor === "any-cursor")).toBe(false);
   });
 
   it("never shows one run's step details under another run", async () => {

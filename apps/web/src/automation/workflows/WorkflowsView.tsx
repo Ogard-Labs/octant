@@ -366,6 +366,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
             <WorkflowDefinitions
               answer={controller.definitions.value}
               hasMore={hasMoreDefinitions}
+              loadingMore={controller.loadingMoreDefinitions}
               onDisable={(name) => send({ kind: "disable", projectId, name })}
               onLoadMore={controller.loadMoreDefinitions}
               onReview={(name) => readReview(name, undefined)}
@@ -495,6 +496,7 @@ function RunsTab(props: {
             ) : (
               <WorkflowRunList
                 hasMore={controller.runs.value.next !== undefined}
+                loadingMore={controller.loadingMoreRuns}
                 now={props.now}
                 onLoadMore={controller.loadMoreRuns}
                 onSelect={controller.selectRun}
@@ -517,6 +519,7 @@ function RunsTab(props: {
             <WorkflowRunDetail
               answer={found}
               hasMoreSteps={found.steps.next !== undefined}
+              loadingMoreSteps={controller.loadingMoreSteps}
               now={props.now}
               onAnswer={(question, choice, reason) =>
                 props.send({

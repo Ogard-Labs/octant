@@ -1191,9 +1191,13 @@ workflow client over `/api/workflows`.
   that answers `workflows-unavailable` shows "Workflows is not running yet".
   With no files and no runs the page says there are no workflows yet.
 - **Runs.** The list filters by workflow and by status, and refreshes every five
-  seconds while the page is visible and a run is not ended; a refresh reads
-  again every page the person has loaded and replaces the list with what it
-  read, and a Load more answer for a filter the person has left is dropped. A run reads from its
+  seconds while the page is visible and a run is not ended. Each list (runs, a
+  run's steps, definition files) has one reader: it reads the first page,
+  follows cursors until it holds as many items as the person has asked for, and
+  replaces the list with what it read. Load more widens what that reader reads,
+  a new Project, filter or run starts it over at the first page, and a newer
+  read cancels the one in flight, so only the newest answer is shown. The next
+  poll waits until the current read has finished. A run reads from its
   status, overlay and pause: Revoked and Suspended come from the overlay, a
   pause reads as Paused with its reason, and a running run says what it waits
   on. A `turn` wait reads Waiting for you only when the window's pending
