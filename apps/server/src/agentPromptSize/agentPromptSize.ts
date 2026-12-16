@@ -92,7 +92,10 @@ import { ENVIRONMENT_TOOL_DEFINITION } from "../environment/environmentAgentTool
 import { THEME_TOOL_DEFINITION } from "../theme/themeAgentTools";
 import { HTML_VISUAL_TOOL_DEFINITION } from "../canvas/htmlVisualTools";
 import { SEND_TO_USER_TOOL_DEFINITION } from "../midTurnMessage/sendToUserTools";
-import { PLAYBOOKS_TOOL_DEFINITION } from "@octant/plugin-host/platform-tools";
+import {
+  PLAYBOOKS_TOOL_DEFINITION,
+  WORKFLOWS_TOOL_DEFINITION,
+} from "@octant/plugin-host/platform-tools";
 import { SUBMIT_OUTPUT_TOOL_DEFINITION } from "../structuredOutput/structuredOutputService";
 
 /**
@@ -342,6 +345,8 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         workRoutinesDefinition,
         REPORT_FINISHED_TOOL_DEFINITION,
         terminalDefinition,
+        // A window's or Full-paired device's turn carries it while Workflows is on.
+        WORKFLOWS_TOOL_DEFINITION,
       ];
     case "code":
       return [
@@ -349,6 +354,8 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         SEND_TO_USER_TOOL_DEFINITION,
         // A coordinator's turn carries its playbooks.
         PLAYBOOKS_TOOL_DEFINITION,
+        // A window's or Full-paired device's turn carries it while Workflows is on.
+        WORKFLOWS_TOOL_DEFINITION,
         ...mediaTools("code", ALL_MEDIA),
         canvasTool("code", "thread"),
         BROWSER_TOOL_DEFINITION,

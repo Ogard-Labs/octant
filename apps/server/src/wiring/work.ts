@@ -1,6 +1,15 @@
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
+import {
+  createScriptedWorkflowTools,
+  refuseScriptedWorkflowToolInHostScope,
+  scriptedWorkflowLevelOfWorkAccess,
+  scriptedWorkflowToolOffered,
+} from "../scriptedWorkflows/scriptedWorkflowTools";
+import type { ScriptedWorkflowToolSource } from "../scriptedWorkflows/scriptedWorkflowTools";
+import { turnScopeCurrent } from "../turnScope";
+import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CodeService } from "../code/codeService";
@@ -301,6 +310,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly codeThreadReads?: ThreadReadToolPort;
   /** Filled here once Work has wired, for Code turns acting on Work threads. */
   readonly workThreadActionsSlot?: WorkThreadActionsSlot;
+  /** Filled once the workflow engine attaches, for a Work turn's `octant_workflows`. */
+  readonly scriptedWorkflowToolsSlot?: { current?: ScriptedWorkflowToolSource };
   /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
   readonly codeThreadActionsFor?: ThreadActionsForOutsideCaller;
   /** Where a Code thread launched from a Work turn keeps its structured result. */
@@ -2377,6 +2388,84 @@ export function wireWork(deps: WorkDependencies) {
               });
         // A workflow step's turn submits its output here, and only that turn:
         // the tool is offered while the step's claim holds the thread's output.
+        // A turn the host runs as itself is not offered the tool, and a call that
+        // names it anyway is refused by name; a restricted device sees neither.
+        const workflowsHostRun =
+          input.routineRun !== undefined || isRoutineHostScope(input.windowId);
+        const workflowScopeCurrent = (windowId: typeof input.windowId) =>
+          turnScopeCurrent(windowId, {
+            registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+            isPairedDeviceScope,
+            isRestrictedDeviceScope,
+          });
+        const workflowSource = deps.scriptedWorkflowToolsSlot?.current;
+        const workflowTools = scriptedWorkflowToolOffered(workflowSource, {
+          hostRun: workflowsHostRun,
+          restrictedDevice: isRestrictedDeviceScope(input.windowId),
+        })
+          ? createScriptedWorkflowTools({
+              source: workflowSource,
+              turn: {
+                hostRun: false,
+                caller: {
+                  threadId: String(input.thread.id),
+                  projectId: String(input.thread.projectId),
+                  // The lower of the running turn's level and the thread's own; between
+                  // turns there is no running level, so a call then finds no thread.
+                  liveLevel: () => {
+                    const running = scriptedWorkflowLevelOfWorkAccess(
+                      runningWorkTurns.get(String(input.thread.id))?.access,
+                    );
+                    const stored = scriptedWorkflowLevelOfWorkAccess(
+                      workThreadProjection.read(input.thread.id)?.access,
+                    );
+                    return running === undefined || stored === undefined
+                      ? undefined
+                      : lowerScriptedWorkflowLevel(running, stored);
+                  },
+                  inPlan: () => runningLevel().posture === "plan",
+                  fullAccess: () =>
+                    runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+                  strict: () => resolveThreadStrict(String(input.thread.id)),
+                  threadExists: () =>
+                    workThreadProjection.read(input.thread.id)?.lifecycle === "active" &&
+                    !threadMoveHeld(persistence.journal, String(input.thread.id)),
+                  allowed: () => workflowScopeCurrent(input.windowId),
+                },
+                // One ask, made by the service inside its own check, ask, check-again
+                // sequence. It is never remembered, because it binds a revision and a digest.
+                confirm: async (summary, signal) => {
+                  const outcome = await nativeHarnessApprovals.ask({
+                    threadId: String(input.thread.id),
+                    mode: "work",
+                    projectId: input.thread.projectId,
+                    lead: {
+                      hostId: LOCAL_HOST_ID,
+                      providerInstanceId: input.thread.providerInstanceId,
+                      modelId: input.thread.modelId,
+                    },
+                    toolName: "provider-action",
+                    summary,
+                    approvalClass: "workflows.manage",
+                    singleUse: true,
+                    ...(signal === undefined ? {} : { signal }),
+                  });
+                  return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
+                },
+              },
+              context: {
+                mode: "work",
+                inPlan: () => runningLevel().posture === "plan",
+                fullAccess: () =>
+                  runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+                strict: () => resolveThreadStrict(String(input.thread.id)),
+                allowed: () => workflowScopeCurrent(input.windowId),
+              },
+              threadId: String(input.thread.id),
+              recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+              uuid: randomUUID,
+            })
+          : undefined;
         const outputs = deps.structuredOutputs;
         const workflowOutputTools =
           outputs !== undefined &&
@@ -2410,34 +2499,39 @@ export function wireWork(deps: WorkDependencies) {
           narration === undefined &&
           transcription === undefined &&
           lookTools === undefined &&
-          contributedMedia === undefined
+          contributedMedia === undefined &&
+          workflowTools === undefined
         )
           return undefined;
         return verification.track(
-          combineAppManagedToolSets(
-            native,
-            browser,
-            computer,
-            sideTaskTools,
-            threadsTools,
-            routineTools,
-            agentsTools,
-            canvasTools,
-            htmlVisualTools,
-            imageTools,
-            videoTools,
-            narration,
-            transcription,
-            lookTools,
-            contributedMedia,
-            pastThreads,
-            projectMemoryTools,
-            reportFinishedTools,
-            secretTools,
-            terminalTools,
-            planProposalTools,
-            threadFolderTools,
-            workflowOutputTools,
+          refuseScriptedWorkflowToolInHostScope(
+            combineAppManagedToolSets(
+              native,
+              browser,
+              computer,
+              sideTaskTools,
+              threadsTools,
+              routineTools,
+              agentsTools,
+              canvasTools,
+              htmlVisualTools,
+              imageTools,
+              videoTools,
+              narration,
+              transcription,
+              lookTools,
+              contributedMedia,
+              pastThreads,
+              projectMemoryTools,
+              reportFinishedTools,
+              secretTools,
+              terminalTools,
+              planProposalTools,
+              threadFolderTools,
+              workflowOutputTools,
+              workflowTools,
+            ),
+            workflowsHostRun,
           ),
         );
       },

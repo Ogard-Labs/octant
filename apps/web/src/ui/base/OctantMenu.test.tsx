@@ -1,6 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { OctantDialog } from "./OctantDialog";
 import {
   OctantMenu,
   OctantMenuCheckboxItem,
@@ -102,6 +104,46 @@ describe("OctantMenu", () => {
     await user.click(document.body);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(document.body).toHaveFocus();
+  });
+
+  it("keeps focus in a dialog opened before the menu finishes closing", async () => {
+    const user = userEvent.setup();
+    function Fixture() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <OctantMenu
+            items={[{ label: "First", value: "first" }]}
+            actions={[{ label: "Delete", onSelect: () => setOpen(true) }]}
+            onValueChange={vi.fn()}
+            trigger={<span>First</span>}
+            triggerLabel="Choose item"
+            value="first"
+          />
+          <OctantDialog label="Delete item?" open={open} onClose={() => setOpen(false)}>
+            <button type="button">Cancel</button>
+          </OctantDialog>
+        </>
+      );
+    }
+    render(<Fixture />);
+    const trigger = screen.getByRole("button", { name: "Choose item" });
+    trigger.focus();
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveFocus());
+    const menu = screen.getByRole("menu");
+    // Keep the exiting menu mounted until the dialog has taken focus.
+    const exit = Promise.withResolvers<void>();
+    Object.defineProperty(menu, "getAnimations", { value: () => [{ finished: exit.promise }] });
+    await user.keyboard("{Enter}");
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    expect(menu).toBeInTheDocument();
+    await act(async () => exit.resolve());
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
+    expect(cancel).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("exposes checkbox, separator, and submenu items to keyboard and assistive tech", async () => {

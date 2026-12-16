@@ -134,10 +134,15 @@ export default function CodeProjectViewEditorDialog(props: {
               ? { field: "name", message: "Choose a different view name." }
               : undefined;
 
-  // A new warning can otherwise land above a long, scrolled view name.
   useLayoutEffect(() => {
-    if (deleteDetailsRef.current && (stale || saveState === "failed"))
-      deleteDetailsRef.current.scrollTop = 0;
+    const details = deleteDetailsRef.current;
+    if (!details || (!stale && saveState !== "failed")) return;
+    // A new warning can otherwise land above a long, scrolled view name.
+    details.scrollTop = 0;
+    // Chromium can drop focus to the body as soon as Delete becomes disabled.
+    const { activeElement, body } = details.ownerDocument;
+    if (stale && (activeElement === submitRef.current || activeElement === body))
+      cancelRef.current?.focus();
   }, [stale, saveState]);
 
   // Disabling the submitted control can leave keyboard focus outside the dialog.

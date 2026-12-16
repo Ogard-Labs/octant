@@ -192,7 +192,9 @@ If the request fails, the editor keeps every choice for retry. Delete
 confirmation opens with focus on **Cancel**. When space is tight, the
 explanation scrolls independently so the title, close button and actions
 stay visible as text size changes. A failed deletion or a change from
-another device brings the warning into view above the explanation.
+another device brings the warning into view above the explanation. If that
+change disables **Delete** while it has focus, focus returns to **Cancel**.
+Otherwise, focus stays on the current control.
 
 The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the

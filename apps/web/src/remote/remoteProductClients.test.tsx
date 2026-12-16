@@ -1,11 +1,14 @@
 import { createDefaultDeviceKeyStore, createRemoteSessionBridge } from "@octant/client-runtime";
 import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeProviderInstanceId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { ORIGIN, readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
 import {
   canvasClientFor,
+  createRemoteDiscoveryClient,
   createRemoteProductClients,
+  createRemoteProviderClient,
   createRemoteProviderDeviceSignIn,
   externalContentClientFor,
   remoteProductPort,
@@ -169,6 +172,42 @@ describe("remote product clients", () => {
     expect(paths).toContain("/api/providers/device-sign-in/begin");
     expect(paths).toContain("/api/providers/device-sign-in/poll");
     expect(paths.some((path) => path.startsWith("/api/desktop/"))).toBe(false);
+  });
+
+  it("probes remote providers via probe-provider command instead of the local-only probe path", async () => {
+    const sent: URL[] = [];
+    const seenBodies: unknown[] = [];
+    const bridge = await readyPairedBridge(sent, {
+      actsAsHostPerson: true,
+      accessLevel: "full",
+      handleProductRequest: ({ path, body }) => {
+        if (path === "/api/providers/commands") {
+          seenBodies.push(body);
+          return Response.json({ kind: "provider-created" });
+        }
+        if (path === "/api/providers/discovery/scan") {
+          return Response.json({
+            kind: "scan-completed",
+            snapshot: { scannedAt: "2026-12-16T00:00:00.000Z", candidates: [] },
+          });
+        }
+        return undefined;
+      },
+    });
+    const instanceId = decodeProviderInstanceId("00000000-0000-4000-8000-000000000913");
+    await createRemoteProviderClient(bridge)
+      .probe(instanceId)
+      .catch(() => undefined);
+    await createRemoteDiscoveryClient(bridge)
+      .scan()
+      .catch(() => undefined);
+
+    const paths = sent.map((url) => url.pathname);
+    expect(paths).toContain("/api/providers/commands");
+    expect(paths).toContain("/api/providers/discovery/scan");
+    expect(paths.some((path) => path.endsWith("/probe"))).toBe(false);
+    expect(seenBodies).toContainEqual({ kind: "probe-provider", instanceId });
+    bridge.disconnect();
   });
 
   describe("the thread outside-content mark over a paired session", () => {

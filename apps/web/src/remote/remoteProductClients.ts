@@ -83,6 +83,14 @@ import {
 } from "@octant/client-runtime/project-terminal-client";
 import { createProviderClient, type ProviderClient } from "@octant/client-runtime/provider-client";
 import {
+  createDiscoveryClient,
+  type DiscoveryClient,
+} from "@octant/client-runtime/discovery-client";
+import {
+  createProviderCloudSessionClient,
+  type ProviderCloudSessionClient,
+} from "@octant/client-runtime/provider-cloud-session-client";
+import {
   createPairedDeviceAdministrationClient,
   type PairedDeviceAdministrationClient,
 } from "@octant/client-runtime/paired-device-administration-client";
@@ -515,6 +523,30 @@ export function createRemoteDiagnosticsExportClient(
   });
 }
 
+/**
+ * A paired computer's provider client. Probes run through the forwarded
+ * `probe-provider` command on `POST /api/providers/commands` because the
+ * private listener keeps `POST /api/providers/:id/probe` local-only.
+ */
+export function createRemoteProviderClient(bridge: RemoteSessionBridge): ProviderClient {
+  return createProviderClient({ ...remoteProductPort(bridge), probeViaCommand: true });
+}
+
+/**
+ * Scans a paired computer for installed provider CLIs and connects found
+ * runtimes over the authenticated session.
+ */
+export function createRemoteDiscoveryClient(bridge: RemoteSessionBridge): DiscoveryClient {
+  return createDiscoveryClient(remoteProductPort(bridge));
+}
+
+/** Provider cloud-session opt-in and management over the paired session. */
+export function createRemoteProviderCloudSessionClient(
+  bridge: RemoteSessionBridge,
+): ProviderCloudSessionClient {
+  return createProviderCloudSessionClient(remoteProductPort(bridge));
+}
+
 /** A provider's key on its way to the host's credential store, over the session. */
 export function createRemoteProviderCredentialClient(
   bridge: RemoteSessionBridge,
@@ -638,7 +670,7 @@ export function createRemoteProductClients(
     folderBrowse: createFolderBrowseClient(port),
     github: createGithubClient(port),
     githubClone: createGithubCloneClient(port),
-    provider: createProviderClient(port),
+    provider: createProviderClient({ ...port, probeViaCommand: true }),
     workThread: createWorkThreadClient(port),
     workTurn: createWorkTurnClient(port),
     workMutation: createWorkMutationClient(port),

@@ -16,8 +16,9 @@ export interface ProviderApiKeyEditorProps {
   readonly disabled?: boolean | undefined;
   /** Reports the stored state after a change, so the credential line stays current. */
   readonly onChanged?: ((status: ProviderCredentialStatus) => void) | undefined;
-  /** The host bridge. Defaults to the injected host; absent in a browser. */
-  readonly bridge?: ProviderKeyHost | undefined;
+  /** The host bridge. Defaults to the injected host; pass `null` to disable
+   * that fallback when viewing another computer. */
+  readonly bridge?: ProviderKeyHost | null | undefined;
 }
 
 type Pending =
@@ -49,7 +50,8 @@ export function acceptsApiKeyPool(instance: ProviderInstance): boolean {
  * Labels come from the host; secrets go to the host and are never read back.
  */
 export function ProviderApiKeyEditor(props: ProviderApiKeyEditorProps) {
-  const bridge: ProviderKeyHost | undefined = props.bridge ?? getInjectedHostBridge();
+  const bridge: ProviderKeyHost | undefined =
+    props.bridge === undefined ? getInjectedHostBridge() : (props.bridge ?? undefined);
   const [keys, setKeys] = useState<readonly ProviderApiKeySummary[]>([]);
   const [loaded, setLoaded] = useState<"loading" | "ready" | "failed">("loading");
   const [pending, setPending] = useState<Pending>({ kind: "idle" });

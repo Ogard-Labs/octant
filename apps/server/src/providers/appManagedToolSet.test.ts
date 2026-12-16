@@ -36,6 +36,28 @@ describe("combineAppManagedToolSets", () => {
     expect(second.execute).toHaveBeenCalledOnce();
   });
 
+  it("refuses a tool one of its sets withholds with that set's reason, and answers others as unavailable", async () => {
+    const refusal = { error: "host-scope", message: "Not offered here." };
+    const withholding: AppManagedToolSet = {
+      ...toolSet("octant_terminal"),
+      refuses: (name) => (name === "x" ? refusal : undefined),
+    };
+    const combined = combineAppManagedToolSets(withholding, toolSet("octant_github"));
+    const nested = combineAppManagedToolSets(combined, toolSet("octant_browser"));
+
+    for (const set of [combined, nested]) {
+      expect(await set.execute({ name: "x", inputJson: "{}" })).toEqual({
+        result: refusal,
+        isError: true,
+      });
+      expect(await set.execute({ name: "y", inputJson: "{}" })).toEqual({
+        result: { error: "tool-unavailable" },
+        isError: true,
+      });
+    }
+    expect(nested.refuses?.("x")).toEqual(refusal);
+  });
+
   it("fails closed for a tool no combined set owns", async () => {
     const combined = combineAppManagedToolSets(toolSet("octant_terminal"));
     const outcome = await combined.execute({ name: "octant_unknown", inputJson: "{}" });
