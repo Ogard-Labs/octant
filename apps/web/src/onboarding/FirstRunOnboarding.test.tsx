@@ -315,11 +315,22 @@ describe("FirstRunOnboarding", () => {
       current,
     );
     await user.click(within(optional).getByRole("button", { name: "Move…" }));
+    // Escape closes only the confirmation: it must not reach first run, which
+    // records a skip when it is dismissed.
+    expect(await screen.findByRole("dialog", { name: "Move Octant's data?" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Move Octant's data?" })).toBeNull(),
+    );
+    expect(screen.getByRole("dialog", { name: "Welcome to Octant" })).toBeVisible();
+    expect(view.controller.skip).not.toHaveBeenCalled();
+
+    await user.click(within(optional).getByRole("button", { name: "Move…" }));
     const confirm = await screen.findByRole("dialog", { name: "Move Octant's data?" });
     expect(confirm).toHaveTextContent("copies 12 MB to /Volumes/Data/Octant Data");
     await user.click(within(confirm).getByRole("button", { name: "Move and relaunch" }));
     expect(moveDataFolder).toHaveBeenCalledOnce();
-    // Setup opens again after the move, so moving records no first-run outcome.
+    // Setup starts again after the move, so moving records no first-run outcome.
     expect(view.controller.complete).not.toHaveBeenCalled();
     expect(view.controller.skip).not.toHaveBeenCalled();
     view.unmount();

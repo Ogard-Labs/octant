@@ -25,7 +25,7 @@ export function FirstRunDataFolder(props: { readonly bridge: DataFolderBridge | 
       <p className="first-run__caveat" role="note">
         Octant keeps your threads, their history, settings and caches in this folder. To keep them
         on another disk, move it now while it is small. Octant relaunches from the new folder and
-        setup opens again, with the choices you made here kept.
+        setup starts again from the first step.
       </p>
       <div className="first-run__data-folder-row">
         <DataFolderPath path={state.current} />

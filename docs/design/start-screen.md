@@ -144,8 +144,10 @@ confirmation and move as Settings; a move that waits for the next launch shows
 **Don't move** and **Relaunch now**. The rules are in [Desktop and host
 lifecycle](host-lifecycle.md#data-folder-location). **Move to Trash** for the
 previous folder stays in Settings. A move relaunches Octant and records no
-first-run outcome, so setup opens again from the new folder: answers the host
-already saved move with the data, and a first-message draft does not.
+first-run outcome, so setup starts again from its first step, as after any
+relaunch before setup is finished. Settings already saved move with the data;
+the steps show their usual starting answers again, and the first thread's
+Project, mode and message are chosen again.
 
 ## Optional capability card in Your first task
 

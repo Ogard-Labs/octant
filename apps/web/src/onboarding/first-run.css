@@ -1028,13 +1028,11 @@ button.first-run__fact-action {
   gap: var(--oct-space-3);
 }
 
-/* The folder takes the line beside Move… and drops below it when the panel
-   is too narrow for both. */
+/* The folder takes the room beside Move… and ends in an ellipsis when the
+   panel is narrow; its title holds the full path. */
 .first-run__data-folder-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--oct-space-2);
 }
 
@@ -1046,6 +1044,24 @@ button.first-run__fact-action {
 
 .first-run__data-folder-row ~ * {
   margin-block-start: var(--oct-space-3);
+}
+
+/* A row alert's sentence keeps its one-line width as its basis, and the
+   pending move's sentence is wider than this panel, so it wrapped below its
+   icon and left the icon alone on a line (rendered check, 2026-12-16). Here
+   the sentence wraps beside its icon, the buttons sit under the sentence, and
+   both line up with the folder above. */
+.first-run__data-folder .callout--row {
+  padding-inline: 0;
+}
+
+.first-run__data-folder .callout--row > .callout__body {
+  flex-basis: 0;
+}
+
+.first-run__data-folder .callout--row > .callout__actions {
+  flex-basis: 100%;
+  padding-inline-start: calc(16px + var(--oct-space-2));
 }
 
 .first-run__session-scope {
