@@ -721,7 +721,7 @@ function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
 function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
   const views = usePairedThreadViews();
   const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
-  const { currentLists, projectName } = useMobileThreads();
+  const { currentLists, projectName, rows } = useMobileThreads();
   useLiveStatusSync({
     currentLists,
     viewsByHost: views.byHost,
@@ -731,7 +731,8 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
     hosts,
     hostsLoaded,
     health,
-    rows: views.focus.rows,
+    rows,
+    widgetFocus: views.focus,
     projectName,
     transportForHost,
     permission: mobileNotificationPort,

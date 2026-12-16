@@ -127,7 +127,10 @@ These rules hold for every phase and are not reopened by any slice:
 - **Focus.** Activity offers Personal (initial), Work and Urgent only.
   Each remembers all Projects or one local collection. Intersect the scope
   with the thread lists, searches, attention counts, activity, recap and
-  phone-published widget rows. Urgent only keeps active requests and live
+  phone-published widget rows. A restricted widget waits for a phone refresh
+  because an incoming alert lacks the facts to verify Focus membership.
+  Per-computer Live Activities keep tracking all active turns.
+  Urgent only keeps active requests and live
   input waits. Never widen an unavailable selection. Store only the profile,
   collection references and alert choices in secure storage. The demo uses
   memory. Focus is a view preference and does not grant or revoke access.

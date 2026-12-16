@@ -296,6 +296,18 @@ enum WidgetSnapshotTestMain {
     let cleared = WidgetSnapshotStore.load(fromContainer: root)
     precondition(cleared?.hosts == [] && cleared?.filters == [],
       "Overlapping removals must not restore another computer's saved views")
+
+    let focusedJSON = payload.replacingOccurrences(of: #""version":1"#, with: #""version":1,"focusRestricted":true"#)
+    let focused = try JSONDecoder().decode(WidgetSnapshotV1.self, from: Data(focusedJSON.utf8))
+    precondition(WidgetSnapshotStore.save(focused, toContainer: root))
+    precondition(WidgetSnapshotStore.removeHost(otherHost.hostId, inContainer: root, now: now))
+    let beforeAlert = WidgetSnapshotStore.load(fromContainer: root)
+    WidgetSnapshotStore.applyAlert(
+      hostId: firstHost.hostId, kind: "failure", threadId: "outside", mode: "chat",
+      title: "Failed", body: "On Studio Mac", occurredAt: now, inContainer: root
+    )
+    precondition(WidgetSnapshotStore.load(fromContainer: root) == beforeAlert,
+      "An alert without checked Focus membership must not add rows or renew deadlines")
   }
 
   private static func checkArrangements(in root: URL, firstHost: WidgetHostSnapshotV1, now: Date) {
