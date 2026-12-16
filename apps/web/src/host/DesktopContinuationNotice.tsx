@@ -44,6 +44,7 @@ export function DesktopContinuationNotice(props: {
     void client.take().then((next) => {
       if (active.current === client && next !== undefined) {
         setFailed(false);
+        setKeptDraft(false);
         setOffer(next);
       }
     });

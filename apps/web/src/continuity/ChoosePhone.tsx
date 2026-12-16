@@ -176,7 +176,7 @@ export default function ChoosePhone({
                 });
               }}
             />{" "}
-            Remember Project and view until this host restarts
+            Remember Project and view until Octant restarts
           </label>
           {workspace.enabled && (
             <p>
