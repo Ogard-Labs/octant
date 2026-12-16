@@ -57,7 +57,8 @@ export interface SupportBundleSources {
   readonly codeSettings: () => CodeSettings | undefined;
   readonly codeThreadPolicies: () => ReadonlyArray<string>;
   readonly platformCapabilities: ReadonlyArray<string>;
-  readonly hostDiagnostics: () => HostRuntimeDiagnostics;
+  /** A fresh inspection; its integrity check runs off the host thread where it can. */
+  readonly hostDiagnostics: () => HostRuntimeDiagnostics | Promise<HostRuntimeDiagnostics>;
   readonly hostHealth: () => DiagnosticHostHealth;
   /** In-memory language-server lifecycle counts and bounded `window/logMessage` ring buffer. */
   readonly languageServerDiagnostics?: () => LanguageServerDiagnosticsSnapshot | undefined;
@@ -184,7 +185,11 @@ function readJournalEvents(connection: SqliteConnection): SupportBundleFacts["jo
   };
 }
 
-function readConfinement(sources: SupportBundleSources): SupportBundleFacts["confinement"] {
+function readConfinement(
+  sources: SupportBundleSources,
+  diagnostics: HostRuntimeDiagnostics | undefined,
+): SupportBundleFacts["confinement"] {
+  if (diagnostics === undefined) throw new Error("Host diagnostics are unavailable.");
   const settings = sources.codeSettings();
   const threadsByExecutionPolicy: Record<string, number> = {};
   for (const policy of sources.codeThreadPolicies()) {
@@ -199,12 +204,15 @@ function readConfinement(sources: SupportBundleSources): SupportBundleFacts["con
         }),
     threadsByExecutionPolicy,
     platformCapabilities: sources.platformCapabilities,
-    remoteListenerEnabled: sources.hostDiagnostics().capabilities.includes("private-listener"),
+    remoteListenerEnabled: diagnostics.capabilities.includes("private-listener"),
   };
 }
 
-function readProcess(sources: SupportBundleSources): SupportBundleFacts["process"] {
-  const diagnostics = sources.hostDiagnostics();
+function readProcess(
+  sources: SupportBundleSources,
+  diagnostics: HostRuntimeDiagnostics | undefined,
+): SupportBundleFacts["process"] {
+  if (diagnostics === undefined) throw new Error("Host diagnostics are unavailable.");
   const health = sources.hostHealth();
   const memory = process.memoryUsage();
   const cpu = process.cpuUsage();
@@ -285,8 +293,12 @@ export async function gatherSupportBundleFacts(
           }))
           .catch(() => undefined);
   const journalEvents = attempt(() => readJournalEvents(sources.connection));
-  const confinement = attempt(() => readConfinement(sources));
-  const processFacts = attempt(() => readProcess(sources));
+  // One fresh inspection serves both sections.
+  const diagnostics = await Promise.resolve()
+    .then(() => sources.hostDiagnostics())
+    .catch(() => undefined);
+  const confinement = attempt(() => readConfinement(sources, diagnostics));
+  const processFacts = attempt(() => readProcess(sources, diagnostics));
   return {
     bundleId,
     generatedAt,

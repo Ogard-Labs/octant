@@ -95,6 +95,13 @@ export interface RecoveryInput {
    * and `db:rebuild` keep the full check.
    */
   readonly integrityCheck?: "full" | "quick";
+  /**
+   * The outcome of SQLite's check when it already ran elsewhere: on the store
+   * worker's connection, so the host thread does not hold every client for
+   * the half second `integrity_check` takes on a large store. The journal
+   * walk below still runs here.
+   */
+  readonly sqliteIntegrity?: "ok" | "failed";
 }
 
 export interface RebuildInput extends RecoveryInput {
@@ -183,9 +190,14 @@ function inspectDatabase(input: RecoveryInput): {
   // diagnostic, and any start whose unverified tail looks wrong run both.
   const integrityOk =
     verifiedAggregateCount !== undefined ||
-    input.connection.pragma(input.integrityCheck === "quick" ? "quick_check" : "integrity_check", {
-      simple: true,
-    }) === "ok";
+    input.sqliteIntegrity === "ok" ||
+    (input.sqliteIntegrity === undefined &&
+      input.connection.pragma(
+        input.integrityCheck === "quick" ? "quick_check" : "integrity_check",
+        {
+          simple: true,
+        },
+      ) === "ok");
   const issues: Array<DatabaseVerificationIssue> = [];
   if (!integrityOk) issues.push({ kind: "sqlite-integrity-check" });
   const compatibility = input.compatibility ?? input.journal.inspectCompatibility();

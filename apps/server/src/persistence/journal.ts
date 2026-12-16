@@ -1456,19 +1456,63 @@ export class Journal {
     verifiedThrough = 0,
     onProgress?: (decodedThrough: number, journalHead: number) => void,
   ): JournalCompatibility {
-    const limit =
-      Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 1000 ? batchSize : 100;
+    const limit = compatibilityBatchSize(batchSize);
     const journalHead = this.headSequence();
     let afterSequence =
       Number.isSafeInteger(verifiedThrough) && verifiedThrough > 0 ? verifiedThrough : 0;
 
     while (afterSequence < journalHead) {
-      let events: ReadonlyArray<EventEnvelope>;
-      try {
-        events = this.replay(decodeReplayCursor({ afterSequence, limit }));
-      } catch (error) {
-        if (error instanceof ReplayEventInvalid) {
-          return {
+      const step = this.#inspectCompatibilityBatch(afterSequence, limit, journalHead);
+      if (step.kind === "incompatible") return step.compatibility;
+      if (step.kind === "end") break;
+      afterSequence = step.afterSequence;
+      onProgress?.(afterSequence, journalHead);
+    }
+
+    return { compatible: true };
+  }
+
+  /**
+   * `inspectCompatibility` over the journal as it stands when called, giving
+   * the event loop a turn whenever a run of batches has held it for
+   * `sliceMs`. A fresh status runs it while the host serves clients: in one
+   * pass the decode held the event loop for about 300 ms on a 43,838-row
+   * journal. Events appended meanwhile were decoded when they were appended.
+   */
+  async inspectCompatibilityYielding(sliceMs = 20, batchSize = 100): Promise<JournalCompatibility> {
+    const limit = compatibilityBatchSize(batchSize);
+    const journalHead = this.headSequence();
+    let afterSequence = 0;
+    let sliceStarted = performance.now();
+    while (afterSequence < journalHead) {
+      const step = this.#inspectCompatibilityBatch(afterSequence, limit, journalHead);
+      if (step.kind === "incompatible") return step.compatibility;
+      if (step.kind === "end") break;
+      afterSequence = step.afterSequence;
+      if (performance.now() - sliceStarted >= sliceMs) {
+        await new Promise((resolve) => setImmediate(resolve));
+        sliceStarted = performance.now();
+      }
+    }
+    return { compatible: true };
+  }
+
+  #inspectCompatibilityBatch(
+    afterSequence: number,
+    limit: number,
+    journalHead: number,
+  ):
+    | { readonly kind: "incompatible"; readonly compatibility: JournalCompatibility }
+    | { readonly kind: "next"; readonly afterSequence: number }
+    | { readonly kind: "end" } {
+    let events: ReadonlyArray<EventEnvelope>;
+    try {
+      events = this.replay(decodeReplayCursor({ afterSequence, limit }));
+    } catch (error) {
+      if (error instanceof ReplayEventInvalid) {
+        return {
+          kind: "incompatible",
+          compatibility: {
             compatible: false,
             issue: {
               eventId: error.eventId,
@@ -1477,19 +1521,15 @@ export class Journal {
               eventVersion: error.eventVersion,
               reason: error.reason,
             },
-          };
-        }
-        throw error;
+          },
+        };
       }
-
-      const committed = events.filter((event) => event.globalSequence <= journalHead);
-      const lastEvent = committed.at(-1);
-      if (lastEvent === undefined) break;
-      afterSequence = lastEvent.globalSequence;
-      onProgress?.(afterSequence, journalHead);
+      throw error;
     }
-
-    return { compatible: true };
+    const lastEvent = events.filter((event) => event.globalSequence <= journalHead).at(-1);
+    return lastEvent === undefined
+      ? { kind: "end" }
+      : { kind: "next", afterSequence: lastEvent.globalSequence };
   }
 
   #decodeRow(row: JournalRow): EventEnvelope {
@@ -1613,4 +1653,8 @@ const PAYLOAD_PATH_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*
 /** An optional exclusive sequence bound: absent, or a positive safe integer. */
 function validBound(sequence: number | undefined): boolean {
   return sequence === undefined || (Number.isSafeInteger(sequence) && sequence > 0);
+}
+
+function compatibilityBatchSize(batchSize: number): number {
+  return Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 1000 ? batchSize : 100;
 }

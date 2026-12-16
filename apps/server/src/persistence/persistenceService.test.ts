@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
@@ -16,6 +25,7 @@ import { applyMigrations, MIGRATIONS, type Migration } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { Persistence, PersistenceStartupFailed, makePersistenceLive } from "./persistenceService";
 import { SHELL_SETTINGS_AGGREGATE_ID } from "./shellProjection";
+import { verifyStoreBackup } from "./storeBackup";
 import { decodePersistedShellSettings } from "./shellPersistenceSchema";
 
 const directories: Array<string> = [];
@@ -57,23 +67,48 @@ describe("PersistenceLive", () => {
     expect(existsSync(join(stagedDirectory, "octant.sqlite3"))).toBe(true);
   });
 
-  it("creates a verified, confined online backup through the live connection", async () => {
+  it("creates a verified, confined online backup on the store worker's connection", async () => {
     const directory = temporaryDirectory();
     const seeded = openSqlite(join(directory, "octant.sqlite3"));
     applyMigrations(seeded, MIGRATIONS, () => now);
     insertFixtureEvent(seeded);
     seeded.close();
+    const hostStatements: Array<string> = [];
 
     const receipt = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const persistence = yield* Persistence;
-          return persistence.createVerifiedBackup("manual");
+          expect(yield* Effect.promise(() => persistence.storeWorker.ready)).toBe(true);
+          return yield* Effect.promise(() => persistence.createVerifiedBackup("manual"));
         }).pipe(
-          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+          Effect.provide(
+            makePersistenceLive({
+              dataDirectory: directory,
+              clock: () => now,
+              openConnection: (opened) => {
+                const connection = openSqlite(opened);
+                return {
+                  ...connection,
+                  exec: (sql) => {
+                    hostStatements.push(sql);
+                    connection.exec(sql);
+                  },
+                };
+              },
+            }),
+          ),
         ),
       ),
     );
+
+    expect(hostStatements.filter((sql) => sql.includes("VACUUM"))).toEqual([]);
+    expect(
+      verifyStoreBackup({ dataDirectory: realpathSync(directory), backupPath: receipt.path }),
+    ).toEqual({
+      migrationVersion: MIGRATIONS.at(-1)!.version,
+      journalHead: 1,
+    });
 
     expect(receipt).toMatchObject({
       migrationVersion: MIGRATIONS.at(-1)!.version,
@@ -82,6 +117,44 @@ describe("PersistenceLive", () => {
     });
     expect(receipt.byteLength).toBeGreaterThan(0);
     expect(existsSync(join(directory, "octant.sqlite3.backup-manual"))).toBe(true);
+  });
+
+  it("finishes two backups asked for at once under one label, each holding the whole store", async () => {
+    const directory = temporaryDirectory();
+    const seeded = openSqlite(join(directory, "octant.sqlite3"));
+    applyMigrations(seeded, MIGRATIONS, () => now);
+    insertFixtureEvent(seeded);
+    seeded.close();
+
+    const outcomes = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          expect(yield* Effect.promise(() => persistence.storeWorker.ready)).toBe(true);
+          // A window and the CLI asking at the same moment share one snapshot path.
+          return yield* Effect.promise(() =>
+            Promise.allSettled([
+              persistence.createVerifiedBackup("manual"),
+              persistence.createVerifiedBackup("manual"),
+            ]),
+          );
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+
+    expect(
+      outcomes.map((outcome) =>
+        outcome.status === "fulfilled" ? outcome.value.journalHead : "refused",
+      ),
+    ).toEqual([1, 1]);
+    expect(
+      verifyStoreBackup({
+        dataDirectory: realpathSync(directory),
+        backupPath: join(realpathSync(directory), "octant.sqlite3.backup-manual"),
+      }).journalHead,
+    ).toBe(1);
   });
 
   it("gathers planner statistics for the store's indexes when it opens", async () => {
@@ -115,7 +188,12 @@ describe("PersistenceLive", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const persistence = yield* Persistence;
-          return Result.try(() => persistence.createVerifiedBackup("../escape"));
+          return yield* Effect.promise(() =>
+            persistence.createVerifiedBackup("../escape").then(
+              (receipt) => Result.succeed(receipt),
+              (error: unknown) => Result.fail(error),
+            ),
+          );
         }).pipe(
           Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
         ),
@@ -414,6 +492,36 @@ describe("PersistenceLive", () => {
     );
 
     expect(closed).toBe(true);
+  });
+
+  it("starts the checkpointer after migrations and stops it once the host connection has closed", async () => {
+    const directory = temporaryDirectory();
+    const order: Array<string> = [];
+    let worker: { readonly state: () => string } | undefined;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          const ready = yield* Effect.promise(() => persistence.storeWorker.ready);
+          expect(ready).toBe(true);
+          expect(persistence.connection.pragma("wal_autocheckpoint", { simple: true })).toBe(4_000);
+          worker = persistence.storeWorker;
+        }).pipe(
+          Effect.provide(
+            makePersistenceLive({
+              dataDirectory: directory,
+              clock: () => now,
+              openConnection: (path) =>
+                trackClose(openSqlite(path), () => order.push(`closed:${worker?.state()}`)),
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(worker?.state()).toBe("exited");
+    // The host connection closed while the worker still ran: the worker's last
+    // step closes its `-shm` handle, which would drop the host's locks on it.
+    expect(order.at(-1)).toBe("closed:ready");
   });
 
   it("fails closed for a checksum-incompatible store and closes its connection", async () => {
@@ -1023,6 +1131,69 @@ describe("PersistenceLive", () => {
       );
 
       expect(decodes).toBe(3);
+    });
+
+    it("an integrity failure found on the worker still refuses as before", async () => {
+      const directory = temporaryDirectory();
+      const seeded = seedVerifiedJournal(directory);
+      // An index whose entries no longer match its table: `integrity_check`
+      // finds it, `quick_check` does not, and no startup read touches it.
+      seeded.exec("CREATE TABLE damage_probe (label TEXT NOT NULL)");
+      seeded.exec("CREATE INDEX damage_probe_label ON damage_probe(label)");
+      const insert = seeded.prepare("INSERT INTO damage_probe (label) VALUES (?)");
+      for (let index = 0; index < 20; index += 1)
+        insert.run(`probe-${String(index).padStart(4, "0")}`);
+      const { rootpage } = seeded
+        .prepare("SELECT rootpage FROM sqlite_master WHERE name = 'damage_probe_label'")
+        .get() as { readonly rootpage: number };
+      const pageSize = Number(seeded.pragma("page_size", { simple: true }));
+      seeded.close();
+      // A first start records the watermark, so the next one trusts it and
+      // runs no integrity check of its own.
+      await startupDecodeCount(directory);
+      const path = join(directory, "octant.sqlite3");
+      const file = readFileSync(path);
+      const page = file.subarray((rootpage - 1) * pageSize, rootpage * pageSize);
+      const at = page.indexOf("probe-0007");
+      expect(at).toBeGreaterThan(0);
+      page.write("probe-9999", at);
+      writeFileSync(path, file);
+
+      const hostChecks: Array<string> = [];
+      const outcome = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const persistence = yield* Persistence;
+            expect(persistence.status().integrity).toBe("ok");
+            expect(yield* Effect.promise(() => persistence.storeWorker.ready)).toBe(true);
+            const inspected = yield* Effect.promise(() => persistence.inspectStatus());
+            return { inspected, gate: persistence.status() };
+          }).pipe(
+            Effect.provide(
+              makePersistenceLive({
+                dataDirectory: directory,
+                clock: () => now,
+                buildIdentity: () => "build-a",
+                openConnection: (opened) => {
+                  const connection = openSqlite(opened);
+                  return {
+                    ...connection,
+                    pragma: (source, options) => {
+                      if (/integrity_check|quick_check/.test(source)) hostChecks.push(source);
+                      return connection.pragma(source, options);
+                    },
+                  };
+                },
+              }),
+            ),
+          ),
+        ),
+      );
+
+      expect(outcome.inspected.integrity).toBe("failed");
+      // The readiness gates follow what the inspection found.
+      expect(outcome.gate.integrity).toBe("failed");
+      expect(hostChecks).toEqual([]);
     });
   });
 

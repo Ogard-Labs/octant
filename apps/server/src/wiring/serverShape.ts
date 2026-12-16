@@ -69,7 +69,7 @@ export interface OctantServer {
    * live owner connection, confined to the data directory. Second processes
    * never open the live store; they route here over the control socket.
    */
-  readonly backup?: (label?: string) => VerifiedStoreBackupReceipt;
+  readonly backup?: (label?: string) => Promise<VerifiedStoreBackupReceipt>;
   stop(closeActiveConnections?: boolean): void | Promise<void>;
 }
 

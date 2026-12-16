@@ -63,7 +63,13 @@ import { hasPendingLocalDataRemoval } from "./dataLifecycle";
 import { bundledBuildIdentity, type BuildIdentity } from "./buildIdentity";
 import { migrateStoreWithBackup } from "./migrationBackup";
 import { refreshPlannerStatistics } from "./plannerStatistics";
-import { backupPathFor, createStoreBackup, type StoreBackupReceipt } from "./storeBackup";
+import {
+  backupPathFor,
+  createStoreBackup,
+  createStoreBackupOnWorker,
+  type BackupWorker,
+  type StoreBackupReceipt,
+} from "./storeBackup";
 import {
   DatabaseVersionTooNew,
   MigrationChecksumMismatch,
@@ -197,6 +203,7 @@ import type { ThreadFolderState } from "@octant/contracts/thread-folders";
 import { withStartupFailureReason } from "../startupFailureReason";
 import { openAdmittedSqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
 import { prepareStore } from "./storePath";
+import { startStoreWorker, type StoreWorker } from "./storeWorker";
 import { loadZenSpace, loadZenSpaceByWindowId, loadZenSpaces } from "./zenProjection";
 import { readThemeSettings, type ProjectedThemeSettings } from "./themeProjection";
 import type { AgentRunProjection } from "../agentRun/agentRunProjection";
@@ -220,12 +227,18 @@ export interface PersistenceService {
   readonly dataDirectory: string;
   readonly connection: SqliteConnection;
   /**
-   * Creates a verified online backup of the live store through the owner's
-   * open connection. The label is a confined identifier, never a path; the
-   * snapshot always lands beside the canonical store inside the data
-   * directory.
+   * The thread that checkpoints the WAL off the host thread, started once the
+   * store is migrated and inspected. Absent on Windows.
    */
-  readonly createVerifiedBackup: (label: string) => VerifiedStoreBackupReceipt;
+  readonly storeWorker: StoreWorker;
+  /**
+   * Creates a verified online backup of the live store. The label is a
+   * confined identifier, never a path; the snapshot always lands beside the
+   * canonical store inside the data directory. `VACUUM INTO` and the check of
+   * the snapshot run on the store worker's connection while the host awaits
+   * them, or on the host connection where no worker runs (Windows).
+   */
+  readonly createVerifiedBackup: (label: string) => Promise<VerifiedStoreBackupReceipt>;
   readonly journal: Journal;
   /**
    * What this start's decoding depends on (build, event registry, schema
@@ -372,6 +385,15 @@ export interface PersistenceService {
    * gates read it without inspecting; see `inspectedStatus` below.
    */
   readonly status: (options?: { readonly fresh?: boolean }) => DatabaseStatus;
+  /**
+   * A fresh inspection, as `status({ fresh: true })`, with SQLite's
+   * `integrity_check` run on the store worker's connection while the host
+   * awaits it. The journal decode stays on the host thread, in slices that
+   * give the event loop a turn every 20 ms. Without a worker the integrity
+   * check runs on the host connection as before. The readiness gates then
+   * follow what it found.
+   */
+  readonly inspectStatus: () => Promise<DatabaseStatus>;
   readonly projectionCatchUp: ReadonlyArray<{
     readonly projection: string;
     readonly durationMs: number;
@@ -427,9 +449,26 @@ export function makePersistenceLive(
         try: () => acquirePersistence(options),
         catch: redactStartupFailure,
       }),
-      (service) => Effect.sync(() => service.connection.close()),
+      (service) => Effect.promise(() => releasePersistence(service)),
     ),
   );
+}
+
+/**
+ * Closes the host connection at once, as it always has, then stops the store
+ * worker and waits for it. Waiting for the worker first gave work a stopping
+ * host had abandoned time to commit after the stop. The worker is told to
+ * stop only once the host connection is closed because its last step closes
+ * its own handle on the `-shm` file, and closing any handle to a file drops
+ * every lock this process holds on it, the host connection's included
+ * (SQLite's "How To Corrupt An SQLite Database File", 2.2).
+ */
+async function releasePersistence(service: PersistenceService): Promise<void> {
+  try {
+    service.connection.close();
+  } finally {
+    await service.storeWorker.stop();
+  }
 }
 
 export const PersistenceLive = makePersistenceLive({ environment: process.env });
@@ -768,21 +807,49 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // follow what that inspection found.
     let inspectedStatus = status;
     startProgress?.clear();
+    // Last, after migration, repair and every startup write: nothing above
+    // restores, rebuilds or imports into the store while it runs. Restore,
+    // rebuild and import otherwise run only in maintenance commands, which
+    // refuse a store the host has open.
+    const storeWorker = startStoreWorker({
+      connection,
+      databasePath: store.databasePath,
+      ...(windows === undefined ? {} : { platform: "win32" as const }),
+    });
+    const createVerifiedBackupNow = async (label: string) => {
+      if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
+        throw new StoreBackupFailed({ operation: "create" });
+      }
+      const backupPath = backupPathFor(store.databasePath, label);
+      if (storeWorker.state() === "ready") {
+        const onWorker = await createStoreBackupOnWorker({
+          dataDirectory: store.directory,
+          backupPath,
+          worker: backupWorker(storeWorker),
+        });
+        // A worker that exited mid-backup leaves the host to take it.
+        if (onWorker !== "unavailable") return { ...onWorker, path: backupPath };
+      }
+      const receipt = createStoreBackup({
+        connection,
+        dataDirectory: store.directory,
+        backupPath,
+        ...(windows === undefined ? {} : { windowsFiles: windows.files }),
+      });
+      return { ...receipt, path: backupPath };
+    };
+    // One backup at a time, as when they ran on the host thread. Two that
+    // overlapped on the worker wrote and checked the same snapshot path: both
+    // were refused, or one put an empty store in place of the other's.
+    let earlierBackups: Promise<unknown> = Promise.resolve();
     return {
       dataDirectory: store.directory,
       connection,
+      storeWorker,
       createVerifiedBackup: (label) => {
-        if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
-          throw new StoreBackupFailed({ operation: "create" });
-        }
-        const backupPath = backupPathFor(store.databasePath, label);
-        const receipt = createStoreBackup({
-          connection,
-          dataDirectory: store.directory,
-          backupPath,
-          ...(windows === undefined ? {} : { windowsFiles: windows.files }),
-        });
-        return { ...receipt, path: backupPath };
+        const backup = earlierBackups.then(() => createVerifiedBackupNow(label));
+        earlierBackups = backup.catch(() => undefined);
+        return backup;
       },
       journal,
       ...(fingerprint === undefined ? {} : { journalFingerprint: fingerprint }),
@@ -889,6 +956,24 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         }
         return inspectedStatus;
       },
+      inspectStatus: async () => {
+        const [check, compatibility] = await Promise.all([
+          storeWorker.run({ kind: "integrity-check", check: "full" }),
+          journal.inspectCompatibilityYielding(),
+        ]);
+        inspectedStatus = databaseStatus({
+          connection,
+          journal,
+          projections,
+          compatibility,
+          // Without a worker's answer the check runs here, as it always did,
+          // and a statement that fails throws to the caller as before.
+          ...(check.status === "done" && check.result.kind === "integrity-check"
+            ? { sqliteIntegrity: check.result.integrity }
+            : {}),
+        });
+        return inspectedStatus;
+      },
       projectionCatchUp,
     };
   } catch (error) {
@@ -896,6 +981,20 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     connection.close();
     throw error;
   }
+}
+
+function backupWorker(storeWorker: StoreWorker): BackupWorker {
+  return {
+    vacuumInto: async (path) => {
+      const run = await storeWorker.run({ kind: "vacuum-into", path });
+      return run.status === "done" ? "done" : run.status;
+    },
+    inspectBackup: async (path) => {
+      const run = await storeWorker.run({ kind: "inspect-backup", path });
+      if (run.status !== "done") return run.status;
+      return run.result.kind === "inspect-backup" ? run.result.facts : "failed";
+    },
+  };
 }
 
 function redactStartupFailure(error: unknown): PersistenceStartupFailed {

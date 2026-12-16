@@ -134,8 +134,37 @@ flowchart LR
   2–15 ms per append, dozens of times a second with concurrent turns; the
   local-first store accepts losing the newest seconds on power loss for that.
   The size limit truncates the WAL after a checkpoint instead of leaving it at
-  its largest size. The host also keeps the query planner's statistics current
-  as the store grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
+  its largest size. A store worker owns WAL checkpoints: a worker thread in
+  the host process (`worker_threads` under Node, Bun's under Bun) with its own
+  connection, opened through the same adapter and pragmas, which runs
+  `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames written since it
+  last restarted and any of them still waits to be copied back. It reads both
+  counts from the WAL-index header in the `-shm` file 50 ms after its last
+  look ended, and reads no product data. The WAL restarts only at a write that
+  starts after every frame was copied back, and a checkpoint that overlaps a
+  host commit copies only the frames before it, so the worker tries again at
+  its next poll; waiting for another 1,000 frames instead let a few such
+  overlaps in a row carry the WAL to the host's own threshold. A fixed
+  interval started the next try at once after a checkpoint slower than it, and
+  back-to-back tries held SQLite's checkpoint lock, on which the host's own
+  checkpoint past its threshold fails busy rather than waits; on a CI runner's
+  slow syncs the WAL grew well past that threshold. While it reports ready the
+  host connection's automatic checkpoint threshold is 4,000 frames instead of
+  SQLite's 1,000, so the host thread checkpoints only when the worker falls
+  that far behind (a long check or backup on its connection, or a thread that
+  stopped answering); when the worker exits or is stopped the host goes back
+  to 1,000. Windows starts no worker and keeps its one natively admitted connection and
+  SQLite's automatic checkpoints, because a second admission of the main
+  store in one process is unproven there. The built server ships the worker as
+  `storeWorker.mjs`. Rationale (maintainer decision, 2026-12-14): the
+  automatic checkpoint runs inside the COMMIT that crosses the threshold, on
+  the host thread, and put COMMIT's p99 at 12–16 ms and its worst at
+  65–112 ms under 28 streamed turns. The host keeps a raised threshold rather
+  than none (chosen when the worker was built, 2026-12-15): with automatic
+  checkpoints off and no other checkpointer, commits slowed to 2.8 ms and the
+  WAL reached 214 MB, and a worker that falls behind cannot report it.
+  The host also keeps the query planner's statistics current as the store
+  grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
   open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
   both adapters bundle 3.54), every six hours while no turn streams, and once
   after a bulk import, instead of only when a connection closes. Chat
@@ -232,7 +261,18 @@ flowchart LR
   an entry's rewrite)
   means a full scan. An incompatible row is quarantined wherever it sits, and a
   diagnostics call with `fresh` always scans everything. Deleting the watermark
-  only makes the next start slower.
+  only makes the next start slower. The support bundle's fresh inspection runs
+  `integrity_check` on the store worker's connection (see
+  [Persistence](#persistence)) while the host awaits it, and decodes the
+  journal on the host thread in slices that give the event loop a turn every
+  20 ms; the rest of the walk stays one pass. A failure the worker finds
+  refuses exactly as one found on the host connection does: the inspection
+  reports `integrity: failed` and the readiness gates follow it. Without a
+  worker (Windows, or one that exited), or when the worker's statement fails,
+  the check runs on the host connection as before. Rationale: on the 206 MB
+  scale store the fresh inspection held every client for 0.8–0.9 s, of which
+  `integrity_check` was about 0.5 s and the decode about 0.3 s; it now holds
+  the event loop for at most about 45 ms.
 - **Startup repair.** The journal is authoritative and projections are
   rebuildable, so a start whose journal decodes and passes SQLite's integrity
   check repairs damage confined to projections by itself: a checkpoint ahead
@@ -409,7 +449,14 @@ flowchart LR
   `integrity_check`. The host clones only a volume `df -T apfs` lists, because
   `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
   and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
-  check. While a start runs, the host writes a start-progress record beside its
+  check. A backup the running host takes (through the host-control backup route
+  or the owner control socket) runs its `VACUUM INTO` and the check of the written file on the
+  store worker's connection while the host awaits them, and only confines,
+  renames and reports on the host thread; on the 206 MB scale store that took
+  the longest event-loop stall from about 1 s to under 10 ms. The worker
+  starts after migration, so a pre-migration snapshot is still taken on the
+  host connection during startup, and Windows, or a worker that exits
+  mid-backup, takes the whole backup on the host connection. While a start runs, the host writes a start-progress record beside its
   host-info receipt (phase, done of total, at most twice a second; see
   [host lifecycle](host-lifecycle.md#quit-and-host-startup)). Restart
   integration tests prove replay per feature.
@@ -430,7 +477,9 @@ flowchart LR
   [Debugger session rules](debugger.md#debugger-session-rules).
 - **Host health over time.** Once a minute the host samples its own process:
   resident and heap memory, event-loop stalls and slow database statements
-  since the previous sample (count and worst), the milliseconds of stall
+  since the previous sample (count and worst; the store worker's checkpoints
+  and checks over the threshold count here too, and its log lines say "on the
+  store worker"), the milliseconds of stall
   split into database, projection, collection and unattributed time, the journal database's size
   (its main file, not the write-ahead log),
   and each host latency measurement's count, p50, p95 and maximum over the
