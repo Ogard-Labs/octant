@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { hostConnectionStoppedAt } from "@octant/client-runtime";
 import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
 import { NavigationSettings } from "../navigation/NavigationSettings";
@@ -26,7 +27,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { AccessActivityPanel } from "./AccessActivityPanel";
-import { ConnectionDiagnosisPanel } from "./ConnectionDiagnosisPanel";
+import { ConnectionHealth, connectionLabel } from "./ConnectionHealth";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
 import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
@@ -49,7 +50,7 @@ export type SettingsPage =
 /** What a search of Settings matches besides a row's own name. */
 const SETTINGS_WORDS = {
   computer:
-    "notifications sign in connectors access activity devices relay remove revoke desktops spend cap recipes",
+    "connection health pairing reconnect diagnostics synchronization delivery notifications sign in connectors access activity devices relay remove revoke desktops spend cap recipes",
   usage: "limits plan provider account",
   cloneRepos: "github repository clone",
   appearance: "theme light dark background picture surfaces glass",
@@ -121,6 +122,8 @@ export function HostsScreen(props: {
   }
   const focusRefreshKey = props.focusRefreshKey ?? 0;
   const ownerRefreshKey = `${focusRefreshKey}:${hostsRevision.current}`;
+  const [healthChecks, setHealthChecks] = useState(0);
+  const healthRefreshKey = `${focusRefreshKey}:${healthChecks}`;
   useEffect(() => {
     // The computers on a joined hub that refused this phone are listed beside the hosts.
     void guestHubStore
@@ -466,61 +469,48 @@ export function HostsScreen(props: {
             (() => {
               const host = pageHost;
               const status = healthByHostId.get(host.hostId);
-              const tone = hostHealthTone(status?.kind ?? "idle");
+              const transport = transportForHost(host.hostId);
               return (
                 <>
-                  <ListSection
-                    {...(environment.kind === "mock"
-                      ? { footer: MOBILE_COPY.settingsComputerSample }
-                      : {})}
-                    testID={`mobile-settings-computer-${host.hostId}`}
-                  >
-                    <ListRow
-                      accessory="none"
-                      detail={`${mobileHostHealthLabel(status?.kind ?? "idle")}${
-                        status?.detail !== undefined ? ` · ${status.detail}` : ""
-                      }`}
-                      detailTone={tone === "neutral" ? undefined : healthTint[tone]}
-                      icon="desktop-outline"
-                      iconTone={tone === "neutral" ? colors.paletteBlue : healthTint[tone]}
-                      label={host.label}
-                      last={environment.kind === "mock" || status?.kind === "ready"}
-                    />
-                    {environment.kind === "mock" || status?.kind === "ready" ? null : (
+                  {environment.kind === "mock" ? (
+                    <ListSection
+                      footer={MOBILE_COPY.settingsComputerSample}
+                      testID={`mobile-settings-computer-${host.hostId}`}
+                    >
                       <ListRow
-                        accessory="none"
-                        icon="refresh-outline"
-                        iconTone={colors.paletteTeal}
-                        label={MOBILE_COPY.settingsReconnect}
-                        labelTone={colors.accent}
+                        detail={mobileHostHealthLabel(status?.kind ?? "idle")}
+                        icon="desktop-outline"
+                        iconTone={colors.paletteBlue}
+                        label={host.label}
                         last
-                        onPress={() => resumeHost(host.origin)}
-                        testID={`mobile-host-reconnect-${host.hostId}`}
                       />
-                    )}
-                  </ListSection>
-                  {status?.diagnosis !== undefined &&
-                  (status.kind === "unavailable" ||
-                    status.kind === "unauthorized" ||
-                    status.kind === "incompatible") ? (
-                    <ConnectionDiagnosisPanel
-                      diagnosis={status.diagnosis}
-                      testID={`mobile-host-diagnosis-${host.hostId}`}
+                    </ListSection>
+                  ) : (
+                    <ConnectionHealth
+                      key={host.keyId}
+                      hostId={host.hostId}
+                      status={status}
+                      transport={transport}
+                      refreshKey={healthRefreshKey}
+                      onRefresh={() => setHealthChecks((count) => count + 1)}
+                      onReconnect={() => resumeHost(host.origin)}
+                      onPairAgain={props.onAddComputer}
                     />
-                  ) : null}
+                  )}
                   {keyNotDeleted || removeFailed || notificationKeyKept ? removalNotices : null}
                   <View style={styles.hostPanels}>
-                    {environment.kind === "live" && status?.kind === "ready" ? (
+                    {environment.kind === "live" &&
+                    status?.kind === "ready" &&
+                    transport !== undefined ? (
                       <>
-                        <ConnectorSignInPanel transport={transportForHost(host.hostId)} />
-                        <DesktopSettingsPanel transport={transportForHost(host.hostId)} />
-                        <AccessActivityPanel transport={transportForHost(host.hostId)} />
                         <PushNotificationsPanel
+                          key={host.keyId}
+                          healthRefreshKey={healthRefreshKey}
                           hostLabel={host.label}
                           decisionsOnly={focus.decisionsOnly}
                           onRegistrationChange={focus.notifications?.retry}
                           permission={notificationPermission}
-                          transport={transportForHost(host.hostId)}
+                          transport={transport}
                           book={pushRegistrations}
                           resolveDeviceId={() =>
                             deviceKeyStore
@@ -530,6 +520,9 @@ export function HostsScreen(props: {
                               )
                           }
                         />
+                        <ConnectorSignInPanel transport={transport} />
+                        <DesktopSettingsPanel transport={transport} />
+                        <AccessActivityPanel transport={transport} />
                         <DeviceRevokePanel
                           authenticator={authenticator}
                           bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
@@ -547,7 +540,7 @@ export function HostsScreen(props: {
                           onSignedOut={async () => {
                             await refreshHosts();
                           }}
-                          transport={transportForHost(host.hostId)}
+                          transport={transport}
                         />
                       </>
                     ) : null}
@@ -555,7 +548,7 @@ export function HostsScreen(props: {
                       <DeviceRevokePanel
                         authenticator={authenticator}
                         bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
-                        transport={transportForHost(host.hostId)}
+                        transport={transport}
                         onRevoked={() => {
                           removeHost(host.hostId);
                         }}
@@ -631,15 +624,22 @@ export function HostsScreen(props: {
               <Text style={styles.sectionBody}>{MOBILE_COPY.hostsEmpty}</Text>
             ) : null}
             {computerRows.length === 0 && !offersAdd ? null : (
-              <ListSection title={MOBILE_COPY.workspaces}>
+              <ListSection
+                title={MOBILE_COPY.workspaces}
+                footer={
+                  environment.kind === "live" && computerRows.length > 0 && props.onOpenPage
+                    ? "Choose a computer to check connection health."
+                    : undefined
+                }
+              >
                 {computerRows.map((host, index) => {
                   const status = healthByHostId.get(host.hostId);
                   const tone = hostHealthTone(status?.kind ?? "idle");
                   return (
                     <ListRow
                       accessory={props.onOpenPage === undefined ? "none" : "chevron"}
-                      detail={`${mobileHostHealthLabel(status?.kind ?? "idle")}${
-                        status?.detail !== undefined ? ` · ${status.detail}` : ""
+                      detail={`${connectionLabel(status?.kind ?? "idle")}${
+                        status?.diagnosis ? ` · ${hostConnectionStoppedAt(status.diagnosis)}` : ""
                       }`}
                       detailTone={tone === "neutral" ? undefined : healthTint[tone]}
                       icon="desktop-outline"
