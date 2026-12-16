@@ -2263,6 +2263,34 @@ sees a per-poll event; it stores only the user's opt-in toggle and exact PR
 identities already produced by Code operations. The bounded list cache survives
 host restart and is cleared when GitHub authority is revoked.
 
+**GitLab on the Pull requests page.** A Code Project on GitLab lists its
+merge requests in the same page, read-only, when the host answers with GitLab
+([Pull requests: GitLab merge requests](pull-requests.md#git-and-pull-requests)).
+A GitLab row is drawn as a GitHub row is, with `!12` where GitHub shows
+`#2344`, "merge request !12" in its accessible name and tooltips, and the
+repository's full path (the namespace and name) where the list spans
+repositories; groups are kept per forge and address, so one path on two
+addresses is two groups. The first-visit fetch starts when GitHub or GitLab
+is connected for a listed Project, and its empty states read "None of your
+Code Projects is on GitHub or GitLab" and "N Projects are not on GitHub or
+GitLab" only when the host says GitLab was included; a host or an older view
+without it keeps the GitHub-only wording. A GitLab Project the person has not
+signed in to shows a **GitLab access on ADDRESS** group in place of rows, with
+Settings › GitLab's line and the `glab auth login --hostname ADDRESS` command
+once per page visit, never on a poll. A GitLab Project whose last refresh was
+refused keeps its rows and one soft line pointing to Settings › GitLab
+rather than GitHub's disconnected notice. A GitLab row's menu holds no
+open-in-a-tab or open-in-browser item and offers no Babysit, and the
+reference catalog and thread chips skip it, since a GitLab merge request has
+no linked thread yet. Opening one shows a read-only pane: a quiet line says
+that merging, commenting and reviewing GitLab merge requests are not
+available in Octant yet and that the reviewer and the Guide do not run on
+GitLab, and no Guide, Viewed, line-note or unlink control is drawn. Its
+review decision line reads from the detail; "Open on GitLab" uses the
+merge request's own link. Project settings offer only Refresh for a GitLab
+Project, and the dock's Pull requests tool stays GitHub-only. User-facing copy
+says "address" for a GitLab server and never "host".
+
 **The Pull requests and Issues lists.** The Pull requests destination is a
 list column and a reading pane, not a full-width list. The list column is
 384px with its own scroll (the same width whether or not a row is chosen, so choosing one moves

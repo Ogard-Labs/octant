@@ -687,9 +687,15 @@ opens that pull request's existing review for its Project. Reading the
 snapshot does not poll; the existing per-Project refresh cadence, an explicit
 refresh on the Pull requests workspace and that page's
 [first-visit fetch](workspace.md#boards-and-integrations) are what move it.
+GitLab Projects join the widget on the same read when the host includes them:
+a merge request reads `name!12`, and "yours" means its author matches the
+person's GitLab login on that address, read once per Home visit from Settings
+› GitLab and never on a poll or Refresh. A remote window lacks that login, so
+nothing is "yours" there until a later layer. Opening one shows the read-only
+merge request ([Pull requests](pull-requests.md#git-and-pull-requests)).
 The read is one query of the window's authorized snapshot, so a remote window
 sees only the Projects it was granted. It is unavailable, with one sentence,
-when GitHub is off or its read is not allowed. A sign-in, storage or access
+when GitHub is off or its read is not allowed and the host included no GitLab Project. A sign-in, storage or access
 problem offers **GitHub settings** to open the connection in Settings. The
 CI failures widget shares the access check without repeating the setup
 prompt. A rate limit or failed check says what happened.
@@ -903,7 +909,11 @@ checkouts itself. A pull request from a fork (the list read's
 `isCrossRepository`) never matches a current branch: its head branch is a
 branch of the fork, whatever its name. A row shows the check name, the
 repository and number when the pull request is the person's or the branch when
-it is only a current checkout, and how long ago the check finished failing. The
+it is only a current checkout, and how long ago the check finished failing. A GitLab
+merge request's failing required jobs, which the refresh reads for at most five
+failing rows, list the same way with `name!12`; the widget is available when
+GitHub's read is or when the host included GitLab, and **Start a fix** keeps
+its pull-request wording for now. The
 refresh's rollup carries the name and the finish time; it does not carry a log,
 so a row never invents one. **Start a fix** opens a new Code task draft in that
 Project with the failing branch as its chosen base branch and a new worktree as
