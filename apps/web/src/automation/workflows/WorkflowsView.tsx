@@ -368,6 +368,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               hasMore={hasMoreDefinitions}
               loadingMore={controller.loadingMoreDefinitions}
               loadMoreFailure={controller.loadMoreDefinitionsFailure}
+              leftOut={controller.definitionsLeftOut}
               onDisable={(name) => send({ kind: "disable", projectId, name })}
               onLoadMore={controller.loadMoreDefinitions}
               onReview={(name) => readReview(name, undefined)}
@@ -489,7 +490,7 @@ function RunsTab(props: {
             />
           </div>
           {controller.runs.status === "ready" ? (
-            controller.runs.value.items.length === 0 ? (
+            controller.runs.value.items.length === 0 && controller.runsLeftOut === undefined ? (
               <OctantEmpty
                 message="Nothing matches. Start a workflow from Definitions."
                 title="No runs"
@@ -499,6 +500,7 @@ function RunsTab(props: {
                 hasMore={controller.runs.value.next !== undefined}
                 loadingMore={controller.loadingMoreRuns}
                 loadMoreFailure={controller.loadMoreRunsFailure}
+                leftOut={controller.runsLeftOut}
                 now={props.now}
                 onLoadMore={controller.loadMoreRuns}
                 onSelect={controller.selectRun}
@@ -523,6 +525,7 @@ function RunsTab(props: {
               hasMoreSteps={found.steps.next !== undefined}
               loadingMoreSteps={controller.loadingMoreSteps}
               loadMoreStepsFailure={controller.loadMoreStepsFailure}
+              stepsLeftOut={controller.stepsLeftOut}
               now={props.now}
               onAnswer={(question, choice, reason) =>
                 props.send({

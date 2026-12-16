@@ -21,6 +21,8 @@ export interface WorkflowRunListProps {
   readonly loadingMore?: boolean;
   /** Why the last Show more could not read further. */
   readonly loadMoreFailure?: string | undefined;
+  /** Says how many runs are left out as too large to show. */
+  readonly leftOut?: string | undefined;
 }
 
 const ORIGIN_WORDS: Readonly<Record<string, string>> = {
@@ -98,6 +100,7 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
           );
         })}
       </ul>
+      {props.leftOut === undefined ? null : <OctantAlert>{props.leftOut}</OctantAlert>}
       {props.loadMoreFailure === undefined ? null : (
         <OctantAlert tone="warning">{props.loadMoreFailure}</OctantAlert>
       )}

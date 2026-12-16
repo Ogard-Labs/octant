@@ -218,7 +218,7 @@ describe("useWorkflowsController", () => {
     expect(state.status === "ready" && state.value.next).toBe("cursor-1");
   });
 
-  it("reads past a run too large to show and says one was left out", async () => {
+  it("reads past a run too large to show and notes it under the list, not as a Show more failure", async () => {
     const runs = vi.fn(async (input: { cursor?: string }) => {
       if (input.cursor === undefined) {
         return page(
@@ -239,13 +239,155 @@ describe("useWorkflowsController", () => {
     const client = fakeClient({ runs: runs as never });
     const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
     await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+    expect(result.current.runsLeftOut).toBeUndefined();
     act(() => result.current.loadMoreRuns());
     await waitFor(() => expect(result.current.loadingMoreRuns).toBe(false));
 
     expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-4"]);
     const state = result.current.runs;
     expect(state.status === "ready" && state.value.next).toBeUndefined();
-    expect(result.current.loadMoreRunsFailure).toBeDefined();
+    expect(result.current.runsLeftOut).toBe("1 run is too large to show here and is left out.");
+    expect(result.current.loadMoreRunsFailure).toBeUndefined();
+  });
+
+  it("shows page one's new runs and no next page when the last run is too large to show", async () => {
+    const list = { ids: ["run-1", "run-2"] };
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor === undefined
+        ? page(
+            list.ids.map((runId) => workflowRunSummaryFixture({ runId })),
+            "cursor-1",
+          )
+        : { status: "item-too-large" as const, item: "run-3", bytes: 9_000_000 },
+    );
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(result.current.loadingMoreRuns).toBe(false));
+
+    list.ids = ["run-0", "run-1"];
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-0", "run-1"]));
+    await act(async () => undefined);
+    const state = result.current.runs;
+    expect(state.status === "ready" && state.value.next).toBeUndefined();
+  });
+
+  it("lists the runs after a first run too large to show and notes the one left out", async () => {
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor === undefined
+        ? { status: "item-too-large" as const, item: "run-1", bytes: 9_000_000, skip: "cursor-1" }
+        : page(["run-2", "run-3"].map((runId) => workflowRunSummaryFixture({ runId }))),
+    );
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-2", "run-3"]));
+    expect(result.current.runsLeftOut).toBe("1 run is too large to show here and is left out.");
+  });
+
+  it("shows a run whose first step is too large to show, from the steps after it", async () => {
+    const base = workflowRunFixture("running");
+    const run = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor === undefined
+        ? { status: "item-too-large" as const, item: "1", bytes: 9_000_000, skip: "s1" }
+        : base,
+    );
+    const client = fakeClient({ run: run as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    act(() => result.current.selectRun(base.run.runId));
+    await waitFor(() => expect(result.current.run?.status).toBe("ready"));
+    expect(result.current.stepsLeftOut).toBe("1 step is too large to show here and is left out.");
+  });
+
+  it("keeps every loaded run when a poll's later page is refused once and answered on the retry", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4"] };
+    const paged = pagedRuns(list);
+    let refusals = 0;
+    const runs = vi.fn(async (input: { cursor?: string }) => {
+      if (input.cursor !== undefined && refusals > 0) {
+        refusals -= 1;
+        return { status: "refused" as const, reason: "bad-cursor" };
+      }
+      return paged(input);
+    });
+    const client = fakeClient({ runs: runs as never });
+    setVisibility("visible");
+    const { result } = renderHook(() =>
+      useWorkflowsController({ client, projectId: PROJECT, pollMs: 20 }),
+    );
+    await loadFirstAndMore(result, 4);
+
+    refusals = 1;
+    await waitFor(() => expect(refusals).toBe(0));
+    const before = runs.mock.calls.length;
+    await waitFor(() => expect(runs.mock.calls.length).toBeGreaterThan(before + 2));
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-3", "run-4"]);
+    expect(result.current.loadMoreRunsFailure).toBeUndefined();
+  });
+
+  it("shows a poll's fresh first page when its later page is refused twice, and the loaded runs come back on the next answered poll", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4"] };
+    const paged = pagedRuns(list);
+    let refusing = false;
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor !== undefined && refusing
+        ? { status: "refused" as const, reason: "bad-cursor" }
+        : paged(input),
+    );
+    const client = fakeClient({ runs: runs as never });
+    setVisibility("visible");
+    const { result } = renderHook(() =>
+      useWorkflowsController({ client, projectId: PROJECT, pollMs: 20 }),
+    );
+    await loadFirstAndMore(result, 4);
+
+    list.ids = ["run-0", "run-1", "run-2", "run-3", "run-4"];
+    refusing = true;
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-0", "run-1"]));
+    const state = result.current.runs;
+    expect(state.status === "ready" && state.value.next).toBe("2");
+    expect(result.current.loadMoreRunsFailure).toBeUndefined();
+
+    refusing = false;
+    await waitFor(() =>
+      expect(runIds(result.current.runs)).toEqual(["run-0", "run-1", "run-2", "run-3"]),
+    );
+  });
+
+  it("notes a run too large to show when a poll meets it, and drops the note once none is left out", async () => {
+    const state = { tooLarge: false };
+    const runs = vi.fn(async (input: { cursor?: string }) => {
+      if (input.cursor === undefined) {
+        return page(
+          ["run-1", "run-2"].map((runId) => workflowRunSummaryFixture({ runId })),
+          "cursor-1",
+        );
+      }
+      if (input.cursor === "cursor-1") {
+        return state.tooLarge
+          ? { status: "item-too-large" as const, item: "run-3", bytes: 9_000_000, skip: "cursor-2" }
+          : page([workflowRunSummaryFixture({ runId: "run-3" })], "cursor-2");
+      }
+      return page([workflowRunSummaryFixture({ runId: "run-4" })]);
+    });
+    const client = fakeClient({ runs: runs as never });
+    setVisibility("visible");
+    const { result } = renderHook(() =>
+      useWorkflowsController({ client, projectId: PROJECT, pollMs: 20 }),
+    );
+    await loadFirstAndMore(result, 3);
+    expect(result.current.runsLeftOut).toBeUndefined();
+
+    state.tooLarge = true;
+    await waitFor(() =>
+      expect(result.current.runsLeftOut).toBe("1 run is too large to show here and is left out."),
+    );
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-4"]);
+    expect(result.current.loadMoreRunsFailure).toBeUndefined();
+
+    state.tooLarge = false;
+    await waitFor(() => expect(result.current.runsLeftOut).toBeUndefined());
   });
 
   it("clears a Show more failure once a later read reaches the runs it missed", async () => {

@@ -38,6 +38,8 @@ export interface WorkflowRunDetailProps {
   readonly loadingMoreSteps?: boolean;
   /** Why the last Show more steps could not read further. */
   readonly loadMoreStepsFailure?: string | undefined;
+  /** Says how many steps are left out as too large to show. */
+  readonly stepsLeftOut?: string | undefined;
   readonly onButton: (button: ScriptedWorkflowRouteButton) => Promise<WorkflowCommandOutcome>;
   readonly onAnswer: (
     question: ScriptedWorkflowRouteQuestion,
@@ -309,6 +311,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
           );
         })}
       </ol>
+      {props.stepsLeftOut === undefined ? null : <OctantAlert>{props.stepsLeftOut}</OctantAlert>}
       {props.loadMoreStepsFailure === undefined ? null : (
         <OctantAlert tone="warning">{props.loadMoreStepsFailure}</OctantAlert>
       )}

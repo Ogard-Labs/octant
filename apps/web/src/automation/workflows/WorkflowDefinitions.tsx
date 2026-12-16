@@ -18,6 +18,8 @@ export interface WorkflowDefinitionsProps {
   readonly loadingMore?: boolean;
   /** Why the last Show more could not read further. */
   readonly loadMoreFailure?: string | undefined;
+  /** Says how many workflow files are left out as too large to show. */
+  readonly leftOut?: string | undefined;
   readonly onReview: (name: string) => void;
   readonly onStart: (name: string) => void;
   readonly onDisable: (name: string) => Promise<WorkflowCommandOutcome>;
@@ -141,6 +143,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         })}
       </ul>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
+      {props.leftOut === undefined ? null : <OctantAlert>{props.leftOut}</OctantAlert>}
       {props.loadMoreFailure === undefined ? null : (
         <OctantAlert tone="warning">{props.loadMoreFailure}</OctantAlert>
       )}

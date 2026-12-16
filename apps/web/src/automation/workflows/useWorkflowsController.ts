@@ -53,6 +53,8 @@ export interface WorkflowsController {
   readonly loadingMoreRuns: boolean;
   /** Why the last Load more could not read further, until the next one. */
   readonly loadMoreRunsFailure: string | undefined;
+  /** Says how many runs the list on screen leaves out as too large to show. */
+  readonly runsLeftOut: string | undefined;
   readonly selectedRunId: string | undefined;
   readonly selectRun: (runId: string | undefined) => void;
   readonly run: WorkflowsLoad<WorkflowFoundRun> | undefined;
@@ -61,10 +63,12 @@ export interface WorkflowsController {
   readonly loadMoreSteps: () => void;
   readonly loadingMoreSteps: boolean;
   readonly loadMoreStepsFailure: string | undefined;
+  readonly stepsLeftOut: string | undefined;
   readonly definitions: WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer>;
   readonly loadMoreDefinitions: () => void;
   readonly loadingMoreDefinitions: boolean;
   readonly loadMoreDefinitionsFailure: string | undefined;
+  readonly definitionsLeftOut: string | undefined;
   readonly readDefinition: (
     name: string,
     choices?: ScriptedWorkflowRouteChoices,
@@ -109,14 +113,6 @@ function isLost(error: unknown): boolean {
   );
 }
 
-/** What a failed re-read becomes: the old answer when there was one. */
-function keepOr<T>(
-  previous: WorkflowsLoad<T> | undefined,
-  next: WorkflowsLoad<T>,
-): WorkflowsLoad<T> {
-  return previous?.status === "ready" && next.status !== "ready" ? previous : next;
-}
-
 function refusedLoad(refusal: ScriptedWorkflowRouteRefusal): WorkflowsLoad<never> {
   return {
     status: "refused",
@@ -130,26 +126,26 @@ interface ListPage<T> {
   readonly next?: string | undefined;
 }
 
-/** A list's first answer: a page to follow, or a whole answer with nothing to page. */
-type FirstListRead<V, T> =
+/**
+ * One answer of a paged list: a page, an item too large to show with the
+ * cursor past it (none when it was the last), or a whole answer with nothing
+ * to page (a refusal, a failure, or a folder that lists no file).
+ */
+type ListAnswer<V, T> =
   | {
       readonly status: "page";
       readonly page: ListPage<T>;
       readonly value: (page: ListPage<T>) => V;
     }
+  | { readonly status: "too-large"; readonly skip: string | undefined }
   | { readonly status: "whole"; readonly load: WorkflowsLoad<V> };
-
-/** A later page the host would not give: refused, or one item too large to show. */
-interface ListStop {
-  readonly stopped: string;
-  /** Set when one item was too large: the cursor past it, undefined when it was the last. */
-  readonly past?: { readonly next: string | undefined };
-}
 
 /** How one paged list is read from the host. */
 interface ListSource<V, T> {
-  readonly first: (signal: AbortSignal) => Promise<FirstListRead<V, T>>;
-  readonly more: (cursor: string, signal: AbortSignal) => Promise<ListPage<T> | ListStop>;
+  /** The page at `cursor`, or the first page when it is undefined. */
+  readonly read: (cursor: string | undefined, signal: AbortSignal) => Promise<ListAnswer<V, T>>;
+  /** The list when its only items are too large to show. */
+  readonly empty: WorkflowsLoad<V>;
   readonly itemKey: (item: T) => string;
   readonly pageOf: (value: V) => ListPage<T> | undefined;
 }
@@ -161,7 +157,11 @@ interface ListRead<V> {
   readonly reached: number | undefined;
   /** Why a later page was not read, when one was not. */
   readonly stopped: string | undefined;
+  /** How many items too large to show the read left out. */
+  readonly leftOut: number;
 }
+
+const PAGE_NOT_READ = "The next page could not be read.";
 
 /**
  * One read of a list: the first page, then cursors until at least `wanted`
@@ -169,44 +169,81 @@ interface ListRead<V> {
  * that left it does not come back, and one pushed past the first page by a new
  * one is read again on a later page. Pages read at different moments can
  * overlap, so an item seen twice counts once; a cursor that comes back round
- * ends the list rather than looping. A later page the host will not give ends
- * the read there: the pages before it are still fresh, so they are shown with
- * that page's cursor as the next one. An item too large to show is left out and
- * the read goes on past it, since asking for that page again cannot succeed.
+ * ends the list rather than looping. An item too large to show is left out and
+ * the read goes on from its `skip` cursor, on the first page as on a later
+ * one, since asking for it again cannot succeed. A later page the host will
+ * not give ends the read there, with that page's cursor as the next one.
  */
-async function readList<V, T>(
+async function readListOnce<V, T>(
   source: ListSource<V, T>,
   wanted: number,
   signal: AbortSignal,
 ): Promise<ListRead<V>> {
-  const first = await source.first(signal);
-  if (first.status === "whole") return { load: first.load, reached: undefined, stopped: undefined };
+  let leftOut = 0;
+  const followed = new Set<string>();
+  let first = await source.read(undefined, signal);
+  while (first.status === "too-large") {
+    leftOut += 1;
+    const skip = first.skip;
+    if (skip === undefined || followed.has(skip)) {
+      return { load: source.empty, reached: 0, stopped: undefined, leftOut };
+    }
+    followed.add(skip);
+    first = await source.read(skip, signal);
+  }
+  if (first.status === "whole") {
+    return { load: first.load, reached: undefined, stopped: undefined, leftOut };
+  }
   let items = first.page.items;
   let next = first.page.next;
   let stopped: string | undefined;
-  const followed = new Set<string>();
   while (next !== undefined && items.length < wanted) {
     if (followed.has(next)) {
       next = undefined;
       break;
     }
     followed.add(next);
-    const page = await source.more(next, signal);
-    if ("stopped" in page) {
-      stopped = page.stopped;
-      if (page.past === undefined) break;
-      next = page.past.next;
+    let page: ListAnswer<V, T>;
+    try {
+      page = await source.read(next, signal);
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      stopped = failureMessage(error);
+      break;
+    }
+    if (page.status === "too-large") {
+      leftOut += 1;
+      next = page.skip;
       continue;
     }
+    if (page.status === "whole") {
+      stopped = notReadMessage(page.load) ?? PAGE_NOT_READ;
+      break;
+    }
     const seen = new Set(items.map(source.itemKey));
-    items = [...items, ...page.items.filter((item) => !seen.has(source.itemKey(item)))];
-    next = page.next;
+    items = [...items, ...page.page.items.filter((item) => !seen.has(source.itemKey(item)))];
+    next = page.page.next;
   }
   return {
     load: { status: "ready", value: first.value(next === undefined ? { items } : { items, next }) },
     reached: items.length,
     stopped,
+    leftOut,
   };
+}
+
+/**
+ * A read that stopped at a later page starts over once: the host answers
+ * `bad-cursor` when the item a cursor names left the list between two page
+ * requests, and a fresh first page carries cursors that name items still there.
+ */
+async function readList<V, T>(
+  source: ListSource<V, T>,
+  wanted: number,
+  signal: AbortSignal,
+): Promise<ListRead<V>> {
+  const read = await readListOnce(source, wanted, signal);
+  return read.stopped === undefined ? read : readListOnce(source, wanted, signal);
 }
 
 /** Why a load holds no answer, or undefined when it does. */
@@ -216,20 +253,12 @@ function notReadMessage(load: WorkflowsLoad<unknown>): string | undefined {
   return undefined;
 }
 
-const LEFT_OUT = "One item is too large to show here and is left out.";
-const PAGE_NOT_READ = "The next page could not be read.";
-
-/** What a later page the host would not give says to the person. */
-function stopOf(
-  answer:
-    | ScriptedWorkflowRouteRefusal
-    | { readonly status: string; readonly skip?: string | undefined },
-): ListStop {
-  if (answer.status === "item-too-large" && !("reason" in answer)) {
-    return { stopped: LEFT_OUT, past: { next: answer.skip } };
-  }
-  if ("reason" in answer) return { stopped: answer.message ?? answer.reason };
-  return { stopped: PAGE_NOT_READ };
+/** The note under a list that left items out, e.g. "2 runs are too large to show here and are left out." */
+function leftOutNote(count: number, noun: string): string | undefined {
+  if (count === 0) return undefined;
+  return count === 1
+    ? `1 ${noun} is too large to show here and is left out.`
+    : `${String(count)} ${noun}s are too large to show here and are left out.`;
 }
 
 interface ListReader<V> {
@@ -245,6 +274,10 @@ interface ListReader<V> {
   readonly moreFailure: string | undefined;
   readonly loadMore: () => void;
   readonly reread: () => void;
+  /** How many items the list on screen left out as too large to show. */
+  readonly leftOut: number;
+  /** Counts settled reads, so a poll waits again after each one, however fast it came. */
+  readonly settled: number;
 }
 
 const LOADING = { status: "loading" } as const;
@@ -266,7 +299,7 @@ function useListReader<V, T>(input: {
   const sourceRef = useRef(input.source);
   sourceRef.current = input.source;
   const [shown, setShown] = useState<
-    { readonly key: string; readonly load: WorkflowsLoad<V> } | undefined
+    { readonly key: string; readonly load: WorkflowsLoad<V>; readonly leftOut: number } | undefined
   >(undefined);
   // How many items every read follows to. It lives in a ref, not state, so
   // settling it after a read does not start another read.
@@ -282,6 +315,7 @@ function useListReader<V, T>(input: {
   moreFailureRef.current = moreFailure;
   const [reads, setReads] = useState(0);
   const [reading, setReading] = useState(true);
+  const [settled, setSettled] = useState(0);
 
   const load: WorkflowsLoad<V> | undefined =
     key === undefined ? undefined : shown?.key === key ? shown.load : LOADING;
@@ -306,6 +340,7 @@ function useListReader<V, T>(input: {
               load: { status: "failed", message: failureMessage(error) },
               reached: undefined,
               stopped: undefined,
+              leftOut: 0,
             },
       )
       .then((read) => {
@@ -324,17 +359,27 @@ function useListReader<V, T>(input: {
             (read.reached >= failure.asked ||
               sourceRef.current.pageOf(read.load.value)?.next === undefined);
           const answersMore = moreForRef.current === key || getsPastFailure;
-          setShown((previous) => ({
-            key,
-            load: keepOr(previous?.key === key ? previous.load : undefined, read.load),
-          }));
-          // A read that stopped short reads no further next time, so polls keep
-          // the pages before the stop fresh; one that answers a Load more keeps
-          // every item it reached, wherever the host cuts its pages later.
-          if (read.reached !== undefined && read.stopped !== undefined) {
-            width.current = { key, count: read.reached };
-          } else if (read.reached !== undefined && answersMore) {
-            width.current = { key, count: Math.max(width.current.count, read.reached) };
+          // A failed re-read keeps the last good list of this key.
+          setShown((previous) =>
+            previous?.key === key &&
+            previous.load.status === "ready" &&
+            read.load.status !== "ready"
+              ? previous
+              : { key, load: read.load, leftOut: read.leftOut },
+          );
+          // A read that answers a Load more keeps every item it reached,
+          // wherever the host cuts its pages later; one that stopped short sets
+          // the width to what it reached, so Show more is what reads further. A
+          // poll or refresh that stopped leaves the width as it was, so the
+          // next poll brings the rows back as soon as the host answers.
+          if (read.reached !== undefined && answersMore) {
+            width.current = {
+              key,
+              count:
+                read.stopped === undefined
+                  ? Math.max(width.current.count, read.reached)
+                  : read.reached,
+            };
           }
           const missed = read.stopped ?? notReadMessage(read.load);
           if (answersMore) {
@@ -343,6 +388,7 @@ function useListReader<V, T>(input: {
         }
         setMoreFor(undefined);
         setReading(false);
+        setSettled((value) => value + 1);
       });
     return () => abort.abort();
   }, [key, refresh, reads]);
@@ -373,11 +419,13 @@ function useListReader<V, T>(input: {
     moreFailure: key !== undefined && moreFailure?.key === key ? moreFailure.message : undefined,
     loadMore,
     reread,
+    leftOut: key !== undefined && shown?.key === key ? shown.leftOut : 0,
+    settled,
   };
 }
 
 /** After each read settles, the next poll waits `ms`, and only while the page is visible. */
-function usePollAfterRead(active: boolean, ms: number, reread: () => void): void {
+function usePollAfterRead(active: boolean, ms: number, reread: () => void, settled: number): void {
   useEffect(() => {
     if (!active) return undefined;
     let id: ReturnType<typeof setTimeout> | undefined;
@@ -389,7 +437,7 @@ function usePollAfterRead(active: boolean, ms: number, reread: () => void): void
     };
     wait();
     return () => clearTimeout(id);
-  }, [active, ms, reread]);
+  }, [active, ms, reread, settled]);
 }
 
 const clientIds = new WeakMap<object, number>();
@@ -457,20 +505,17 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
         : stableKey([clientKey(client), projectId, filterWorkflow, filterStatus]),
     refresh: generation,
     source: {
-      first: async (signal) => {
+      read: async (cursor, signal) => {
         if (runsFilter === undefined) return { status: "whole", load: NO_PROJECT };
-        const answer = await client.runs(runsFilter, signal);
+        const answer = await client.runs(
+          cursor === undefined ? runsFilter : { ...runsFilter, cursor },
+          signal,
+        );
         if (answer.status === "refused") return { status: "whole", load: refusedLoad(answer) };
-        if (answer.status === "item-too-large") {
-          return { status: "whole", load: { status: "failed", message: TOO_LARGE_RUN } };
-        }
+        if (answer.status === "item-too-large") return { status: "too-large", skip: answer.skip };
         return { status: "page", page: answer, value: (read) => read };
       },
-      more: async (cursor, signal) => {
-        if (runsFilter === undefined) return stopOf(NO_PROJECT);
-        const more = await client.runs({ ...runsFilter, cursor }, signal);
-        return more.status === "page" ? more : stopOf(more);
-      },
+      empty: { status: "ready", value: { items: [] } },
       itemKey: (item) => item.runId,
       pageOf: (value) => value,
     },
@@ -490,24 +535,22 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     key: selectedRunId === undefined ? undefined : stableKey([clientKey(client), selectedRunId]),
     refresh: generation,
     source: {
-      first: async (signal) => {
+      read: async (cursor, signal) => {
         if (selectedRunId === undefined) return { status: "whole", load: LOADING };
-        const answer = await client.run({ runId: selectedRunId }, signal);
+        const answer = await client.run(
+          cursor === undefined ? { runId: selectedRunId } : { runId: selectedRunId, cursor },
+          signal,
+        );
         if (answer.status === "refused") return { status: "whole", load: refusedLoad(answer) };
-        if (answer.status === "item-too-large") {
-          return { status: "whole", load: { status: "failed", message: TOO_LARGE_RUN } };
-        }
+        if (answer.status === "item-too-large") return { status: "too-large", skip: answer.skip };
         return {
           status: "page",
           page: answer.steps,
           value: (read) => ({ ...answer, steps: read }),
         };
       },
-      more: async (cursor, signal) => {
-        if (selectedRunId === undefined) return stopOf(NO_PROJECT);
-        const more = await client.run({ runId: selectedRunId, cursor }, signal);
-        return more.status === "found" ? more.steps : stopOf(more);
-      },
+      // The host sends the run's own record only with a page of its steps.
+      empty: { status: "failed", message: TOO_LARGE_RUN },
       itemKey: (step) => String(step.seq),
       pageOf: (value) => value.steps,
     },
@@ -562,20 +605,20 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     key: projectId === undefined ? undefined : stableKey([clientKey(client), projectId]),
     refresh: generation,
     source: {
-      first: async (signal) => {
+      read: async (cursor, signal) => {
         if (projectId === undefined) return { status: "whole", load: NO_PROJECT };
-        const answer = await client.definitions({ projectId }, signal);
+        const answer = await client.definitions(
+          cursor === undefined ? { projectId } : { projectId, cursor },
+          signal,
+        );
         if (answer.status === "refused") return { status: "whole", load: refusedLoad(answer) };
+        if (answer.status === "item-too-large") return { status: "too-large", skip: answer.skip };
         if (answer.status !== "page") {
           return { status: "whole", load: { status: "ready", value: answer } };
         }
         return { status: "page", page: answer, value: (read) => ({ status: "page", ...read }) };
       },
-      more: async (cursor, signal) => {
-        if (projectId === undefined) return stopOf(NO_PROJECT);
-        const more = await client.definitions({ projectId, cursor }, signal);
-        return more.status === "page" ? more : stopOf(more);
-      },
+      empty: { status: "ready", value: { status: "page", items: [] } },
       itemKey: (definition) => definition.name,
       pageOf: (value) => (value.status === "page" ? value : undefined),
     },
@@ -722,8 +765,18 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   const active =
     (runs.status === "ready" && runs.value.items.some((item) => item.status !== "ended")) ||
     (run?.status === "ready" && run.value.run.status !== "ended");
-  usePollAfterRead(active && projectId !== undefined && !runsReader.reading, pollMs, rereadRuns);
-  usePollAfterRead(active && selectedRunId !== undefined && !runReader.reading, pollMs, rereadRun);
+  usePollAfterRead(
+    active && projectId !== undefined && !runsReader.reading,
+    pollMs,
+    rereadRuns,
+    runsReader.settled,
+  );
+  usePollAfterRead(
+    active && selectedRunId !== undefined && !runReader.reading,
+    pollMs,
+    rereadRun,
+    runReader.settled,
+  );
 
   useEffect(() => {
     const stepControllers = stepAborts.current;
@@ -742,6 +795,9 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   const loadMoreDefinitions = definitionsReader.loadMore;
   const loadingMoreDefinitions = definitionsReader.loadingMore;
   const loadMoreDefinitionsFailure = definitionsReader.moreFailure;
+  const runsLeftOut = leftOutNote(runsReader.leftOut, "run");
+  const stepsLeftOut = leftOutNote(runReader.leftOut, "step");
+  const definitionsLeftOut = leftOutNote(definitionsReader.leftOut, "workflow file");
   return useMemo(
     () => ({
       runs,
@@ -750,6 +806,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       loadMoreRuns,
       loadingMoreRuns,
       loadMoreRunsFailure,
+      runsLeftOut,
       selectedRunId,
       selectRun,
       run,
@@ -758,10 +815,12 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       loadMoreSteps,
       loadingMoreSteps,
       loadMoreStepsFailure,
+      stepsLeftOut,
       definitions,
       loadMoreDefinitions,
       loadingMoreDefinitions,
       loadMoreDefinitionsFailure,
+      definitionsLeftOut,
       readDefinition,
       readRevision,
       command,
@@ -775,6 +834,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       loadMoreRuns,
       loadingMoreRuns,
       loadMoreRunsFailure,
+      runsLeftOut,
       selectedRunId,
       selectRun,
       run,
@@ -783,10 +843,12 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       loadMoreSteps,
       loadingMoreSteps,
       loadMoreStepsFailure,
+      stepsLeftOut,
       definitions,
       loadMoreDefinitions,
       loadingMoreDefinitions,
       loadMoreDefinitionsFailure,
+      definitionsLeftOut,
       readDefinition,
       readRevision,
       command,
