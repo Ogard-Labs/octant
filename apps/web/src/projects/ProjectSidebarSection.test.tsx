@@ -2156,10 +2156,11 @@ describe("ProjectSidebarSection code project views", () => {
     const share = screen.getByRole("checkbox", { name: "Share with paired devices" });
     expect(share).not.toBeChecked();
     await user.click(share);
+    expect(share).toHaveAccessibleDescription("Name and projects only.");
     const create = screen.getByRole("button", { name: "Create project view" });
     expect(create).toBeDisabled();
     expect(screen.getByRole("group", { name: "Projects" })).toHaveAccessibleDescription(
-      "Select a project to share this view.",
+      "Select a project.",
     );
     const project = screen.getByRole("checkbox", { name: "octant" });
     await user.click(project);

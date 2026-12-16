@@ -1623,7 +1623,8 @@ Enter takes a compatible result only when it is the sole match. Down focuses
 the first available draft. Up and Down move between available drafts, skipping
 Remove, and Up from the first returns to search. Tab reaches Remove. Escape
 cancels an open removal confirmation first. Anywhere in Saved drafts, including
-on Remove, Escape clears a query and focuses search. With no query it closes
+on Remove, Escape clears a query and focuses search. Changing or clearing
+the query shows the top of the resulting list. With no query, Escape closes
 the dialog. A new task waits to move an oversized
 attachment until it fits the composer.
 

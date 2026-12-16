@@ -245,8 +245,14 @@ nothing rather than start them.
 **Drafts**, above its navigation. Its heading shows a count and collapses
 the list. The open draft comes first, marked **Editing**, followed by saved
 drafts, newest first. Each row shows the first words, Project when known,
-attachment count when present and age for a saved draft. A row reopens the
-draft in its Project. A plain message saved on Chat welcome can open here.
+attachment count when present and age for a saved draft. One click reopens
+the draft in its Project, including immediately after **Save draft**. Restoring
+replaces the empty recovery record and removes the saved entry in one move.
+If the composer recovers other edits first, keep them open and leave the
+chosen draft in the list. Sending or discarding a draft clears its recovery
+before the next composer reads it.
+
+A plain message saved on Chat welcome can open here.
 A welcome draft with files or selected context stays in **Saved drafts** for
 a compatible composer.
 
