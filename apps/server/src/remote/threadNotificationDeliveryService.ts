@@ -644,7 +644,13 @@ export class ThreadNotificationDeliveryService {
     if (!destination || destination.collapseKey !== listed.collapseKey) return;
     const follow = destination.taskFollows?.find((entry) => entry.threadId === observed.threadId);
     if (!follow && observed.taskUpdate) return;
-    const receiptId = receiptAggregateId(destination, remotePushDedupeKey(observed));
+    // A new follow can match another check run on the same commit. Ordinary
+    // alerts keep their event identity across registration changes and replay.
+    const key = remotePushDedupeKey(observed);
+    const receiptId = receiptAggregateId(
+      destination,
+      observed.taskUpdate ? `task:${destination.updatedAt}:${key}` : key,
+    );
     const pending = this.#grouped.get(destination.collapseKey);
     if (pending?.has(receiptId)) return;
     if (follow) {

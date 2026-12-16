@@ -347,6 +347,15 @@ describe("ordinary-thread notifications", () => {
       alert: { title: "Pull request ready to merge" },
     });
     expect(JSON.stringify(transport?.sent.map((s) => s.message))).not.toContain("sha");
+
+    // A rerun of the same commit can fail again after the user follows it again.
+    const device = { hostId, deviceId: tablet };
+    registrations.setTaskFollow(device, codeThread, { kind: "failure" }, now);
+    service.observePullRequests([{ ...row, checks: "failing" }]);
+    service.observePullRequests([{ ...row, checks: "failing" }]);
+    await vi.waitFor(() => expect(receipts()).toHaveLength(3));
+    expect(receipts().at(-1)).toMatchObject({ deviceId: tablet, taskUpdate: "checks-failed" });
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
   });
 
   it("limits only this phone and thread until its first match and resumes normal alerts", async () => {
