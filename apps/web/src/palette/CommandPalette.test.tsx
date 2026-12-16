@@ -442,6 +442,29 @@ describe("CommandPalette", () => {
     });
   });
 
+  it("still lists a thread's approval under Needs you when the workflow question code cannot load", async () => {
+    const user = userEvent.setup();
+    vi.doMock("./workflowQuestionCommands", () => {
+      throw new Error("chunk failed to load");
+    });
+    try {
+      const client: PendingRequestClient = {
+        list: async () => ({
+          requests: [codeApproval(), workflowQuestionFixture()],
+          truncated: false,
+        }),
+      };
+      render(<LivePendingPalette client={client} openRun={vi.fn()} />);
+
+      await openPalette(user);
+      expect(await screen.findByRole("option", { name: /^Fix the parser/ })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Needs you" })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: /^triage asks:/ })).not.toBeInTheDocument();
+    } finally {
+      vi.doUnmock("./workflowQuestionCommands");
+    }
+  });
+
   it("keeps the published command array reference stable across re-renders while running the latest closure", () => {
     const firstRun = vi.fn();
     const secondRun = vi.fn();
