@@ -443,7 +443,7 @@ export function createPeerThreadsHostPort(
         }
         const latestCompleted = latestCompletedWorkTurn(deps.work.turnUpdates(work.id));
         if (work.completedAt !== undefined || work.completionConfirmed === true) {
-          const doneAt = work.completedAt ?? work.updatedAt;
+          const doneAt = work.markedDoneAt ?? work.completedAt ?? work.updatedAt;
           return {
             state: "done",
             ...(doneAt === undefined ? {} : { doneAt: String(doneAt) }),

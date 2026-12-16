@@ -492,5 +492,21 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       state: "done",
       doneAt: "2026-11-29T12:50:00.000Z",
     });
+
+    // A Work thread a person marked Done and that stayed out reports its mark,
+    // not the time of its last unrelated change.
+    workThreads[0] = {
+      ...workThreads[0],
+      completedAt: undefined,
+      completionConfirmed: true,
+      markedDoneAt: "2026-11-29T12:40:00.000Z",
+      updatedAt: "2026-11-29T13:30:00.000Z",
+    } as unknown as WorkThread;
+    expect(
+      port.readThreadState(projectB, decodeSiblingThreadId(String(threadBWork))),
+    ).toMatchObject({
+      state: "done",
+      doneAt: "2026-11-29T12:40:00.000Z",
+    });
   });
 });

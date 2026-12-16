@@ -613,6 +613,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           ?.listForThread(thread.projectId, thread.id)
           .some((request) => request.status === "pending") === true;
       const pendingDecision = workTurnDecision(thread, turns) !== undefined;
+      const doneAt = thread.markedDoneAt ?? thread.completedAt;
       return {
         kind: "present",
         threadId: String(thread.id),
@@ -625,7 +626,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         hasPendingDecision: pendingDecision,
         hasQueuedMessage: queued,
         done: thread.completionConfirmed === true || thread.completedAt !== undefined,
-        ...(thread.completedAt === undefined ? {} : { doneAt: thread.completedAt }),
+        ...(doneAt === undefined ? {} : { doneAt }),
         ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
       };
     }

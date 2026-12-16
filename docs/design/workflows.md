@@ -550,8 +550,9 @@ timeout already returns `null`.
   causes runs until switch-on. A signal after the deadline is refused even then.
 - **Thread wait.** "Finished" (`turn-finished`, or `done` for a thread marked Done) follows the thread-finish rule: only a completed
   turn counts, a finish at or after the arming time counts, and the turn that was
-  already the thread's latest when the wait armed never does. There are no
-  idleness gates. The wait arms with a baseline (the thread's latest finished
+  already the thread's latest when the wait armed never does. A Done mark
+  counts at the time it was made, whether or not it put the thread away. There
+  are no idleness gates. The wait arms with a baseline (the thread's latest finished
   turn and the arming time), which is read again at every Retry, so a retry never
   settles on what an older attempt saw. The host reads the thread when Work
   commits a change to it, at host start, and once more just before it times out,

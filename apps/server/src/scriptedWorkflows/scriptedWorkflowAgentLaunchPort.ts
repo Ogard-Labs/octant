@@ -666,10 +666,11 @@ function readThreadWaitFacts(
       latestCompletedTurn = { turnId: String(turn.turnId), completedAt: turn.updatedAt };
     }
   }
+  const doneAt = thread.markedDoneAt ?? thread.completedAt;
   return {
     kind: "present",
     done: thread.completionConfirmed === true || thread.completedAt !== undefined,
-    ...(thread.completedAt === undefined ? {} : { doneAt: thread.completedAt }),
+    ...(doneAt === undefined ? {} : { doneAt }),
     ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
   };
 }

@@ -15,6 +15,7 @@ import {
   decodeScriptedWorkflowAgentRequest,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
 } from "@octant/contracts/scripted-workflows";
+import { judgeScriptedWorkflowThreadWait } from "@octant/domain/scripted-workflow-policy";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -1154,4 +1155,60 @@ describe.each([
       ).toMatchObject(notOffered);
     }, 180_000);
   });
+});
+
+describe("a thread wait reading a real Work thread", () => {
+  it("settles on a person's Done mark that did not put the thread away, after the turn it armed on", async () => {
+    const host = await realHost(false);
+    const turn = await ordinaryTurn(host, "[fx:look] Look.");
+    await vi.waitFor(() => expect(host.turn(turn.requestId)?.status).toBe("completed"), {
+      timeout: 15_000,
+      interval: 50,
+    });
+    const port = createScriptedWorkflowWorkLaunchPort({
+      store: host.engine.store,
+      ownership: host.engine.ownership,
+      outputs: host.engine.host.structuredOutputs,
+      work: host.engine.host.work,
+      admitOutput: () => "not-recorded",
+    });
+    const read = () => port.readThreadWait({ threadId: turn.threadId, projectId: host.projectId });
+    const armed = read();
+    if (armed.kind !== "present") throw new Error("The thread is not readable.");
+    const baseline = {
+      armedAt: decodeUtcTimestamp(new Date().toISOString()),
+      ...(armed.latestCompletedTurn === undefined
+        ? {}
+        : { latestFinishedTurnId: armed.latestCompletedTurn.turnId }),
+    };
+    const judged = () =>
+      judgeScriptedWorkflowThreadWait({
+        baseline,
+        until: "done",
+        facts: read(),
+        deadline: undefined,
+        now: new Date().toISOString(),
+      });
+    expect(judged()).toEqual({ status: "waiting" });
+
+    // The thread stays out when marked, so the mark is the only Done there is.
+    const work = host.engine.host.work;
+    await host.boot.json("/api/work/threads/commands", "POST", {
+      kind: "set-work-thread-auto-settle",
+      threadId: turn.threadId,
+      expectedVersion: work.readThread(turn.threadId)?.version,
+      autoSettle: "never",
+    });
+    await host.boot.json("/api/work/threads/commands", "POST", {
+      kind: "confirm-work-thread-completion",
+      threadId: turn.threadId,
+      expectedVersion: work.readThread(turn.threadId)?.version,
+      deliveryTarget: work.readThread(turn.threadId)?.title,
+    });
+    const marked = work.readThread(turn.threadId);
+    expect(marked).toMatchObject({ completionConfirmed: true });
+    expect(marked?.completedAt).toBeUndefined();
+
+    expect(judged()).toMatchObject({ status: "settled" });
+  }, 60_000);
 });
