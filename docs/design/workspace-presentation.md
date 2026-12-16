@@ -2587,6 +2587,11 @@ browser's own command).
   small, not modal, no buttons, outside the notice stack, and gone after the
   same 1.5 seconds; the second enters the guarded shutdown above
   unchanged, including its session confirmation. With no window open, the first
-  press quits directly. Choosing Quit with the pointer skips the second-press
-  guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a
-  double press stands in for hold-to-quit.
+  press quits directly. Choosing Quit any other way (the pointer, VoiceOver or
+  another accessibility press, keyboard navigation of the menu) skips the
+  second-press guard, not the unsaved-edits check. Octant tells the ⌘Q key press
+  apart by the Command key on the event that chose Quit, because Electron
+  reports every choice that is not a mouse click as an accelerator; an
+  accessibility press on Quit was held as a first ⌘Q, and the app seemed to
+  ignore it (packaged app, 2026-12-16). A menu accelerator cannot tell a held
+  key from a tap, so a double press stands in for hold-to-quit.
