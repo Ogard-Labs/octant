@@ -167,7 +167,10 @@ export function UnifiedDiff(props: {
         keyExtractor={(_line, index) => String(index)}
         ListHeaderComponent={
           <Text style={diffStyles.path}>
-            {props.file.path} {diffstatText(props.file.additions, props.file.deletions)}
+            {props.file.path}
+            {props.truncated === true && lines.length === 0
+              ? ""
+              : ` ${diffstatText(props.file.additions, props.file.deletions)}`}
           </Text>
         }
         ListEmptyComponent={

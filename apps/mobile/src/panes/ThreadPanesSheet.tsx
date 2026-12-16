@@ -53,6 +53,7 @@ import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
 import {
+  changedFileRow,
   contextMeterPresentation,
   diffstatText,
   folderName,
@@ -874,33 +875,20 @@ function ReviewPane(props: {
           ) : files.length === 0 ? (
             <ListNote last text="No uncommitted changes." tone={colors.textSecondary} />
           ) : (
-            files.map((file, index) => (
-              <ListRow
-                detail={
-                  file.binary
-                    ? "Binary file"
-                    : file.withoutDiff === true
-                      ? "New file"
-                      : file.lines.length === 0
-                        ? changes.value.truncated
-                          ? "Cut at phone's limit"
-                          : "No patch lines"
-                        : undefined
-                }
-                key={file.path}
-                label={file.path}
-                last={index === files.length - 1}
-                onPress={
-                  file.binary || file.withoutDiff === true ? undefined : () => setOpen(file.path)
-                }
-                testID={`mobile-pane-review-file-${index}`}
-                value={
-                  file.binary || file.withoutDiff === true
-                    ? undefined
-                    : diffstatText(file.additions, file.deletions)
-                }
-              />
-            ))
+            files.map((file, index) => {
+              const row = changedFileRow(file, changes.value.truncated);
+              return (
+                <ListRow
+                  detail={row.detail}
+                  key={file.path}
+                  label={file.path}
+                  last={index === files.length - 1}
+                  onPress={row.opens ? () => setOpen(file.path) : undefined}
+                  testID={`mobile-pane-review-file-${index}`}
+                  value={row.value}
+                />
+              );
+            })
           )}
         </ListSection>
         <ListSection title="History">

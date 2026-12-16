@@ -44,6 +44,46 @@ function transportAnswering(
   };
 }
 
+/** Answers an `observe-git` for these status entries and a diff that holds `src/app.ts`. */
+function observingTransport(
+  status: ReadonlyArray<{
+    readonly path: string;
+    readonly originalPath?: string;
+    readonly index: string;
+    readonly worktree: string;
+  }>,
+  truncated: boolean,
+): MobileRemoteTransport {
+  return transportAnswering(({ path, body }) => {
+    const sent = JSON.parse(body ?? "{}") as {
+      readonly operationId?: string;
+      readonly gitOperationId?: string;
+      readonly items?: ReadonlyArray<{ readonly operationId: string }>;
+    };
+    if (path === "/api/code/evidence/batch") {
+      return jsonResponse({
+        threadId,
+        items: [{ operationId: sent.items?.[0]?.operationId, contentId, text: DIFF }],
+      });
+    }
+    return jsonResponse({
+      kind: "git-observed",
+      operationId: sent.operationId,
+      gitOperationId: sent.gitOperationId,
+      head: { kind: "branch", name: "feature/panes", oid: "b".repeat(40) },
+      stateToken: "a".repeat(64),
+      status,
+      changedPaths: status.flatMap((entry) =>
+        entry.originalPath === undefined ? [entry.path] : [entry.path, entry.originalPath],
+      ),
+      diff: { contentId, digest: "d".repeat(64), byteLength: DIFF.length, truncated },
+      remotes: [],
+      upstream: null,
+      worktrees: [],
+    });
+  });
+}
+
 describe("phone thread panes", () => {
   it("counts each file's added and removed lines without reading headers as changes", () => {
     const files = parseMobileUnifiedDiff(DIFF);
@@ -189,6 +229,58 @@ describe("phone thread panes", () => {
 
     expect(read.status === "ready" ? read.value.files : []).toEqual([
       expect.objectContaining({ path: "src/new.ts", withoutDiff: true }),
+    ]);
+  });
+
+  it("a tracked file after the cut is not called a new file", async () => {
+    const transport = observingTransport(
+      [
+        { path: "src/app.ts", index: " ", worktree: "M" },
+        { path: "src/gone.ts", index: " ", worktree: "D" },
+        { path: "src/later.ts", index: "M", worktree: " " },
+        { path: "src/moved.ts", originalPath: "src/old.ts", index: "R", worktree: " " },
+      ],
+      true,
+    );
+
+    const read = await loadMobileWorkingTreeReview(transport, { threadId, checkoutId });
+
+    const files = read.status === "ready" ? read.value.files : [];
+    expect(files.map((file) => file.path)).toEqual(
+      expect.arrayContaining(["src/gone.ts", "src/later.ts", "src/moved.ts", "src/old.ts"]),
+    );
+    expect(files.filter((file) => file.withoutDiff === true)).toEqual([]);
+  });
+
+  it("an untracked file is still called a new file", async () => {
+    const transport = observingTransport(
+      [
+        { path: "src/app.ts", index: " ", worktree: "M" },
+        { path: "src/later.ts", index: " ", worktree: "M" },
+        { path: "src/new.ts", index: "?", worktree: "?" },
+      ],
+      true,
+    );
+
+    const read = await loadMobileWorkingTreeReview(transport, { threadId, checkoutId });
+
+    const files = read.status === "ready" ? read.value.files : [];
+    expect(files.filter((file) => file.withoutDiff === true).map((file) => file.path)).toEqual([
+      "src/new.ts",
+    ]);
+  });
+
+  it("lists a renamed file once when the diff holds it under its new name", async () => {
+    const transport = observingTransport(
+      [{ path: "src/app.ts", originalPath: "src/main.ts", index: "R", worktree: "M" }],
+      true,
+    );
+
+    const read = await loadMobileWorkingTreeReview(transport, { threadId, checkoutId });
+
+    expect(read.status === "ready" ? read.value.files.map((file) => file.path) : []).toEqual([
+      "src/app.ts",
+      "logo.png",
     ]);
   });
 
