@@ -57,7 +57,8 @@ opt-in: Resume at reset. A billing stop never offers it, and a
 stop that preserved no resumable provider state — the parked Chat attempt's or
 Work turn's `resumeCursor`, or the Code turn's journaled evidence — cannot
 take it. A Code turn that stops while running preserves the prompt it started
-with, and the resume sends that prompt again. Accepting journals `usage-resume.scheduled@1` on the thread's own
+with, and the resume sends that prompt again, as text only: files attached to it
+are not attached again. Accepting journals `usage-resume.scheduled@1` on the thread's own
 aggregate with a record naming the exact turn or attempt, provider instance,
 limit fact, and reset instant; the same commit emits the mode's
 `thread-updated` so every connected client sees the scheduled state and its

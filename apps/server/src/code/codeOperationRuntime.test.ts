@@ -124,7 +124,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { COMPUTER_TOOL_HOST_LINE, computerUseSelection } from "@octant/plugin-host/computer-use";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -19155,6 +19155,69 @@ it("settles an answer to an approval a host exit left waiting as interrupted", a
   }
 });
 
+it.each([
+  { history: "whole", tooLong: false },
+  { history: "too long to read whole", tooLong: true },
+])(
+  "leaves a usage-limited turn waiting when an approval it still shows is answered ($history)",
+  async ({ tooLong }) => {
+    const fixture = runtimeFixture({});
+    const limited = operationId(94);
+    const approvalId = "90000000-0000-4000-8000-000000000094";
+    try {
+      [
+        {
+          kind: "conversation-turn-started",
+          providerInstanceId: thread().providerInstanceId,
+          modelId: thread().modelId,
+          sessionId,
+          prompt: fixture.prompt,
+        },
+        {
+          kind: "approval-requested",
+          approvalId,
+          action: "provider-tool",
+          summary: "Modify src/a.ts",
+        },
+        {
+          kind: "operation-state",
+          state: "waiting",
+          failure: {
+            category: "failed",
+            message: "The provider's usage window is spent.",
+            usageLimit: { kind: "exhausted", resetsAt: "2026-12-17T00:00:00.000Z" },
+          },
+        },
+      ].forEach((event, index) =>
+        fixture.operationEvents.append({
+          threadId,
+          operationId: limited,
+          expectedCursor: index,
+          event: decodeCodeOperationEvent(event),
+        }),
+      );
+      if (tooLong) readEveryThreadAsTooLong();
+      const before = journaledEvents(fixture, limited);
+
+      await expect(
+        fixture.runtime.execute(windowId, {
+          kind: "answer-provider-approval",
+          operationId: operationId(95),
+          threadId,
+          checkoutId,
+          approvalId,
+          decision: "approved",
+        }),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "failed" });
+
+      // The armed resume reads these rows: the turn still ends on its usage limit.
+      expect(journaledEvents(fixture, limited)).toEqual(before);
+    } finally {
+      fixture.close();
+    }
+  },
+);
+
 it("settles a turn a host restart cut off as interrupted when the harness gives up on it", async () => {
   const fixture = runtimeFixture({});
   const device = eventActorForPrincipal({
@@ -19226,6 +19289,20 @@ function leaveTurnRunning(fixture: ReturnType<typeof runtimeFixture>, turn: Code
   );
 }
 
+/**
+ * Makes the runtime read every thread as too long to read whole. The runtime
+ * builds its own event store, so the spy goes on the class.
+ */
+function readEveryThreadAsTooLong() {
+  const spy = vi
+    .spyOn(CodeOperationEventStore.prototype, "historyForThread")
+    .mockReturnValue({ status: "rebuild-required" });
+  onTestFinished(() => {
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+}
+
 function journaledEvents(fixture: ReturnType<typeof runtimeFixture>, turn: CodeOperationId) {
   const replay = fixture.operationEvents.replay({
     threadId,
@@ -19279,10 +19356,7 @@ it.each([
     try {
       const older = operationId(90);
       if (!tooLong) leaveTurnRunning(fixture, older);
-      else
-        vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValue({
-          status: "rebuild-required",
-        });
+      else readEveryThreadAsTooLong();
       const before = journaledEvents(fixture, limited);
 
       fixture.runtime.settleCutOffTurns?.(String(threadId));
@@ -19406,10 +19480,7 @@ it.each([
       await entered.promise;
       const before = journaledEvents(fixture, preparing);
       expect(before).toMatchObject([{ kind: "conversation-turn-started" }]);
-      if (tooLong)
-        vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValueOnce({
-          status: "rebuild-required",
-        });
+      if (tooLong) readEveryThreadAsTooLong();
 
       fixture.runtime.settleCutOffTurns?.(String(threadId));
 
@@ -19468,6 +19539,40 @@ describe("an accepted Code turn that never reaches its provider", () => {
       });
       expect(cutOffAfterRestart(fixture)).toEqual([]);
       expect(connection.send).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("reads as stopped when a person's Stop came before a result that cannot be journaled", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const activeTurns: CodeActiveTurns = new Map();
+    const fixture = runtimeFixture({
+      provider: providerDriver(providerConnection(queue)),
+      activeTurns,
+      // The mark a Stop leaves on the turn once the runtime has taken it on.
+      consumeIssueContextFramed: () => {
+        const turn = activeTurns.get(String(threadId));
+        if (turn !== undefined) turn.state = "interrupted";
+      },
+    });
+    try {
+      const append = fixture.journal.append.bind(fixture.journal);
+      vi.spyOn(fixture.journal, "append").mockImplementation((input) => {
+        if (JSON.stringify(input).includes('"kind":"operation-result"'))
+          throw new Error("operation journal unavailable");
+        return append(input);
+      });
+
+      await expect(fixture.runtime.execute(windowId, start(fixture.prompt))).rejects.toThrow();
+
+      expect(fixture.runtimeWorks().at(-1)).toMatchObject({ state: "interrupted" });
+      expect(journaledEvents(fixture, operationId(61)).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "interrupted",
+        failure: { category: "interrupted", message: "Code turn was cancelled." },
+      });
     } finally {
       await fixture.runtime.close();
       fixture.close();
@@ -19634,9 +19739,7 @@ it("settles the question and the approval a restart left waiting on a thread too
         event: decodeCodeOperationEvent(event),
       }),
     );
-    vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValue({
-      status: "rebuild-required",
-    });
+    readEveryThreadAsTooLong();
 
     fixture.runtime.settleCutOffTurns?.(String(threadId));
 

@@ -5022,10 +5022,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         event: {
           kind: "operation-state",
           state,
-          failure: {
-            category: "failed",
-            message: "The turn could not be started. Send the message again.",
-          },
+          failure:
+            state === "interrupted"
+              ? { category: "interrupted", message: "Code turn was cancelled." }
+              : {
+                  category: "failed",
+                  message: "The turn could not be started. Send the message again.",
+                },
         },
         journaledAs: "host",
       });
@@ -8319,9 +8322,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       if (owner === undefined || String(frame.operationId) !== String(owner.operationId)) continue;
       owner.cursor = frame.cursor;
       if (event.kind === "operation-state") {
-        owner.unsettled = event.state === "running" || event.state === "waiting";
+        owner.unsettled = readsCutOff(event);
       } else if (event.kind === "operation-result" && event.result.kind === "provider-turn-state") {
-        owner.unsettled = event.result.state === "running" || event.result.state === "waiting";
+        owner.unsettled = readsCutOff(event.result);
       }
     }
     if (owner === undefined || !owner.unsettled) return notWaiting;
