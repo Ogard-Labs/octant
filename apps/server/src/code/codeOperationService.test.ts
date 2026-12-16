@@ -7772,6 +7772,24 @@ describe("CodeOperationService claimed starts", () => {
     });
   });
 
+  it("observeOperation reads through an event store whose replay reads the store's own journal", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    await fixture.service.execute(ids.window, startProviderTurn);
+    const replay = fixture.events.replayOperation.getMockImplementation();
+    const events = fixture.events;
+    // The host's store is a class: its replay works only when called on the store.
+    fixture.events.replayOperation.mockImplementation(function (
+      this: unknown,
+      operationId: CodeOperationId,
+    ) {
+      if (this !== events || replay === undefined) throw new Error("The store was not bound.");
+      return replay(operationId);
+    });
+    const observed = fixture.service.observeOperation(String(startProviderTurn.operationId));
+    expect(observed.status).toBe("read");
+    expect(observed.status === "read" ? observed.records.length : 0).toBeGreaterThan(0);
+  });
+
   it("the host's interrupt of a preparing operation leaves no stop marker", async () => {
     const fixture = providerTurnFixture({ recordEvents: true });
     const entered = Promise.withResolvers<void>();

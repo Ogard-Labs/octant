@@ -3426,9 +3426,10 @@ export class CodeOperationService {
   observeOperation(operationId: string): CodeOperationObservation {
     let read: ReturnType<NonNullable<CodeOperationEventPort["replayOperation"]>>;
     try {
-      const replayOperation = this.#options.events.replayOperation;
-      if (replayOperation === undefined) return { status: "read-failed" };
-      read = replayOperation(decodeCodeOperationId(operationId));
+      // Called on the port itself: the host's event store reads its own journal.
+      const replayed = this.#options.events.replayOperation?.(decodeCodeOperationId(operationId));
+      if (replayed === undefined) return { status: "read-failed" };
+      read = replayed;
     } catch {
       return { status: "read-failed" };
     }
