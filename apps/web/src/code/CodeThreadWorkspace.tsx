@@ -266,6 +266,9 @@ import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
 import { TerminalBrowserApprovalPrompt } from "./TerminalBrowserApprovalPrompt";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
+import { useWorkflowTurnOwner } from "../automation/workflows/useWorkflowTurnOwner";
+import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
+import { workflowRunNotice } from "../automation/workflows/workflowRunNotice";
 import { SelectionThreadScope } from "../transcript/SelectionThread";
 import {
   LEGACY_RESULT_REFERENCE_MARK,
@@ -1368,6 +1371,26 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       extensionDraft.receipts.length,
     ],
   );
+  // A scripted workflow run may own a turn that stopped on a usage limit or
+  // was cut off by a restart; the person continues it from the run, never with
+  // a resume of their own. One read per stopped latest turn.
+  const workflowRuns = useWorkflowRunsAccess();
+  const stoppedOperationId = props.controller.latestProviderTurnOperationId;
+  const cutOff = props.controller.turnStatus === "interrupted";
+  const turnOwner = useWorkflowTurnOwner(
+    stoppedOperationId !== undefined && (props.controller.turnUsageLimit !== undefined || cutOff)
+      ? {
+          mode: "code",
+          threadId: String(props.threadId),
+          operationId: String(stoppedOperationId),
+        }
+      : undefined,
+  );
+  const openOwnedRun =
+    turnOwner.status === "owned" && workflowRuns !== undefined
+      ? () => workflowRuns.openRun({ runId: turnOwner.runId, projectId: turnOwner.projectId })
+      : undefined;
+  const ownedWorkflow = turnOwner.status === "owned" ? turnOwner.workflow : undefined;
   const connectionLost = props.controller.status === "disconnected";
   const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
@@ -1511,26 +1534,39 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           limit: currentStop.limit,
           provider: providerInstanceLabel(props.providerGroups ?? [], thread.providerInstanceId),
           usageResume: currentStop.resume,
-          ...(readOnly
-            ? {}
-            : currentStop.released
-              ? { onCancelResume: cancelUsageResume }
-              : {
-                  ...(stoppedPrompt === undefined
-                    ? {}
-                    : {
-                        onResumeNow: () =>
-                          void resumeStoppedPromptNow(
-                            props.controller,
-                            stoppedPrompt,
-                            thread.executionPolicy,
-                          ),
-                      }),
-                  onScheduleResume: scheduleUsageResume,
-                  onCancelResume: cancelUsageResume,
-                  onSnoozeAtReset: snoozeAtUsageReset,
-                }),
+          ...(turnOwner.status === "loading" ? { ownerPending: true } : {}),
+          ...(openOwnedRun !== undefined
+            ? {
+                onOpenRun: openOwnedRun,
+                ...(ownedWorkflow === undefined ? {} : { workflow: ownedWorkflow }),
+                ...(readOnly || currentStop.released || thread.snooze !== undefined
+                  ? {}
+                  : { onSnoozeAtReset: snoozeAtUsageReset }),
+              }
+            : readOnly
+              ? {}
+              : currentStop.released
+                ? { onCancelResume: cancelUsageResume }
+                : {
+                    ...(stoppedPrompt === undefined
+                      ? {}
+                      : {
+                          onResumeNow: () =>
+                            void resumeStoppedPromptNow(
+                              props.controller,
+                              stoppedPrompt,
+                              thread.executionPolicy,
+                            ),
+                        }),
+                    onScheduleResume: scheduleUsageResume,
+                    onCancelResume: cancelUsageResume,
+                    onSnoozeAtReset: snoozeAtUsageReset,
+                  }),
         });
+  const workflowCutOffNotice =
+    cutOff && openOwnedRun !== undefined && ownedWorkflow !== undefined
+      ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
+      : undefined;
   // The host owns follow-ups while a turn or queue is active, and refuses a
   // turn while the session compacts. Draft editing remains available while
   // the queue's acknowledgment is pending.
@@ -4358,6 +4394,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   ]
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
+              ...(workflowCutOffNotice === undefined ? [] : [workflowCutOffNotice]),
               ...[
                 settledThreadNotice({
                   settledAt: view?.thread.completedAt,
