@@ -50,11 +50,14 @@ describe("the turn action menu", () => {
       </PhoneContinuationProvider>,
     );
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Continue on phone/ }));
+    const handoff = await screen.findByRole("menuitem", { name: /Continue on phone/ });
+    expect(fetch).not.toHaveBeenCalled();
+    await user.click(handoff);
     const choice = await screen.findByRole("button", { name: "My phone" });
     expect(fetch).toHaveBeenCalledOnce();
     await user.click(choice);
     expect(await screen.findByText(/Open Octant on My phone/)).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
       kind: "offer",
       deviceId,

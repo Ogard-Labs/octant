@@ -108,7 +108,9 @@ describe("continuing the same task elsewhere", () => {
     expect(change).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "Unsent draft" })).toHaveValue("Keep this draft");
     await user.click(screen.getByRole("button", { name: "Continue elsewhere" }));
-    expect(screen.getAllByText("Execution Mac", { exact: true }).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Execution Mac", { exact: true })).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getByText("Current browser")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Text only: omit files and images" }));
     await user.click(await screen.findByRole("option", { name: /second model/ }));
