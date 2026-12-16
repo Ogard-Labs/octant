@@ -120,7 +120,13 @@ flowchart LR
   `~/Library/Application Support/Octant`), created with owner-only permissions.
   A single narrow SQLite port has two adapters — `better-sqlite3` under the
   packaged desktop's Node and `bun:sqlite` under the CLI and in development —
-  that pass the same conformance suite. Journal, migration, and projection code depend only on
+  that pass the same conformance suite. `better-sqlite3` bundles SQLite 3.54,
+  but `bun:sqlite` on macOS loads the system's: on the macOS 15 CI runner it
+  could not parse `group_concat(… ORDER BY …)` (SQLite 3.44), and the
+  development host failed to start (2026-12-16). The host's SQL therefore
+  avoids syntax newer than the SQLite those macOS releases ship; a Code reply's
+  bursts are joined with a window function, which SQLite 3.43.2 parses.
+  Journal, migration, and projection code depend only on
   the port. Both adapters run the store in WAL mode with `synchronous = NORMAL`,
   a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`: a Chat reply's and a
   Code turn's streamed deltas batch into one journal commit per short burst (a
@@ -166,7 +172,7 @@ flowchart LR
   The host also keeps the query planner's statistics current as the store
   grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
   open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
-  both adapters bundle 3.54), every six hours while no turn streams, and once
+  an older system SQLite under Bun accepts it and skips that check), every six hours while no turn streams, and once
   after a bulk import, instead of only when a connection closes. Chat
   navigation over 6,000 threads took a median 4.6 s on statistics gathered at
   100 threads and 30 ms on fresh ones, and the read runs on the host's event

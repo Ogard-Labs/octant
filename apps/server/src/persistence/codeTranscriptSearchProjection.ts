@@ -325,14 +325,23 @@ export class CodeTranscriptSearchProjection implements Projection {
  * burst rows joined in arrival order. `column` is `body_text` or
  * `search_text`; `alias` names a `code_transcript_search_projection` row and
  * may be the null side of an outer join, which yields null.
+ *
+ * The parts are joined by a window over the whole reply, not by
+ * `group_concat(… ORDER BY …)`: that form needs SQLite 3.44, and under Bun on
+ * macOS the host runs on the system's SQLite. On the macOS 15 CI runner the
+ * development host could not start with it, and SQLite 3.43.2 refuses it as a
+ * syntax error.
  */
 export function codeTranscriptText(alias: string, column: "body_text" | "search_text"): string {
   return `CASE ${alias}.content_role
-    WHEN 'assistant' THEN (
-      SELECT coalesce(group_concat(part.${column}, '' ORDER BY part.sequence), '')
+    WHEN 'assistant' THEN coalesce((
+      SELECT group_concat(part.${column}, '') OVER (
+        ORDER BY part.sequence ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+      )
       FROM code_transcript_reply_part_projection AS part
       WHERE part.operation_id = ${alias}.operation_id
-    )
+      LIMIT 1
+    ), '')
     ELSE ${alias}.${column}
   END`;
 }
