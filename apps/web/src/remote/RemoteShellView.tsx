@@ -47,6 +47,7 @@ import {
   createRemoteAgentGrantClient,
   createRemoteAgentSignInClient,
   createRemoteDiagnosticsExportClient,
+  createRemoteDiscoveryClient,
   createRemoteExtensionClient,
   createRemoteNewDeviceAlertsClient,
   createRemotePairedDeviceAdministrationClient,
@@ -58,7 +59,7 @@ import {
   replicaMembershipClientFor,
 } from "./remoteProductClients";
 import { NewDeviceAlerts } from "../host/NewDeviceAlerts";
-import { RemoteHostSettings } from "./RemoteHostSettings";
+import { RemoteHostSettings, type HostSettingsSection } from "./RemoteHostSettings";
 import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import { RemoteWorkspace } from "./RemoteWorkspace";
 import { usePairedComposerStashScope } from "./usePairedComposerStashScope";
@@ -68,6 +69,7 @@ import { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 
 const STANDING_REFRESH_INTERVAL_MS = 10_000;
+const PAIRED_DESKTOP_SETTINGS_SECTIONS: ReadonlySet<HostSettingsSection> = new Set(["providers"]);
 
 /** The pending app sign-in a link from its sign-in page names, if this address is one. */
 function readSignInRequest(): string | undefined {
@@ -210,6 +212,10 @@ export function RemoteShellView(props: RemoteShellViewProps) {
   const providerOAuth = useMemo(() => createRemoteProviderOAuth(props.bridge), [props.bridge]);
   const providerDeviceSignIn = useMemo(
     () => (canAdministerHost ? createRemoteProviderDeviceSignIn(props.bridge) : undefined),
+    [props.bridge, canAdministerHost],
+  );
+  const discoveryClient = useMemo(
+    () => (canAdministerHost ? createRemoteDiscoveryClient(props.bridge) : undefined),
     [props.bridge, canAdministerHost],
   );
   const agentGrants = useMemo(() => createRemoteAgentGrantClient(props.bridge), [props.bridge]);
@@ -517,32 +523,34 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         </QuestionnaireDraftsProvider>
       </ContinuityScreenContext.Provider>
 
+      <RemoteHostSettings
+        agentGrants={agentGrants}
+        codeClient={clients.code}
+        {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
+        diagnosticsClient={diagnosticsClient}
+        {...(discoveryClient === undefined ? {} : { discoveryClient })}
+        extensionClient={extensionClient}
+        folderBrowse={clients.folderBrowse}
+        {...(props.pairedDesktop ? { onlySections: PAIRED_DESKTOP_SETTINGS_SECTIONS } : {})}
+        origin={origin}
+        pairedDevices={pairedDevices}
+        projectClient={clients.project}
+        providerClient={clients.provider}
+        {...(clients.code.providerCloudSessions === undefined
+          ? {}
+          : { providerCloudSessionClient: clients.code.providerCloudSessions })}
+        {...(providerDeviceSignIn === undefined ? {} : { providerDeviceSignIn })}
+        providerKeys={providerKeys}
+        {...(personPort === undefined ? {} : { personPort })}
+        providerOAuth={providerOAuth}
+        reachable={reachableSettings}
+        readOnly={readOnly}
+        {...(replicaMembership === undefined ? {} : { replicaMembership })}
+        syncStatus={clients.syncStatus}
+      />
+
       {props.pairedDesktop ? null : (
         <>
-          <RemoteHostSettings
-            agentGrants={agentGrants}
-            codeClient={clients.code}
-            {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
-            diagnosticsClient={diagnosticsClient}
-            extensionClient={extensionClient}
-            folderBrowse={clients.folderBrowse}
-            origin={origin}
-            pairedDevices={pairedDevices}
-            projectClient={clients.project}
-            providerClient={clients.provider}
-            {...(clients.code.providerCloudSessions === undefined
-              ? {}
-              : { providerCloudSessionClient: clients.code.providerCloudSessions })}
-            {...(providerDeviceSignIn === undefined ? {} : { providerDeviceSignIn })}
-            providerKeys={providerKeys}
-            {...(personPort === undefined ? {} : { personPort })}
-            providerOAuth={providerOAuth}
-            reachable={reachableSettings}
-            readOnly={readOnly}
-            {...(replicaMembership === undefined ? {} : { replicaMembership })}
-            syncStatus={clients.syncStatus}
-          />
-
           <RemoteDeviceSelfPanel
             bridge={props.bridge}
             origin={origin}

@@ -80,7 +80,7 @@ export function createPairedComputerCodeClients(
     code: createCodeClient({ ...port, threadEvents: "poll" }),
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),
-    provider: createProviderClient(port),
+    provider: createProviderClient({ ...port, probeViaCommand: true }),
     videoResults: createThreadVideoResults(port),
     folderBrowse: createFolderBrowseClient(port),
     github: createGithubClient(port),

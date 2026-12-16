@@ -1095,7 +1095,17 @@
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;
       `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
-      `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
+      `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/providers/commands`
+      (including `probe-provider`, since `POST /api/providers/:id/probe` stays local-only, and with a 150-second timeout for CLI updates), `/api/providers/oauth`,
+      `/api/providers/device-sign-in/begin`, `/api/providers/device-sign-in/poll`,
+      `/api/providers/credentials/{status,set,remove}`,
+      `/api/providers/credentials/keys/{list,add,rename,replace,remove,set-active,move}`,
+      `/api/providers/discovery/{scan,connect}` (60-second timeout), and
+      `/api/provider-cloud`, so Settings in a desktop window can scan, add, check,
+      sign in, and store write-only API keys for providers on a paired computer
+      (the receiving host admits only a Full host-person paired device and keeps
+      `/api/providers/credentials/remove-provider`, `/api/providers/discovery/locate-binary`,
+      and `/api/providers/discovery/binary-receipts` refused); `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,
       `/user-servers`, `/sign-in` and `/mcp-sign-in/relay`, so Settings can read a

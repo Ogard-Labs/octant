@@ -1,6 +1,7 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
+import type { DiscoveryClient } from "@octant/client-runtime/discovery-client";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
@@ -12,9 +13,11 @@ import type { ReplicaMembershipClient } from "@octant/client-runtime/replica-mem
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import type { RemoteShellSurfaceKind } from "@octant/client-runtime";
 import type { AgentAccessCommand } from "@octant/contracts";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentAccessSettingsSection } from "../agentAccess/AgentAccessSettingsSection";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
+import { HostNetworkNameContext, HostPlatformContext } from "../platform";
+import { ProviderDiscoverySection } from "../providers/ProviderDiscoverySection";
 import type {
   ProviderOAuthCommand,
   ProviderOAuthCommandResult,
@@ -22,7 +25,9 @@ import type {
 import type { ProviderKeyHost } from "../providers/providerKeyHost";
 import { ProviderSettingsView } from "../providers/ProviderSettingsView";
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
+import { useDiscoveryController } from "../providers/useDiscoveryController";
 import { useProviderController } from "../providers/useProviderController";
+import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { RemotePairedDevices } from "./RemotePairedDevices";
@@ -52,7 +57,7 @@ const LazyRemoteHostDesktopRecipes = lazy(async () => ({
   default: (await import("./RemoteHostDesktopRecipes")).RemoteHostDesktopRecipes,
 }));
 
-type HostSettingsSection =
+export type HostSettingsSection =
   | "extensions"
   | "providers"
   | "automatic-models"
@@ -132,6 +137,11 @@ export interface RemoteHostSettingsProps {
   readonly replicaMembership?: ReplicaMembershipClient;
   /** Opts supported endpoints in or out of provider cloud jobs over the session. */
   readonly providerCloudSessionClient?: ProviderCloudSessionClient;
+  /** Scans the paired computer for installed provider CLIs and connects them. */
+  readonly discoveryClient?: DiscoveryClient;
+  /** Restricts visible tabs (e.g. client-only desktop exposes only `providers`,
+   * matching the desktop's bounded paired-computer request allowlist). */
+  readonly onlySections?: ReadonlySet<HostSettingsSection>;
 }
 
 /**
@@ -153,6 +163,7 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
     props.folderBrowse !== undefined &&
     props.syncStatus !== undefined;
   const sections = SECTIONS.filter((section) => {
+    if (props.onlySections !== undefined && !props.onlySections.has(section.id)) return false;
     if (section.id === "permissions") return canAdminister;
     if (section.id === "automatic-models") {
       return canAdminister && props.codeClient !== undefined;
@@ -280,31 +291,42 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
         </Suspense>
       ) : null}
       {activeOpen === "providers" && props.readOnly !== true ? (
-        <div className="flex min-w-0 flex-col gap-3">
-          <RemoteProviderSettings
-            client={props.providerClient}
-            keyHost={providerKeyHost}
-            providerOAuth={props.providerOAuth}
-            {...(props.providerCloudSessionClient === undefined
-              ? {}
-              : { providerCloudSessionClient: props.providerCloudSessionClient })}
-          />
-          {canAdminister ? (
-            <Suspense fallback={null}>
-              <LazyRemoteHostModelEndpoints
-                client={props.providerClient}
-                keyHost={providerKeyHost}
-                providerOAuth={props.providerOAuth}
-                {...(props.providerDeviceSignIn === undefined
-                  ? {}
-                  : { providerDeviceSignIn: props.providerDeviceSignIn })}
-                {...(props.providerCloudSessionClient === undefined
-                  ? {}
-                  : { providerCloudSessionClient: props.providerCloudSessionClient })}
-              />
-            </Suspense>
-          ) : null}
-        </div>
+        <SecretStoresClientContext.Provider value={undefined}>
+          <HostPlatformContext.Provider value={undefined}>
+            <HostNetworkNameContext.Provider value={undefined}>
+              <div className="flex min-w-0 flex-col gap-3">
+                <RemoteProviderSettings
+                  client={props.providerClient}
+                  keyHost={providerKeyHost}
+                  providerOAuth={props.providerOAuth}
+                  {...(canAdminister &&
+                  props.discoveryClient !== undefined &&
+                  props.reachable.has("provider-discovery")
+                    ? { discoveryClient: props.discoveryClient }
+                    : {})}
+                  {...(props.providerCloudSessionClient === undefined
+                    ? {}
+                    : { providerCloudSessionClient: props.providerCloudSessionClient })}
+                />
+                {canAdminister ? (
+                  <Suspense fallback={null}>
+                    <LazyRemoteHostModelEndpoints
+                      client={props.providerClient}
+                      keyHost={providerKeyHost}
+                      providerOAuth={props.providerOAuth}
+                      {...(props.providerDeviceSignIn === undefined
+                        ? {}
+                        : { providerDeviceSignIn: props.providerDeviceSignIn })}
+                      {...(props.providerCloudSessionClient === undefined
+                        ? {}
+                        : { providerCloudSessionClient: props.providerCloudSessionClient })}
+                    />
+                  </Suspense>
+                ) : null}
+              </div>
+            </HostNetworkNameContext.Provider>
+          </HostPlatformContext.Provider>
+        </SecretStoresClientContext.Provider>
       ) : null}
     </section>
   );
@@ -371,19 +393,43 @@ function RemoteExtensionsWithAccountTools(props: {
 function RemoteProviderSettings(props: {
   readonly client: ProviderClient;
   readonly keyHost: ProviderKeyHost | undefined;
+  readonly discoveryClient?: DiscoveryClient;
   readonly providerOAuth: RemoteHostSettingsProps["providerOAuth"];
   readonly providerCloudSessionClient?: ProviderCloudSessionClient;
 }) {
+  const keyHost = props.keyHost ?? null;
   const controller = useProviderController({
     client: props.client,
-    ...(props.keyHost === undefined ? {} : { hostBridge: props.keyHost }),
+    hostBridge: keyHost,
+  });
+  const retryRef = useRef(controller.retry);
+  retryRef.current = controller.retry;
+  const afterScan = useCallback(() => retryRef.current(), []);
+  const discovery = useDiscoveryController({
+    ...(props.discoveryClient === undefined ? {} : { client: props.discoveryClient }),
+    afterScan,
   });
   return (
     <ProviderSettingsView
-      {...providerSettingsViewProps(controller, props.keyHost)}
-      // Scanning the host for installed CLIs is a route the host keeps local.
-      discovery={null}
+      {...providerSettingsViewProps(controller, keyHost)}
+      discovery={
+        props.discoveryClient === undefined ? null : (
+          <ProviderDiscoverySection
+            connectingPaths={discovery.connectingPaths}
+            instances={controller.instances}
+            {...(discovery.message === undefined ? {} : { message: discovery.message })}
+            onConnect={discovery.connect}
+            onScan={async () => {
+              await discovery.scan();
+            }}
+            scanning={discovery.scanning || controller.probingIds.size > 0}
+            snapshot={discovery.snapshot}
+          />
+        )
+      }
+      {...(discovery.snapshot === undefined ? {} : { discoverySnapshot: discovery.snapshot })}
       onProviderOAuth={props.providerOAuth}
+      showManagedOpenCodeUpdate={false}
       {...(props.providerCloudSessionClient === undefined
         ? {}
         : { providerCloudSessionClient: props.providerCloudSessionClient })}

@@ -833,7 +833,9 @@ export function DirectoryEndpointSignIn(props: {
   readonly onProviderOAuth?: (
     command: ProviderOAuthCommand,
   ) => Promise<import("../ProviderOAuthSignIn").ProviderOAuthCommandResult | undefined>;
-  readonly onProviderDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"];
+  /** Pass `null` when viewing another computer without device-code sign-in so
+   * this control never falls back to the local desktop bridge. */
+  readonly onProviderDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"] | null;
   readonly onOpenExternalUrl?: (url: string) => void;
 }) {
   const [signedOut, setSignedOut] = useState(false);
@@ -850,7 +852,9 @@ export function DirectoryEndpointSignIn(props: {
   const deviceSignIn =
     props.instance.driverKind === "azure-foundry" &&
     props.instance.configuration.deviceCodeSignIn === true
-      ? (props.onProviderDeviceSignIn ?? getInjectedHostBridge()?.providerDeviceSignIn)
+      ? props.onProviderDeviceSignIn === undefined
+        ? getInjectedHostBridge()?.providerDeviceSignIn
+        : (props.onProviderDeviceSignIn ?? undefined)
       : undefined;
   return (
     <>

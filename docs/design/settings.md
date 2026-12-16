@@ -199,7 +199,20 @@ sits in one **Projects** section, so the On this page row names only the page's
 own sections. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
-runtimes), and its manual add form offers only those kinds. It opens on the
+runtimes), and its manual add form offers only those kinds. When this window
+holds at least one paired computer, both **Providers & Models** and **Octant
+Harness** open with a **Computer** selector defaulting to this computer and
+sharing the chosen computer across the two pages (hidden when no other computer
+is paired, and hidden while a single provider or endpoint detail page is open).
+Choosing a paired computer checks that the session acts as that computer's own
+person at **Full** access before showing its providers, installed-CLI scan, or
+model endpoints over its authenticated session; offline, connecting,
+incompatible, and narrower pairings show a clear status instead of editable
+controls. Each computer keeps its own sign-ins, API keys, secret stores, and
+local-only settings: while a remote computer is selected, the local computer's
+secret stores, desktop credential bridge, native binary picker, desktop-managed
+OpenCode updater, automatic model calls, stalled turns, provider channels,
+model roles, agent settings, and Navigator models stay out of view. Providers & Models opens on the
 person's providers and their Defaults, then Find providers and Octant's own
 OpenCode copy, with the Provider catalog under them. For OpenCode, choose
 **OpenCode login** to use a local copy and `opencode auth login`, or

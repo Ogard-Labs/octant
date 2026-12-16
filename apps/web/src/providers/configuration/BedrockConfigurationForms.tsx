@@ -152,7 +152,9 @@ export function CloudEndpointSignIn(props: {
   readonly onProviderOAuth?: (
     command: ProviderOAuthCommand,
   ) => Promise<ProviderOAuthCommandResult | undefined>;
-  readonly onProviderDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"];
+  /** Pass `null` when viewing another computer without device-code sign-in so
+   * this control never falls back to the local desktop bridge. */
+  readonly onProviderDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"] | null;
 }) {
   const computer = thisComputerName(useHostPlatform());
   const [state, setState] = useState<CloudSignInState>({ kind: "checking" });
@@ -224,7 +226,9 @@ export function CloudEndpointSignIn(props: {
   const command = bedrockSignInCommand(props.instance.displayName);
   // Present in a local desktop window or a Full host-person paired browser.
   const deviceSignIn =
-    props.onProviderDeviceSignIn ?? getInjectedHostBridge()?.providerDeviceSignIn;
+    props.onProviderDeviceSignIn === undefined
+      ? getInjectedHostBridge()?.providerDeviceSignIn
+      : (props.onProviderDeviceSignIn ?? undefined);
   return (
     <div aria-busy={busy} className="provider-card__edit-actions provider-oauth-sign-in">
       {busy ? (
