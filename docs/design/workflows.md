@@ -235,8 +235,9 @@ id (`recoverUnboundCreation`, see
 
 - `bound` (the thread exists) or `clear` (nothing is left): the claim is made.
   A `bound` thread is adopted by the claim.
-- `pending`: the run pauses as `checkout-pending`, naming the folders. A folder
-  changed since creation is kept, never removed, until the person removes it.
+- `pending`: the run pauses as `checkout-pending`, naming the folders. How a
+  kept folder is discarded is in
+  [Code checkouts](code-worktrees.md#repository-identity).
 - `read-failed`: nothing is recorded, and the driver looks again after 30
   seconds.
 

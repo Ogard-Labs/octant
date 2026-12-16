@@ -289,12 +289,16 @@ Recovery answers one of four ways:
   thread is left, either before or after its rollback.
 - `pending`, with the folders a rollback did not remove. A folder that could
   not be removed has its receipt left `cleanup-pending`, and the next call rolls
-  it back again. A folder changed since creation is not removed at all, because
-  the thread's record may be gone (a database reset or an older restore) and
-  only the folder shows that someone worked in it; its receipt stays as it was,
-  and a later call answers `clear` once the person has removed the folder. Both
-  follow the rule above: no thread or purge record, and a folder unchanged since
-  creation.
+  it back again. A folder changed since creation is kept, and its receipt stays
+  as it was, because the thread's record may be gone (a database reset or an
+  older restore) and only the folder shows that someone worked in it. To discard
+  it, the person removes it through Git (`git worktree remove`); the next call
+  answers `clear` and the thread is created again. Octant never forgets Git's
+  record of a folder that is only absent, because Git lists a folder on a disk
+  that is not mounted the same way as a deleted one. A folder deleted any other
+  way, or whose branch gained a commit or was left on a detached head, keeps its
+  branch, so creating the thread again is refused as a branch collision. To keep
+  the folder, use Retry (a new attempt and a new thread) or Cancel.
 - `read-failed`, with the file when one is known: the thread record, the index
   or a receipt could not be read. Nothing is changed, and no mutation is
   retried after a failed read.

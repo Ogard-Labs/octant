@@ -2351,7 +2351,73 @@ describe("recovering a creation that never bound its thread", () => {
       threadOnRecord,
       removeWorktree,
       recover,
+      service,
+      setService,
+      repositoryId: observed.repositoryId,
+      head,
     };
+  }
+
+  // Creates the thread's worktree the way creation does, at its default folder.
+  async function createThroughService(
+    made: Awaited<ReturnType<typeof fixture>>,
+    createdBranch: string,
+  ) {
+    const signal = new AbortController().signal;
+    const input = {
+      authenticatedWindowId: decodeWindowId("62000000-0000-4000-8000-000000000011"),
+      projectId,
+      bindingRevisionId: decodeBindingRevisionId("62000000-0000-4000-8000-000000000012"),
+      repositoryId: decodeCodeRepositoryId(made.repositoryId),
+      repositoryRoot: made.repository,
+      threadId: decodeCodeThreadId(recoveredThreadId),
+      checkoutId: decodeCodeCheckoutId(recoveredCheckoutId),
+      branchIntent: createdBranch,
+      startPoint: made.head,
+      sourceBranch: "main",
+      sourceMode: "local" as const,
+    };
+    const plan = await made.service.planCreation(input, signal);
+    if (plan.status !== "planned") throw new Error(`expected a plan, got ${plan.status}`);
+    return made.service.create({ ...input, grantId: plan.grant.grantId }, signal);
+  }
+
+  // Creates a one-member set the way creation does, at its default folder.
+  async function createSetThroughService(
+    made: Awaited<ReturnType<typeof fixture>>,
+    setBranch: string,
+  ) {
+    const signal = new AbortController().signal;
+    const input = {
+      authenticatedWindowId: decodeWindowId("62000000-0000-4000-8000-000000000011"),
+      projectId,
+      projectMainRoot: made.repository,
+      bindingRevisionId: decodeBindingRevisionId("62000000-0000-4000-8000-000000000012"),
+      threadId: decodeCodeThreadId(recoveredThreadId),
+      branchIntent: setBranch,
+      members: [
+        {
+          repositoryId: decodeCodeRepositoryId(made.repositoryId),
+          repositoryRoot: made.repository,
+          checkoutId: decodeCodeCheckoutId(recoveredCheckoutId),
+          label: "first",
+          startPoint: made.head,
+          sourceBranch: "main",
+          sourceMode: "local" as const,
+        },
+      ],
+    };
+    const plan = await made.setService.planCreation(input, signal);
+    if (plan.status !== "planned") throw new Error(`expected a set plan, got ${plan.status}`);
+    return made.setService.create(
+      {
+        ...input,
+        grantIdsByRepositoryId: new Map(
+          plan.members.map((member) => [String(member.repositoryId), member.grant.grantId]),
+        ),
+      },
+      signal,
+    );
   }
 
   it("recovering an unbound creation removes its worktree and retires its receipt", async () => {
@@ -2470,6 +2536,40 @@ describe("recovering a creation that never bound its thread", () => {
     run(made.repository, ["worktree", "remove", "--force", made.worktree]);
     await expect(made.recover()).resolves.toEqual({ status: "clear" });
     expect((await made.receipts.load(receipt.receiptId))?.state).toBe("removed");
+  });
+
+  it("creating a worktree again after the person removed an edited leftover through Git and recovery cleared it succeeds", async () => {
+    const made = await fixture();
+    const createdBranch = "feature/created-again";
+    const first = await createThroughService(made, createdBranch);
+    if (first.status !== "ready") throw new Error(`expected a worktree, got ${first.status}`);
+    writeFileSync(join(first.targetPath, "notes.txt"), "mine\n");
+
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [first.targetPath],
+    });
+    run(made.repository, ["worktree", "remove", "--force", first.targetPath]);
+    run(made.repository, ["branch", "-D", createdBranch]);
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+
+    const again = await createThroughService(made, createdBranch);
+    expect(again.status).toBe("ready");
+    expect(run(made.repository, ["branch", "--list", createdBranch])).toContain(createdBranch);
+  });
+
+  it("creating a set again after recovery cleared an untouched set leftover under the same thread succeeds", async () => {
+    const made = await fixture();
+    const setBranch = "feature/set-again";
+    const first = await createSetThroughService(made, setBranch);
+    if (first.status !== "ready") throw new Error(`expected a set, got ${first.status}`);
+
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+    expect(run(made.repository, ["branch", "--list", setBranch])).toBe("");
+
+    const again = await createSetThroughService(made, setBranch);
+    expect(again.status).toBe("ready");
+    expect(run(made.repository, ["branch", "--list", setBranch])).toContain(setBranch);
   });
 
   it("recovering a creating checkout with an untracked file keeps it and answers pending", async () => {
