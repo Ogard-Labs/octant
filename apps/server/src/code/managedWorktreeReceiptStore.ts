@@ -406,6 +406,11 @@ export class ManagedWorktreeReceiptStore {
     if (!taken) throw new Error("managed worktree receipt already exists");
   }
 
+  /** See `removeAbandonedClaimTakeovers`; the host's start-up pass runs it. */
+  removeAbandonedClaimTakeovers(): Promise<void> {
+    return removeAbandonedClaimTakeovers(this.#root);
+  }
+
   async load(receiptId: string): Promise<ManagedWorktreeReceipt | undefined> {
     if (!isUuid(receiptId)) throw invalidReceipt();
     const direct = await this.#readReceipt(this.#receiptPath(receiptId));
@@ -867,7 +872,8 @@ function sameReceiptLookup(
  * itself a link only one creator can make, named for that receipt and made
  * from the claim as it is then; the claim is replaced only when that link
  * still holds the stale receipt. A crash while holding it leaves the claim
- * refusing, as before this rule, never shared.
+ * refusing, never shared, until the host's next start removes the abandoned
+ * right (`removeAbandonedClaimTakeovers`).
  */
 export async function takeTargetClaim(
   temporaryPath: string,
@@ -894,6 +900,29 @@ export async function takeTargetClaim(
     return await linkedIfFree(temporaryPath, claimPath);
   } finally {
     await unlink(taking).catch(() => undefined);
+  }
+}
+
+/**
+ * Removes the rights to replace a stale claim that a crashed creator left in
+ * a receipt folder. Each one refuses every later takeover of its stale claim,
+ * so the thread id it was made for could never be created at that folder
+ * again. Only safe before the host accepts commands, while no creator can
+ * hold one.
+ */
+export async function removeAbandonedClaimTakeovers(root: string): Promise<void> {
+  let entries: string[];
+  try {
+    entries = await readdir(root);
+  } catch (error) {
+    if (hasErrorCode(error, "ENOENT")) return;
+    throw error;
+  }
+  for (const entry of entries) {
+    if (!/^\.claim-[0-9a-f]{64}\.json\.taking-[0-9a-f-]{36}$/i.test(entry)) continue;
+    await unlink(join(root, entry)).catch((error: unknown) => {
+      if (!hasErrorCode(error, "ENOENT")) throw error;
+    });
   }
 }
 

@@ -4552,9 +4552,9 @@ function splitLeftFolders(left: ScriptedWorkflowLeftFolders): {
 }
 
 /**
- * Plain `git worktree remove` refuses exactly the folders Octant keeps
- * (modified or untracked files, initialized submodules), so the way out
- * names `--force`.
+ * Plain `git worktree remove` refuses some of the folders Octant keeps (ones
+ * with modified or untracked files, or initialized submodules), so the way
+ * out names `--force`.
  */
 function discardCommands(folders: ReadonlyArray<string>): string {
   return folders.map((folder) => `git worktree remove --force ${folder}`).join(" and ");

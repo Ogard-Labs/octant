@@ -237,8 +237,9 @@ id (`recoverUnboundCreation`, see
   A `bound` thread is adopted by the claim.
 - `pending`: the run pauses as `checkout-pending`, naming the folders. For a
   folder whose removal could not finish, the message says Continue tries
-  again. A folder recovery kept because it may hold work is never cleared by
-  Continue alone, so its message names it and says how to discard it
+  again. A folder recovery kept because it may hold work is not cleared by
+  Continue alone (unless it was kept only because a Git read failed, which a
+  later Continue may clear), so its message names it and says how to discard it
   (`git worktree remove --force <folder>`, which discards its changes, then
   Continue) or keep it (Retry for a new thread, or Cancel). What creating the
   thread again then does is in

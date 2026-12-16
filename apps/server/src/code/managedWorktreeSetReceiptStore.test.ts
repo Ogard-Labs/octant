@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
+import { link, mkdtemp, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -147,30 +147,48 @@ describe("a set member folder's claim", () => {
     expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
   });
 
-  it("a claim whose member receipt was never written gives way while its folder does not exist", async () => {
+  it("a claim whose member receipt was never written refuses even while its folder does not exist", async () => {
     const directory = await dataDirectory();
     const receipts = store(directory);
     const layoutRoot = join(directory, "sets", threadId);
     await createSet(receipts, { setId, threadId, memberId, layoutRoot });
-    // A crash between the claim and the member receipt leaves the claim alone.
+    // A live creator has linked the claim and not yet its member receipt; a
+    // crash at that point leaves the same files.
     await unlink(join(receipts.directory, `member-${memberId}.json`));
-
-    await expect(
-      createMember(receipts, { setId, threadId, memberId: againId, layoutRoot }),
-    ).resolves.toMatchObject({ receiptId: againId, state: "creating" });
-  });
-
-  it("a claim whose member receipt was never written still refuses while its folder exists", async () => {
-    const directory = await dataDirectory();
-    const receipts = store(directory);
-    const layoutRoot = join(directory, "sets", threadId);
-    await createSet(receipts, { setId, threadId, memberId, layoutRoot });
-    await unlink(join(receipts.directory, `member-${memberId}.json`));
-    await mkdir(join(layoutRoot, "repository"), { recursive: true });
 
     await expect(
       createMember(receipts, { setId, threadId, memberId: againId, layoutRoot }),
     ).rejects.toThrow("managed worktree set member receipt already exists");
+  });
+
+  it("a takeover a crash abandoned stops refusing the claim once the host starts again", async () => {
+    const directory = await dataDirectory();
+    const receipts = store(directory);
+    const layoutRoot = join(directory, "sets", threadId);
+    await createSet(receipts, { setId, threadId, memberId, layoutRoot });
+    await receipts.transitionMember(memberId, "cleanup-pending");
+    await receipts.transitionMember(memberId, "removed");
+    const [claim] = (await readdir(receipts.directory)).filter((entry) =>
+      entry.startsWith(".claim-"),
+    );
+    if (claim === undefined) throw new Error("expected the member's claim");
+    // A creator crashed while it held the right to replace the stale claim.
+    await link(
+      join(receipts.directory, claim),
+      join(receipts.directory, `${claim}.taking-${memberId}`),
+    );
+    await expect(
+      createMember(receipts, { setId, threadId, memberId: againId, layoutRoot }),
+    ).rejects.toThrow("managed worktree set member receipt already exists");
+
+    await receipts.removeAbandonedClaimTakeovers();
+
+    await expect(
+      createMember(receipts, { setId, threadId, memberId: againId, layoutRoot }),
+    ).resolves.toMatchObject({ receiptId: againId, state: "creating" });
+    expect((await readdir(receipts.directory)).some((entry) => entry.includes(".taking-"))).toBe(
+      false,
+    );
   });
 
   it("a live member's claim refuses another receipt for its folder", async () => {

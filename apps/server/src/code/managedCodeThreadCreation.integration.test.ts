@@ -2362,6 +2362,10 @@ describe("recovering a creation that never bound its thread", () => {
   async function createThroughService(
     made: Awaited<ReturnType<typeof fixture>>,
     createdBranch: string,
+    thread: { readonly threadId: string; readonly checkoutId: string } = {
+      threadId: recoveredThreadId,
+      checkoutId: recoveredCheckoutId,
+    },
   ) {
     const signal = new AbortController().signal;
     const input = {
@@ -2370,8 +2374,8 @@ describe("recovering a creation that never bound its thread", () => {
       bindingRevisionId: decodeBindingRevisionId("62000000-0000-4000-8000-000000000012"),
       repositoryId: decodeCodeRepositoryId(made.repositoryId),
       repositoryRoot: made.repository,
-      threadId: decodeCodeThreadId(recoveredThreadId),
-      checkoutId: decodeCodeCheckoutId(recoveredCheckoutId),
+      threadId: decodeCodeThreadId(thread.threadId),
+      checkoutId: decodeCodeCheckoutId(thread.checkoutId),
       branchIntent: createdBranch,
       startPoint: made.head,
       sourceBranch: "main",
@@ -2574,6 +2578,27 @@ describe("recovering a creation that never bound its thread", () => {
       status: "refused",
       reason: "inventory-ambiguous",
     });
+  });
+
+  it("a worktree deleted outside Git refuses every new checkout in its repository until Git forgets it", async () => {
+    const made = await fixture();
+    const first = await createThroughService(made, "feature/deleted-outside");
+    if (first.status !== "ready") throw new Error(`expected a worktree, got ${first.status}`);
+    rmSync(first.targetPath, { recursive: true, force: true });
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+    const otherThread = {
+      threadId: "61000000-0000-4000-8000-000000000021",
+      checkoutId: "61000000-0000-4000-8000-000000000022",
+    };
+
+    await expect(
+      createThroughService(made, "feature/another-thread", otherThread),
+    ).resolves.toMatchObject({ status: "refused", reason: "inventory-ambiguous" });
+
+    run(made.repository, ["worktree", "prune"]);
+    await expect(
+      createThroughService(made, "feature/another-thread", otherThread),
+    ).resolves.toMatchObject({ status: "ready" });
   });
 
   it("a kept leftover left on a detached head and then removed with --force is created again", async () => {

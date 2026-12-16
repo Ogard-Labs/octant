@@ -268,6 +268,14 @@ A move to a worktree and an imported thread's continuation bind a new folder to
 a thread that already exists, so their failed removals are not retried. The
 pass spends at most 30 seconds and tries again at the next start.
 
+Each receipt claims its folder, so two receipts never name one folder. A claim
+whose receipt was removed gives way to the next creation there, through a
+takeover only one creator can hold; the start-up pass removes a takeover a
+crash abandoned. A set member's claim whose member receipt was never written,
+which a crash between the two leaves, still refuses: a creation still under
+way looks the same. Creating that thread's set again is then refused, and
+Retry (a new thread, so a different folder) is the way out.
+
 _Recovering one thread's creation._ A creation that crashed or failed partway
 can also be recovered by its thread id alone, through the host's own
 `CodeService.recoverUnboundCreation`. It is host-only, never a command, and a
@@ -296,24 +304,29 @@ Recovery answers one of four ways:
   folder with edits, untracked files or a commit, one moved off its branch or
   onto a detached head, a checkout a crash left half made (Git lists it, but its
   files are incomplete), and a set whose creation initialized submodules (any
-  initialized submodule counts). Asking again never clears a kept folder. To discard it, the person runs
+  initialized submodule counts). Asking again does not clear a kept folder,
+  unless it was kept only because a Git read failed: such a folder may clear
+  on a later call (a workflow's Continue). To discard it, the person runs
   `git worktree remove --force <folder>`, which discards the folder's changes;
-  plain `git worktree remove` refuses exactly the folders recovery keeps. The
-  next call then answers `clear`, and creating the thread again has these
-  outcomes:
+  plain `git worktree remove` refuses some of the folders recovery keeps (ones
+  with changes, untracked files or submodules). The next call then answers
+  `clear`, and creating the thread again has these outcomes:
   - The branch still at the commit creation left it on (a folder with only
     edits or untracked files, or one left on a detached head) is deleted, and
     the thread is created again.
   - A branch that gained a commit is kept with that commit, so creating the
-    thread again is refused as `branch-collision`.
+    thread again is refused as `branch-collision`; use Retry (a new attempt
+    and a new thread) or Cancel.
   - A folder deleted outside Git stays registered with Git, and Git keeps its
-    branch. Recovery answers `clear`, but creating the thread again is refused
-    as `inventory-ambiguous`. Octant never forgets Git's record of a folder
-    that is only absent, because Git lists a folder on a disk that is not
-    mounted the same way as a deleted one.
+    branch. Recovery answers `clear`, but every new checkout in that
+    repository, for any thread or branch, is refused as
+    `inventory-ambiguous` until the person runs `git worktree prune` (or
+    removes the stale entry with `git worktree remove`). Retry does not help.
+    Octant never forgets Git's record of a folder that is only absent, because
+    Git lists a folder on a disk that is not mounted the same way as a deleted
+    one.
 
-  For a refused creation, and to keep the folder, use Retry (a new attempt and
-  a new thread) or Cancel.
+  To keep a kept folder, use Retry or Cancel.
 
 - `read-failed`, with the file when one is known: the thread record, the index
   or a receipt could not be read. Nothing is changed, and no mutation is

@@ -14,6 +14,7 @@ import {
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
 import {
+  removeAbandonedClaimTakeovers,
   takeTargetClaim,
   THREAD_INDEX_DIRECTORY,
   type ManagedWorktreeSourceProvenance,
@@ -600,10 +601,10 @@ export class ManagedWorktreeSetReceiptStore {
    * Takes a member folder's claim for a new receipt. A claim whose receipt was
    * removed holds nothing: a creation that was rolled back is made again at the
    * same folder (a step's thread keeps its id when it is claimed again), so
-   * that claim gives way once. So does a claim whose member receipt was never
-   * written, while its folder does not exist: a crash between the claim and
-   * the member receipt leaves it, recovery finds no member to roll back, and
-   * the folder shows no checkout was made there. A live claim still refuses.
+   * that claim gives way once. A live claim still refuses, and so does a
+   * claim whose member receipt was never written: a creator between linking
+   * the claim and linking its receipt leaves the same files as a crash there,
+   * and no folder check can tell them apart.
    */
   async #claimMemberTarget(
     temporaryPath: string,
@@ -617,13 +618,15 @@ export class ManagedWorktreeSetReceiptStore {
         if (parsed === undefined) return undefined;
         const claimed = decodeManagedWorktreeSetMemberReceipt(parsed);
         const current = await this.loadMember(claimed.receiptId);
-        if (current !== undefined) {
-          return current.state === "removed" ? claimed.receiptId : undefined;
-        }
-        return (await pathExists(claimed.canonicalWorktreePath)) ? undefined : claimed.receiptId;
+        return (current ?? claimed).state === "removed" ? claimed.receiptId : undefined;
       },
     );
     if (!taken) throw new Error("managed worktree set member receipt already exists");
+  }
+
+  /** See `removeAbandonedClaimTakeovers`; the host's start-up pass runs it. */
+  removeAbandonedClaimTakeovers(): Promise<void> {
+    return removeAbandonedClaimTakeovers(this.#root);
   }
 
   async loadSet(setId: string): Promise<ManagedWorktreeSetReceipt | undefined> {
@@ -951,16 +954,6 @@ export class ManagedWorktreeSetReceiptStore {
     } finally {
       await handle.close();
     }
-  }
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (hasErrorCode(error, "ENOENT")) return false;
-    throw error;
   }
 }
 
