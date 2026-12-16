@@ -2516,6 +2516,8 @@ function pullRequestGuideRefusal(reason: string): string {
       return "This thread has no open pull request Octant knows of.";
     case "ambiguous-pull-request":
       return "More than one open pull request is linked to this thread, so Octant cannot tell which to guide.";
+    case "gitlab":
+      return "The Guide does not run on GitLab merge requests yet.";
     default:
       return "The guide is unavailable right now.";
   }

@@ -1838,6 +1838,13 @@ export interface CodeOperationServiceOptions {
    * either cannot be read, the host marks the thread as having read outside
    * content before starting the turn.
    */
+  /**
+   * Whether a Project's pull requests live on GitLab, read without waiting on
+   * glab. Line notes from a GitLab merge request are refused before anything
+   * is read or sent: the authorship and outside-content checks they rely on
+   * read GitHub alone.
+   */
+  readonly projectForge?: (projectId: ProjectId) => Promise<"gitlab" | undefined>;
   readonly resolvePullRequestLineNotesAuthorship?: (input: {
     readonly projectId: ProjectId;
     readonly source: CodePullRequestLineNotesSource;
@@ -8444,6 +8451,16 @@ export class CodeOperationService {
     let recordPullRequestLineNotesOutsideContent: (() => boolean) | undefined;
     if (command.pullRequestLineNotesSource !== undefined) {
       const source = command.pullRequestLineNotesSource;
+      const forge = await this.#options.projectForge?.(thread.projectId).catch(() => undefined);
+      if (forge === "gitlab") {
+        await extensionTools?.close?.().catch(() => undefined);
+        return this.#failed(
+          command.operationId,
+          "unsupported",
+          "Line notes from a GitLab merge request are not available yet. Nothing was sent.",
+          "refused",
+        );
+      }
       const authorship = await this.#options
         .resolvePullRequestLineNotesAuthorship?.({
           projectId: thread.projectId,

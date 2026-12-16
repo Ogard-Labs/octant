@@ -1865,6 +1865,7 @@ export function wireCode(deps: CodeDependencies) {
           pullRequests: {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
+          projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
           touchedIssues: {
             issuesFor: (threadId, givenThread) =>
               touchedIssuesOfThread(

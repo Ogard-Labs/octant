@@ -268,7 +268,18 @@ export interface PullRequestReviewAuthorityPort {
     | { readonly status: "not-authorized" }
     | { readonly status: "disconnected" }
   >;
+  /**
+   * Whether a Project's pull requests live on GitLab, read without waiting on
+   * glab. The reviewer refuses there before the pull request is authorized.
+   */
+  projectForge?(projectId: ProjectId): Promise<"gitlab" | undefined>;
 }
+
+/**
+ * The reviewer reads a pull request's diff and posts through GitHub, and keeps
+ * its settings on a GitHub link, so it does not run on a GitLab merge request yet.
+ */
+export const REVIEWER_NOT_ON_GITLAB = "The reviewer does not run on GitLab merge requests yet.";
 
 export interface PullRequestReviewFindingWriter {
   create(
@@ -353,7 +364,7 @@ export type PullRequestReviewSettingResult<TView> =
   | { readonly status: "ok"; readonly view: TView }
   | {
       readonly status: "refused";
-      readonly reason: "not-authorized" | "not-found" | "no-route-configured";
+      readonly reason: "not-authorized" | "not-found" | "no-route-configured" | "unsupported";
       readonly message: string;
     };
 
@@ -1044,11 +1055,19 @@ export class PullRequestReviewService {
     };
   }
 
+  async #onGitlab(projectId: ProjectId): Promise<boolean> {
+    const forge = await this.#authority.projectForge?.(projectId).catch(() => undefined);
+    return forge === "gitlab";
+  }
+
   async queryPullRequestSettings(
     windowId: WindowId,
     target: PullRequestReviewTarget,
     threadId?: CodeThreadId,
   ): Promise<PullRequestReviewSettingResult<PullRequestReviewPullRequestView>> {
+    if (await this.#onGitlab(target.projectId)) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
+    }
     const auth = await this.#authority.authorizePullRequest(windowId, target);
     if (auth.status !== "authorized") {
       return {
@@ -1089,6 +1108,9 @@ export class PullRequestReviewService {
         message:
           "Pull request review hand-back settings may only be changed from a local window or a device paired by the host's person.",
       };
+    }
+    if (await this.#onGitlab(command.target.projectId)) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
     }
     const auth = await this.#authority.authorizePullRequest(windowId, command.target);
     if (auth.status !== "authorized") {

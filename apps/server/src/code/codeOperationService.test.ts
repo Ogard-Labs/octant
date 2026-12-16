@@ -5201,6 +5201,7 @@ function providerTurnFixture(
       | "projectForgeChoices"
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
+      | "projectForge"
     >
   > & {
     readonly thread?: CodeThread;
@@ -7253,6 +7254,35 @@ describe("pull request line notes outside-content marking", () => {
       }),
     );
     expect(order).toEqual(["mark", "start"]);
+  });
+
+  it("line notes from a GitLab merge request are refused before anything is sent", async () => {
+    const recordReviewContent = vi.fn(() => recordedOutsideContent);
+    const resolvePullRequestLineNotesAuthorship = vi.fn(async () => ({
+      pullRequestAuthor: "ada",
+      viewerLogin: "ada",
+    }));
+    const fixture = providerTurnFixture({
+      recordReviewContent,
+      resolvePullRequestLineNotesAuthorship,
+      projectForge: async () => "gitlab",
+    });
+
+    const result = await fixture.service.execute(ids.window, {
+      ...startProviderTurn,
+      pullRequestLineNotesSource,
+    });
+
+    expect(result).toMatchObject({
+      kind: "operation-failed",
+      failure: {
+        category: "unsupported",
+        message: "Line notes from a GitLab merge request are not available yet. Nothing was sent.",
+      },
+    });
+    expect(resolvePullRequestLineNotesAuthorship).not.toHaveBeenCalled();
+    expect(recordReviewContent).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
   });
 
   it("notes on the person's own pull request are sent as plain person text", async () => {

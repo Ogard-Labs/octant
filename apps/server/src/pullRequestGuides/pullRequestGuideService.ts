@@ -208,11 +208,23 @@ export type PullRequestGuideStartResult =
       readonly headSha: string;
       readonly done: Promise<PullRequestGuideRunResult>;
     }
-  | { readonly status: "refused"; readonly reason: PullRequestGuideRefusal };
+  | {
+      readonly status: "refused";
+      readonly reason: PullRequestGuideRefusal;
+      /** The host's own words, when the reason alone would mislead. */
+      readonly message?: string;
+    };
 
 export type PullRequestGuideReadResult =
   | { readonly status: "read"; readonly view: PullRequestGuideView }
-  | { readonly status: "refused"; readonly reason: "not-authorized" };
+  | { readonly status: "refused"; readonly reason: "not-authorized" }
+  | { readonly status: "refused"; readonly reason: "unavailable"; readonly message: string };
+
+/**
+ * The Guide reads a pull request's diff through GitHub and records its guide
+ * on a GitHub link, so it does not run on a GitLab merge request yet.
+ */
+export const GUIDE_NOT_ON_GITLAB = "The Guide does not run on GitLab merge requests yet.";
 
 /** The thread's own linked pull request, as the pull-request switches resolve it. */
 export type ThreadPullRequestResolution =
@@ -247,6 +259,11 @@ export interface PullRequestGuideServiceOptions {
     ): Promise<ThreadPullRequestResolution>;
   };
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  /**
+   * Whether a Project's pull requests live on GitLab, read without waiting on
+   * glab; the Guide refuses there before anything is read or journaled.
+   */
+  readonly projectForge?: (projectId: ProjectId) => Promise<"gitlab" | undefined>;
   /** The Project's guide model, picked by the person; there is no default. */
   readonly guideRoute: (projectId: ProjectId) => PullRequestReviewRoute | undefined;
   readonly runtime: Pick<
@@ -284,6 +301,11 @@ export class PullRequestGuideService {
     this.#options = options;
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#hydrate();
+  }
+
+  async #onGitlab(projectId: ProjectId): Promise<boolean> {
+    const forge = await this.#options.projectForge?.(projectId).catch(() => undefined);
+    return forge === "gitlab";
   }
 
   #resolveIdentity(
@@ -351,6 +373,9 @@ export class PullRequestGuideService {
     target: PullRequestReviewTarget,
     headSha: string | undefined,
   ): Promise<PullRequestGuideReadResult> {
+    if (await this.#onGitlab(target.projectId)) {
+      return { status: "refused", reason: "unavailable", message: GUIDE_NOT_ON_GITLAB };
+    }
     const authority = await this.#options.authority.authorizePullRequest(windowId, target);
     if (authority.status !== "authorized") return { status: "refused", reason: "not-authorized" };
     const resolved = this.#resolveIdentity(target, authority);
@@ -370,6 +395,10 @@ export class PullRequestGuideService {
       }
     | { readonly status: "refused"; readonly reason: string }
   > {
+    const thread = this.#options.readThread(threadId);
+    if (thread !== undefined && (await this.#onGitlab(thread.projectId))) {
+      return { status: "refused", reason: "gitlab" };
+    }
     const own = await this.#options.authority.threadPullRequest(windowId, threadId);
     if (own.status !== "resolved") return { status: "refused", reason: own.reason };
     const resolved = this.#resolveIdentity(own.target, own);
@@ -385,6 +414,9 @@ export class PullRequestGuideService {
     windowId: WindowId,
     target: PullRequestReviewTarget,
   ): Promise<PullRequestGuideStartResult> {
+    if (await this.#onGitlab(target.projectId)) {
+      return { status: "refused", reason: "unavailable", message: GUIDE_NOT_ON_GITLAB };
+    }
     const authority = await this.#options.authority.authorizePullRequest(windowId, target);
     if (authority.status !== "authorized") {
       return {
