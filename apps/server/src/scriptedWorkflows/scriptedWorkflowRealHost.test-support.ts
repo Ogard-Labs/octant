@@ -300,6 +300,15 @@ export interface RealWorkflowBoot {
   readonly recovered: Promise<void>;
   /** Host routes, as the desktop window this boot registered. */
   readonly json: (path: string, method: "GET" | "POST", body?: unknown) => Promise<unknown>;
+  /** A host route with any method, body and headers, as the desktop window this boot registered. */
+  readonly windowFetch: (
+    path: string,
+    init: {
+      readonly method: string;
+      readonly headers?: Readonly<Record<string, string>>;
+      readonly body?: string;
+    },
+  ) => Promise<Response>;
   /** Stops the host through its scope, as a restart would; nothing in flight is drained. */
   readonly stop: () => Promise<void>;
 }
@@ -687,11 +696,26 @@ export class RealWorkflowHost {
     if (engine === undefined || persistence === undefined) {
       throw new Error("The host started without attaching the workflow engine.");
     }
+    const windowFetch: RealWorkflowBoot["windowFetch"] = async (path, init) => {
+      if (dispatch === undefined) throw new Error("The test host has not started.");
+      return await dispatch(
+        new Request(`${HOST_URL}${path}`, {
+          method: init.method,
+          headers: {
+            ...init.headers,
+            "x-octant-window-capability": capability,
+            "x-octant-renderer-identity": rendererIdentity,
+          },
+          ...(init.body === undefined ? {} : { body: init.body }),
+        }),
+      );
+    };
     const boot: RealWorkflowBoot = {
       engine,
       persistence,
       recovered,
       json,
+      windowFetch,
       stop: async () => {
         stopSignal();
         await done;

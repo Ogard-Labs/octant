@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeUtcTimestamp,
   LOCAL_HOST_ID,
+  NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
+  NATIVE_HARNESS_SESSION_EVENT_NAMES,
   TOOL_EFFECT_AGGREGATE_TYPE,
   TOOL_EFFECT_EVENT_NAMES,
   USAGE_RESUME_SCHEDULED,
@@ -16,7 +18,7 @@ import {
   SCRIPTED_WORKFLOW_EVENT_NAMES,
 } from "@octant/contracts/scripted-workflows";
 import { judgeScriptedWorkflowThreadWait } from "@octant/domain/scripted-workflow-policy";
-import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
+import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { readAggregateVersion } from "../persistence/chatProjection";
@@ -25,10 +27,12 @@ import {
   scriptedWorkflowWorkPredecessorHolds,
 } from "./scriptedWorkflowAgentLaunchPort";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
+import { scriptedWorkflowTurnOwner } from "./scriptedWorkflowOwnership";
 import {
   FIXTURE_MODEL,
   heldReply,
   RealWorkflowHost,
+  submitOutput,
   type FixtureReply,
 } from "./scriptedWorkflowRealHost.test-support";
 
@@ -1211,4 +1215,518 @@ describe("a thread wait reading a real Work thread", () => {
 
     expect(judged()).toMatchObject({ status: "settled" });
   }, 60_000);
+});
+
+// ---------------------------------------------------------------------------
+// Code agent steps
+//
+// The same paths for a step's Code turn. The loopback provider never reports a
+// usage limit or asks the person a question (only the Claude, Codex and ACP
+// runtimes do), so such an end is journaled the way Code's runtime journals
+// it, on the step's own operation, and everything after it is real.
+
+const LABEL_SCHEMA = {
+  type: "object",
+  properties: { label: { type: "string" } },
+  required: ["label"],
+  additionalProperties: false,
+};
+
+/** What the first step of a run claimed on Code: the operation and its thread. */
+interface CodeStep {
+  readonly runId: string;
+  readonly operationId: string;
+  readonly threadId: string;
+}
+
+/** A Code host with the person's restart and usage defaults on: every automatic path is live. */
+async function codeHost(): Promise<RealWorkflowHost> {
+  const host = await RealWorkflowHost.create();
+  hosts.push(host);
+  host.codeProject = true;
+  await host.start();
+  await setDefaults(host, true);
+  await windowOpensCodeProject(host);
+  return host;
+}
+
+/**
+ * Starts a run on the Code Project whose agent step's turn is open at the
+ * provider and not answered. Every later request is answered plainly.
+ */
+async function startOpenCodeStep(
+  host: RealWorkflowHost,
+  marker: string,
+  options: { readonly first?: FixtureReply; readonly output?: Json } = {},
+): Promise<CodeStep> {
+  const replies: FixtureReply[] = [
+    ...(options.first === undefined ? [] : [options.first]),
+    heldReply().reply,
+  ];
+  const opened = replies.length;
+  host.provider.respond = (request) =>
+    request.userMessages.some((message) => message.includes(marker))
+      ? (replies.shift() ?? { kind: "text", text: "Done." })
+      : { kind: "text", text: "Done." };
+  const runId = await host.startRun(
+    host.enable("code-step", "auto", { kind: "local-user" }, host.codeProjectId),
+  );
+  host.script(runId).agent("code-step", {
+    brief: `${marker} Label the report.`,
+    ...(options.output === undefined ? {} : { output: options.output }),
+  });
+  await vi.waitFor(() => expect(host.provider.requestsMarked(marker)).toHaveLength(opened), {
+    timeout: 20_000,
+    interval: 50,
+  });
+  return codeStepOf(host, runId);
+}
+
+function codeStepOf(host: RealWorkflowHost, runId: string, seq = 1, slot = "first"): CodeStep {
+  const claim = runOf(host, runId)
+    .steps[seq - 1]?.attempts.at(-1)
+    ?.claims.find((candidate) => candidate.slot === slot);
+  if (claim?.identity.mode !== "code") throw new Error(`The step has no Code claim in ${slot}.`);
+  const link = host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, seq, 1));
+  const threadId = link?.workflowLinkedThreadId;
+  if (threadId === undefined) throw new Error("The step has no thread.");
+  return { runId, operationId: claim.identity.operationId, threadId };
+}
+
+/** The provider turns on a Code thread, oldest first, by operation id. */
+function codeTurnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<string> {
+  return host.engine.host.code?.providerTurnsOnThread(threadId) ?? [];
+}
+
+/** What Code's own read of one operation answers: its records and its open asks. */
+function observed(host: RealWorkflowHost, operationId: string) {
+  const read = host.engine.host.code?.observeOperation(operationId);
+  if (read?.status !== "read") throw new Error("The operation could not be read.");
+  return read;
+}
+
+/** Appends one event to a Code operation, as Code's runtime journals its own rows. */
+function appendCodeOperationEvent(
+  persistence: PersistenceService,
+  step: CodeStep,
+  event: Json,
+): void {
+  const version = readAggregateVersion(persistence.connection, "code-operation", step.operationId);
+  const at = new Date().toISOString();
+  persistence.journal.append({
+    aggregate: { aggregateType: "code-operation", aggregateId: step.operationId },
+    expectedVersion: version,
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: "code.operation-event-recorded@1",
+        eventVersion: 1,
+        correlationId: randomUUID(),
+        actor: SYSTEM_ACTOR,
+        occurredAt: at,
+        payload: {
+          threadId: step.threadId,
+          operationId: step.operationId,
+          cursor: version + 1,
+          occurredAt: at,
+          event,
+        },
+      },
+    ],
+  });
+}
+
+/** The turn stops at the provider's usage limit while it runs, as Code journals it. */
+function codeUsageLimited(
+  persistence: PersistenceService,
+  step: CodeStep,
+  limit: ProviderUsageLimit,
+): void {
+  appendCodeOperationEvent(persistence, step, {
+    kind: "operation-state",
+    state: "waiting",
+    failure: {
+      category: "failed",
+      message: "The provider's usage limit stopped this turn.",
+      usageLimit: limit,
+    },
+  });
+}
+
+/** The turn ends asking the person: the provider's question, then its wait. */
+function codeEndsAsking(persistence: PersistenceService, step: CodeStep, requestId: string): void {
+  appendCodeOperationEvent(persistence, step, {
+    kind: "input-requested",
+    requestId,
+    prompt: "Which label fits best?",
+    options: [],
+  });
+  appendCodeOperationEvent(persistence, step, { kind: "operation-state", state: "waiting" });
+}
+
+function codeContinuationAttempts(host: RealWorkflowHost) {
+  return rows(
+    host,
+    "SELECT thread_id, operation_id, attempts FROM code_restart_continuation_store",
+  );
+}
+
+function codeUsageDefaultRecord(host: RealWorkflowHost, threadId: string, operationId: string) {
+  return rows(
+    host,
+    "SELECT key FROM usage_limit_default_store WHERE key = ?",
+    `code:${threadId}:${operationId}:`,
+  );
+}
+
+/** The person opens the Code Project in their window, which is what lets the window reach its threads. */
+async function windowOpensCodeProject(host: RealWorkflowHost): Promise<void> {
+  const shell = await host.boot.json("/api/shell/bootstrap", "POST");
+  if (!isRecord(shell)) throw new Error("The shell has no workspace.");
+  await host.boot.json("/api/shell/commands", "POST", {
+    kind: "apply-workspace-operation",
+    windowId: host.windowId,
+    expectedVersion: shell.workspaceVersion,
+    operation: {
+      kind: "switch-project-surface",
+      mode: "code",
+      surface: {
+        kind: "project",
+        id: randomUUID(),
+        projectId: host.codeProjectId,
+        mode: "code",
+        title: "Workflow Code test",
+      },
+    },
+  });
+}
+
+/**
+ * How many times the thread's native harness session was resumed. A restart
+ * leaves a session whose turn it cut off needing a resume before anything
+ * runs again; lifting it journals the resume.
+ */
+function harnessResumes(host: RealWorkflowHost, threadId: string): number {
+  return rows(
+    host,
+    "SELECT event_id FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?",
+    NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
+    threadId,
+    NATIVE_HARNESS_SESSION_EVENT_NAMES.resumed,
+  ).length;
+}
+
+/** The person opens a Code thread in their window, as clicking it in the sidebar does. */
+async function personOpensThread(host: RealWorkflowHost, threadId: string): Promise<void> {
+  const shell = await host.boot.json("/api/shell/bootstrap", "POST");
+  if (!isRecord(shell)) throw new Error("The shell has no workspace.");
+  await host.boot.json("/api/shell/commands", "POST", {
+    kind: "apply-workspace-operation",
+    windowId: host.windowId,
+    expectedVersion: shell.workspaceVersion,
+    operation: {
+      kind: "switch-project-surface",
+      mode: "code",
+      surface: { kind: "code-overview", id: randomUUID(), threadId, mode: "code", title: "Step" },
+    },
+  });
+}
+
+/**
+ * The person's own recovery of a thread a restart stopped: their window's
+ * first read revalidates its checkout, and their Resume lifts the harness
+ * session the restart left needing one.
+ */
+async function personResumesThread(host: RealWorkflowHost, threadId: string): Promise<void> {
+  await personOpensThread(host, threadId);
+  await host.boot.json("/api/code/bootstrap", "GET");
+  const read = await host.boot.json(`/api/native-harness/sessions/${threadId}`, "GET");
+  const session = isRecord(read) && isRecord(read.view) ? read.view.session : undefined;
+  if (!isRecord(session)) throw new Error("The thread has no harness session.");
+  await host.boot.json(`/api/native-harness/sessions/${threadId}/commands`, "POST", {
+    kind: "resume-native-harness-session",
+    sessionId: session.id,
+    expectedVersion: session.version,
+  });
+}
+
+/** A message the person types into a Code thread from their window; answers its operation id. */
+async function personSends(
+  host: RealWorkflowHost,
+  threadId: string,
+  text: string,
+): Promise<string> {
+  const staged = await host.boot.windowFetch("/api/code/evidence", {
+    method: "PUT",
+    headers: { "content-type": "text/plain; charset=utf-8", "x-octant-code-thread-id": threadId },
+    body: text,
+  });
+  if (!staged.ok) throw new Error(`The message was not staged: ${await staged.text()}`);
+  const prompt: unknown = await staged.json();
+  const operationId = randomUUID();
+  await host.boot.json("/api/code/commands", "POST", {
+    kind: "start-provider-turn",
+    operationId,
+    threadId,
+    checkoutId: host.engine.host.code?.readThread(threadId)?.checkoutId,
+    sessionId: randomUUID(),
+    prompt,
+    typedByPerson: true,
+  });
+  return operationId;
+}
+
+/** The end Code recorded last for an operation, as its own read reports it. */
+function lastCodeEnd(host: RealWorkflowHost, operationId: string) {
+  return [...observed(host, operationId).records]
+    .reverse()
+    .find((record) => record.kind === "result" || record.kind === "state");
+}
+
+/** Whether Code still reads the thread's checkout as a restart left it. */
+function checkoutAvailability(host: RealWorkflowHost, threadId: string): string | undefined {
+  const thread = host.engine.host.code?.readThread(threadId);
+  if (thread === undefined) return undefined;
+  return host.boot.persistence.readCodeCheckout(thread.checkoutId)?.availability;
+}
+
+describe("a workflow's Code turns", () => {
+  it("Code's restart continuation and resume-at-reset command leave a workflow turn alone", async () => {
+    // A restart cuts the step's turn off with Continue after restart on.
+    const host = await codeHost();
+    const step = await startOpenCodeStep(host, "[fx:code-cut]");
+    await crash(host);
+    await pausedAs(host, step.runId, "cut-off");
+
+    // Nothing continued it: no continuation operation, no request, no attempt record.
+    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId]);
+    expect(host.codeOperationRecords(restartContinuationId(step.operationId))).toEqual([]);
+    expect(host.provider.requestsMarked("[fx:code-cut]")).toHaveLength(1);
+    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(claimsOf(host, step.runId)[0]?.ended?.payload.outcome).toBe("cut-off");
+
+    // The person's resume at reset on a step's turn a usage limit stopped is refused and names the run.
+    const limited = await codeHost();
+    const stopped = await startOpenCodeStep(limited, "[fx:code-reset]");
+    codeUsageLimited(limited.boot.persistence, stopped, {
+      kind: "temporary",
+      resetsAt: later(HOUR_MS),
+    });
+    const refused = limited.boot.json("/api/code/commands", "POST", {
+      kind: "schedule-code-usage-resume",
+      threadId: stopped.threadId,
+      expectedVersion: limited.engine.host.code?.readThread(stopped.threadId)?.version,
+      operationId: stopped.operationId,
+    });
+    await expect(refused).rejects.toThrow(
+      /"category":"unauthorized".*belongs to the workflow run .*code-step.*Continue it from the run/,
+    );
+    expect(usageResumeRows(limited, stopped.threadId)).toEqual([]);
+    expect(codeTurnsOn(limited, stopped.threadId)).toEqual([stopped.operationId]);
+  }, 120_000);
+
+  it("the person's resume-at-reset default never continues a workflow-owned Code turn that stopped at its limit while running", async () => {
+    const host = await codeHost();
+    const step = await startOpenCodeStep(host, "[fx:code-default]");
+    const limit = { kind: "temporary", resetsAt: later(HOUR_MS) } as const;
+
+    // The step's turn stops at the limit while it runs; so does an operation nobody owns on the thread.
+    codeUsageLimited(host.boot.persistence, step, limit);
+    const unowned = { ...step, operationId: randomUUID() };
+    codeUsageLimited(host.boot.persistence, unowned, limit);
+
+    // The defaults are live: the stop nobody owns, journaled after the step's, is armed.
+    await vi.waitFor(
+      () =>
+        expect(codeUsageDefaultRecord(host, step.threadId, unowned.operationId)).toHaveLength(1),
+      { timeout: 15_000, interval: 50 },
+    );
+    expect(codeUsageDefaultRecord(host, step.threadId, step.operationId)).toEqual([]);
+    expect(usageResumeRows(host, step.threadId)).toEqual([]);
+    expect(host.engine.host.code?.readThread(step.threadId)?.usageResume).toBeUndefined();
+  }, 60_000);
+
+  it("no continuation attempt, harness lift or checkout recovery happens until the workflow continues, and the workflow records no Code attempt", async () => {
+    const host = await codeHost();
+    const step = await startOpenCodeStep(host, "[fx:code-wait]");
+    await crash(host);
+    await pausedAs(host, step.runId, "cut-off");
+
+    // The restart paths ran before recovery and left the stopped turn, its harness session and its checkout alone.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(harnessResumes(host, step.threadId)).toBe(0);
+    expect(checkoutAvailability(host, step.threadId)).toBe("waiting");
+    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId]);
+    expect(host.provider.requests).toHaveLength(1);
+    expect(host.names(step.runId).filter((name) => name === "launch-claimed")).toHaveLength(1);
+
+    expect(personContinues(host, step.runId).status).toBe("done");
+    await settled(host, step.runId);
+
+    // Only the workflow's own claim lifted the session and recovered the checkout, and ran a turn of its own.
+    const own = codeStepOf(host, step.runId, 1, "continuation-1");
+    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId, own.operationId]);
+    expect(harnessResumes(host, step.threadId)).toBe(1);
+    expect(checkoutAvailability(host, step.threadId)).toBe("available");
+    expect(codeContinuationAttempts(host)).toEqual([]);
+  }, 90_000);
+
+  it("the continuation's own accepted Code turn passes Code's later checks", async () => {
+    const host = await codeHost();
+    const step = await startOpenCodeStep(host, "[fx:code-after]");
+    await crash(host);
+    await pausedAs(host, step.runId, "cut-off");
+    // Each time the fence asks the continuation's rule: whether its own turn already followed the stopped one, and the answer.
+    const asked: Array<{ readonly ownTurnOpened: boolean; readonly holds: boolean }> = [];
+    const policy = host.engine.policy;
+    const holds = policy.predecessorHolds;
+    if (holds === undefined) throw new Error("The policy has no predecessor rule.");
+    vi.spyOn(policy, "predecessorHolds").mockImplementation((run, claim, phase) => {
+      const answer = holds(run, claim, phase);
+      const own = run.steps[0]?.attempts.at(-1)?.claims.at(-1)?.identity;
+      if (claim.slot === "continuation-1")
+        asked.push({
+          ownTurnOpened:
+            own?.mode === "code" && codeTurnsOn(host, step.threadId).includes(own.operationId),
+          holds: answer,
+        });
+      return answer;
+    });
+
+    expect(personContinues(host, step.runId).status).toBe("done");
+    await settled(host, step.runId);
+
+    // Code asked again once its own turn followed the stopped one, at the result append, and it held.
+    expect(asked).toContainEqual({ ownTurnOpened: true, holds: true });
+    expect(asked.filter((answer) => !answer.holds)).toEqual([]);
+    expect(host.names(step.runId)).not.toContain("launch-refused");
+    const own = claimsOf(host, step.runId).at(-1);
+    expect(own?.slot).toBe("continuation-1");
+    expect(own?.accepted).toBeDefined();
+    expect(own?.ended?.payload.outcome).toBe("completed");
+    expect(host.provider.requests).toHaveLength(2);
+    // Read from Code's own operations: the thread's turns after the stopped one are exactly the continuation.
+    const ref = { runId: step.runId, seq: 1, attempt: 1, slot: "continuation-1", claim: 1 };
+    expect(holds(runOf(host, step.runId), ref, "after-acceptance")).toBe(true);
+  }, 90_000);
+  it("an earlier waiting turn with an open question survives the workflow's Continue", async () => {
+    const host = await codeHost();
+    // The first step's turn ends asking the person; the step settles on it.
+    const asking = await startOpenCodeStep(host, "[fx:code-first]");
+    await whileStopped(host, (persistence) => codeEndsAsking(persistence, asking, "question-1"));
+    await settled(host, asking.runId);
+    await personResumesThread(host, asking.threadId);
+
+    // The second step continues the thread, and a restart cuts its turn off.
+    let second = 0;
+    host.provider.respond = (request) =>
+      request.userMessages.some((message) => message.includes("[fx:code-second]")) &&
+      (second += 1) === 1
+        ? heldReply().reply
+        : { kind: "text", text: "Done." };
+    await host.settle(asking.runId);
+    const script = host.script(asking.runId);
+    script.agent("code-step", { brief: "[fx:code-first] Label the report." });
+    script.agent("second", {
+      brief: "[fx:code-second] Summarize the label.",
+      thread: { octantWorkflowThread: `${asking.runId}:1:1` },
+    });
+    await vi.waitFor(() => expect(second).toBe(1), { timeout: 20_000, interval: 50 });
+    await crash(host);
+    await vi.waitFor(
+      async () => {
+        await host.settle(asking.runId);
+        expect(pauseOf(host, asking.runId)?.payload).toMatchObject({ reason: "cut-off", seq: 2 });
+      },
+      { timeout: 20_000, interval: 50 },
+    );
+    const before = {
+      records: host.codeOperationRecords(asking.operationId),
+      asks: observed(host, asking.operationId).openAsks,
+    };
+    expect(before.asks).toEqual([{ ask: "question", requestId: "question-1" }]);
+
+    expect(personContinues(host, asking.runId).status).toBe("done");
+    await vi.waitFor(
+      () =>
+        expect(runOf(host, asking.runId).steps[1]?.attempts.at(-1)?.settled?.payload).toMatchObject(
+          { outcome: "done" },
+        ),
+      { timeout: 20_000, interval: 50 },
+    );
+
+    // The continuation ran on the thread, and the earlier turn and its question are as they were.
+    const continued = codeStepOf(host, asking.runId, 2, "continuation-1");
+    expect(lastCodeEnd(host, continued.operationId)?.state).toBe("completed");
+    expect(host.codeOperationRecords(asking.operationId)).toEqual(before.records);
+    expect(observed(host, asking.operationId).openAsks).toEqual(before.asks);
+  }, 120_000);
+
+  it("an owned Code turn that ends asking the person settles the step by the output rule, and the person's reply runs as an ordinary turn", async () => {
+    const host = await codeHost();
+    const step = await startOpenCodeStep(host, "[fx:code-ask]", {
+      first: submitOutput({ label: "bug" }),
+      output: LABEL_SCHEMA,
+    });
+    await vi.waitFor(() => expect(host.names(step.runId)).toContain("output-accepted"), {
+      timeout: 20_000,
+      interval: 50,
+    });
+    await whileStopped(host, (persistence) => codeEndsAsking(persistence, step, "question-1"));
+    await settled(host, step.runId);
+
+    // The turn ended asking, so the step settled on its accepted output.
+    const claim = claimsOf(host, step.runId)[0];
+    expect(claim?.ended?.payload.outcome).toBe("completed");
+    expect(claim?.output?.value).toEqual({ label: "bug" });
+    expect(runOf(host, step.runId).steps[0]?.attempts[0]?.settled?.payload.outcome).toBe("done");
+    expect(pauseOf(host, step.runId)).toBeUndefined();
+    const names = host.names(step.runId);
+
+    // The person answers in the thread: a turn of their own, which the run never owns or reads.
+    host.provider.respond = () => ({ kind: "text", text: "Labelled it as you said." });
+    await personResumesThread(host, step.threadId);
+    const reply = await personSends(host, step.threadId, "[fx:code-reply] Use the bug label.");
+    await vi.waitFor(() => expect(lastCodeEnd(host, reply)?.state).toBe("completed"), {
+      timeout: 20_000,
+      interval: 50,
+    });
+    expect(host.provider.requestsMarked("[fx:code-reply]")).toHaveLength(1);
+    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId, reply]);
+    expect(
+      scriptedWorkflowTurnOwner(
+        host.engine.store.projection,
+        { mode: "code", operationId: reply },
+        step.threadId,
+      ).status,
+    ).toBe("not-owned");
+    await host.settle(step.runId);
+    expect(host.names(step.runId)).toEqual(names);
+  }, 120_000);
+
+  it("a restart leaves an owned turn that ended asking the person ended, never cut off", async () => {
+    const host = await codeHost();
+    const step = await startOpenCodeStep(host, "[fx:code-asked]");
+    // Code journaled the turn's end asking the person, and the host stopped before the run recorded it.
+    await whileStopped(host, (persistence) => codeEndsAsking(persistence, step, "question-1"));
+    await settled(host, step.runId);
+
+    const records = host.codeOperationRecords(step.operationId);
+    expect(lastCodeEnd(host, step.operationId)).toMatchObject({ kind: "state", state: "waiting" });
+    expect(lastCodeEnd(host, step.operationId)?.failure).toBeUndefined();
+    expect(observed(host, step.operationId).openAsks).toEqual([
+      { ask: "question", requestId: "question-1" },
+    ]);
+    expect(claimsOf(host, step.runId)[0]?.ended?.payload.outcome).toBe("completed");
+    expect(pauseOf(host, step.runId)).toBeUndefined();
+
+    // A second boot reads the same ended turn and writes nothing to it or the run.
+    const names = host.names(step.runId);
+    await crash(host);
+    await host.settle(step.runId);
+    expect(host.codeOperationRecords(step.operationId)).toEqual(records);
+    expect(host.names(step.runId)).toEqual(names);
+    expect(host.provider.requestsMarked("[fx:code-asked]")).toHaveLength(1);
+  }, 120_000);
 });
