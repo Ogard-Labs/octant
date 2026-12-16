@@ -42,6 +42,7 @@ import {
   scriptedWorkflowDigest,
   type ScriptedWorkflowActivationAnswer,
   type ScriptedWorkflowAgentLaunchPort,
+  type ScriptedWorkflowCreationRecovery,
   type ScriptedWorkflowLaunchClaim,
   type ScriptedWorkflowLookupAnswer,
   type ScriptedWorkflowSendAnswer,
@@ -185,6 +186,10 @@ export interface FakeSendPlan {
   readonly threadRefusal?: ScriptedWorkflowReceiverAnswer;
   /** Call the fence at creation, after the thread gate, as a receiver that creates a new thread does. */
   readonly creationFence?: true;
+  /** Answer the thread's preparation with a checkout left behind or a failed read, as Code's creation can. */
+  readonly threadAnswer?:
+    | { readonly status: "checkout-pending"; readonly folders: ReadonlyArray<string> }
+    | { readonly status: "read-failed"; readonly file?: string };
   /** Stop after the thread is ready, before the receiver calls the fence at admission. */
   readonly admission?: Gate;
   /** Refuse with this answer instead of accepting (after the fence passes). */
@@ -239,6 +244,12 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   }> = [];
   /** The abort signal each thread preparation was given, in order. */
   readonly creationSignals: AbortSignal[] = [];
+  /** Projects whose steps run as Code; every other Project is Work. */
+  readonly codeProjects = new Set<string>();
+  /** What the next creation recoveries answer, in order; then `clear`. */
+  readonly recoveries: ScriptedWorkflowCreationRecovery[] = [];
+  /** Each thread preparation and creation recovery, in order: `prepare:<thread>` or `recover:<thread>`. */
+  readonly creationLog: string[] = [];
   readonly #plans: FakeSendPlan[] = [];
   readonly #threadOfClaim = new Map<string, string>();
   readFails = false;
@@ -261,8 +272,18 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   turnOf(claim: {
     readonly identity: ScriptedWorkflowLaunchClaim["identity"];
   }): FakeTurn | undefined {
-    return claim.identity.mode === "work" ? this.turns.get(claim.identity.requestId) : undefined;
+    return this.turns.get(turnKeyOf(claim.identity));
   }
+
+  readonly modeOf = (projectId: string): "work" | "code" | undefined =>
+    this.codeProjects.has(projectId) ? "code" : undefined;
+
+  readonly recoverCreation = async (
+    threadId: string,
+  ): Promise<ScriptedWorkflowCreationRecovery> => {
+    this.creationLog.push(`recover:${threadId}`);
+    return this.recoveries.shift() ?? { status: "clear" };
+  };
 
   /** Records the receiver's end of a turn, as Work's terminal record. */
   end(requestId: string, end: FakeTurnEnd & { readonly endedAt?: string }, reply?: string): void {
@@ -287,6 +308,7 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   }) => {
     const plan = this.#plans[0] ?? {};
     this.creationSignals.push(signal);
+    this.creationLog.push(`prepare:${threadId}`);
     this.#threadOfClaim.set(keyOf(claim), threadId);
     if (plan.thread !== undefined) await plan.thread.arrive();
     if (plan.creationFence === true) {
@@ -300,6 +322,10 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     if (plan.threadRefusal !== undefined) {
       this.#plans.shift();
       return { status: "refused", answer: plan.threadRefusal };
+    }
+    if (plan.threadAnswer !== undefined) {
+      this.#plans.shift();
+      return plan.threadAnswer;
     }
     this.threads.add(threadId);
     return { status: "ready" };
@@ -322,8 +348,9 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     const plan = this.#plans.shift() ?? {};
     this.sends.push(claim);
     if (plan.admission !== undefined) await plan.admission.arrive();
-    if (claim.identity.mode !== "work") throw new Error("the fake receiver runs Work turns only");
-    const { requestId, turnId } = claim.identity;
+    // A Code turn is keyed by its operation id, which is also its turn id.
+    const requestId = turnKeyOf(claim.identity);
+    const turnId = turnIdOf(claim.identity);
     if (plan.crash === "before-record")
       return new Promise<ScriptedWorkflowSendAnswer>(() => undefined);
     const admission = fence("admission");
@@ -371,12 +398,12 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     await this.beforeLookup.shift()?.();
     if (this.lookupThrows) throw new Error("The receiver's read crashed.");
     if (this.readFails) return { status: "read-failed" };
-    if (claim.identity.mode !== "work") return { status: "read-failed" };
-    if (this.unreadableRequests.has(claim.identity.requestId)) return { status: "read-failed" };
-    const turn = this.turns.get(claim.identity.requestId);
+    const requestId = turnKeyOf(claim.identity);
+    if (this.unreadableRequests.has(requestId)) return { status: "read-failed" };
+    const turn = this.turns.get(requestId);
     const threadId = this.#threadOfClaim.get(keyOf(claim)) ?? deriveThread(claim);
     if (turn !== undefined) {
-      if (turn.turnId !== claim.identity.turnId) {
+      if (turn.turnId !== turnIdOf(claim.identity)) {
         return { status: "conflict", message: "The request id is held by another turn." };
       }
       return {
@@ -389,7 +416,10 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     }
     if (this.purgedThreads.has(threadId))
       return { status: "thread-missing", known: true, purged: true };
-    const refusal = this.journaledRefusals.get(claim.identity.requestId);
+    // Code answers a new-thread claim whose thread was never made from the thread itself.
+    if (claim.identity.mode === "code" && !this.threads.has(threadId))
+      return { status: "thread-missing", known: false, purged: false };
+    const refusal = this.journaledRefusals.get(requestId);
     return { status: "absent", ...(refusal === undefined ? {} : { refusal: { answer: refusal } }) };
   };
 
@@ -410,6 +440,23 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   readonly threadIdle = (threadId: string): boolean =>
     !this.busyThreads.has(threadId) &&
     ![...this.turns.values()].some((turn) => turn.threadId === threadId && turn.end === undefined);
+}
+
+/** The key a turn is recorded under: Work's request id, or Code's operation id. */
+function turnKeyOf(identity: ScriptedWorkflowLaunchClaim["identity"]): string {
+  switch (identity.mode) {
+    case "work":
+      return identity.requestId;
+    case "code":
+      return identity.operationId;
+    case "child":
+      return identity.childRunId;
+  }
+}
+
+/** The turn id a turn is recorded with: Work's turn id, or Code's operation id. */
+function turnIdOf(identity: ScriptedWorkflowLaunchClaim["identity"]): string {
+  return identity.mode === "work" ? identity.turnId : turnKeyOf(identity);
 }
 
 function keyOf(claim: ScriptedWorkflowClaimRef): string {
