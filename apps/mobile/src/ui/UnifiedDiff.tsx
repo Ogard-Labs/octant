@@ -1,3 +1,4 @@
+import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "./Text";
@@ -54,6 +55,8 @@ function commentTargetForLine(
 export function UnifiedDiff(props: {
   readonly file: MobileDiffFile;
   readonly position?: PlaceList<{ readonly scroll: KeptListScroll }> | undefined;
+  readonly selectedLine?: ContinuationLine | undefined;
+  readonly onSelectChange?: ((side: ContinuationLine["side"], number: number) => void) | undefined;
   readonly truncated?: boolean;
   readonly testID?: string;
   readonly onPressLine?: ((target: DiffLineCommentTarget) => void) | undefined;
@@ -67,6 +70,18 @@ export function UnifiedDiff(props: {
   const lines = useMemo(() => numberedDiffLines(props.file.lines), [props.file.lines]);
   // An index identifies one diff row for this file and commit, even when wrapping changes.
   const scroll = useKeptListScroll(props.position, () => lines.map((_, index) => String(index)));
+  const selected = props.selectedLine;
+  const selectedIndex = useMemo(
+    () =>
+      selected === undefined
+        ? -1
+        : lines.findIndex((row) =>
+            selected.side === "original"
+              ? row.kind === "removed" && row.oldNumber === selected.number
+              : row.kind === "added" && row.newNumber === selected.number,
+          ),
+    [selected, lines],
+  );
   const sides = useMemo(() => diffSides(lines), [lines]);
   const grammar = grammarForPath(props.file.path);
   const oldColours = useCodeHighlight(sides.oldCode, grammar);
@@ -105,6 +120,7 @@ export function UnifiedDiff(props: {
           paddingVertical: space.xs,
         },
         row: { flexDirection: "row" },
+        selected: { borderLeftWidth: 3, borderLeftColor: colors.accent },
         gutter: {
           // Two columns of mono digits about 0.62 of the font size wide, with their padding.
           width: Math.ceil(2 * (digits * 11 * 0.62 * fontScale + space.xs) + space.xs),
@@ -158,8 +174,8 @@ export function UnifiedDiff(props: {
     [colors, digits, fontScale],
   );
   const extraData = useMemo(
-    () => ({ oldColours, newColours, draftsByKey }),
-    [draftsByKey, newColours, oldColours],
+    () => ({ oldColours, newColours, draftsByKey, selectedIndex }),
+    [draftsByKey, newColours, oldColours, selectedIndex],
   );
   return (
     <View style={diffStyles.frame} testID={props.testID ?? "mobile-pane-review-diff"}>
@@ -170,6 +186,7 @@ export function UnifiedDiff(props: {
         // Web hands this style to the DOM as written, so no shorthand padding.
         contentContainerStyle={{ paddingBottom: space.sm }}
         data={lines}
+        {...(selectedIndex < 0 ? {} : { initialScrollIndex: selectedIndex })}
         estimatedItemSize={Math.ceil(18 * fontScale)}
         // The colours arrive after the first draw; rows on screen draw again then.
         extraData={extraData}
@@ -208,6 +225,10 @@ export function UnifiedDiff(props: {
           return (
             <DiffRow
               drafts={rowDrafts}
+              selected={index === selectedIndex}
+              onSelectChange={
+                item.kind === "added" || item.kind === "removed" ? props.onSelectChange : undefined
+              }
               line={item}
               onPressDraft={props.onPressDraftComment}
               onPressTarget={props.onPressLine}
@@ -223,6 +244,7 @@ export function UnifiedDiff(props: {
 }
 
 interface DiffRowStyles {
+  readonly selected: object;
   readonly row: object;
   readonly gutter: object;
   readonly number: object;
@@ -258,6 +280,8 @@ function diffRowLabel(line: NumberedDiffLine): string {
 }
 
 const DiffRow = memo(function DiffRow(props: {
+  readonly selected: boolean;
+  readonly onSelectChange: ((side: ContinuationLine["side"], number: number) => void) | undefined;
   readonly line: NumberedDiffLine;
   /** The line's syntax colours, without its mark; absent while plain. */
   readonly runs: ReadonlyArray<CodeToken> | undefined;
@@ -312,13 +336,22 @@ const DiffRow = memo(function DiffRow(props: {
   );
 
   const rowElement =
-    onPressTarget !== undefined && target !== undefined ? (
+    (onPressTarget !== undefined || props.onSelectChange !== undefined) && target !== undefined ? (
       <Pressable
-        accessibilityHint="Double tap to comment on this line"
+        accessibilityHint={
+          props.onSelectChange
+            ? "Select line to continue on desktop"
+            : "Double tap to comment on this line"
+        }
+        accessibilityState={{ selected: props.selected }}
         accessibilityLabel={diffRowLabel(line)}
         accessibilityRole="button"
-        onPress={() => onPressTarget(target)}
-        style={[diff.row, fill]}
+        onPress={() =>
+          props.onSelectChange
+            ? props.onSelectChange(target.side === "LEFT" ? "original" : "modified", target.line)
+            : onPressTarget?.(target)
+        }
+        style={[diff.row, fill, props.selected && diff.selected]}
         testID={`mobile-diff-line-${target.side}-${target.line}`}
       >
         {rowContent}

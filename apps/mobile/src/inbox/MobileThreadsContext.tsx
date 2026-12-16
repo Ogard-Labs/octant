@@ -242,6 +242,11 @@ const liveKeptDrafts = () =>
     drafts: liveThreadDrafts,
     untraced: readUntraced,
   }));
+/** Never replace a sealed draft that has not been read yet. */
+export function mobileDraftsReady() {
+  return liveKeptDrafts().ready();
+}
+
 // Pages last read, each sealed in a slot under a key of its own, which is
 // deleted with the page. The slots lie in the app's cache, which the system
 // may clear, and the index lists them.

@@ -1,5 +1,5 @@
 import { memo, useContext, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewProps } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
 import { radii, useTheme } from "../../design-system";
@@ -23,6 +23,7 @@ export interface MessageBubbleProps {
   /** Structured parts from host when present (preferred over body fences). */
   readonly parts?: ReadonlyArray<ChatMessagePart>;
   readonly testID?: string;
+  readonly onReplyLayout?: ViewProps["onLayout"];
   /**
    * Show the row of action glyphs under the message at rest: the thread's
    * newest reply does, every other message only once long-pressed. Its
@@ -187,7 +188,11 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
     ...(props.turnActions ?? []),
   ];
   return (
-    <View style={[styles.row, styles.rowAssistant]} testID={props.testID}>
+    <View
+      onLayout={props.onReplyLayout}
+      style={[styles.row, styles.rowAssistant]}
+      testID={props.testID}
+    >
       <MessageMenu
         actions={actions}
         onReveal={() => setRevealed(true)}

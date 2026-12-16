@@ -8,6 +8,9 @@ import {
   decodeProviderModelId,
 } from "@octant/contracts";
 import { memberThreadPage, type PickerGroup } from "@octant/domain";
+import { DesktopContinuationNotice } from "../host/DesktopContinuationNotice";
+import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
+import ChoosePhone from "./ChoosePhone";
 import { PhoneContinuationContext } from "./PhoneContinuation";
 import { ContinueElsewhere, ContinuityScreenContext } from "./ContinueElsewhere";
 import { continuationLink, readContinuationLink } from "./continuationLink";
@@ -60,6 +63,7 @@ const groups: ReadonlyArray<PickerGroup> = [
   },
 ];
 afterEach(() => {
+  composerThreadDrafts.clear("work", id);
   localStorage.clear();
   vi.unstubAllGlobals();
 });
@@ -122,6 +126,121 @@ describe("continuing the same task elsewhere", () => {
     await user.click(screen.getByRole("button", { name: /^Close$/ }));
     expect(screen.getByRole("textbox", { name: "Unsent draft" })).toHaveValue("Keep this draft");
   });
+  it("copies only the text of a draft after the person opts into this offer", async () => {
+    const user = userEvent.setup();
+    const target = { mode: "work" as const, threadId: id };
+    composerThreadDrafts.write("work", id, {
+      text: "Keep working",
+      caretIndex: 0,
+      stagedDropped: true,
+    });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json([{ deviceId: id, name: "Phone" }]))
+      .mockResolvedValueOnce(Response.json({ status: "offered" }));
+    render(
+      <ChoosePhone
+        port={{ baseUrl: "http://127.0.0.1", windowCapability: "window", fetch }}
+        location={target}
+        view="conversation"
+        onClose={vi.fn()}
+      />,
+    );
+    const include = await screen.findByRole("checkbox", { name: "Include draft text" });
+    expect(include).not.toBeChecked();
+    await user.click(include);
+    await user.click(await screen.findByRole("button", { name: "Phone" }));
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
+      kind: "offer",
+      deviceId: id,
+      target,
+      draftText: "Keep working",
+    });
+    expect(composerThreadDrafts.read("work", id)?.text).toBe("Keep working");
+    expect(await screen.findByText(/choose Open with draft/)).toBeVisible();
+  });
+
+  it.each([false, true])(
+    "accepts unsent text only into an empty composer (typed during offer: %s)",
+    async (typed) => {
+      const user = userEvent.setup();
+      const target = { mode: "work", threadId: id };
+      const onOpen = vi.fn();
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ requestId: id, title: "Notes", destination: "thread", hasDraft: true }),
+        )
+        .mockResolvedValueOnce(Response.json({ target, title: "Notes", draftText: "From phone" }));
+      render(
+        <DesktopContinuationNotice
+          revision={1}
+          port={{ baseUrl: "http://127.0.0.1", windowCapability: "window", fetch }}
+          onOpen={onOpen}
+        />,
+      );
+      const accept = await screen.findByRole("button", { name: "Open with draft" });
+      expect(composerThreadDrafts.read("work", id)).toBeUndefined();
+      if (typed)
+        composerThreadDrafts.write("work", id, {
+          text: "My text",
+          caretIndex: 7,
+          stagedDropped: false,
+        });
+      await user.click(accept);
+      expect(onOpen).toHaveBeenCalledWith({ target, title: "Notes" });
+      expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
+        kind: "open-with-draft",
+        requestId: id,
+      });
+      expect(composerThreadDrafts.read("work", id)?.text).toBe(typed ? "My text" : "From phone");
+      if (typed) expect(await screen.findByText("Your existing draft was kept")).toBeVisible();
+    },
+  );
+
+  it("offers the last participating device and resumes its Project view only on request", async () => {
+    const user = userEvent.setup();
+    const onResume = vi.fn();
+    const target = { mode: "code", threadId: id };
+    const location = { title: "Build", target, projectId: id, view: "review" };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+      const command = JSON.parse(String(init?.body));
+      if (command.kind === "phones") return Response.json([{ deviceId: id, name: "My phone" }]);
+      if (command.kind === "resume") return Response.json(location);
+      return Response.json(
+        command.action === "enable"
+          ? {
+              enabled: true,
+              lastDevice: "My phone",
+              recent: {
+                title: "Build",
+                device: "My phone",
+                view: "review",
+                mode: "code",
+                requestId: id,
+              },
+            }
+          : { enabled: false },
+      );
+    });
+    render(
+      <ChoosePhone
+        port={{ baseUrl: "http://127.0.0.1", windowCapability: "window", fetch }}
+        location={{ mode: "code", threadId: id }}
+        view="conversation"
+        onClose={vi.fn()}
+        onResume={onResume}
+      />,
+    );
+    const memory = await screen.findByRole("checkbox", { name: /Remember Project and view/ });
+    expect(memory).not.toBeChecked();
+    await user.click(memory);
+    expect(await screen.findByText(/Last opened on My phone/)).toBeVisible();
+    expect(onResume).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /Resume review from My phone/ }));
+    expect(onResume).toHaveBeenCalledWith(location);
+  });
+
   it("retains an explicit next-turn choice through reload and isolates another task, then clears it after admission", () => {
     const first = renderHook(() => useContinuationInputPolicy("code", id, "http://127.0.0.1:3100"));
     act(() => first.result.current.change("text-only"));

@@ -63,7 +63,12 @@ import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
 import { IconButton } from "../ui/IconButton";
-import { requestDesktopContinuation } from "@octant/client-runtime/continue-on-desktop";
+import type { ContinuationMessage, ContinuationLine } from "@octant/contracts/continue-on-desktop";
+import { WorkspaceContinuityRows } from "./WorkspaceContinuity";
+import {
+  phoneWorkspace,
+  requestDesktopContinuation,
+} from "@octant/client-runtime/continue-on-desktop";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
 import { parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
@@ -229,6 +234,7 @@ export interface ThreadScreenProps {
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
   /** A turn a message search matched; the thread opens scrolled to it. */
   readonly focusTurnId?: string | undefined;
+  readonly focusMessage?: ContinuationMessage | undefined;
   readonly focusDiff?: MobileDiffFocus | undefined;
   /** Incremented on each tap in a column so tapping the same hit or row again still scrolls. */
   readonly focusNonce?: number | undefined;
@@ -1431,6 +1437,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
     standing.actsAsHostPerson &&
     (standing.accessLevel === undefined || standing.accessLevel === "full") &&
     staleGate.allowProductMutations;
+  const workspaceView =
+    mode === "code" && panesOpen && activePane === "review" ? "review" : "conversation";
+  const liveWorkspace =
+    environment.kind === "live" &&
+    canActAsHostPerson &&
+    props.onScreen !== false &&
+    livePage !== undefined;
+  useEffect(() => {
+    if (
+      !liveWorkspace ||
+      !transport ||
+      !threadId ||
+      !mode ||
+      !hostId ||
+      !nativeAppActivity.isActive()
+    )
+      return;
+    void phoneWorkspace(transport, hostId, {
+      kind: "workspace",
+      action: "visit",
+      mode,
+      threadId,
+      view: workspaceView,
+    });
+  }, [hostId, mode, threadId, liveWorkspace, transport, workspaceView]);
   const continueOnDesktop = useMemo(() => {
     if (
       !canActAsHostPerson ||
@@ -1441,20 +1472,34 @@ export function ThreadScreen(props: ThreadScreenProps) {
       identity === undefined
     )
       return undefined;
-    return async (
+    const send = async (
       location: {
         readonly turnId?: string;
-        readonly diff?: { readonly checkoutId: string; readonly path: string };
-      } = {},
+        readonly message?: ContinuationMessage;
+        readonly diff?: {
+          readonly checkoutId: string;
+          readonly path: string;
+          readonly line?: ContinuationLine;
+        };
+      },
+      draftText?: string,
     ) => {
-      if (!guard.isSelected(identity)) return;
+      if (!guard.isSelected(identity) || !nativeAppActivity.isActive()) return;
+      if (draftText !== undefined && promptNow.current !== draftText) {
+        Alert.alert("Your draft changed", "Try again to include the current text.");
+        return;
+      }
       const result = await guard.guarded(identity, () =>
-        requestDesktopContinuation(transport, hostId, { mode, threadId, ...location }),
+        requestDesktopContinuation(transport, hostId, { mode, threadId, ...location }, draftText),
       );
       if (result.status === "stale") return;
       const computer = hostLabel ?? "your computer";
       if (result.status === "done" && result.value === "offered") {
-        Alert.alert("Ready on desktop", `Choose Open in Octant on ${computer} to continue there.`);
+        const choice = draftText === undefined ? "Open" : "Open with draft";
+        Alert.alert(
+          "Ready on desktop",
+          `Choose ${choice} in Octant on ${computer} to continue there.`,
+        );
       } else {
         Alert.alert(
           "Couldn’t continue on desktop",
@@ -1464,17 +1509,38 @@ export function ThreadScreen(props: ThreadScreenProps) {
         );
       }
     };
+    return (location: Parameters<typeof send>[0] = {}) => {
+      const text = promptNow.current;
+      if (!text.trim()) return void send(location);
+      Alert.alert(
+        "Continue on desktop",
+        "Copy draft text too? Attachments stay here. Nothing is sent to the conversation.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Location only", onPress: () => void send(location) },
+          { text: "Include draft", onPress: () => void send(location, text) },
+        ],
+      );
+    };
   }, [canActAsHostPerson, guard, hostId, hostLabel, identity, mode, threadId, transport]);
   const continueTurn = useMemo(
     () =>
       continueOnDesktop === undefined
         ? undefined
-        : (turnId: string) => void continueOnDesktop({ turnId }),
+        : (turnId: string, message: ContinuationMessage) =>
+            void continueOnDesktop({ turnId, message }),
     [continueOnDesktop],
+  );
+  const [replyOffset, setReplyOffset] = useState<{ turnId: string | undefined; offset: number }>();
+  const onReplyOffset = useCallback(
+    (offset: number) => setReplyOffset({ turnId: props.focusTurnId, offset }),
+    [props.focusTurnId],
   );
   const transcriptRows = useThreadTranscriptRows({
     onContinueOnDesktop: continueTurn,
-    ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
+    ...(props.focusTurnId === undefined
+      ? {}
+      : { focus: { turnId: props.focusTurnId, message: props.focusMessage, onReplyOffset } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
     ...(transport === undefined || mode === undefined || threadId === undefined
       ? {}
@@ -1537,10 +1603,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   // A search hit lands on its turn once that turn has been read.
   const focusIndex = transcriptRows.findIndex((row) => row.focused);
+  const replyTop =
+    props.focusMessage?.role === "assistant" && replyOffset?.turnId === props.focusTurnId
+      ? (replyOffset?.offset ?? 0)
+      : 0;
   const focusToken =
     props.focusTurnId === undefined
       ? undefined
-      : `${props.focusTurnId}:${String(props.focusNonce ?? 0)}`;
+      : `${props.focusTurnId}:${String(props.focusNonce ?? 0)}:${props.focusMessage?.contentId ?? ""}:${replyTop}`;
   const landed = useRef<string | undefined>(undefined);
   // The thread opened again from its row after a search hit (or tapped again
   // in an iPad column): once the newest page is in, the reader is taken to its
@@ -1625,10 +1695,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
       dismissCatchUp();
       setViewFloating(false);
       setSurface("chat");
-      if (focus === "composer") setComposerFocusRequest((count) => count + 1);
+      if (focus === "review" && mode === "code") openPanes("review");
+      else if (focus === "composer") setComposerFocusRequest((count) => count + 1);
       else void listRef.current?.scrollToEnd({ animated: true });
     });
-  }, [dismissCatchUp, hostId, mode, openThreadId, props.onScreen]);
+  }, [dismissCatchUp, hostId, mode, openThreadId, props.onScreen, openPanes]);
 
   const canSubmitPrompt = !turnControl.pending && composerEditable && prompt.trim().length > 0;
   const triggerSubmit = () => {
@@ -1915,10 +1986,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     landed.current = focusToken;
     void listRef.current?.scrollToIndex({
       index: focusIndex,
-      viewOffset: transcriptTop + 12,
+      viewOffset: transcriptTop + 12 - replyTop,
       animated: true,
     });
-  }, [focusIndex, focusToken, transcriptTop]);
+  }, [focusIndex, focusToken, transcriptTop, replyTop]);
 
   const styles = useMemo(
     () =>
@@ -3551,6 +3622,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   }}
                   testID="mobile-thread-details-canvases"
                 />
+                {detailsOpen && liveWorkspace && (
+                  <WorkspaceContinuityRows
+                    key={draftKey}
+                    view={workspaceView}
+                    row={selected}
+                    transport={transport}
+                    onOpen={(row, view) => {
+                      setDetailsOpen(false);
+                      if (row.mode === mode && row.threadId === threadId) {
+                        if (view === "review") openPanes("review");
+                        else setPanesOpen(false);
+                        setSurface("chat");
+                        return;
+                      }
+                      if (view === "review") threadEntryFocus.note(row, "review");
+                      props.onOpenThread(row);
+                    }}
+                  />
+                )}
                 {selected.mode === "code" && isCoordinator ? (
                   <ListRow
                     accessory="chevron"

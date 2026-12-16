@@ -16,6 +16,7 @@ import { WorkspaceViewStateContext, useWorkspaceViewStore } from "./workspaceVie
 import { TranscriptFindSeedContext } from "../transcript/transcriptFindSeed";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
 import { workspaceContentStorageKey } from "./workspaceContentPersistence";
+import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { ContinuityScreenContext } from "../continuity/ContinueElsewhere";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
@@ -379,7 +380,7 @@ export type RevealedThreadTurn = (
       readonly threadId: CodeThreadId;
       readonly operationId: CodeOperationId;
     }
-) & { readonly findText?: string };
+) & { readonly findText?: string; readonly message?: ContinuationMessage };
 
 export interface WorkspaceViewProps {
   readonly onOpenCodeWorkerBeside?: (

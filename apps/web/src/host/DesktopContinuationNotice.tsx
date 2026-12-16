@@ -4,7 +4,8 @@ import type {
   DesktopContinuation,
   DesktopContinuationOffer,
 } from "@octant/contracts/continue-on-desktop";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { OctantToast } from "../ui/base/OctantToast";
 
 const labels = { thread: "Open thread", turn: "Open message", diff: "Open diff" };
@@ -26,11 +27,22 @@ export function DesktopContinuationNotice(props: {
     [props.port],
   );
   const [offer, setOffer] = useState<DesktopContinuationOffer>();
+  const [keptDraft, setKeptDraft] = useState(false);
   const [failed, setFailed] = useState(false);
+  const active = useRef(client);
+  useEffect(() => {
+    active.current = client;
+    setOffer(undefined);
+    setFailed(false);
+    setKeptDraft(false);
+    return () => {
+      active.current = undefined;
+    };
+  }, [client]);
   useEffect(() => {
     if (!client || props.revision === 0) return;
     void client.take().then((next) => {
-      if (next !== undefined) {
+      if (active.current === client && next !== undefined) {
         setFailed(false);
         setOffer(next);
       }
@@ -45,20 +57,50 @@ export function DesktopContinuationNotice(props: {
         onDismiss={() => setFailed(false)}
       />
     );
+  if (keptDraft)
+    return (
+      <OctantToast
+        title="Your existing draft was kept"
+        detail="The other draft stays on your phone."
+        tone="warning"
+        onDismiss={() => setKeptDraft(false)}
+      />
+    );
   if (offer === undefined || client === undefined) return null;
-  const open = async () => {
+  const open = async (acceptDraft = false) => {
     setOffer(undefined);
-    const result = await client.open(offer.requestId);
+    const result = await client.open(offer.requestId, acceptDraft);
+    if (active.current !== client) return;
     if (result === undefined) setFailed(true);
-    else props.onOpen(result);
+    else {
+      const { draftText, ...location } = result;
+      if (acceptDraft && draftText) {
+        const { mode, threadId } = result.target;
+        composerThreadDrafts.reloadFromStorage();
+        if (composerThreadDrafts.read(mode, threadId)) setKeptDraft(true);
+        else
+          composerThreadDrafts.write(mode, threadId, {
+            text: draftText,
+            caretIndex: draftText.length,
+            stagedDropped: false,
+          });
+      }
+      props.onOpen(location);
+    }
   };
   return (
     <OctantToast
       key={offer.requestId}
       title="Continue from phone"
       detail={offer.title}
-      action={{ label: labels[offer.destination], onSelect: () => void open() }}
-      onDismiss={() => setOffer(undefined)}
+      action={[
+        { label: labels[offer.destination], onSelect: () => void open() },
+        ...(offer.hasDraft ? [{ label: "Open with draft", onSelect: () => void open(true) }] : []),
+      ]}
+      onDismiss={() => {
+        setOffer(undefined);
+        void client.dismiss(offer.requestId);
+      }}
       leavesAfterMs={60000}
       lasting
     />

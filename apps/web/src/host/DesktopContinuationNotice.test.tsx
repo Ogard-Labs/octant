@@ -33,7 +33,11 @@ it("leaves the workspace alone after dismissal", async () => {
   const { fetch, onOpen } = setup();
   fireEvent.click(await screen.findByRole("button", { name: "Dismiss notification" }));
   expect(screen.queryByRole("status")).toBeNull();
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
+    kind: "dismiss",
+    requestId,
+  });
   expect(onOpen).not.toHaveBeenCalled();
 });
 

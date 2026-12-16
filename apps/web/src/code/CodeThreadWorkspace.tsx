@@ -1,3 +1,4 @@
+import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
@@ -638,7 +639,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     await props.controller.reloadThreadView(props.threadId).catch(() => undefined);
   }
   const revealOperationId = props.revealOperationId;
-  // The turn's first own row (its prompt) is where the reader lands; a fork's
+  const continuedMessage = useContext(ContinuedMessageContext);
+  // A message handoff distinguishes the prompt from its reply. A fork's
   // inherited rows belong to its source thread, which a hit never names.
   const revealKey =
     revealOperationId === undefined
@@ -646,6 +648,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       : props.controller.conversation.find(
           (message) =>
             message.sourceThreadId === undefined &&
+            (!continuedMessage || continuedMessage.role === message.role) &&
             message.operationId !== undefined &&
             String(message.operationId) === String(revealOperationId),
         )?.id;
@@ -3055,6 +3058,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   mode: "code",
                                   threadId: String(props.threadId),
                                   turnId: String(message.operationId),
+                                  message: { role: message.role },
                                 }
                           }
                           actions={

@@ -17,10 +17,13 @@ const REQUEST_LIFETIME_MS = 60_000;
  */
 export function createThreadEntryFocus(now: () => number) {
   const keyOf = (key: ThreadKey) => `${key.hostId}\0${key.mode}\0${key.threadId}`;
-  const pending = new Map<string, { readonly focus: MobileThreadFocus; readonly at: number }>();
-  const listeners = new Map<string, Set<(focus: MobileThreadFocus) => void>>();
+  const pending = new Map<
+    string,
+    { readonly focus: MobileThreadFocus | "review"; readonly at: number }
+  >();
+  const listeners = new Map<string, Set<(focus: MobileThreadFocus | "review") => void>>();
   return {
-    note(key: ThreadKey, focus: MobileThreadFocus): void {
+    note(key: ThreadKey, focus: MobileThreadFocus | "review"): void {
       const id = keyOf(key);
       const open = listeners.get(id);
       if (open !== undefined && open.size > 0) {
@@ -29,7 +32,7 @@ export function createThreadEntryFocus(now: () => number) {
       }
       pending.set(id, { focus, at: now() });
     },
-    subscribe(key: ThreadKey, listener: (focus: MobileThreadFocus) => void): () => void {
+    subscribe(key: ThreadKey, listener: (focus: MobileThreadFocus | "review") => void): () => void {
       const id = keyOf(key);
       const waiting = pending.get(id);
       pending.delete(id);

@@ -1,3 +1,4 @@
+import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import {
   appendToResultQuoteDraft,
@@ -116,6 +117,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -2377,10 +2379,16 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   ]);
   // The turn's first row, whichever kind opens it (its prompt, or the header
   // a reply opens with), is where the reader lands.
+  const continuedMessage = useContext(ContinuedMessageContext);
   const revealKey =
     revealTurn === undefined
       ? undefined
-      : transcriptRows.find((row) => row.key.startsWith(`${String(revealTurn.requestId)}-`))?.key;
+      : transcriptRows.find(
+          (row) =>
+            row.key.startsWith(`${String(revealTurn.requestId)}-`) &&
+            (!continuedMessage ||
+              (row.kind === "message" && row.entry.role === continuedMessage.role)),
+        )?.key;
 
   useEffect(() => {
     const requestGeneration = ++transcriptGeneration.current;
@@ -3958,6 +3966,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             mode: "work",
                             threadId: String(props.threadId),
                             turnId: String(row.turn.turnId),
+                            message: { role: "user" },
                           }}
                           actions={turnActionsFor("user", row.turn).actions}
                           onAction={(value) => onTurnAction(value, "user", row.turn)}
@@ -3992,6 +4001,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           mode: "work",
                           threadId: String(props.threadId),
                           turnId: String(row.turn.turnId),
+                          message: { role: "assistant" },
                         }}
                         actions={[
                           ...turnActionsFor("assistant", row.turn).actions,
