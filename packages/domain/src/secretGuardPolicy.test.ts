@@ -298,6 +298,34 @@ describe("secret redaction", () => {
     expect(result.text).toContain("https://user:");
   });
 
+  it("redacts GitLab's documented token prefixes and a PRIVATE-TOKEN header value", () => {
+    const body = "Zq9Xw8Vt".repeat(3);
+    for (const prefix of [
+      "glpat",
+      "gloas",
+      "gldt",
+      "glrt",
+      "glcbt",
+      "glptt",
+      "glft",
+      "glimt",
+      "glagent",
+      "glsoat",
+      "glffct",
+    ]) {
+      const token = `${prefix}-${body}.01.0a1b2c3d4`;
+      expect(redactSecrets(`token ${token} end`).text, prefix).toBe(
+        `token ${SECRET_REDACTION} end`,
+      );
+    }
+    const oauth = "4f".repeat(32);
+    expect(redactSecrets(`PRIVATE-TOKEN: ${oauth}`).text).toBe(
+      `PRIVATE-TOKEN: ${SECRET_REDACTION}`,
+    );
+    expect(redactSecrets(`job-token: ${oauth}`).text).toBe(`job-token: ${SECRET_REDACTION}`);
+    expect(redactSecrets("GitLab tokens start with glpat- and a value").redacted).toBe(false);
+  });
+
   it("redacts oat_ values whole, a trailing - included", () => {
     const token = `oat_${"0a".repeat(16)}_${"Q".repeat(42)}-`;
     expect(redactSecrets(`signed in with ${token} today`).text).toBe(
