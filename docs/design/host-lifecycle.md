@@ -535,8 +535,10 @@ row, and Nightly's own test data is not affected.
   it first: a folder it makes is new, and a folder that already exists must
   still hold nothing but an earlier move's marked leftover, or the move
   refuses and leaves it alone. It copies every file with its permissions and
-  times (links as links; sockets, Chromium's process-lock links and the marker
-  stay behind), compares each copied file's size with its original, and only
+  times (links as links; sockets, Chromium's process-lock links, the marker
+  and the old host's owner receipt stay behind: the receipt names the old
+  folder's host id and socket, so a host on the new folder could not verify it
+  and would refuse to start), compares each copied file's size with its original, and only
   then stores the new folder, with the old one recorded as the previous
   folder, and relaunches on it. Its window shows the bytes copied and
   **Cancel**, which takes effect up to that switch and relaunches on the old

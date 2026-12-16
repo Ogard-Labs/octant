@@ -201,6 +201,18 @@ describe("moving Octant's data folder", () => {
     expect(await readFile(join(current, "octant.sqlite3"), "utf8")).toBe("journal".repeat(1_000));
   });
 
+  it("leaves the old host's owner receipt behind, so a host can start on the new folder", async () => {
+    const { home, current, disk } = await fixture();
+    const destination = join(disk, "Octant Data");
+    const receipt = JSON.stringify({ pid: 2_147_483_646, endpoint: "/tmp/octant-0/old.sock" });
+    await writeFile(join(current, "run", "owner.json"), receipt, { mode: 0o600 });
+    await writeStoredDataLocation(home, { dataDirectory: current, moveTo: destination });
+
+    expect(await moveIn(home)).toEqual({ kind: "moved", from: current, to: destination });
+    expect(await readdir(join(destination, "run"))).toEqual([]);
+    expect(await readFile(join(current, "run", "owner.json"), "utf8")).toBe(receipt);
+  });
+
   it("removes the partial copy and forgets the move when it is cancelled", async () => {
     const { home, current, disk } = await fixture();
     const destination = join(disk, "Octant Data");
