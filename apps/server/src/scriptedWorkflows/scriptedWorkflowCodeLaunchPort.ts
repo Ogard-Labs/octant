@@ -555,6 +555,14 @@ export function createScriptedWorkflowCodeLaunchPort(
         );
       } catch (error) {
         if (kept !== undefined) return { status: "fenced", recorded: kept.status === "refused" };
+        // A cancel or an erasure that lands past the boundary stops Code's
+        // creation with Code's own failure (an aborted signal, or "waiting"
+        // under the erasure's barrier). The fence names that cause, so the
+        // claim reads as cancelled rather than as a refusal Code chose.
+        const after = input.fence("creation");
+        if (after.status !== "current") {
+          return { status: "fenced", recorded: after.status === "refused" };
+        }
         return {
           status: "refused",
           answer:

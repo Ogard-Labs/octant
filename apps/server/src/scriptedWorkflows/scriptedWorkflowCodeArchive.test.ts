@@ -250,18 +250,27 @@ describe("a Code Project archived on either side of each Code barrier", () => {
 });
 
 describe("a Code Project erased on either side of each Code barrier", () => {
-  /** What the run, Code and the provider held when the purge found the Project quiet. */
-  function quietState(host: RealWorkflowHost) {
+  /**
+   * What the run, Code and the provider held when the purge found the Project
+   * quiet, before it erased the Project's threads and worktrees.
+   */
+  async function quietState(host: RealWorkflowHost) {
     const runId = host.engine.store.projection.runIds()[0];
     const run = runId === undefined ? undefined : host.engine.store.readRun(runId);
     const claim = run?.steps[0]?.attempts[0]?.claims[0];
+    const threadId = runId === undefined ? undefined : scriptedWorkflowNewThreadId(runId, 1, 1);
+    const code = host.engine.host.code;
     return {
       cause: run?.cancel?.payload.cause,
       outcome: run?.ended?.payload.outcome,
       operationId: claim?.identity.mode === "code" ? claim.identity.operationId : undefined,
       refused: runId === undefined ? [] : eventsNamed(host, runId, "launch-refused"),
+      unsent: runId === undefined ? [] : eventsNamed(host, runId, "launch-unsent"),
       turnEnds: runId === undefined ? [] : eventsNamed(host, runId, "turn-ended"),
       requests: host.provider.requestsMarked(MARKER).length,
+      threadMade: threadId !== undefined && code?.readThread(threadId) !== undefined,
+      threadTurns: threadId === undefined ? [] : (code?.providerTurnsOnThread(threadId) ?? []),
+      worktrees: await host.codeWorktrees(),
     };
   }
 
@@ -269,12 +278,12 @@ describe("a Code Project erased on either side of each Code barrier", () => {
     "erasure at $row",
     async ({ row }) => {
       const host = await codeHost();
-      const quiet: Array<ReturnType<typeof quietState>> = [];
+      const quiet: Array<Awaited<ReturnType<typeof quietState>>> = [];
       const driver = host.engine.driver;
       const quiesce = driver.quiesce.bind(driver);
       vi.spyOn(driver, "quiesce").mockImplementation(async (scope) => {
         const erasure = await quiesce(scope);
-        quiet.push(quietState(host));
+        quiet.push(await quietState(host));
         return erasure;
       });
       const cell = await arrive(host, row, "erasure");
@@ -307,11 +316,14 @@ describe("a Code Project erased on either side of each Code barrier", () => {
         expect(host.engine.host.code?.threadOnRecord(threadId)).toBe(false);
         expect(await host.codeWorktrees()).toEqual([]);
       } else if (row === "after-creation") {
-        // The cancel aborted the creation and Code rolled it back, or a thread
-        // already bound stays empty.
-        const thread = host.engine.host.code?.readThread(threadId);
-        if (thread === undefined) expect(await host.codeWorktrees()).toEqual([]);
-        else expect(host.engine.host.code?.providerTurnsOnThread(threadId)).toEqual([]);
+        // Read before the purge erased anything: the erasure stopped the
+        // creation, and the claim reads as cancelled. Code rolled the creation
+        // back, or a thread already bound stays empty.
+        expect(seen?.refused[0]?.payload.phase).toBe("creation");
+        expect(["erasing", "cancelled"]).toContain(seen?.refused[0]?.payload.cause);
+        expect(seen?.unsent[0]?.payload.reason).toBe("cancelled");
+        if (seen?.threadMade === true) expect(seen.threadTurns).toEqual([]);
+        else expect(seen?.worktrees).toEqual([]);
       } else {
         expect(seen?.refused[0]?.payload.phase).toBe("admission");
         expect(["erasing", "cancelled"]).toContain(seen?.refused[0]?.payload.cause);

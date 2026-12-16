@@ -732,7 +732,7 @@ describe("a surviving step thread", () => {
 // A Code Project erased while a step's thread creation is under way.
 
 describe("erasing a Code Project during a Code creation", () => {
-  it("erasing a Project during a Code creation never rolls back a checkout under the barrier, and the next host start removes the folder", async () => {
+  it("erasing a Project during a Code creation asks Code for no recovery under the barrier, and the next host start removes the folder", async () => {
     const host = await RealWorkflowHost.create();
     hosts.push(host);
     host.codeProject = true;
@@ -763,9 +763,11 @@ describe("erasing a Code Project during a Code creation", () => {
       }
       return created;
     });
-    // Code's own compensation for the aborted creation cannot remove the
-    // folder while the purge runs, as when it cannot read the receipt. Every
-    // rollback is recorded with whether the barrier stood.
+    // Code's own compensation for the aborted creation runs under the barrier,
+    // as the winner table expects. Here it is faked to answer `interrupted`
+    // without running, as when it cannot read the receipt, so the folder stays
+    // for the next host start. Every rollback is recorded with whether the
+    // barrier stood.
     const rollback = ManagedWorktreeService.prototype.rollbackCreation;
     const rollbacks: Array<{ readonly erasing: boolean; readonly status: string }> = [];
     vi.spyOn(ManagedWorktreeService.prototype, "rollbackCreation").mockImplementation(
