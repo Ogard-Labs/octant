@@ -340,10 +340,14 @@ hold for every action in it:
   request repeated once (safe for writes, as a 401 means GitLab did nothing); a
   second 401, or `refresh_failed`, shows the host signed out. The login is
   attached only to calls of the bundled plugin, never to another plugin that
-  names the forge. A host with `custom_headers` or `client_cert` set in `glab`
-  is unconnected, as Octant sends neither. Both are read from the file
-  `glab config path` names, because `glab config get` prints nothing for the
-  `custom_headers` list; only whether each is set leaves the host's read. `glab`'s `ca_cert`, `client_key` and
+  names the forge. Octant reads the login only through `glab`'s own commands
+  and opens no `glab` file: `config.yml` can hold the token in plain text when
+  the keyring is unavailable. A host with `client_cert` set is unconnected, as
+  Octant sends no client certificate; `glab config get client_cert --host HOST`
+  answers it (the path, or nothing when unset), and only whether the answer is
+  empty is kept. `glab`'s `custom_headers` are not applied: requests go
+  without them, and a host that needs them shows the could-not-reach line
+  (maintainer decision, 2026-12-16). `glab`'s `ca_cert`, `client_key` and
   `skip_tls_verify` are not followed: the host trusts the operating system's
   certificate store ([Desktop and host lifecycle](host-lifecycle.md#development-loop)).
   Only in-memory caches exist: the login state per host and the login name for
@@ -360,15 +364,18 @@ hold for every action in it:
   host refused, and shows `glab auth login --hostname HOST` (or "Install glab
   1.130 or later"); the line gives the reason and the command is shown beside
   it, not repeated in it. **Unconnected** covers a host nobody claims, a CI job
-  token, `glab` settings Octant cannot follow, a login whose API host differs
-  from the Project's and an untrusted certificate, which names the TLS error
+  token, a client certificate, a login whose API host differs from the
+  Project's, a host Octant could not reach, and an untrusted certificate, which names the TLS error
   code and the fix: add the certificate authority to the system store. **Too
   old** reads "HOST runs GitLab 18.11. Octant needs 19.4 or later." A 403 on
-  the version or user read, such as a fine-grained token's
-  `insufficient_granular_scope`, shows the host signed out with one reason:
-  the `glab` login on HOST cannot read the GitLab API; it needs a token with
-  `read_api`, or a fine-grained token with User, Metadata and Project read
-  (maintainer decision, 2026-12-16). The plugin declares no capability, so
+  the version or user read whose body is GitLab's JSON error with `error`
+  `insufficient_scope` or `insufficient_granular_scope` shows the host signed
+  out with one reason: the `glab` login on HOST cannot read the GitLab API; it
+  needs a token with `read_api`, or a fine-grained token with User, Metadata
+  and Project read (maintainer decision, 2026-12-16). The body is read up to
+  16 KiB and never logged. Any other 403, such as a proxy's or a firewall's
+  page, is not the login's fault and shows "Octant could not reach GitLab on
+  HOST." The plugin declares no capability, so
   every write is refused before any call; it reads the repository, the viewer
   and the merge-request list, and reading one merge request answers
   `unavailable`. Switching the plugin off runs no `glab`, sends no request and

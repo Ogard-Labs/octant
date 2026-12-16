@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +14,7 @@ import { GitlabSignIn } from "./gitlabSignIn";
 import { GlabLogin } from "./glabLogin";
 
 const TOKEN = `glpat-${"Zq9Xw8Vt".repeat(4)}`;
+const FILE_TOKEN = `glpat-${"Fl4Ke3Yw".repeat(4)}`;
 const signal = new AbortController().signal;
 
 let folder: string;
@@ -20,19 +29,22 @@ afterEach(() => {
 
 /**
  * A fake glab. `credential` is the shell body that answers
- * `auth credential-helper`; `config path` names a config.yml whose
- * gitlab.acme.example entry holds `hostConfig`, as glab writes it.
+ * `auth credential-helper`; `config get client_cert` prints `clientCert`. Its
+ * config folder holds a config.yml with a token, as glab writes one when the
+ * keyring is unavailable: Octant never opens it.
  */
-function fakeGlab(credential: string, hostConfig = ""): GlabLogin {
+function fakeGlab(credential: string, clientCert = ""): GlabLogin {
   const path = join(folder, "glab");
+  const configFolder = join(folder, "glab-config");
+  mkdirSync(configFolder, { recursive: true });
   writeFileSync(
-    join(folder, "config.yml"),
+    join(configFolder, "config.yml"),
     [
       "hosts:",
       "  gitlab.acme.example:",
       "    api_protocol: https",
       "    api_host: gitlab.acme.example",
-      hostConfig,
+      `    token: ${FILE_TOKEN}`,
     ].join("\n"),
   );
   writeFileSync(
@@ -41,7 +53,7 @@ function fakeGlab(credential: string, hostConfig = ""): GlabLogin {
       "#!/bin/sh",
       `echo "$@" >> "${folder}/runs"`,
       'if [ "$1" = "--version" ]; then echo "glab 1.140.0 (4f7fcdcd0)"; exit 0; fi',
-      `if [ "$1" = "config" ]; then echo "${join(folder, "config.yml")}"; exit 0; fi`,
+      `if [ "$1" = "config" ]; then printf '%s' "${clientCert}"; exit 0; fi`,
       credential,
     ].join("\n"),
   );
@@ -49,7 +61,11 @@ function fakeGlab(credential: string, hostConfig = ""): GlabLogin {
   return new GlabLogin({
     resolveExecutable: () => path,
     workFolder: folder,
-    inherited: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: folder },
+    inherited: {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      HOME: folder,
+      GLAB_CONFIG_DIR: configFolder,
+    },
     platform: "darwin",
     deadlineMs: 400,
   });
@@ -103,6 +119,25 @@ describe("GitLab sign-in", () => {
     ).toHaveLength(1);
   });
 
+  it("reads the login only through glab's own commands and never a glab file", async () => {
+    const fetch = gitlabApi();
+    const reader = signIn(fakeGlab(success("https://gitlab.acme.example")), fetch);
+    await expect(
+      reader.connection("gitlab.acme.example", "platform/tools", signal),
+    ).resolves.toMatchObject({ state: "connected" });
+    expect(new Set(runs())).toEqual(
+      new Set([
+        "--version",
+        "auth credential-helper --repo https://gitlab.acme.example/platform/tools",
+        "config get client_cert --host gitlab.acme.example",
+      ]),
+    );
+    // The token glab keeps in its config file reaches no request.
+    const sent = fetch.mock.calls.map(([request]) => request.headers.get("authorization"));
+    expect(sent.every((header) => header === `Bearer ${TOKEN}`)).toBe(true);
+    expect(JSON.stringify(sent)).not.toContain(FILE_TOKEN);
+  });
+
   it("a self-managed host with no glab login shows signed out with the sign-in command", async () => {
     const reader = signIn(
       fakeGlab(`echo '{"type":"error","code":"not_authenticated","host":"gitlab.acme.example"}'`),
@@ -151,21 +186,26 @@ describe("GitLab sign-in", () => {
   });
 
   it("a glab login that cannot read the GitLab API shows signed out and names the token it needs", async () => {
-    const fetch = vi.fn(async (_request: Request) =>
-      Response.json({ error: "insufficient_granular_scope" }, { status: 403 }),
-    );
-    const reader = signIn(fakeGlab(success("https://gitlab.com")), fetch);
-    await expect(reader.connection("gitlab.com", "acme/tools", signal)).resolves.toEqual({
-      state: "signed-out",
-      host: "gitlab.com",
-      reason: "insufficient-scope",
-      line: "The glab login on gitlab.com cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read.",
-      signInCommand: "glab auth login --hostname gitlab.com",
-    });
+    for (const error of ["insufficient_scope", "insufficient_granular_scope"]) {
+      const fetch = vi.fn(async (_request: Request) =>
+        Response.json(
+          { error, error_description: "The request requires higher privileges." },
+          { status: 403 },
+        ),
+      );
+      const reader = signIn(fakeGlab(success("https://gitlab.com")), fetch);
+      await expect(reader.connection("gitlab.com", "acme/tools", signal), error).resolves.toEqual({
+        state: "signed-out",
+        host: "gitlab.com",
+        reason: "insufficient-scope",
+        line: "The glab login on gitlab.com cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read.",
+        signInCommand: "glab auth login --hostname gitlab.com",
+      });
+    }
     // A token that may read the version but not the user is refused the same way.
     const userRefused = vi.fn(async (request: Request) =>
       new URL(request.url).pathname.endsWith("/api/v4/user")
-        ? new Response(null, { status: 403 })
+        ? Response.json({ error: "insufficient_scope" }, { status: 403 })
         : Response.json({ version: "19.6.1-ee" }),
     );
     const partial = signIn(fakeGlab(success("https://gitlab.com")), userRefused);
@@ -173,6 +213,50 @@ describe("GitLab sign-in", () => {
       state: "signed-out",
       reason: "insufficient-scope",
     });
+  });
+
+  it("a 403 that is not GitLab's scope refusal, such as a proxy's page, shows Octant could not reach GitLab", async () => {
+    const page = () =>
+      new Response("<html><body>Access denied by the firewall</body></html>", {
+        status: 403,
+        headers: { "content-type": "text/html" },
+      });
+    const versionRefused = signIn(
+      fakeGlab(success("https://gitlab.acme.example")),
+      vi.fn(async (_request: Request) => page()),
+    );
+    await expect(
+      versionRefused.connection("gitlab.acme.example", "platform/tools", signal),
+    ).resolves.toEqual({
+      state: "unconnected",
+      host: "gitlab.acme.example",
+      reason: "unreachable",
+      line: "Octant could not reach GitLab on gitlab.acme.example.",
+    });
+    const userRefused = signIn(
+      fakeGlab(success("https://gitlab.acme.example")),
+      vi.fn(async (request: Request) =>
+        new URL(request.url).pathname.endsWith("/api/v4/user")
+          ? page()
+          : Response.json({ version: "19.6.1-ee" }),
+      ),
+    );
+    await expect(
+      userRefused.connection("gitlab.acme.example", "platform/tools", signal),
+    ).resolves.toMatchObject({ state: "unconnected", reason: "unreachable" });
+    // A GitLab-shaped body past the read bound is not trusted as a scope refusal.
+    const oversized = signIn(
+      fakeGlab(success("https://gitlab.acme.example")),
+      vi.fn(async (_request: Request) =>
+        Response.json(
+          { error: "insufficient_scope", padding: "x".repeat(32 * 1024) },
+          { status: 403 },
+        ),
+      ),
+    );
+    await expect(
+      oversized.connection("gitlab.acme.example", "platform/tools", signal),
+    ).resolves.toMatchObject({ state: "unconnected", reason: "unreachable" });
   });
 
   it("a keyring that hangs ends the read at its deadline and shows signed out", async () => {
@@ -218,20 +302,11 @@ describe("GitLab sign-in", () => {
         "",
         "job-token",
       ],
-      [
-        success("https://gitlab.acme.example"),
-        "    custom_headers:\n      - name: X-Proxy\n        valueFromEnv: PROXY_SECRET",
-        "custom-headers",
-      ],
-      [
-        success("https://gitlab.acme.example"),
-        "    client_cert: /etc/client.pem",
-        "client-certificate",
-      ],
+      [success("https://gitlab.acme.example"), "/etc/client.pem", "client-certificate"],
     ];
-    for (const [credential, settings, reason] of cases) {
+    for (const [credential, clientCert, reason] of cases) {
       const fetch = gitlabApi();
-      const reader = signIn(fakeGlab(credential, settings), fetch);
+      const reader = signIn(fakeGlab(credential, clientCert), fetch);
       await expect(
         reader.connection("gitlab.acme.example", "platform/tools", signal),
         reason,

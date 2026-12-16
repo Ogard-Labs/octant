@@ -54,8 +54,6 @@ export const GitlabUnconnectedReason = Schema.Literals([
   "different-api-host",
   /** glab holds a CI job token, which cannot act for a person. */
   "job-token",
-  /** glab sends custom headers to the host, which Octant does not send. */
-  "custom-headers",
   /** The host asks for a client certificate, which Octant does not send. */
   "client-certificate",
   /** The host's certificate is not trusted by the system store. */

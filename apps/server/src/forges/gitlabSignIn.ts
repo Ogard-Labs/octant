@@ -35,6 +35,12 @@ const VERSION_RETRY_MS = 5 * 60_000;
 const LOGIN_NAME_CACHE_MS = 30_000;
 const API_DEADLINE_MS = 10_000;
 const API_PATHS: ReadonlyArray<string> = ["/api/v4/", "/api/graphql"];
+const MAX_ERROR_BODY_BYTES = 16 * 1024;
+/** GitLab's error codes for a token that lacks the scope or permission a call needs. */
+const SCOPE_ERRORS: ReadonlySet<string> = new Set([
+  "insufficient_scope",
+  "insufficient_granular_scope",
+]);
 
 /** TLS errors that mean the system store does not trust the host's certificate. */
 const UNTRUSTED_CERTIFICATE_CODES: ReadonlySet<string> = new Set([
@@ -240,13 +246,9 @@ export class GitlabSignIn {
       read.release();
       return this.#unconnected(host, "different-api-host", origin?.host);
     }
-    const settings = await this.#login.hostSettings(host);
-    if (settings.customHeaders || settings.clientCertificate) {
+    if (await this.#login.usesClientCertificate(host)) {
       read.release();
-      return this.#unconnected(
-        host,
-        settings.customHeaders ? "custom-headers" : "client-certificate",
-      );
+      return this.#unconnected(host, "client-certificate");
     }
     const check = await this.#version(host, origin.origin, origin.prefix, read, signal);
     switch (check.status) {
@@ -323,7 +325,11 @@ export class GitlabSignIn {
       return transportFailure(error);
     }
     if (response.status === 401) return { status: "refused" };
-    if (response.status === 403) return { status: "insufficient-scope" };
+    if (response.status === 403) {
+      return (await refusedForScope(response))
+        ? { status: "insufficient-scope" }
+        : { status: "unreachable" };
+    }
     if (!response.ok) return { status: "unreachable" };
     let body: unknown;
     try {
@@ -368,7 +374,11 @@ export class GitlabSignIn {
         }),
       );
       if (response.status === 401) return { status: "refused" };
-      if (response.status === 403) return { status: "insufficient-scope" };
+      if (response.status === 403) {
+        return (await refusedForScope(response))
+          ? { status: "insufficient-scope" }
+          : { status: "failed" };
+      }
       if (!response.ok) return { status: "failed" };
       const body: unknown = await response.json();
       const login = isRecord(body) ? body.username : undefined;
@@ -514,8 +524,6 @@ function unconnectedLine(
         : `glab sends ${host}'s API calls to ${detail}. Octant connects only a login on the Project's own host.`;
     case "job-token":
       return `glab holds a CI job token for ${host}, which cannot act for a person.`;
-    case "custom-headers":
-      return `glab sends custom headers to ${host}, which Octant does not send.`;
     case "client-certificate":
       return `${host} asks for a client certificate, which Octant does not send.`;
     case "untrusted-certificate":
@@ -543,6 +551,47 @@ function instanceOrigin(
   }
   const prefix = url.pathname.replace(/\/+$/, "");
   return { origin: url.origin, host: url.host.toLowerCase(), prefix };
+}
+
+/**
+ * Whether a 403 is GitLab's own refusal of the token's scope: its JSON error
+ * body names `insufficient_scope` or `insufficient_granular_scope`. Any other
+ * 403, a proxy's or a firewall's page among them, is not the login's fault
+ * and reads as GitLab not reached. The body is read up to 16 KiB and never
+ * logged.
+ */
+async function refusedForScope(response: Response): Promise<boolean> {
+  const text = await boundedText(response, MAX_ERROR_BODY_BYTES);
+  if (text === undefined) return false;
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  return isRecord(body) && typeof body.error === "string" && SCOPE_ERRORS.has(body.error);
+}
+
+/** A response body as text, or undefined when it is missing, unreadable or past `limit` bytes. */
+async function boundedText(response: Response, limit: number): Promise<string | undefined> {
+  const reader = response.body?.getReader();
+  if (reader === undefined) return undefined;
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > limit) return undefined;
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return undefined;
+  } finally {
+    reader.cancel().catch(() => undefined);
+  }
 }
 
 function transportFailure(error: unknown): VersionCheck {

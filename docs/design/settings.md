@@ -126,8 +126,8 @@ later"); **GitLab hosts** below it has one row per GitLab host a Project's
 remote names (a recognised GitLab name, or a host where `glab` holds a login;
 any other host, and every host GitHub claims, gets no row) with its state
 (signed in as @login, signed out, unconnected, too old), the GitLab version and
-the token kind, the reason line of a state (for a refused login the token it
-needs), a copyable `glab auth login --hostname HOST` beside a signed-out line,
+the token kind, the reason line of a state (for a login GitLab refuses for
+its scope, the token it needs), a copyable `glab auth login --hostname HOST` beside a signed-out line,
 and **Check again**, which clears the caches. A paired device shows a note that
 the GitLab sign-in is read on the computer that runs Octant: the routes serve
 that computer's own windows only. It has no sign-in or log-out button and never runs `glab auth

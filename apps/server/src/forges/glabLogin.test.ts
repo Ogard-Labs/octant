@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { glabHostSettings, GlabLogin, glabEnvironment } from "./glabLogin";
+import { GlabLogin, glabEnvironment } from "./glabLogin";
 
 const TOKEN = `glpat-${"Zq9Xw8Vt".repeat(4)}`;
 
@@ -208,39 +208,28 @@ describe("glab login", () => {
     expect(Date.now() - started).toBeLessThan(1_200);
   });
 
-  it("reads custom headers and a client certificate from glab's config file, as glab writes them", () => {
-    // glab 1.140.0 prints nothing for `glab config get custom_headers --host`
-    // even when the list is set, so Octant reads the file `glab config path` names.
-    const config = [
-      "hosts:",
-      "  gitlab.example.com:",
-      "    api_protocol: https",
-      "    api_host: gitlab.example.com",
-      "    custom_headers:",
-      "      - name: X-Dummy-One",
-      "        value: fake-value-one",
-      "      - name: X-Dummy-Two",
-      "        valueFromEnv: FAKE_ENV_NAME",
-      "    client_cert: /nonexistent/dummy-client.pem",
-      "  plain.example.com:",
-      "    api_protocol: https",
-      "    api_host: plain.example.com",
-      "    custom_headers: []",
-    ].join("\n");
-    expect(glabHostSettings(config, "gitlab.example.com")).toEqual({
-      customHeaders: true,
-      clientCertificate: true,
-    });
-    for (const host of ["plain.example.com", "absent.example.com"]) {
-      expect(glabHostSettings(config, host), host).toEqual({
-        customHeaders: false,
-        clientCertificate: false,
-      });
-    }
-    expect(glabHostSettings("hosts: [", "gitlab.example.com")).toEqual({
-      customHeaders: false,
-      clientCertificate: false,
-    });
+  it("asks glab itself whether a host uses a client certificate and reads no glab file", async () => {
+    // glab prints the path, exit 0, when client_cert is set and nothing when it
+    // is not (checked live with glab 1.140.0 on 2026-12-16).
+    const glab = fakeGlab(
+      [
+        `echo "$@" >> "${folder}/args"`,
+        'if [ "$5" = "cert.example.com" ]; then echo /nonexistent/dummy-client.pem; fi',
+        "exit 0",
+      ].join("\n"),
+    );
+    const reader = login(glab);
+    await expect(reader.usesClientCertificate("cert.example.com")).resolves.toBe(true);
+    await expect(reader.usesClientCertificate("plain.example.com")).resolves.toBe(false);
+    expect(readFileSync(join(folder, "args"), "utf8").trim().split("\n")).toEqual([
+      "config get client_cert --host cert.example.com",
+      "config get client_cert --host plain.example.com",
+    ]);
+  });
+
+  it("reads a host as using no client certificate when glab's answer fails", async () => {
+    const reader = login(fakeGlab(`echo /etc/client.pem; exit 1`));
+    await expect(reader.usesClientCertificate("gitlab.example.com")).resolves.toBe(false);
   });
 
   it("treats a missing or old glab as not installed", async () => {
