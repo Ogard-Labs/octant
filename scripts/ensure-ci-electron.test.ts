@@ -8,6 +8,7 @@ import {
   electronArchiveCached,
   electronDownloadApi,
   ensureCiElectron,
+  failureReason,
   fetchElectronAsset,
   installedElectron,
   isUpstreamElectronDownloadFailure,
@@ -357,6 +358,25 @@ describe("pinned Electron CI recovery", () => {
     expect(install).toHaveBeenCalledTimes(2);
   });
 
+  it("recovers a printed upstream failure even when its deadline also passed and the cache cannot be read", async () => {
+    let attempts = 0;
+    const install = vi.fn(async () =>
+      ++attempts === 1
+        ? { ok: false, upstreamFailure: true, timedOut: true }
+        : { ok: true, upstreamFailure: false, timedOut: false },
+    );
+    const recover = vi.fn(async () => undefined);
+    expect(
+      await ensureCiElectron({
+        signal: new AbortController().signal,
+        install,
+        recover,
+        archiveCached: unprobed,
+      }),
+    ).toBe("recovered");
+    expect(recover).toHaveBeenCalledTimes(1);
+  });
+
   it("does not download again when the installer stalled after its archive was cached", async () => {
     const install = vi.fn(async () => ({ ok: false, upstreamFailure: false, timedOut: true }));
     const recover = vi.fn();
@@ -388,6 +408,24 @@ describe("pinned Electron CI recovery", () => {
       "arm64",
     );
     expect(await electronArchiveCached({ target: other, get, cacheRoot: root })).toBe(false);
+  });
+
+  it("names its own refusals but never a fetch error that quotes the token", async () => {
+    const token = "ghp_SEC\nRET";
+    expect(failureReason(Error("The installed Electron target is unsupported."), [token])).toBe(
+      "The installed Electron target is unsupported.",
+    );
+    expect(failureReason(Error(`refused Bearer ${token}`), [token, undefined])).toBe(
+      "refused Bearer [redacted]",
+    );
+    const quoted = await fetch("https://127.0.0.1:9/", {
+      headers: { authorization: `Bearer ${token}` },
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(String(quoted)).toContain(token);
+    expect(failureReason(quoted, [])).toBeUndefined();
   });
 
   it("does not report success if normal verification still fails after verified recovery", async () => {

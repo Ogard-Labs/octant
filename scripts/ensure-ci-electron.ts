@@ -84,7 +84,8 @@ export async function ensureCiElectron(input: {
   // fetch waits 300 s for a body. An archive missing from the cache is the
   // proof that the download, not extraction, was what stalled (a Linux runner
   // stopped at 90 s on 2026-12-16 and the job failed without recovering).
-  const stalledDownload = initial.timedOut && !(await input.archiveCached());
+  const stalledDownload =
+    !initial.upstreamFailure && initial.timedOut && !(await input.archiveCached());
   if (!initial.upstreamFailure && !stalledDownload)
     throw Error("The normal Electron installer failed without an upstream download failure.");
   await input.recover();
@@ -333,6 +334,24 @@ export async function electronArchiveCached(input: {
   }
 }
 
+/**
+ * Names why the install failed when the error is one this script raised: its
+ * own refusals and file-system errors are plain `Error`s. Anything else, such
+ * as fetch's TypeError, is left out because it can quote a header, and
+ * undici's message for a malformed one carries the whole `Bearer` token.
+ */
+export function failureReason(
+  error: unknown,
+  secrets: ReadonlyArray<string | undefined>,
+): string | undefined {
+  if (!(error instanceof Error) || Object.getPrototypeOf(error) !== Error.prototype)
+    return undefined;
+  let reason = error.message;
+  for (const secret of secrets)
+    if (secret !== undefined && secret !== "") reason = reason.split(secret).join("[redacted]");
+  return reason;
+}
+
 export function isUpstreamElectronDownloadFailure(message: string): boolean {
   return /Response code (?:429|5\d\d)\b|HTTPError:\s*(?:429|5\d\d)\b|ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|fetch failed|network timeout/i.test(
     message,
@@ -496,12 +515,10 @@ async function main() {
 
 if (import.meta.main)
   void main().catch((error: unknown) => {
-    // The reason is this script's own wording or a file-system error; the
-    // token never reaches either. Without it a stalled download on
-    // 2026-12-16 left only this line to go on.
-    const reason = error instanceof Error ? ` ${error.message}` : "";
+    // Without a reason, a stalled download on 2026-12-16 left only this line.
+    const reason = failureReason(error, [process.env.GH_TOKEN, process.env.GITHUB_TOKEN]);
     console.error(
-      `Pinned Electron CI installation failed; no unverified artifact was installed.${reason}`,
+      `Pinned Electron CI installation failed; no unverified artifact was installed.${reason === undefined ? "" : ` ${reason}`}`,
     );
     process.exitCode = 1;
   });
