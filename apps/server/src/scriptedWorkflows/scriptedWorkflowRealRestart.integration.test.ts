@@ -6,12 +6,21 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { Journal } from "../persistence/journal";
 import { WorkTurnService } from "../work/workTurnService";
 import {
   ScriptedWorkflowEventStore,
   scriptedWorkflowThreadLinkId,
 } from "./scriptedWorkflowEventStore";
+import {
+  harnessSession,
+  refuseCodeOperationWrites,
+  resumeHarnessFromWindow,
+  sendPersonTurn,
+  stopFromWindow,
+  watchCodeOperationWrites,
+} from "./scriptedWorkflowCodeRestart.test-support";
 import {
   heldReply,
   RealWorkflowHost,
@@ -1139,4 +1148,346 @@ describe("named restart cases through the real Code runtime", () => {
     expect(host.engine.store.readRun(runId)?.pause?.payload.reason).toBe("cut-off");
     expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
   }, 120_000);
+});
+
+// ---------------------------------------------------------------------------
+// Code's own restart paths around a workflow's turn, and the person's
+
+describe("restarts around a workflow's Code turn, restart continuation and the person's Resume", () => {
+  const WAIT = { timeout: 20_000, interval: 50 } as const;
+  const PERSON_MARKER = "[fx:person]";
+
+  /** Each end Code recorded for an operation: its terminal and interrupting states. */
+  function codeEnds(host: RealWorkflowHost, operationId: string) {
+    return host.codeOperationEvents(operationId).flatMap((event) => {
+      const recorded =
+        event["kind"] === "operation-state"
+          ? event
+          : event["kind"] === "operation-result"
+            ? event["result"]
+            : undefined;
+      if (typeof recorded !== "object" || recorded === null) return [];
+      const state = Reflect.get(recorded, "state");
+      const failure: unknown = Reflect.get(recorded, "failure");
+      const cause =
+        typeof failure === "object" && failure !== null ? Reflect.get(failure, "cause") : undefined;
+      return state === "running" || state === "waiting" || typeof state !== "string"
+        ? []
+        : [{ state, cause: typeof cause === "string" ? cause : undefined }];
+    });
+  }
+
+  /** The crash-loop guard's row for a thread: the continuation restart continuation last started. */
+  function continuationAttempt(host: RealWorkflowHost, threadId: string): unknown {
+    return host.boot.persistence.connection
+      .prepare(
+        "SELECT operation_id, attempts FROM code_restart_continuation_store WHERE thread_id = ?",
+      )
+      .get(threadId);
+  }
+
+  function continuationRequests(host: RealWorkflowHost) {
+    return host.provider.requests.filter((request) =>
+      request.userMessages.some((message) => message.includes(RESTART_CONTINUATION_PROMPT)),
+    );
+  }
+
+  /** Stops the host, lets `between` act on the stopped store, and boots it again. */
+  async function restartWith(host: RealWorkflowHost, between: () => void): Promise<void> {
+    host.provider.abandonOpen();
+    await host.boot.stop();
+    between();
+    await host.start();
+  }
+
+  /** A run whose one Code step is held open at the provider; answers its thread and operation. */
+  async function heldOwnedStep(host: RealWorkflowHost, name = "code") {
+    const sent = host.provider.requestsMarked(MARKER).length;
+    const runId = await host.startRun(host.enable(name, "auto", PERSON, host.codeProjectId));
+    host.script(runId).agent(name, { brief: BRIEF });
+    await untilRequests(host, sent + 1);
+    return {
+      runId,
+      operationId: host.codeClaim(runId).operationId,
+      threadId: threadOf(host, runId),
+    };
+  }
+
+  /** A first step that finished on its new thread, as the thread later turns follow. */
+  async function finishedFirstStep(host: RealWorkflowHost) {
+    host.provider.respond = () => ({ kind: "text", text: "First done." });
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    host.script(runId).agent("code", { brief: "[fx:first] Start." });
+    await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
+    return { runId, threadId: threadOf(host, runId), first: host.codeClaim(runId).operationId };
+  }
+
+  async function untilEnded(host: RealWorkflowHost, operationId: string) {
+    await vi.waitFor(() => expect(codeEnds(host, operationId)).not.toEqual([]), WAIT);
+  }
+
+  it("a restart after a Stop during Code preparation still reads stopped and gives the turn back once", async () => {
+    const host = await RealWorkflowHost.create();
+    hosts.push(host);
+    host.codeProject = true;
+    // The person presses Stop while Code prepares the step's turn, before it
+    // ever records running: the preparation waits on it, as a slow one would.
+    let stopped = false;
+    host.wrapCode = (code) => ({
+      ...code,
+      startTurn: (command, options) => {
+        if (stopped || command["kind"] !== "start-provider-turn") {
+          return code.startTurn(command, options);
+        }
+        stopped = true;
+        const threadId = String(command["threadId"]);
+        const operationId = String(command["operationId"]);
+        const prepare = options.prepareTurnInput;
+        return code.startTurn(command, {
+          ...options,
+          prepareTurnInput: async (input) => {
+            await stopFromWindow(host, threadId, operationId);
+            return prepare === undefined ? () => true : prepare(input);
+          },
+        });
+      },
+    });
+    await host.start();
+    host.provider.respond = () => ({ kind: "text", text: "This turn never runs." });
+    // The workflow's own record of the unsent claim never lands before the restart.
+    const original = ScriptedWorkflowEventStore.prototype.appendRun;
+    const blocked = vi
+      .spyOn(ScriptedWorkflowEventStore.prototype, "appendRun")
+      .mockImplementation(function (this: ScriptedWorkflowEventStore, run, drafts, actor) {
+        if (drafts.some((draft) => draft.name === "launch-unsent")) {
+          throw new Error("The journal refused the append.");
+        }
+        return original.call(this, run, drafts, actor);
+      });
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    host.script(runId).agent("code", { brief: BRIEF });
+    await vi.waitFor(() => expect(stopped).toBe(true), WAIT);
+    const { operationId } = host.codeClaim(runId);
+    await vi.waitFor(() => expect(codeEnds(host, operationId)).not.toEqual([]), WAIT);
+    expect(host.codeOperationRecords(operationId)).toContain("conversation-turn-stop-requested");
+    expect(host.names(runId)).not.toContain("launch-unsent");
+    blocked.mockRestore();
+
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, runId);
+
+    const run = host.engine.store.readRun(runId);
+    expect(firstAttempt(host, runId)?.settled?.payload).toMatchObject({
+      outcome: "failed",
+      failure: "stopped",
+    });
+    expect(claimsOf(host, runId)).toHaveLength(1);
+    expect(claimsOf(host, runId)[0]?.unsent?.reason).toBe("stopped");
+    expect(host.names(runId).filter((name) => name === "launch-unsent")).toHaveLength(1);
+    expect(run?.agentTurnsReserved).toBe(0);
+    expect(host.provider.requests).toHaveLength(0);
+
+    // A second boot reads the same and gives nothing back again.
+    const names = host.names(runId);
+    const records = host.codeOperationRecords(operationId);
+    await host.restart();
+    await host.boot.recovered;
+    await host.settle(runId);
+    expect(host.names(runId)).toEqual(names);
+    expect(host.codeOperationRecords(operationId)).toEqual(records);
+    expect(host.engine.store.readRun(runId)?.agentTurnsReserved).toBe(0);
+    expect(host.provider.requests).toHaveLength(0);
+  }, 120_000);
+
+  it("Code's restart continuation records only a workflow turn's cut-off and leaves the thread's other turns alone", async () => {
+    const host = await codeHost();
+    const { runId, threadId, first } = await finishedFirstStep(host);
+    // The person's own turn on the step's thread, finished before the next step.
+    host.provider.respond = () => ({ kind: "text", text: "Read it." });
+    const person = await sendPersonTurn(host, threadId, `${PERSON_MARKER} Read the README.`);
+    await untilEnded(host, person);
+    const held = heldReply();
+    host.provider.respond = (request) =>
+      request.userMessages.some((message) => message.includes(MARKER))
+        ? held.reply
+        : { kind: "text", text: "Done." };
+    await host.settle(runId);
+    const script = host.script(runId);
+    script.agent("code", { brief: "[fx:first] Start." });
+    script.agent("second", { brief: BRIEF, thread: { octantWorkflowThread: `${runId}:1:1` } });
+    await untilRequests(host, 1);
+    const owned = host.codeClaim(runId, 0, 2).operationId;
+    const others = {
+      first: host.codeOperationRecords(first),
+      person: host.codeOperationRecords(person),
+    };
+    const requests = host.provider.requests.length;
+
+    await host.restart();
+    await host.boot.recovered;
+    await vi.waitFor(() => expect(host.engine.store.readRun(runId)?.pause).toBeDefined(), WAIT);
+    held.release({ kind: "text", text: "Too late." });
+
+    // The owned turn's cut-off is recorded, once, with the restart as its cause.
+    expect(codeEnds(host, owned)).toEqual([{ state: "interrupted", cause: "restart" }]);
+    // No continuation attempt is counted and no continuation is dispatched for it.
+    expect(continuationAttempt(host, threadId)).toBeUndefined();
+    expect(host.codeOperationRecords(restartContinuationId(owned))).toEqual([]);
+    expect(continuationRequests(host)).toEqual([]);
+    expect(host.provider.requests).toHaveLength(requests);
+    // The thread's other turns, the person's and the run's finished one, are unchanged.
+    expect(host.codeOperationRecords(first)).toEqual(others.first);
+    expect(host.codeOperationRecords(person)).toEqual(others.person);
+    expect(host.engine.store.readRun(runId)?.pause?.payload.reason).toBe("cut-off");
+  }, 120_000);
+
+  it("an unowned cut-off turn on an owned thread is settled at startup", async () => {
+    const host = await codeHost();
+    const { runId, threadId, first } = await finishedFirstStep(host);
+    const firstRecords = host.codeOperationRecords(first);
+    const held = heldReply();
+    host.provider.respond = (request) =>
+      request.userMessages.some((message) => message.includes(PERSON_MARKER))
+        ? held.reply
+        : { kind: "text", text: "Continued." };
+    const person = await sendPersonTurn(host, threadId, `${PERSON_MARKER} Tidy the README.`);
+    await vi.waitFor(
+      () => expect(host.provider.requestsMarked(PERSON_MARKER)).toHaveLength(1),
+      WAIT,
+    );
+    const names = host.names(runId);
+
+    await host.restart();
+    await host.boot.recovered;
+    held.release({ kind: "text", text: "Too late." });
+
+    await vi.waitFor(
+      () => expect(codeEnds(host, person)).toEqual([{ state: "interrupted", cause: "restart" }]),
+      WAIT,
+    );
+    // The run's own finished turn and the run itself are untouched.
+    expect(host.codeOperationRecords(first)).toEqual(firstRecords);
+    expect(host.names(runId)).toEqual(names);
+    expect(host.engine.store.readRun(runId)?.pause).toBeUndefined();
+
+    // A second boot appends nothing more to the person's turn.
+    const records = host.codeOperationRecords(person);
+    await host.restart();
+    await host.boot.recovered;
+    expect(host.codeOperationRecords(person)).toEqual(records);
+  }, 120_000);
+
+  it("the person's harness Resume never sweeps an operation a workflow owns, on that run or another", async () => {
+    const host = await codeHost();
+    const held = heldReply();
+    host.provider.respond = (request) =>
+      request.userMessages.some((message) => message.includes(MARKER))
+        ? held.reply
+        : { kind: "text", text: "Done." };
+    const a = await heldOwnedStep(host, "code");
+    const b = await heldOwnedStep(host, "other");
+    // Code cannot write either owned turn's settlement on the next boot, so
+    // both still read cut off and unsettled when the person resumes.
+    let refused: ReturnType<typeof refuseCodeOperationWrites> | undefined;
+    await restartWith(host, () => {
+      refused = refuseCodeOperationWrites([a.operationId, b.operationId]);
+    });
+    if (refused === undefined) throw new Error("the writes were never refused");
+    const writes = refused;
+    held.release({ kind: "text", text: "Too late." });
+    await host.boot.recovered;
+    expect(codeEnds(host, a.operationId)).toEqual([]);
+    expect(codeEnds(host, b.operationId)).toEqual([]);
+    const before = {
+      a: host.codeOperationRecords(a.operationId),
+      b: host.codeOperationRecords(b.operationId),
+    };
+    expect((await harnessSession(host, a.threadId))?.status).toBe("recovery-required");
+
+    writes.phase = "resume";
+    await resumeHarnessFromWindow(host, a.threadId);
+    await resumeHarnessFromWindow(host, b.threadId);
+    writes.phase = "after";
+
+    // Neither Resume tried to write to either owned operation, and their records are unchanged.
+    expect(writes.attempts.filter((attempt) => attempt.phase === "resume")).toEqual([]);
+    expect(host.codeOperationRecords(a.operationId)).toEqual(before.a);
+    expect(host.codeOperationRecords(b.operationId)).toEqual(before.b);
+    writes.restore();
+
+    // Each run settles its own turn on the next boot, once, as cut off.
+    await host.restart();
+    await host.boot.recovered;
+    for (const step of [a, b]) {
+      await untilStepLands(host, step.runId);
+      expect(codeEnds(host, step.operationId)).toEqual([
+        { state: "interrupted", cause: "restart" },
+      ]);
+      expect(host.engine.store.readRun(step.runId)?.pause?.payload.reason).toBe("cut-off");
+    }
+  }, 180_000);
+
+  it("a workflow's cut-off Code turn settles alone after ordinary restart continuation continued another turn on the thread first", async () => {
+    const host = await codeHost();
+    const held = heldReply();
+    host.provider.respond = (request) =>
+      request.userMessages.some(
+        (message) => message.includes(MARKER) || message.includes(PERSON_MARKER),
+      )
+        ? held.reply
+        : { kind: "text", text: "Continued." };
+    const step = await heldOwnedStep(host);
+    // The owned turn stays cut off and unsettled through the next boot.
+    let refused: ReturnType<typeof refuseCodeOperationWrites> | undefined;
+    await restartWith(host, () => {
+      refused = refuseCodeOperationWrites([step.operationId]);
+    });
+    if (refused === undefined) throw new Error("the writes were never refused");
+    const writes = refused;
+    await host.boot.recovered;
+    expect(codeEnds(host, step.operationId)).toEqual([]);
+    // The person resumes the thread and sends a turn of their own, which the next restart cuts off.
+    await resumeHarnessFromWindow(host, step.threadId);
+    const person = await sendPersonTurn(host, step.threadId, `${PERSON_MARKER} Carry on.`);
+    await vi.waitFor(
+      () => expect(host.provider.requestsMarked(PERSON_MARKER)).toHaveLength(1),
+      WAIT,
+    );
+
+    // On the next boot, who writes the step's settlement: Code's startup before
+    // the workflow's recovery runs, or the run itself.
+    let watch: ReturnType<typeof watchCodeOperationWrites> | undefined;
+    const recoveries = host.startupLog.filter((entry) => entry === "workflow-recovery").length;
+    await restartWith(host, () => {
+      writes.restore();
+      watch = watchCodeOperationWrites([step.operationId], () =>
+        host.startupLog.filter((entry) => entry === "workflow-recovery").length > recoveries
+          ? "workflow"
+          : "startup",
+      );
+    });
+    await host.boot.recovered;
+    held.release({ kind: "text", text: "Too late." });
+
+    // Restart continuation continued the person's turn: it was settled, and its continuation ran.
+    await vi.waitFor(() => expect(continuationRequests(host)).toHaveLength(1), WAIT);
+    const continuation = restartContinuationId(person);
+    expect(codeEnds(host, person)).toEqual([{ state: "interrupted", cause: "restart" }]);
+    expect(continuationAttempt(host, step.threadId)).toMatchObject({
+      operation_id: continuation,
+    });
+    expect(host.codeOperationRecords(continuation)).toContain("operation-result");
+    // The run's own turn was settled alone, once, and the run reads it cut off.
+    await untilStepLands(host, step.runId);
+    expect(codeEnds(host, step.operationId)).toEqual([{ state: "interrupted", cause: "restart" }]);
+    expect(watch?.writes.map((write) => write.phase)).toEqual(["workflow"]);
+    watch?.restore();
+    expect(claimsOf(host, step.runId)[0]?.ended?.payload.outcome).toBe("cut-off");
+    expect(host.engine.store.readRun(step.runId)?.pause?.payload.reason).toBe("cut-off");
+    expect(claimsOf(host, step.runId)).toHaveLength(1);
+    // The provider saw the step's turn, the person's and its continuation: nothing continued the step's.
+    expect(host.provider.requests).toHaveLength(3);
+    expect(host.codeOperationRecords(restartContinuationId(step.operationId))).toEqual([]);
+  }, 180_000);
 });
