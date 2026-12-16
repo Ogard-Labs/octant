@@ -226,12 +226,13 @@ describe("FirstRunProviderStep", () => {
     expect(screen.queryByRole("button", { name: /^Install / })).toBeNull();
   });
 
-  it("providers past the first five fold behind Show N more", async () => {
+  it("names the hidden providers separately from setup guidance", async () => {
     const user = userEvent.setup();
     mount({ readiness: manyReadiness });
 
     expect(rowNames()).toEqual(["Claude Code", "OpenCode", "Pi", "Tool 3", "Tool 4"]);
-    const more = screen.getByRole("button", { name: "Show 4 more" });
+    expect(screen.getByText("How providers work")).toBeVisible();
+    const more = screen.getByRole("button", { name: "4 more providers" });
     expect(
       more.compareDocumentPosition(screen.getByRole("list")) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -239,7 +240,7 @@ describe("FirstRunProviderStep", () => {
     await user.click(more);
 
     expect(rowNames()).toHaveLength(9);
-    expect(screen.getByRole("button", { name: "Show fewer" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Fewer providers" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -279,7 +280,7 @@ describe("FirstRunProviderStep", () => {
 
     expect(screen.getByText(/Skip setup to write a draft/)).toBeVisible();
     expect(screen.getByText(/If Claude Code or Codex is already installed/)).not.toBeVisible();
-    fireEvent.click(screen.getByText("More"));
+    fireEvent.click(screen.getByText("How providers work"));
 
     expect(screen.getByText(/If Claude Code or Codex is already installed/)).toBeVisible();
     expect(screen.getByText(/you can turn it off later/)).toBeVisible();

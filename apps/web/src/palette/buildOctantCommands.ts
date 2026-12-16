@@ -137,7 +137,7 @@ export interface CommandFrontThread {
     | "pinned"
     | "completedAt"
     | "markedDone"
-    | "snooze"
+    | "shelf"
     | "autoSettle"
   >;
   /** An absent action offers no command, as it renders no row menu item. */

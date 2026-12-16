@@ -2341,7 +2341,7 @@ right-click menu stays the system's.
 
 **Composer popups.** Every popup the composer opens (Project, base branch,
 checkout, Create from…, access, model) is the float at `--oct-radius-lg` with
-`--octant-shadow-pop`. A search field (`.octant-popover-search`) is a filled 32px
+`--octant-shadow-pop`. Enabled search inputs use secondary ink for their empty prompt. A search field (`.octant-popover-search`) is a filled 32px
 field with a 16px leading glyph and no border; rows (`.octant-popover-option`)
 are the 28px menu row with trailing detail in meta ink; group headings
 (`.octant-popover-group`) 12px medium meta; status lines

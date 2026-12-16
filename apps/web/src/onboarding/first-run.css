@@ -32,9 +32,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block: var(--oct-space-4);
-}
-
-.first-run__body[data-handoff] {
   container-type: scroll-state;
 }
 
@@ -45,21 +42,9 @@
   }
 }
 
-/* Mark the edge without painting over a control or the next option's text. */
-.first-run__body:not([data-handoff])::after {
-  content: "";
-  display: block;
-  position: sticky;
-  inset-block-end: 0;
-  block-size: var(--oct-space-6);
-  margin-block-start: calc(-1 * var(--oct-space-6));
-  margin-inline-start: var(--setup-rail-width);
-  pointer-events: none;
-  background: linear-gradient(transparent, var(--octant-float));
-}
-
+/* Signal more below without fading the last visible provider into the footer. */
 @container scroll-state(scrollable: bottom) {
-  .first-run__body[data-handoff]::after {
+  .first-run__body::after {
     content: "";
     display: block;
     position: sticky;
@@ -492,8 +477,8 @@
     padding-inline: var(--oct-space-2);
   }
 
-  .first-run__fold {
-    margin-inline-start: 0;
+  .first-run__provider-step .first-run__readiness {
+    gap: var(--oct-space-2);
   }
 }
 

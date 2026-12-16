@@ -1,6 +1,7 @@
 import { createContext, type KeyboardEvent } from "react";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadRowActions } from "./ThreadRowMenu";
+import { threadRowRestState } from "./threadRowRest";
 
 /**
  * What the selection needs from a drawn row: its thread, its commands and where
@@ -153,7 +154,7 @@ export function sidebarSelectionOffers(
   const closed = (entry: Pick<SidebarSelectionEntry, "thread">) =>
     entry.thread.completedAt !== undefined || entry.thread.markedDone === true;
   const snoozed = (entry: Pick<SidebarSelectionEntry, "thread">) =>
-    entry.thread.snooze !== undefined;
+    threadRowRestState(entry.thread).snoozed;
   const pinned = (entry: Pick<SidebarSelectionEntry, "thread">) => entry.thread.pinned === true;
   const unread = (entry: Pick<SidebarSelectionEntry, "thread">) => entry.thread.unread === true;
   const allSettled = every((entry) => entry.thread.completedAt !== undefined);

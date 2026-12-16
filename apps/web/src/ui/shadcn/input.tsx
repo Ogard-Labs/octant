@@ -26,7 +26,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 ) {
   return (
     <input
-      className={cn(fieldRecipe, unstyled === true ? undefined : frameRecipe, className)}
+      className={cn(
+        fieldRecipe,
+        unstyled === true ? undefined : frameRecipe,
+        type === "search" && "placeholder:text-(--octant-text-secondary)",
+        className,
+      )}
       data-slot="input"
       ref={ref}
       type={type}

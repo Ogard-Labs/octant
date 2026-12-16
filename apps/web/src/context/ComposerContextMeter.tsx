@@ -627,6 +627,10 @@ function ContextUsagePopover(props: {
     { label: "Concurrent turns", limit: snapshot.serviceLimits.concurrency },
   ] as const;
   const windows = snapshot.serviceLimits.rateLimitWindows ?? [];
+  const missingLimits =
+    windows.length === 0 &&
+    buckets.every(({ limit }) => limit.status === "unavailable") &&
+    (snapshot.serviceLimits.quota === "unavailable" || snapshot.serviceLimits.quota === "unknown");
   const { percent, totalTokens } = windowModel;
 
   return (
@@ -675,20 +679,26 @@ function ContextUsagePopover(props: {
         </div>
       ) : null}
       <LimitSection updatedAt={snapshot.serviceLimits.updatedAt}>
-        {buckets.map((row) => (
-          <BucketLimitRow key={row.label} label={row.label} limit={row.limit} now={now} />
-        ))}
-        {windows.map((limit) => (
-          <WindowLimitRow
-            key={limit.window}
-            limit={limit}
-            showScope={distinctScopes(windows) > 1}
-          />
-        ))}
-        <p className="context-window-popover__limit-state">
-          <span>Quota</span>
-          <span>{quotaLabel(snapshot.serviceLimits.quota)}</span>
-        </p>
+        {missingLimits ? (
+          <p className="context-window-popover__source">No account limits reported.</p>
+        ) : (
+          <>
+            {buckets.map((row) => (
+              <BucketLimitRow key={row.label} label={row.label} limit={row.limit} now={now} />
+            ))}
+            {windows.map((limit) => (
+              <WindowLimitRow
+                key={limit.window}
+                limit={limit}
+                showScope={distinctScopes(windows) > 1}
+              />
+            ))}
+            <p className="context-window-popover__limit-state">
+              <span>Quota</span>
+              <span>{quotaLabel(snapshot.serviceLimits.quota)}</span>
+            </p>
+          </>
+        )}
         {snapshot.serviceLimits.retry.status === "active" ? (
           <p className="context-window-popover__limit-state" data-state="rate-limited">
             <span>Retry</span>

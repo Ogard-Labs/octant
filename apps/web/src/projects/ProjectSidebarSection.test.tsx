@@ -1130,14 +1130,17 @@ describe("ProjectSidebarSection activity view", () => {
       );
       expect(screen.queryByText("No threads yet")).toBeNull();
       expect(screen.getByText("All threads are snoozed")).toBeVisible();
+      const foot = screen.getByRole("group", { name: "Snoozed" });
       const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
       show.focus();
       await user.keyboard("{Enter}");
-      const heading = screen.getByText("Snoozed").closest("summary");
+      const heading = within(foot).getByText("Snoozed").closest("summary");
       expect(heading).toHaveFocus();
       expect(heading?.parentElement).toHaveAttribute("open");
       await user.keyboard("{ArrowDown}");
       expect(screen.getByRole("button", { name: /Tomorrow/ })).toHaveFocus();
+      await user.keyboard("{End}{Home}");
+      expect(heading).toHaveFocus();
       expect(select).not.toHaveBeenCalled();
     },
   );
@@ -1914,7 +1917,7 @@ describe("ProjectSidebarSection activity view", () => {
       ).toBeVisible();
       expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
       // A running thread is listed once, under Working at the foot of the feed.
-      const foot = screen.getByRole("group", { name: "Working and settled" });
+      const foot = screen.getByRole("group", { name: "Working, Settled" });
       expect(
         within(within(foot).getByRole("region", { name: "Working" })).getByRole("button", {
           name: /Draft the release notes/,
@@ -2126,11 +2129,12 @@ describe("ProjectSidebarSection code project views", () => {
     });
   });
 
-  it("shares only an explicit project selection and keeps the editor open when the computer refuses it", async () => {
+  it("locks the submitted choices and keeps the whole draft for retry when sharing fails", async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
     chooseProjectTree();
-    const save = vi.fn(async () => false);
+    const first = Promise.withResolvers<boolean>();
+    const save = vi.fn(async () => true).mockReturnValueOnce(first.promise);
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
@@ -2147,14 +2151,30 @@ describe("ProjectSidebarSection code project views", () => {
     );
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
-    await user.type(await screen.findByLabelText("Project view name"), "Releases");
+    const name = await screen.findByLabelText("Project view name");
+    await user.type(name, "Releases");
     const share = screen.getByRole("checkbox", { name: "Share with paired devices" });
     expect(share).not.toBeChecked();
     await user.click(share);
     const create = screen.getByRole("button", { name: "Create project view" });
     expect(create).toBeDisabled();
-    await user.click(screen.getByRole("checkbox", { name: "octant" }));
+    expect(screen.getByRole("group", { name: "Projects" })).toHaveAccessibleDescription(
+      "Select a project to share this view.",
+    );
+    const project = screen.getByRole("checkbox", { name: "octant" });
+    await user.click(project);
+    await user.click(screen.getByText("Appearance"));
+    await user.click(screen.getByRole("button", { name: "Rocket" }));
+    await user.click(screen.getByRole("button", { name: "Purple" }));
     await user.click(create);
+    expect(name).toBeDisabled();
+    expect(share).toBeDisabled();
+    expect(project).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "auroradocs" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Star" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Blue" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(create).toBeDisabled();
     expect(save).toHaveBeenCalledWith({
       hidden: { projects: [], activity: [] },
       filters: [
@@ -2166,9 +2186,74 @@ describe("ProjectSidebarSection code project views", () => {
         },
       ],
     });
+    await act(async () => first.resolve(false));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save");
-    expect(screen.getByLabelText("Project view name")).toHaveValue("Releases");
+    expect(create).toHaveFocus();
+    expect(name).toHaveValue("Releases");
+    expect(share).toBeChecked();
+    expect(project).toBeChecked();
+    expect(screen.getByRole("button", { name: "Rocket", pressed: true })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Purple", pressed: true })).toBeEnabled();
     expect(window.localStorage.getItem("octant.code.project-views.v1")).toBeNull();
+    await user.type(name, " today");
+    await user.click(create);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filters: [
+          expect.objectContaining({ name: "Releases today", projectIds: [codeProjectA.id] }),
+        ],
+      }),
+    );
+    expect(
+      JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}"),
+    ).toMatchObject({
+      views: [{ icon: "rocket", color: "purple" }],
+    });
+  });
+
+  it("keeps a refused deletion open for retry and starts confirmation on Cancel", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    chooseProjectTree();
+    const first = Promise.withResolvers<boolean>();
+    const save = vi.fn(async () => true).mockReturnValueOnce(first.promise);
+    const hidden = { projects: [], activity: [] };
+    const view = {
+      id: "7b15e44c-8111-4311-8811-111111111111",
+      name: "Focus",
+      mode: "code" as const,
+      projectIds: [String(codeProjectA.id)],
+    };
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        projectViewsEnabled
+        projectViewSwitcherPresentation="inline"
+        projects={[codeProjectA]}
+        sharedViews={{ views: { filters: [view], hidden }, save }}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Focus" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete view" }));
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    const remove = screen.getByRole("button", { name: "Delete shared view" });
+    await user.click(remove);
+    expect(cancel).toBeDisabled();
+    expect(remove).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await act(async () => first.reject(new Error("offline")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t delete");
+    expect(save).toHaveBeenCalledExactlyOnceWith({ filters: [], hidden });
+    await user.click(remove);
+    expect(save).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(cancel).not.toBeInTheDocument());
   });
 
   it("creates a named Code view that shows only the selected Projects", async () => {
@@ -2199,7 +2284,11 @@ describe("ProjectSidebarSection code project views", () => {
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
     await user.type(await screen.findByLabelText("Project view name"), "Main");
-    await user.click(screen.getByRole("checkbox", { name: "octant" }));
+    await user.tab();
+    expect(screen.getByRole("checkbox", { name: "octant" })).toHaveFocus();
+    await user.keyboard(" ");
+    expect(screen.getByLabelText("Rocket")).not.toBeVisible();
+    await user.click(screen.getByText("Appearance"));
     await user.click(screen.getByRole("button", { name: "Rocket" }));
     await user.click(screen.getByRole("button", { name: "Purple" }));
     await user.click(screen.getByRole("button", { name: "Create project view" }));

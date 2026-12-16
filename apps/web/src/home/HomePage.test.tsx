@@ -244,7 +244,7 @@ async function openGallery(user: ReturnType<typeof userEvent.setup>): Promise<HT
 }
 
 describe("arranging Home", () => {
-  it("gives each tile the sizes its widget offers and Remove, ends the board with Add, and leaves by Done", async () => {
+  it("gives each tile the sizes its widget offers and Remove, groups Add with Done, and leaves by Done", async () => {
     const { user } = renderArranging();
     await customize(user);
 
@@ -271,7 +271,11 @@ describe("arranging Home", () => {
     expect(
       within(tileOf("new-issues")).getByRole("button", { name: "Remove New issues" }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add a widget" })).toBeVisible();
+    const add = screen.getByRole("button", { name: "Add a widget" });
+    expect(add).toBeVisible();
+    add.focus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();

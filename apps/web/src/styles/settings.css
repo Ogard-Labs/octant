@@ -481,6 +481,13 @@
   border-radius: var(--oct-radius-sm);
 }
 
+.settings-view
+  [data-slot="toggle-group-item"]:where(:not([data-pressed], :disabled, [data-disabled], :hover)),
+.settings-scheme
+  [role="radio"]:where([aria-checked="false"]:not(:disabled, [data-disabled], :hover)) {
+  color: var(--octant-text-secondary);
+}
+
 .settings-view__field--search input[type="search"]::-webkit-search-cancel-button {
   appearance: none;
 }
@@ -646,6 +653,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 .settings-navigation .setnav-section {
+  color: var(--octant-text-secondary);
   margin-top: 0;
   padding: 4px 8px;
   font-family: var(--oct-font-display);

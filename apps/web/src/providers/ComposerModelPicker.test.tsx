@@ -1887,7 +1887,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     }
   });
 
-  it("keeps one frame size whatever it lists, and scrolls the rail and the list inside it", () => {
+  it("keeps a stable catalog frame and scrolls the rail and the list inside it", () => {
     // The path is a variable, as where the chosen row's test reads the
     // sheets: written inside `new URL`, reading the file threw in this suite.
     const sheet = "../styles.css";
@@ -1896,7 +1896,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       const at = css.indexOf(`\n${selector} {`);
       return at === -1 ? "" : css.slice(at, css.indexOf("}", at));
     };
-    // One height, shorter only where the window leaves less room.
+    // The standard frame yields to the window.
     const frame = rule(".composer-model-picker__menu");
     expect(frame).toContain(
       "\n  height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));",

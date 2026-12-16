@@ -175,6 +175,14 @@ with matching Projects and edits preserve the other sidebar's membership.
 All-Projects and coordinator filters stay on mobile. Renaming a shared view
 preserves its identity. Confirm deletion across devices and refuse stale edits.
 
+In both sidebars the Project view editor puts **Projects** before the optional
+icon and color under **Appearance**, which starts closed and previews the
+chosen icon in its color. Long Project names wrap. The fields scroll, keeping
+validation and both actions visible. While the owning computer confirms a
+save or deletion, the editor accepts no edits, repeat submissions or dismissal.
+If the request fails, the editor keeps every choice for retry. Delete
+confirmation opens with focus on **Cancel**.
+
 The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
 empty Projects line says "Your Projects are in Code." with a Switch to Code
@@ -256,7 +264,8 @@ including when a state such as **Working** is present. In the hover card,
 lead with a clock and the wake time directly below the title. Put **Last active**
 and the age of the conversation activity recorded at snooze time beneath it
 in quieter ink. Omit that line when the time is unknown. Keep state badges
-separate. On hover or keyboard focus, the first action on a Snoozed row
+separate. Keep the hover card closed while the row's context menu is open
+so it cannot cover the submenu arrows. On hover or keyboard focus, the first action on a Snoozed row
 is **Wake** with the same ringing bell used in the menus. Keep **Settle**
 beside it and leave Code's Pin or Unpin in the menus.
 When desktop actions appear, the trailing wake label yields
@@ -1127,7 +1136,8 @@ every other tool one tab named for the tool. A pull request opened as a content 
 Code thread in view. The side panel bar holds 32px tool tabs. They share space up
 to 216px apiece. An idle tab is transparent. The active one has a quiet fill,
 a hairline and a medium label. The close appears on selection, hover or focus
-without moving the label. Below `320px + 16em` of usable bar width, inactive tools
+without moving the label. Below `320px + 16em` the tabs share space by label
+length with a tighter icon gap. Below `200px + 20em` of usable bar width, inactive tools
 reduce to icons with accessible names and context menus. The selected tool
 keeps its name and close. A tighter inset below 320px leaves space for panel
 controls. The strip scrolls to the selection when the tabs no longer fit.

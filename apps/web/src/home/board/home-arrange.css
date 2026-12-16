@@ -110,39 +110,6 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   outline-color: var(--oct-accent);
 }
 
-/* Add stands at the board's end at a Small tile's box, drawn as a place
-   rather than a tile. The focus edge keeps its own solid line. */
-/* The button recipe's own height would hold it to one control's line; the
-   tile's row sets its height. */
-.home-board__add {
-  height: auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--oct-space-2);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--oct-meta);
-  font: inherit;
-  font-size: var(--oct-text-detail);
-}
-
-.home-board__add:not(:focus-visible) {
-  outline-style: dashed;
-}
-
-.home-board__add:hover {
-  background: var(--oct-wash-hover);
-  color: var(--oct-fg);
-}
-
-.home-board__add:active {
-  background: var(--oct-wash-pressed);
-}
-
 /* Anchor to the actual header bottom, including a wrapped Reset and Done.
    The gallery scrolls on its own within the remaining height of Home. */
 .home-page:has(.home-gallery) {

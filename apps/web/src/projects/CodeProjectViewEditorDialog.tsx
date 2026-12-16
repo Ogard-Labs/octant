@@ -1,10 +1,11 @@
 import { sameThreadViews } from "@octant/domain/shell-policy";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { MobileThreadViews } from "@octant/contracts/shell";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantInput } from "../ui/base/OctantInput";
 import { X } from "../ui/icons";
@@ -65,7 +66,10 @@ export default function CodeProjectViewEditorDialog(props: {
 }) {
   const titleId = useId();
   const descriptionId = useId();
+  const problemId = useId();
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState(props.view?.name ?? "");
   const [icon, setIcon] = useState<CodeProjectViewIcon>(
     props.view?.icon ?? DEFAULT_CODE_PROJECT_VIEW_ICON,
@@ -88,8 +92,8 @@ export default function CodeProjectViewEditorDialog(props: {
     ? props.view.id.slice(SHARED_VIEW_PREFIX.length)
     : undefined;
   const [share, setShare] = useState(sharedId !== undefined);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "pending" | "failed">("idle");
+  const pending = saveState === "pending";
   const normalized = name.trim();
   const duplicate =
     share &&
@@ -106,18 +110,30 @@ export default function CodeProjectViewEditorDialog(props: {
     (!sameThreadViews(original, props.sharedViews?.views) ||
       (sharedId && !original?.filters.some((f) => f.id === sharedId)));
   const problem = stale
-    ? "Another device changed your views. Close and reopen to review the latest choices."
+    ? {
+        field: "views",
+        message:
+          "Another device changed your views. Close and reopen to review the latest choices.",
+      }
     : deleting
       ? undefined
       : duplicate
-        ? "Choose a different name for this shared view."
+        ? { field: "name", message: "Choose a different name for this shared view." }
         : share && !selected.size
-          ? "Select a project to share this view."
+          ? { field: "projects", message: "Select a project to share this view." }
           : share && normalized.length > 80
-            ? "Use up to 80 characters for a shared view."
+            ? { field: "name", message: "Use up to 80 characters for a shared view." }
             : invalid && normalized
-              ? "Choose a different view name."
+              ? { field: "name", message: "Choose a different view name." }
               : undefined;
+
+  // Disabling the submitted control can leave keyboard focus outside the dialog.
+  useLayoutEffect(() => {
+    if (saveState !== "failed") return;
+    const retry = submitRef.current;
+    if (deleting || retry?.disabled) cancelRef.current?.focus();
+    else retry?.focus();
+  }, [deleting, saveState]);
 
   function toggle(projectId: string) {
     setSelected((current) => {
@@ -173,20 +189,17 @@ export default function CodeProjectViewEditorDialog(props: {
           : [...filters, filter],
       hidden: original?.hidden ?? { projects: [], activity: [] },
     };
-    setPending(true);
+    setSaveState("pending");
     const confirmed = await props.sharedViews.save(next).catch(() => false);
-    setPending(false);
-    if (!confirmed) {
-      setFailed(true);
-      return;
-    }
+    setSaveState(confirmed ? "idle" : "failed");
+    if (!confirmed) return;
     props.onSave(deleting ? undefined : { ...input, id: SHARED_VIEW_PREFIX + id });
   }
 
   return (
     <OctantDialog
       className="project-dialog code-project-views__editor"
-      initialFocus={nameInputRef}
+      initialFocus={deleting ? cancelRef : nameInputRef}
       describedBy={descriptionId}
       label={title}
       labelledBy={titleId}
@@ -224,6 +237,9 @@ export default function CodeProjectViewEditorDialog(props: {
           <div className="code-project-views__fields">
             <label htmlFor="code-project-view-name">Project view name</label>
             <OctantInput
+              aria-describedby={problem?.field === "name" ? problemId : undefined}
+              aria-invalid={problem?.field === "name"}
+              disabled={pending}
               id="code-project-view-name"
               onChange={(event) => setName(event.currentTarget.value)}
               placeholder="Main"
@@ -241,71 +257,93 @@ export default function CodeProjectViewEditorDialog(props: {
                 <span>{sharedId ? "Shared with paired devices" : "Share with paired devices"}</span>
               </label>
             ) : null}
-            <fieldset className="code-project-views__fieldset">
-              <legend>Icon</legend>
-              <div className="code-project-views__swatches">
-                {CODE_PROJECT_VIEW_ICONS.map((candidate) => (
-                  <OctantButton
-                    aria-label={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                    aria-pressed={candidate === icon}
-                    className="code-project-views__swatch"
-                    key={candidate}
-                    onClick={() => setIcon(candidate)}
-                    size="icon"
-                    title={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                    type="button"
-                    variant="bare"
-                  >
-                    <CodeProjectViewGlyph color={color} icon={candidate} />
-                  </OctantButton>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset className="code-project-views__fieldset">
-              <legend>Color</legend>
-              <div className="code-project-views__swatches">
-                {CODE_PROJECT_VIEW_COLORS.map((candidate) => (
-                  <OctantButton
-                    aria-label={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                    aria-pressed={candidate === color}
-                    className="code-project-views__swatch"
-                    key={candidate}
-                    onClick={() => setColor(candidate)}
-                    size="icon"
-                    title={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                    type="button"
-                    variant="bare"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="code-project-views__color-dot"
-                      data-view-color={candidate}
-                    />
-                  </OctantButton>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset className="code-project-views__fieldset">
+            <fieldset
+              aria-describedby={problem?.field === "projects" ? problemId : undefined}
+              aria-invalid={problem?.field === "projects"}
+              className="code-project-views__fieldset"
+            >
               <legend>Projects</legend>
               {props.projects.map((project) => (
                 <label className="code-project-views__choice" key={project.id}>
                   <OctantCheckbox
                     checked={selected.has(String(project.id))}
+                    disabled={pending}
                     onChange={() => toggle(String(project.id))}
                   />
                   <span>{project.name}</span>
                 </label>
               ))}
             </fieldset>
+            <OctantCollapsible
+              chevron="end"
+              summaryClassName="code-project-views__appearance"
+              summary={
+                <>
+                  <span>Appearance</span>
+                  <CodeProjectViewGlyph color={color} icon={icon} />
+                </>
+              }
+            >
+              <fieldset className="code-project-views__fieldset">
+                <legend>Icon</legend>
+                <div className="code-project-views__swatches">
+                  {CODE_PROJECT_VIEW_ICONS.map((candidate) => (
+                    <OctantButton
+                      aria-label={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
+                      aria-pressed={candidate === icon}
+                      className="code-project-views__swatch"
+                      disabled={pending}
+                      key={candidate}
+                      onClick={() => setIcon(candidate)}
+                      size="icon"
+                      title={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
+                      type="button"
+                      variant="bare"
+                    >
+                      <CodeProjectViewGlyph color={color} icon={candidate} />
+                    </OctantButton>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="code-project-views__fieldset">
+                <legend>Color</legend>
+                <div className="code-project-views__swatches">
+                  {CODE_PROJECT_VIEW_COLORS.map((candidate) => (
+                    <OctantButton
+                      aria-label={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
+                      aria-pressed={candidate === color}
+                      className="code-project-views__swatch"
+                      disabled={pending}
+                      key={candidate}
+                      onClick={() => setColor(candidate)}
+                      size="icon"
+                      title={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
+                      type="button"
+                      variant="bare"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="code-project-views__color-dot"
+                        data-view-color={candidate}
+                      />
+                    </OctantButton>
+                  ))}
+                </div>
+              </fieldset>
+            </OctantCollapsible>
           </div>
         )}
-        {problem || failed ? (
-          <OctantAlert layout="row" tone={problem ? "warning" : "danger"}>
-            {problem ?? "Couldn’t save. Check your connection and try again."}
+        {problem || saveState === "failed" ? (
+          <OctantAlert id={problemId} layout="row" tone={problem ? "warning" : "danger"}>
+            {problem?.message ??
+              (deleting
+                ? "Couldn’t delete. Check your connection and try again."
+                : "Couldn’t save. Check your connection and try again.")}
           </OctantAlert>
         ) : null}
         <div className="project-dialog__actions">
           <OctantButton
+            ref={cancelRef}
             disabled={pending}
             onClick={props.onClose}
             type="button"
@@ -315,12 +353,15 @@ export default function CodeProjectViewEditorDialog(props: {
             Cancel
           </OctantButton>
           <OctantButton
+            ref={submitRef}
             variant={deleting ? "destructive" : "default"}
             disabled={pending || !!problem || (!deleting && invalid)}
             type="submit"
           >
             {pending
-              ? "Saving…"
+              ? deleting
+                ? "Deleting…"
+                : "Saving…"
               : deleting
                 ? "Delete shared view"
                 : props.mode === "create"

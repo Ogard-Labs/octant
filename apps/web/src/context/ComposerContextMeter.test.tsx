@@ -210,6 +210,28 @@ describe("ComposerContextMeter", () => {
     expect(within(popover).queryByRole("meter", { name: /Context window/ })).toBeNull();
   });
 
+  it("summarizes missing account readings once and keeps inspection available", async () => {
+    const user = userEvent.setup();
+    const fixture = contextFixture();
+    render(
+      <Harness
+        snapshot={{
+          ...fixture,
+          serviceLimits: {
+            ...fixture.serviceLimits,
+            concurrency: { status: "unavailable" },
+            quota: "unavailable",
+          },
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Show context usage/i }));
+    const limits = screen.getByRole("region", { name: "Provider account limits" });
+    expect(limits).toHaveTextContent("No account limits reported.");
+    expect(limits).not.toHaveTextContent("Concurrent turns");
+    expect(screen.getByRole("button", { name: "Inspect context" })).toBeEnabled();
+  });
+
   it("opens the popover from pointer, Enter, and Space without a further inspect call", async () => {
     const inspect = vi.fn();
     const user = userEvent.setup();

@@ -40,6 +40,22 @@ describe("the actions offered on a selection of threads", () => {
     expect(mixed).toMatchObject({ settle: false, reopen: false });
   });
 
+  it("can snooze returned rows together with active rows, and only wakes rows still snoozed", () => {
+    const actions = { onSnoozeThread: vi.fn(), onWakeThread: vi.fn() };
+    const snooze = { at: "2026-08-14T10:00:00.000Z", until: "2026-08-15T10:00:00.000Z" };
+    const returned = entry({ snooze: { ...snooze, duringTurn: true }, woke: true }, actions);
+    const parked = entry({ snooze, shelf: "snoozed" }, actions);
+    expect(sidebarSelectionOffers([returned, entry({}, actions)])).toMatchObject({
+      snooze: true,
+      wake: false,
+    });
+    expect(sidebarSelectionOffers([returned, parked])).toMatchObject({
+      snooze: false,
+      wake: false,
+    });
+    expect(sidebarSelectionOffers([parked])).toMatchObject({ snooze: false, wake: true });
+  });
+
   it("offers Move to folder only when every row has folders on", () => {
     expect(
       sidebarSelectionOffers([entry({}, { folderMove }), entry({}, { folderMove })]).folders,

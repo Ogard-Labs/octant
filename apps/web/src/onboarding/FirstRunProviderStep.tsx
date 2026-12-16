@@ -154,7 +154,7 @@ function InstallRuntime(props: {
   );
 }
 
-/** How many providers show before the rest wait behind "Show N more". */
+/** How many providers show before the rest fold. */
 const PROVIDERS_SHOWN = 5;
 
 const SUMMARY_ICONS = {
@@ -239,9 +239,8 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
           <OctantCollapsible
             chevronSize={12}
             className="setrow-more"
-            summary="More"
+            summary="How providers work"
             summaryClassName="setrow-more__summary"
-            summaryProps={{ "aria-label": "More about providers" }}
           >
             <p className="setrow-more__body">
               Octant runs on {computer} and talks to the AI providers you choose. If Claude Code or
@@ -309,7 +308,9 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                 type="button"
                 variant="ghost"
               >
-                {showAll ? "Show fewer" : `Show ${String(folded)} more`}
+                {showAll
+                  ? "Fewer providers"
+                  : `${String(folded)} more ${folded === 1 ? "provider" : "providers"}`}
                 <FoldIcon aria-hidden="true" size={16} />
               </OctantButton>
             ) : null}

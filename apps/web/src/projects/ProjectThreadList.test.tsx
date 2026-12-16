@@ -2,7 +2,7 @@ import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "./ThreadSnooze";
 import { sidebarThreadsWithWorkers } from "../code/coordinatorWorkerListing";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeProjectId, type ThreadBoardPullRequestSummaries } from "@octant/contracts";
 import {
@@ -19,6 +19,7 @@ import { mergeThreadRowActions } from "./mergeThreadRowActions";
 import { ServerCodeProjectsContext } from "./serverProjectEntries";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { SidebarRowPropertiesContext } from "../shell/sidebarRowProperties";
+import { threadRest } from "../shell/shellModeRouting";
 import {
   SidebarThreadDragContext,
   type SidebarThreadDragTargets,
@@ -597,7 +598,7 @@ describe("ProjectThreadRows", () => {
     expect(screen.queryByText("active")).toBeNull();
   });
 
-  it("exposes context-menu semantics on the thread row trigger", async () => {
+  it("keeps the thread row menu clear of an open hover card", async () => {
     render(
       <ProjectThreadRows
         actions={{ onPinThread: vi.fn() }}
@@ -610,12 +611,15 @@ describe("ProjectThreadRows", () => {
     expect(row).toHaveAttribute("aria-haspopup", "menu");
     expect(row).toHaveAttribute("aria-expanded", "false");
 
-    await userEvent.pointer({ target: row, keys: "[MouseRight]" });
+    await userEvent.hover(row);
+    const preview = await findThreadDetails();
+    fireEvent.contextMenu(row);
     expect(row).toHaveAttribute("aria-expanded", "true");
     // The menu's items load with the first right-click.
     await waitFor(() =>
       expect(document.querySelector(".thread-row-context-menu")).toBeInTheDocument(),
     );
+    await waitFor(() => expect(preview).not.toBeInTheDocument());
   });
 
   it("opens the thread and attaches files dropped on a row outside the sidebar, even after a cancelled drag", () => {
@@ -2083,16 +2087,21 @@ describe("completing and snoozing from a thread row", () => {
     expect(await screen.findByRole("menuitem", { name: "Pin" })).toBeVisible();
   });
 
-  it("marks a row whose snooze ended and names it in its tooltip", () => {
+  it("offers Snooze in both menus before opening a row whose snooze ended", async () => {
+    const user = userEvent.setup();
+    const onSelectThread = vi.fn();
+    const onSnoozeThread = vi.fn();
+    const onWakeThread = vi.fn();
+    const snooze = { until: "2026-09-07T09:00:00.000Z", at: "2026-09-06T10:00:00.000Z" };
     render(
       <ProjectThreadRows
-        actions={{ onWakeThread: vi.fn(), onPinThread: vi.fn() }}
-        onSelectThread={vi.fn()}
+        actions={{ onSnoozeThread, onWakeThread, onPinThread: vi.fn() }}
+        onSelectThread={onSelectThread}
         threads={[
           {
             ...thread,
-            snooze: { until: "2026-09-07T09:00:00.000Z", at: "2026-09-06T10:00:00.000Z" },
-            woke: true,
+            snooze,
+            ...threadRest({ snooze }, { now: new Date(snooze.until), awaitingInput: false }),
           },
         ]}
       />,
@@ -2100,7 +2109,26 @@ describe("completing and snoozing from a thread row", () => {
     const woke = screen.getByTitle("Snooze ended");
     expect(screen.queryByRole("button", { name: "Wake thread" })).toBeNull();
     expect(screen.getByRole("button", { name: "Pin thread" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /Controller foundation/ })).toContainElement(woke);
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    expect(row).toContainElement(woke);
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Snooze…" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Wake thread" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.pointer({ target: row, keys: "[MouseRight]" });
+    const submenu = await screen.findByRole("menuitem", { name: "Snooze" });
+    expect(screen.queryByRole("menuitem", { name: "Wake" })).toBeNull();
+    act(() => submenu.focus());
+    await user.keyboard("{ArrowRight}");
+    const indefinitely = await screen.findByRole("menuitem", { name: "Indefinitely" });
+    act(() => indefinitely.focus());
+    await user.keyboard("{Enter}");
+    expect(onSnoozeThread).toHaveBeenCalledExactlyOnceWith(
+      thread.threadId,
+      INDEFINITE_SNOOZE_UNTIL,
+    );
+    expect(onSelectThread).not.toHaveBeenCalled();
+    expect(onWakeThread).not.toHaveBeenCalled();
   });
 
   it("offers Settle on a row's hover gutter, and Un-settle once the row is settled", async () => {

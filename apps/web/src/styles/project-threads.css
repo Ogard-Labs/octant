@@ -110,7 +110,6 @@
 .project-nav__empty .project-nav__show-snoozed {
   justify-self: start;
   max-inline-size: 100%;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
   padding-inline: var(--oct-space-2);
   gap: var(--oct-space-1);
   font-size: inherit;
@@ -686,6 +685,28 @@
 .sidebar-live-dock > .project-shelf > summary {
   gap: var(--oct-space-1);
   font-weight: var(--oct-weight-regular);
+}
+
+/* When Snoozed has the foot to itself, scroll just the rows. This keeps the
+   heading reachable without painting a strip over the translucent sidebar. */
+@supports selector(details::details-content) {
+  .sidebar-live-dock:has(> .project-shelf[data-shelf="snoozed"]:only-child[open]) {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+
+    > .project-shelf {
+      display: grid;
+      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    > .project-shelf::details-content {
+      display: contents;
+    }
+
+    > .project-shelf > .project-threads {
+      overflow-y: auto;
+    }
+  }
 }
 
 .project-row--archived {

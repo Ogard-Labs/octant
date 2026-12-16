@@ -1041,11 +1041,15 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     return map;
   }, [everyListedThread]);
 
+  const snoozedShelf = { key: "snoozed", label: "Snoozed", threads: snoozedThreads } as const;
+  const settledShelf = { key: "completed", label: "Settled", threads: completedThreads } as const;
+  const liveDockLabels = [
+    activity.working.length > 0 && "Working",
+    snoozedThreads.length > 0 && snoozedShelf.label,
+    completedThreads.length > 0 && settledShelf.label,
+  ].filter(Boolean);
   const showLiveDock =
-    onSelectThread !== undefined &&
-    nestThreads &&
-    activityView &&
-    (activity.working.length > 0 || snoozedThreads.length > 0 || completedThreads.length > 0);
+    onSelectThread !== undefined && nestThreads && activityView && liveDockLabels.length > 0;
   // A row dragged within the sidebar pins, settles, wakes or undoes one of
   // those; a group the list does not show yet stands in as a slot while the
   // row is dragged, so Pinned and Settled can always be reached.
@@ -1058,8 +1062,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     !(nestThreads && activityView && activity.groups.some((group) => group.id === "pinned"));
   const showSettleSlot =
     draggingRow !== null && draggingRow.shelf !== "completed" && completedThreads.length === 0;
-  const snoozedShelf = { key: "snoozed", label: "Snoozed", threads: snoozedThreads } as const;
-  const settledShelf = { key: "completed", label: "Settled", threads: completedThreads } as const;
   function emptyActivity() {
     if (!threadsReady || filteringThreads || viewingArchivedProjects) return null;
     if (everyListedThread?.length === 0) {
@@ -1086,7 +1088,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
             shelf.querySelector("summary")?.focus();
           }}
           type="button"
-          variant="ghost"
+          variant="secondary"
           size="sm"
         >
           Show {count} snoozed {count === 1 ? "thread" : "threads"}
@@ -1609,7 +1611,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
               // however far the list above scrolls, and do not move its rows as
               // their turns start and end. Each thread is listed once: here, or
               // in the list above.
-              <div aria-label="Working and settled" className="sidebar-live-dock" role="group">
+              <div
+                aria-label={liveDockLabels.join(", ")}
+                className="sidebar-live-dock"
+                role="group"
+              >
                 {activity.working.length === 0 ? null : (
                   <SidebarRowLayoutContext.Provider
                     value={feedLayout ?? resolvedRowLayouts.activity}
