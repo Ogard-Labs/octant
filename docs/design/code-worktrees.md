@@ -277,7 +277,8 @@ It reads only that thread's records:
 - Each worktree receipt and set receipt has an index entry, in a folder named
   for its thread, written before the receipt itself. A crash after the entry
   leaves an entry with no receipt, which reads as nothing. Another thread's
-  receipt is never read, so its damage never holds this thread.
+  receipt is never read, so its damage never holds this thread. Erasing the
+  thread removes its index folders with its receipts.
 - Receipts written before the index have no entry. They are not migrated: the
   start-up pass above still finds them.
 

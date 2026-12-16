@@ -13,7 +13,10 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
-import type { ManagedWorktreeSourceProvenance } from "./managedWorktreeReceiptStore";
+import {
+  THREAD_INDEX_DIRECTORY,
+  type ManagedWorktreeSourceProvenance,
+} from "./managedWorktreeReceiptStore";
 
 /**
  * Dedicated directory for multi-repository worktree-set receipts and member
@@ -30,7 +33,6 @@ const RECEIPT_VERSION = 1;
  * written before the index have no entry; the host-start leftover sweep still
  * finds those by listing every set.
  */
-const THREAD_INDEX_DIRECTORY = "by-thread";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPOSITORY_ID_PATTERN = /^repo_[a-f0-9]{64}$/;
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

@@ -25,7 +25,8 @@ const RECEIPTS_DIRECTORY = "managed-worktree-receipts";
  * written before the index have no entry; the host-start leftover sweep
  * still finds those by listing every receipt.
  */
-const THREAD_INDEX_DIRECTORY = "by-thread";
+/** The folder under each worktree receipt store that indexes receipts by thread. */
+export const THREAD_INDEX_DIRECTORY = "by-thread";
 const CLAIM_FILE_PATTERN = /^\.claim-[a-f0-9]{64}\.json$/;
 const RECEIPT_VERSION = 1;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
