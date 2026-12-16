@@ -1,5 +1,5 @@
 import AppIntents
-import OctantPush
+internal import OctantPush
 
 struct OpenProject: AppIntent {
   static let title: LocalizedStringResource = "Open Project"

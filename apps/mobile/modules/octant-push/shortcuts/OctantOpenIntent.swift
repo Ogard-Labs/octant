@@ -1,7 +1,7 @@
 import AppIntents
 import Foundation
 #if canImport(OctantPush)
-  import OctantPush
+  internal import OctantPush
 #endif
 
 @available(iOS 18.0, *)
