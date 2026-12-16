@@ -54,6 +54,7 @@ import {
   restartDesktopHostAndRefreshWindowAuthorities,
   resolveBrowserSurfaceBounds,
   decideBeforeQuit,
+  signalStartsForcedQuit,
   planHostQuitAfterLastClient,
   resolveDesktopDataDirectory,
   resolveDesktopHostCapabilities,
@@ -273,6 +274,14 @@ describe("native update quit precedence", () => {
     expect(decideBeforeQuit({ ...signalled, quitCanPrompt: false, preparingQuit: true })).toBe(
       "ignore",
     );
+  });
+
+  it("leaves a quit that is already under way to its own course when a signal arrives", () => {
+    expect(signalStartsForcedQuit({ preparingQuit: false, quitPrepared: false })).toBe(true);
+    // The person may still cancel a quit that is asking; a signal must not
+    // mark it as forced and leave that mark for the next quit.
+    expect(signalStartsForcedQuit({ preparingQuit: true, quitPrepared: false })).toBe(false);
+    expect(signalStartsForcedQuit({ preparingQuit: false, quitPrepared: true })).toBe(false);
   });
 
   it("keeps last-client host quit noninteractive and uncancelled when a native update quit races in", () => {
