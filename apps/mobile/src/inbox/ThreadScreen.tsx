@@ -154,7 +154,7 @@ import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
 import { JumpToLatest } from "./thread/JumpToLatest";
 import type { AnswerFocus } from "../surfaces/AskSlot";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
-import { demoReadingPositions, liveReadingPositions, readingKey } from "./thread/readingPositions";
+import { readingKey } from "./thread/readingPositions";
 import { useThreadReading } from "./thread/useThreadReading";
 import { ThreadCatchUp } from "./thread/ThreadCatchUp";
 import { TranscriptList } from "./thread/TranscriptList";
@@ -271,6 +271,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     drafts,
+    readingPositions,
     modelPreferences,
     currentLists,
     isScratchProject,
@@ -1504,7 +1505,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       selectedHost && selected && hostHealth !== "unauthorized"
         ? readingKey(selectedHost, selected)
         : "",
-    positions: environment.kind === "live" ? liveReadingPositions : demoReadingPositions(drafts),
+    positions: readingPositions,
     rows: transcriptRows,
     list: listRef,
     earlier,
@@ -2414,25 +2415,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   <WaitingMessages
                     unsaved={outbox.unsaved}
                     messages={waiting}
-                    onDelete={(message) =>
-                      message.attempted === true
-                        ? Alert.alert(MOBILE_COPY.outboxDeleteTitle, MOBILE_COPY.outboxDeleteSent, [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: MOBILE_COPY.outboxDelete,
-                              style: "destructive",
-                              onPress: whileHere(() => outbox.remove(message.id)),
-                            },
-                          ])
-                        : outbox.remove(message.id)
+                    onDelete={(message) => outbox.remove(message.id)}
+                    onEdit={
+                      composerEditable
+                        ? (message) => {
+                            outbox.remove(message.id);
+                            setPrompt((draft) =>
+                              draft.trim().length === 0
+                                ? message.text
+                                : `${message.text}\n\n${draft}`,
+                            );
+                          }
+                        : undefined
                     }
-                    onEdit={(message) => {
-                      outbox.remove(message.id);
-                      setPrompt((draft) =>
-                        draft.trim().length === 0 ? message.text : `${message.text}\n\n${draft}`,
-                      );
-                    }}
-                    onTryAgain={outbox.tryAgain}
+                    onTryAgain={
+                      hostHealth === "ready" && composerAccess.editable
+                        ? outbox.tryAgain
+                        : undefined
+                    }
                   />
                   {!offlineDemo &&
                   Platform.OS !== "web" &&

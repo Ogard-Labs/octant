@@ -94,7 +94,7 @@ export const MOBILE_COPY = {
   linkOpenAction: "Open",
   linkCopy: "Copy link",
   outboxWaiting: "Waiting to send",
-  outboxMayBeSent: "Sent, no answer yet",
+  outboxMayBeSent: "May have arrived. No confirmation yet.",
   outboxDelete: "Delete",
   outboxEdit: "Edit",
   outboxTryAgain: "Send again",

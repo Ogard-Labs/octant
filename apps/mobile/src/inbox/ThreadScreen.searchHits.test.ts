@@ -12,6 +12,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
+import {
+  createReadingPositions,
+  readingKey,
+  type ReadingPositions,
+} from "./thread/readingPositions";
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
 import { STAGE_BAR_HEIGHT, type StageBarControls } from "../navigation/StageHeaderBar";
 import { NEXT_THREAD_HEIGHT } from "./NextThreadBar";
@@ -32,6 +37,7 @@ const harness = vi.hoisted(() => {
     openPull: vi.fn(),
     health: "ready",
     pairing: 0,
+    readingPositions: undefined as ReadingPositions | undefined,
     rows: [] as ReadonlyArray<MobileInboxRow>,
     hitOffset: 0,
     scrollToIndexCalls: [] as Array<number>,
@@ -148,6 +154,7 @@ vi.mock("./MobileThreadsContext", async () => {
       rows: harness.rows,
       currentLists: new Map([[stableFixtures.transport, Date.now()]]),
       drafts,
+      readingPositions: harness.readingPositions,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,
       projectName: () => "Octant",
@@ -511,6 +518,7 @@ beforeEach(() => {
   harness.rows = [];
   harness.restored = [];
   harness.pairing += 1;
+  harness.readingPositions = createReadingPositions();
   harness.health = "ready";
   harness.changes = false;
   harness.hideOldest = false;
@@ -655,6 +663,37 @@ it("drops current question and check shortcuts when the computer goes stale", as
   await renderThread({ mode: "code" });
   expect(control("mobile-thread-catch-up")).toBeNull();
 });
+
+it.each([true, false])(
+  "handles a late reading position while respecting explicit focus (%s)",
+  async (focused) => {
+    const host = { hostId: "h1", hostKeyFingerprint: "fp", keyId: String(harness.pairing) };
+    const thread = readingKey(host, ROWS.code);
+    const positions = createReadingPositions(50, {
+      load: async () =>
+        JSON.stringify([{ thread, position: { rowKey: "r0", offset: 21, oldest: "r0" } }]),
+      keep: async () => undefined,
+    });
+    harness.readingPositions = positions;
+    harness.hideOldest = true;
+    await renderThread({ mode: "code" });
+    if (focused) await renderThread({ mode: "code", focusTurnId: "op-2" });
+    await act(async () => {
+      positions.setPairings([host]);
+      await positions.restoring();
+    });
+    if (focused) {
+      expect(harness.loadEarlier).not.toHaveBeenCalled();
+      expect(harness.scrollToIndexCalls).toEqual([0]);
+      expect(harness.restored).toEqual([]);
+    } else {
+      expect(harness.loadEarlier).toHaveBeenCalledOnce();
+      harness.hideOldest = false;
+      await renderThread({ mode: "code" });
+      expect(harness.restored).toMatchObject([{ key: "r0", viewOffset: -21 }]);
+    }
+  },
+);
 
 it("restores a row loaded above the original window without treating that page as new", async () => {
   harness.hideOldest = true;

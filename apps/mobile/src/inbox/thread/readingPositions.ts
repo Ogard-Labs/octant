@@ -1,4 +1,6 @@
-import type { MobileInboxRow } from "@octant/client-runtime";
+import { Schema } from "effect";
+import type { createSealedText } from "../../outbox/sealedText";
+import type { MobileInboxRow, MobileUntracedThreadsRead } from "@octant/client-runtime";
 import type { KeptPairing } from "../keptThreads";
 
 /** The row at the top of a thread's transcript, and how far the reader is scrolled past its start. */
@@ -56,43 +58,146 @@ interface Visit {
   readonly latest: LastRead | undefined;
 }
 
+// Project through the same narrow schema in both directions. A transcript
+// row can also carry rendered content, which never belongs in this file.
+const visits = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      thread: Schema.String,
+      position: Schema.optional(
+        Schema.Struct({
+          rowKey: Schema.String,
+          offset: Schema.Number.check(Schema.isFinite()),
+          oldest: Schema.optional(Schema.String),
+        }),
+      ),
+      latest: Schema.optional(
+        Schema.NullOr(
+          Schema.Struct({
+            key: Schema.String,
+            oldest: Schema.optional(Schema.String),
+            status: Schema.String,
+            files: Schema.optional(Schema.Int),
+            truncated: Schema.optional(Schema.Boolean),
+          }),
+        ),
+      ),
+    }),
+  ),
+);
+
 /** The place on screen and the newest row seen are independent when reading back. */
-export function createReadingPositions(limit = 50) {
+export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof createSealedText>) {
   const kept = new Map<string, Visit>();
+  const untraced = new Map<string, MobileUntracedThreadsRead>();
+  let prefixes = new Map<string, string>();
+  let lastSaved: string | undefined | null;
+  let writing: Promise<void> | undefined;
+  const restored = new Set<string>();
+  let loaded = false;
+  let loading = false;
+  let finish: () => void = () => undefined;
+  let pending =
+    sealed &&
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const prefixFor = (thread: string) => {
+    for (const prefix of prefixes.values()) if (thread.startsWith(prefix)) return prefix;
+    return undefined;
+  };
+  const flush = async () => {
+    clearTimeout(timer);
+    if (!sealed || !loaded) return;
+    const entries: Array<Visit & { readonly thread: string }> = [];
+    for (const [thread, visit] of kept) {
+      const prefix = prefixFor(thread);
+      if (!prefix) continue;
+      const answer = untraced.get(prefix);
+      // Leave no trace is checked by the existing page and draft reads.
+      // Until a computer answers, only its previously kept visits can stay.
+      if (answer?.status === "refused") continue;
+      if (answer?.status === "read") {
+        if (answer.threads.has(thread.slice(prefix.length))) continue;
+      } else if (!restored.has(thread)) continue;
+      entries.push({ thread, ...visit });
+    }
+    const text = entries.length ? JSON.stringify(visits(entries)) : undefined;
+    if (text === lastSaved) return writing;
+    lastSaved = text;
+    writing = sealed.keep(text).catch(() => {
+      if (lastSaved === text) lastSaved = null;
+    });
+    return writing;
+  };
   function record(thread: string, visit: Visit) {
     kept.delete(thread);
     kept.set(thread, visit);
     for (const oldest of kept.keys()) {
       if (kept.size <= limit) break;
       kept.delete(oldest);
+      restored.delete(oldest);
     }
+    if (!loaded) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), 500);
   }
+  const restore = async () => {
+    if (!sealed || loaded || loading) return;
+    loading = true;
+    try {
+      const text = await sealed.load();
+      lastSaved = text ?? undefined;
+      const current = [...kept];
+      try {
+        for (const { thread, position, latest } of visits(JSON.parse(text ?? "[]"))) {
+          if (!prefixFor(thread)) continue;
+          restored.add(thread);
+          record(thread, { position, latest });
+        }
+      } catch {
+        // An obsolete or broken cache starts a fresh visit.
+      }
+      for (const [thread, visit] of current) record(thread, visit);
+      loaded = true;
+      await flush();
+    } catch {
+      // Leave an unread file alone and try again when the pairings refresh.
+    } finally {
+      loading = false;
+      finish();
+      pending = undefined;
+    }
+  };
   return {
+    restoring: () => pending,
+    flush,
     read: (thread: string) => kept.get(thread)?.position,
     keep: (thread: string, position: ReadingPosition | undefined) =>
       record(thread, { position, latest: kept.get(thread)?.latest }),
     latest: (thread: string) => kept.get(thread)?.latest,
     note: (thread: string, latest: LastRead) =>
       record(thread, { position: kept.get(thread)?.position, latest }),
+    noteUntraced(hostId: string, answer: MobileUntracedThreadsRead) {
+      const prefix = prefixes.get(hostId);
+      if (!prefix || answer.status === "unavailable") return;
+      untraced.set(prefix, answer);
+      void flush();
+    },
     setPairings(hosts: ReadonlyArray<KeptPairing> | undefined) {
       if (hosts === undefined) return;
-      const prefixes = hosts.map((host) => `${pairing(host)}:`);
+      prefixes = new Map(hosts.map((host) => [host.hostId, `${pairing(host)}:`]));
+      for (const prefix of untraced.keys()) if (!prefixFor(prefix)) untraced.delete(prefix);
       for (const key of kept.keys()) {
-        if (!prefixes.some((prefix) => key.startsWith(prefix))) kept.delete(key);
+        if (prefixFor(key)) continue;
+        kept.delete(key);
+        restored.delete(key);
       }
+      if (!loaded) void restore();
+      else void flush();
     },
   };
 }
 
-export const liveReadingPositions = createReadingPositions();
-
-// A demo's drafts belong to just that demo. Leaving it releases its reading history too.
-const demos = new WeakMap<object, typeof liveReadingPositions>();
-export function demoReadingPositions(drafts: object) {
-  let positions = demos.get(drafts);
-  if (!positions) {
-    positions = createReadingPositions();
-    demos.set(drafts, positions);
-  }
-  return positions;
-}
+export type ReadingPositions = ReturnType<typeof createReadingPositions>;
