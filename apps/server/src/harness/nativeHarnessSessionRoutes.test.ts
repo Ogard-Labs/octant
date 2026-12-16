@@ -699,7 +699,7 @@ describe("one harness session on every surface", () => {
     expect(new Set(local.map((actor) => actor.kind))).toEqual(new Set(["local-user"]));
   });
 
-  it("shares the local session between windows without exposing its prompts or controls to a phone", async () => {
+  it("shares the session with a Full phone and keeps its prompts and controls from narrower devices", async () => {
     const store = journaledStore();
     store.ensure({
       threadId,
@@ -752,13 +752,19 @@ describe("one harness session on every surface", () => {
     // A paired phone reaches the same route through the remote gateway, which
     // has already authenticated it as a device.
     const pairedDeviceId = "55000000-0000-4000-8000-000000000001";
-    const phone = (path: string, init: RequestInit = {}) => {
+    const phone = (
+      path: string,
+      init: RequestInit = {},
+      accessLevel?: "read-only" | "approve-and-steer",
+    ) => {
       const request = new Request(`${route}${path}`, init);
       bindPrincipalRouteContext(request, {
         principal: {
           kind: "remote-device",
           hostId: "local",
           deviceId: pairedDeviceId,
+          admittedBy: "host-person",
+          ...(accessLevel === undefined ? {} : { accessLevel }),
           credentialGeneration: 1,
           origin: "https://remote.example",
           protocolVersion: 1,
@@ -794,7 +800,11 @@ describe("one harness session on every surface", () => {
     expect(inApp.session.status).toBe("running");
     expect(inApp.approvals?.map((entry) => entry.summary)).toEqual(["write: summary.md"]);
     expect(await read("terminal")).toEqual(inApp);
-    expect(await (await phone(""))?.json()).toEqual({ view: null });
+    expect(await read("phone")).toEqual(inApp);
+    for (const level of ["read-only", "approve-and-steer"] as const) {
+      expect(await (await phone("", {}, level))?.json()).toEqual({ view: null });
+      expect((await phone("/commands", { method: "POST", body: "{}" }, level))?.status).toBe(403);
+    }
 
     // A pause from the terminal is the session every other surface reads next.
     expect((await command("terminal", "pause-native-harness-session", inApp.session))?.status).toBe(
@@ -803,13 +813,14 @@ describe("one harness session on every surface", () => {
     const paused = await read("app");
     expect(paused.session.status).toBe("paused-by-user");
     expect(paused.session.version).toBeGreaterThan(inApp.session.version);
-    expect(await (await phone(""))?.json()).toEqual({ view: null });
+    expect(await read("phone")).toEqual(paused);
     expect(await read("terminal")).toEqual(paused);
 
     // No surface acts on a copy of its own: the phone's resume against the
     // version it read before the pause is refused, and nothing changes.
     const stale = await command("phone", "resume-native-harness-session", inApp.session);
-    expect(stale?.status).toBe(403);
+    expect(stale?.status).toBe(409);
+    expect(await stale?.json()).toMatchObject({ reason: "stale-version" });
     expect(await read("app")).toEqual(paused);
   });
 });

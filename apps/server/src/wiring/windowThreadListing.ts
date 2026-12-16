@@ -6,9 +6,8 @@ import type { WorkspaceWiring } from "./workspace";
 /**
  * Whether a thread is one an authenticated window's sidebar already lists: a
  * live, active Chat, Code, or Work thread, in an active Project when it has
- * one. It reveals no more than the sidebar's own thread lists do, and unlike
- * the harness session check it does not need the thread open, which is what
- * nesting a follow-up under its parent in the sidebar needs.
+ * one. A sidebar follow-up and a Full paired device's harness session both
+ * need this check without requiring a pane open on the host.
  */
 export function createThreadIsListed(deps: {
   readonly persistence: PersistenceService;

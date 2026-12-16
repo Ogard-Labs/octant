@@ -441,17 +441,19 @@ export function createExtensionRouteHandler(options: {
       if (body.kind !== "ok") {
         return response(failure("invalid", "Extension approval request is invalid."), 400, origin);
       }
+      const listing = hasExactKeys(body.value, ["kind"]) && body.value.kind === "list";
+      if (url.search !== "" && (!listing || url.search !== "?include=connector-history")) {
+        return response(failure("invalid", "Extension approval query is invalid."), 400, origin);
+      }
       const answerer: ExtensionToolApprovalAnswerer = {
         kind: principalAuthorityKind(principalContext.principal),
         scopeId: principalContext.scopeId,
         actor,
       };
-      if (hasExactKeys(body.value, ["kind"]) && body.value.kind === "list") {
+      if (listing) {
         const approvals = options.toolApprovals.list(answerer);
         return response(
-          url.searchParams.get("include") === "connector-history"
-            ? approvals
-            : approvals.filter((approval) => !("kind" in approval)),
+          url.search === "" ? approvals.filter((approval) => !("kind" in approval)) : approvals,
           200,
           origin,
         );
