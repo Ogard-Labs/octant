@@ -36,6 +36,7 @@ export function NewThreadButton(props: {
         {props.onNewCoordinator === undefined ? null : (
           <OctantTooltip label="New coordinator" shortcut={coordinatorShortcut}>
             <IconButton
+              className="sidebar__new-thread"
               icon={Network}
               label="New coordinator"
               onClick={props.onNewCoordinator}
@@ -45,6 +46,7 @@ export function NewThreadButton(props: {
         )}
         <OctantTooltip label={props.label} shortcut={shortcut}>
           <IconButton
+            className="sidebar__new-thread"
             data-navigation-id={props.navigationId}
             icon={SquarePen}
             label={props.label}

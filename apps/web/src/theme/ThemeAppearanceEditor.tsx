@@ -411,7 +411,7 @@ export function ThemeAppearanceEditor(props: {
               <SettingRow
                 atDefault={shownDepth === "subtle"}
                 defaultValue="Subtle"
-                description="Adjust highlights and shadows on the workspace, cards and selected rows. Increased contrast keeps them flat."
+                description="Adjust highlights and shadows on the workspace, cards and selected rows unless increased contrast is on."
                 focused={focusedSetting === "appearance.depth"}
                 label="Depth"
                 scope="app"
@@ -431,7 +431,7 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                description="Mono quiets accents. Issue states, pull request states and changes keep their colours."
+                description="Mono softens accents while preserving status and diff colours."
                 focused={focusedSetting === "appearance.scheme.style"}
                 label="Style"
                 scope="app"

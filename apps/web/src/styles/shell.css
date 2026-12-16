@@ -4189,8 +4189,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   color: var(--oct-in-progress);
 }
 
-/* A stack's layers and a thread's issues: a muted glyph and a number in the
-   meta ink, the same size and rhythm as the pull-request mark beside them. */
+/* Counts use meta ink unless a linked issue reports its own state. */
 .sidebar-navigation__thread-count {
   display: inline-flex;
   flex: none;
@@ -4203,6 +4202,10 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 .sidebar-navigation__thread-count > svg {
   flex: none;
+  color: var(--oct-meta);
+}
+
+.sidebar-navigation__thread-count[data-forge-state] > svg {
   color: inherit;
 }
 
