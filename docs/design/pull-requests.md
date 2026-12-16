@@ -321,7 +321,9 @@ hold for every action in it:
   per host at a time, and a host that timed out is not asked again for 10
   seconds; reads already queued for that host start no run. The JSON answer is
   parsed, and `not_authenticated`, `refresh_failed`, `keyring_unavailable`,
-  `unsupported_auth_source` and `unknown` all read as signed out. Both a
+  `unsupported_auth_source` and `unknown` all read as signed out. On macOS a
+  locked keychain answers `not_authenticated` at once, with no prompt
+  (`glab` 1.140.0, checked 2026-12-16). Both a
   success and an error answer exit 0; any other exit is a broken run, which
   reads as signed out on a recognised host and unconnected elsewhere. A CI job token is
   unconnected. `glab` creates or rewrites `config.yml`, `aliases.yml` and
@@ -346,8 +348,9 @@ hold for every action in it:
   Octant sends no client certificate; `glab config get client_cert --host HOST`
   answers it (the path, or nothing when unset), and only whether the answer is
   empty is kept. `glab`'s `custom_headers` are not applied: requests go
-  without them, and a host that needs them shows the could-not-reach line
-  (maintainer decision, 2026-12-16). `glab`'s `ca_cert`, `client_key` and
+  without them, and a host that needs them shows the could-not-reach line.
+  `glab config get` prints nothing for that list, so detecting it would mean
+  opening `config.yml`. `glab`'s `ca_cert`, `client_key` and
   `skip_tls_verify` are not followed: the host trusts the operating system's
   certificate store ([Desktop and host lifecycle](host-lifecycle.md#development-loop)).
   Only in-memory caches exist: the login state per host and the login name for
@@ -372,7 +375,7 @@ hold for every action in it:
   `insufficient_scope` or `insufficient_granular_scope` shows the host signed
   out with one reason: the `glab` login on HOST cannot read the GitLab API; it
   needs a token with `read_api`, or a fine-grained token with User, Metadata
-  and Project read (maintainer decision, 2026-12-16). The body is read up to
+  and Project read. The body is read up to
   16 KiB and never logged. Any other 403, such as a proxy's or a firewall's
   page, is not the login's fault and shows "Octant could not reach GitLab on
   HOST." The plugin declares no capability, so
