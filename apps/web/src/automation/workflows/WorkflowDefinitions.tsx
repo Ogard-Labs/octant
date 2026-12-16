@@ -107,19 +107,19 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                   </OctantButton>
                 ) : null}
                 {item.state === "enabled" ? (
-                  <>
-                    <OctantButton onClick={() => props.onStart(item.name)} size="sm" type="button">
-                      Start
-                    </OctantButton>
-                    <OctantButton
-                      onClick={() => setDisabling(item.name)}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Disable
-                    </OctantButton>
-                  </>
+                  <OctantButton onClick={() => props.onStart(item.name)} size="sm" type="button">
+                    Start
+                  </OctantButton>
+                ) : null}
+                {item.enabled?.active === true ? (
+                  <OctantButton
+                    onClick={() => setDisabling(item.name)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Disable
+                  </OctantButton>
                 ) : null}
                 {item.state === "disabled" ? (
                   <OctantButton

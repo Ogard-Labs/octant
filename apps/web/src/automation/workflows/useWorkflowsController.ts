@@ -119,16 +119,21 @@ function refusedLoad(refusal: ScriptedWorkflowRouteRefusal): WorkflowsLoad<never
 
 /**
  * A first page read again keeps the older pages the person already loaded, so
- * a poll does not throw away what "Load more" fetched.
+ * a poll does not throw away what "Load more" fetched, and drops what the
+ * refreshed first page no longer holds.
  */
 function mergeFirstPage<T>(
   previous: { readonly items: ReadonlyArray<T>; readonly next?: string | undefined } | undefined,
   fresh: { readonly items: ReadonlyArray<T>; readonly next?: string | undefined },
   key: (item: T) => string,
 ): { readonly items: ReadonlyArray<T>; readonly next?: string | undefined } {
+  // A page with no cursor is the whole list, so whatever it lacks has left it.
+  if (fresh.next === undefined) return fresh;
   if (previous === undefined || previous.items.length <= fresh.items.length) return fresh;
+  // Only what follows the first page was loaded with "Load more"; an entry
+  // missing from the first page itself no longer belongs to the list.
   const seen = new Set(fresh.items.map(key));
-  const tail = previous.items.filter((item) => !seen.has(key(item)));
+  const tail = previous.items.slice(fresh.items.length).filter((item) => !seen.has(key(item)));
   return {
     items: [...fresh.items, ...tail],
     ...(previous.next === undefined ? {} : { next: previous.next }),
@@ -280,11 +285,14 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   useEffect(() => {
     if (selectedRunId === undefined) {
       runKey.current = undefined;
+      for (const stepAbort of stepAborts.current) stepAbort.abort();
       setRun(undefined);
       return undefined;
     }
     if (runKey.current !== selectedRunId) {
       runKey.current = selectedRunId;
+      // A step read of the run left behind must not land in this run's steps.
+      for (const stepAbort of stepAborts.current) stepAbort.abort();
       setRun({ status: "loading" });
       setSteps(new Map());
     }
@@ -366,7 +374,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       stepAborts.current.add(abort);
       setSteps((previous) => new Map(previous).set(seq, { status: "loading" }));
       const settle = (load: WorkflowStepLoad) => {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || String(runKey.current) !== String(runId)) return;
         setSteps((previous) => new Map(previous).set(seq, load));
       };
       void client

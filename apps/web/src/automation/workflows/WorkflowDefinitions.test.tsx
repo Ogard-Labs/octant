@@ -90,6 +90,26 @@ describe("the workflow definitions list", () => {
     await user.click(within(dialog).getByRole("button", { name: "Disable" }));
     expect(props.onDisable).toHaveBeenCalledWith("triage");
   });
+
+  it("keeps Disable for an enabled workflow whose file changed or disappeared", () => {
+    const active = baseItems()[0]?.enabled;
+    const present = { status: "present", digest: `sha256:${"a".repeat(64)}`, bytes: 10 } as const;
+    renderDefinitions({
+      status: "page",
+      items: [
+        { name: "edited", file: present, state: "changed-since-review", enabled: active },
+        { name: "deleted", file: { status: "missing" }, enabled: active },
+        { name: "retired", file: present, state: "disabled" },
+      ],
+    });
+    const button = (name: string, label: string) =>
+      within(screen.getByRole("listitem", { name })).queryByRole("button", { name: label });
+    expect(button("edited", "Disable")).not.toBeNull();
+    expect(button("deleted", "Disable")).not.toBeNull();
+    expect(button("retired", "Disable")).toBeNull();
+    expect(button("edited", "Start")).toBeNull();
+    expect(button("deleted", "Start")).toBeNull();
+  });
 });
 
 describe("the workflow start dialog", () => {

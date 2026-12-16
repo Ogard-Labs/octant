@@ -50,6 +50,14 @@ function draftOf(input: Record<string, unknown>): WorkflowsCommandDraft {
   return draft;
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function setVisibility(state: "visible" | "hidden") {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
 }
@@ -87,6 +95,89 @@ describe("useWorkflowsController", () => {
         "run-b",
       ]);
     });
+  });
+
+  it("drops a run that left the filter when the list refreshes", async () => {
+    const moved = workflowRunSummaryFixture({ runId: "run-a", status: "paused" });
+    const stays = workflowRunSummaryFixture({ runId: "run-b", status: "paused" });
+    const runs = vi
+      .fn()
+      .mockResolvedValueOnce(page([moved, stays]))
+      .mockResolvedValue(page([stays]));
+    const client = fakeClient({ runs });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(result.current.runs.status).toBe("ready"));
+
+    act(() => result.current.refresh());
+    await waitFor(() => {
+      const state = result.current.runs;
+      expect(state.status === "ready" && state.value.items.map((item) => item.runId)).toEqual([
+        "run-b",
+      ]);
+    });
+  });
+
+  it("keeps the later pages the person loaded when the first page is read again", async () => {
+    const ids = Array.from({ length: 2 }, (_, index) => `run-${index}`);
+    const first = ids.map((runId) => workflowRunSummaryFixture({ runId }));
+    const later = workflowRunSummaryFixture({ runId: "run-later" });
+    const runs = vi
+      .fn()
+      .mockResolvedValueOnce(page(first, "cursor-1"))
+      .mockResolvedValueOnce(page([later]))
+      .mockResolvedValue(page(first, "cursor-1"));
+    const client = fakeClient({ runs });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(result.current.runs.status).toBe("ready"));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => {
+      const state = result.current.runs;
+      expect(state.status === "ready" && state.value.items.length).toBe(3);
+    });
+
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runs).toHaveBeenCalledTimes(3));
+    await act(async () => undefined);
+    const state = result.current.runs;
+    expect(state.status === "ready" && state.value.items.map((item) => item.runId)).toEqual([
+      "run-0",
+      "run-1",
+      "run-later",
+    ]);
+  });
+
+  it("never shows one run's step details under another run", async () => {
+    const stepA = deferred<unknown>();
+    const step = vi.fn((input: { runId: string; seq: number }) =>
+      input.runId === "run-a"
+        ? stepA.promise
+        : Promise.resolve({ status: "found", step: { runId: input.runId, seq: input.seq } }),
+    );
+    const base = workflowRunFixture("running");
+    const run = vi.fn(async (input: { runId: string }) => ({
+      ...base,
+      run: { ...base.run, runId: input.runId },
+    }));
+    const client = fakeClient({ step, run } as never);
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    act(() => result.current.selectRun("run-a"));
+    await waitFor(() => expect(result.current.run?.status).toBe("ready"));
+    act(() => result.current.expandStep(1));
+    act(() => result.current.selectRun("run-b"));
+    await waitFor(() =>
+      expect(result.current.run?.status === "ready" && result.current.run.value.run.runId).toBe(
+        "run-b",
+      ),
+    );
+    act(() => result.current.expandStep(1));
+    await waitFor(() => expect(result.current.steps.get(1)?.status).toBe("found"));
+
+    await act(async () => {
+      stepA.resolve({ status: "found", step: { runId: "run-a", seq: 1 } });
+      await Promise.resolve();
+    });
+    const shown = result.current.steps.get(1);
+    expect(shown?.status === "found" && JSON.stringify(shown.step)).toContain("run-b");
   });
 
   it("keeps the runs on screen when a later read is refused", async () => {

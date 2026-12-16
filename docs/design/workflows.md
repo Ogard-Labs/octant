@@ -1225,7 +1225,9 @@ workflow client over `/api/workflows`.
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it
   carries, so the next Enable binds what the person then sees. Start asks for
   the input against the declared schema and sends `start`. Disable asks first
-  and leaves its runs Revoked.
+  and leaves its runs Revoked. A person can always Disable a definition that is
+  active, even when its file changed or is gone, so Disable follows the active
+  definition and Start follows the file's Enabled state.
 - **Reauthorize** reads the run's own revision against today's facts and sends the
   revision id and the facts digest it showed. It carries `pausedAt` only when the
   run is not Revoked and has a pause, as the host checks.
