@@ -1,8 +1,9 @@
 import type { AutomationClient } from "@octant/client-runtime";
 import { AutomationClientFailure } from "@octant/client-runtime";
+import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationCenter, type AutomationCenterProps } from "./AutomationCenter";
@@ -1030,5 +1031,43 @@ describe("AutomationCenter arranging", () => {
     const rows = screen.getByRole("list", { name: "Automations" });
     expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
     expect(within(rows).getByRole("listitem", { name: "Needs confirm" })).toBeVisible();
+  });
+
+  it("switches between Routines and Workflows and keeps the routines list", async () => {
+    renderCenter();
+    await screen.findByRole("list", { name: "Automations" });
+    expect(screen.queryByRole("button", { name: "Workflows" })).not.toBeInTheDocument();
+    cleanup();
+
+    const workflowClient = {
+      definitions: async () => ({ status: "page" as const, items: [] }),
+      definition: vi.fn(),
+      runs: async () => ({ status: "page" as const, items: [] }),
+      run: vi.fn(),
+      step: vi.fn(),
+      revision: vi.fn(),
+      turnOwner: vi.fn(),
+      command: vi.fn(),
+    } as ScriptedWorkflowClient;
+    renderCenter({
+      workflows: {
+        client: workflowClient,
+        settings: { workflowsEnabled: true, workflowAgentTurnsPerRunLimit: 50 },
+        platform: "darwin",
+        threadsAwaitingPerson: new Set<string>(),
+        onOpenSettings: vi.fn(),
+      },
+    });
+    await screen.findByRole("list", { name: "Automations" });
+    expect(screen.getAllByRole("button", { name: "New automation" })).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Workflows" }));
+    expect(await screen.findByText("No workflows yet")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "New automation" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Routines" }));
+    const rows = await screen.findByRole("list", { name: "Automations" });
+    expect(within(rows).getByRole("listitem", { name: "Weekly summary" })).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "New automation" })).toHaveLength(1);
   });
 });
