@@ -6,7 +6,7 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { buildCiFailureFollowUpDraft } from "@octant/domain/code-follow-up-policy";
-import { pullRequestCardReference, viewerLoginOf, type ViewerLogins } from "./pullRequests";
+import { viewerLoginOf, type ViewerLogins } from "./forgeLogins";
 
 /** Rows the card lists. Further failures stay off the start screen. */
 export const CI_FAILURES_CARD_ROW_LIMIT = 5;
@@ -112,10 +112,12 @@ export function buildCiFailureCard(input: {
     const yours = sameLogin(row.author, viewerLoginOf(row, logins));
     const current = onCurrentBranch(row, input.currentBranches);
     if (!yours && !current) continue;
-    const place = yours ? pullRequestCardReference(row) : row.headBranch;
+    const place = yours
+      ? `${row.repositoryName}${row.forge === undefined ? "#" : "!"}${String(row.number)}`
+      : row.headBranch;
     checks.forEach((check, index) => {
       listed.push({
-        key: `${row.forge ?? ""}${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${String(row.number)}:${check.name}:${String(index)}`,
+        key: `${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${String(row.number)}:${check.name}:${String(index)}`,
         checkName: check.name,
         place,
         ...(check.completedAt === undefined ? {} : { failedAt: check.completedAt }),

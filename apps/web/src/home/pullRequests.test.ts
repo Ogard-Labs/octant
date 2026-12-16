@@ -1,8 +1,8 @@
 import type { CodeProjectPullRequestRow, GithubAuthenticationSnapshot } from "@octant/contracts";
 import { decodeCodeProjectPullRequestView, decodeProjectId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { buildPullRequestCard } from "./pullRequestCard";
 import {
-  buildPullRequestCard,
   PULL_REQUEST_CARD_ROW_LIMIT,
   pullRequestCardAvailable,
   pullRequestCardCapability,

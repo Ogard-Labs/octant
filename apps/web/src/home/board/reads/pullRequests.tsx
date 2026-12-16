@@ -10,13 +10,9 @@ import { OctantButton } from "../../../ui/base/OctantButton";
 import { buildCiFailureCard, type CiFailureCardRow } from "../../ciFailures";
 import type { PullRequestIdentity } from "../../../code/PullRequestActionsMenu";
 import { pullRequestListRow } from "../../homeListRows";
-import {
-  buildPullRequestCard,
-  gitlabHostsByProject,
-  pullRequestSnapshotReach,
-  type PullRequestCardRow,
-  type ViewerLogins,
-} from "../../pullRequests";
+import { gitlabHostsByProject, viewerLoginOf, type ViewerLogins } from "../../forgeLogins";
+import { buildPullRequestCard } from "../../pullRequestCard";
+import { pullRequestSnapshotReach, type PullRequestCardRow } from "../../pullRequests";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import { boardRowOf } from "./rows";
 import {
@@ -106,7 +102,11 @@ export function usePullRequestsReading(
     if (forges.status === "loading") return LOADING;
     if (forges.status === "unavailable") return forges.reading;
     const view = loaded.value;
-    const model = buildPullRequestCard({ rows: forges.rows, viewerLogin: forges.logins });
+    const { logins } = forges;
+    const model = buildPullRequestCard({
+      rows: forges.rows,
+      viewerLogin: (row) => viewerLoginOf(row, logins),
+    });
     const rows: ReadonlyArray<HomeBoardRow> = [
       ...model.everyWaiting.map((row): HomeBoardRow => {
         const listRow = pullRequestListRow(row, now, () => onOpenRow(row));

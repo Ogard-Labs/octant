@@ -20,7 +20,6 @@ import {
   type StatusPresentation,
   type StatusTone,
 } from "@octant/theme/status-presentation";
-import { projectPullRequestKey } from "../code/projectPullRequestKey";
 
 /** Rows the card lists before it says "+N more". */
 export const PULL_REQUEST_CARD_ROW_LIMIT = 6;
@@ -162,123 +161,6 @@ export function pullRequestCardStatus(
   if (row.review === "approved") return statusOf(review);
   if (row.ci === "passed") return statusOf(checks);
   return statusOf(REVIEW_PRESENTATION.pending);
-}
-
-function sameLogin(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
-}
-
-/**
- * Who the person is on each forge: GitHub's login for GitHub rows, and for a
- * merge request the login glab holds on that Project's GitLab address.
- */
-export interface ViewerLogins {
-  /** Absent while GitHub's pull requests cannot be read here. */
-  readonly github: string | undefined;
-  /** Login by GitLab address, from Settings › GitLab's reading. */
-  readonly gitlabByHost?: ReadonlyMap<string, string>;
-  /** Each GitLab Project's address, from the snapshot's connections. */
-  readonly gitlabHostByProject?: ReadonlyMap<string, string>;
-}
-
-/** Each connected GitLab Project's address, which its merge requests are read on. */
-export function gitlabHostsByProject(
-  view: Pick<CodeProjectPullRequestView, "projects">,
-): ReadonlyMap<string, string> {
-  const hosts = new Map<string, string>();
-  for (const project of view.projects) {
-    if (project.kind === "connected" && project.forge !== undefined && project.host) {
-      hosts.set(String(project.projectId), project.host);
-    }
-  }
-  return hosts;
-}
-
-/** The login a row counts as "yours" by, or undefined when none is known. */
-export function viewerLoginOf(
-  row: Pick<CodeProjectPullRequestRow, "projectId" | "forge">,
-  logins: ViewerLogins,
-): string | undefined {
-  if (row.forge === undefined) return logins.github;
-  const host = logins.gitlabHostByProject?.get(String(row.projectId));
-  return host === undefined ? undefined : logins.gitlabByHost?.get(host);
-}
-
-function askedToReview(row: CodeProjectPullRequestRow, viewerLogin: string | undefined): boolean {
-  if (viewerLogin === undefined) return false;
-  return (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewerLogin));
-}
-
-function authoredBy(row: CodeProjectPullRequestRow, viewerLogin: string | undefined): boolean {
-  return viewerLogin !== undefined && sameLogin(row.author, viewerLogin);
-}
-
-/** `octant#12`, or `app!12` for a GitLab merge request. */
-export function pullRequestCardReference(
-  row: Pick<CodeProjectPullRequestRow, "forge" | "repositoryName" | "number">,
-): string {
-  return `${row.repositoryName}${row.forge === undefined ? "#" : "!"}${String(row.number)}`;
-}
-
-function cardRow(row: CodeProjectPullRequestRow, group: PullRequestCardGroup): PullRequestCardRow {
-  return {
-    key: `${row.forge ?? ""}${projectPullRequestKey(row)}`,
-    group,
-    projectId: row.projectId,
-    ...(row.forge === undefined ? {} : { forge: row.forge }),
-    repositoryOwner: row.repositoryOwner,
-    repositoryName: row.repositoryName,
-    number: row.number,
-    title: row.title,
-    reference: pullRequestCardReference(row),
-    ci: pullRequestCiState(row.checks),
-    review: pullRequestReviewState(row),
-    author: row.author,
-    updatedAt: row.updatedAt,
-  };
-}
-
-function byRecent(left: CodeProjectPullRequestRow, right: CodeProjectPullRequestRow): number {
-  const byUpdated = right.updatedAt.localeCompare(left.updatedAt);
-  if (byUpdated !== 0) return byUpdated;
-  return right.number - left.number;
-}
-
-/**
- * Waiting on your review, then yours, from one already-authorized list. A
- * pull request that is both is listed once, under waiting. Anything that is
- * neither is left out. At most six rows are shown.
- */
-export function buildPullRequestCard(input: {
-  readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
-  /** GitHub's login alone, or each forge's. */
-  readonly viewerLogin: string | ViewerLogins;
-}): PullRequestCardModel {
-  const logins: ViewerLogins =
-    typeof input.viewerLogin === "string" ? { github: input.viewerLogin } : input.viewerLogin;
-  const open = input.rows.filter((row) => row.state === "open");
-  const waiting = open
-    .filter((row) => askedToReview(row, viewerLoginOf(row, logins)))
-    .toSorted(byRecent)
-    .map((row) => cardRow(row, "waiting"));
-  const yours = open
-    .filter((row) => {
-      const login = viewerLoginOf(row, logins);
-      return authoredBy(row, login) && !askedToReview(row, login);
-    })
-    .toSorted(byRecent)
-    .map((row) => cardRow(row, "yours"));
-  const ordered = [...waiting, ...yours];
-  const shown = ordered.slice(0, PULL_REQUEST_CARD_ROW_LIMIT);
-  return {
-    waiting: shown.filter((row) => row.group === "waiting"),
-    yours: shown.filter((row) => row.group === "yours"),
-    shown,
-    hidden: ordered.length - shown.length,
-    total: ordered.length,
-    everyWaiting: waiting,
-    everyYours: yours,
-  };
 }
 
 /**
