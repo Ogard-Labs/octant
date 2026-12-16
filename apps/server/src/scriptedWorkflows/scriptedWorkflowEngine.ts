@@ -10,6 +10,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
+import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
 import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workflow-policy";
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
 import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
@@ -29,17 +30,25 @@ import {
   type ScriptedWorkflowTimers,
 } from "./scriptedWorkflowActivations";
 import {
+  agentRequest,
+  createScriptedWorkflowLaunchPort,
   createScriptedWorkflowWorkLaunchPort,
   scriptedWorkflowWorkPredecessorHolds,
+  stoppedClaim,
 } from "./scriptedWorkflowAgentLaunchPort";
 import {
   createScriptedWorkflowLiveFacts,
   type ScriptedWorkflowAuthorityFactSources,
 } from "./scriptedWorkflowAuthorityFacts";
 import { scriptedWorkflowChildFileRead } from "./scriptedWorkflowChildRun";
+import {
+  createScriptedWorkflowCodeLaunchPort,
+  scriptedWorkflowCodePredecessorHolds,
+} from "./scriptedWorkflowCodeLaunchPort";
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
+  wakeScriptedWorkflowRunsOnCodeOperations,
   wakeScriptedWorkflowRunsOnThreads,
   wakeScriptedWorkflowRunsOnWorkTurns,
   type ScriptedWorkflowAttachment,
@@ -319,7 +328,42 @@ export function createScriptedWorkflowEngine(
       ownerDeviceActsAsPerson: (deviceId) => deps.personDevices.ownerDeviceActsAsPerson(deviceId),
     },
     readThread: (threadId) => host.work.readThread(threadId),
+    ...(host.code === undefined
+      ? {}
+      : {
+          readCodeThread: (threadId: string) => {
+            const thread = host.code?.readThread(threadId);
+            return thread === undefined
+              ? undefined
+              : {
+                  // The level a Code thread runs at, in the words the run's level uses.
+                  access: workAccessOfPermissionMode(permissionModeOf(thread)),
+                  providerInstanceId: String(thread.providerInstanceId),
+                  modelId: String(thread.modelId),
+                };
+          },
+        }),
   };
+  /** A Project's mode, by its type; a Project that is neither, or cannot be read, has none. */
+  const projectMode = (projectId: string): "work" | "code" | undefined => {
+    try {
+      const type = persistence.readProject(decodeProjectId(projectId))?.type;
+      return type === "work" || type === "code" ? type : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const workPredecessorHolds = scriptedWorkflowWorkPredecessorHolds(host.work);
+  const codePredecessorHolds =
+    host.code === undefined
+      ? undefined
+      : scriptedWorkflowCodePredecessorHolds(host.code, (run, seq) => {
+          const snapshot = store.projection.approvedSnapshotOf(run);
+          const model = agentRequest(run, seq)?.model;
+          return (
+            (model === undefined ? undefined : snapshot?.models[model]) ?? snapshot?.defaultModel
+          );
+        });
   const providerRefusesUnattended = (providerInstanceId: string): boolean =>
     personalSignInRefusals(
       persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
@@ -331,7 +375,11 @@ export function createScriptedWorkflowEngine(
     store,
     platformSupported,
     providerRefusesUnattended,
-    predecessorHolds: scriptedWorkflowWorkPredecessorHolds(host.work),
+    // The stopped turn's own identity says which receiver it ran on.
+    predecessorHolds: (run, claim, phase) =>
+      stoppedClaim(run, claim)?.identity.mode === "code"
+        ? (codePredecessorHolds?.(run, claim, phase) ?? false)
+        : workPredecessorHolds(run, claim, phase),
   });
   const ownership = new ScriptedWorkflowOwnership({ store, policy });
 
@@ -363,13 +411,33 @@ export function createScriptedWorkflowEngine(
   });
 
   let driver: ScriptedWorkflowRunDriver | undefined;
-  const launch = createScriptedWorkflowWorkLaunchPort({
-    store,
-    ownership,
-    outputs: host.structuredOutputs,
-    work: host.work,
-    admitOutput: (claim, value, outsideContent) =>
-      driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent),
+  const admitOutput = (
+    claim: Parameters<ScriptedWorkflowRunDriver["admitOutput"]>[0],
+    value: unknown,
+    outsideContent: boolean,
+  ) => (driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent));
+  const launch = createScriptedWorkflowLaunchPort({
+    work: createScriptedWorkflowWorkLaunchPort({
+      store,
+      ownership,
+      outputs: host.structuredOutputs,
+      work: host.work,
+      admitOutput,
+    }),
+    // No ingestion receipt is recorded for a marked run yet, so its Code step
+    // is refused as `ingestion-unrecorded` until that receipt is built.
+    ...(host.code === undefined
+      ? {}
+      : {
+          code: createScriptedWorkflowCodeLaunchPort({
+            store,
+            ownership,
+            outputs: host.structuredOutputs,
+            code: host.code,
+            admitOutput,
+          }),
+        }),
+    modeOf: projectMode,
   });
 
   // The driver keeps no timer: a sleep, a deadline or a scheduled continue
@@ -435,14 +503,29 @@ export function createScriptedWorkflowEngine(
     driver: running,
     definitions,
     facts: sources,
+    // Definitions live in Work and Code Projects, so the window is asked in the Project's own mode.
     windowHoldsProject: (windowId, projectId) =>
-      deps.windowHoldsProject(decodeWindowId(windowId), decodeProjectId(projectId), "work"),
+      deps.windowHoldsProject(
+        decodeWindowId(windowId),
+        decodeProjectId(projectId),
+        projectMode(projectId) ?? "work",
+      ),
     switchedOn: () => settings().switchedOn,
     logLines: (runId) => activations.log(runId),
   });
 
   const recovery = gateScriptedWorkflowRecovery(() => running.recoverAll());
   const unsubscribeWake = wakeScriptedWorkflowRunsOnWorkTurns({
+    journal: host.journal,
+    projection: host.projection,
+    wake: (runId) => {
+      if (!recovery.started()) return;
+      void running.recover(runId).catch((error: unknown) => {
+        log("[scripted-workflows] A woken run did not recover.", error);
+      });
+    },
+  });
+  const unsubscribeCodeWake = wakeScriptedWorkflowRunsOnCodeOperations({
     journal: host.journal,
     projection: host.projection,
     wake: (runId) => {
@@ -483,6 +566,7 @@ export function createScriptedWorkflowEngine(
     stop: () => {
       running.close();
       unsubscribeWake();
+      unsubscribeCodeWake();
       unsubscribeThreadWake();
       unsubscribeSwitch();
       wakes.stop();
