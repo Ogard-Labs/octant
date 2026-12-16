@@ -52,6 +52,9 @@ vi.mock("../navigation/ScreenHeader", () => ({
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => context.session,
 }));
+vi.mock("../inbox/useThreadViews", () => ({
+  useThreadViews: () => ({ focus: { decisionsOnly: false } }),
+}));
 vi.mock("../session/mobileSessionLifecycle", () => ({
   createMobileHostRemover: () => removeComputer,
 }));

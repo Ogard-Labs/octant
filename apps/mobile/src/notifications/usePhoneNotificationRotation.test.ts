@@ -37,13 +37,16 @@ it("leaves pending native notification-key deletion untouched in the offline env
   const read = vi.spyOn(book, "list");
   const forgetHost = vi.fn(async () => undefined);
   const permission = { ...createUnavailableNotificationPermissionPort(), forgetHost };
+  const transports = [] as const;
   function Rotation(props: { readonly enabled: boolean }) {
     usePhoneNotificationRotation({
       enabled: props.enabled,
+      decisionsOnly: false,
+      deviceIdForHost: async () => undefined,
       book,
       permission,
       transportForHost: () => undefined,
-      transports: [],
+      transports,
     });
     return null;
   }

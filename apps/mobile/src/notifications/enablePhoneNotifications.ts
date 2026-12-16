@@ -7,7 +7,11 @@ import {
 } from "@octant/client-runtime";
 import type { LiveStatusPreferencesStore } from "./liveStatusPreferences";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
-import { digestPlatformToken, type PushRegistrationBook } from "./pushRegistrationBook";
+import {
+  digestPlatformToken,
+  type PushRegistrationBook,
+  type PushRegistrationRecord,
+} from "./pushRegistrationBook";
 
 export type EnablePhoneNotificationsRefusalReason =
   | "unavailable"
@@ -53,6 +57,8 @@ async function registerWithComputer(input: {
   readonly waiting: boolean;
   readonly failure: boolean;
   readonly completion: boolean;
+  readonly decisionsOnly: boolean;
+  readonly existing?: PushRegistrationRecord;
 }): Promise<EnablePhoneNotificationsResult> {
   if (input.isCancelled()) return { status: "cancelled" };
   const hostStatus = await readMobilePushStatus(input.transport);
@@ -89,26 +95,46 @@ async function registerWithComputer(input: {
           : "host-missing-android-credential",
     };
   }
+  const tokenDigest = await digestPlatformToken(input.token);
   if (input.isCancelled()) return { status: "cancelled" };
-  await input.permission.allowHost?.(input.transport.hostId);
-  await registerMobilePushToken({
+  if (input.existing) {
+    // A focus change cannot turn notifications back on after the computer
+    // has cleared this registration. A rotated token still needs registering.
+    if (hostStatus.push.viewProfiles === null && input.existing.tokenDigest === tokenDigest) {
+      return { status: "refused", reason: "host-rejected" };
+    }
+    if (
+      (input.existing.focus === "decisions") !== input.decisionsOnly &&
+      input.existing.focus !== "pending"
+    ) {
+      await input.book.record({ ...input.existing, focus: "pending" });
+    }
+  } else {
+    await input.permission.allowHost?.(input.transport.hostId);
+  }
+  if (input.isCancelled()) return { status: "cancelled" };
+  const receipt = await registerMobilePushToken({
     transport: input.transport,
     platform: input.permission.platform,
     token: input.token,
     preferences: {
       approvalNeeded: input.approvalNeeded,
       waiting: input.waiting,
-      failure: input.failure,
-      completion: input.completion,
+      failure: !input.decisionsOnly && input.failure,
+      completion: !input.decisionsOnly && input.completion,
       threadTitles: input.threadTitles,
       ...(input.newDevices ? {} : { newDevices: false }),
     },
   });
   if (input.isCancelled()) return { status: "cancelled" };
+  if (receipt.result !== "registered" && receipt.result !== "already-registered") {
+    return { status: "refused", reason: "host-rejected" };
+  }
   await input.book.record({
     hostId: input.transport.hostId,
     deviceId: input.deviceId,
-    tokenDigest: await digestPlatformToken(input.token),
+    tokenDigest,
+    ...(input.decisionsOnly ? { focus: "decisions" as const } : {}),
     ...(input.newDevices ? {} : { newDevices: false as const }),
     ...(input.threadTitles ? { threadTitles: true as const } : {}),
     ...(input.approvalNeeded ? {} : { approvalNeeded: false as const }),
@@ -144,41 +170,45 @@ export async function enablePhoneNotifications(input: {
   readonly waiting?: boolean;
   readonly failure?: boolean;
   readonly completion?: boolean;
+  readonly decisionsOnly?: boolean | undefined;
 }): Promise<EnablePhoneNotificationsResult> {
   if (!input.permission.available) return { status: "refused", reason: "unavailable" };
   if (input.deviceId === undefined) return { status: "refused", reason: "no-device-identity" };
-  if ((await input.permission.request()) !== "granted") {
-    return { status: "refused", reason: "permission-denied" };
-  }
-  const token = await input.permission.getDevicePushToken();
-  if (token === undefined || token.length === 0) {
-    return { status: "refused", reason: "no-platform-token" };
-  }
   const deviceId = input.deviceId;
-  const earlier = (await input.book.list()).find(
-    (entry) => entry.hostId === input.transport.hostId,
-  );
-  const newDevices = input.newDevices ?? earlier?.newDevices !== false;
-  const threadTitles = input.threadTitles ?? earlier?.threadTitles === true;
-  const approvalNeeded = input.approvalNeeded ?? earlier?.approvalNeeded !== false;
-  const waiting = input.waiting ?? earlier?.waiting !== false;
-  const failure = input.failure ?? earlier?.failure !== false;
-  const completion = input.completion ?? earlier?.completion !== false;
-  return input.book.lifecycle.run(input.transport.hostId, (isCancelled) =>
-    registerWithComputer({
-      newDevices,
-      threadTitles,
-      approvalNeeded,
-      waiting,
-      failure,
-      completion,
-      transport: input.transport,
-      deviceId,
-      permission: input.permission,
-      token,
-      book: input.book,
-      isCancelled,
-    }),
+  return input.book.lifecycle.run<EnablePhoneNotificationsResult>(
+    input.transport.hostId,
+    async (isCancelled) => {
+      if (isCancelled()) return { status: "cancelled" };
+      if ((await input.permission.request()) !== "granted") {
+        return { status: "refused", reason: "permission-denied" };
+      }
+      if (isCancelled()) return { status: "cancelled" };
+      const token = await input.permission.getDevicePushToken();
+      if (token === undefined || token.length === 0) {
+        return { status: "refused", reason: "no-platform-token" };
+      }
+      const earlier = (await input.book.list()).find(
+        (entry) =>
+          entry.hostId === input.transport.hostId &&
+          entry.deviceId === deviceId &&
+          !entry.forgetPending,
+      );
+      return registerWithComputer({
+        newDevices: input.newDevices ?? earlier?.newDevices !== false,
+        threadTitles: input.threadTitles ?? earlier?.threadTitles === true,
+        approvalNeeded: input.approvalNeeded ?? earlier?.approvalNeeded !== false,
+        waiting: input.waiting ?? earlier?.waiting !== false,
+        failure: input.failure ?? earlier?.failure !== false,
+        completion: input.completion ?? earlier?.completion !== false,
+        decisionsOnly: input.decisionsOnly ?? earlier?.focus === "decisions",
+        transport: input.transport,
+        deviceId,
+        permission: input.permission,
+        token,
+        book: input.book,
+        isCancelled,
+      });
+    },
   );
 }
 
@@ -212,17 +242,27 @@ export async function rotatePhoneNotifications(input: {
   readonly book: PushRegistrationBook;
   readonly permission: MobileNotificationPermissionPort;
   readonly transportForHost: (hostId: string) => MobileRemoteTransport | undefined;
+  readonly deviceIdForHost: (hostId: string) => Promise<string | undefined>;
+  readonly decisionsOnly: boolean;
 }): Promise<PhoneNotificationRotationReport> {
   const all = await input.book.list();
   if (all.length === 0) return { status: "nothing-registered", hosts: [] };
   const hosts: Array<{ hostId: string; outcome: PhoneNotificationRotationOutcome }> = [];
 
+  const pairedTransport = async (record: PushRegistrationRecord) => {
+    const transport = input.transportForHost(record.hostId);
+    return transport &&
+      (await input.deviceIdForHost(record.hostId)) === record.deviceId &&
+      input.transportForHost(record.hostId) === transport
+      ? transport
+      : undefined;
+  };
   for (const record of all.filter((entry) => entry.forgetPending === true)) {
     const forgotten = await forgetPhoneNotificationsForHost({
       hostId: record.hostId,
       permission: input.permission,
       book: input.book,
-      transport: input.transportForHost(record.hostId),
+      transport: await pairedTransport(record),
     });
     hosts.push({
       hostId: record.hostId,
@@ -233,13 +273,15 @@ export async function rotatePhoneNotifications(input: {
   if (records.length === 0) return { status: "checked", hosts };
   if (!input.permission.available) return { status: "unavailable", hosts: [] };
 
-  if ((await input.permission.getStatus()) === "denied") {
+  const permission = await input.permission.getStatus();
+  if (permission === "undetermined") return { status: "unavailable", hosts };
+  if (permission === "denied") {
     for (const record of records) {
       const forgotten = await forgetPhoneNotificationsForHost({
         hostId: record.hostId,
         permission: input.permission,
         book: input.book,
-        transport: input.transportForHost(record.hostId),
+        transport: await pairedTransport(record),
       });
       hosts.push({
         hostId: record.hostId,
@@ -254,7 +296,10 @@ export async function rotatePhoneNotifications(input: {
   const digest = await digestPlatformToken(token);
 
   for (const snapshot of records) {
-    if (snapshot.tokenDigest === digest) {
+    if (
+      snapshot.tokenDigest === digest &&
+      snapshot.focus === (input.decisionsOnly ? "decisions" : undefined)
+    ) {
       hosts.push({ hostId: snapshot.hostId, outcome: "unchanged" });
       continue;
     }
@@ -262,13 +307,20 @@ export async function rotatePhoneNotifications(input: {
       snapshot.hostId,
       async (isCancelled): Promise<PhoneNotificationRotationOutcome> => {
         const record = (await input.book.list()).find((entry) => entry.hostId === snapshot.hostId);
-        if (record === undefined || record.forgetPending === true || isCancelled()) {
+        if (
+          record === undefined ||
+          record.deviceId !== snapshot.deviceId ||
+          record.forgetPending === true ||
+          isCancelled()
+        ) {
           return "forgotten";
         }
-        const transport = input.transportForHost(record.hostId);
-        if (transport === undefined) return "not-connected";
         try {
+          const transport = await pairedTransport(record);
+          if (transport === undefined) return "not-connected";
           const result = await registerWithComputer({
+            existing: record,
+            decisionsOnly: input.decisionsOnly,
             newDevices: record.newDevices !== false,
             threadTitles: record.threadTitles === true,
             approvalNeeded: record.approvalNeeded !== false,
@@ -280,10 +332,10 @@ export async function rotatePhoneNotifications(input: {
             permission: input.permission,
             token,
             book: input.book,
-            isCancelled,
+            isCancelled: () => isCancelled() || input.transportForHost(record.hostId) !== transport,
           });
           if (result.status === "registered") return "rotated";
-          if (result.status === "cancelled") return "forgotten";
+          if (result.status === "cancelled") return isCancelled() ? "forgotten" : "not-connected";
           if (result.reason === "update-host") return "forgotten";
           return "failed";
         } catch {

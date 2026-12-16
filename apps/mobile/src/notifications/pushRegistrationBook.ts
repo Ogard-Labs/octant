@@ -36,6 +36,9 @@ export interface PushRegistrationRecord {
   readonly waiting?: false;
   readonly failure?: false;
   readonly completion?: false;
+  /** Failure and completion above remain the person's choices while focus quiets them.
+   * A lost receipt requires another write even if the person switches back. */
+  readonly focus?: "decisions" | "pending";
 }
 
 /**
@@ -123,7 +126,8 @@ function isRecord(value: unknown): value is PushRegistrationRecord {
     (entry.approvalNeeded === undefined || entry.approvalNeeded === false) &&
     (entry.waiting === undefined || entry.waiting === false) &&
     (entry.failure === undefined || entry.failure === false) &&
-    (entry.completion === undefined || entry.completion === false)
+    (entry.completion === undefined || entry.completion === false) &&
+    (entry.focus === undefined || entry.focus === "decisions" || entry.focus === "pending")
   );
 }
 

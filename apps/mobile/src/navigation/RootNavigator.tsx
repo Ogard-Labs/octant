@@ -62,9 +62,7 @@ import type {
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
-import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { useLiveStatusSync } from "../notifications/useLiveStatusSync";
-import { usePhoneNotificationRotation } from "../notifications/usePhoneNotificationRotation";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ShareProvider, useMobileShare } from "../share/ShareContext";
 import { TodosScreen } from "../todos/TodosScreen";
@@ -1416,16 +1414,8 @@ export function RootNavigator(props: RootNavigatorProps) {
       }),
     [],
   );
-  const {
-    environment,
-    inboxHostFilter,
-    hosts,
-    hostsLoaded,
-    hostsError,
-    transport,
-    transportForHost,
-    transports,
-  } = useMobileSession();
+  const { environment, inboxHostFilter, hosts, hostsLoaded, hostsError, transport } =
+    useMobileSession();
   const previousTodoHostId = useRef(transport?.hostId);
   const previousTodoHostIdValue = previousTodoHostId.current;
   const todoHostId =
@@ -1465,14 +1455,6 @@ export function RootNavigator(props: RootNavigatorProps) {
     },
     [],
   );
-  usePhoneNotificationRotation({
-    enabled: environment.kind === "live",
-    book: mobilePushRegistrationBook(),
-    permission: mobileNotificationPort,
-    transportForHost,
-    transports,
-  });
-
   const {
     pendingDeepLinkRow,
     pendingComputersLink,

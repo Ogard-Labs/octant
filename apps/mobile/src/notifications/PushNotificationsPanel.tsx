@@ -40,6 +40,8 @@ export interface PushNotificationsPanelProps {
   readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
   /** The device id the computer knows this phone by, read from the pairing. */
   readonly resolveDeviceId: () => Promise<string | undefined>;
+  readonly decisionsOnly?: boolean;
+  readonly onRegistrationChange?: (() => void) | undefined;
 }
 
 /** Each reason names what happened and the one thing the person can do about it. */
@@ -85,11 +87,12 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
 
   useEffect(() => {
     let live = true;
-    void props.book.list().then((records) => {
+    void props.book.list().then(async (records) => {
       const record = records.find((entry) => entry.hostId === hostId);
+      const deviceId = record && (await props.resolveDeviceId().catch(() => undefined));
       if (!live) return;
       setRegistered(
-        record === undefined || record.forgetPending === true
+        record === undefined || record.deviceId !== deviceId || record.forgetPending === true
           ? undefined
           : {
               newDevices: record.newDevices !== false,
@@ -109,7 +112,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     return () => {
       live = false;
     };
-  }, [props.book, hostId, livePrefsStore, message, bookReads]);
+  }, [props.book, props.transport, hostId, livePrefsStore, message, bookReads]);
 
   useEffect(() => {
     const transport = props.transport;
@@ -165,7 +168,9 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           permission: props.permission,
           book: props.book,
           threadTitles: value,
+          decisionsOnly: props.decisionsOnly,
         });
+        if (result.status === "registered") props.onRegistrationChange?.();
         setMessage(
           result.status === "registered"
             ? value
@@ -247,8 +252,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         deviceId: await props.resolveDeviceId(),
         permission: props.permission,
         book: props.book,
+        decisionsOnly: props.decisionsOnly,
         ...patch,
       });
+      if (result.status === "registered") props.onRegistrationChange?.();
       setMessage(
         result.status === "registered"
           ? enabledValue
@@ -279,8 +286,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         deviceId: await props.resolveDeviceId(),
         permission: props.permission,
         book: props.book,
+        decisionsOnly: props.decisionsOnly,
       });
       if (result.status === "registered") {
+        props.onRegistrationChange?.();
         // The panel's own "Notifications are on" line replaces Turn on; a
         // message saying it again read twice on the same screen.
         setBookReads((count) => count + 1);
@@ -337,6 +346,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         liveStatusPreferences: livePrefsStore,
         transport: props.transport,
       });
+      props.onRegistrationChange?.();
       setMessage(
         !forgotten.localCleared
           ? "Notifications are off, but this phone could not clear its local notification state. Octant will try again the next time it opens."
@@ -545,6 +555,11 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               value={registered.waiting}
             />
           </View>
+          {props.decisionsOnly ? (
+            <Text style={styles.help}>
+              Focus quiets failure and completion alerts. These switches set your usual alerts.
+            </Text>
+          ) : null}
           <View style={styles.row} testID="mobile-push-kind-failure">
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>Thread failed</Text>
@@ -556,7 +571,9 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               onValueChange={(value) =>
                 void updatePreference(
                   { failure: value },
-                  "Failure alerts are on for this computer.",
+                  props.decisionsOnly
+                    ? "Failure alerts will resume with Usual alerts."
+                    : "Failure alerts are on for this computer.",
                   "Failure alerts are off for this computer.",
                   value,
                 )
@@ -575,7 +592,9 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               onValueChange={(value) =>
                 void updatePreference(
                   { completion: value },
-                  "Completion alerts are on for this computer.",
+                  props.decisionsOnly
+                    ? "Completion alerts will resume with Usual alerts."
+                    : "Completion alerts are on for this computer.",
                   "Completion alerts are off for this computer.",
                   value,
                 )
