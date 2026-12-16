@@ -179,7 +179,8 @@ class OctantStatusWidget : AppWidgetProvider() {
       views.setImageViewResource(R.id.octant_widget_icon, context.applicationInfo.icon)
       views.setViewVisibility(R.id.octant_widget_icon, if (showTime) View.VISIBLE else View.GONE)
       views.setTextViewTextSize(R.id.octant_widget_filter, TypedValue.COMPLEX_UNIT_SP, if (showTime) 14f else 12f)
-      views.setOnClickPendingIntent(R.id.octant_widget, open(context, "octant://inbox"))
+      val background = if (unavailable) picker else open(context, view?.deepLink ?: "octant://inbox")
+      views.setOnClickPendingIntent(R.id.octant_widget, background)
       val label = view?.label ?: context.getString(
         if (unavailable) R.string.octant_widget_choose else R.string.octant_widget_all,
       )

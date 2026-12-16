@@ -104,6 +104,24 @@
     Choosing Open checks the location again and resolves the Project on the
     host. This is transient navigation. Nothing is written to the thread,
     queued for later delivery or sent to a provider.
+  - **Continue on phone.** A local desktop window can offer the same exact
+    location from Thread info, a message’s actions or a working-tree file in
+    Review. The window lists phones and chooses one through the loopback-only
+    `/api/threads/continue-on-desktop/window` route. Pairing has no device-type
+    field, so only registrations that have checked for mobile offers since
+    this host started appear. That check grants no authority. The host requires
+    an active, unexpired direct pairing at Full, with remote access enabled.
+    Bind the offer to this host, device and credential generation. The latest
+    offer per phone lives in memory for one minute, including time locked.
+    After unlock, the foreground app checks each connected computer with
+    `GET /api/threads/continue-on-phone`. It shows only the computer, host-supplied
+    thread title and kind of location. Only Open or Dismiss posts the one-use
+    request id back to that computer. Dismiss leaves the screen alone. Open
+    rechecks the pairing and location before navigating. At both offer and
+    Open, verify thread access, turn membership and, for a file, a current
+    change on that thread’s own checkout. The phone displays only the matching
+    file from its normal Review read. There is no draft, message or patch in
+    the handoff, no push or offline queue, and no automatic thread action.
   - **What a Full device holds today.** Each journaled as the device, its
     pairing re-read on the host where a window's capability would be: shell
     settings; Browser session, upload and download permissions for every

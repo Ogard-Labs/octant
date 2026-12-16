@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inboxCountedRows, inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
+import { rowsForInboxFilter } from "./inboxFilters";
 import type { MobileInboxRow } from "@octant/client-runtime";
 
 const row = (
@@ -64,6 +65,26 @@ describe("Inbox work presentation", () => {
     expect(counts({ mode: "code", reviewState: "approved" })).toBe(0);
     expect(counts({ unread: true, live: "working" })).toBe(0);
     expect(counts({ unread: true, completedAt: "2026-08-10T09:45:00.000Z" })).toBe(0);
+  });
+
+  it("shows the same active waits on the badge, Overview and Inbox, including waits without a question", () => {
+    const now = new Date("2026-08-10T10:00:00Z");
+    const rows: ReadonlyArray<MobileInboxRow> = [
+      { ...row("code", "waiting", "review"), reviewState: "pending" },
+      { ...row("code", "waiting", "done"), completedAt: now.toISOString() },
+      {
+        ...row("work", "interrupted", "later"),
+        snooze: { at: now.toISOString(), until: "2026-08-11T10:00:00Z" },
+      },
+      row("work", "active", "input", "needs-input"),
+      { ...row("chat", "active", "approval"), waitingAsk: { label: "Approval" } },
+      { ...row("work", "archived", "old"), waitingAsk: { label: "Approval" } },
+      { ...row("code", "waiting", "failed"), latestTurnFailed: true },
+    ];
+    const inbox = rowsForInboxFilter(rows, "all", now);
+    expect(inbox.map((item) => item.threadId)).toEqual(["input", "approval"]);
+    expect(inboxCountedRows(rows, "attention", now)).toEqual(inbox);
+    expect(inboxStatusCounts(rows, now).needsAttention).toBe(inbox.length);
   });
 
   it("counts exactly the threads each of Home's counts lists", () => {

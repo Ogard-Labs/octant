@@ -257,6 +257,161 @@ describe("turning phone notifications on for a computer", () => {
   });
 });
 
+describe("focus on a registered phone", () => {
+  it("cancels setup if the pairing is forgotten before the permission prompt closes", async () => {
+    const host = recordingHost();
+    const book = memoryBook();
+    const prompt = Promise.withResolvers<"granted">();
+    const asking = Promise.withResolvers<void>();
+    const enable = enablePhoneNotifications({
+      transport: host.transport,
+      book,
+      deviceId,
+      decisionsOnly: true,
+      permission: permission({
+        request: () => {
+          asking.resolve();
+          return prompt.promise;
+        },
+      }),
+    });
+    await asking.promise;
+    const forgotten = forgetPhoneNotificationsForHost({ hostId, book, permission: permission() });
+    prompt.resolve("granted");
+    await forgotten;
+    expect(await enable).toEqual({ status: "cancelled" });
+    expect(host.requests).toEqual([]);
+    expect(await book.list()).toEqual([]);
+  });
+
+  it("applies focus on the first opt-in and waits for a disconnected computer to confirm restoration", async () => {
+    const host = recordingHost();
+    const book = memoryBook();
+    await enablePhoneNotifications({
+      transport: host.transport,
+      deviceId,
+      book,
+      permission: permission(),
+      decisionsOnly: true,
+    });
+    expect(host.bodies[0]).toMatchObject({
+      preferences: { approvalNeeded: true, waiting: true, failure: false, completion: false },
+    });
+    const restore = (connected: boolean) =>
+      rotatePhoneNotifications({
+        book,
+        permission: permission(),
+        transportForHost: () => (connected ? host.transport : undefined),
+        deviceIdForHost: async () => deviceId,
+        decisionsOnly: false,
+      });
+    expect((await restore(false)).hosts).toEqual([{ hostId, outcome: "not-connected" }]);
+    expect(host.bodies).toHaveLength(1);
+    await restore(true);
+    expect(host.bodies[1]).toMatchObject({ preferences: { failure: true, completion: true } });
+  });
+
+  it("quiets routine alerts without changing device choices, then restores them after a token change", async () => {
+    const host = recordingHost();
+    const book = memoryBook();
+    const request = vi.fn(async () => "granted" as const);
+    await enablePhoneNotifications({
+      transport: host.transport,
+      deviceId,
+      book,
+      permission: permission(),
+      newDevices: false,
+      threadTitles: true,
+      completion: false,
+    });
+    const change = (decisionsOnly: boolean, token: string) =>
+      rotatePhoneNotifications({
+        book,
+        permission: permission({ request, getDevicePushToken: async () => token }),
+        transportForHost: () => host.transport,
+        deviceIdForHost: async () => deviceId,
+        decisionsOnly,
+      });
+    const defaults = {
+      approvalNeeded: true,
+      waiting: true,
+      failure: true,
+      completion: false,
+      threadTitles: true,
+      newDevices: false,
+    };
+    await change(true, platformToken);
+    expect(host.bodies.at(-1)).toMatchObject({ preferences: { ...defaults, failure: false } });
+    await change(true, rotatedToken);
+    expect(host.bodies.at(-1)).toMatchObject({
+      token: rotatedToken,
+      preferences: { ...defaults, failure: false },
+    });
+    await change(false, rotatedToken);
+    expect(host.bodies.at(-1)).toMatchObject({ token: rotatedToken, preferences: defaults });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("does not carry an old device’s registration into a replacement pairing on the same computer", async () => {
+    const host = recordingHost();
+    const book = memoryBook();
+    await book.record({ hostId, deviceId, tokenDigest: "old", threadTitles: true });
+    await rotatePhoneNotifications({
+      book,
+      permission: permission(),
+      transportForHost: () => host.transport,
+      deviceIdForHost: async () => "replacement",
+      decisionsOnly: true,
+    });
+    expect(host.requests).toEqual([]);
+    await enablePhoneNotifications({
+      transport: host.transport,
+      deviceId: "replacement",
+      permission: permission(),
+      book,
+    });
+    expect(host.bodies.at(-1)).toMatchObject({ preferences: { threadTitles: false } });
+  });
+
+  it("retries a change without a registration receipt even if the person switches back", async () => {
+    const book = memoryBook();
+    await book.record({
+      hostId,
+      deviceId,
+      tokenDigest: await digestPlatformToken(platformToken),
+      waiting: false,
+    });
+    let clears = true;
+    const host = recordingHost();
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async (request) => {
+        const response = await host.transport.authenticatedFetch(request);
+        return clears && request.method === "PUT"
+          ? Response.json({ result: "cleared", occurredAt: "2026-11-28T12:00:00.000Z" })
+          : response;
+      },
+    };
+    const change = (decisionsOnly: boolean) =>
+      rotatePhoneNotifications({
+        book,
+        permission: permission(),
+        transportForHost: () => transport,
+        deviceIdForHost: async () => deviceId,
+        decisionsOnly,
+      });
+    expect((await change(true)).hosts).toEqual([{ hostId, outcome: "failed" }]);
+    expect(host.bodies[0]).toMatchObject({
+      preferences: { waiting: false, completion: false, failure: false },
+    });
+    clears = false;
+    await change(false);
+    expect(host.bodies[1]).toMatchObject({
+      preferences: { waiting: false, completion: true, failure: true },
+    });
+  });
+});
+
 describe("toggling thread titles and new devices, and token rotation", () => {
   it("re-registers immediately when toggling Show thread names or New devices and preserves both across token rotation", async () => {
     const host = recordingHost();
@@ -302,6 +457,8 @@ describe("toggling thread titles and new devices, and token rotation", () => {
 
     const rotated = await rotatePhoneNotifications({
       book,
+      decisionsOnly: false,
+      deviceIdForHost: async () => deviceId,
       permission: permission({ getDevicePushToken: async () => rotatedToken }),
       transportForHost: () => host.transport,
     });
@@ -328,6 +485,8 @@ describe("toggling thread titles and new devices, and token rotation", () => {
 
     const report = await rotatePhoneNotifications({
       book,
+      decisionsOnly: false,
+      deviceIdForHost: async () => deviceId,
       permission: permission({ getStatus: async () => "denied", forgetHost }),
       transportForHost: () => host.transport,
     });

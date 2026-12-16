@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import {
+  answerPhoneContinuation,
+  readPhoneContinuation,
+} from "@octant/client-runtime/continue-on-desktop";
+import { space, typography } from "../../design-system/tokens";
+import { useTheme } from "../../design-system/theme";
+import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResource";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { Text } from "../ui/Text";
+import type { MobileStackParams } from "./routes";
+
+const names = { thread: "Thread", turn: "Message", diff: "Diff" };
+
+/** Mounted inside the vault, only for a live connection to a paired computer. */
+export function PhoneContinuationNotice({
+  transport,
+  computer,
+  onOpen,
+  onUnavailable,
+}: {
+  readonly transport: MobileRemoteTransport;
+  readonly computer: string;
+  readonly onOpen: (params: MobileStackParams["thread"]) => void;
+  readonly onUnavailable: () => void;
+}) {
+  const { colors } = useTheme();
+  const load = useCallback(async () => {
+    const offer = await readPhoneContinuation(transport);
+    return offer && { offer, transport };
+  }, [transport]);
+  const pending = usePolledResource(load, { intervalMs: 5000 });
+  const [answered, setAnswered] = useState<string>();
+  const active = useRef<MobileRemoteTransport | undefined>(undefined);
+  useEffect(() => {
+    active.current = transport;
+    return () => {
+      active.current = undefined;
+    };
+  }, [transport]);
+  const offer =
+    pending.value?.transport === transport && pending.error === undefined
+      ? pending.value.offer
+      : undefined;
+  if (!offer || offer.requestId === answered) return null;
+  const { requestId } = offer;
+  async function answer(kind: "open" | "dismiss") {
+    if (active.current !== transport || !nativeAppActivity.isActive()) return;
+    setAnswered(requestId);
+    const location = await answerPhoneContinuation(transport, transport.hostId, kind, requestId);
+    if (kind === "dismiss" || active.current !== transport || !nativeAppActivity.isActive()) return;
+    if (!location) return onUnavailable();
+    const { target, title, projectId } = location;
+    onOpen({
+      row: {
+        hostId: transport.hostId,
+        mode: target.mode,
+        threadId: target.threadId,
+        title,
+        ...(projectId === undefined ? {} : { projectId }),
+        status: "active",
+        freshness: new Date(0).toISOString(),
+      },
+      focusTurnId: target.turnId,
+      focusDiff: target.diff && { ...target.diff, requestId },
+    });
+  }
+  return (
+    <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surfaceElevatedSolid }}>
+      <View
+        accessibilityLiveRegion="polite"
+        testID="mobile-phone-continuation"
+        style={{
+          paddingHorizontal: space.md,
+          paddingVertical: space.sm,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.sm,
+          flexWrap: "wrap",
+        }}
+      >
+        <View style={{ flexGrow: 1, flexBasis: 155, gap: space.xs }}>
+          <Text
+            numberOfLines={2}
+            style={{
+              color: colors.textPrimary,
+              fontSize: typography.detail.fontSize,
+              fontWeight: "600",
+            }}
+          >
+            Continue from {computer}
+          </Text>
+          <Text
+            numberOfLines={2}
+            style={{ color: colors.textSecondary, fontSize: typography.detail.fontSize }}
+          >
+            {names[offer.destination]} · {formatScreenshotSafeLabel(offer.title)}
+          </Text>
+        </View>
+        {(["dismiss", "open"] as const).map((kind) => (
+          <Pressable
+            key={kind}
+            accessibilityRole="button"
+            testID={"mobile-phone-continuation-" + kind}
+            onPress={() => void answer(kind)}
+            style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={{ color: kind === "open" ? colors.accent : colors.textSecondary }}>
+              {kind === "open" ? "Open" : "Dismiss"}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </SafeAreaView>
+  );
+}

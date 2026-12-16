@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonacoDiffRuntime } from "../code/MonacoEditorAdapter";
 import type { CodeThreadView } from "@octant/contracts/code";
+import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { DockReviewTool } from "./DockReviewTool";
 import { chooseReviewView, reviewViewIsOn } from "../code/reviewMenuTestHelpers";
 
@@ -45,6 +46,22 @@ async function chooseSideBySide() {
 describe("Review beside the active thread", () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it("offers only the chosen file of the working checkout to a phone", async () => {
+    const offer = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <PhoneContinuationContext value={offer}>
+        <DockReviewTool {...bound()} loadRuntime={runtime().loadRuntime} />
+      </PhoneContinuationContext>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Continue on phone — README.md" }));
+    expect(offer).toHaveBeenCalledWith({
+      mode: "code",
+      threadId: ids.thread,
+      diff: { checkoutId: ids.checkout, path: "README.md" },
+    });
   });
 
   it("shows changed files, line counts, and the selected-file comparison", async () => {

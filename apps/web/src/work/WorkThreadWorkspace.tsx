@@ -3954,6 +3954,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         className="turn-user"
                       >
                         <TurnActionMenu
+                          location={{
+                            mode: "work",
+                            threadId: String(props.threadId),
+                            turnId: String(row.turn.turnId),
+                          }}
                           actions={turnActionsFor("user", row.turn).actions}
                           onAction={(value) => onTurnAction(value, "user", row.turn)}
                         >
@@ -3983,6 +3988,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     row.handoff,
                     <article aria-label="Assistant message" className="turn-agent">
                       <TurnActionMenu
+                        location={{
+                          mode: "work",
+                          threadId: String(props.threadId),
+                          turnId: String(row.turn.turnId),
+                        }}
                         actions={[
                           ...turnActionsFor("assistant", row.turn).actions,
                           ...(!readOnly && repoLesson !== undefined && row.entry.text.trim() !== ""

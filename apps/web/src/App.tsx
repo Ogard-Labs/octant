@@ -161,6 +161,7 @@ import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
 import { threadRestRowActions } from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
+import { PhoneContinuationProvider } from "./continuity/PhoneContinuation";
 import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
 import { PaneDockToolsContext, type PaneDockTools, type ThreadPanel } from "./shell/PaneDockTools";
@@ -13309,7 +13310,7 @@ function LaunchedShell(
     </>
   );
 
-  return (
+  const windowContents = (
     <WindowNoticeContext.Provider value={setWindowNotice}>
       <WindowNoticeStackContext value={noticeStack}>
         <ThreadNoticeProvider value={threadNotices.slot}>
@@ -13780,6 +13781,19 @@ function LaunchedShell(
         </ThreadNoticeProvider>
       </WindowNoticeStackContext>
     </WindowNoticeContext.Provider>
+  );
+  return (
+    <PhoneContinuationProvider
+      port={
+        props.hostBridge?.subscribeCodeDeepLinks !== undefined &&
+        dockThreadHostId === String(LOCAL_HOST_ID) &&
+        controller.workspace?.contextByMode[activeMode].host === "local"
+          ? launchedClients.accessActivityPort
+          : undefined
+      }
+    >
+      {windowContents}
+    </PhoneContinuationProvider>
   );
 }
 

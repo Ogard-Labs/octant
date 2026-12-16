@@ -26,6 +26,13 @@ describe("crossing the column width", () => {
     });
   });
 
+  it("keeps the decision queue and its return to Activity across a fold", () => {
+    const review = { items: [row], position: 0, collectionId: "work" };
+    const pages = [{ name: "activity" }, { name: "thread", params: { row, review } }];
+    const wide = padFromPhone({ place: "threads", pages });
+    expect(phoneFromPad(wide).routes).toEqual([{ name: "threadsRoot" }, ...pages]);
+  });
+
   it("puts a pull request opened from the Pull requests list on the stage", () => {
     expect(
       padFromPhone({

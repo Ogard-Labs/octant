@@ -318,6 +318,11 @@ function BoundReview(props: {
         createOperationId={() => nextUuid() as never}
         defaultLayout={props.defaultDiffLayout ?? "unified"}
         diff={projection}
+        offerOnPhone={
+          props.view.checkout.kind !== "remote-root" &&
+          String(props.checkoutId) === String(props.view.checkout.id) &&
+          props.requestedCodeReviewFile?.receiptOperationId === undefined
+        }
         {...(props.repositories !== undefined &&
         props.repositories.length > 1 &&
         props.onSelectRepository !== undefined

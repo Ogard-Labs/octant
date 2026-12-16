@@ -751,7 +751,15 @@ export function ChatTranscript(props: ChatTranscriptProps) {
             {turnHandoff === undefined ? null : (
               <TranscriptHandoff entry={turnHandoff} providerGroups={providerGroups} />
             )}
-            <TurnActionMenu actions={messageActions} onAction={onAction}>
+            <TurnActionMenu
+              location={{
+                mode: "chat",
+                threadId: String(props.view.thread.id),
+                turnId: String(turn.id),
+              }}
+              actions={messageActions}
+              onAction={onAction}
+            >
               <article
                 aria-label={
                   delivery !== undefined
@@ -824,7 +832,16 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                 )}
               </article>
             </TurnActionMenu>
-            <TurnActionMenu actions={replyActions} label="Reply actions" onAction={onAction}>
+            <TurnActionMenu
+              location={{
+                mode: "chat",
+                threadId: String(props.view.thread.id),
+                turnId: String(turn.id),
+              }}
+              actions={replyActions}
+              label="Reply actions"
+              onAction={onAction}
+            >
               {routeDecision === undefined ? null : <RouteReceipt decision={routeDecision} />}
               {(() => {
                 const attempts = turn.attempts.map((attempt, index) => (

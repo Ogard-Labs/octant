@@ -46,6 +46,7 @@ import { threadStats, threadStatsInputOf } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
+import type { MobileDiffFocus } from "../navigation/routes";
 import type { MobileIconName } from "../ui/IconButton";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -67,6 +68,7 @@ import {
 export interface ThreadPanesContentProps {
   /** Whether the panes are currently visible (sheet open or inspector column shown). */
   readonly visible: boolean;
+  readonly focusDiff?: MobileDiffFocus | undefined;
   /** The pane it opens on; the last one shown otherwise. */
   readonly initialPane?: MobileThreadPaneId | undefined;
   readonly onContinueOnDesktop?:
@@ -224,7 +226,10 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
         // The Review pane brings its own scrolling: its open diff is a
         // virtualized list, which a vertical ScrollView around it would defeat.
         <ReviewPane
-          key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}`}
+          key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}:${props.focusDiff?.requestId ?? ""}`}
+          initialPath={
+            props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff.path : undefined
+          }
           scope={scope}
           transport={props.transport}
           onContinueOnDesktop={props.onContinueOnDesktop}
@@ -741,6 +746,7 @@ function EnvironmentPane(props: {
 }
 
 function ReviewPane(props: {
+  readonly initialPath?: string | undefined;
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
@@ -755,7 +761,7 @@ function ReviewPane(props: {
     () => loadMobileGitHistory(props.transport, props.scope),
     `history:${key}`,
   );
-  const [open, setOpen] = useState<string | undefined>();
+  const [open, setOpen] = useState<string | undefined>(props.initialPath);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | undefined>();
   const [imageModal, setImageModal] = useState<
@@ -775,7 +781,7 @@ function ReviewPane(props: {
     );
   }
   const files = changes.status === "ready" ? changes.value.files : [];
-  const opened = files.find((file) => file.path === open);
+  const opened = files.find((file) => file.path === open && !file.binary && !file.withoutDiff);
   const previewCodeFile = async (path: string) => {
     if (previewBusy) return;
     setPreviewBusy(true);
@@ -858,6 +864,9 @@ function ReviewPane(props: {
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
       <View testID="mobile-pane-review">
+        {open && changes.status === "ready" ? (
+          <ListNote text="This file no longer has a readable diff." tone={colors.textSecondary} />
+        ) : null}
         <ListSection
           footer={
             changes.status === "ready" && changes.value.truncated

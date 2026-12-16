@@ -378,11 +378,20 @@ describe("mobile notification settings", () => {
     const updateLiveStatus = vi.fn(async (_hostId: string, _payload: string) => true);
     const endLiveStatus = vi.fn(async (_hostId: string) => {});
     const writeWidgetSnapshot = vi.fn(async (_snapshot: string) => true);
-    function Harness({ ready = true, current = true }: { ready?: boolean; current?: boolean }) {
+    function Harness({
+      ready = true,
+      current = true,
+      restricted = false,
+    }: {
+      ready?: boolean;
+      current?: boolean;
+      restricted?: boolean;
+    }) {
       useLiveStatusSync({
         enabled: true,
         hosts: [{ hostId, label: "Studio Mac" }],
         hostsLoaded: true,
+        widgetFocus: restricted ? { restricted, rows: [] } : undefined,
         currentLists: new Map(current ? [[transport, Date.now()]] : []),
         health: [
           {
@@ -430,6 +439,13 @@ describe("mobile notification settings", () => {
 
     expect(updateLiveStatus.mock.calls.at(-1)?.[1]).toContain("Private thread");
     expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).toContain("Private thread");
+    await act(async () => {
+      root.render(createElement(Harness, { restricted: true }));
+    });
+    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).toContain('"focusRestricted":true');
+    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).not.toContain("Private thread");
+    expect(updateLiveStatus.mock.calls.at(-1)?.[1]).toContain("Private thread");
+    expect(endLiveStatus).not.toHaveBeenCalled();
     updateLiveStatus.mockClear();
     await act(async () => {
       root.render(createElement(Harness, { ready: false }));

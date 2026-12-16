@@ -1,5 +1,10 @@
 import { expect, it, vi } from "vitest";
-import { requestDesktopContinuation } from "./continueOnDesktop";
+import {
+  createDesktopContinuationClient,
+  readPhoneContinuation,
+  answerPhoneContinuation,
+  requestDesktopContinuation,
+} from "./continueOnDesktop";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 it("contacts only the selected thread's computer and reports a receipt only when a window took it", async () => {
@@ -24,4 +29,38 @@ it("contacts only the selected thread's computer and reports a receipt only when
   });
   expect(await requestDesktopContinuation(transport, "studio", target)).toBe("unavailable");
   expect(await requestDesktopContinuation(transport, "studio", target)).toBe("no-window");
+});
+
+it("only sends an explicit location to a chosen device and opens through its original computer", async () => {
+  const deviceId = "20000000-0000-4000-8000-000000000002";
+  const target = { mode: "chat", threadId: "30000000-0000-4000-8000-000000000003" };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ status: "offered" }));
+  const client = createDesktopContinuationClient({
+    baseUrl: "http://127.0.0.1",
+    windowCapability: "window",
+    fetch,
+  });
+  expect(await client.offer(deviceId, { ...target, draft: "private" })).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await client.offer(deviceId, target)).toEqual({ status: "offered" });
+  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+    kind: "offer",
+    deviceId,
+    target,
+  });
+  const offer = { requestId: deviceId, title: "Build", destination: "thread" };
+  const authenticatedFetch = vi
+    .fn<MobileRemoteTransport["authenticatedFetch"]>()
+    .mockResolvedValueOnce(Response.json(offer))
+    .mockResolvedValueOnce(Response.json({ target, title: "Build" }));
+  const phone = { hostId: "studio", authenticatedFetch };
+  expect(await readPhoneContinuation(phone)).toEqual(offer);
+  expect(await answerPhoneContinuation(phone, "other", "open", deviceId)).toBeUndefined();
+  expect(authenticatedFetch).toHaveBeenCalledTimes(1);
+  expect(await answerPhoneContinuation(phone, "studio", "open", deviceId)).toEqual({
+    target,
+    title: "Build",
+  });
 });

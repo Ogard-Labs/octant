@@ -10,7 +10,7 @@ import type {
 import { useMobileSession } from "../session/MobileSessionContext";
 import { liveStatusStateForInboxRow } from "../notifications/liveStatusSync";
 import { mobileThreadShelf } from "./threadArrangement";
-import { lifecycleNeedsPerson } from "./inboxWorkPresentation";
+import { lifecycleNeedsPerson } from "./threadRowState";
 import type { KeptPairing } from "./keptThreads";
 
 export interface RecapItem {

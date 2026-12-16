@@ -1,3 +1,4 @@
+import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { mobileThreadShelf } from "./threadArrangement";
 import { threadRowState } from "./threadRowState";
@@ -71,6 +72,35 @@ export function computerActivity(
     ];
   });
   return { counts, groups, byHost };
+}
+
+/** Without full repository identity, link back to the thread rather than guessing by number. */
+export function activityPullRequests(
+  groups: ReturnType<typeof computerActivity>["groups"],
+  hidden: ReadonlyMap<string, ReadonlyArray<MobileThreadDetail>>,
+) {
+  const seen = new Set<string>();
+  return groups.flatMap((group) =>
+    group.rows.flatMap((row) => {
+      const pull = row.pullRequests;
+      if (
+        row.mode !== "code" ||
+        !pull ||
+        (pull.state !== "open" && pull.state !== "draft") ||
+        hidden.get(row.hostId)?.includes("pullRequest")
+      )
+        return [];
+      const { projectId, repositoryOwner, repositoryName, number } = pull;
+      const target =
+        projectId && repositoryOwner && repositoryName
+          ? { projectId, repositoryOwner, repositoryName, number }
+          : undefined;
+      const key = JSON.stringify([row.hostId, target ?? row.threadId]);
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ key, row, pull, target }];
+    }),
+  );
 }
 
 export interface DecisionReview {

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { ThreadViewsContext } from "./useThreadViews";
+import { useContext, useEffect, useState } from "react";
 import { SectionList, View } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { useTheme } from "../../design-system";
@@ -21,7 +22,15 @@ const groups = [
 
 export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) => void }) {
   const { colors } = useTheme();
-  const { recap, dismissRecap, hostLabel } = useMobileThreads();
+  const { recap: all, dismissRecap, hostLabel } = useMobileThreads();
+  const focus = useContext(ThreadViewsContext)?.focus;
+  const recap = focus?.restricted
+    ? all.filter(({ row }) =>
+        focus.rows.some(
+          (r) => r.hostId === row.hostId && r.mode === row.mode && r.threadId === row.threadId,
+        ),
+      )
+    : all;
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (recap.length === 0) setOpen(false);
@@ -42,7 +51,7 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
         <View style={{ flex: 1 }}>
           <ListRow
             label={title}
-            detail={`${MOBILE_COPY.allHosts} · ${count}`}
+            detail={focus?.restricted ? count : `${MOBILE_COPY.allHosts} · ${count}`}
             onPress={() => setOpen(true)}
             testID="mobile-away-recap"
             last

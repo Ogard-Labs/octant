@@ -1,11 +1,13 @@
 import { Ellipsis } from "../ui/icons";
-import type { ReactNode } from "react";
+import { PhoneContinuationContext, type PhoneLocation } from "../continuity/PhoneContinuation";
+import { useContext, type ReactNode } from "react";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 
 export type TurnAction = OctantMenuItem;
 
 export interface TurnActionMenuProps {
+  readonly location?: PhoneLocation | undefined;
   readonly actions: ReadonlyArray<TurnAction>;
   readonly children: ReactNode;
   readonly onAction: (value: string) => void;
@@ -20,18 +22,23 @@ export interface TurnActionMenuProps {
  * cannot shift the transcript.
  */
 export function TurnActionMenu(props: TurnActionMenuProps) {
-  if (props.actions.length === 0) return props.children;
+  const offer = useContext(PhoneContinuationContext);
+  const actions =
+    props.location && offer
+      ? [...props.actions, { label: "Continue on phone…", value: "continue-on-phone" }]
+      : props.actions;
+  if (actions.length === 0) return props.children;
+  const onAction = (value: string) => {
+    if (value === "continue-on-phone" && props.location) offer?.(props.location);
+    else props.onAction(value);
+  };
   return (
-    <OctantContextMenu
-      items={props.actions}
-      onValueChange={props.onAction}
-      triggerClassName="turn-action-menu"
-    >
+    <OctantContextMenu items={actions} onValueChange={onAction} triggerClassName="turn-action-menu">
       {props.children}
       <div className="turn-action-menu__more">
         <OctantMenu
-          items={props.actions}
-          onValueChange={props.onAction}
+          items={actions}
+          onValueChange={onAction}
           trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
           selectionMode="action"
           triggerClassName="shell-icon-button"

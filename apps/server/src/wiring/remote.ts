@@ -166,11 +166,7 @@ import { createComputerLinkJournal } from "../environment/computerLinkJournal";
 import { personalWorkMoves } from "../environment/personalWorkMoves";
 import { personalCodeMoves } from "../environment/personalCodeMoves";
 import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
-import {
-  readDeviceRegistrations,
-  readDeviceAccessLevel,
-  readDeviceApprovedByPerson,
-} from "../persistence/remoteAccessProjection";
+import { readFullDirectDevices } from "../persistence/remoteAccessProjection";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
 import { PersonalThreadMoves, type PersonalMoveActivity } from "../environment/personalThreadMoves";
 import { receivedMoves } from "../environment/receivedMoves";
@@ -1936,17 +1932,7 @@ export function wireRemote(deps: RemoteDependencies) {
     hub: hubService,
     now: Date.now,
   });
-  function movePhones() {
-    const db = persistence.connection;
-    if (readRemoteAccessPaused(db)) return [];
-    return readDeviceRegistrations(db).filter(
-      (row) =>
-        row.state === "active" &&
-        Date.parse(row.expires_at) > Date.now() &&
-        readDeviceAccessLevel(db, row.device_id) === "full" &&
-        readDeviceApprovedByPerson(db, row.device_id),
-    );
-  }
+  const movePhones = () => readFullDirectDevices(persistence.connection);
   const directLinks = createDirectComputerLinks({
     movePhones: () =>
       movePhones().map((device) => ({ id: device.device_id, name: device.device_label })),

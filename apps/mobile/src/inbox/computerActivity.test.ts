@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { computerActivity, startReview, reviewStep } from "./computerActivity";
+import {
+  activityPullRequests,
+  computerActivity,
+  startReview,
+  reviewStep,
+} from "./computerActivity";
 
 const now = new Date("2026-12-15T10:00:00Z");
 const row = (hostId: string, threadId: string, extra: Partial<MobileInboxRow>): MobileInboxRow => ({
@@ -40,6 +45,37 @@ describe("activity across computers", () => {
       "done",
       "other",
     ]);
+  });
+
+  it("keeps distinct repositories apart and hides unrelated or hidden pull requests", () => {
+    const linked = (hostId: string, threadId: string, repositoryName: string) =>
+      row(hostId, threadId, {
+        pullRequests: {
+          count: 1,
+          number: 2,
+          state: "open",
+          repositoryName,
+          repositoryOwner: "team",
+          projectId: "project",
+        },
+      });
+    const first = linked("studio", "1", "tools");
+    const other = linked("studio", "3", "docs");
+    const activity = computerActivity(
+      [
+        first,
+        linked("studio", "2", "tools"),
+        other,
+        linked("mini", "4", "tools"),
+        linked("offline", "5", "tools"),
+      ],
+      hosts,
+      undefined,
+      now,
+    );
+    const result = activityPullRequests(activity.groups, new Map([["mini", ["pullRequest"]]]));
+    expect(result.map((entry) => entry.row)).toEqual([first, other]);
+    expect(result[0]?.target).toMatchObject({ repositoryName: "tools", number: 2 });
   });
 
   it("scopes the totals and matching threads together and never widens a disconnected selection", () => {

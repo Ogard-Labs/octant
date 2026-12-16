@@ -359,6 +359,39 @@ afterEach(() => {
 
 // Each run waits for the app's own writes and reads, which are slow on a busy machine.
 describe("the thread list after a restart", { timeout: 60_000 }, () => {
+  it("restores a sealed reading position on restart and erases it when the host rejects the phone", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    const { readingKey } = await import("./thread/readingPositions");
+    const thread = readingKey(
+      { hostId: studio, hostKeyFingerprint: "key-1", keyId: "device-key" },
+      row,
+    );
+    const position = { rowKey: "work:reading-here", offset: 32, oldest: "work:earlier" };
+    const file = "reading-positions.v1.sealed";
+    await first.threads().readingPositions.restoring();
+    first.threads().readingPositions.keep(thread, position);
+    await first.threads().readingPositions.flush();
+    await settled(() => expect(phone.files.has(file)).toBe(true));
+    expect(phone.files.get(file)).not.toContain(position.rowKey);
+    await first.quit();
+
+    const second = await launch();
+    await second.threads().readingPositions.restoring();
+    expect(second.threads().readingPositions.read(thread)).toEqual(position);
+    phone.session = {
+      ...(phone.session as object),
+      health: [{ hostId: studio, kind: "unauthorized" }],
+      transports: [],
+    };
+    await second.again();
+    expect(second.threads().readingPositions.read(thread)).toBeUndefined();
+    await settled(() => expect(phone.files.has(file)).toBe(false));
+    expect(phone.secure.has("octant.reading-positions.key.v1")).toBe(false);
+    await second.quit();
+  });
+
   it("keeps favorite and recent model ids sealed through restart and forgets them on re-pair", async () => {
     pairedWith("key-1", true);
     phone.inbox = { rows: [row], reachable: true, offline: [] };
