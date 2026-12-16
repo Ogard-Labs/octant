@@ -1494,7 +1494,9 @@ function LaunchedShell(
       // says nothing about it: discarding the draft from its Drafts row while a
       // welcome was active emptied that welcome.
       if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
-      discardNewThreadDraft(newTaskDrafts, mode);
+      // Save draft leaves an empty revision for the next move. A separate
+      // deletion can race the new composer's read or erase its restored text.
+      discardNewThreadDraft(newTaskDrafts, mode, takeIn === undefined ? "discard" : "replace");
       setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
       // Handed over with the clear, the kept draft reaches only the composer
       // that starts over. Handed over at once, it reached the one being left

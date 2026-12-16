@@ -67,6 +67,7 @@ export default function CodeProjectViewEditorDialog(props: {
 }) {
   const titleId = useId();
   const descriptionId = useId();
+  const sharingHintId = useId();
   const problemId = useId();
   const selectionId = useId();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -123,7 +124,7 @@ export default function CodeProjectViewEditorDialog(props: {
       : duplicate
         ? { field: "name", message: "Choose a different name for this shared view." }
         : share && !selected.size
-          ? { field: "projects", message: "Select a project to share this view." }
+          ? { field: "projects", message: "Select a project." }
           : share && normalized.length > 80
             ? { field: "name", message: "Use up to 80 characters for a shared view." }
             : invalid && normalized
@@ -228,13 +229,16 @@ export default function CodeProjectViewEditorDialog(props: {
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
-      <p id={descriptionId}>
-        {deleting
-          ? `“${name}” will be removed from this computer and its paired devices. Your projects and threads stay in place.`
-          : share
-            ? "The name and projects sync with paired devices. The icon, color and sidebar filters stay here."
-            : "Choose which projects appear together in this sidebar."}
-      </p>
+      {deleting ? (
+        <p id={descriptionId}>
+          “{name}” will be removed from this computer and its paired devices. Your projects and
+          threads stay in place.
+        </p>
+      ) : (
+        <span className="sr-only" id={descriptionId}>
+          Choose which projects appear together in this sidebar.
+        </span>
+      )}
       <form noValidate onSubmit={submit}>
         {deleting ? null : (
           <div className="code-project-views__fields">
@@ -325,14 +329,24 @@ export default function CodeProjectViewEditorDialog(props: {
               />
             </div>
             {props.sharedViews ? (
-              <label className="code-project-views__choice">
-                <OctantCheckbox
-                  checked={share}
-                  disabled={pending || !!sharedId}
-                  onChange={() => setShare(!share)}
-                />
-                <span>{sharedId ? "Shared with paired devices" : "Share with paired devices"}</span>
-              </label>
+              <div>
+                <label className="code-project-views__choice">
+                  <OctantCheckbox
+                    aria-describedby={share ? sharingHintId : undefined}
+                    checked={share}
+                    disabled={pending || !!sharedId}
+                    onChange={() => setShare(!share)}
+                  />
+                  <span>
+                    {sharedId ? "Shared with paired devices" : "Share with paired devices"}
+                  </span>
+                </label>
+                {share ? (
+                  <p className="code-project-views__sharing-hint" id={sharingHintId}>
+                    Name and projects only.
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             <fieldset
               aria-describedby={problem?.field === "projects" ? problemId : undefined}

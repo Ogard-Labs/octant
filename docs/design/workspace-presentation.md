@@ -180,7 +180,9 @@ name. The button previews the chosen icon in its color. It opens both groups
 in one popover above the scrolling fields. Each group names its current
 choice and takes one Tab stop. Arrow keys change the selection. Escape
 closes the palette and returns focus to the button. The name keeps initial
-focus and Tab moves forward to sharing or Projects.
+focus and Tab moves forward to sharing or Projects. When sharing is on,
+a short hint under the checkbox names what syncs. It scrolls with the fields
+so the Project list has room at larger text sizes.
 Long Project names wrap. The fields scroll, keeping
 validation and both actions visible. While the owning computer confirms a
 save or deletion, the editor accepts no edits, repeat submissions or dismissal.

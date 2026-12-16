@@ -432,10 +432,13 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(filteredRemove).toHaveFocus());
     expect(search).toHaveValue("sITe");
+    const results = list.getByRole("list");
+    results.scrollTop = 165;
     await user.keyboard("{Escape}");
     expect(search).toHaveFocus();
     expect(search).toHaveValue("");
     expect(list.getAllByRole("listitem")).toHaveLength(3);
+    expect(results.scrollTop).toBe(0);
     await user.keyboard("sITe");
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() =>
@@ -753,6 +756,60 @@ describe("New thread's drafts", () => {
       await drafts.findByRole("button", { name: "Draft: Tidy the README, in Octant" }),
     ).toBeVisible();
     expect(drafts.getByRole("button", { name: "Draft: Fix the parser, in Octant" })).toBeVisible();
+  });
+
+  async function saveFirstMessage() {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Review design notes");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(composer).toHaveValue(""));
+    const row = await screen.findByRole("button", { name: "Draft: Review design notes" });
+    return { user, row };
+  }
+
+  it("restores a freshly saved draft on the first sidebar click and keeps it recoverable", async () => {
+    const { user, row } = await saveFirstMessage();
+    await user.click(row);
+    await act(() => vi.dynamicImportSettled());
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+        "Review design notes",
+      ),
+    );
+    expect(disk.saved.size).toBe(0);
+    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toEqual([
+      "Review design notes",
+    ]);
+  });
+
+  it("keeps a sidebar draft separate when the empty composer recovers other words", async () => {
+    const { user, row } = await saveFirstMessage();
+    for (const [key, marker] of disk.recovered) {
+      disk.recovered.set(key, {
+        ...marker,
+        revision: crypto.randomUUID(),
+        draft: { ...marker.draft, text: "Unsaved edits" },
+      });
+    }
+    await user.click(row);
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByText(/Your edits are still open/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Unsaved edits");
+    expect([...disk.saved.values()].map(({ draft }) => draft.text)).toEqual([
+      "Review design notes",
+    ]);
+    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toEqual(["Unsaved edits"]);
   });
 
   it("opens a kept draft from its row in place of the open one, which is kept", async () => {
