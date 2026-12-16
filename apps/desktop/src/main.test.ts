@@ -230,6 +230,8 @@ describe("a person's quit after a failed start", () => {
     );
     expect(decideInteractiveQuit({ ...settled, preparingQuit: true })).toBe("already-quitting");
     expect(decideInteractiveQuit(settled)).toBe("ask");
+    // A failed start that no longer holds the quit has nothing to hand it to.
+    expect(decideInteractiveQuit({ ...settled, startupFailed: true })).toBe("ask");
   });
 });
 

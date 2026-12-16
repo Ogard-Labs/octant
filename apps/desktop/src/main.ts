@@ -5601,7 +5601,9 @@ export function decideInteractiveQuit(state: {
   readonly quittingForNativeUpdate: boolean;
   readonly systemShuttingDown: boolean;
 }): "end-failed-start" | "already-quitting" | "ask" {
-  if (state.startupFailed) return "end-failed-start";
+  // Only while the failed start still holds the quit: before-quit then ignores
+  // everything but that start's own quit, so app.quit() cannot come back here.
+  if (state.startupFailed && state.preparingQuit) return "end-failed-start";
   // A quit already running or accepted never re-enters the Files question,
   // and internal exits — updater restart, OS shutdown — never ask it.
   if (
