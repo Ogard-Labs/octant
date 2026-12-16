@@ -1790,11 +1790,31 @@ and includes the date and time of the last successful refresh when known.
 Provider usage follows the same
 provider-neutral context/limit model and preserves unavailable values.
 
-The Issues surface is laid out as the Pull requests page is: a 384px list
-column with the title and count, the Repository control in the same place and
-at the same fixed width (All repositories, or one repository, from the picker),
-Sort, a search field at the column's width, and Open, Closed and All as the
-same chips; rows are the shared row (state glyph, title, one meta line).
+The Issues header stays in view above the list and reader. Back leads the
+title, then a searchable repository chooser, the age of the last successful
+list read and Refresh. The age gives way first in a narrow window. The chooser
+offers All repositories when the host has recent repositories, then the real
+catalogue with folders, a check beside the choice, search, paste, paging and
+access details. With no recent repository, the page asks for a choice. A new
+view starts on the current Project's repository if it is recent, otherwise on
+all recent repositories. The 384px list keeps its count, Sort, search, state
+chips and shared rows. Below 760px the selected issue takes the list's place
+and Back returns to the list.
+
+The window holds one Issues view in memory. Returning restores the repository,
+filters, search, ordering, loaded pages, selection and both scroll positions.
+It reuses pending reads and skips another catalogue read for 30 seconds after
+a fresh list. After that, or on Refresh, the list and selected issue update in
+place. Refresh also checks the recent repository list in All repositories.
+Picking a repository includes it in that list immediately. If the first
+read found no repositories, returning tries again. Losing access to one
+repository leaves the others readable. Across repositories the newest 20 from each arrive as each read ends,
+up to four reads at a time, with progress and any refusals shown. A temporary
+failure leaves previous rows marked stale. Access loss drops the affected
+content. A change of host connection, observed GitHub account, grants, plugin
+availability, mode, Project or Project repository discards the view. Late
+answers from an earlier scope or selection cannot replace the current one.
+No issue text or search history is written to storage.
 
 A closed issue says why it was closed, as GitHub reports it: the state pill and
 the row glyph's name read Closed as completed, Closed as not planned or Closed
@@ -1810,17 +1830,14 @@ ends at search's first 1,000 results.
 GitHub Project status is not shown, because reading it needs access the sign-in
 does not ask for. Pull requests keep their own states.
 
-The reading
-pane shares the pull request pane's columns: the text column (720px) and a
-260px facts column, centred together with a 32px gap, and the action (Start a
-Code thread) at the facts column's right edge. The title, state pill and meta
-line sit above the description, which is rendered as markdown by the same
-renderer as a pull request's description, with its task list as read-only
-checkboxes, in a plain reading column with no border and no card. Comments are
-quiet rows (author, age, body as markdown), not cards. With no recent
-repository the page asks for one in a single panel rather than opening on the
-whole catalogue. Start a Code thread leaves the surface with the issue
-attached to a new draft as its Create from context.
+The issue reader is one centred column up to 840px wide. The state glyph and
+word, repository and issue number share a line with **Start a thread**, which
+opens a Code draft with the issue attached as its Create from context. The
+title wraps at 37ch above the author, update age and labels. A hairline
+separates those facts from the description. Body and comments use the shared
+Markdown renderer, a 74ch measure, 1.62 line height and distinct section
+headings. Task boxes are read-only and replace the list marker. Comments are
+quiet rows with author and age.
 
 Each pull request has one hover and selection surface. Its state glyph,
 medium title and number share the full width, with up to two lines for the
