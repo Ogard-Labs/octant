@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { ForgeHost } from "./forgeIdentity";
+import type { ForgeHost } from "./forgeIdentity";
+import { GithubRepositoryHost } from "./githubOnboarding";
 
 /**
  * What Settings › GitLab reads: the person's `glab` and one row per GitLab
@@ -7,6 +8,17 @@ import { ForgeHost } from "./forgeIdentity";
  * no sign-in or sign-out of its own, only the command to run. No token, token
  * prefix or glab output ever appears here.
  */
+
+/**
+ * `ForgeHost`, rebuilt from the same host check rather than imported: a value
+ * import made Settings › GitLab share `forgeIdentity` with the first-load
+ * pull-request chunk, and the bundler split it into a chunk of its own, adding
+ * about 320 B of gzip to the first renderer load. The annotation keeps the two
+ * schemas the same type.
+ */
+const GitlabForgeHost: Schema.Codec<ForgeHost, string> = GithubRepositoryHost.pipe(
+  Schema.brand("ForgeHost"),
+);
 
 const TOKENISH =
   /(?:\b(?:glpat|gloas|gldt|glrtr?|glcbt|gljsrt|glptt|glft|glimt|glagent|glwt|glsoat|glffct)-[A-Za-z0-9_-]{8,}|GR1348941[A-Za-z0-9_-]{8,}|bearer\s+|token=|private-token)/i;
@@ -72,7 +84,7 @@ export type GitlabUnconnectedReason = typeof GitlabUnconnectedReason.Type;
 export const GitlabHostConnection = Schema.Union([
   Schema.Struct({
     state: Schema.Literal("connected"),
-    host: ForgeHost,
+    host: GitlabForgeHost,
     login: GitlabLogin,
     gitlabVersion: VersionText,
     tokenKind: GitlabTokenKind,
@@ -82,7 +94,7 @@ export const GitlabHostConnection = Schema.Union([
   }),
   Schema.Struct({
     state: Schema.Literal("signed-out"),
-    host: ForgeHost,
+    host: GitlabForgeHost,
     reason: GitlabSignedOutReason,
     line: line(320),
     /** Absent when glab itself must be installed first. */
@@ -91,13 +103,13 @@ export const GitlabHostConnection = Schema.Union([
   Schema.Struct({
     state: Schema.Literal("unconnected"),
     /** Named only for a recognised host or one where glab holds a login. */
-    host: Schema.optional(ForgeHost),
+    host: Schema.optional(GitlabForgeHost),
     reason: GitlabUnconnectedReason,
     line: line(320),
   }),
   Schema.Struct({
     state: Schema.Literal("too-old"),
-    host: ForgeHost,
+    host: GitlabForgeHost,
     gitlabVersion: VersionText,
     line: line(320),
   }),
