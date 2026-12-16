@@ -692,7 +692,9 @@ or .zip>` write the same files, built by one host command
   crash does: its runtime-work record stays running and no outcome is journaled,
   so the next start finds it the same way. The provider's own cancellation or
   failure is left out too when it arrives after the shutdown began, for a turn
-  the person had not stopped. A person's Stop that came first, and a failure
+  the person had not stopped, and so is its completion once reply text that
+  streamed after the shutdown's flush was dropped, so a reply missing its end
+  never reads as Done. A person's Stop that came first, and a failure
   the provider reported before the shutdown began, are still journaled, and the
   turn's runtime-work record settles to that state: the turn ended that way, not
   by the restart, so the next start does not continue it. The host's own abort

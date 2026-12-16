@@ -221,6 +221,7 @@ import {
   activeTurnLevel,
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
+import { CodeTurnRunner } from "./codeTurnRunner";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
@@ -26625,6 +26626,91 @@ describe("continuing a Code turn a restart cut off", () => {
         failure: { message: "Provider process died." },
       });
     } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
+  it("reads a turn as cut off when its provider completes after the shutdown dropped part of its reply", async () => {
+    const first = provider();
+    const settled = Promise.withResolvers<void>();
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      // The provider finishes its reply after the shutdown flushed the open
+      // burst: the rest of the reply streams in and the turn completes.
+      vi.mocked(first.connection.interrupt).mockImplementation(() =>
+        Queue.offerAll(first.queue, [
+          providerEvent({ kind: "text-delta", text: "The last words of the reply." }),
+          providerEvent({ kind: "completed" }),
+        ]).pipe(Effect.asVoid),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      // The reply lost its end, so the turn is not Done: it reads cut off and
+      // is continued.
+      expect(next.cutOff).toEqual([{ threadId, operationId: String(operationId(61)) }]);
+      expect(journaledEvents(next.host, operationId(61))).not.toContainEqual(
+        expect.objectContaining({ kind: "operation-state", state: "completed" }),
+      );
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
+  it("settles a failed turn whose runner gives up during shutdown without reporting an outcome", async () => {
+    const settled = Promise.withResolvers<void>();
+    // A runner that journals the provider's failure, then dies once the
+    // shutdown has begun without ever reporting how the turn ended.
+    const run = vi.spyOn(CodeTurnRunner.prototype, "run").mockImplementation((input) =>
+      Effect.gen(function* () {
+        yield* input.persistEvent({
+          category: "failure",
+          providerKind: "failed",
+          instanceId: thread().providerInstanceId,
+          sessionId,
+          sequence: 1,
+          occurredAt: decodeUtcTimestamp(now),
+          text: "Provider process died.",
+        });
+        yield* Effect.promise(
+          () =>
+            new Promise<void>((resolve) => {
+              if (input.signal?.aborted === true) resolve();
+              input.signal?.addEventListener("abort", () => resolve(), { once: true });
+            }),
+        );
+        return yield* Effect.fail({ category: "failed" as const, message: "Runner died." });
+      }),
+    );
+    const host = runtimeFixture({
+      provider: providerDriver(provider().connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() =>
+        expect(journaledEvents(host, operationId(61)).at(-1)).toMatchObject({
+          kind: "operation-state",
+          state: "failed",
+        }),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      // The journaled failure ended the turn, so its record is settled and
+      // the restart finds nothing to continue.
+      expect(next.cutOff).toEqual([]);
+    } finally {
+      run.mockRestore();
       for (const open of hosts) open.close();
     }
   });

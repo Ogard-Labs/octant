@@ -4717,6 +4717,11 @@ interface ActiveTurn {
    * cancellation or failure answers the shutdown and is left out.
    */
   cutOffByShutdown?: boolean;
+  /**
+   * Reply text the turn streamed after the shutdown's flush, which was dropped:
+   * a completion that follows it would read as Done with the reply's end missing.
+   */
+  droppedTextAfterShutdown?: boolean;
   /** A burst that could not be journaled; the turn may not report `completed` afterwards. */
   deltaFlushFailure?: { readonly error: unknown };
   /** Reason a forced stop journals instead of the runner's generic cancellation copy. */
@@ -10340,10 +10345,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // person's Stop, and a workflow's Code step failed instead of pausing cut off.
     // A person's Stop that came first, or a failure reported before the
     // shutdown began, is still how the turn ended and is journaled.
+    // A completion is left out too once reply text streamed after the
+    // shutdown's flush was dropped: journaled, the turn read as Done with the
+    // end of its reply missing, and nothing continued it.
     if (
       cutOffByShutdown &&
       operationEvent.kind === "operation-state" &&
-      (operationEvent.state === "interrupted" || operationEvent.state === "failed")
+      (operationEvent.state === "interrupted" ||
+        operationEvent.state === "failed" ||
+        (operationEvent.state === "completed" && active.droppedTextAfterShutdown === true))
     )
       return;
     const provenance = event.synthesized === true ? "synthesized" : "live";
@@ -10413,7 +10423,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   #bufferDelta(active: ActiveTurn, channel: "message" | "reasoning", text: string): void {
     // A chunk after the turn settled has no operation left to append to, and a
     // timer armed for it would outlive the turn.
-    if (active.closed === true) return;
+    if (active.closed === true) {
+      if (active.cutOffByShutdown === true && channel === "message")
+        active.droppedTextAfterShutdown = true;
+      return;
+    }
     if (active.state !== "running" && active.state !== "waiting") return;
     if (
       active.lastPersistedState !== undefined &&
