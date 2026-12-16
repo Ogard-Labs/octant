@@ -2599,6 +2599,16 @@ describe("recovering a creation that never bound its thread", () => {
     await expect(
       createThroughService(made, "feature/another-thread", otherThread),
     ).resolves.toMatchObject({ status: "ready" });
+    // Git kept the deleted folder's branch, and recovery, its receipt gone,
+    // does not delete it: the same thread is refused until the person does.
+    await expect(createThroughService(made, "feature/deleted-outside")).resolves.toMatchObject({
+      status: "refused",
+      reason: "branch-collision",
+    });
+    run(made.repository, ["branch", "-D", "feature/deleted-outside"]);
+    await expect(createThroughService(made, "feature/deleted-outside")).resolves.toMatchObject({
+      status: "ready",
+    });
   });
 
   it("a kept leftover left on a detached head and then removed with --force is created again", async () => {

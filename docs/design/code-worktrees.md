@@ -306,7 +306,7 @@ Recovery answers one of four ways:
   files are incomplete), and a set whose creation initialized submodules (any
   initialized submodule counts). Asking again does not clear a kept folder,
   unless it was kept only because a Git read failed: such a folder may clear
-  on a later call (a workflow's Continue). To discard it, the person runs
+  on a later call. To discard it, the person runs
   `git worktree remove --force <folder>`, which discards the folder's changes;
   plain `git worktree remove` refuses some of the folders recovery keeps (ones
   with changes, untracked files or submodules). The next call then answers
@@ -315,18 +315,25 @@ Recovery answers one of four ways:
     edits or untracked files, or one left on a detached head) is deleted, and
     the thread is created again.
   - A branch that gained a commit is kept with that commit, so creating the
-    thread again is refused as `branch-collision`; use Retry (a new attempt
-    and a new thread) or Cancel.
+    same thread again is refused as `branch-collision`; a new thread is not.
   - A folder deleted outside Git stays registered with Git, and Git keeps its
     branch. Recovery answers `clear`, but every new checkout in that
     repository, for any thread or branch, is refused as
     `inventory-ambiguous` until the person runs `git worktree prune` (or
-    removes the stale entry with `git worktree remove`). Retry does not help.
-    Octant never forgets Git's record of a folder that is only absent, because
-    Git lists a folder on a disk that is not mounted the same way as a deleted
-    one.
+    removes the stale entry with `git worktree remove`). After that, creating
+    the same thread again is refused as `branch-collision`: Git kept the
+    branch, and recovery does not delete it once the receipt is removed. The
+    person deletes that branch (`git branch -D <branch>`) to create the thread
+    again. Recovery and a creation's rollback never forget Git's record of a
+    folder that is only absent, because Git lists a folder on a disk that is
+    not mounted the same way as a deleted one. So a rollback of Octant's own
+    that was cut short after Git deleted the folder, before Git dropped its
+    entry, leaves the same state. (A thread's own cleanup does drop its one
+    registration; see
+    [Rebinding and managing worktrees](#rebinding-and-managing-worktrees).)
 
-  To keep a kept folder, use Retry or Cancel.
+  A kept folder that is not discarded stays as it is; the thread is created
+  again only once recovery answers `clear`.
 
 - `read-failed`, with the file when one is known: the thread record, the index
   or a receipt could not be read. Nothing is changed, and no mutation is
