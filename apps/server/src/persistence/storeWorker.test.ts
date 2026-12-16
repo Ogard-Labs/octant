@@ -47,6 +47,12 @@ function walFrames(databasePath: string): number {
   return readFileSync(`${databasePath}-shm`).readUInt32LE(16);
 }
 
+/** Of those frames, the ones no checkpoint has copied back yet (`nBackfill` at byte 96). */
+function walFramesWaiting(databasePath: string): number {
+  const walIndex = readFileSync(`${databasePath}-shm`);
+  return walIndex.readUInt32LE(16) - walIndex.readUInt32LE(96);
+}
+
 const autocheckpoint = (connection: SqliteConnection) =>
   connection.pragma("wal_autocheckpoint", { simple: true });
 
@@ -75,8 +81,22 @@ describe("store worker", () => {
     for (let index = 0; index < 1_000; index += 1) {
       store.append();
       largest = Math.max(largest, walFrames(store.databasePath));
-      // Streamed turns append about every millisecond under full load.
-      if (index % 10 === 9) await new Promise((resolve) => setTimeout(resolve, 5));
+      // After each burst of ten appends, once the WAL holds the worker's
+      // threshold, wait until the worker has copied every frame back. A
+      // checkpoint that overlapped the burst left frames only the worker's
+      // next try copies. The test waited a fixed 5 ms here before; on a CI
+      // runner a checkpoint's syncs outlasted that, and the WAL reached 1,386
+      // frames. How fast the disk syncs is benchmark evidence, not this test's.
+      if (index % 10 === 9) {
+        await vi.waitFor(
+          () => {
+            if (walFrames(store.databasePath) >= 200) {
+              expect(walFramesWaiting(store.databasePath)).toBe(0);
+            }
+          },
+          { timeout: 10_000, interval: 1 },
+        );
+      }
     }
 
     // Over 2,000 frames were written, yet the WAL never reached the host's

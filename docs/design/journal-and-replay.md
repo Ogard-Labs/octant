@@ -139,17 +139,21 @@ flowchart LR
   connection, opened through the same adapter and pragmas, which runs
   `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames written since it
   last restarted and any of them still waits to be copied back. It reads both
-  counts from the WAL-index header in the `-shm` file every 50 ms and reads no
-  product data. The WAL restarts only at a write that starts after every
-  frame was copied back, and a checkpoint that overlaps a host commit copies
-  only the frames before it, so the worker tries again at its next poll; waiting
-  for another 1,000 frames instead let a few such overlaps in a row carry the
-  WAL to the host's own threshold. While it reports ready the host connection's
-  automatic checkpoint threshold is 4,000 frames instead of SQLite's 1,000, so
-  the host thread checkpoints only when the worker falls that far behind (a
-  long check or backup on its connection, or a thread that stopped answering);
-  when the worker exits or is stopped the host goes back to 1,000. Windows
-  starts no worker and keeps its one natively admitted connection and
+  counts from the WAL-index header in the `-shm` file 50 ms after its last
+  look ended, and reads no product data. The WAL restarts only at a write that
+  starts after every frame was copied back, and a checkpoint that overlaps a
+  host commit copies only the frames before it, so the worker tries again at
+  its next poll; waiting for another 1,000 frames instead let a few such
+  overlaps in a row carry the WAL to the host's own threshold. A fixed
+  interval started the next try at once after a checkpoint slower than it, and
+  back-to-back tries held SQLite's checkpoint lock, on which the host's own
+  checkpoint past its threshold fails busy rather than waits; on a CI runner's
+  slow syncs the WAL grew well past that threshold. While it reports ready the
+  host connection's automatic checkpoint threshold is 4,000 frames instead of
+  SQLite's 1,000, so the host thread checkpoints only when the worker falls
+  that far behind (a long check or backup on its connection, or a thread that
+  stopped answering); when the worker exits or is stopped the host goes back
+  to 1,000. Windows starts no worker and keeps its one natively admitted connection and
   SQLite's automatic checkpoints, because a second admission of the main
   store in one process is unproven there. The built server ships the worker as
   `storeWorker.mjs`. Rationale (maintainer decision, 2026-12-14): the

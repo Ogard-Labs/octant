@@ -88,17 +88,28 @@ function checkpoint(): void {
 // back. A checkpoint that overlaps a host commit copies only the frames before
 // it, so the WAL keeps growing past it. Waiting for a full threshold of new
 // frames before the next try let three such overlaps in a row carry the WAL to
-// the host's own threshold, in 8 of 12 runs of the WAL-bound test with three
-// run at once. So the worker tries again at its next poll while the WAL holds a
-// threshold of frames and any of them still waits. A reader that holds an
-// older snapshot stops both the copy and the restart; until it ends, those
-// tries copy and sync nothing.
-const poll = setInterval(() => {
+// the host's own threshold, in 8 of 12 runs of a test appending in 5 ms bursts
+// with three run at once. So the worker tries again at its next poll while the
+// WAL holds a threshold of frames and any of them still waits. A reader that
+// holds an older snapshot stops both the copy and the restart; until it ends,
+// those tries copy and sync nothing.
+//
+// Each look comes a poll after the last one ended, not on a fixed interval. On
+// a fixed interval a checkpoint slower than the poll started the next at once,
+// so slow syncs kept SQLite's checkpoint lock taken nearly all the time. The
+// host's own checkpoint past its threshold fails busy on that lock rather than
+// wait, and the WAL grew past that threshold: with `checkpoint_fullfsync` on,
+// by 40–89 frames over 800 on a fixed 5 ms interval and by 12–23 a poll apart.
+// On a CI runner, whose syncs were slower still, it reached 1,386 frames.
+let nextPoll: ReturnType<typeof setTimeout> | undefined;
+function poll(): void {
   const frames = walFrames();
   if (frames !== undefined && frames.waiting > 0 && frames.written >= data.checkpointFrames) {
     checkpoint();
   }
-}, data.pollMs);
+  nextPoll = setTimeout(poll, data.pollMs);
+}
+nextPoll = setTimeout(poll, data.pollMs);
 
 function runTask(task: StoreWorkerTask): StoreWorkerTaskResult {
   if (task.kind === "integrity-check") {
@@ -135,7 +146,7 @@ port.on("message", (message: HostToStoreWorkerMessage) => {
     }
     return;
   }
-  clearInterval(poll);
+  clearTimeout(nextPoll);
   // The `-shm` handle closes after the connection: closing any handle to a
   // file drops every lock this process holds on it, SQLite's included. The
   // host closes its own connection before it sends this stop.
