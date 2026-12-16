@@ -1,9 +1,17 @@
-import { ReplayCursor, type EventEnvelope } from "@octant/contracts";
+import {
+  NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
+  ReplayCursor,
+  SPEND_TURN_AGGREGATE_TYPE,
+  type EventEnvelope,
+} from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { WorkTurnService } from "../work/workTurnService";
-import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
+import {
+  ScriptedWorkflowEventStore,
+  scriptedWorkflowThreadLinkId,
+} from "./scriptedWorkflowEventStore";
 import {
   heldReply,
   RealWorkflowHost,
@@ -19,6 +27,7 @@ import {
  */
 
 const decodeCursor = Schema.decodeUnknownSync(ReplayCursor);
+const PERSON = { kind: "local-user" } as const;
 const MARKER = "[fx:restart]";
 const BRIEF = `${MARKER} Label the report.`;
 const LABEL_SCHEMA = {
@@ -111,7 +120,8 @@ interface HostCrash {
  * takes back what it follows. Writes to the spend ceiling stay open: they are
  * the person's, made between two boots.
  */
-function installHostCrash(): HostCrash {
+function installHostCrash(open: ReadonlyArray<string> = []): HostCrash {
+  const stayOpen = new Set([SPEND_CEILING_AGGREGATE, ...open]);
   const dead = new WeakSet<Journal>();
   const depth = new WeakMap<Journal, number>();
   const pending = new WeakMap<Journal, () => void>();
@@ -135,7 +145,8 @@ function installHostCrash(): HostCrash {
   });
   vi.spyOn(Journal.prototype, "append").mockImplementation(
     function (this: Journal, input, options) {
-      if (dead.has(this) && aggregateTypeOf(input) !== SPEND_CEILING_AGGREGATE) {
+      const aggregateType = aggregateTypeOf(input);
+      if (dead.has(this) && (aggregateType === undefined || !stayOpen.has(aggregateType))) {
         throw new Error("The host crashed.");
       }
       const current = armed;
@@ -254,6 +265,12 @@ interface CutRow {
   readonly requests: number;
   /** Claims the step ends with; a claim cut before Work accepted it is proven unsent and claimed again. */
   readonly claims: number;
+  /**
+   * The stopped host may still have put its accepted turn to the provider
+   * after the cut, so the count is `requests` or one more; the booted host
+   * sends nothing either way.
+   */
+  readonly stoppedHostMayDispatch?: true;
 }
 
 const CUT_MATRIX: ReadonlyArray<CutRow> = [
@@ -698,4 +715,354 @@ describe("named restart cases through the real Work runtime", () => {
     expect(claimsOf(host, runId)).toHaveLength(1);
     expect(acceptedTurns(host)).toEqual([requestId]);
   }, 60_000);
+});
+
+// ---------------------------------------------------------------------------
+// The same life on the real Code runtime
+
+const CODE_OPERATION_EVENT = "code.operation-event-recorded@1";
+const CODE_CHECKOUT_OBSERVED = "code.checkout-observed@1";
+const CODE_THREAD_CREATED = "code.thread-created@1";
+const codeEvent = (kind: string) => `"event":{"kind":"${kind}"`;
+const CODE_STARTED = codeEvent("conversation-turn-started");
+const CODE_RESULT = codeEvent("operation-result");
+
+async function codeHost(): Promise<RealWorkflowHost> {
+  const host = await RealWorkflowHost.create();
+  hosts.push(host);
+  host.codeProject = true;
+  await host.start();
+  return host;
+}
+
+/** Every Code operation the workflow's claims named that Code ever put on its way. */
+function launchedCodeOperations(host: RealWorkflowHost, runId: string): ReadonlyArray<string> {
+  return claimsOf(host, runId).flatMap((claim) => {
+    if (claim.identity.mode !== "code") return [];
+    const observed = host.engine.host.code?.observeOperation(claim.identity.operationId);
+    const launched =
+      observed?.status === "read" &&
+      observed.records.some(
+        (record) =>
+          record.kind === "result" &&
+          (record.state === "running" ||
+            record.state === "waiting" ||
+            record.state === "completed"),
+      );
+    return launched ? [claim.identity.operationId] : [];
+  });
+}
+
+/** Each claim's Code records, by operation id, as the journal holds them. */
+function codeRecordsByClaim(host: RealWorkflowHost, runId: string) {
+  return claimsOf(host, runId).map((claim) =>
+    claim.identity.mode === "code" ? host.codeOperationRecords(claim.identity.operationId) : [],
+  );
+}
+
+const CODE_CUT_MATRIX: ReadonlyArray<CutRow> = [
+  {
+    title: "a restart just after the Code claim is journaled reads it unsent and claims again",
+    cut: { when: "after", event: CLAIMED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title:
+      "a crash after the checkout mutation and before the thread exists is recovered before the next creation",
+    cut: { when: "before", event: CODE_CHECKOUT_OBSERVED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title:
+      "a crash after the checkout was journaled and before the thread exists is recovered before the next creation",
+    cut: { when: "before", event: CODE_THREAD_CREATED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart just after Code created the thread claims again and adopts it",
+    cut: { when: "after", event: CODE_THREAD_CREATED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart just after the Code thread link is journaled claims again",
+    cut: { when: "after", event: LINKED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart before the start record proves the launch unsent on two boots",
+    cut: { when: "before", event: CODE_OPERATION_EVENT, payloadHas: CODE_STARTED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a restart after the start record with no result proves the launch unsent on two boots",
+    cut: { when: "after", event: CODE_OPERATION_EVENT, payloadHas: CODE_STARTED },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title:
+      "a crash after the controller took the turn and before its result reads unsent on two boots",
+    cut: { when: "before", event: CODE_OPERATION_EVENT, payloadHas: CODE_RESULT },
+    next: "launch-unsent",
+    requestsAtCut: 0,
+    reads: "done",
+    requests: 2,
+    claims: 2,
+  },
+  {
+    title: "a crash between running and dispatch reads as accepted and cut off",
+    cut: { when: "after", event: CODE_OPERATION_EVENT, payloadHas: CODE_RESULT },
+    next: "launch-accepted",
+    requestsAtCut: 0,
+    reads: "cut-off",
+    requests: 0,
+    claims: 1,
+    stoppedHostMayDispatch: true,
+  },
+  {
+    title: "a restart just after launch-accepted reads the Code turn cut off",
+    cut: { when: "after", event: LAUNCH_ACCEPTED },
+    next: "turn-ended",
+    requestsAtCut: 0,
+    reads: "cut-off",
+    requests: 0,
+    claims: 1,
+    stoppedHostMayDispatch: true,
+  },
+  {
+    title:
+      "a restart after dispatch and before the output is accepted reads the Code turn accepted and cut off",
+    cut: { when: "before", event: OUTPUT_ACCEPTED },
+    next: "turn-ended",
+    requestsAtCut: 1,
+    reads: "cut-off",
+    requests: 1,
+    claims: 1,
+  },
+  {
+    title: "a restart just after the Code output is accepted settles the step with that output",
+    cut: { when: "after", event: OUTPUT_ACCEPTED },
+    next: "turn-ended",
+    requestsAtCut: 1,
+    reads: "done",
+    requests: 1,
+    claims: 1,
+  },
+  {
+    title: "a restart just before the Code turn's end is journaled records it once",
+    cut: { when: "before", event: TURN_ENDED },
+    next: "turn-ended",
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+  {
+    title: "a restart just after the Code step settled changes nothing",
+    cut: { when: "after", event: STEP_SETTLED },
+    next: undefined,
+    requestsAtCut: 2,
+    reads: "done",
+    requests: 2,
+    claims: 1,
+  },
+];
+
+describe("a workflow Code step restarted at every commit of its life, and booted twice", () => {
+  for (const row of CODE_CUT_MATRIX) {
+    it(
+      row.title,
+      async () => {
+        const host = await codeHost();
+        // The stopping host's own bookkeeping as it closes its cut-off turns (a
+        // spend settlement, the harness session's turn end) still lands, as the
+        // spend ceiling's writes do. Neither is a record the next boot reads to
+        // decide the turn, and refusing them fails the stop, not the turn.
+        const crash = installHostCrash([
+          SPEND_TURN_AGGREGATE_TYPE,
+          NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
+        ]);
+        host.provider.respond = submitThenReply({ label: "bug" });
+        const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+        const died = crash.arm(row.cut);
+        host.script(runId).agent("code", { brief: BRIEF, output: LABEL_SCHEMA });
+        await died;
+        const eventsAtCut = host.names(runId).length;
+        expect(host.provider.requests).toHaveLength(row.requestsAtCut);
+
+        await host.restart();
+        await host.boot.recovered;
+        await untilStepLands(host, runId);
+
+        expect(workflowEventsAfter(host, runId, eventsAtCut)[0]).toBe(row.next);
+        const attempt = firstAttempt(host, runId);
+        const run = host.engine.store.readRun(runId);
+        if (row.reads === "done") {
+          expect(attempt?.settled?.payload).toMatchObject({ outcome: "done" });
+          expect(attempt?.claims.at(-1)?.output?.value).toEqual({ label: "bug" });
+          expect(run?.pause).toBeUndefined();
+        } else {
+          expect(attempt?.settled).toBeUndefined();
+          expect(run?.pause?.payload.reason).toBe("cut-off");
+          expect(attempt?.claims.at(-1)?.ended?.payload.outcome).toBe("cut-off");
+        }
+        expect(attempt?.claims).toHaveLength(row.claims);
+        const requests = host.provider.requests.length;
+        if (row.stoppedHostMayDispatch === true) {
+          expect([row.requests, row.requests + 1]).toContain(requests);
+        } else {
+          expect(requests).toBe(row.requests);
+        }
+        // Exactly one of the step's Code operations was ever put on its way.
+        expect(launchedCodeOperations(host, runId)).toHaveLength(1);
+        // One step thread, with one worktree: a creation the crash left half made was recovered first.
+        expect(await host.codeWorktrees()).toHaveLength(1);
+        expect(host.engine.host.structuredOutputs.isHeld(threadOf(host, runId))).toBe(false);
+
+        // The second boot reads the same and appends nothing, to the run or to any of its operations.
+        const names = host.names(runId);
+        const records = codeRecordsByClaim(host, runId);
+        await host.restart();
+        await host.boot.recovered;
+        await host.settle(runId);
+        expect(host.names(runId)).toEqual(names);
+        expect(codeRecordsByClaim(host, runId)).toEqual(records);
+        expect(host.provider.requests).toHaveLength(requests);
+        expect(await host.codeWorktrees()).toHaveLength(1);
+      },
+      90_000,
+    );
+  }
+});
+
+describe("named restart cases through the real Code runtime", () => {
+  /** The step's one Code turn, held open at the provider. */
+  async function heldCodeStep(host: RealWorkflowHost) {
+    const held = heldReply();
+    host.provider.respond = (request) =>
+      request.userMessages.some((message) => message.includes(MARKER))
+        ? held.reply
+        : { kind: "text", text: "Done." };
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    host.script(runId).agent("code", { brief: BRIEF });
+    await untilRequests(host, 1);
+    return { runId, held, ...host.codeClaim(runId) };
+  }
+
+  /** The end Code recorded for an operation, as its observation reads it. */
+  function codeEnd(host: RealWorkflowHost, operationId: string) {
+    const observed = host.engine.host.code?.observeOperation(operationId);
+    if (observed?.status !== "read") return undefined;
+    return [...observed.records]
+      .reverse()
+      .find((record) => record.kind === "result" || record.kind === "state");
+  }
+
+  it("a second boot after Code recorded its restart cut-off and before the workflow recorded the turn's end still reads cut-off", async () => {
+    const host = await codeHost();
+    const step = await heldCodeStep(host);
+
+    // The first boot settles the cut-off turn in Code, but the workflow's record of its end fails.
+    const original = ScriptedWorkflowEventStore.prototype.appendRun;
+    const blocked = vi
+      .spyOn(ScriptedWorkflowEventStore.prototype, "appendRun")
+      .mockImplementation(function (this: ScriptedWorkflowEventStore, run, drafts, actor) {
+        if (drafts.some((draft) => draft.name === "turn-ended")) {
+          throw new Error("The journal refused the append.");
+        }
+        return original.call(this, run, drafts, actor);
+      });
+    await host.restart();
+    // The refused append stops this boot's recovery of the run.
+    await host.boot.recovered.catch(() => undefined);
+    await vi.waitFor(
+      () => expect(codeEnd(host, step.operationId)?.failure?.cause).toBe("restart"),
+      { timeout: 20_000, interval: 50 },
+    );
+    expect(host.names(step.runId)).not.toContain("turn-ended");
+    blocked.mockRestore();
+    const records = host.codeOperationRecords(step.operationId);
+
+    await host.restart();
+    await host.boot.recovered;
+    await untilStepLands(host, step.runId);
+    step.held.release({ kind: "text", text: "Too late." });
+
+    expect(claimsOf(host, step.runId)[0]?.ended?.payload.outcome).toBe("cut-off");
+    expect(host.engine.store.readRun(step.runId)?.pause?.payload.reason).toBe("cut-off");
+    // The second boot read the end Code recorded and appended nothing to the operation.
+    expect(host.codeOperationRecords(step.operationId)).toEqual(records);
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+    expect(claimsOf(host, step.runId)).toHaveLength(1);
+  }, 120_000);
+
+  it("on a second boot the workflow's restart settlement appends nothing, and appends to no other operation on either boot", async () => {
+    const host = await codeHost();
+    // An earlier, finished step on the same thread is another operation the restart must leave alone.
+    host.provider.respond = () => ({ kind: "text", text: "First done." });
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    host.script(runId).agent("code", { brief: "[fx:first] Start." });
+    await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), {
+      timeout: 20_000,
+      interval: 50,
+    });
+    const first = host.codeClaim(runId);
+    const firstRecords = host.codeOperationRecords(first.operationId);
+    const held = heldReply();
+    host.provider.respond = () => held.reply;
+    await host.settle(runId);
+    const script = host.script(runId);
+    script.agent("code", { brief: "[fx:first] Start." });
+    script.agent("second", { brief: BRIEF, thread: { octantWorkflowThread: `${runId}:1:1` } });
+    await untilRequests(host, 1);
+    const secondClaim = host.engine.store.readRun(runId)?.steps[1]?.attempts[0]?.claims[0];
+    if (secondClaim?.identity.mode !== "code") throw new Error("the second step has no Code claim");
+    const second = secondClaim.identity.operationId;
+
+    await host.restart();
+    await host.boot.recovered;
+    await vi.waitFor(() => expect(host.engine.store.readRun(runId)?.pause).toBeDefined(), {
+      timeout: 20_000,
+      interval: 50,
+    });
+    const settledRecords = host.codeOperationRecords(second);
+    expect(codeEnd(host, second)?.failure?.cause).toBe("restart");
+    expect(host.codeOperationRecords(first.operationId)).toEqual(firstRecords);
+
+    await host.restart();
+    await host.boot.recovered;
+    await host.settle(runId);
+    held.release({ kind: "text", text: "Too late." });
+    expect(host.codeOperationRecords(second)).toEqual(settledRecords);
+    expect(host.codeOperationRecords(first.operationId)).toEqual(firstRecords);
+    expect(host.engine.store.readRun(runId)?.pause?.payload.reason).toBe("cut-off");
+    expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
+  }, 120_000);
 });
