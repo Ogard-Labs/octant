@@ -482,6 +482,31 @@ describe("derived views applied in batches", () => {
     connection.close();
   });
 
+  it("a committed event queued behind one an outer rollback took back at a higher sequence is still applied", () => {
+    vi.useFakeTimers();
+    const { connection } = openStore();
+    const { append, appendTo } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    append();
+    flushDerivedViews(connection);
+    expect(() =>
+      connection.transaction(() => {
+        appendTo("other");
+        append();
+        throw new Error("outer work failed");
+      })(),
+    ).toThrow("outer work failed");
+    // Sequence 2 is given back and taken again, behind the queued sequence 3.
+    append();
+    flushDerivedViews(connection);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1, 2]);
+    appendTo("other");
+    append();
+    flushDerivedViews(connection);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1, 2, 4]);
+    connection.close();
+  });
+
   it("a read from a committed listener during a unit of several appends drops none of the unit's events", () => {
     vi.useFakeTimers();
     const { connection } = openStore();

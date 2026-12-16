@@ -1203,6 +1203,16 @@ export class Journal {
     } else if (this.#pending.length + events.length > MAX_PENDING_EVENTS) {
       this.#pending = [];
       this.#pendingGap = true;
+    } else if (
+      (events[0]?.globalSequence ?? Number.POSITIVE_INFINITY) <=
+      (this.#pending.at(-1)?.globalSequence ?? 0)
+    ) {
+      // An outer rollback gave back a queued event's sequence, and this event
+      // took it or one below it. Out of journal order, a flush stopped at the
+      // rolled-back event above its target and passed the committed one
+      // behind it, so the journal is read instead.
+      this.#pending = [];
+      this.#pendingGap = true;
     } else {
       this.#pending.push(...events);
     }
