@@ -26,7 +26,8 @@ const CODE_OPERATION_EVENT_RECORDED = "code.operation-event-recorded@1";
 interface Statements {
   readonly evidence: SqliteStatement;
   readonly startTurn: SqliteStatement;
-  readonly appendReply: SqliteStatement;
+  readonly insertReplyPart: SqliteStatement;
+  readonly countReplyPart: SqliteStatement;
   readonly appendSteered: SqliteStatement;
   readonly rewind: SqliteStatement;
 }
@@ -37,11 +38,14 @@ interface Statements {
  * prompt row also holds what the person sent into the turn while it ran.
  *
  * The text itself lives in the evidence store, one row per streamed burst, so
- * a word can straddle two rows. The reply row therefore keeps the bursts
- * joined, in arrival order and up to the parts the conversation shows, which
- * is what lets a search match across a burst boundary. Rebuildable from the
- * operation journal: every event names the evidence it carries, and evidence
- * rows outlive a projection reset.
+ * a word can straddle two rows. The reply keeps one row per burst too, in
+ * `code_transcript_reply_part_projection`, up to the parts the conversation
+ * shows; every reader joins them in arrival order (`codeTranscriptText`),
+ * which is what lets a search match across a burst boundary. Keeping the
+ * reply joined in its turn row made each burst rewrite the whole reply, so
+ * the WAL written per burst grew with the reply's length. Rebuildable from
+ * the operation journal: every event names the evidence it carries, and
+ * evidence rows outlive a projection reset.
  *
  * Derived: nothing but message search reads it, so a failing apply holds this
  * view back instead of rolling back the turn that journaled the event.
@@ -57,7 +61,10 @@ export class CodeTranscriptSearchProjection implements Projection {
   #statements = new WeakMap<SqliteConnection, Statements>();
 
   reset(connection: SqliteConnection): void {
-    connection.exec("DELETE FROM code_transcript_search_projection;");
+    connection.exec(`
+      DELETE FROM code_transcript_reply_part_projection;
+      DELETE FROM code_transcript_search_projection;
+    `);
   }
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
@@ -105,9 +112,20 @@ export class CodeTranscriptSearchProjection implements Projection {
     if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
       const part = readEvidence(statements, frame.event.content);
       if (part.length === 0) return;
-      statements.appendReply.run(
+      // The part row goes in first, while the turn row still says whether
+      // this event is new and under the cap; the count then records it.
+      statements.insertReplyPart.run(
+        operationId,
+        sequence,
+        threadId,
         part,
         part.toLowerCase(),
+        operationId,
+        threadId,
+        sequence,
+        MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+      );
+      statements.countReplyPart.run(
         sequence,
         operationId,
         threadId,
@@ -149,12 +167,24 @@ export class CodeTranscriptSearchProjection implements Projection {
         ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)
         ON CONFLICT (operation_id, content_role) DO NOTHING
       `),
-      // `last_sequence < ?` keeps a replayed event from joining its text twice.
-      appendReply: connection.prepare(`
+      // `last_sequence < ?` keeps a replayed event from adding its text twice.
+      insertReplyPart: connection.prepare(`
+        INSERT INTO code_transcript_reply_part_projection (
+          operation_id, sequence, thread_id, body_text, search_text
+        )
+        SELECT ?, ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM code_transcript_search_projection
+          WHERE operation_id = ?
+            AND content_role = 'assistant'
+            AND thread_id = ?
+            AND last_sequence < ?
+            AND part_count < ?
+        )
+      `),
+      countReplyPart: connection.prepare(`
         UPDATE code_transcript_search_projection
-        SET body_text = body_text || ?,
-            search_text = search_text || ?,
-            part_count = part_count + 1,
+        SET part_count = part_count + 1,
             last_sequence = ?
         WHERE operation_id = ?
           AND content_role = 'assistant'
@@ -187,6 +217,23 @@ export class CodeTranscriptSearchProjection implements Projection {
     this.#statements.set(connection, statements);
     return statements;
   }
+}
+
+/**
+ * SQL for a turn row's whole text: the prompt row's own text, or the reply's
+ * burst rows joined in arrival order. `column` is `body_text` or
+ * `search_text`; `alias` names a `code_transcript_search_projection` row and
+ * may be the null side of an outer join, which yields null.
+ */
+export function codeTranscriptText(alias: string, column: "body_text" | "search_text"): string {
+  return `CASE ${alias}.content_role
+    WHEN 'assistant' THEN (
+      SELECT coalesce(group_concat(part.${column}, '' ORDER BY part.sequence), '')
+      FROM code_transcript_reply_part_projection AS part
+      WHERE part.operation_id = ${alias}.operation_id
+    )
+    ELSE ${alias}.${column}
+  END`;
 }
 
 /**
@@ -233,12 +280,13 @@ export function searchCodeTranscript(
   const pattern = escapeLikePattern(normalized);
   const rows = connection
     .prepare(`
-      SELECT search.thread_id, search.operation_id, search.body_text
+      SELECT search.thread_id, search.operation_id,
+        ${codeTranscriptText("search", "body_text")} AS body_text
       FROM code_transcript_search_projection AS search
       INNER JOIN code_thread_projection AS thread
         ON thread.thread_id = search.thread_id
       WHERE search.rewound = 0
-        AND search.search_text LIKE '%' || ? || '%' ESCAPE '\\'
+        AND ${codeTranscriptText("search", "search_text")} LIKE '%' || ? || '%' ESCAPE '\\'
         AND search.thread_id IN (SELECT value FROM json_each(?))
         AND NOT (
           search.content_role = 'assistant'

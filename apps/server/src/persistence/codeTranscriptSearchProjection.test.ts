@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe("Code message search", () => {
-  it("finds a word that straddles two streamed reply bursts and names the turn's operation", () => {
+  it("a search matches a word that straddles two bursts", () => {
     const store = openStore();
     try {
       store.thread(ids.thread, "Parser fix", now);
@@ -111,6 +111,42 @@ describe("Code message search", () => {
     }
   });
 
+  it("WAL frames written per burst at part 200 are within 1.5× of part 2", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Long reply", now);
+      store.turn(ids.thread, operation(1), "Write a long answer", []);
+      // Automatic checkpoints off: the WAL then holds exactly what was
+      // written since the last explicit checkpoint, so its frame count is the
+      // burst's own write and does not depend on when SQLite chose to
+      // checkpoint.
+      store.connection.pragma("wal_autocheckpoint = 0");
+      const framesWritten = (part: number) => {
+        store.connection.pragma("wal_checkpoint(TRUNCATE)");
+        store.burst(ids.thread, operation(1), part, burstText(part));
+        const [result] = store.connection.pragma("wal_checkpoint(PASSIVE)") as ReadonlyArray<{
+          readonly log: number;
+        }>;
+        if (result === undefined) throw new Error("wal_checkpoint must report the WAL size");
+        return result.log;
+      };
+      const frames = new Map<number, number>();
+      for (let part = 1; part <= 200; part += 1) frames.set(part, framesWritten(part));
+      // A B-tree page split adds a few frames to whichever burst triggers
+      // it, so each point is the median of ten bursts: parts 2–11 and 191–200.
+      const early = medianFrames(frames, 2);
+      const late = medianFrames(frames, 191);
+
+      expect(early).toBeGreaterThan(0);
+      expect(late).toBeLessThanOrEqual(early * 1.5);
+      expect(
+        searchCodeTranscript(store.connection, "burst 199 ends", new Set([ids.thread])).matches,
+      ).toHaveLength(1);
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("treats LIKE wildcards in the query as text", () => {
     const store = openStore();
     try {
@@ -141,12 +177,18 @@ describe("Code message search", () => {
         { operationId: operation(1), snippet: expect.stringContaining("Skip the Backfill please") },
       ]);
       expect(searchCodeTranscript(store.connection, "appendix", visible).matches).toEqual([]);
-      const rows = () =>
+      const rows = () => [
         store.connection
           .prepare(
             "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
           )
-          .all();
+          .all(),
+        store.connection
+          .prepare(
+            "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+          )
+          .all(),
+      ];
       const before = rows();
       const projection = store.registries.projections.get("code-transcript-search");
       if (projection === undefined) throw new Error("Code transcript search must be registered");
@@ -181,12 +223,18 @@ describe("Code message search", () => {
         );
 
       expect(answer()).toEqual([operation(1), operation(5)]);
-      const rows = () =>
+      const rows = () => [
         store.connection
           .prepare(
             "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
           )
-          .all();
+          .all(),
+        store.connection
+          .prepare(
+            "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+          )
+          .all(),
+      ];
       const before = rows();
       const projection = store.registries.projections.get("code-transcript-search");
       if (projection === undefined) throw new Error("Code transcript search must be registered");
@@ -203,6 +251,18 @@ describe("Code message search", () => {
     }
   });
 });
+
+function medianFrames(frames: ReadonlyMap<number, number>, firstPart: number): number {
+  const window = Array.from({ length: 10 }, (_, index) => frames.get(firstPart + index) ?? 0)
+    .filter((count) => count > 0)
+    .toSorted((left, right) => left - right);
+  return window[Math.floor(window.length / 2)] ?? 0;
+}
+
+/** About 600 characters, the size of a streamed Code burst in the write benchmark. */
+function burstText(part: number): string {
+  return `${"streamed reply text ".repeat(29)}burst ${part} ends. `;
+}
 
 function openStore() {
   const directory = mkdtempSync(join(tmpdir(), "octant-code-transcript-search-"));
@@ -289,13 +349,15 @@ function openStore() {
         sessionId: ids.session,
         prompt: evidence.put(prompt),
       });
-      reply.forEach((part, index) =>
-        frame(threadId, operationId, index + 2, {
-          kind: "provider-content",
-          channel: "message",
-          content: evidence.put(part),
-        }),
-      );
+      reply.forEach((part, index) => this.burst(threadId, operationId, index + 1, part));
+    },
+    /** The reply's `part`-th streamed burst (counted from 1), as one journal append. */
+    burst(threadId: string, operationId: string, part: number, text: string) {
+      frame(threadId, operationId, part + 1, {
+        kind: "provider-content",
+        channel: "message",
+        content: evidence.put(text),
+      });
     },
     steered(mode: "work" | "code", threadId: string, turnKey: string, index: number, body: string) {
       append(

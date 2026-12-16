@@ -23,6 +23,7 @@ import {
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
 import { readChatThreadView } from "../persistence/chatProjection";
 import { readCodeThread } from "../persistence/codeProjection";
+import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { VisitorThreadRead, VisitorThreadSource } from "./spokeVisitorService";
 
@@ -208,7 +209,8 @@ function readCode(
   // whose id names that record.
   const rows = connection
     .prepare(`
-      SELECT search.content_role, search.body_text, work.state AS turn_state
+      SELECT search.content_role, ${codeTranscriptText("search", "body_text")} AS body_text,
+        work.state AS turn_state
       FROM code_transcript_search_projection AS search
       LEFT JOIN code_runtime_projection AS work
         ON work.runtime_work_id = search.operation_id

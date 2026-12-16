@@ -1790,7 +1790,11 @@ describe("CodeService commands", () => {
       host.connection
         .prepare(`INSERT INTO code_transcript_search_projection
         (operation_id,content_role,thread_id,start_sequence,part_count,rewound,body_text,search_text,last_sequence)
-        VALUES (?,'assistant',?,1,1,0,?,?,1)`)
+        VALUES (?,'assistant',?,1,1,0,'','',1)`)
+        .run(operationId, worker.id);
+      host.connection
+        .prepare(`INSERT INTO code_transcript_reply_part_projection
+        (operation_id,sequence,thread_id,body_text,search_text) VALUES (?,1,?,?,?)`)
         .run(operationId, worker.id, body, body.toLowerCase());
       expect(await report()).toMatchObject({
         reports: [
