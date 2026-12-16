@@ -1,14 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  NativeHarnessSessionView,
+  decodeCodeOperationId,
+  decodeCodeOperationResult,
+  decodeCodeThreadId,
   decodeEventActor,
+  decodeHostAnswer,
   decodeProjectId,
+  decodeShellBootstrap,
   decodeSpendCeilingCommandResult,
   decodeSpendCeilingSnapshot,
   type UtcTimestamp,
 } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
 import { changeProjectLifecycle } from "@octant/domain/project-policy";
+import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { ProviderService } from "../providers/providerService";
 import { WorkThreadProjection } from "../work/workThreadProjection";
 import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
 import { Gate, type ScriptedTestScript } from "./scriptedTestScript.test-support";
@@ -1820,4 +1828,363 @@ describe("Code launch evidence through the real Code runtime", () => {
     expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(1);
     expect(eventsNamed(host, runId, "turn-ended")[0]?.payload.outcome).toBe("stopped");
   }, 60_000);
+
+  /**
+   * Holds Code's next turn start while Code prepares it: after its start
+   * record, before the runtime takes the turn on. The runtime asks for the
+   * model's tool check there, once for each start.
+   */
+  function holdCodePreparation(): Gate {
+    const gate = new Gate();
+    const original = ProviderService.prototype.verifyModelToolsOnFirstUse;
+    let held = false;
+    vi.spyOn(ProviderService.prototype, "verifyModelToolsOnFirstUse").mockImplementation(
+      async function (this: ProviderService, instanceId, modelId) {
+        if (!held) {
+          held = true;
+          await gate.arrive();
+        }
+        return original.call(this, instanceId, modelId);
+      },
+    );
+    return gate;
+  }
+
+  /** The step's new Code thread, as Code holds it. */
+  function stepThread(host: RealWorkflowHost, runId: string) {
+    const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
+    const thread = host.engine.host.code?.readThread(threadId);
+    if (thread === undefined) throw new Error("the step's thread is missing");
+    return thread;
+  }
+
+  /**
+   * The person opens the step's thread in their window: a turn the host ran as
+   * itself needed no window, but the person reaches the thread from one.
+   */
+  async function openCodeThreadInWindow(host: RealWorkflowHost, threadId: string): Promise<void> {
+    const bootstrap = decodeShellBootstrap(await host.boot.json("/api/shell/bootstrap", "POST"));
+    const result = await host.boot.json("/api/shell/commands", "POST", {
+      kind: "apply-workspace-operation",
+      windowId: host.windowId,
+      expectedVersion: bootstrap.workspaceVersion,
+      operation: {
+        kind: "switch-project-surface",
+        mode: "code",
+        surface: {
+          kind: "code-overview",
+          id: randomUUID(),
+          threadId,
+          mode: "code",
+          title: "Workflow step",
+        },
+      },
+    });
+    expect(result).toMatchObject({ kind: "workspace-replaced" });
+  }
+
+  /** The person's Stop of the claim's turn, sent from their window as Code's own cancel command. */
+  async function personStop(host: RealWorkflowHost, runId: string): Promise<void> {
+    const thread = stepThread(host, runId);
+    await openCodeThreadInWindow(host, String(thread.id));
+    await host.boot.json("/api/code/commands", "POST", {
+      kind: "cancel-provider-turn",
+      operationId: randomUUID(),
+      threadId: String(thread.id),
+      checkoutId: String(thread.checkoutId),
+      turnOperationId: host.codeClaim(runId).operationId,
+    });
+  }
+
+  /** What Code's observation of the operation holds, by kind and state. */
+  function observed(host: RealWorkflowHost, operationId: string): ReadonlyArray<string> {
+    const read = host.engine.host.code?.observeOperation(operationId);
+    if (read?.status !== "read") return [];
+    return read.records.map((record) =>
+      record.kind === "result" || record.kind === "state"
+        ? `${record.kind}:${record.state}${record.failure?.cause === undefined ? "" : `:${record.failure.cause}`}`
+        : record.kind,
+    );
+  }
+
+  it("a fenced send is unsent and names its cause", async () => {
+    const host = await codeHost();
+    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    // Disabled once the thread exists and the turn is staged, before Code's admission check.
+    host.codeBarriers.beforeSend = () => host.disable(definitionId);
+    const runId = await host.startRun(definitionId);
+    host.script(runId).agent("code-step", { brief: "[fx:code-fenced] Label the report." });
+    await waitForEvent(host, runId, "launch-unsent");
+    await host.engine.driver.idle();
+
+    const { operationId } = host.codeClaim(runId);
+    expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+      cause: "revoked",
+      phase: "admission",
+    });
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "revoked",
+    });
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(0);
+    expect(observed(host, operationId)).not.toContain("result:running");
+    expect(host.provider.requests).toHaveLength(0);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+    expect(host.engine.driver.overlay(runOf(host, runId))).toBe("revoked");
+    await twoBoots(host, runId, operationId);
+  }, 120_000);
+
+  it("a refusal after the start record and before running is unsent, never accepted", async () => {
+    const host = await codeHost();
+    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    host.codeBarriers.beforeAcceptance = () => host.disable(definitionId);
+    // The send's answer is lost: only Code's records and the fence's own record survive the crash.
+    const unsentBlocked = failAppends(host, ["launch-unsent"]);
+    const runId = await host.startRun(definitionId);
+    host.script(runId).agent("code-step", { brief: "[fx:code-refused] Label the report." });
+    await waitForEvent(host, runId, "launch-refused");
+    const { operationId } = host.codeClaim(runId);
+    await vi.waitFor(
+      () => expect(observed(host, operationId)).toEqual(["started", "result:refused"]),
+      WAIT,
+    );
+    await settled(200);
+    expect(host.names(runId)).not.toContain("launch-unsent");
+    unsentBlocked.on = false;
+    await crash(host);
+    await waitForEvent(host, runId, "launch-unsent");
+    await host.engine.driver.idle();
+
+    // The lookup reads the start and its refused result as unsent, with the fence's cause.
+    expect(observed(host, operationId)).toEqual(["started", "result:refused"]);
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.reason).toBe("revoked");
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(0);
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(host.provider.requests).toHaveLength(0);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+    await twoBoots(host, runId, operationId);
+  }, 120_000);
+
+  it.each(["before the start record", "after the start record with no result"] as const)(
+    "a restart before the start record, and after it with no result, proves the launch unsent: %s",
+    async (point) => {
+      const host = await codeHost();
+      const gate = new Gate();
+      if (point === "before the start record") {
+        host.codeBarriers.beforeSend = () => gate.arrive();
+      } else {
+        const held = holdCodePreparation();
+        void held.reached.then(() => gate.arrive());
+      }
+      const { runId } = await host.startCodeStep("[fx:code-cut-start]");
+      await gate.reached;
+      const { operationId } = host.codeClaim(runId);
+      expect(observed(host, operationId)).toEqual(
+        point === "before the start record" ? [] : ["started"],
+      );
+      await crash(host);
+      await waitForEvent(host, runId, "step-settled");
+      await host.engine.driver.idle();
+
+      expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.reason).toBe("unknown");
+      // The first claim never launched; the next one sent the step's one turn.
+      expect(observed(host, operationId)).not.toContain("result:running");
+      expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(2);
+      expect(host.provider.requestsMarked("[fx:code-cut-start]")).toHaveLength(1);
+      await twoBoots(host, runId, operationId);
+      expect(host.provider.requestsMarked("[fx:code-cut-start]")).toHaveLength(1);
+    },
+    120_000,
+  );
+
+  it("a paused harness session pauses the run as harness-paused", async () => {
+    const host = await codeHost();
+    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const runId = await host.startRun(definitionId);
+    const first = { brief: "[fx:code-harness-first] Start the notes." };
+    host.script(runId).agent("code-step", first);
+    await waitForEvent(host, runId, "step-settled");
+    await host.settle(runId);
+    // The person pauses the thread's harness session from their window.
+    const threadId = String(stepThread(host, runId).id);
+    await openCodeThreadInWindow(host, threadId);
+    const view = await host.boot.json(`/api/native-harness/sessions/${threadId}`, "GET");
+    if (typeof view !== "object" || view === null || !("view" in view)) {
+      throw new Error("the harness session is unreadable");
+    }
+    const { session } = decodeHostAnswer(NativeHarnessSessionView)(view.view);
+    await host.boot.json(`/api/native-harness/sessions/${threadId}/commands`, "POST", {
+      kind: "pause-native-harness-session",
+      sessionId: session.id,
+      expectedVersion: session.version,
+    });
+    const script = host.script(runId);
+    script.agent("code-step", first);
+    script.agent("second", {
+      brief: "[fx:code-harness-second] Continue the notes.",
+      thread: { octantWorkflowThread: `${runId}:1:1` },
+    });
+    await vi.waitFor(
+      () => expect(runOf(host, runId).pause?.payload.reason).toBe("harness-paused"),
+      WAIT,
+    );
+
+    expect(eventsNamed(host, runId, "launch-unsent").at(-1)?.payload).toMatchObject({
+      proof: "answer",
+      reason: "harness-paused",
+    });
+    expect(host.provider.requestsMarked("[fx:code-harness-second]")).toHaveLength(0);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(1);
+  }, 120_000);
+
+  it("a person's Stop while Code prepares a workflow turn fails the step as stopped and claims nothing again", async () => {
+    const host = await codeHost();
+    const gate = holdCodePreparation();
+    const { runId } = await host.startCodeStep("[fx:code-stop-preparing]");
+    await gate.reached;
+    await personStop(host, runId);
+    gate.open();
+    await waitForEvent(host, runId, "step-settled");
+    await host.settle(runId);
+
+    const { operationId } = host.codeClaim(runId);
+    expect(observed(host, operationId)).toEqual([
+      "started",
+      "stop-requested",
+      "result:interrupted",
+    ]);
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "stopped",
+    });
+    expect(eventsNamed(host, runId, "step-settled")[0]?.payload).toMatchObject({
+      outcome: "failed",
+      failure: "stopped",
+    });
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(0);
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+    expect(host.provider.requests).toHaveLength(0);
+    await twoBoots(host, runId, operationId);
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+  }, 120_000);
+
+  it.each(["marker and result", "result alone", "marker alone"] as const)(
+    "a Stop before Code's running record reads stopped from each of its records: %s",
+    async (form) => {
+      const host = await codeHost();
+      const gate = holdCodePreparation();
+      const { runId } = await host.startCodeStep("[fx:code-stop-records]");
+      await gate.reached;
+      const { operationId } = host.codeClaim(runId);
+      const threadId = String(stepThread(host, runId).id);
+      const journal = host.engine.host.journal;
+      if (form === "marker alone") {
+        // The Stop's marker lands, and its interrupted result does not.
+        const append = journal.append.bind(journal);
+        vi.spyOn(journal, "append").mockImplementation((input, options) => {
+          const text = JSON.stringify(input);
+          if (text.includes(operationId) && text.includes('"interrupted"')) {
+            throw new Error("The journal refused the append.");
+          }
+          return append(input, options);
+        });
+      }
+      if (form === "result alone") {
+        // Code's interrupted result for the start, with no stop marker before it.
+        new CodeOperationEventStore({
+          journal,
+          uuid: randomUUID,
+          clock: () => new Date().toISOString(),
+          actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
+        }).append({
+          threadId: decodeCodeThreadId(threadId),
+          operationId: decodeCodeOperationId(operationId),
+          expectedCursor: 1,
+          event: {
+            kind: "operation-result",
+            result: decodeCodeOperationResult({
+              kind: "provider-turn-state",
+              operationId,
+              state: "interrupted",
+            }),
+          },
+        });
+      } else {
+        await personStop(host, runId);
+      }
+      expect(observed(host, operationId)).toEqual(
+        {
+          "marker and result": ["started", "stop-requested", "result:interrupted"],
+          "result alone": ["started", "result:interrupted"],
+          "marker alone": ["started", "stop-requested"],
+        }[form],
+      );
+      // The host stops before the send answers: the next boot reads the records alone.
+      await crash(host);
+      await waitForEvent(host, runId, "step-settled");
+      await host.settle(runId);
+
+      expect(observed(host, operationId)).not.toContain("result:running");
+      expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.reason).toBe("stopped");
+      expect(eventsNamed(host, runId, "step-settled")[0]?.payload).toMatchObject({
+        outcome: "failed",
+        failure: "stopped",
+      });
+      expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+      expect(runOf(host, runId).agentTurnsReserved).toBe(0);
+      expect(host.provider.requests).toHaveLength(0);
+      await twoBoots(host, runId, operationId);
+    },
+    120_000,
+  );
+
+  it("the workflow's cancel during Code preparation reads as cancelled and leaves no stop marker", async () => {
+    const host = await codeHost();
+    const gate = holdCodePreparation();
+    const { runId } = await host.startCodeStep("[fx:code-cancel-preparing]");
+    await gate.reached;
+    commit(host, "", runId, "cancel");
+    gate.open();
+    await waitForEvent(host, runId, "run-ended");
+    await host.engine.driver.idle();
+
+    const { operationId } = host.codeClaim(runId);
+    expect(host.codeOperationRecords(operationId)).not.toContain(
+      "conversation-turn-stop-requested",
+    );
+    expect(observed(host, operationId)).not.toContain("result:running");
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.reason).toBe("cancelled");
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(0);
+    expect(runOf(host, runId).ended?.payload.outcome).toBe("cancelled");
+    expect(host.provider.requests).toHaveLength(0);
+    await twoBoots(host, runId, operationId);
+  }, 120_000);
+
+  it("a Stop registered before the acceptance decision decides the claim even when a cancel committed first, and the run still ends cancelled", async () => {
+    const host = await codeHost();
+    const gate = holdCodePreparation();
+    const { runId } = await host.startCodeStep("[fx:code-cancel-then-stop]");
+    await gate.reached;
+    commit(host, "", runId, "cancel");
+    await personStop(host, runId);
+    gate.open();
+    await waitForEvent(host, runId, "run-ended");
+    await host.engine.driver.idle();
+
+    const { operationId } = host.codeClaim(runId);
+    expect(observed(host, operationId)).toEqual([
+      "started",
+      "stop-requested",
+      "result:interrupted",
+    ]);
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "stopped",
+    });
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(0);
+    expect(runOf(host, runId).ended?.payload.outcome).toBe("cancelled");
+    expect(host.provider.requests).toHaveLength(0);
+    await twoBoots(host, runId, operationId);
+  }, 120_000);
 });
