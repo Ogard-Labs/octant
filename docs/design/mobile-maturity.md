@@ -125,9 +125,12 @@ These rules hold for every phase and are not reopened by any slice:
   notification permission, registration, sender and last thread delivery.
   Sent means the notification service accepted the request. Test results
   are separate. Refresh checks this computer. A failed network request marks
-  that computer unavailable even while its session is signed in. A newer
-  response restores reachability. Cancelled requests and results from old
-  sessions cannot change it. Offer Reconnect or Pair again
+  that computer unavailable even while its session is signed in. When a
+  restarted computer refuses the phone's session on a regular thread list,
+  pending request or device read, reconnect automatically once. Never replay
+  the refused request. A repeated refusal keeps Reconnect available until
+  one of those reads succeeds. Cancelled requests and results from old
+  sessions cannot change health. Offer Reconnect or Pair again
   as appropriate and keep the existing redacted diagnostics available.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,

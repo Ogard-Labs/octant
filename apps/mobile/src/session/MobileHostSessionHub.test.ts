@@ -116,6 +116,60 @@ describe("MobileHostSessionHub", () => {
     expect(hub.bridgeForOrigin(studio.origin)?.resume).toHaveBeenCalledOnce();
   });
 
+  it("reconnects once when a restarted computer refuses the current session and waits for a confirmed read", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const hub = createMobileHostSessionHub({
+      deviceKeyStore: {} as RemoteDeviceKeyStore,
+      webBuildVersion: "Octant-mobile/0.1.0",
+      fetch,
+    });
+    hub.syncRegistrations([studio, laptop]);
+    const request = vi.mocked(createRemoteSessionBridge).mock.calls[0]?.[0]?.fetch;
+    const supervisor = hub.supervisorForOrigin(studio.origin);
+    if (!request || !supervisor) throw new Error("Missing host connection");
+    const reconnect = vi.spyOn(supervisor, "retryNow");
+    const url = studio.origin + "/api/pending-requests";
+    fetch.mockRejectedValueOnce(new Error("Offline"));
+    await expect(request(url)).rejects.toThrow("Offline");
+    const late = Promise.withResolvers<Response>();
+    fetch
+      .mockReturnValueOnce(late.promise)
+      .mockImplementation(async () => new Response(null, { status: 401 }));
+    const oldRead = request(url);
+    expect((await request(url)).status).toBe(401);
+    expect(reconnect).toHaveBeenCalledOnce();
+    late.resolve(new Response(null, { status: 401 }));
+    await oldRead;
+    await request(studio.origin + "/api/thread-list");
+    expect(reconnect).toHaveBeenCalledOnce();
+    expect(hub.health().map((host) => host.kind)).toEqual(["unavailable", "ready"]);
+
+    fetch.mockResolvedValueOnce(Response.json({}));
+    await request(url);
+    expect(hub.health()[0]?.kind).toBe("ready");
+    await request(url);
+    expect(reconnect).toHaveBeenCalledTimes(2);
+    expect(hub.bridgeForOrigin(laptop.origin)?.resume).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(6);
+  });
+
+  it("does not replay commands or restart a sign-in when the host refuses them", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 401 }));
+    const hub = createMobileHostSessionHub({
+      deviceKeyStore: {} as RemoteDeviceKeyStore,
+      webBuildVersion: "Octant-mobile/0.1.0",
+      fetch,
+    });
+    hub.syncRegistrations([studio]);
+    const request = vi.mocked(createRemoteSessionBridge).mock.calls[0]?.[0]?.fetch;
+    if (!request) throw new Error("Missing host transport");
+    for (const path of ["/api/chat/commands", "/api/remote/auth/session"]) {
+      expect((await request(studio.origin + path, { method: "POST" })).status).toBe(401);
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(hub.bridgeForOrigin(studio.origin)?.resume).toHaveBeenCalledOnce();
+  });
+
   it("keeps a ready connection through cancelled reads, HTTP refusals and an old pairing's failure", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const hub = createMobileHostSessionHub({
