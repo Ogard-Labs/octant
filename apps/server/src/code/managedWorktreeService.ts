@@ -289,6 +289,12 @@ export interface ManagedWorktreeGitPort {
 }
 
 export interface ManagedWorktreeAuthorityPort {
+  /**
+   * Whether this host has any record of a Code thread under this id: it exists,
+   * its history is journaled, or it was purged. Throws when that cannot be read.
+   * A port without it cannot resume a half-finished creation rollback.
+   */
+  threadOnRecord?(threadId: string): boolean | Promise<boolean>;
   observeCleanupEligibility(
     input: Readonly<{
       repositoryId: string;
@@ -451,6 +457,16 @@ export interface ManagedWorktreePreviewInput {
   readonly refIntent: string;
   readonly startFromOrigin: boolean;
   readonly remoteName?: string;
+}
+
+export interface ManagedWorktreeRollbackOptions {
+  /**
+   * Refuses when the folder moved off the branch or commit creation left it
+   * on, or holds anything a forced removal would lose. The host-start pass sets
+   * it: after a database reset or an older restore, a live thread reads as
+   * never made, and only the folder itself shows that someone worked in it.
+   */
+  readonly onlyUntouched?: true;
 }
 
 export type ManagedWorktreeRollbackResult =
@@ -748,12 +764,16 @@ export class ManagedWorktreeService {
    * Code thread (for example a journal failure or cancellation after the
    * worktree became ready). It removes the just-created worktree and marks the
    * receipt removed, without the thread-based cleanup authority check, because
-   * no thread owns this worktree yet, forcing past any changes in it. A removal that cannot complete leaves the
-   * receipt in cleanup-pending as an honest restart-recovery state.
+   * no thread owns this worktree yet, forcing past any changes in it. A removal
+   * that cannot complete leaves the receipt in cleanup-pending, and a later call
+   * resumes it only when no Code thread was ever recorded under its id: an
+   * archive cleanup leaves the same state, and purging its thread would
+   * otherwise make that thread's work look like a leftover.
    */
   async rollbackCreation(
     receiptId: string,
     signal: AbortSignal,
+    options: ManagedWorktreeRollbackOptions = {},
   ): Promise<ManagedWorktreeRollbackResult> {
     let receipt: ManagedWorktreeReceipt | undefined;
     try {
@@ -763,7 +783,19 @@ export class ManagedWorktreeService {
     }
     if (receipt === undefined || isImportedReceipt(receipt)) return { status: "refused" };
     if (receipt.state === "removed") return { status: "removed" };
-    if (receipt.state !== "creating" && receipt.state !== "ready") return { status: "refused" };
+    const resumed = receipt.state === "cleanup-pending";
+    if (resumed) {
+      if (receipt.reclaim !== undefined || this.#authority.threadOnRecord === undefined) {
+        return { status: "refused" };
+      }
+      try {
+        if (await this.#authority.threadOnRecord(receipt.threadId)) return { status: "refused" };
+      } catch {
+        return { status: "interrupted" };
+      }
+    } else if (receipt.state !== "creating" && receipt.state !== "ready") {
+      return { status: "refused" };
+    }
 
     let observation: RepositoryIdentityObservation;
     try {
@@ -778,17 +810,35 @@ export class ManagedWorktreeService {
     ) {
       return { status: "waiting" };
     }
+    const target = observation.worktrees.find(
+      (worktree) =>
+        worktree.status === "present" && worktree.canonicalPath === receipt?.canonicalWorktreePath,
+    );
+    if (
+      (options.onlyUntouched || resumed) &&
+      target !== undefined &&
+      (await touchedSinceCreation(this.#git, target, receipt, signal))
+    ) {
+      return { status: "refused" };
+    }
+    // Git drops its record of a worktree even when it could not delete the
+    // folder, so an unlisted folder that is still there was not removed.
+    if (resumed && target === undefined) {
+      try {
+        if (await this.#filesystem.pathExists(receipt.canonicalWorktreePath, signal)) {
+          return { status: "waiting" };
+        }
+      } catch {
+        return { status: "interrupted" };
+      }
+    }
 
     try {
       receipt = await this.#receipts.transition(receiptId, "cleanup-pending");
     } catch {
       return { status: "interrupted" };
     }
-    const present = observation.worktrees.some(
-      (worktree) =>
-        worktree.status === "present" && worktree.canonicalPath === receipt?.canonicalWorktreePath,
-    );
-    if (present) {
+    if (target !== undefined) {
       let removed: Awaited<ReturnType<ManagedWorktreeGitPort["removeWorktree"]>>;
       try {
         const targetPath = receipt.canonicalWorktreePath;
@@ -1710,4 +1760,48 @@ export function hasAmbiguousInventory(
   return observation.worktrees.some(
     (worktree) => worktree.locked !== undefined || worktree.prunable !== undefined,
   );
+}
+
+/**
+ * Whether forcing a created folder away could lose something: it left its
+ * branch or commit, or holds a change, an untracked or ignored file, an edit
+ * Git was told to overlook, or an initialized submodule. A read that does not
+ * finish counts as touched.
+ */
+export async function touchedSinceCreation(
+  git: ManagedWorktreeGitPort,
+  worktree: Extract<RepositoryIdentityObservation, { status: "available" }>["worktrees"][number],
+  receipt: Readonly<{
+    branchIntent: string;
+    expectedHead: string;
+    canonicalWorktreePath: string;
+  }>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (
+    worktree.status !== "present" ||
+    worktree.detached ||
+    worktree.branch !== branchRef(receipt.branchIntent) ||
+    worktree.head !== receipt.expectedHead
+  ) {
+    return true;
+  }
+  const path = receipt.canonicalWorktreePath;
+  try {
+    const status = await git.isDirty(path, signal);
+    if (status.status !== "observed" || status.dirty) return true;
+    const files = await git.hasUnrecoverableFiles?.(path, signal);
+    if (files?.status !== "observed" || files.found) return true;
+    const hazard = await git.findCleanupHazard?.(path, signal);
+    if (hazard !== undefined && (hazard.status !== "observed" || hazard.hazard !== undefined)) {
+      return true;
+    }
+    const submodules = await git.listInitializedSubmodules?.(path, signal);
+    return (
+      submodules !== undefined &&
+      (submodules.status !== "observed" || submodules.submodules.length > 0)
+    );
+  } catch {
+    return true;
+  }
 }

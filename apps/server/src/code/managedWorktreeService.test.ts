@@ -179,6 +179,8 @@ function harness(
     readonly delivered?: boolean | "unknown";
     readonly authority?: "eligible" | "active" | "undelivered" | "mismatched" | "unavailable";
     readonly grantClockPosture?: "ok" | "recovery-required";
+    /** What the host's record says about the receipt's thread. */
+    readonly thread?: "absent" | "held" | "unreadable";
   } = {},
 ) {
   const events: string[] = [];
@@ -232,11 +234,16 @@ function harness(
         status: options.remove === "rejected" ? ("rejected" as const) : ("removed" as const),
       };
     }),
+    hasUnrecoverableFiles: vi.fn(async () => ({ status: "observed" as const, found: false })),
     removeCheckpointRefs: vi.fn(async () => {
       events.push("git:release-checkpoints");
     }),
   };
   const authority: ManagedWorktreeAuthorityPort = {
+    threadOnRecord: vi.fn(() => {
+      if (options.thread === "unreadable") throw new Error("journal unreadable");
+      return options.thread === "held";
+    }),
     observeCleanupEligibility: vi.fn(async () => {
       switch (options.authority) {
         case "active":
@@ -1327,6 +1334,58 @@ describe("ManagedWorktreeService.rollbackCreation", () => {
       remove: "rejected",
     });
     const receipt = await receipts.create(receiptInput);
+
+    await expect(
+      service.rollbackCreation(receipt.receiptId, new AbortController().signal),
+    ).resolves.toEqual({ status: "waiting" });
+    expect(receipts.records.get(receipt.receiptId)?.state).toBe("cleanup-pending");
+  });
+
+  it("finishes a removal that failed once when asked again", async () => {
+    const { service, git, receipts } = harness({
+      observations: [
+        repositoryObservation({ target: "ready" }),
+        repositoryObservation({ target: "ready" }),
+      ],
+    });
+    vi.mocked(git.removeWorktree).mockResolvedValueOnce({ status: "rejected" });
+    const receipt = await receipts.create(receiptInput);
+    const rollback = () =>
+      service.rollbackCreation(receipt.receiptId, new AbortController().signal);
+
+    await expect(rollback()).resolves.toEqual({ status: "waiting" });
+    await expect(rollback()).resolves.toEqual({ status: "removed" });
+    expect(receipts.records.get(receipt.receiptId)?.state).toBe("removed");
+  });
+
+  it.each([
+    ["held", "refused"],
+    ["unreadable", "interrupted"],
+  ] as const)(
+    "removes nothing from a half-cleaned checkout whose thread record is %s",
+    async (thread, status) => {
+      const { service, git, receipts } = harness({
+        observations: [repositoryObservation({ target: "ready" })],
+        thread,
+      });
+      const receipt = await receipts.create(receiptInput);
+      await receipts.transition(receipt.receiptId, "cleanup-pending");
+
+      await expect(
+        service.rollbackCreation(receipt.receiptId, new AbortController().signal),
+      ).resolves.toEqual({ status });
+      expect(git.removeWorktree).not.toHaveBeenCalled();
+      expect(receipts.records.get(receipt.receiptId)?.state).toBe("cleanup-pending");
+    },
+  );
+
+  it("does not call a folder removed while it is still on disk and Git no longer lists it", async () => {
+    const { service, receipts } = harness({
+      observations: [repositoryObservation()],
+      pathExists: true,
+    });
+    const receipt = await receipts.create(receiptInput);
+    await receipts.transition(receipt.receiptId, "cleanup-pending");
 
     await expect(
       service.rollbackCreation(receipt.receiptId, new AbortController().signal),

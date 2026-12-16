@@ -233,6 +233,41 @@ for an agent's launch in its own Project and in another (maintainer ruling,
 2026-12-08). Operations use checkout-relative targets, symlink and
 identity checks, atomic writes, bounded output, and structured verdicts.
 
+_Leftover creations._ A creation can fail after its folder exists. The host
+then rolls the folder back, with its branch if the branch never moved. While a
+creation is still binding its checkout to the thread, another window opening
+Code leaves that checkout alone. A removal that fails leaves the receipt
+`cleanup-pending`. A failed removal can also leave a folder Git no longer
+lists; the receipt stays `cleanup-pending` while that folder is there.
+
+At start, before the host accepts commands, it rolls back `creating`, `ready`
+and `cleanup-pending` receipts, single and set, that no thread ever bound. A
+later rollback of a single `cleanup-pending` receipt follows the same rule.
+"Never bound" needs two complete reads: the journal holds nothing for a thread
+under the receipt's id, and no purge record names that id. A thread that was
+erased therefore never reads as a leftover. A read that fails removes nothing,
+and an unreadable receipt is logged and skipped.
+
+Neither read survives a database reset or a restore of an older backup, so the
+folder must also be untouched. It sits on the branch and commit creation left
+it on, and holds no change, untracked or ignored file, or initialized
+submodule. A folder that cannot be read this way stays. So does a fork's
+leftover that holds copied changes.
+
+The start-up pass also keeps:
+
+- imported receipts and restorable cleanups (`reclaim`, `reclaimed`,
+  `restoring`);
+- a receipt that records a later branch switch or restore;
+- a moved conversation or Git handover (`octant/move-…`), which waits to be
+  activated again;
+- a delegated child's worktree (`octant/agent-run/…`), which never has a
+  thread.
+
+A move to a worktree and an imported thread's continuation bind a new folder to
+a thread that already exists, so their failed removals are not retried. The
+pass spends at most 30 seconds and tries again at the next start.
+
 ## Turn changes and checkout records
 
 **Records of what a turn changed** describe the observed checkout delta. A

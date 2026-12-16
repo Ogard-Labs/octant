@@ -592,7 +592,9 @@ export class ManagedWorktreeSetReceiptStore {
     return decoded;
   }
 
-  async listSets(): Promise<ReadonlyArray<ManagedWorktreeSetReceipt>> {
+  async listSets(
+    onUnreadable?: (setId: string) => void,
+  ): Promise<ReadonlyArray<ManagedWorktreeSetReceipt>> {
     let entries: string[];
     try {
       entries = await readdir(this.#root);
@@ -603,12 +605,12 @@ export class ManagedWorktreeSetReceiptStore {
     const sets: ManagedWorktreeSetReceipt[] = [];
     for (const entry of entries) {
       if (!/^set-[0-9a-f-]{36}\.json$/i.test(entry)) continue;
-      const parsed = await this.#readJson(join(this.#root, entry)).catch(() => undefined);
-      if (parsed === undefined) continue;
       try {
-        sets.push(decodeManagedWorktreeSetReceipt(parsed));
+        const parsed = await this.#readJson(join(this.#root, entry));
+        if (parsed !== undefined) sets.push(decodeManagedWorktreeSetReceipt(parsed));
       } catch {
         // Skip unreadable set receipts on listing; callers fail closed individually.
+        onUnreadable?.(entry.slice("set-".length, -".json".length));
       }
     }
     return sets;
