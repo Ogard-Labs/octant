@@ -520,7 +520,9 @@ row, and Nightly's own test data is not affected.
   inside the current data folder or holding it, one that already holds files,
   one reached through a symbolic link, one owned by another account, one on a
   disk that cannot keep a folder private (owner-only 0700: exFAT, FAT and many
-  network shares cannot, and the host would refuse to start there), and one
+  network shares cannot; the desktop sets two modes on a probe folder and reads
+  both back, because macOS 27 reports every folder on a FAT32 disk as 0700
+  whatever it is set to), and one
   whose disk lacks room for the data plus 1 GB. It also refuses while a
   service set up with `octant server install` names the current folder with
   `OCTANT_DATA_DIR`: that service would go on starting a host on the old
@@ -544,8 +546,10 @@ row, and Nightly's own test data is not affected.
   it first: a folder it makes is new, and a folder that already exists must
   still hold nothing but an earlier move's marked leftover, or the move
   refuses and leaves it alone. It copies every file with its permissions and
-  times (links as links; sockets, Chromium's process-lock links and the marker
-  stay behind), compares each copied file's size with its original, and only
+  times (links as links; sockets, Chromium's process-lock links, the marker
+  and the old host's owner receipt stay behind: the receipt names the old
+  folder's host id and socket, so a host on the new folder could not verify it
+  and would refuse to start), compares each copied file's size with its original, and only
   then stores the new folder, with the old one recorded as the previous
   folder, and relaunches on it. Its window shows the bytes copied and
   **Cancel**, which takes effect up to that switch and relaunches on the old
