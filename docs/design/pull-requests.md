@@ -293,6 +293,76 @@ hold for every action in it:
   ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 - **Credential.** Octant stores no forge token, as under the merge rules
   below.
+- **GitLab host.** The bundled GitLab plugin (`gitlab`) answers for a host the
+  adapter claims: `gitlab.com` (an `altssh.gitlab.com` remote counts as
+  `gitlab.com`), a host with a DNS label exactly `gitlab` whose last label is a
+  top-level domain, or a host where `glab` held a login within 30 seconds. A
+  host GitHub's rule recognises is never GitLab's, and `gitlab.com.evil.com` or
+  an SSH alias is never offered a sign-in line. For a host nobody claims the
+  router asks `glab` once for that host and path and checks the claim again.
+  Every call names the Project's resolved host and repository, so the same path
+  on two hosts is two repositories.
+- **GitLab credential.** The login is read from the person's own `glab` for
+  each call with `glab auth credential-helper --repo https://HOST/PATH` (never
+  `glab config get token`). The run uses an allowlisted environment, so an
+  exported `GITLAB_TOKEN`, a CI or debug variable hides no stored login:
+  `PATH`, `HOME`, the temporary-folder and locale variables, `XDG_CONFIG_HOME`,
+  `XDG_CONFIG_DIRS` and `GLAB_CONFIG_DIR` pass through (plus
+  `DBUS_SESSION_BUS_ADDRESS` on Linux and `APPDATA`, `LOCALAPPDATA`,
+  `USERPROFILE` and `SystemRoot` on Windows), and `GLAB_NO_PROMPT=1`,
+  `GLAB_SEND_TELEMETRY=0`, `GLAB_CHECK_UPDATE=false` and `NO_COLOR=1` are set.
+  The process runs without a shell, with no stdin, in an empty Octant-owned
+  folder, as its own process group; it is killed at a 5-second deadline, its
+  output is capped at 64 KiB and never logged, at most four run at once, one
+  per host at a time, and a host that timed out is not asked again for 10
+  seconds. Exit codes are not trusted: the JSON answer is parsed, and
+  `not_authenticated`, `refresh_failed`, `keyring_unavailable` and
+  `unsupported_auth_source` all read as signed out. A CI job token is
+  unconnected. `glab` creates or rewrites `config.yml`, `aliases.yml` and
+  `config.lock` in its own config folder even for this command. `glab` older
+  than 1.130.0 counts as missing. Octant stores, journals, logs and returns no
+  GitLab token and a plugin never sees one: the token is held only in memory
+  (registered for redaction) until the call settles, and the plugin gets an
+  opaque single-call reference. The host's scoped fetch sends it as
+  `Authorization: Bearer` (for both personal access tokens and OAuth logins)
+  only to the Project's own origin and `/api/v4/*` or `/api/graphql` beneath
+  the instance's subfolder; it refuses another origin, a caller-set
+  `Authorization`, `PRIVATE-TOKEN`, `JOB-TOKEN` or `Cookie` header and any
+  other reference, follows at most three same-origin redirects and sends the
+  credential to none other. On a 401 the login is read again once and the
+  request repeated once (safe for writes, as a 401 means GitLab did nothing); a
+  second 401, or `refresh_failed`, shows the host signed out. The login is
+  attached only to calls of the bundled plugin, never to another plugin that
+  names the forge. A host with `custom_headers` or `client_cert` set in `glab`
+  is unconnected, as Octant sends neither. `glab`'s `ca_cert`, `client_key` and
+  `skip_tls_verify` are not followed: the host trusts the operating system's
+  certificate store ([Desktop and host lifecycle](host-lifecycle.md#development-loop)).
+  Only in-memory caches exist: the login state per host and the login name for
+  30 seconds, `glab`'s path and version for 5 minutes, and the GitLab version
+  for 1 hour (5 minutes when below the floor, unreachable, or on an untrusted
+  or client-certificate host; a 401 or 403 is not cached). **Check again**
+  clears them.
+- **GitLab states and floor.** The first request per cache window calls
+  `GET /api/v4/version` with the login; its `major.minor` is compared with a
+  dated constant, 19.4 (fixed on 2026-12-16, before GitLab 19.7 shipped),
+  on `gitlab.com` too. **Signed in** reads "Signed in to HOST as @login".
+  **Signed out** covers a recognised host with no login, `refresh_failed`, a
+  locked or unavailable keychain, a missing or too old `glab`, and a login the
+  host refused, and shows `glab auth login --hostname HOST` (or "Install glab
+  1.130 or later"). **Unconnected** covers a host nobody claims, a CI job
+  token, `glab` settings Octant cannot follow, a login whose API host differs
+  from the Project's and an untrusted certificate, which names the TLS error
+  code and the fix: add the certificate authority to the system store. **Too
+  old** reads "HOST runs GitLab 18.11. Octant needs 19.4 or later." A 403 on
+  the version check, such as a fine-grained token's
+  `insufficient_granular_scope`, shows the host signed out with one reason:
+  the `glab` login on HOST cannot read the GitLab API; it needs a token with
+  `read_api`, or a fine-grained token with User, Metadata and Project read
+  (maintainer decision, 2026-12-16). The plugin declares no capability, so
+  every write is refused before any call; it reads the repository, the viewer
+  and the merge-request list, and reading one merge request answers
+  `unavailable`. Switching the plugin off runs no `glab`, sends no request and
+  deletes nothing.
 - **Approval shows the whole text.** Under Strict below Full access, a title
   or body change, a close or a reopen asks the person; outside Strict none
   asks, as Octant's own tools show no card outside Strict (maintainer decision, 2026-12-07). It asks the person in the thread with the exact repository, base, head, draft
