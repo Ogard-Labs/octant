@@ -215,7 +215,7 @@ describe("scripted workflow policy", () => {
       limit: ["continue", "cancel"],
       "harness-paused": ["continue", "cancel"],
       "turn-refused": ["continue", "retry", "cancel"],
-      "checkout-pending": ["continue", "cancel"],
+      "checkout-pending": ["continue", "retry", "cancel"],
       "continuation-superseded": ["retry", "cancel"],
       "worker-failed": ["continue", "cancel"],
     } as const;
@@ -259,6 +259,26 @@ describe("scripted workflow policy", () => {
     expect(scriptedWorkflowRefusalReason({ from: "receiver", answer: "nothing-journaled" })).toBe(
       "unknown",
     );
+  });
+
+  it("a receiver that answers stopped fails the step as stopped and is never claimed again", () => {
+    const reason = scriptedWorkflowRefusalReason({ from: "receiver", answer: "stopped" });
+    expect(reason).toBe("stopped");
+    expect(SCRIPTED_WORKFLOW_REFUSAL_ACTIONS[reason]).toEqual({
+      action: "fail-step",
+      failure: "stopped",
+    });
+    expect(
+      scriptedWorkflowRefusalReason({ from: "receiver", answer: "ingestion-unrecorded" }),
+    ).toBe("ingestion-unrecorded");
+  });
+
+  it("a checkout-pending pause offers Retry beside Continue and Cancel", () => {
+    expect(scriptedWorkflowPauseButtons("checkout-pending")).toEqual([
+      "continue",
+      "retry",
+      "cancel",
+    ]);
   });
 
   it("settles cancel before output, and output before timeout", () => {
@@ -581,6 +601,39 @@ describe("scripted workflow policy", () => {
         expect(scriptedWorkflowCommandsAdmitted(run, "revoked"), why).toEqual(["cancel"]);
       }
     });
+  });
+
+  it("an acceptance or output after a refusal at the creation phase is an impossible history", () => {
+    const claimed = ["launch-claimed", { ...claimFields, identity: workIdentity }] as const;
+    const prefix = [started, ["run-admitted", {}], agentStep(1, "triage"), claimed] as const;
+    const refused = [
+      "launch-refused",
+      { ...claimFields, cause: "revoked", phase: "creation", by: "fence" },
+    ] as const;
+    const later = {
+      "an acceptance": [
+        "launch-accepted",
+        {
+          ...claimFields,
+          receipt: { mode: "work", turnId: workIdentity.turnId },
+          acceptedAt: at(1),
+        },
+      ],
+      "an output": [
+        "output-accepted",
+        { ...claimFields, value: { ok: true }, outsideContent: false },
+      ],
+    } as const;
+    for (const [why, event] of Object.entries(later)) {
+      const claim = onlyClaim(fold(history(...prefix, refused, event)));
+      expect(claim.conflict, why).toBeDefined();
+      expect(classifyScriptedWorkflowClaim(claim).kind, why).toBe("uncertain");
+    }
+    // The reverse order is just as impossible: a refusal at creation after acceptance.
+    const refusedAfterAcceptance = onlyClaim(
+      fold(history(...prefix, later["an acceptance"], refused)),
+    );
+    expect(refusedAfterAcceptance.conflict).toBeDefined();
   });
 
   it("an uncertain record after an unsent one, or a refused turn end after output, keeps the claim's turn", () => {
